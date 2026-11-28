@@ -307,11 +307,11 @@ try {
       `[...document.querySelectorAll('.start-pick .stp-item')].map(b=>b.getAttribute('aria-label').replace(/ · Already.*/,' (moves)'))`,
     ),
     [
-      'Page 2 · 0:05 · A (moves)',
-      'Page 2 · 0:10 · B (moves)',
-      'Page 2 · 0:12 · C (moves)',
-      'Page 2 · 0:30 · E',
-      'Page 2 · 0:31 · F',
+      'Page 2 · 02 long · 0:05 · A (moves)',
+      'Page 2 · 02 long · 0:10 · B (moves)',
+      'Page 2 · 02 long · 0:12 · C (moves)',
+      'Page 2 · 02 long · 0:30 · E',
+      'Page 2 · 02 long · 0:31 · F',
     ],
   );
   assert.equal(await js(`document.querySelector('.start-pick .stp-sub').textContent`), A, 'The file name is shown');
@@ -331,11 +331,11 @@ try {
   await wait(() => js(`!document.querySelector('.bm-panel').hidden`));
   const active = () =>
     js(`[...document.querySelectorAll('.bm-panel .bm-item.active')].map(e=>e.getAttribute('aria-label')).join('|')`);
-  await wait(async () => (await active()) === 'Page 2 · 0:31 · F · Section start');
+  await wait(async () => (await active()) === 'Page 2 · 02 long · 0:31 · F · Section start');
   await seekTo(44);
   await delay(250);
   await js(`reader.dispatchEvent(new Event('scroll'))`);
-  await wait(async () => (await active()) === 'Page 2 · 0:40 · D · Section start', 'by playback time');
+  await wait(async () => (await active()) === 'Page 2 · 02 long · 0:40 · D · Section start', 'by playback time');
 
   assert.deepEqual(errors, []);
   console.log(

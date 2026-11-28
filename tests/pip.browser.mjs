@@ -1094,6 +1094,8 @@ try {
   });
   await wait(() => js(`Math.abs(elOf('04 clip.webm').currentTime-3)<0.3`), 'dragging seeks');
   assert.equal(await js(`elOf('04 clip.webm').paused`), true, 'Dragging does not count as a click');
+  // 回到开头再继续播放：短片不会在后面的步骤里播完、接续到下一项。
+  await js(`elOf('04 clip.webm').currentTime=0`);
   await js(`mvCtx.media.queue.toggle()`);
 
   // ---- 不溢出：各种尺寸（固定 / 不固定的列表）；很窄时固定的列表也不停靠，很矮时依次收起按钮行、标题行。
@@ -1199,6 +1201,9 @@ try {
     'Unmounting brings the picture back',
   );
   // 真实窗口：面板占满窗口、不溢出。
+  // 短片可能已经播完并接续到下一项：先让它重新成为当前曲目。
+  await js(`(()=>{const q=mvCtx.media.queue;q.play(q.items().find(i=>i.page.name==='04 clip.webm'));})()`);
+  await wait(() => js(`track()==='04 clip.webm'&&mvCtx.media.queue.playing()`), 'the clip is the track again');
   await js('reader.focus()');
   await key('z', 'KeyZ', 90);
   await wait(() => js(`!!pq('.pip-screen video')`), 'clip in the window');
