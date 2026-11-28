@@ -245,8 +245,8 @@
     - `add.mjs`：添加对话框。
     - `addlist.mjs`：添加对话框里待添加项的纯逻辑。
     - `bookcover.mjs`：书的当前封面（`ctx.bookCover` / `ctx.coverBg`），供音频的图使用。
-    - `bulk.mjs`：批量操作。
-    - `card.mjs`：书卡片的内容与封面显示。
+    - `bulk.mjs`：批量操作菜单（对象为多选的书或当前列表的全部书）与移动书籍。
+    - `card.mjs`：书卡片的内容与封面显示（含多选的选中样式）。
     - `cover.mjs`：自定义封面（用书签设置 / 重置封面，以当前画面「设置为封面」的动作 `ctx.actions.setCover`）。
     - `covercache.mjs`：默认封面与识别指纹的后台生成。
     - `criteria.mjs`：筛选条件的纯逻辑。
@@ -254,17 +254,21 @@
     - `filter.mjs`：筛选状态与持久化、按条件匹配书（`ctx.matchFilter`）。
     - `filterbar.mjs`：筛选界面。
     - `import.mjs`：导入：建书或并入已有的书、添加为单个作品、导入结果的提示。
-    - `layout.mjs`：列表布局（网格 / 瀑布流、虚拟列表）与焦点。
+    - `layout.mjs`：列表布局（显示模式：全图显示 / 填充 / 瀑布流，虚拟列表）与焦点。
     - `pairing.mjs`：恢复的配对规则与添加时的自动接回（`ctx.autoMatch`）。
     - `pick.mjs`：系统选择框入口与回退的 `<input>`。
+    - `picks.mjs`：多选与书架预设的纯逻辑：Shift 选一段、预设的应用计划与是否已修改、读入时的归一化。
+    - `presetmenu.mjs`：预设菜单与按钮状态（搜索预设、书架预设共用）：应用并停留、「已修改」、用当前内容更新、保存、改名、删除、搜索。
     - `presets.mjs`：搜索预设。
     - `refresh.mjs`：刷新与检查。
     - `relink.mjs`：把源接到文件夹上、合并作品的查找与重建。
     - `remove.mjs`：删除书。
     - `rename.mjs`：书名编辑。
     - `restore.mjs`：恢复流程与对话框。
+    - `select.mjs`：多选：右键点选、Shift+右键选一段、Esc 取消，何时退出与选中状态的保持。
     - `shelf.css`：书架的样式。
-    - `shelf.mjs`：书架的唯一入口：建立共享对象 `S`、装配子模块、重画、列表页签、布局切换。
+    - `shelf.mjs`：书架的唯一入口：建立共享对象 `S`、装配子模块、重画、列表页签、显示模式切换。
+    - `shelfsets.mjs`：书架预设：保存书架里有哪些书、切换时移动书架 / 书库的归属（先确认）、跨窗口同步。
     - `sort.mjs`：书架排序。
     - `storage.mjs`：存储空间检查。
     - `tags.mjs`：标签。

@@ -149,7 +149,7 @@ try {
   // 批量移动：把筛选结果移入书库。
   await js(`query.value='beta';query.dispatchEvent(new Event('input',{bubbles:true}))`);
   await wait(async () => JSON.stringify(await cards()) === '["Beta"]');
-  await js(`[...bulkActions.querySelectorAll('button')].find(b=>b.textContent.startsWith('全部移入书库')).click()`);
+  await js(`[...bulkActions.querySelectorAll('button')].find(b=>b.textContent.startsWith('移入书库')).click()`);
   await wait(async () => (await js(`byTitle('Beta')`)).place === 'library');
   await js(`filters.reset()`);
   await wait(async () => (await count('shelf')) === '2' && (await count('library')) === '1');

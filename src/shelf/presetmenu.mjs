@@ -1,0 +1,175 @@
+// 预设菜单：搜索预设（presets.mjs）与书架预设（shelfsets.mjs）共用的一套菜单与按钮状态，行为见开发约定第 4 节「预设行为一致」：
+// 点选即应用并停留在该预设上（按钮高亮、提示写预设名，菜单里当前项打勾）；之后内容被改动时按钮加圆点、菜单里标出「已修改」，
+// 并提供「用当前内容更新」；另有保存为新预设（就地命名）、改名、删除；预设多于 6 个时菜单顶部有搜索框。
+// presetMenu(ctx, 按钮, 弹出层, 选项) → {draw 重画菜单（打开着时）, sync 按钮状态（打开着且没在命名时连同菜单）}。选项：
+//   items() 预设列表 [{id, name}]；current() 当前预设 id；modified(p) 当前预设是否已修改；sub(p) 名称下的一行说明；
+//   addLabel() / addDisabled() / defaultName() / create(名称) 保存为新预设；apply(p)；update(p)；rename(p, 名称)；remove(p)；
+//   changed() 预设或当前项变了之后（重画相关界面）；empty 没有预设时的说明（文案 key）；updateLabel 更新按钮的文案 key；
+//   idle 没有当前预设时按钮的提示（文案 key）；now 有当前预设时的提示（文案 key，{s} 为名称）。
+import { norm } from '../core/match.mjs';
+import { extend } from '../core/lang.mjs';
+import { anchor } from './util.mjs';
+
+extend({
+  presetName: ['Preset name', '预设名称', 'プリセット名', '프리셋 이름'],
+  presetFind: ['Find preset', '查找预设', 'プリセットを検索', '프리셋 찾기'],
+  presetNoMatch: ['No matching presets', '没有匹配的预设', '一致するプリセットはありません', '일치하는 프리셋 없음'],
+  presetModified: ['modified', '已修改', '変更あり', '수정됨'],
+  presetRename: ['Rename', '重命名', '名前を変更', '이름 바꾸기'],
+  presetDelete: ['Delete preset', '删除预设', 'プリセットを削除', '프리셋 삭제'],
+  presetSaved: ['Preset saved', '已保存预设', 'プリセットを保存しました', '프리셋을 저장했습니다'],
+});
+export function presetMenu(ctx, btn, pop, o) {
+  const { t, fmt, notice, make, icon, iconButton } = ctx;
+  let query = '',
+    editing = null; // editing：正在命名的预设 id，'new' 表示新建
+  const isOpen = () => pop.matches(':popover-open');
+  function draw() {
+    const q = norm(query),
+      all = o.items(),
+      list = all.filter((p) => !q || norm(p.name).includes(q) || norm(o.sub(p)).includes(q)),
+      rows = [];
+    if (editing === 'new')
+      rows.push(
+        nameRow(o.defaultName(), (name) => {
+          o.create(name);
+          notice(null, t('presetSaved'));
+        }),
+      );
+    else {
+      const add = make('button', 'pp-add');
+      add.type = 'button';
+      add.append(icon('plus'), make('span', '', o.addLabel()));
+      add.disabled = o.addDisabled();
+      add.onclick = () => {
+        editing = 'new';
+        draw();
+      };
+      rows.push(add);
+    }
+    if (all.length > 6) {
+      const s = make('label', 'pp-search'),
+        input = make('input');
+      input.type = 'search';
+      input.value = query;
+      input.placeholder = t('presetFind');
+      input.setAttribute('aria-label', input.placeholder);
+      input.oninput = () => {
+        query = input.value;
+        draw();
+        const again = pop.querySelector('.pp-search input');
+        again?.focus();
+        again?.setSelectionRange(9999, 9999);
+      };
+      s.append(icon('search'), input);
+      rows.push(s);
+    }
+    const box = make('div', 'pp-list');
+    if (!all.length) box.append(make('p', 'pp-empty', t(o.empty)));
+    else if (!list.length) box.append(make('p', 'pp-empty', t('presetNoMatch')));
+    for (const p of list) {
+      if (editing === p.id) {
+        box.append(nameRow(p.name, (name) => o.rename(p, name)));
+        continue;
+      }
+      const on = p.id === o.current(),
+        mod = on && o.modified(p),
+        row = make('div', 'pp-row' + (on ? ' on' : ''));
+      const apply = make('button', 'pp-apply');
+      apply.type = 'button';
+      apply.setAttribute('aria-pressed', String(on));
+      const txt = make('span', 'pp-txt');
+      txt.append(make('strong', '', p.name), make('small', '', (mod ? t('presetModified') + ' · ' : '') + o.sub(p)));
+      apply.append(icon(on ? 'check' : 'star'), txt);
+      apply.onclick = async () => {
+        pop.hidePopover();
+        await o.apply(p);
+        sync();
+      };
+      row.append(apply);
+      if (mod)
+        row.append(
+          iconButton('refresh', t(o.updateLabel), () => {
+            o.update(p);
+            o.changed();
+            sync();
+            draw();
+          }),
+        );
+      row.append(
+        iconButton('pencil', t('presetRename'), () => {
+          editing = p.id;
+          draw();
+        }),
+        iconButton(
+          'trash',
+          t('presetDelete'),
+          () => {
+            o.remove(p);
+            o.changed();
+            sync();
+            draw();
+          },
+          'danger',
+        ),
+      );
+      box.append(row);
+    }
+    rows.push(box);
+    pop.replaceChildren(...rows);
+  }
+  function nameRow(value, done) {
+    const f = make('form', 'pp-name'),
+      input = make('input'),
+      ok = make('button', 'primary', t('renameSave'));
+    input.value = value;
+    input.maxLength = 60;
+    input.placeholder = t('presetName');
+    input.setAttribute('aria-label', input.placeholder);
+    ok.type = 'submit';
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (!v) return input.focus();
+      done(v);
+      editing = null;
+      o.changed();
+      sync();
+      draw();
+      (pop.querySelector('.pp-row.on .pp-apply') || pop.querySelector('button:not(:disabled)'))?.focus();
+    };
+    input.onkeydown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        editing = null;
+        draw();
+      }
+    };
+    f.append(input, ok);
+    queueMicrotask(() => {
+      input.focus();
+      input.select();
+    });
+    return f;
+  }
+  // 按钮：正在使用预设时高亮，预设名写在提示里；内容被改动后加“已修改”圆点。打开着的菜单（没在命名时）一并重画。
+  function sync() {
+    const p = o.items().find((x) => x.id === o.current()),
+      mod = !!p && o.modified(p);
+    btn.classList.toggle('on', !!p);
+    btn.classList.toggle('modified', mod);
+    btn.title = p ? fmt(o.now, { s: p.name + (mod ? ' (' + t('presetModified') + ')' : '') }) : t(o.idle);
+    btn.setAttribute('aria-label', btn.title);
+    if (isOpen() && !editing) draw();
+  }
+  pop.addEventListener('beforetoggle', (e) => {
+    if (e.newState === 'open') {
+      editing = null;
+      query = '';
+      draw();
+    }
+  });
+  anchor(pop, btn);
+  return { draw, sync, editing: () => editing };
+}

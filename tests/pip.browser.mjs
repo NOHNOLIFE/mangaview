@@ -1086,7 +1086,7 @@ try {
     await js(
       `(()=>{const c=${cardOf('Beta')},b=c.querySelector('.queue-add'),more=c.querySelector('.actions .more');return [b.getAttribute('aria-label'),b.closest('[role=menu],#cardMenu')===null,Math.round(b.getBoundingClientRect().right)===Math.round(more.getBoundingClientRect().right),b.getBoundingClientRect().top>=more.getBoundingClientRect().bottom];})()`,
     ),
-    ['Add to the play list', true, true, true],
+    ['Add the video and audio files to the picture-in-picture play list', true, true, true],
     'On the card itself, below the four buttons',
   );
   const before = await js(`mvCtx.media.queue.items().map(i=>i.page.name).join()`);

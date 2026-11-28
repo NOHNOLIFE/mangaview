@@ -38,13 +38,17 @@
 .views .count {
   margin-left: -2px;
 }
+/* 书架预设按钮：紧跟在列表页签后面，右侧的工具按钮仍靠右。 */
+#setBtn {
+  margin-right: auto;
+}
 .views .expired-tab {
   color: var(--faint);
 }
 .views .expired-tab[aria-selected='true'] .i {
   color: var(--warn);
 }
-/* 功能区：一行主工具条（搜索、清除筛选、筛选、预设 | 排序、批量、布局），筛选面板可折叠；任何时候书籍列表都占据绝大部分高度。
+/* 功能区：一行主工具条（搜索、清除筛选、筛选、预设 | 排序、显示模式、批量操作），筛选面板可折叠；任何时候书籍列表都占据绝大部分高度。
    工具条按钮只显示图标、宽度固定（文字在提示里），有无筛选条件时各元素的宽度和位置都不变；计数放在列表页签上。 */
 #filters {
   display: flex;
@@ -136,7 +140,8 @@
 #filterToggle[aria-expanded='true'] .chev {
   rotate: 180deg;
 }
-#presetBtn.modified::after {
+/* 预设按钮（搜索预设、书架预设，presetmenu.mjs）：当前预设已修改时右上角一个圆点。 */
+.preset-btn.modified::after {
   content: '';
   position: absolute;
   top: 5px;
@@ -380,6 +385,13 @@ button.tag[aria-pressed='true'] {
   display: grid;
   gap: 2px;
 }
+/* 批量操作菜单顶部：对象与数量（已选书籍 / 全部书籍），不是按钮。 */
+.bulk-head {
+  margin: 2px 10px 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
 .menu-pop button:not(.icon-btn):not(.primary) {
   justify-content: flex-start;
   width: 100%;
@@ -622,6 +634,10 @@ button.tag[aria-pressed='true'] {
   object-fit: cover;
   animation: fade 0.25s;
 }
+/* 显示模式「全图显示」：等大的格子里封面完整显示，比例不同时留边。 */
+.grid.fit .cover img {
+  object-fit: contain;
+}
 .cover:not(.ready)::before {
   content: '';
   position: absolute;
@@ -814,6 +830,46 @@ button.tag[aria-pressed='true'] {
 .book.menu-open .actions > * {
   pointer-events: auto;
 } /* 容器本身不挡住封面的点击 */
+/* 多选中的书（select.mjs）：强调色的粗描边与淡色罩层，右下角一个打勾的圆标；与「正在读」的细描边区分。 */
+.book.picked .pick {
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 10px 26px rgba(0, 0, 0, 0.5);
+}
+.book.picked .cover::after {
+  background: rgba(255, 122, 89, 0.16);
+}
+.pick-mark {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.pick-mark .i {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.book.picked.active .pick,
+.book.picked.current .pick {
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 0 0 6px rgba(255, 255, 255, 0.35),
+    0 16px 32px rgba(0, 0, 0, 0.55);
+}
+/* 选中（悬停 / 焦点）时书名与进度显示在底部，圆标让位（描边与罩层仍在）。 */
+.book.active .pick-mark {
+  opacity: 0;
+}
 .book .actions .slot {
   flex: none;
   width: 30px;
@@ -1265,7 +1321,7 @@ label.match .why {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain; /* 与书签列表一致：完整显示 */
 }
 .cp-item:not(:disabled):hover,
 .cp-item:focus-visible {

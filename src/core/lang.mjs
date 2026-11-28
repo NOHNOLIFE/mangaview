@@ -196,8 +196,6 @@ const strings = {
   emptyExpired: ['No missing books', '没有过期书籍', '見つからない本はありません', '찾을 수 없는 책이 없습니다'],
   toShelf: ['Move to shelf', '移入书架', '本棚へ移動', '책장으로 이동'],
   toLibrary: ['Move to library', '移入书库', 'ライブラリへ移動', '서고로 이동'],
-  allToShelf: ['Move all to shelf ({n})', '全部移入书架（{n}）', 'すべて本棚へ（{n}）', '모두 책장으로 ({n})'],
-  allToLibrary: ['Move all to library ({n})', '全部移入书库（{n}）', 'すべてライブラリへ（{n}）', '모두 서고로 ({n})'],
   movedShelfN: ['{n} moved to the shelf', '已将 {n} 本移入书架', '{n} 冊を本棚へ移動', '{n}권을 책장으로 이동'],
   movedLibraryN: ['{n} moved to the library', '已将 {n} 本移入书库', '{n} 冊をライブラリへ移動', '{n}권을 서고로 이동'],
   partN: [

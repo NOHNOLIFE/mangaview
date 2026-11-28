@@ -1,8 +1,8 @@
 // 书架的筛选界面：一行主工具条（搜索框、筛选面板开关、清除）、可折叠的筛选面板（页数、书签、类型、标签）、
-// 面板收起时的生效条件摘要、预设按钮的状态，以及书架内的搜索快捷键与弹出层的 Esc。筛选状态见 filter.mjs。
+// 面板收起时的生效条件摘要，以及书架内的搜索快捷键与弹出层的 Esc。筛选状态见 filter.mjs。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
-import { EMPTY, same } from './criteria.mjs';
+import { EMPTY } from './criteria.mjs';
 import { $ } from './util.mjs';
 
 extend({
@@ -20,7 +20,6 @@ export function install(ctx, S) {
   const chip = (...a) => S.chip(...a);
   const rangeText = (...a) => S.rangeText(...a);
   const kindText = (...a) => S.kindText(...a);
-  const drawPresets = (...a) => S.drawPresets(...a);
   const setActive = (...a) => S.setActive(...a);
   // ---- 筛选界面：一行主工具条；页数、书签、标签在可折叠的筛选面板里；面板收起且有筛选时，下方一行显示生效的条件（各条可单独移除）。
   const panel = $('filterPanel'),
@@ -100,15 +99,8 @@ export function install(ctx, S) {
         ...(S.F.kinds.length ? [x(kindText(S.F), () => setFilter({ ...S.F, kinds: [] }))] : []),
       );
     }
-    // 预设按钮：正在使用预设时高亮，预设名写在提示里；条件被改动后加“已修改”圆点。
-    const p = S.presets.find((x) => x.id === S.presetId),
-      mod = !!p && !same(S.F, p.f),
-      pb = $('presetBtn');
-    pb.classList.toggle('on', !!p);
-    pb.classList.toggle('modified', mod);
-    pb.title = p ? fmt('presetNow', { s: p.name + (mod ? ' (' + t('presetModified') + ')' : '') }) : t('presets');
-    pb.setAttribute('aria-label', pb.title);
-    if ($('presetPop').matches(':popover-open')) drawPresets();
+    // 预设按钮的状态（打开着的菜单一并重画）见 presetmenu.mjs。
+    S.syncPresets?.();
   }
   $('tagMore').onclick = () => {
     tagsOpen = !tagsOpen;
@@ -146,7 +138,7 @@ export function install(ctx, S) {
       if (!open) return;
       e.preventDefault();
       e.stopPropagation();
-      const btn = $({ presetPop: 'presetBtn', sortPop: 'sortBtn' }[open.id] ?? 'bulkBtn');
+      const btn = $({ presetPop: 'presetBtn', setPop: 'setBtn', sortPop: 'sortBtn' }[open.id] ?? 'bulkBtn');
       open.hidePopover();
       btn.focus();
     },

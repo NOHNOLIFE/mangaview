@@ -304,8 +304,8 @@ export function mergeMarks(pages, marks, incoming) {
   }
   return out;
 }
-// 按 id 合并的存储键（值为带 id 的对象数组，如收藏的播放列表 media/queue.mjs）：本机的保留，备份里本机没有的接在后面；本机的值读不出时用备份的。
-const BY_ID = new Set([PREFIX + 'playlists']);
+// 按 id 合并的存储键（值为带 id 的对象数组，如收藏的播放列表 media/queue.mjs、书架预设 shelf/shelfsets.mjs）：本机的保留，备份里本机没有的接在后面；本机的值读不出时用备份的。
+export const BY_ID = new Set([PREFIX + 'playlists', PREFIX + 'shelfSets']);
 export function unionById(mine, incoming) {
   const read = (s) => {
     try {
@@ -322,7 +322,7 @@ export function unionById(mine, incoming) {
   const ids = new Set(a.map((x) => x?.id));
   return JSON.stringify([...a, ...b.filter((x) => !ids.has(x?.id))]);
 }
-// 合并：同 id 以本机记录为准，只并入标签和书签（含区段书签，见 mergeMarks）、补上自定义封面；阅读位置只补缺；收藏的播放列表按 id 取并集（unionById）；
+// 合并：同 id 以本机记录为准，只并入标签和书签（含区段书签，见 mergeMarks）、补上自定义封面；阅读位置只补缺；收藏的播放列表、书架预设按 id 取并集（unionById）；
 // 设置覆盖（mv2:last 除外）；缩略图只补缺。
 export async function merge(ctx, data) {
   ctx.flush();
