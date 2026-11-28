@@ -1,7 +1,8 @@
 // 书架预设（页签一行的「书架预设」按钮与菜单）：保存的是当前书架里有哪些书（书的 id 集合）。点选一个预设：预设里仍存在的书都放进书架，
 // 书架里其余的书移到书库；过期书籍不动；只影响书架与书库的归属，不影响筛选。当前书架没有保存为任何预设（含相对当前预设已修改）
 // 且切换会把书移到书库时，先确认（列出会移到书库的书，说明不会删除任何记录）。切换时退出多选。
-// 与搜索预设同一套菜单（presetmenu.mjs）：停留在当前预设、「已修改」、用当前书架更新、保存为新预设、改名、删除、预设多时可搜索。
+// 与搜索预设同一套菜单（presetmenu.mjs）：停留在当前预设、「已修改」、用当前书架更新、保存为新预设、退出预设（不移动任何书）、改名、删除、
+// 预设多时可搜索。
 // 存储：预设列表是用户数据，存 localStorage 的 shelfSets（ctx.get / ctx.put，不随「还原默认设置」清除，随备份导出、按 id 合并），
 // 别的窗口改了经 'storage' 事件重新读入；当前预设是哪个与搜索预设一样记在布局类偏好 shelfSet（各窗口各自的）。纯逻辑见 picks.mjs。
 import { extend } from '../core/lang.mjs';
@@ -40,6 +41,12 @@ extend({
     '현재 책장은 프리셋으로 저장되어 있지 않습니다. “{s}”(으)로 전환하면 다음 {n}권이 책장에서 서고로 이동합니다(기록은 삭제되지 않음):\n{list}',
   ],
   setMore: ['…and {n} more', '……等另外 {n} 本', '…ほか {n} 冊', '…외 {n}권'],
+  setLeaveHint: [
+    'Leave the shelf preset; no books are moved',
+    '退出书架预设，书架保持现状，不移动任何书',
+    '本棚プリセットを終了します（本は移動しません）',
+    '책장 프리셋에서 나갑니다 (책을 옮기지 않음)',
+  ],
 });
 export function install(ctx, S) {
   const { books, t, fmt, get, put, notice } = ctx;
@@ -117,6 +124,9 @@ export function install(ctx, S) {
       save((sets) => sets.splice(0, sets.length, ...sets.filter((s) => s.id !== p.id)));
       if (S.setId === p.id) setCurrent(null);
     },
+    // 退出预设：只离开当前预设，书架与书库的归属不动。
+    leave: () => setCurrent(null),
+    leaveHint: 'setLeaveHint',
     changed: () => {},
     empty: 'setEmpty',
     updateLabel: 'setUpdate',

@@ -65,7 +65,7 @@ await browserTest(
       await js(`bulkBtn.click()`);
       await wait(() => js(`bulkPop.matches(':popover-open')`), 'bulk menu');
       const out = await js(
-        `[bulkActions.querySelector('.bulk-head').textContent,...[...bulkActions.querySelectorAll('button')].map(b=>b.textContent)]`,
+        `[bulkActions.querySelector('.bulk-head p').textContent,...[...bulkActions.querySelectorAll('button:not(.bulk-exit)')].map(b=>b.textContent)]`,
       );
       return out;
     };
@@ -84,11 +84,12 @@ await browserTest(
     assert.ok((await js('bulkBtn.title')).includes('Right-click books to select them for batch actions'));
     assert.deepEqual(await menu(), [
       'All books: 8',
-      'Copy titles',
+      'Copy titles (8)',
       'Move to library (8)',
       'Add to the play list (2)',
       'Clear shelf (8)',
     ]);
+    assert.equal(await js('!!bulkActions.querySelector(".bulk-exit")'), false, 'No exit button without a selection');
     await closeMenu();
 
     // 1. 右键点选、Shift+右键选一段、再右键取消；书架不关闭，不打开书，不弹系统菜单。
@@ -107,18 +108,43 @@ await browserTest(
     assert.deepEqual(await toolRow(), row0, 'The count badge does not move the toolbar');
     assert.deepEqual(
       await menu(),
-      ['Selected books: 3', 'Copy titles', 'Move to library (3)'],
+      ['Selected books: 3', 'Copy titles (3)', 'Move to library (3)', 'Delete selected books (3)'],
       'No clear-shelf item while selecting',
     );
+    assert.equal(await js(`[...bulkActions.querySelectorAll('button')].at(-1).className`), 'danger');
     await closeMenu();
     await rclick('F');
     assert.deepEqual(await menu(), [
       'Selected books: 4',
-      'Copy titles',
+      'Copy titles (4)',
       'Move to library (4)',
       'Add to the play list (1)',
+      'Delete selected books (4)',
     ]);
+    // 「退出多选」在顶部一行的右端（与「已选书籍 N 本」同一行）。
+    assert.deepEqual(
+      await js(`(()=>{const p=bulkActions.querySelector('.bulk-head p').getBoundingClientRect(),x=bulkActions.querySelector('.bulk-exit'),r=x.getBoundingClientRect(),m=bulkPop.getBoundingClientRect();
+        return [x.textContent,Math.abs((p.top+p.bottom)/2-(r.top+r.bottom)/2)<2,r.left>p.right-1,m.right-r.right<16,x.querySelector('use').getAttribute('href')];})()`),
+      ['Exit multi-select', true, true, true, '#i-exit'],
+    );
+    // 多选用蓝色（--pick）：描边、罩层、打勾圆标、选中数角标；与「正在读」的强调色描边分得清。
+    const blue = 'rgb(47, 125, 255)';
+    await wait(
+      () =>
+        js(
+          `getComputedStyle(document.querySelector('#books .book.picked .pick')).boxShadow.startsWith('${blue} 0px 0px 0px 3px')`,
+        ),
+      'blue ring after the transition',
+    );
+    const looks = await js(`(()=>{const c=document.querySelector('#books .book.picked'),s=e=>getComputedStyle(e);
+      return {ring:s(c.querySelector('.pick')).boxShadow,veil:getComputedStyle(c.querySelector('.cover'),'::after').backgroundColor,
+      mark:s(c.querySelector('.pick-mark')).backgroundColor,badge:s(bulkBadge).backgroundColor};})()`);
+    assert.ok(looks.ring.startsWith(blue), looks.ring);
+    assert.equal(looks.veil, 'rgba(47, 125, 255, 0.22)');
+    assert.equal(looks.mark, blue);
+    assert.equal(looks.badge, blue);
     await shot('shelf-picked');
+    await closeMenu();
     // 添加到播放列表：与卡片上的按钮同一个动作（追加、不播放）。
     const queued = () => js(`mvCtx.media.queue.items().map(i=>i.book.title+'/'+i.page.name).join()`);
     const q0 = await queued();
@@ -144,6 +170,26 @@ await browserTest(
     assert.deepEqual(
       await js(`[shelf.open,bulkBadge.textContent,document.querySelectorAll('#books .book.picked').length]`),
       [true, '', 0],
+    );
+    // 正在读的书被选中：内圈蓝色、外圈强调色，两者都在。
+    await rclick(reading);
+    await wait(
+      () =>
+        js(
+          `(()=>{const s=getComputedStyle(document.querySelector('#books .book.current.picked .pick')).boxShadow;return s.startsWith('${blue} 0px 0px 0px 3px')&&s.includes('rgb(255, 122, 89) 0px 0px 0px 6px');})()`,
+        ),
+      'picked and current',
+    );
+    const both = await js(`getComputedStyle(document.querySelector('#books .book.current.picked .pick')).boxShadow`);
+    assert.ok(both.startsWith(blue) && both.includes('rgb(255, 122, 89)'), both);
+    // 「退出多选」：取消全部选中，菜单收起，焦点回到批量按钮。
+    await menu();
+    await js(`bulkActions.querySelector('.bulk-exit').click()`);
+    assert.deepEqual(
+      await js(
+        `[bulkBadge.textContent,document.querySelectorAll('#books .book.picked').length,bulkPop.matches(':popover-open'),document.activeElement.id,shelf.open]`,
+      ),
+      ['', 0, false, 'bulkBtn', true],
     );
     // 4. 切换页签、关闭书架时退出多选。
     await rclick('A');
@@ -272,6 +318,37 @@ await browserTest(
     await apply('Six');
     await wait(async () => (await shelfNames()).length === 5, 'Six again');
     assert.equal(await setState(), 'Shelf preset: Six|true|false');
+    // 退出预设：在「保存为预设」右侧同一行；离开后按钮不再高亮、菜单里没有打勾项、菜单保持打开，书架不变（不移动任何书）；
+    // 没有当前预设时置灰。
+    await openSets();
+    const leave = `setPop.querySelector('.pp-top .pp-leave')`;
+    assert.deepEqual(
+      await js(
+        `(()=>{const a=setPop.querySelector('.pp-top .pp-add').getBoundingClientRect(),l=${leave}.getBoundingClientRect();return [${leave}.disabled,${leave}.textContent,${leave}.title,Math.abs(a.top-l.top)<1&&Math.abs(a.bottom-l.bottom)<1,l.left>=a.right-1,${leave}.querySelector('use').getAttribute('href')];})()`,
+      ),
+      [false, 'Exit preset', 'Leave the shelf preset; no books are moved', true, true, '#i-exit'],
+    );
+    const kept = await shelfNames(),
+      asks = await js('window.asked.length');
+    await js(`${leave}.click()`);
+    assert.equal(await setState(), 'Shelf presets|false|false');
+    assert.deepEqual(
+      await js(
+        `[setPop.matches(':popover-open'),setPop.querySelectorAll('.pp-row.on').length,${leave}.disabled,JSON.parse(localStorage.getItem('mv2:shelfSet'))]`,
+      ),
+      [true, 0, true, null],
+    );
+    await delay(300);
+    await shot('shelf-sets-left');
+    await delay(200);
+    assert.equal(await shelfNames(), kept, 'Leaving a shelf preset moves no books');
+    assert.equal(await sets(), 'Six:5,Eight:8');
+    // 再点选「Six」：书架没变，不确认，回到它上面。
+    await js(
+      `[...setPop.querySelectorAll('.pp-apply')].find(b=>b.querySelector('strong').textContent==='Six').click()`,
+    );
+    await wait(async () => (await setState()) === 'Shelf preset: Six|true|false', 'Six again after leaving');
+    assert.equal(await js('window.asked.length'), asks, 'No confirmation when nothing moves');
     // 改名、删除。
     await openSets();
     await js(
@@ -300,6 +377,38 @@ await browserTest(
       'From B',
     ]);
     await js('setPop.hidePopover()');
+    // 删除已选书籍：确认框写明数量、不删除原文件；取消则不变；确认后只删除这几本的记录并退出多选。
+    const total = () => js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).length)`);
+    const n0 = await total();
+    const two = (await js(`[...document.querySelectorAll('#books .book .name')].map(e=>e.textContent).sort()`)).slice(
+      0,
+      2,
+    );
+    await rclick(two[0]);
+    await rclick(two[1]);
+    const del = `[...bulkActions.querySelectorAll('button')].find(b=>b.textContent==='Delete selected books (2)')`;
+    await js('window.asked=[];window.answer=false');
+    await menu();
+    await js(`${del}.click()`);
+    await wait(() => js('window.asked.length===1'), 'delete asked');
+    assert.equal(
+      await js('window.asked[0]'),
+      'Delete the records, tags and bookmarks of the 2 selected books? The original files will not be deleted.',
+    );
+    await delay(150);
+    assert.deepEqual([await total(), await picked()], [n0, two.join('')], 'Cancel deletes nothing');
+    await js('window.answer=true');
+    await menu();
+    await js(`${del}.click()`);
+    await wait(async () => (await total()) === n0 - 2, 'deleted');
+    await wait(() => js(`notice.textContent==='2 deleted'`), 'deleted notice');
+    assert.deepEqual([await picked(), await badge()], ['', ''], 'Deleting leaves multi-select');
+    assert.equal(
+      await js(
+        `[...document.querySelectorAll('#books .book .name')].some(e=>${JSON.stringify(two)}.includes(e.textContent))`,
+      ),
+      false,
+    );
     // 「设置封面」的书签图完整显示（与书签列表一致）。
     assert.equal(
       await js(
@@ -318,6 +427,6 @@ await browserTest(
     );
     await shot('shelf-sets-narrow');
     await cdp('Emulation.clearDeviceMetricsOverride');
-    return 'multi-select (right-click, Shift range, Esc, exits, kept across redraws, pruned by filters), batch menu for the selection or all books (counts, add to play list, no clear while selecting), shelf presets (save, modified, update, switch with / without asking, rename, delete, other windows), legacy layout migration';
+    return 'multi-select (right-click, Shift range, Esc, exits, kept across redraws, pruned by filters), blue selection styles, batch menu for the selection or all books (counts, add to play list, delete selected, exit multi-select, no clear while selecting), shelf presets (save, modified, update, switch with / without asking, exit preset, rename, delete, other windows), legacy layout migration';
   },
 );

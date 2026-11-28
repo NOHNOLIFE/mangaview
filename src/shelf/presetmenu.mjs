@@ -1,9 +1,11 @@
 // 预设菜单：搜索预设（presets.mjs）与书架预设（shelfsets.mjs）共用的一套菜单与按钮状态，行为见开发约定第 4 节「预设行为一致」：
 // 点选即应用并停留在该预设上（按钮高亮、提示写预设名，菜单里当前项打勾）；之后内容被改动时按钮加圆点、菜单里标出「已修改」，
 // 并提供「用当前内容更新」；另有保存为新预设（就地命名）、改名、删除；预设多于 6 个时菜单顶部有搜索框。
+// 「保存为预设」右侧是「退出预设」：离开当前预设（不再高亮、没有打勾项），内容原样保留；没有当前预设时置灰。菜单保持打开并重画。
 // presetMenu(ctx, 按钮, 弹出层, 选项) → {draw 重画菜单（打开着时）, sync 按钮状态（打开着且没在命名时连同菜单）}。选项：
 //   items() 预设列表 [{id, name}]；current() 当前预设 id；modified(p) 当前预设是否已修改；sub(p) 名称下的一行说明；
 //   addLabel() / addDisabled() / defaultName() / create(名称) 保存为新预设；apply(p)；update(p)；rename(p, 名称)；remove(p)；
+//   leave() 退出当前预设（只把当前预设置空，不改内容）；leaveHint 「退出预设」按钮的提示（文案 key）；
 //   changed() 预设或当前项变了之后（重画相关界面）；empty 没有预设时的说明（文案 key）；updateLabel 更新按钮的文案 key；
 //   idle 没有当前预设时按钮的提示（文案 key）；now 有当前预设时的提示（文案 key，{s} 为名称）。
 import { norm } from '../core/match.mjs';
@@ -18,6 +20,7 @@ extend({
   presetRename: ['Rename', '重命名', '名前を変更', '이름 바꾸기'],
   presetDelete: ['Delete preset', '删除预设', 'プリセットを削除', '프리셋 삭제'],
   presetSaved: ['Preset saved', '已保存预设', 'プリセットを保存しました', '프리셋을 저장했습니다'],
+  presetLeave: ['Exit preset', '退出预设', 'プリセットを終了', '프리셋 종료'],
 });
 export function presetMenu(ctx, btn, pop, o) {
   const { t, fmt, notice, make, icon, iconButton } = ctx;
@@ -45,7 +48,24 @@ export function presetMenu(ctx, btn, pop, o) {
         editing = 'new';
         draw();
       };
-      rows.push(add);
+      // 「退出预设」：同一行、保存按钮右侧；没有当前预设时置灰（始终占位）。
+      const leave = make('button', 'pp-leave'),
+        cur = o.items().some((p) => p.id === o.current());
+      leave.type = 'button';
+      leave.append(icon('exit'), make('span', '', t('presetLeave')));
+      leave.title = t(o.leaveHint);
+      leave.setAttribute('aria-label', t('presetLeave') + ' · ' + leave.title);
+      leave.disabled = !cur;
+      leave.onclick = () => {
+        o.leave();
+        o.changed();
+        sync();
+        draw();
+        (pop.querySelector('.pp-add:not(:disabled)') || pop.querySelector('button:not(:disabled),input'))?.focus();
+      };
+      const top = make('div', 'pp-top');
+      top.append(add, leave);
+      rows.push(top);
     }
     if (all.length > 6) {
       const s = make('label', 'pp-search'),

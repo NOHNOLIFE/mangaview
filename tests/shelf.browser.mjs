@@ -169,6 +169,26 @@ try {
   await js(`document.querySelector('[data-view="expired"]').click()`);
   await wait(async () => (await cards()).length === 3);
   await wait(() => js(`document.querySelectorAll('#books .book.expired .cover img').length===3`)); // 过期书仍显示缓存的封面
+  // 过期书籍页签多选：删除项用「删除已选书籍 N」，没有「批量恢复…」；顶部一行有「退出多选」。
+  await js(
+    `document.querySelector('#books .book.expired').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`,
+  );
+  await js('bulkBtn.click()');
+  await wait(() => js(`bulkPop.matches(':popover-open')`));
+  assert.deepEqual(await js(`[...bulkActions.querySelectorAll('button')].map(b=>b.textContent)`), [
+    '退出多选',
+    '复制书名 1',
+    '删除已选书籍 1',
+  ]);
+  await js(`bulkActions.querySelector('.bulk-exit').click()`);
+  assert.equal(await js(`document.querySelectorAll('#books .book.picked').length`), 0);
+  await js('bulkBtn.click()');
+  assert.deepEqual(await js(`[...bulkActions.querySelectorAll('button')].map(b=>b.textContent)`), [
+    '复制书名 3',
+    '批量恢复…',
+    '全部删除（3）',
+  ]);
+  await js('bulkPop.hidePopover()');
   // 批量恢复：同名同封面自动恢复；改名但封面相同的进入确认列表。
   await js(
     `(async()=>{const d=await dirOf('moved');window.showDirectoryPicker=async()=>d;[...bulkActions.querySelectorAll('button')].find(b=>b.textContent==='批量恢复…').click();})()`,

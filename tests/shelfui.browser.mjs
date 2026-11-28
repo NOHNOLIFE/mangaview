@@ -390,15 +390,26 @@ try {
   );
   await js(`document.querySelector('[data-view="shelf"]').click()`);
   await wait(async () => (await names()).length === 2);
-  // 7. 搜索预设：保存、清除、应用、重命名、修改标记、删除。
+  // 7. 搜索预设：保存、清除、应用、重命名、修改标记、退出预设、删除。按钮说明写明是「搜索条件预设」。
+  assert.equal(await js(`presetBtn.title+'|'+presetBtn.getAttribute('aria-label')`), 'Search presets|Search presets');
   await js('presetBtn.click()');
   await wait(() => js(`presetPop.matches(':popover-open')`));
+  assert.deepEqual(
+    await js(
+      `[presetPop.querySelector('.pp-empty').textContent,presetPop.querySelector('.pp-add').textContent,presetPop.querySelector('.pp-leave').disabled]`,
+    ),
+    [
+      'No search presets yet. Set a search or filters, then save them here.',
+      'Save the current search as a preset',
+      true,
+    ],
+  );
   await js(`presetPop.querySelector('.pp-add').click()`);
   await wait(() => js(`!!presetPop.querySelector('.pp-name input')`));
   await js(
     `(()=>{const f=presetPop.querySelector('.pp-name');f.querySelector('input').value='Marked';f.requestSubmit();})()`,
   );
-  await wait(() => js(`presetBtn.title==='Preset: Marked'`));
+  await wait(() => js(`presetBtn.title==='Search preset: Marked'`));
   assert.equal(JSON.parse(await js(`localStorage.getItem('mv2:shelfPresets')`))[0].name, 'Marked');
   assert.ok(await js(`presetBtn.classList.contains('on')`));
   assert.deepEqual(await row(), row0, 'An applied preset does not resize the toolbar');
@@ -408,32 +419,64 @@ try {
   assert.equal(await js('shelf.open'), true, 'Esc closes only the popover');
   await js(`clearBtn.click()`);
   await wait(async () => (await names()).length > 5);
-  assert.equal(await js('presetBtn.title'), 'Presets');
+  assert.equal(await js('presetBtn.title'), 'Search presets');
   assert.equal(await js('clearBtn.disabled'), true, 'Clear is disabled without filters');
   await js('presetBtn.click()');
   await js(`presetPop.querySelector('.pp-apply').click()`);
   await wait(async () => JSON.stringify(await names()) === '["B10","B35"]');
-  assert.equal(await js('presetBtn.title'), 'Preset: Marked');
+  assert.equal(await js('presetBtn.title'), 'Search preset: Marked');
   await js('presetBtn.click()');
   await js(`presetPop.querySelector('.pp-row [aria-label="Rename"]').click()`);
   await js(
     `(()=>{const f=presetPop.querySelector('.pp-name');f.querySelector('input').value='Favourites';f.requestSubmit();})()`,
   );
-  await wait(() => js(`presetBtn.title==='Preset: Favourites'`));
-  await js('presetPop.hidePopover()');
+  await wait(() => js(`presetBtn.title==='Search preset: Favourites'`));
+  // 退出预设：「保存为预设」右侧同一行；离开后条件不变（列表仍是筛选结果）、按钮不再高亮、菜单保持打开且没有打勾项、按钮置灰；
+  // 再点选回到该预设。
+  const leave = `presetPop.querySelector('.pp-top .pp-leave')`;
+  assert.deepEqual(await js(`[${leave}.disabled,${leave}.textContent,${leave}.title]`), [
+    false,
+    'Exit preset',
+    'Leave the search preset; the current search and filters stay',
+  ]);
+  const kept = JSON.stringify(await names());
+  await js(`${leave}.click()`);
+  assert.deepEqual(
+    await js(
+      `[presetBtn.title,presetBtn.classList.contains('on'),presetPop.matches(':popover-open'),presetPop.querySelectorAll('.pp-row.on').length,${leave}.disabled]`,
+    ),
+    ['Search presets', false, true, 0, true],
+  );
+  await delay(300);
+  await shot('shelf-presets-left');
+  assert.equal(JSON.stringify(await names()), kept, 'Leaving a search preset keeps the filters');
+  await wait(
+    () =>
+      js(
+        `(()=>{const f=JSON.parse(localStorage.getItem('mv2:shelfFilter'));return f.preset===null&&f.marked===true;})()`,
+      ),
+    'filters stored without the preset',
+  );
+  assert.deepEqual(await row(), row0, 'Leaving a preset does not resize the toolbar');
+  await js(`presetPop.querySelector('.pp-apply').click()`);
+  await wait(() => js(`presetBtn.title==='Search preset: Favourites'`));
+  await js("presetPop.matches(':popover-open')&&presetPop.hidePopover()");
   await js('filterToggle.click();markedToggle.click()');
   await wait(async () => (await names()).length === 2 && (await js(`presetBtn.classList.contains('modified')`)));
   // 已修改：菜单里标出，可用当前条件更新（之后不再是已修改）。
   await js('presetBtn.click()');
   assert.ok((await js(`presetPop.querySelector('.pp-row.on small').textContent`)).startsWith('modified · '));
-  await js(`presetPop.querySelector('.pp-row.on [aria-label="Update with current filters"]').click()`);
-  assert.equal(await js(`presetBtn.classList.contains('modified')+'|'+presetBtn.title`), 'false|Preset: Favourites');
+  await js(`presetPop.querySelector('.pp-row.on [aria-label="Update with the current search"]').click()`);
+  assert.equal(
+    await js(`presetBtn.classList.contains('modified')+'|'+presetBtn.title`),
+    'false|Search preset: Favourites',
+  );
   assert.equal(JSON.parse(await js(`localStorage.getItem('mv2:shelfPresets')`))[0].f.marked, false);
   await js('presetPop.hidePopover()');
   await js('presetBtn.click()');
   await js(`presetPop.querySelector('.pp-row [aria-label="Delete preset"]').click()`);
   assert.equal(await js(`localStorage.getItem('mv2:shelfPresets')`), '[]');
-  assert.equal(await js('presetBtn.title'), 'Presets');
+  assert.equal(await js('presetBtn.title'), 'Search presets');
   await js('presetPop.hidePopover()');
   await js('filters.reset()');
   await wait(async () => (await names()).length > 5);
@@ -504,24 +547,41 @@ try {
     'Reopened editor still suggests after the late close event',
   );
   await js(`tagInput.value='';tagInput.dispatchEvent(new Event('input'))`);
-  // 联想是浮层：一行排多个；输入不同内容时对话框和输入框的位置、大小都不动。
-  assert.equal(
-    await js(
-      `getComputedStyle(tagSuggest).position+'|'+(tagSuggest.children[0].offsetTop===tagSuggest.children[1].offsetTop)`,
-    ),
-    'absolute|true',
-    'Suggestions float and sit side by side',
-  );
-  const box = () =>
-    js(
-      `[tagInput,tagEditor].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].join(' ');}).join(' / ')`,
-    );
+  // 联想是输入行下方的一栏（在对话框里，不是浮层）：左右与输入行（输入框 + 「添加」）对齐、与输入框之间留出间距、
+  // 完整落在对话框内；标签一行排多个。输入不同内容时输入框不动、对话框顶部不动，只随联想向下撑高。
+  const geo = () =>
+    js(`(()=>{const r=e=>e.getBoundingClientRect(),i=r(tagInput),a=r(tagForm.querySelector('button[type=submit]')),s=r(tagSuggest),d=r(tagEditor);
+      return {pos:getComputedStyle(tagSuggest).position,side:!tagSuggest.hidden&&tagSuggest.children[0].offsetTop===tagSuggest.children[1].offsetTop,
+        left:Math.abs(s.left-i.left)<1,right:Math.abs(s.right-a.right)<1,gap:s.top-i.bottom,inside:s.top>=d.top&&s.bottom<=d.bottom-8,
+        input:[i.left,i.top,i.width,i.height].join(' '),dlg:[d.left,d.top,d.width].join(' '),h:d.height};})()`);
   await delay(300);
-  const box0 = await box();
+  const g0 = await geo();
+  assert.deepEqual(
+    [g0.pos, g0.side, g0.left, g0.right, g0.inside],
+    ['static', true, true, true, true],
+    'Suggestions sit below the input row, aligned with it, inside the dialog',
+  );
+  assert.ok(g0.gap >= 8 && g0.gap <= 14, 'Gap below the input: ' + g0.gap);
   for (const v of ['x', 'XT', 'zzzz', '']) {
     await js(`tagInput.value='${v}';tagInput.dispatchEvent(new Event('input'))`);
-    assert.equal(await box(), box0, 'Input stays put while typing ' + v);
+    await delay(200);
+    const g = await geo();
+    assert.equal(g.input, g0.input, 'Input stays put while typing ' + v);
+    assert.equal(g.dlg, g0.dlg, 'Dialog top stays put while typing ' + v);
+    if (v === 'zzzz') assert.ok(g.h < g0.h, 'The dialog shrinks without suggestions');
   }
+  // 矮窗口：对话框不超出视口，联想面板在对话框里自己滚动。
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 260, deviceScaleFactor: 1, mobile: false });
+  await delay(300);
+  assert.ok(
+    await js(
+      `(()=>{const d=tagEditor.getBoundingClientRect(),s=tagSuggest.getBoundingClientRect();return d.bottom<=innerHeight&&s.bottom<=d.bottom&&tagSuggest.clientHeight>20&&getComputedStyle(tagSuggest).overflowY==='auto';})()`,
+    ),
+    'Short window: the dialog fits and the suggestions scroll inside it',
+  );
+  await shot('tag-suggest-short');
+  await cdp('Emulation.clearDeviceMetricsOverride');
+  await delay(200);
   assert.equal(await js('tagSuggest.hidden'), false);
   await js('tagInput.focus()');
   await press('down');
@@ -592,7 +652,7 @@ try {
   assert.equal(await js('layoutBtn.dataset.mode+"|"+query.value+"|"+filterBadge.textContent'), 'fill||');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: focus on current book, virtualized list in the three display modes (fill, masonry, whole image; persistence), arrow keys, hover = focus, incremental delete / move, bookmark count, has-bookmarks filter, navigation scope, filter persistence across views and reloads, presets, tag suggestions, storage warning, compact layout, legacy / corrupt preferences',
+    'PASS: focus on current book, virtualized list in the three display modes (fill, masonry, whole image; persistence), arrow keys, hover = focus, incremental delete / move, bookmark count, has-bookmarks filter, navigation scope, filter persistence across views and reloads, search presets (exit preset), tag suggestions (panel below the input row), storage warning, compact layout, legacy / corrupt preferences',
   );
 } finally {
   if (ws?.readyState === 1) {
