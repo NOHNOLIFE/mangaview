@@ -1,20 +1,22 @@
-// 文件栏：总控栏里三区那一行上方的两行（行容器是 ctx.controlBar.fileRow，与总控栏一起弹出 / 收起、同宽），作用于当前文件
+// 文件栏：总控栏里三区那一行上方的一到两行（行容器是 ctx.controlBar.fileRow，与总控栏一起弹出 / 收起、同宽），作用于当前文件
 // （ctx.media.target()：在播放的当前曲目——不在视窗里、在别的书里也一样；暂停的当前曲目只在本书、中线在视窗内时；否则视窗中心所在的页，
 // 规则见 core/selection.mjs fileTarget；长按 A / D、空格作用于同一个对象）。
-// - 上行（标题行）：文件名在行的正中（view.mjs fileName，与画中画的标题行同一表现：只显示最末一段、不带扩展名，过长省略中间、
+// - 标题行：文件名在行的正中（view.mjs fileName，与画中画的标题行同一表现：只显示最末一段、不带扩展名，过长省略中间、
 //   放不下时向左让出；完整路径在悬停提示里）。视频、音频的文件名是按钮：点击 / Enter 让主窗口定位到这个文件所在的页（必要时切书，
-//   ctx.media.queue.locate）；图片的文件名是普通文字（可选中复制）。右端是标题行按钮区（.fb-head-tools）：「画中画」（media/pip.mjs 登记，
-//   order 20；浏览器不支持时没有）。
-//   往标题行右端加按钮：ctx.fileBar.addHead({id, icon, label(文案 key), order?, click(当前文件), state?(当前文件)→{disabled,pressed,icon,label}})，
-//   按 order 从小到大排在文件名后面、行的右端（「画中画」20，默认 50，同值按登记顺序）；当前文件为 {book, page, i, kind, player}
-//   （没有为 null），文件变了、当前曲目变了或播放状态变了时重新取 state。
-// - 下行：播放 / 暂停（等同媒体自己的播放键）、进度条（书签与区段标记，media/marks.mjs；可点击、拖动）、当前时间 / 总时长，右侧按钮；
-//   图片时播放键、进度条、时间留空（占位不变）。时间处悬停或键盘聚焦时原位换成「快退」「快进」（media/shell.mjs makeTime，与音频卡片共用）。
-// - 右侧按钮：三个固定的按钮位（core/filebar.mjs arrange）：直接显示「添加书签」「添加区段书签」，其余收进第三个位上的「⋯」
-//   （悬停展开，ui/hoverpop.mjs），按钮总数不超过 3 个时全部直接显示；这种文件没有的位置留空，按钮位置不随文件类型跳动。
+//   ctx.media.queue.locate）；图片的文件名是普通文字（可选中复制）。
+//   右端是按钮区（.fb-head-tools），按钮靠右排列、有几个排几个（不留空位，文件类型变了按钮数量跟着变）：先是这种文件的
+//   「添加书签」「添加区段书签」「设置为封面」「全屏」（core/filebar.mjs arrange：图片没有全屏，音频只有书签与区段），
+//   再是其他模块登记的按钮（「画中画」，media/pip.mjs，order 20；浏览器不支持时没有）。
 //   添加书签、添加区段书签沿用 ctx.player.add 的登记（与音频卡片上的同一份），设置为封面是 ctx.actions.setCover，全屏是 ctx.media.fullscreen。
 //   字幕按钮在总控栏右区（controlbar.mjs）。
-// - 任何宽度都不横向溢出：先缩短文件名（标题行），下行由进度条让出宽度（filebar.css）。
+//   往标题行右端加按钮：ctx.fileBar.addHead({id, icon, label(文案 key), order?, click(当前文件), state?(当前文件)→{disabled,pressed,icon,label}})，
+//   按 order 从小到大排列（本模块的按钮 order 10，「画中画」20，默认 50，同值按登记顺序）；当前文件为 {book, page, i, kind, player}
+//   （没有为 null），文件变了、当前曲目变了或播放状态变了时重新取 state。
+// - 播放行：播放 / 暂停（等同媒体自己的播放键）、进度条（书签与区段标记，media/marks.mjs；可点击、拖动）、当前时间 / 总时长，独占一行，
+//   只在当前文件是视频、音频时出现（图片时整行不显示，文件栏少一行；总控栏底边固定，三区那一行不动）。
+//   时间处悬停或键盘聚焦时原位换成「快退」「快进」（media/shell.mjs makeTime，与音频卡片共用）。
+// - 任何宽度都不横向溢出：标题行先缩短文件名；文件名被截断且宽度不到 NAME_MIN 时把次要按钮（设置为封面、全屏）收进「⋯」
+//   （排在它们原来的位置，悬停展开，ui/hoverpop.mjs）；播放行由进度条让出宽度（filebar.css）。
 // - 只在总控栏显示时更新：显示时取一次，之后随 'media' 事件（'current' 当前文件变了、'state' 播放 / 暂停、'time' 时间）更新；收起后不做任何工作。
 import { extend } from '../core/lang.mjs';
 import { BUTTONS, buttonsOf, arrange } from '../core/filebar.mjs';
@@ -25,6 +27,9 @@ import { fileName } from './view.mjs';
 extend({
   fbBar: ['File bar', '文件栏', 'ファイルバー', '파일 바'],
 });
+// 本模块的按钮排在登记的按钮之前（order 10）；文件名至少留这么宽，再窄就把次要按钮收进「⋯」。
+const OWN = 10,
+  NAME_MIN = 200;
 // 各按钮的图标与文案。
 const LOOK = {
   bookmark: { icon: 'bookmark-plus', label: 'bmAdd' },
@@ -56,12 +61,12 @@ export function install(ctx) {
     if (action) b.addEventListener('click', action);
     return b;
   }
-  // 上行：文件名 + 标题行按钮区。
+  // 标题行：文件名 + 按钮区（本模块的按钮与其他模块登记的按钮）。
   const head = make('div', 'fb-head'),
     name = make('div', 'fb-name'),
     headTools = make('div', 'fb-head-tools');
   head.append(name, headTools);
-  // 下行：播放键、进度条、时间（悬停换成快退 / 快进），右侧三个按钮位。
+  // 播放行：播放键、进度条、时间（悬停换成快退 / 快进）；只在视频、音频时显示。
   const line = make('div', 'fb-line'),
     mid = make('div', 'fb-mid'),
     play = btn('fb-play', 'play', () => {
@@ -71,8 +76,7 @@ export function install(ctx) {
     seek = P().seekBar(() => (showing() ? player() : null)),
     time = P().timeBox(() => (showing() ? player() : null), 'fb-time');
   mid.append(play, seek.bar, time.box);
-  const tools = make('div', 'fb-tools'),
-    slots = {};
+  const slots = {};
   for (const id of BUTTONS) {
     const b = btn('fb-x', LOOK[id].icon, () => click(id, b));
     b.dataset.slot = id;
@@ -80,9 +84,8 @@ export function install(ctx) {
   }
   const more = btn('cb-more fb-more', 'more', null),
     pop = make('div', 'cb-pop fb-more-pop'),
-    moreH = morePop(more, pop),
-    voids = Array.from({ length: 3 }, () => make('span', 'fb-place fb-void'));
-  line.append(mid, tools);
+    moreH = morePop(more, pop);
+  line.append(mid);
   row.append(head, line, pop);
   row.hidden = false;
 
@@ -108,20 +111,34 @@ export function install(ctx) {
     b.dataset.head = spec.id;
     heads.push({ spec, b });
     heads.sort((x, y) => (x.spec.order ?? 50) - (y.spec.order ?? 50)); // 稳定排序：同值按登记顺序
-    headTools.replaceChildren(...heads.map((h) => h.b));
-    if (showing()) states();
+    compose();
+    if (showing()) {
+      states();
+      fit();
+    }
     return b;
+  }
+  // 按钮区的内容：本模块的按钮（order OWN）与登记的按钮按 order 排列。
+  let own = [];
+  function compose() {
+    const order = (h) => h.spec.order ?? 50,
+      before = heads.filter((h) => order(h) < OWN).map((h) => h.b),
+      after = heads.filter((h) => order(h) >= OWN).map((h) => h.b);
+    headTools.replaceChildren(...before, ...own, ...after);
   }
 
   // ---- 状态显示
   let shownPage = null,
     shownKind = undefined,
+    compact = false,
     drawn = null; // 书签标记按哪个播放器、哪个时长画的：{p, d}
   function refresh() {
     tg = M()?.target() ?? null;
     const p = player();
     row.dataset.kind = tg?.kind ?? '';
+    let changed = false; // 文件名或文件类型变了：重新排按钮区
     if (tg?.page !== shownPage) {
+      changed = true;
       shownPage = tg?.page ?? null;
       if (shownPage) {
         const { book, page } = tg,
@@ -129,19 +146,36 @@ export function install(ctx) {
         name.replaceChildren(fileName(page, media ? () => M()?.queue?.locate({ book, page }) : null));
       } else name.replaceChildren();
     }
+    line.hidden = !(tg?.kind === 'video' || tg?.kind === 'audio');
     mid.classList.toggle('fb-void', !p);
-    place(tg?.kind);
+    if (tg?.kind !== shownKind) {
+      changed = true;
+      shownKind = tg?.kind;
+    }
     states();
     progress();
+    if (changed) fit();
   }
-  // 三个按钮位：按文件类型放按钮、「⋯」或空位（位置固定）。
-  function place(kind) {
-    if (kind === shownKind) return;
-    shownKind = kind;
+  // 本模块的按钮：按文件类型排列，窄时次要按钮收进「⋯」（core/filebar.mjs arrange）。
+  function place(tight) {
+    const { row: ids, more: inMore } = arrange(shownKind, tight);
+    const next = ids.map((id) => (id === 'more' ? more : slots[id]));
+    if (tight === compact && next.length === own.length && next.every((b, i) => b === own[i])) return;
+    compact = tight;
     moreH.hide();
-    const { row: places, more: inMore } = arrange(kind);
-    tools.replaceChildren(...places.map((id, i) => (id === 'more' ? more : id ? slots[id] : voids[i])));
+    own = next;
+    compose();
     pop.replaceChildren(...inMore.map((id) => slots[id]));
+  }
+  // 窄窗口：先不收起；文件名被截断且宽度不到 NAME_MIN（或标题行溢出）时把次要按钮收进「⋯」。
+  const cut = () => {
+    const h = name.querySelector('.mid-name > span');
+    return !!h && h.scrollWidth > h.clientWidth + 0.5;
+  };
+  function fit() {
+    place(false);
+    if (!showing()) return;
+    if ((name.clientWidth < NAME_MIN && cut()) || head.scrollWidth > head.clientWidth + 1) place(true);
   }
   function states() {
     const p = player(),
@@ -214,9 +248,19 @@ export function install(ctx) {
       });
   }
   ctx.on('controlbar', (on) => {
-    if (on) refresh();
-    else moreH.hide();
+    if (on) {
+      refresh();
+      fit();
+    } else moreH.hide();
   });
+  let rowWidth = 0;
+  new ResizeObserver(() => {
+    // 总控栏变宽 / 变窄（窗口缩放、侧栏停靠）时重新排；高度变化（播放行出现 / 消失）不用
+    const w = row.clientWidth;
+    if (w === rowWidth) return;
+    rowWidth = w;
+    if (showing()) fit();
+  }).observe(row);
   ctx.on('media', (key) => {
     if (!showing()) return;
     if (key === 'time') progress();

@@ -221,6 +221,53 @@ try {
   assert.match(named.meta, /^\d+ \/ 12 · \d+%$/, 'Current page / total · progress');
   assert.deepEqual([named.dot, named.role, named.tab], ['"·"', 'button', 0]);
   await shot('toolbar-name');
+  // 名称区悬停或键盘聚焦：左侧书架图标变色并填满底色（提示可以点击），名称区、图标、书名的尺寸与位置都不变。
+  {
+    const look = () =>
+      js(
+        `(()=>{const i=barTitle.querySelector(':scope>.i'),s=getComputedStyle(i),r=e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.width,b.height].map(v=>Math.round(v*10)/10).join();};return {color:s.color,bg:s.backgroundColor,shadow:s.boxShadow,boxes:[r(barTitle),r(i),r(bookTitle),r(bookMeta)].join('|')};})()`,
+      );
+    const still = () =>
+      js('Promise.all(barTitle.querySelector(":scope>.i").getAnimations().map(a=>a.finished)).then(()=>true)');
+    const rest = await look(),
+      n = await box('#barTitle');
+    assert.equal(rest.bg, 'rgba(0, 0, 0, 0)', 'No icon background at rest');
+    await move(n.x, n.y);
+    await delay(250);
+    await still();
+    const hot = await look();
+    assert.notEqual(hot.color, rest.color, 'Hover: the icon changes colour');
+    assert.notEqual(hot.bg, 'rgba(0, 0, 0, 0)', 'Hover: the icon background is filled');
+    assert.equal(
+      hot.bg,
+      await js('getComputedStyle(barTitle.querySelector(":scope>.i")).boxShadow.match(/rgb[^)]*\\)/)[0]'),
+    );
+    assert.equal(hot.boxes, rest.boxes, 'Hover changes no size or position');
+    await shot('toolbar-name-hover');
+    await move(400, 300);
+    await delay(250);
+    await still();
+    assert.deepEqual(await look(), rest, 'Back to normal after leaving');
+    // 键盘聚焦（Tab 键交互之后）同样高亮。
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Shift',
+      code: 'ShiftLeft',
+      windowsVirtualKeyCode: 16,
+    });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+    await js('barTitle.focus()');
+    assert.equal(await js('barTitle.matches(":focus-visible")'), true);
+    await delay(250);
+    await still();
+    const focused = await look();
+    assert.deepEqual(
+      [focused.color, focused.bg, focused.boxes],
+      [hot.color, hot.bg, rest.boxes],
+      'Keyboard focus looks like hover',
+    );
+    await js('reader.focus()');
+  }
   await key('t', 'KeyT');
   await wait(async () => (await both()).join() === 'false,false', 'T hides both');
   // 只显示了其中一个（底缘弹出的总控栏）：T 把两者都显示。
@@ -504,9 +551,71 @@ try {
     ['none', 'none', 'none', 'none', 'none'],
   );
   assert.equal(await js(`getComputedStyle(query).userSelect`), 'text');
+  // 系统右键菜单全局屏蔽（输入框、可编辑文本除外）：只 preventDefault、不阻止冒泡，阅读区右键照常打开书签面板。
+  {
+    await js(`(()=>{window.ctxLog=[];document.addEventListener('contextmenu',e=>ctxLog.push([e.target.id||e.target.localName,e.defaultPrevented]));
+      const add=(html)=>{const t=document.createElement('template');t.innerHTML=html;const el=t.content.firstChild;el.style.cssText='position:fixed;left:200px;top:200px;width:160px;height:30px;z-index:99';document.body.append(el);return el;};
+      window.ctxTry=(html)=>{const el=add(html);const r=el.getBoundingClientRect();return [el,r.left+r.width/2,r.top+r.height/2];};})()`);
+    const right = async (x, y) => {
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await cdp('Input.dispatchMouseEvent', {
+          type,
+          button: 'right',
+          buttons: type === 'mousePressed' ? 2 : 0,
+          clickCount: 1,
+          x,
+          y,
+        });
+      await delay(80);
+    };
+    const tryOn = async (html) => {
+      const [x, y] = await js(`(()=>{const [el,x,y]=ctxTry(${JSON.stringify(html)});window.ctxEl=el;return [x,y];})()`);
+      await js('ctxLog.length=0');
+      await right(x, y);
+      const got = await js('ctxLog.slice()');
+      await js('ctxEl.remove()');
+      return got;
+    };
+    // 输入框、多行文本、可编辑文本：保留系统菜单；按钮、复选框、普通文字：屏蔽。
+    assert.deepEqual(await tryOn('<input id="cmText" type="text">'), [['cmText', false]], 'Text input keeps the menu');
+    assert.deepEqual(await tryOn('<input id="cmSearch" type="search">'), [['cmSearch', false]]);
+    assert.deepEqual(await tryOn('<textarea id="cmArea"></textarea>'), [['cmArea', false]]);
+    assert.deepEqual(await tryOn('<div id="cmEdit" contenteditable="true">x</div>'), [['cmEdit', false]]);
+    assert.deepEqual(
+      await tryOn('<input id="cmBox" type="checkbox">'),
+      [['cmBox', true]],
+      'A checkbox is not a text box',
+    );
+    assert.deepEqual(await tryOn('<button id="cmBtn">b</button>'), [['cmBtn', true]]);
+    assert.deepEqual(await tryOn('<p id="cmP">plain text</p>'), [['cmP', true]], 'Plain text: blocked');
+    // 工具栏上：屏蔽。
+    await js('tab.click()');
+    await wait(() => js('!bar.hidden'));
+    await settle('#bar');
+    {
+      const b = await box('#bar');
+      await js('ctxLog.length=0');
+      await right(b.x, b.y);
+      assert.deepEqual(
+        (await js('ctxLog.slice()')).map((x) => x[1]),
+        [true],
+        'Blocked on the toolbar',
+      );
+    }
+    await key('Escape', 'Escape');
+    await wait(() => js('bar.hidden'));
+    // 阅读区：屏蔽，事件照常冒泡到书签面板的处理（打开书签面板）。
+    await js('ctxLog.length=0');
+    await right(width / 2, height / 2);
+    await wait(() => js('!document.querySelector(".bm-panel").hidden'), 'right click still opens the bookmark panel');
+    assert.deepEqual(await js('ctxLog.map(x=>x[1])'), [true], 'Blocked and still bubbling');
+    await key('Escape', 'Escape');
+    await wait(() => js('document.querySelector(".bm-panel").hidden'));
+  }
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: 32px edge zone on the top, left and right, 48px at the bottom, T shows / hides the toolbar and the control bar together, name area (one line, 320px, opens the shelf by click or Enter), position shows read / total with stable button positions, no text selection in buttons, top edge popup, centred icon row with tooltips, title row, leave to fade out, no corner menu button, keyboard access, edgeTop off, bottom control bar, click pages only, WCO-safe top, wrapping in narrow windows, Esc / T, WASD / arrow keys',
+    'PASS: system context menu blocked except in text boxes (bubbling kept, bookmark panel still opens), name area icon highlighted on hover / keyboard focus without moving, 32px edge zone on the top, left and right, 48px at the bottom, T shows / hides the toolbar and the control bar together, name area (one line, 320px, opens the shelf by click or Enter), position shows read / total with stable button positions, no text selection in buttons, top edge popup, centred icon row with tooltips, title row, leave to fade out, no corner menu button, keyboard access, edgeTop off, bottom control bar, click pages only, WCO-safe top, wrapping in narrow windows, Esc / T, WASD / arrow keys',
   );
 } finally {
   if (ws?.readyState === 1) {
