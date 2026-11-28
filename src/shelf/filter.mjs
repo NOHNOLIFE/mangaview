@@ -13,7 +13,7 @@ extend({
 export function install(ctx, S) {
   const { books, t, fmt, get, put } = ctx;
   const draw = (...a) => S.draw(...a);
-  const byTitle = (...a) => S.byTitle(...a);
+  const inOrder = (...a) => S.inOrder(...a);
   // 过期书只出现在“过期书籍”里，其他列表不显示，避免被当成可读的书。
   const inView = (b, v = S.view) => (ctx.expired(b) ? v === 'expired' : v === 'all' || b.place === v);
 
@@ -115,7 +115,7 @@ export function install(ctx, S) {
   }
   syncInputs();
   function filtered() {
-    return byTitle([...books.values()].filter((b) => inView(b) && matches(b)));
+    return inOrder([...books.values()].filter((b) => inView(b) && matches(b)));
   }
   const rangeText = (f) =>
     f.min && f.max

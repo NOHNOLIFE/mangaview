@@ -32,6 +32,9 @@ await browserTest(
     const reading = await js('bookTitle.textContent');
     await js('barTitle.click()');
     await wait(() => js('shelf.open'), 'shelf');
+    // 按名称整理一次，便于按显示顺序断言。
+    await js(`sortBtn.click();sortPop.querySelector('[data-sort="nameAsc"]').click()`);
+    await wait(() => js(`notice.textContent==='8 books arranged'`), 'arranged by name');
     // 显示模式按钮：瀑布流 → 全图显示 → 填充。
     await js('layoutBtn.click();layoutBtn.click()');
     assert.equal(await js('layoutBtn.dataset.mode'), 'fill');
@@ -85,6 +88,7 @@ await browserTest(
     assert.deepEqual(await menu(), [
       'All books: 8',
       'Copy titles (8)',
+      'Move to top (8)',
       'Move to library (8)',
       'Add to the play list (2)',
       'Clear shelf (8)',
@@ -108,7 +112,7 @@ await browserTest(
     assert.deepEqual(await toolRow(), row0, 'The count badge does not move the toolbar');
     assert.deepEqual(
       await menu(),
-      ['Selected books: 3', 'Copy titles (3)', 'Move to library (3)', 'Delete selected books (3)'],
+      ['Selected books: 3', 'Copy titles (3)', 'Move to top (3)', 'Move to library (3)', 'Delete selected books (3)'],
       'No clear-shelf item while selecting',
     );
     assert.equal(await js(`[...bulkActions.querySelectorAll('button')].at(-1).className`), 'danger');
@@ -117,6 +121,7 @@ await browserTest(
     assert.deepEqual(await menu(), [
       'Selected books: 4',
       'Copy titles (4)',
+      'Move to top (4)',
       'Move to library (4)',
       'Add to the play list (1)',
       'Delete selected books (4)',

@@ -410,6 +410,17 @@ try {
   await wait(async () => /^Alpha · Page \d+$/.test(await marked()));
   // 没有书签的书：最近书签是列表里前面一本书（Beta）的最后一个，高亮并滚到它。
   await book('Gamma', false);
+  // 新添加的书排在最前：再按名称整理一次，让它排到 Beta 之后。
+  await js(`barTitle.click()`);
+  await wait(() => js('shelf.open'));
+  await js(`sortBtn.click();sortPop.querySelector('[data-sort="nameAsc"]').click()`);
+  await wait(() => js(`notice.textContent==='3 books arranged'`));
+  await js('shelf.close()');
+  // 列表只在切书时自己滚动：切到 Beta 再切回 Gamma。
+  await nav('prev');
+  await wait(() => js(`bookTitle.textContent==='Beta'`));
+  await nav('next');
+  await wait(() => js(`bookTitle.textContent==='Gamma'`));
   await wait(async () => (await marked()) === 'Beta · Page 10', 'The last bookmark of the book before');
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll'),keep=new Map(${JSON.stringify(original)});
     for(const b of all){if(b.title==='Gamma')await library('delete',b.id);else{b.bookmarks=keep.get(b.id);await library('put',b);}}

@@ -1,7 +1,7 @@
 // 书架界面：书架（在读列表）/ 书库（大量藏书）/ 全部 / 过期书籍；纯封面的列表（显示模式：全图显示 / 填充 / 瀑布流）、筛选与搜索预设、
 // 书架预设、标签、多选与批量操作、恢复。
 // 本文件是书架的唯一入口：建立子模块共享的 S，按顺序装配各子模块，并负责重画（draw）、列表页签、显示模式切换与关闭处理。
-// 子模块：sort 排序；covercache 封面与指纹的后台生成；filter 筛选状态（criteria 为纯逻辑）；layout 列表布局与焦点；card 卡片；
+// 子模块：sort 书的顺序与「整理顺序」菜单（order 为纯逻辑）；covercache 封面与指纹的后台生成；filter 筛选状态（criteria 为纯逻辑）；layout 列表布局与焦点；card 卡片；
 // actions 卡片上的操作按钮；select 多选（picks 为纯逻辑）；bulk 批量操作；filterbar 筛选界面；presets 搜索预设；shelfsets 书架预设
 // （两种预设的菜单是 presetmenu）；storage 存储空间；rename 书名；tags 标签；restore 恢复（pairing 为配对规则）。共用的小工具在 util.mjs。
 import { extend } from '../core/lang.mjs';
@@ -83,7 +83,7 @@ export function install(ctx) {
   const setActive = (...a) => S.setActive(...a);
   const flushFilter = (...a) => S.flushFilter(...a);
 
-  // ---- 绘制。reason：open 打开书架（焦点落在当前书并居中）；view 切换列表；filter 改筛选（回到第一本）；sort 改排序；
+  // ---- 绘制。reason：open 打开书架（焦点落在当前书并居中）；view 切换列表；filter 改筛选（回到第一本）；sort 整理了顺序；
   // update（默认，外部调用）数据变化后增量更新：保留滚动位置和焦点，被删的书由相邻的书接替焦点。
   function draw(reason = 'update') {
     if (!opened) {

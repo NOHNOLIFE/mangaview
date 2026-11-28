@@ -1,6 +1,6 @@
 // 发布时与 index.html 的 <title> 版本号一起修改；不 skipWaiting，阅读中的窗口保持使用完整旧版本。
 const prefix = 'mangaview-shell:' + self.registration.scope + ':',
-  cacheName = prefix + '2.2.4';
+  cacheName = prefix + '2.2.5';
 const shell = [
     'app.webmanifest',
     'icons/192.png',
@@ -128,6 +128,7 @@ const shell = [
     'src/shelf/filterbar.mjs',
     'src/shelf/import.mjs',
     'src/shelf/layout.mjs',
+    'src/shelf/order.mjs',
     'src/shelf/pairing.mjs',
     'src/shelf/pick.mjs',
     'src/shelf/picks.mjs',

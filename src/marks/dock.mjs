@@ -1,6 +1,6 @@
 import { clipEnd } from '../core/model.mjs';
 import { list, entries, key, endKey } from './list.mjs';
-// 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书籍排序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
+// 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书的顺序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
 const DWELL = 150,
   MIN_W = 160,
   BROWSE = 1500; // DWELL / MIN_W：与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge。BROWSE：手动滚动书架书签列表后这段时间内不自动定位

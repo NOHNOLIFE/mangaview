@@ -178,6 +178,7 @@ try {
   assert.deepEqual(await js(`[...bulkActions.querySelectorAll('button')].map(b=>b.textContent)`), [
     '退出多选',
     '复制书名 1',
+    '移动到顶部 1',
     '删除已选书籍 1',
   ]);
   await js(`bulkActions.querySelector('.bulk-exit').click()`);
@@ -185,6 +186,7 @@ try {
   await js('bulkBtn.click()');
   assert.deepEqual(await js(`[...bulkActions.querySelectorAll('button')].map(b=>b.textContent)`), [
     '复制书名 3',
+    '移动到顶部 3',
     '批量恢复…',
     '全部删除（3）',
   ]);

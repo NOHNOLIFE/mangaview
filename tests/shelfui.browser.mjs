@@ -480,16 +480,16 @@ try {
   await js('presetPop.hidePopover()');
   await js('filters.reset()');
   await wait(async () => (await names()).length > 5);
-  // 7b. 排序菜单：与预设同样的弹出层；当前项打勾，方向键 + Enter 选择，Esc 只关闭菜单。
-  assert.equal(await js('sortBtn.title'), 'Sort: Name · ascending');
+  // 7b. 「整理顺序」菜单：与预设同样的弹出层；各项点一次整理一次（没有打勾的当前项），方向键 + Enter 选择，Esc 只关闭菜单。
+  assert.equal(await js('sortBtn.title'), 'Arrange books');
   await js('sortBtn.focus()');
   await press('enter');
   await wait(() => js(`sortPop.matches(':popover-open')`));
   await wait(() => js(`sortPop.contains(document.activeElement)`));
   assert.equal(
-    await js(`document.activeElement.dataset.sort+'|'+document.activeElement.getAttribute('aria-checked')`),
-    'nameAsc|true',
-    'Focus lands on the current sort',
+    await js(`document.activeElement.dataset.sort+'|'+sortPop.querySelectorAll('[aria-checked]').length`),
+    'addedNew|0',
+    'Focus lands on the first item; nothing is checked',
   );
   assert.deepEqual(await js(`[...sortPop.querySelectorAll('.sp-item')].map(b=>b.textContent)`), [
     'Date added · descending',
@@ -502,16 +502,16 @@ try {
   await shot('shelf-sort-menu');
   await press('down');
   await press('enter');
-  await wait(() => js(`!sortPop.matches(':popover-open')&&sortBtn.dataset.sort==='nameDesc'`));
-  assert.equal(await js(`localStorage.getItem('mv2:shelfSort')`), '"nameDesc"');
+  await wait(() => js(`!sortPop.matches(':popover-open')&&/ books arranged$/.test(notice.textContent)`));
+  assert.equal(await js(`localStorage.getItem('mv2:shelfSort')`), null, 'Arranging stores no sort setting');
   assert.equal(await js('document.activeElement.id'), 'sortBtn');
   await press('enter');
   await wait(() => js(`sortPop.matches(':popover-open')`));
   await press('esc');
   await wait(() => js(`!sortPop.matches(':popover-open')`));
   assert.equal(await js('shelf.open'), true);
-  await js(`sortBtn.click();sortPop.querySelector('[data-sort="nameAsc"]').click()`);
-  assert.equal(await js('sortBtn.dataset.sort'), 'nameAsc');
+  await js(`notice.textContent='';sortBtn.click();sortPop.querySelector('[data-sort="nameAsc"]').click()`);
+  await wait(() => js(`/ books arranged$/.test(notice.textContent)`));
   // 8. 标签联想：输入即列出匹配的已有标签，↓ + Enter 选用；输入为空时最近用过的排在最前。
   await js(`query.value='B20';query.dispatchEvent(new Event('input',{bubbles:true}))`);
   await wait(async () => JSON.stringify(await names()) === '["B20"]');

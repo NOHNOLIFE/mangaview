@@ -169,7 +169,7 @@ const ctx = {
   },
   emit,
   // ---- 由后装的模块提供：这里先放默认值，安装后被覆盖
-  orderBooks: (list) => list.sort((a, b) => natural(title(a), title(b))), // 书架页（shelf/）：按「书籍排序」排序
+  orderBooks: (list) => list.sort((a, b) => natural(title(a), title(b))), // 书架页（shelf/sort.mjs）：按书的位次排成显示顺序
   matchFilter: () => true, // 书架页（shelf/）：是否符合书架页的筛选条件
   drawShelf() {}, // 书架页（shelf/）：重绘书架页
   redrawShelf() {

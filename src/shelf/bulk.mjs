@@ -1,5 +1,6 @@
 // 书架的批量操作菜单（「批量操作」按钮，在显示模式按钮右侧）：顶部一行说明对象与数量——多选时（select.mjs）是已选的书，
-// 这一行右端另有「退出多选」；否则是当前列表里筛选出的全部书。各项作用于这个对象：复制书名 N、移入书架 / 书库（数量为实际会移动的）、
+// 这一行右端另有「退出多选」；否则是当前列表里筛选出的全部书。各项作用于这个对象：复制书名 N、移动到顶部 N（保持它们之间的先后，sort.mjs 的 S.toTop）、
+// 移入书架 / 书库（数量为实际会移动的，移过去的排在最前）、
 // 添加到播放列表（含视频、音频的书按显示顺序追加，与卡片上的按钮同一个动作，浏览器不支持画中画时没有）；多选时另有
 // 「删除已选书籍 N」（先确认，只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选书籍 N」），
 // 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。移动书籍（S.move）也在这里。
@@ -25,6 +26,7 @@ extend({
     '選択した {n} 冊の記録・タグ・しおりを削除しますか？ 元のファイルは削除されません。',
     '선택한 {n}권의 기록, 태그, 책갈피를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
   ],
+  bulkTop: ['Move to top ({n})', '移动到顶部 {n}', '先頭へ移動 {n}', '맨 위로 이동 {n}'],
   bulkToShelf: ['Move to shelf ({n})', '移入书架 {n}', '本棚へ移動 {n}', '책장으로 이동 {n}'],
   bulkToLibrary: ['Move to library ({n})', '移入书库 {n}', 'ライブラリへ移動 {n}', '서고로 이동 {n}'],
   bulkQueue: ['Add to the play list ({n})', '添加到播放列表 {n}', '再生リストに追加 {n}', '재생 목록에 추가 {n}'],
@@ -35,14 +37,9 @@ export function install(ctx, S) {
   const inView = (...a) => S.inView(...a);
   const restoreBatch = (...a) => S.restoreBatch(...a);
   async function move(list, place) {
-    // 分批并发写入：数千本时不逐本串行等待。
-    for (let i = 0; i < list.length; i += 200)
-      await Promise.all(
-        list.slice(i, i + 200).map((b) => {
-          b.place = place;
-          return ctx.persist(b);
-        }),
-      );
+    // 移过去的书排到最前（保持它们之间的先后）；每本书只保存一次。
+    for (const b of list) b.place = place;
+    await S.saveAll([...new Set([...list, ...S.lift(list)])]);
     notice(null, fmt(place === 'shelf' ? 'movedShelfN' : 'movedLibraryN', { n: list.length }));
     draw();
     ctx.emit('books');
@@ -110,6 +107,7 @@ export function install(ctx, S) {
       n++;
     };
     if (list.length) btn('copy', fmt('bulkCopy', { n: list.length }), () => ctx.copy(list.map(ctx.title).join('\n')));
+    if (list.length) btn('to-top', fmt('bulkTop', { n: list.length }), () => S.toTop(list));
     const removeItem = () =>
       btn('trash', fmt('bulkRemove', { n: list.length }), () => removePicked(S.pickedBooks()), 'danger');
     if (S.view === 'expired') {

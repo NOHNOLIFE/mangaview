@@ -1,5 +1,6 @@
-// 书架预设（页签一行的「书架预设」按钮与菜单）：保存的是当前书架里有哪些书（书的 id 集合）。点选一个预设：预设里仍存在的书都放进书架，
-// 书架里其余的书移到书库；过期书籍不动；只影响书架与书库的归属，不影响筛选。当前书架没有保存为任何预设（含相对当前预设已修改）
+// 书架预设（页签一行的「书架预设」按钮与菜单）：保存的是当前书架里有哪些书和它们的顺序（书的 id，按显示顺序）。点选一个预设：预设里仍存在的书
+// 都放进书架并按保存的顺序排好，书架里其余的书移到书库的最前；过期书籍不动；只影响书架与书库的归属和书架里的顺序，不影响筛选。
+// 存了顺序的预设（ordered）顺序变了也算「已修改」；旧预设没有存顺序，只按有哪些书处理（移进书架的书排在最前），用当前书架更新后才带顺序。当前书架没有保存为任何预设（含相对当前预设已修改）
 // 且切换会把书移到书库时，先确认（列出会移到书库的书，说明不会删除任何记录）。切换时退出多选。
 // 与搜索预设同一套菜单（presetmenu.mjs）：停留在当前预设、「已修改」、用当前书架更新、保存为新预设、退出预设（不移动任何书）、改名、删除、
 // 预设多时可搜索。
@@ -8,7 +9,7 @@
 import { extend } from '../core/lang.mjs';
 import { $ } from './util.mjs';
 import { presetMenu } from './presetmenu.mjs';
-import { cleanSets, shelfIds, plan, sameShelf, savedAs } from './picks.mjs';
+import { cleanSets, shelfIds, plan, sameShelf, sameOrder, savedAs } from './picks.mjs';
 
 extend({
   sets: ['Shelf presets', '书架预设', '本棚プリセット', '책장 프리셋'],
@@ -54,8 +55,13 @@ export function install(ctx, S) {
   const load = () => cleanSets(get('shelfSets', []));
   S.sets = load();
   S.setId = S.sets.some((p) => p.id === get('shelfSet', null)) ? get('shelfSet', null) : null;
-  // 判断用的书目：{id, place, expired}。
-  const list = () => [...books.values()].map((b) => ({ id: b.id, place: b.place, expired: ctx.expired(b) }));
+  // 判断用的书目：{id, place, expired}，按显示顺序。
+  const list = () =>
+    ctx.orderBooks([...books.values()]).map((b) => ({ id: b.id, place: b.place, expired: ctx.expired(b) }));
+  const modified = (p) => {
+    const all = list();
+    return !sameShelf(all, p.ids) || (!!p.ordered && !sameOrder(all, p.ids));
+  };
   // 每次修改前读最新值（别的窗口可能刚改过），改完写回。
   function save(change) {
     S.sets = load();
@@ -80,16 +86,17 @@ export function install(ctx, S) {
     }
     S.clearPicks();
     setCurrent(p.id);
-    const moves = [...toShelf.map((id) => [id, 'shelf']), ...toLibrary.map((id) => [id, 'library'])];
-    for (let i = 0; i < moves.length; i += 200)
-      await Promise.all(
-        moves.slice(i, i + 200).map(([id, place]) => {
-          const b = books.get(id);
-          if (!b) return null;
-          b.place = place;
-          return ctx.persist(b);
-        }),
-      );
+    // 移到书库的排到最前（保持原来的先后）；书架按预设保存的顺序排好，旧预设没有顺序时移进书架的排到最前。每本书只保存一次。
+    const pick = (ids) => ids.map((id) => books.get(id)).filter(Boolean),
+      out = pick(toLibrary),
+      into = pick(toShelf),
+      changed = new Set([...out, ...into]);
+    for (const b of out) b.place = 'library';
+    for (const b of into) b.place = 'shelf';
+    for (const b of S.lift(out)) changed.add(b);
+    const kept = p.ordered ? S.arrangeAs(pick(p.ids).filter((b) => !ctx.expired(b))) : S.lift(into);
+    for (const b of kept) changed.add(b);
+    await S.saveAll([...changed]);
     notice(null, fmt('setApplied', { s: p.name }));
     S.draw();
     ctx.emit('books');
@@ -97,13 +104,13 @@ export function install(ctx, S) {
   const menu = presetMenu(ctx, $('setBtn'), $('setPop'), {
     items: () => S.sets,
     current: () => S.setId,
-    modified: (p) => !sameShelf(list(), p.ids),
+    modified,
     sub: (p) => fmt('setBooks', { n: size(p) }),
     addLabel: () => t('setSave'),
     addDisabled: () => false,
     defaultName: () => fmt('setDefault', { n: S.sets.length + 1 }),
     create(name) {
-      const p = { id: crypto.randomUUID(), name, ids: shelfIds(list()) };
+      const p = { id: crypto.randomUUID(), name, ids: shelfIds(list()), ordered: true };
       save((sets) => sets.push(p));
       setCurrent(p.id);
     },
@@ -111,7 +118,10 @@ export function install(ctx, S) {
     update(p) {
       save((sets) => {
         const x = sets.find((s) => s.id === p.id);
-        if (x) x.ids = shelfIds(list());
+        if (x) {
+          x.ids = shelfIds(list());
+          x.ordered = true;
+        }
       });
     },
     rename(p, name) {
@@ -140,6 +150,6 @@ export function install(ctx, S) {
     if (S.setId && !S.sets.some((p) => p.id === S.setId)) setCurrent(null);
     menu.sync();
   });
-  // 书架重画（书的归属变了、语言变了等）时更新按钮的「已修改」状态。
+  // 书架重画（书的归属或顺序变了、语言变了等）时更新按钮的「已修改」状态。
   S.drawSets = () => menu.sync();
 }

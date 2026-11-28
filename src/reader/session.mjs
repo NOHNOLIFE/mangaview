@@ -102,7 +102,7 @@ export function reloadView(anchor = here()) {
   updateProgress();
 }
 // 阅读列表（规则见 core/reading.mjs）：书架页当前选中的页签（ctx.listView，由 shelf.mjs 提供；选中「过期书籍」时沿用之前的页签）里、
-// 符合筛选条件（ctx.matchFilter）的书，按书籍排序（ctx.orderBooks），跳过过期书。与当前书在哪个列表无关。
+// 符合筛选条件（ctx.matchFilter）的书，按书架页里的顺序（ctx.orderBooks），跳过过期书。与当前书在哪个列表无关。
 // 上一本 / 下一本、跨书运行（engine.mjs、media/order.mjs）、书签快捷键跨书与书架书签列表（marks/dock.mjs）、删除当前书后切书都用它。
 export function readingList() {
   const list = ctx.listView?.() ?? listOf();

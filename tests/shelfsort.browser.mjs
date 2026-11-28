@@ -1,4 +1,4 @@
-// 书籍排序、书名编辑、B 快捷键端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
+// 整理顺序（一次性排序）、书名编辑、B 快捷键端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
@@ -138,26 +138,25 @@ try {
     js(
       `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.name').textContent]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join()`,
     );
-  const sortBy = (v) => js(`sortBtn.click();sortPop.querySelector('[data-sort="${v}"]').click()`);
-  assert.equal(await js('sortBtn.dataset.sort'), 'addedNew', 'Default: newest added first');
-  assert.equal(await order(), 'Book C,Book B,Book A');
-  await sortBy('addedOld');
-  assert.equal(await order(), 'Book A,Book B,Book C');
-  await sortBy('nameDesc');
-  assert.equal(await order(), 'Book C,Book B,Book A');
-  await sortBy('nameAsc');
-  assert.equal(await order(), 'Book A,Book B,Book C');
-  await sortBy('folderNew');
-  await wait(async () => (await order()) === 'Book B,Book A,Book C');
+  // 整理顺序：点一次整理一次（读完需要的数据后一次排好），等列表变成期望的顺序。
+  const sortBy = async (v, want) => {
+    await js(`sortBtn.click();sortPop.querySelector('[data-sort="${v}"]').click()`);
+    await wait(async () => (await order()) === want);
+  };
+  assert.equal(await js('sortBtn.title'), 'Arrange books');
+  assert.equal(await order(), 'Book C,Book B,Book A', 'Default: newest added first');
+  await sortBy('addedOld', 'Book A,Book B,Book C');
+  await sortBy('nameDesc', 'Book C,Book B,Book A');
+  await sortBy('nameAsc', 'Book A,Book B,Book C');
+  await sortBy('folderNew', 'Book B,Book A,Book C');
   assert.ok(
     await js(
       `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).every(b=>Number.isFinite(b.folderTime)))`,
     ),
     'Folder times are stored',
   );
-  await sortBy('folderOld');
-  assert.equal(await order(), 'Book C,Book A,Book B');
-  // 设置持久保存；上一本 / 下一本按同一顺序（当前是最后添加的 Book C，folderOld 下它排第一）。
+  await sortBy('folderOld', 'Book C,Book A,Book B');
+  // 顺序随书目保存；上一本 / 下一本按同一顺序（当前是最后添加的 Book C，按文件夹时间正序整理后它排第一）。
   await js('shelf.close()');
   await js('reader.focus()');
   await js(`document.querySelector('#controlbar [data-act="next"]').click()`);
@@ -168,10 +167,10 @@ try {
   await wait(() => js(`bookTitle.textContent==='Book B'`));
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
-  assert.equal(await js('sortBtn.dataset.sort'), 'folderOld');
-  assert.equal(await order(), 'Book C,Book A,Book B');
-  // 编辑书名：显示名改变并参与排序和搜索，文件夹名不变；留空恢复。
-  await sortBy('nameAsc');
+  await wait(async () => (await order()) === 'Book C,Book A,Book B');
+  assert.equal(await js(`localStorage.getItem('mv2:shelfSort')`), null, 'No sort setting is stored');
+  // 编辑书名：显示名改变并参与搜索，文件夹名不变，顺序不随之重排；留空恢复。
+  await sortBy('nameAsc', 'Book A,Book B,Book C');
   const card = (n) =>
     `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='${n}')`;
   await js(
@@ -182,7 +181,7 @@ try {
   assert.equal(await js('renameHint.textContent'), 'Original name: Book A. Leave empty to restore it.');
   await js(`renameInput.value='  Zeta  ';renameForm.requestSubmit()`);
   await wait(() => js('!renameBook.open'));
-  await wait(async () => (await order()) === 'Book B,Book C,Zeta');
+  await wait(async () => (await order()) === 'Zeta,Book B,Book C');
   const rec = await js(
     `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.name==='Zeta'))`,
   );
@@ -207,7 +206,7 @@ try {
     false,
   );
   await shot('shelf-sort');
-  // Shift+S / Shift+↓ 下一本、Shift+W / Shift+↑ 上一本（按书架排序：名称正序 A、B、C）：按下切换一次，按住（自动重复）不连续切换。
+  // Shift+S / Shift+↓ 下一本、Shift+W / Shift+↑ 上一本（按书架上的顺序：已按名称整理为 A、B、C）：按下切换一次，按住（自动重复）不连续切换。
   await js('shelf.close()');
   await wait(() => js(`bookTitle.textContent==='Book B'`));
   await js('reader.focus()');
@@ -280,7 +279,7 @@ try {
   assert.equal(await js('document.querySelector(".hold").hidden'), true, 'No ring for page keys');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: B shortcut, shelf sort (added / folder time / name, both directions), persistence, prev/next order, rename and restore, Shift+W / S / ↑ / ↓ change books once per press, holding A / D / arrows does not change books',
+    'PASS: B shortcut, arranging the shelf once (added / folder time / name, both directions), order kept across reloads, prev/next order, rename in place and restore, Shift+W / S / ↑ / ↓ change books once per press, holding A / D / arrows does not change books',
   );
 } finally {
   if (ws?.readyState === 1) {

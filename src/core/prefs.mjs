@@ -25,7 +25,6 @@ export const prefs = new Set([
     'shelfmarks',
     'shelfmarksWidth',
     'focusMode',
-    'shelfSort',
     'shelfView',
   ]),
   synced = new Map();

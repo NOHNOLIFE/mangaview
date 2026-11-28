@@ -1,39 +1,97 @@
-// 书架排序：书架、书库、所有书籍共用的书籍排序（ctx.orderBooks）、排序菜单，以及按文件夹时间排序时在后台补算文件夹时间。
+// 书的顺序与「整理顺序」菜单（纯逻辑见 order.mjs）。
+// 书架、书库、全部、过期书籍各列表都按每本书的位次排列（ctx.orderBooks），上一本 / 下一本、书架书签也按它；顺序只在明确的操作里改变，不随数据自动重排：
+// - 整理顺序（工具条的排序按钮）：按添加时间、文件夹时间或名称把对象排好一次——多选时是已选的书，否则是当前列表里筛选出的全部书；
+//   只在这些书原有的位置之间重排。按文件夹时间整理时先读完还没有文件夹时间的书（只读文件元数据，串行，显示进度），读完后一次排好，
+//   其间列表不动；再次整理即放弃上一次未完成的。
+// - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）；移入书架 / 书库、重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
+// 旧版的排序设置 shelfSort（持续生效的排序）：首次载入时按它整理一次，之后删掉这个键。
 import { natural } from '../core/model.mjs';
 import { readMissingTimes } from '../core/sources.mjs';
 import { extend } from '../core/lang.mjs';
 import { $, anchor } from './util.mjs';
+import { SORTS, byRank, arrange, lift, sorter } from './order.mjs';
 
 extend({
-  sortNow: ['Sort: {s}', '排序：{s}', '並べ替え：{s}', '정렬: {s}'],
+  arrangeHint: [
+    'Sorts once. The order then stays as it is; books you add or move go first.',
+    '只整理这一次，之后顺序保持不变；新添加、移动的书排在最前。',
+    '一度だけ並べ替えます。その後の順序は変わらず、追加・移動した本は先頭に入ります。',
+    '한 번만 정렬합니다. 이후 순서는 그대로이며, 추가하거나 옮긴 책은 맨 앞에 놓입니다.',
+  ],
+  arranged: ['{n} books arranged', '已整理 {n} 本书的顺序', '{n} 冊を並べ替えました', '{n}권의 순서를 정리했습니다'],
+  arrangeTimes: [
+    'Reading folder times {i} / {n}…',
+    '正在读取文件夹时间 {i} / {n}…',
+    'フォルダー日時を読み込み中 {i} / {n}…',
+    '폴더 시간 읽는 중 {i} / {n}…',
+  ],
+  moveTop: ['Move to top', '移动到顶部', '先頭へ移動', '맨 위로 이동'],
+  toppedN: ['{n} moved to the top', '已将 {n} 本移动到顶部', '{n} 冊を先頭へ移動', '{n}권을 맨 위로 이동'],
 });
 // S：书架各子模块共享的状态与函数（见 shelf.mjs）。
 export function install(ctx, S) {
-  const { books, t, fmt, make, icon, get, put, shelf } = ctx;
+  const { books, t, fmt, make, notice, get, dropKey } = ctx;
   const draw = (...a) => S.draw(...a);
   const queue = (...a) => S.queue(...a);
-  // ---- 书籍排序：书架、书库、所有书籍共用一个设置，上一本 / 下一本和书架书签列表也按此顺序（ctx.orderBooks）。
-  // 文件夹时间：浏览器读不到文件夹本身的修改时间，用其中最新一张图片的修改时间代替；未知的排在最后。
-  const SORTS = ['addedNew', 'addedOld', 'folderNew', 'folderOld', 'nameAsc', 'nameDesc'];
-  let sortBy = get('shelfSort', 'addedNew');
-  if (!SORTS.includes(sortBy)) sortBy = 'addedNew';
   const byName = (a, b) => natural(ctx.title(a), ctx.title(b));
-  const byNumber = (key, dir) => (a, b) => {
-    const ka = Number.isFinite(a[key]),
-      kb = Number.isFinite(b[key]);
-    return ka !== kb ? (ka ? -1 : 1) : ka && a[key] !== b[key] ? dir * (a[key] - b[key]) : byName(a, b);
+  // 显示顺序：位次大的在前，相同时按名称。
+  const inOrder = (list) => list.sort(byRank(byName));
+  ctx.orderBooks = inOrder;
+  // 位次写进内存，返回改过的书；保存分批并发（数千本时不逐本串行等待）。
+  const setRanks = (pairs) =>
+    pairs.map(([b, r]) => {
+      b.rank = r;
+      return b;
+    });
+  async function saveAll(list) {
+    for (let i = 0; i < list.length; i += 200) await Promise.all(list.slice(i, i + 200).map((b) => ctx.persist(b)));
+  }
+  // 这些书移到最前（保持它们现在的先后）/ 按给出的先后排好；只改内存，返回改过的书，由调用方保存。
+  S.lift = (list) => setRanks(lift(inOrder([...list]), books.values()));
+  S.arrangeAs = (list) => setRanks(arrange(list));
+  S.saveAll = saveAll;
+  S.toTop = async (list) => {
+    await saveAll(S.lift(list));
+    notice(null, fmt('toppedN', { n: list.length }));
+    draw();
+    ctx.emit('books');
   };
-  const compare = {
-    addedNew: byNumber('added', -1),
-    addedOld: byNumber('added', 1),
-    folderNew: byNumber('folderTime', -1),
-    folderOld: byNumber('folderTime', 1),
-    nameAsc: byName,
-    nameDesc: (a, b) => byName(b, a),
-  };
-  const byTitle = (list) => list.sort(compare[sortBy]);
-  ctx.orderBooks = byTitle;
-  // 排序菜单：与预设菜单同样的弹出层；按钮只显示图标，当前排序写在提示文字里。
+  // 文件夹时间：浏览器读不到文件夹本身的修改时间，用其中最新一个文件的修改时间代替，记在书上（内容变化时由刷新、重新关联清掉）。
+  // 只读还没有的；过期书读不到，按未知处理。
+  async function readTimes(list, active) {
+    const todo = list.filter((b) => !Number.isFinite(b.folderTime) && !ctx.expired(b));
+    let i = 0;
+    for (const b of todo) {
+      if (!active()) return;
+      notice(null, fmt('arrangeTimes', { i: ++i, n: todo.length }), 120000);
+      await queue(async () => {
+        if (!active() || !books.has(b.id) || Number.isFinite(b.folderTime)) return;
+        await readMissingTimes(b, () => active() && books.has(b.id));
+        if (!active() || !books.has(b.id)) return;
+        let time = -Infinity;
+        for (const p of b.pages) if (Number.isFinite(p.lastModified) && p.lastModified > time) time = p.lastModified;
+        if (time > -Infinity) {
+          b.folderTime = time;
+          await ctx.persist(b);
+        }
+      });
+    }
+  }
+  const target = () => (S.picking() ? S.pickedBooks() : [...S.shown]);
+  let job = 0;
+  async function arrangeBy(kind) {
+    const id = ++job,
+      picked = target();
+    if (!SORTS.includes(kind) || picked.length < 2) return;
+    if (kind.startsWith('folder')) await readTimes(picked, () => id === job);
+    if (id !== job) return;
+    const list = picked.map((b) => books.get(b.id)).filter(Boolean);
+    await saveAll(S.arrangeAs([...list].sort(sorter(kind, byName))));
+    notice(null, fmt('arranged', { n: list.length }));
+    draw('sort');
+    ctx.emit('books');
+  }
+  // 菜单：与预设菜单同样的弹出层；顶部一行说明对象（同批量操作菜单），各项点一次整理一次，没有“当前排序”。
   const sortLabel = {
       addedNew: 'bsAddedNew',
       addedOld: 'bsAddedOld',
@@ -44,98 +102,55 @@ export function install(ctx, S) {
     },
     sortBtn = $('sortBtn'),
     sortPop = $('sortPop');
-  function setSort(v) {
-    if (!SORTS.includes(v) || v === sortBy) return;
-    sortBy = v;
-    put('shelfSort', sortBy);
-    draw('sort');
-    ctx.emit('books');
-    sweepTimes();
-  }
   function drawSortBtn() {
-    sortBtn.title = fmt('sortNow', { s: t(sortLabel[sortBy]) });
+    sortBtn.title = t('shelfSort');
     sortBtn.setAttribute('aria-label', sortBtn.title);
-    sortBtn.dataset.sort = sortBy;
   }
   function drawSortPop() {
+    const picking = S.picking(),
+      n = target().length,
+      head = make('div', 'bulk-head' + (picking ? ' picking' : ''));
+    head.append(make('p', '', fmt(picking ? 'bulkPicked' : 'bulkAll', { n })));
     sortPop.replaceChildren(
+      head,
       ...SORTS.map((v) => {
-        const b = make('button', 'sp-item');
+        const b = make('button', 'sp-item', t(sortLabel[v]));
         b.type = 'button';
         b.dataset.sort = v;
-        b.setAttribute('role', 'menuitemradio');
-        b.setAttribute('aria-checked', String(v === sortBy));
-        b.append(icon('check'), make('span', '', t(sortLabel[v])));
-        b.onclick = () => {
+        b.setAttribute('role', 'menuitem');
+        b.disabled = n < 2;
+        b.onclick = ctx.safe(() => {
           sortPop.hidePopover();
           sortBtn.focus();
-          setSort(v);
-        };
+          return arrangeBy(v);
+        });
         return b;
       }),
+      make('p', 'sp-note', t('arrangeHint')),
     );
   }
   sortPop.addEventListener('beforetoggle', (e) => {
     if (e.newState === 'open') drawSortPop();
   });
   sortPop.addEventListener('toggle', (e) => {
-    if (e.newState === 'open') sortPop.querySelector('[aria-checked=true]')?.focus({ preventScroll: true });
+    if (e.newState === 'open') sortPop.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
   });
   sortPop.addEventListener('keydown', (e) => {
-    const items = [...sortPop.querySelectorAll('button')],
+    const items = [...sortPop.querySelectorAll('button:not(:disabled)')],
       i = items.indexOf(document.activeElement),
       n = items.length;
     const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
-    if (j == null) return;
+    if (j == null || !n) return;
     e.preventDefault();
     items[j].focus();
   });
-  // 按文件夹时间排序时才计算（只读文件元数据，串行，不与阅读抢硬盘）；算出新值后刷新列表。
-  let timing = false,
-    retime = false;
-  async function sweepTimes() {
-    if (!sortBy.startsWith('folder')) return;
-    if (timing) {
-      retime = true;
-      return;
-    }
-    timing = true;
-    retime = false;
-    let changed = false,
-      drawn = Date.now();
-    const refresh = () => {
-      changed = false;
-      drawn = Date.now();
-      if (shelf.open) draw();
-      ctx.emit('books');
-    };
-    try {
-      for (const b of [...books.values()]) {
-        if (Number.isFinite(b.folderTime) || ctx.expired(b) || !books.has(b.id)) continue;
-        await ctx.disk.turn(); // 多个窗口时只由持有后台磁盘任务的窗口读盘，且只在窗口可见时（core/windows.mjs 的 ctx.disk）
-        if (Number.isFinite(b.folderTime) || !books.has(b.id)) continue; // 等待期间别的窗口已经算好
-        await queue(async () => {
-          await readMissingTimes(b, () => books.has(b.id));
-          if (!books.has(b.id)) return;
-          let t = -Infinity;
-          for (const p of b.pages) if (Number.isFinite(p.lastModified) && p.lastModified > t) t = p.lastModified;
-          if (t > -Infinity) {
-            b.folderTime = t;
-            await ctx.persist(b);
-            changed = true;
-          }
-        });
-        if (changed && Date.now() - drawn > 1000) refresh();
-      }
-    } finally {
-      timing = false;
-      if (changed) refresh();
-      if (retime) setTimeout(sweepTimes, 800);
-    }
+  // 旧版的排序设置：按它整理一次（文件夹时间只用已经算出的），之后删掉；默认的「添加时间 · 反序」与没有位次时的顺序相同，不用写。
+  const old = get('shelfSort', null);
+  if (old != null) {
+    dropKey('shelfSort');
+    if (SORTS.includes(old) && old !== 'addedNew') saveAll(S.arrangeAs([...books.values()].sort(sorter(old, byName))));
   }
-  setTimeout(sweepTimes, 1500);
-  ctx.on('books', () => setTimeout(sweepTimes, 800));
-  S.byTitle = byTitle;
+  S.inOrder = inOrder;
   S.drawSortBtn = drawSortBtn;
   anchor(sortPop, sortBtn, true);
 }

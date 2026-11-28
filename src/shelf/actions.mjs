@@ -2,8 +2,8 @@
 // 已失效的书：恢复、（空位）、删除、更多。按钮位置不随状态移动。
 // 含视频、音频的书（未失效、浏览器支持画中画时）另有「影音文件添加到画中画播放列表」：在这一行按钮下方、靠右（不挤占四个固定位置），
 // 点击把整本书的视频、音频追加到播放列表（ctx.media.queue.addBook：不替换、不播放），提示追加了几项（都已在列表里时也提示）。
-// 「更多」弹出菜单（书架里共用一个弹出层 #cardMenu，打开时按书生成菜单项）：重命名、设置封面、复制书名；
-// 源找不到时编辑标签也在菜单里；已失效的书只有重命名、设置封面。菜单可用方向键、Home / End、回车操作，Esc 关闭后焦点回到「更多」。
+// 「更多」弹出菜单（书架里共用一个弹出层 #cardMenu，打开时按书生成菜单项）：重命名、设置封面、复制书名、移动到顶部（sort.mjs 的 S.toTop）；
+// 源找不到时编辑标签也在菜单里；已失效的书只有重命名、设置封面、移动到顶部。菜单可用方向键、Home / End、回车操作，Esc 关闭后焦点回到「更多」。
 import { extend } from '../core/lang.mjs';
 import { $ } from './util.mjs';
 import { kindsOf } from './criteria.mjs';
@@ -49,6 +49,7 @@ export function install(ctx, S) {
     add('pencil', t('rename'), () => S.editName(live(b)));
     add('cover', t('coverSet'), () => ctx.pickCover?.(live(b)));
     if (!ex) add('copy', t('titleCopy'), () => ctx.copy(ctx.title(live(b))));
+    add('to-top', t('moveTop'), () => S.toTop([live(b)]));
     return list;
   }
   function place(btn) {

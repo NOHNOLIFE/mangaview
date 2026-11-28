@@ -338,6 +338,7 @@ try {
     `${card('A')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:1,screenY:2}))`,
   );
   await wait(() => js(`${card('A')}.classList.contains('active')`));
+  await delay(500); // 新添加的书排在最前，其余卡片的移动过渡结束后再量位置
   const icons = (t) =>
     js(
       `[...${card(t)}.querySelectorAll('.actions>*')].map(x=>x.querySelector('use')?.getAttribute('href')??x.className)`,
@@ -360,11 +361,12 @@ try {
   await js(`${card('A')}.querySelector('.more').focus()`);
   await press('enter');
   await wait(() => js(`cardMenu.matches(':popover-open')`));
-  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-copy']);
+  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-copy', '#i-to-top']);
   assert.deepEqual(await js(`[...cardMenu.querySelectorAll('[role=menuitem]')].map(x=>x.textContent)`), [
     '编辑书名',
     '设置封面',
     '复制书名',
+    '移动到顶部',
   ]);
   assert.equal(
     await js(`document.activeElement===cardMenu.querySelector('[role=menuitem]')`),
@@ -372,10 +374,10 @@ try {
     'Focus moves into the menu',
   );
   assert.equal(await js(`${card('A')}.querySelector('.more').getAttribute('aria-expanded')`), 'true');
-  // 菜单在「更多」按钮下方、右对齐，不超出窗口。
+  // 菜单在「更多」按钮下方（放不下时在上方）、右对齐，不超出窗口。
   assert.ok(
     await js(
-      `(()=>{const m=cardMenu.getBoundingClientRect(),b=${card('A')}.querySelector('.more').getBoundingClientRect();return m.top>=b.bottom&&Math.abs(m.right-b.right)<1&&m.left>=0&&m.bottom<=innerHeight;})()`,
+      `(()=>{const m=cardMenu.getBoundingClientRect(),b=${card('A')}.querySelector('.more').getBoundingClientRect();return (m.top>=b.bottom||m.bottom<=b.top)&&Math.abs(m.right-b.right)<1&&m.left>=0&&m.top>=0&&m.bottom<=innerHeight;})()`,
     ),
   );
   await shot('card-menu');
@@ -384,11 +386,11 @@ try {
   assert.equal(await focused(), '设置封面');
   await press('up');
   await press('up');
-  assert.equal(await focused(), '复制书名', 'Arrow keys wrap');
+  assert.equal(await focused(), '移动到顶部', 'Arrow keys wrap');
   await press('home');
   assert.equal(await focused(), '编辑书名');
   await press('end');
-  assert.equal(await focused(), '复制书名');
+  assert.equal(await focused(), '移动到顶部');
   await press('esc');
   await wait(() => js(`!cardMenu.matches(':popover-open')`));
   assert.equal(await js('shelf.open'), true, 'Esc closes only the menu');
@@ -441,12 +443,12 @@ try {
   assert.deepEqual(await icons('S2'), ['#i-link', '#i-archive', '#i-trash', '#i-more']);
   assert.deepEqual(await slots('S2'), normal, 'Same positions as a normal book');
   await js(`${card('S2')}.querySelector('.more').click()`);
-  assert.deepEqual(await menuIcons(), ['#i-tag', '#i-pencil', '#i-cover', '#i-copy']);
+  assert.deepEqual(await menuIcons(), ['#i-tag', '#i-pencil', '#i-cover', '#i-copy', '#i-to-top']);
   await shot('card-lost');
   await js(`cardMenu.querySelector('[role=menuitem]').click()`);
   await wait(() => js('tagEditor.open'));
   await js('tagEditor.close()');
-  // 12. 已失效的书：恢复、（空位）、删除、更多（编辑书名、设置封面）；位置与其他状态相同。
+  // 12. 已失效的书：恢复、（空位）、删除、更多（编辑书名、设置封面、移动到顶部）；位置与其他状态相同。
   await js(`document.querySelector('[data-view="expired"]').click()`);
   await wait(() => js(`!!${card('A')}`));
   await js(
@@ -456,7 +458,7 @@ try {
   assert.deepEqual(await icons('A'), ['#i-link', 'slot', '#i-trash', '#i-more']);
   assert.deepEqual(await slots('A'), normal, 'Same positions as a normal book');
   await js(`${card('A')}.querySelector('.more').click()`);
-  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover']);
+  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-to-top']);
   await press('esc');
   // 13. 瀑布流与紧凑布局（约 360px 宽）：四个按钮仍在卡片内一行排开。
   await js(`document.querySelector('[data-view="all"]').click()`);
@@ -476,6 +478,8 @@ try {
   );
   await wait(() => js(`${card('B')}.classList.contains('active')`));
   assert.ok(await inside('B'), 'Compact: buttons inside the card');
+  await js(`${card('B')}.scrollIntoView({block:'center'})`); // 新添加的书排在最前，B 不一定在首屏
+  await delay(200);
   await js(`${card('B')}.querySelector('.more').click()`);
   assert.ok(
     await js(

@@ -491,6 +491,16 @@ button.tag[aria-pressed='true'] {
 .sort-pop {
   min-width: 13rem;
 }
+/* 「整理顺序」菜单底部的说明：整理只做一次。 */
+.sp-note {
+  max-width: 17rem;
+  margin: 4px 0 2px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--line2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
 /* 卡片的「更多」菜单（actions.mjs）：悬停与键盘焦点同一高亮。 */
 .card-menu {
   min-width: 11rem;

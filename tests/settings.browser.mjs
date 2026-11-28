@@ -247,7 +247,8 @@ try {
     await openSettings();
     await js(`settings.querySelector('[data-id=bakImport] button').click()`);
   };
-  await importFile(text);
+  // 旧版本的备份里可能带着书架排序设置（shelfSort）：合并时不带入。
+  await importFile(JSON.stringify({ ...data, storage: { ...data.storage, 'mv2:shelfSort': '"nameDesc"' } }));
   await wait(() => js(`document.querySelector('dialog.bak-ask')?.open`));
   assert.match(await js(`document.querySelector('.bak-ask .bak-summary').textContent`), /2 books and \d+ thumbnails/);
   assert.match(await js(`document.querySelector('.bak-ask .bak-note').textContent`), /reconnect each folder/);
@@ -284,6 +285,14 @@ try {
   assert.equal(s.ls['mv2:lang'], '"zh"');
   assert.equal(s.ls['mv2:custom'], '1');
   await wait(() => js(`notice.textContent.includes('导入完成：新增 1 本，合并 1 本')`));
+  assert.equal(s.ls['mv2:shelfSort'], undefined);
+  assert.equal(
+    await js(
+      `(async()=>{const {library}=await ${store};return (await library('getAll')).filter(b=>b.title!=='Beta'&&'rank' in b).length;})()`,
+    ),
+    0,
+    '合并导入不带入旧的书架排序设置，本机的书不会被按它重排',
+  );
 
   // 5. 损坏或不是备份的文件：给出提示，数据不变。
   const snapshot = async () => {
@@ -347,7 +356,7 @@ try {
   // 7. 还原默认设置：需确认；只清除设置和布局（偏好键），书籍、书签、标签、缩略图、阅读位置和未知键都保留；重新载入后提示。
   await js(`localStorage.setItem('mv2:fit','false');localStorage.setItem('mv2:shelfmarks','true');localStorage.setItem('mv2:width','300');localStorage.setItem('mv2:edgeTop','false');localStorage.setItem('mv2:custom','1');
     localStorage.setItem('mv2:ovLayout','"masonry"');localStorage.setItem('mv2:shelfLayout','"masonry"');localStorage.setItem('mv2:shelfPanel','true');localStorage.setItem('mv2:shelfFilter','{"q":"Al","min":"","max":"","tags":[],"marked":false,"preset":null}');
-    localStorage.setItem('mv2:shelfSort','"nameDesc"');localStorage.setItem('mv2:shelfView','"library"');localStorage.setItem('mv2:shelfmarksWidth','300');
+    localStorage.setItem('mv2:shelfView','"library"');localStorage.setItem('mv2:shelfmarksWidth','300');
     localStorage.setItem('mv2:shelfPresets','[{"id":"p1","name":"Mine","f":{"q":"Al"}}]');localStorage.setItem('mv2:recentTags','["action"]')`);
   await go(other);
   await wait(() => js(`document.body.classList.contains('shelfmarks')`));
@@ -365,7 +374,7 @@ try {
   s = await state();
   assert.deepEqual(s.books, kept.books);
   assert.deepEqual(s.thumbs, kept.thumbs);
-  // 书架的布局、筛选、排序、视图与全屏总览的显示模式（旧的 ovLayout 载入时转成 ovPagesView / ovMarksView）属于偏好；书架预设和最近用过的标签是用户数据，保留（由下面的“其余键保留”检查）。
+  // 书架的布局、筛选、视图与全屏总览的显示模式（旧的 ovLayout 载入时转成 ovPagesView / ovMarksView）属于偏好；书架预设和最近用过的标签是用户数据，保留（由下面的“其余键保留”检查）。
   const prefKeys = [
     'lang',
     'autoCheck',
@@ -381,7 +390,6 @@ try {
     'shelfDisplay',
     'shelfPanel',
     'shelfFilter',
-    'shelfSort',
     'shelfView',
     'shelfmarksWidth',
   ].map((k) => 'mv2:' + k);

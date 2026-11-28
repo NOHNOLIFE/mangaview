@@ -323,7 +323,7 @@ export function unionById(mine, incoming) {
   return JSON.stringify([...a, ...b.filter((x) => !ids.has(x?.id))]);
 }
 // 合并：同 id 以本机记录为准，只并入标签和书签（含区段书签，见 mergeMarks）、补上自定义封面；阅读位置只补缺；收藏的播放列表、书架预设按 id 取并集（unionById）；
-// 设置覆盖（mv2:last 除外）；缩略图只补缺。
+// 设置覆盖（mv2:last 除外；旧备份里的书架排序设置 shelfSort 不带入，免得下次载入时按它重排本机的书）；缩略图只补缺。
 export async function merge(ctx, data) {
   ctx.flush();
   const saved = new Map((await ctx.library('getAll')).map((b) => [b.id, b]));
@@ -347,7 +347,8 @@ export async function merge(ctx, data) {
   const keys = new Set(await ctx.thumbs('getAllKeys'));
   for (const x of data.thumbs) if (!keys.has(x.key)) await ctx.thumbs('put', x.value, x.key);
   for (const [k, v] of data.storage) {
-    if (k === PREFIX + 'last' || (k.startsWith(PREFIX + 'pos:') && localStorage.getItem(k) !== null)) continue;
+    if (k === PREFIX + 'last' || k === PREFIX + 'shelfSort') continue;
+    if (k.startsWith(PREFIX + 'pos:') && localStorage.getItem(k) !== null) continue;
     localStorage.setItem(k, BY_ID.has(k) ? unionById(localStorage.getItem(k), v) : v);
   }
   return { added, merged };

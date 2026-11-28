@@ -244,7 +244,7 @@ const strings = {
     '원래 이름: {name}. 비워 두면 원래 이름으로 돌아갑니다.',
   ],
   controlBar: ['Control bar', '总控栏', 'コントロールバー', '컨트롤 바'],
-  shelfSort: ['Sort books', '书籍排序', '本の並べ替え', '책 정렬'],
+  shelfSort: ['Arrange books', '整理顺序', '並び順を整理', '순서 정리'],
   bsAddedNew: ['Date added · descending', '添加时间 · 反序', '追加日時 · 降順', '추가일 · 내림차순'],
   bsAddedOld: ['Date added · ascending', '添加时间 · 正序', '追加日時 · 昇順', '추가일 · 오름차순'],
   bsFolderNew: ['Folder time · descending', '文件夹时间 · 反序', 'フォルダー日時 · 降順', '폴더 시간 · 내림차순'],

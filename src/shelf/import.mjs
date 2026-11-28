@@ -10,7 +10,10 @@ import { $, shelf, notice } from '../ui/dom.mjs';
 import { current, select } from '../reader/session.mjs';
 import { toolsState } from '../reader/shell.mjs';
 import { sameDir, relink, relinkAll, findMerged, rebuild } from './relink.mjs';
+import { topRank } from './order.mjs';
 let ctx;
+// 新添加和重复添加（已有记录、再次导入）的书都排到列表最前：位次（order.mjs）取比所有书都靠前的值，随这次保存一起写入。
+const front = () => topRank(books.values());
 // 不对未打开的书读取原图；目录本身的只读句柄可跨启动保存。
 // 同一个文件夹（句柄相同）对应同一本单文件夹书；同名但位置不同的文件夹是不同的书。
 // 同一个文件夹还可以是任意多本合并作品中的一卷：导入它时，这些书里的这一卷也按最新内容更新。
@@ -53,9 +56,10 @@ async function addGroup(group, place = 'shelf', later = null) {
   }
   if (book) {
     book.place = place;
+    book.rank = front();
     await relink(book, group);
   } else {
-    book = normalize({ id: crypto.randomUUID(), sortOverride: null, ...group, place });
+    book = normalize({ id: crypto.randomUUID(), sortOverride: null, ...group, place, rank: front() });
     books.set(book.id, book);
     await persist(book);
   }
@@ -148,6 +152,7 @@ export async function addMerged(roots, groups, place = importPlace(), odd = null
   let book = await findMerged(roots, folders);
   if (book) {
     book.place = place;
+    book.rank = front();
     if (roots?.length) book.roots = roots;
     await rebuild(book, order);
   } else {
@@ -167,6 +172,7 @@ export async function addMerged(roots, groups, place = importPlace(), odd = null
       ...(names.length === 1 && { path: names[0] }),
       ...(roots?.length && { roots }),
       place,
+      rank: front(),
       sources: order.map(({ group, key }) => ({
         key,
         title: group.title,
