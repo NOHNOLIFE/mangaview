@@ -142,7 +142,7 @@
 .mv-tile .mid-name {
   max-width: 100%;
 }
-/* 音频：与音频书签同一种样子（art.mjs / art.css，名称条与类型角标的样式在 bookmarks.css 的 .bm-name / .bm-type）：
+/* 音频：与音频书签同一种样子（art.mjs / art.css，名称条 .mv-strip / .mv-fname 在 art.css，类型角标 .bm-type 在 bookmarks.css）：
    整块是封面或占位图，不压暗；音乐图标 + 时长在右下、文件名在下沿的名称条上，右上留给书签角标。 */
 .mv-tile.audio {
   display: block;
