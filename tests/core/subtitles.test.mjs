@@ -9,6 +9,7 @@ import {
   clockOf,
   cueIndex,
   cueStep,
+  cueDir,
   findCues,
 } from '../../src/core/subtitles.mjs';
 import {
@@ -360,6 +361,13 @@ test('字幕上的拖动：上一条 / 下一条的开始时间，一次一条',
   const back = [];
   for (let t = 9.5, i; (i = cueStep(LIST, t, -1)) >= 0; t = LIST[i].start) back.push(LIST[i].start);
   assert.deepEqual(back, [4, 3, 0]);
+});
+test('字幕上的拖动方向：像滑动屏幕，向左拖是下一条、向右拖是上一条', () => {
+  assert.equal(cueDir(-30), 1, 'left: next');
+  assert.equal(cueDir(30), -1, 'right: previous');
+  assert.equal(cueDir(-0.5, -1), 1, 'dragged back across: the direction follows');
+  assert.equal(cueDir(0, -1), -1, 'no movement: keeps the direction');
+  assert.equal(cueDir(0), 1);
 });
 test('字幕列表的搜索：不区分大小写与全角半角，空白搜索是全部', () => {
   assert.deepEqual(findCues(LIST, ''), [0, 1, 2, 3, 4]);

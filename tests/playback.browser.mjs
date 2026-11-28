@@ -1,5 +1,5 @@
-// 主窗口的播放（media/shell.mjs、track.mjs、driver.mjs）：视频全屏跟随当前曲目（含别的书里的视频），文件栏对暂停的当前曲目的释放规则
-// （空格、长按 D 随之作用于视窗中心的文件），画面在外部容器时页内占位的那一帧 / 缩略图与点击，显示位置跟随上一次的明确选择，字幕字号。
+// 主窗口的播放（media/shell.mjs、track.mjs、driver.mjs）：视频全屏跟随当前曲目（含别的书里的视频），当前文件不随滚动、切书改变
+// （暂停的当前曲目仍是文件栏、空格、长按 D 作用的对象；没有当前曲目时跟随视窗中心），画面在外部容器时页内占位的那一帧 / 缩略图与点击，显示位置跟随上一次的明确选择，字幕字号。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -8,7 +8,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { MEDIA_FIXTURES } from './media-fixtures.mjs';
+import { MEDIA_FIXTURES, CTX_HOOK } from './media-fixtures.mjs';
 const binary = process.argv[2];
 if (!binary) throw Error('Usage: node tests/playback.browser.mjs <chrome-or-edge-executable>');
 const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-playback-'));
@@ -92,10 +92,10 @@ try {
 
   await cdp('Runtime.enable');
   await cdp('Page.enable');
-  // 测试里经 ctx 调用接口：ctx 不暴露到全局，这里在它被赋上 fileBar 时记下（只在测试页里）。
+  // 测试里经 ctx 调用接口：ctx 不暴露到全局，这里在它被赋上 fileBar 时记下（只在测试页里）；另有 mvClearQueue（media-fixtures.mjs）。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `Object.defineProperty(navigator,'languages',{value:['en-US']});localStorage.setItem('mv2:autoplay','false');
-    Object.defineProperty(Object.prototype,'fileBar',{configurable:true,set(v){Object.defineProperty(this,'fileBar',{value:v,writable:true,configurable:true,enumerable:true});window.mvCtx=this;}});`,
+    ${CTX_HOOK}`,
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
@@ -230,7 +230,8 @@ try {
     'Leaving: parked again, still playing, nothing left over in the reader',
   );
 
-  // ---- B3 文件栏的释放规则：暂停的当前曲目滚出视窗时文件栏回到视窗中心所在的页，空格开始自动滚动；回到它所在处又显示它。
+  // ---- B3 当前文件不随滚动、切书改变：暂停的当前曲目滚出视窗、视窗中心是别的媒体、切到别的书时，文件栏、空格、长按 D 仍作用于它；
+  // 没有当前曲目时文件栏跟随视窗中心，空格在图片上开始自动滚动。
   assert.ok(await js(`toPage('05 song.wav')`));
   await tap(page('05 song.wav') + ' .mv-head');
   await playing('05 song.wav');
@@ -240,29 +241,56 @@ try {
   await js('reader.focus()');
   await key(' ', 'Space', 32);
   await wait(() => js(`elOf('05 song.wav').paused`), 'Space pauses the track shown in the file bar');
-  await wait(async () => (await fbName()) === '01', 'paused and away: the file bar shows the centre page');
-  assert.equal(await js('track()'), '05 song.wav', 'The track is not cancelled');
+  assert.ok(await js(`toPage('04 film.webm')`));
+  await delay(300);
+  assert.deepEqual(
+    [await js(`[mvCtx.media.target()?.page.name,track()]`), await fbName()],
+    [['05 song.wav', '05 song.wav'], '05 song'],
+    'Paused, another media at the centre: still the current file',
+  );
   const t5 = await js(`elOf('05 song.wav').currentTime`);
   await key('d', 'KeyD', 68, { hold: true });
   await delay(900);
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68 });
-  assert.equal(await js(`elOf('05 song.wav').currentTime`), t5, 'Hold D does not seek the paused track away');
+  assert.ok((await js(`elOf('05 song.wav').currentTime`)) > t5 + 0.5, 'Hold D seeks the paused track');
+  await key(' ', 'Space', 32);
+  await playing('05 song.wav');
+  assert.equal(
+    await js(`elOf('04 film.webm')?.paused??true`),
+    true,
+    'Space resumes the track, not the video at the centre',
+  );
+  await key(' ', 'Space', 32);
+  await wait(() => js(`elOf('05 song.wav').paused`), 'paused again');
+  // 切到别的书：仍是它，空格恢复它播放。
+  await js(`open('Beta')`);
+  await wait(() => js(`bookTitle.textContent==='Beta'`), 'Beta');
+  await delay(300);
+  assert.deepEqual(
+    [await js(`[mvCtx.media.target()?.page.name,mvCtx.media.target()?.book.title]`), await fbName()],
+    [['05 song.wav', 'Alpha'], '05 song'],
+    'Another book: still the current file',
+  );
+  await key(' ', 'Space', 32);
+  await playing('05 song.wav');
+  await key(' ', 'Space', 32);
+  await wait(() => js(`elOf('05 song.wav').paused`), 'paused in the other book');
+  // 没有当前曲目：文件栏跟随视窗中心。
+  await js(`mvClearQueue()`);
+  await wait(() => js('track()===null'), 'no track');
+  assert.ok(await js(`toPage('02 other.webm')`));
+  await wait(async () => (await fbName()) === '02 other', 'no track: the file bar follows the centre page');
+  await js(`open('Alpha')`);
+  await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha again');
+  assert.ok(await js(`toPage('01.svg')`));
+  await wait(async () => (await fbName()) === '01', 'the centre image');
+  await js('reader.focus()');
   await js(`${B('mode-comic')}.click()`);
   await key(' ', 'Space', 32);
-  await wait(running, 'Space starts auto-scroll now');
+  await wait(running, 'Space on an image starts auto-scroll');
   await key(' ', 'Space', 32);
   await wait(async () => !(await running()), 'stopped');
-  assert.equal(await js(`elOf('05 song.wav').paused`), true, 'The paused track stays paused');
   await js(`${B('mode-mixed')}.click()`);
-  await js(`mvCtx.media.queue.toggle()`);
-  await wait(
-    async () => (await fbName()) === '05 song',
-    'playing again (as from picture-in-picture): back in the file bar',
-  );
-  await js(`mvCtx.media.queue.toggle()`);
-  await wait(async () => (await fbName()) === '01', 'paused again');
-  assert.ok(await js(`toPage('05 song.wav')`));
-  await wait(async () => (await fbName()) === '05 song', 'back where the paused track is: shown again');
 
   // ---- B5 画面在外部容器时的页内占位：搬走那一刻的一帧（压暗）；从未在页内显示过的用它的缩略图；点占位只收回、不翻屏。
   await js(
@@ -335,7 +363,18 @@ try {
   await key(' ', 'Space', 32);
   await wait(() => js(`elOf('04 film.webm').paused`), 'paused');
   assert.ok(await js(`toPage('05 song.wav')`));
-  await key(' ', 'Space', 32); // 暂停的视频不在视窗里：空格作用于视窗中心的音频
+  await key(' ', 'Space', 32); // 暂停的当前曲目不在视窗里：空格仍作用于它
+  await playing('04 film.webm');
+  assert.equal(
+    await js(`box.querySelector('.mv-screen video')===elOf('04 film.webm')`),
+    true,
+    'Space resumes the paused track, still in the container',
+  );
+  await key(' ', 'Space', 32);
+  await wait(() => js(`elOf('04 film.webm').paused`), 'paused again');
+  await js(`mvClearQueue()`);
+  await wait(() => js('track()===null'), 'no track');
+  await key(' ', 'Space', 32); // 没有当前曲目：空格作用于视窗中心的音频
   await playing('05 song.wav');
   assert.equal(
     await js(`box.querySelector('.mv-screen audio')===elOf('05 song.wav')`),
@@ -400,7 +439,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: playback in the main window: fullscreen follows the current track (next video, audio leaves, a video from another book), the file bar lets go of a paused track that leaves the view (Space, hold D, back again), the placeholder with the frame of that moment / the thumbnail, the placeholder only brings the picture back, the display position follows the last explicit choice (click, Space, auto-scroll stays in the page), larger subtitles',
+    'PASS: playback in the main window: fullscreen follows the current track (next video, audio leaves, a video from another book), the current file stays on a paused track scrolled away or in another book (file bar, Space resumes it, hold D), the centre page only without a track, the placeholder with the frame of that moment / the thumbnail, the placeholder only brings the picture back, the display position follows the last explicit choice (click, Space, auto-scroll stays in the page), larger subtitles',
   );
 } finally {
   if (ws?.readyState === 1) {

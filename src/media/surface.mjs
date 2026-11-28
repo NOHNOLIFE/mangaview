@@ -5,8 +5,8 @@
 //   偏移的规则（起步 ±2 秒、距离阈值）见 core/scrub.mjs。
 //   只对当前曲目（选中的媒体）、时长已知的生效；其他媒体上同样接手这个手势但什么也不做（横向拖动不定位、不算点击），竖向照常；
 // - 字幕文字（.mv-cue，只有它在字幕容器里接收指针）上，当前曲目有字幕时：单击 = 在字幕所在的窗口里打开字幕列表（subtitles.mjs 的
-//   ctx.media.subs.open，sublist.mjs）；按住横向拖动 = 松手时按方向跳到上一条 / 下一条字幕的开始时间（向右下一条，与快进一致；一次拖动只跳一条，
-//   规则见 core/subtitles.mjs cueStep），拖动中提示要跳到哪里，Esc 取消。不是当前曲目的媒体上的字幕与画面的其他地方一样；
+//   ctx.media.subs.open，sublist.mjs）；按住横向拖动 = 松手时按方向跳到上一条 / 下一条字幕的开始时间（像滑动屏幕：向左拖下一条、向右拖上一条，
+//   与画面上的快进 / 快退方向相反；一次拖动只跳一条，规则见 core/subtitles.mjs cueDir、cueStep），拖动中提示要跳到哪里，Esc 取消。不是当前曲目的媒体上的字幕与画面的其他地方一样；
 // - 提示显示在这块画面所在处（登记时给出的浮层，hud.mjs）。
 // 各处的差异只作为登记的参数：surface(根元素, opts) → 注销函数。按下 / 点击归包含它的最近一个登记：
 //   player(元素)：元素所在画面的播放器，不属于任何画面为 null（必填）；
@@ -25,7 +25,7 @@
 import { extend } from '../core/lang.mjs';
 import { clock } from '../core/model.mjs';
 import { offset, target } from '../core/scrub.mjs';
-import { cueStep } from '../core/subtitles.mjs';
+import { cueDir, cueStep } from '../core/subtitles.mjs';
 import { sideways, tap } from '../ui/dragscroll.mjs';
 
 extend({
@@ -106,7 +106,7 @@ export function install(ctx, S) {
       },
     };
   }
-  // 字幕上横向拖动的会话：方向随位移（拖回另一侧即换方向），松手时按当时的播放位置跳到上一条 / 下一条的开始时间。
+  // 字幕上横向拖动的会话：方向随位移（cueDir：向左拖下一条、向右拖上一条，拖回另一侧即换方向），松手时按当时的播放位置跳到上一条 / 下一条的开始时间。
   function cueSession(p, el, hud, fixed) {
     let dir = 0;
     const goal = () => {
@@ -118,7 +118,7 @@ export function install(ctx, S) {
       el,
       fixed,
       move(dx) {
-        const d = dx < 0 ? -1 : dx > 0 ? 1 : dir || 1;
+        const d = cueDir(dx, dir);
         if (d === dir) return;
         dir = d;
         const to = goal(),
