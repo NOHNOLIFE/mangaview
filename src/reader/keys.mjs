@@ -1,7 +1,7 @@
 // 按键：全局快捷键的分派（功能模块的按键经 ctx.keys 接入），按住 W / S 持续滚动，长按翻页键（交给 ctx.pageHold）。
 import { $, main, shelf, safe, showing } from '../ui/dom.mjs';
 import { books } from '../core/books.mjs';
-import { current, step, flush } from './session.mjs';
+import { current, step, flush, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { actions } from './actions.mjs';
 import { bar, showBar } from './toolbar.mjs';
@@ -35,13 +35,13 @@ function turn(d) {
   const to = ctx.single?.active ? null : ctx.media?.align?.(d, screenSpan());
   if (to == null) return screenStep(d);
   stopFling();
-  main.scrollTop = to;
+  view.top = to;
 }
 function startHold(code, d) {
   if (hold === code) return;
   stop();
   hold = code;
-  halt = cruise(main, () => HOLD_SPEED * d);
+  halt = cruise(view, () => HOLD_SPEED * d);
 }
 export function install(c) {
   ctx = c;

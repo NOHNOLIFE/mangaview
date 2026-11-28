@@ -418,7 +418,7 @@ export function install(ctx, { sheet }) {
     if (b && ctx.current === b && s.length === b.pages.length + 1) {
       view.browsing = false;
       if (pageKind(b.pages[i]) !== 'image') view.jump({ i, f: 0.5 });
-      else main.scrollTop = s[i];
+      else view.top = s[i];
     }
   }
   grid.addEventListener('click', (e) => {

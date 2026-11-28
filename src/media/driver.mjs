@@ -68,7 +68,7 @@ export function install(ctx, S) {
     if (!book) return false;
     const starts = ctx.view.panes?.[0]?.starts ?? [];
     let from = 0;
-    while (from < book.pages.length && starts[from + 1] != null && starts[from + 1] <= main.scrollTop) from++;
+    while (from < book.pages.length && starts[from + 1] != null && starts[from + 1] <= ctx.view.top) from++;
     const i = candidates(book, sectionMap(book)).find((x) => x >= from);
     if (i == null) return false;
     const page = book.pages[i],

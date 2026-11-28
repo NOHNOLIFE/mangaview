@@ -210,14 +210,14 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     );
     await js(`localStorage.removeItem('mv2:autoCheck')`);
     const geo = await js(
-      '({set:parseFloat(reader.firstElementChild.style.height),real:reader.scrollHeight,n:mvCtx.current.pages.length,w:reader.clientWidth})',
+      '({set:mvCtx.view.panes[0].starts.at(-1),real:reader.scrollHeight,n:mvCtx.current.pages.length,w:reader.clientWidth})',
     );
     row(
       '巨型书 ' + S,
       '正文长条高度（按页算出的）',
       geo.set,
       'px',
-      '浏览器实际 scrollHeight ' + geo.real + 'px；正文宽 ' + geo.w + 'px，' + geo.n + ' 页',
+      '浏览器实际 scrollHeight（窗口化后为当前窗口）' + geo.real + 'px；正文宽 ' + geo.w + 'px，' + geo.n + ' 页',
     );
 
     // ---- 2. 阅读窗口
@@ -230,7 +230,7 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     lay(V, '快速滚动期间', await js('mvB.took()'));
     await js('mvB.waitFor(()=>mvB.mainReady(),20000).catch(()=>0)');
     await js('mvB.took()');
-    const mid = await inPage('reader.scrollTop=reader.scrollHeight/2', 'mvB.mainReady()', 800);
+    const mid = await inPage('mvCtx.view.top=mvCtx.view.height/2', 'mvB.mainReady()', 800);
     fr(V, '拖到书中（scrollTop 设到一半）', mid, '到视窗内图片显示 ' + mid.out + 'ms');
     lay(V, '拖到书中之后', await js('mvB.took()'));
     let end = null;

@@ -216,7 +216,7 @@
     - `settings.mjs`：设置面板（按 group 渲染 `ctx.settings`）与还原默认设置。
   - `src/reader/`：阅读区
     - `actions.mjs`：按钮动作表（`ctx.actions`）与全局点击分派、主窗口屏蔽系统右键菜单（输入框除外）。
-    - `autoscroll.mjs`：匀速滚动的推进（`Glide` / `cruise`，总控的自动滚动与按住 W / S 共用）。
+    - `autoscroll.mjs`：匀速滚动的推进（`Glide` / `cruise`，总控的自动滚动与按住 W / S 共用，按书坐标的 `ctx.view.top`）。
     - `controlbar-dial.mjs`：总控栏上悬停弹出的小面板：速率、音量；音量按钮与小面板（`volumeDial`）也用在画中画面板的标题行（可装进别的文档）。
     - `controlbar.css`：总控栏的样式。
     - `controlbar.mjs`：底部总控栏（阅读、运行、媒体三区，中间是「自动滚动」大按钮）与其上方文件栏的行容器（`ctx.controlBar`）。
@@ -243,7 +243,7 @@
     - `toolbar.css`：顶部工具栏的样式。
     - `toolbar.mjs`：顶部工具栏与其下方的名称区（块级按钮，点击打开书架）。
     - `transport.mjs`：总控状态与自动滚动（`ctx.transport`），不含界面。
-    - `view.mjs`：虚拟化的正文与缩略图栏、图片读取与解码队列，文件名的显示（`midName` 中间省略、`fileName` 文件栏与画中画共用的可点击定位的文件名）。
+    - `view.mjs`：虚拟化的正文与缩略图栏（正文超过 `limits.strip` 时窗口化，读写位置用书坐标的 `top` / `height` / `max`）、图片读取与解码队列，文件名的显示（`midName` 中间省略、`fileName` 文件栏与画中画共用的可点击定位的文件名）。
   - `src/shelf/`：书架；子模块之间经 `shelf.mjs` 建立的共享对象 `S` 互相调用
     - `actions.mjs`：卡片上的操作按钮与「更多」菜单。
     - `add.mjs`：添加对话框。

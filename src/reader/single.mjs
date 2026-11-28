@@ -33,9 +33,9 @@ export function go(i) {
   const s = starts();
   if (!view.single || !s) return false;
   i = Math.max(0, Math.min(s.length - 2, Math.round(i)));
-  const top = main.scrollTop;
+  const top = view.top;
   view.jump({ i });
-  return Math.abs(main.scrollTop - top) >= 1;
+  return Math.abs(view.top - top) >= 1;
 }
 // 上一个 / 下一个文件。repeat：按住键时的连发，按 GAP 限速。
 export function flip(d, repeat = false) {
@@ -96,9 +96,9 @@ export function install(ctx) {
       return;
     }
     const top = s[index()];
-    if (top == null || Math.abs(main.scrollTop - top) < 1) return;
+    if (top == null || Math.abs(view.top - top) < 1) return;
     stop();
-    main.scrollTo({ top, behavior: reduced.matches ? 'instant' : 'smooth' });
+    view.scrollTo(top, !reduced.matches);
   }
   main.addEventListener(
     'scroll',
