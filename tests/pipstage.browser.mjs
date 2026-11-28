@@ -1,7 +1,8 @@
 // 画中画面板的内容区与主窗口的画面是同一套交互（src/media/surface.mjs）、同一个提示浮层（src/media/hud.mjs）：
 // 单击播放 / 暂停（按钮、占位的「在画中画显示」除外，拖动之后不算），横向拖动定位，竖向拖动什么也不做；
 // 面板里的操作（内容区拖动、窗口里的按键、时间处的快退 / 快进）提示都显示在面板里，样式与主窗口的相同、随内容区缩放；
-// 音频没有字幕时的音柱横向铺满、带与字幕相同的深色底（页内音频卡片的不变）；字幕加大、离底部 max(28px, 12%)，浮出的功能栏盖住时让到它上面。
+// 音频没有字幕时画中画里不显示音柱（页内音频卡片的不变）；字幕加大、离底部 max(20px, 8%)，浮出的功能栏盖住时让到它上面；
+// 内容区上转滚轮调音量（每格 5%），提示在面板里。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -167,14 +168,14 @@ try {
   const B = (x, y) => [8 + x, 8 + y]; // 容器内坐标 → 页面坐标
   const dockShown = () => js(`getComputedStyle(box.querySelector('.pip-dock')).visibility==='visible'`);
 
-  // ---- 字幕：字号随内容区宽度（6cqw，约为原来的 1.2 倍），离内容区底部 max(28px, 12%)；浮出的功能栏盖住时让到它上面。
+  // ---- 字幕：字号随内容区宽度（6cqw，约为原来的 1.2 倍），离内容区底部 max(20px, 8%)；浮出的功能栏盖住时让到它上面。
   await wait(() => js(`!!box.querySelector('.mv-screen .mv-cue:not([hidden])')`), 'subtitle shown');
   const subs = () =>
     js(`(async()=>{await frame();const s=box.querySelector('.pip-stage').getBoundingClientRect(),c=box.querySelector('.mv-screen .mv-cue'),r=c.getBoundingClientRect(),d=box.querySelector('.pip-dock').getBoundingClientRect();
-      return {gap:s.bottom-r.bottom,want:Math.max(28,s.height*0.12),font:parseFloat(getComputedStyle(c).fontSize),width:s.width,dockTop:d.top,bottom:r.bottom,text:c.textContent};})()`);
+      return {gap:s.bottom-r.bottom,want:Math.max(20,s.height*0.08),font:parseFloat(getComputedStyle(c).fontSize),width:s.width,dockTop:d.top,bottom:r.bottom,text:c.textContent};})()`);
   let s = await subs();
   assert.equal(s.text, 'Hello there');
-  assert.ok(Math.abs(s.gap - s.want) < 1, 'Subtitles sit max(28px, 12%) above the bottom ' + JSON.stringify(s));
+  assert.ok(Math.abs(s.gap - s.want) < 1, 'Subtitles sit max(20px, 8%) above the bottom ' + JSON.stringify(s));
   assert.ok(Math.abs(s.font - s.width * 0.06) < 0.5 && s.font > 26, 'Larger subtitles ' + JSON.stringify(s));
   await shot('pipstage-subtitles');
   await mouse('mouseMoved', ...B(100, 470));
@@ -260,7 +261,7 @@ try {
   );
   await at(CLIP, 4);
 
-  // ---- 音频：没有字幕时的音柱横向铺满内容区（左右各留 10px）、带与字幕相同的深色圆角底；单击整个内容区（图上）播放 / 暂停。
+  // ---- 音频：没有字幕可显示时画中画里不显示音柱（字幕区空着）；单击整个内容区（图上）播放 / 暂停。
   await js(`(()=>{const q=mvCtx.media.queue;q.play(q.items().find(i=>i.page.name==='${SONG}'));})()`);
   await wait(
     () => js(`track()==='${SONG}'&&!!box.querySelector('.pip-screen audio')&&!elOf('${SONG}').paused`),
@@ -268,19 +269,33 @@ try {
   );
   await js(`mvCtx.media.queue.toggle()`);
   await wait(() => paused(SONG), 'song paused');
-  await wait(() => js(`box.querySelector('.pip-stage').classList.contains('nosubs')`), 'no subtitles');
-  const bars =
-    await js(`(()=>{const s=box.querySelector('.pip-stage').getBoundingClientRect(),b=box.querySelector('.mv-screen .mv-bars'),r=b.getBoundingClientRect(),c=getComputedStyle(b);
-    const probe=document.body.appendChild(Object.assign(document.createElement('div'),{className:'mv-cue'})),cue=getComputedStyle(probe),bg=cue.backgroundColor,rad=cue.borderTopLeftRadius;probe.remove();
-    const i=[...b.children].map(x=>x.getBoundingClientRect()),R=Math.round;
-    return {shown:c.display,left:R(r.left-s.left),right:R(s.right-r.right),gap:Math.abs(s.bottom-r.bottom-Math.max(28,s.height*0.12))<1,bg:c.backgroundColor===bg,radius:c.borderTopLeftRadius===rad,
-      n:i.length,first:R(i[0].left-r.left),last:R(r.right-i.at(-1).right),even:Math.abs(i[0].width-i.at(-1).width)<0.5&&i[0].width>8};})()`);
+  await wait(() => js(`P('${SONG}').node.classList.contains('mv-nosubs')`), 'no subtitles');
   assert.deepEqual(
-    bars,
-    { shown: 'flex', left: 10, right: 10, gap: true, bg: true, radius: true, n: 24, first: 10, last: 10, even: true },
-    'Bars across the content on a dark background',
+    await js(
+      `(()=>{const b=box.querySelector('.mv-screen .mv-bars'),r=b.getBoundingClientRect();return [getComputedStyle(b).display,r.width,r.height];})()`,
+    ),
+    ['none', 0, 0],
+    'No bars in the panel',
   );
   await shot('pipstage-bars');
+  // ---- 内容区上转滚轮：调音量（每格 5%，向上加、向下减），提示（带音量条）在面板里，主窗口不滚动、主窗口的提示不出现。
+  await js(`mvCtx.media.setVolume(0.5)`);
+  const wheel = (deltaY) =>
+    cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 8 + 240, y: 8 + 150, deltaX: 0, deltaY });
+  const scrolled = await js('reader.scrollTop');
+  await wheel(100);
+  await wait(() => js(`Math.abs(mvCtx.media.volume-0.45)<1e-6`), 'wheel down: -5%');
+  assert.deepEqual(
+    await js(
+      `[hudOf(box),!!box.querySelector('.pip-stage>.mv-hud .mv-hud-bar:not([hidden])'),mainHud().hidden,reader.scrollTop]`,
+    ),
+    ['45%', true, true, scrolled],
+    'The volume hint shows in the panel',
+  );
+  await wheel(-100);
+  await wheel(-100);
+  await wait(() => js(`Math.abs(mvCtx.media.volume-0.55)<1e-6`), 'wheel up: +5% a notch');
+  await js(`mvCtx.media.setVolume(1)`);
   await click(...B(240, 120));
   await wait(async () => !(await paused(SONG)), 'a click on the art plays');
   await click(...B(240, 120));
@@ -430,7 +445,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: picture-in-picture content area: click plays / pauses (not the show-here button, not after a drag; the placeholder too), sideways drag seeks, vertical drag does nothing, the same hint as the main window (upper middle, scaled with the content) for drags, keys (arrows, Q / E with the volume bar) and the time buttons, never in the main window; bars across the content on a dark background for audio without subtitles (the audio card keeps its own); larger subtitles max(28px, 12%) above the bottom, above the floating controls',
+    'PASS: picture-in-picture content area: click plays / pauses (not the show-here button, not after a drag; the placeholder too), sideways drag seeks, vertical drag does nothing, the same hint as the main window (upper middle, scaled with the content) for drags, keys (arrows, Q / E with the volume bar) and the time buttons, never in the main window; the wheel sets the volume (5% a notch) with the hint in the panel; no bars for audio without subtitles (the audio card keeps its own); larger subtitles max(20px, 8%) above the bottom, above the floating controls',
   );
 } finally {
   if (errors.length) console.error('Page errors:', errors);

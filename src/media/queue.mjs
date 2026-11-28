@@ -20,7 +20,9 @@
 //   都循环；旧值 'book' 读作列表）、类型 'playTypes'（'audio' / 'video' 的子集，空为不限，默认不限）、只含书签 'playMarked'（默认关）。
 //   它们的按钮和列表本身在画中画窗口里；不支持画中画的浏览器按已保存的偏好（默认值）接续。
 // - 收藏列表：存在 localStorage 的 'playlists'（用户数据：不随「还原默认设置」清除，随备份导出、导入时按 id 合并，见 panels/backup.mjs），
-//   别的窗口改了经 'storage' 事件同步。每个收藏是 {id, name, items: [{book: 书的 id, page: 页名}]}，保存后不随临时列表变化，只能改名、删除。
+//   别的窗口改了经 'storage' 事件同步。每个收藏是 {id, name, items: [{book: 书的 id, page: 页名}]}，保存后不随临时列表变化，可以改名、删除、
+//   用当前列表更新。与书架预设、搜索预设是同一种交互（开发约定「预设行为一致」）：载入或保存后停留在它上面（当前收藏，只在本窗口内存里）；
+//   之后列表被改动（追加、移除、书被删除）即「已修改」；列表被整体替换（换成某本书、跨书换书、载入另一个收藏）时脱离当前收藏。
 //
 // 接口 ctx.media.queue（列表界面只调用它）：
 // - items() → [{book, page, kind, current, filtered, marks, count}]：列表的项，按列表顺序（播不了的不在其中）。book 所在的书、page 文件（页对象）、
@@ -37,9 +39,10 @@
 //   （第一项所在的书名，跨多本书时注明本数，与已有的重名时加序号；列表里没有可保存的项时为 ''）；
 //   save(name?) 把当前列表里没有被过滤的项按当前顺序存成一个新收藏（name 为空时用默认名），返回 {id, name, count}，没有可保存的项时为 null；
 //   load(id) 用收藏的内容替换列表并从第一个可接续项开始播放，找不到的书（已删除、过期）和文件跳过，一项都找不到时提示、不替换，返回是否载入；
-//   rename(id, name)（name 为空时不改）、remove(id)：返回是否改了。
+//   rename(id, name)（name 为空时不改）、remove(id)：返回是否改了；update(id = 当前收藏) 用当前列表里没有被过滤的项替换它的内容，返回是否改了；
+//   current() → 当前收藏 {id, name, modified（列表相对它已修改）}，没有为 null（载入、保存、更新后停留在它上面，见上）。
 // 事件：ctx.emit('queue', key)：'list' 列表的内容或项的状态变了（替换、追加、移除、过滤变化、列表里的书的书签或页变化、书被删除）；
-// 'scope' / 'types' / 'marked' 偏好变了（本窗口或别的窗口）；'favorites' 收藏列表变了（本窗口或别的窗口）。
+// 'scope' / 'types' / 'marked' 偏好变了（本窗口或别的窗口）；'favorites' 收藏列表或当前收藏变了（本窗口或别的窗口）。
 // 当前曲目变了是 ctx.emit('media', 'track')，播放 / 暂停 'state'，当前曲目的时间 'time'（当前曲目不一定是文件栏显示的文件，见 core/selection.mjs fileTarget），画面的显示位置 'display'。
 import { extend } from '../core/lang.mjs';
 import { pageKind } from '../core/model.mjs';
@@ -160,17 +163,22 @@ export function install(ctx, S) {
       j = items.findIndex((e) => e.book === p.book && indexOf(e.book, e.name) > i);
     return (j < 0 ? items.length : j) - 0.5;
   }
-  function replace(book) {
-    Q.items = entriesOf(book);
+  // 换掉列表的内容：whole 为整体替换（换成某本书、跨书换书；载入收藏另行处理）时脱离当前收藏，否则（追加、移除）是在它基础上改动。
+  function setItems(items, whole = false) {
+    Q.items = items;
     emit('list');
+    if (whole && curFav) {
+      curFav = null;
+      emit('favorites');
+    }
   }
+  const replace = (book) => setItems(entriesOf(book), true);
   const ensure = (p) => at(p) >= 0 || replace(p.book);
   function addBook(book) {
     if (!book?.pages) return 0;
     const r = append(Q.items, entriesOf(book), keyOf);
     if (!r.added) return 0;
-    Q.items = r.list;
-    emit('list');
+    setItems(r.list);
     return r.added;
   }
   // 从头（或第一个区段）开始的时间。
@@ -249,10 +257,7 @@ export function install(ctx, S) {
   function cross(d, play, chain) {
     const r = crossPlan(d, chain);
     if (!r || r.k == null) return;
-    if (r.items !== Q.items) {
-      Q.items = r.items;
-      emit('list');
-    }
+    if (r.items !== Q.items) setItems(r.items, true);
     go(r.k, play);
   }
 
@@ -271,10 +276,7 @@ export function install(ctx, S) {
       r = plan(d);
     if (!p || !r) return;
     const play = on(p);
-    if (r.items !== Q.items) {
-      Q.items = r.items;
-      emit('list');
-    }
+    if (r.items !== Q.items) setItems(r.items, true);
     if (r.type === 'item') go(r.i, play);
     else cross(d, play, false);
   }
@@ -291,8 +293,7 @@ export function install(ctx, S) {
     if (k < 0) return;
     const p = S.track,
       cur = !!p && p.book === item.book && p.page.name === item.page.name;
-    Q.items = Q.items.filter((_, j) => j !== k);
-    emit('list');
+    setItems(Q.items.filter((_, j) => j !== k));
     if (!cur) return;
     const j = afterRemove(oks(Q.items, true), k);
     if (j == null) return end(p);
@@ -327,8 +328,7 @@ export function install(ctx, S) {
   ctx.on('books', () => {
     const keep = Q.items.filter((e) => ctx.books.get(e.book.id) === e.book);
     if (keep.length === Q.items.length) return;
-    Q.items = keep;
-    emit('list');
+    setItems(keep);
   });
   ctx.on('marks', (book) => touches(book) && emit('list'));
   ctx.on('synced', (book, keys) => {
@@ -336,6 +336,10 @@ export function install(ctx, S) {
   });
 
   // ---- 收藏列表
+  // 当前收藏（预设行为一致：载入或保存后停留在它上面，只在本窗口内存里）：{id, base}，base 为载入 / 保存 / 更新那一刻列表的签名，
+  // 之后列表与它不同即「已修改」；列表被整体替换（setItems 的 whole）、收藏被删除时脱离。
+  let curFav = null;
+  const sigOf = (items) => items.map(keyOf).join('\n');
   const readFavorites = () => favoritesOf(get(FAVORITES, null));
   function writeFavorites(list) {
     put(FAVORITES, list);
@@ -371,6 +375,7 @@ export function install(ctx, S) {
           name: String(name ?? '').trim() || nameFor(items, all),
           items: items.map((e) => ({ book: e.book.id, page: e.name })),
         };
+      curFav = { id: f.id, base: sigOf(Q.items) };
       writeFavorites([...all, f]);
       return { id: f.id, name: f.name, count: f.items.length };
     },
@@ -390,7 +395,9 @@ export function install(ctx, S) {
         return false;
       }
       Q.items = items;
+      curFav = { id, base: sigOf(items) };
       emit('list');
+      emit('favorites');
       const k = oks(items, true).indexOf(true);
       go(k < 0 ? 0 : k, true);
       return true;
@@ -408,8 +415,29 @@ export function install(ctx, S) {
       const all = readFavorites(),
         rest = all.filter((x) => x.id !== id);
       if (rest.length === all.length) return false;
+      if (curFav?.id === id) curFav = null;
       writeFavorites(rest);
       return true;
+    },
+    // 用当前列表更新收藏（默认当前收藏）：内容换成当前列表里没有被过滤的项，之后停留在它上面、不再是「已修改」。
+    update(id = curFav?.id) {
+      const items = saveable(),
+        all = readFavorites(),
+        f = all.find((x) => x.id === id);
+      if (!f || !items.length) return false;
+      f.items = items.map((e) => ({ book: e.book.id, page: e.name }));
+      curFav = { id, base: sigOf(Q.items) };
+      writeFavorites(all);
+      return true;
+    },
+    current() {
+      if (!curFav) return null;
+      const f = readFavorites().find((x) => x.id === curFav.id);
+      if (!f) {
+        curFav = null;
+        return null;
+      }
+      return { id: f.id, name: f.name, modified: sigOf(Q.items) !== curFav.base };
     },
   };
 

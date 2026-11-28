@@ -4,8 +4,10 @@
 // - 第一项「保存当前列表」：点击后就地变成名称输入框（默认名 favorites.defaultName()），回车保存、Esc 取消；当前列表没有可保存的项时不可用。
 // - 其下是已收藏的列表（名称、项数，按保存顺序）：点击即载入并播放（载入后菜单收起；一项都找不到时在菜单里说明，列表不变），
 //   每个有「改名」（就地编辑，回车保存、Esc 取消）和「删除」。没有收藏时是一句说明。
+// - 与书架预设、搜索预设同一种交互（开发约定「预设行为一致」，当前收藏的规则在 queue.mjs）：载入或保存后停留在它上面——按钮为强调色、
+//   提示里写明收藏名，菜单里那一项打勾、按下；列表之后被改动时按钮带圆点、提示与那一项注明「已修改」，那一项多一个「用当前列表更新」。
 // - 菜单里 ↑ ↓ 在按钮之间移动焦点；菜单里的按键不传到面板的按键处理（不会切换播放、移动列表的选中项）。
-// - 收藏或列表变了（'queue' 的 'favorites' / 'list'）时，菜单开着且没有在编辑名称就重画。
+// - 收藏或列表变了（'queue' 的 'favorites' / 'list'）时重画按钮的状态，菜单开着且没有在编辑名称就重画菜单。
 // favorites(ctx, {root, button, onClose}) → {menu, refresh(), open(), close()}；onClose 在菜单收起时调用（功能栏据此决定是否淡出）。
 import { extend } from '../core/lang.mjs';
 
@@ -16,6 +18,9 @@ extend({
   pipFavCount: ['{n} files', '{n} 个文件', '{n} ファイル', '파일 {n}개'],
   pipFavRename: ['Rename', '改名', '名前を変更', '이름 바꾸기'],
   pipFavDelete: ['Delete', '删除', '削除', '삭제'],
+  pipFavNow: ['Saved list: {s}', '收藏列表：{s}', '保存したリスト：{s}', '저장된 목록: {s}'],
+  pipFavModified: ['modified', '已修改', '変更あり', '수정됨'],
+  pipFavUpdate: ['Update with the current list', '用当前列表更新', '現在のリストで更新', '현재 목록으로 업데이트'],
 });
 const GAP = 6,
   EDGE = 6;
@@ -34,6 +39,16 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
   let editing = null, // 正在命名的收藏 id，'new' 为保存当前列表
     note = ''; // 载入失败的说明
   const isOpen = () => menu.matches(':popover-open');
+  // 按钮：停留在某个收藏上时为强调色（.on），列表已修改时带圆点（.modified），提示写明收藏名。文字由这里维护（不随面板的 data-label）。
+  delete button.dataset.label;
+  function paintButton() {
+    const c = F().current(),
+      s = c ? fmt('pipFavNow', { s: c.name + (c.modified ? ' (' + t('pipFavModified') + ')' : '') }) : t('pipFav');
+    button.classList.toggle('on', !!c);
+    button.classList.toggle('modified', !!c?.modified);
+    if (button.title !== s) button.title = s;
+    if (button.getAttribute('aria-label') !== s) button.setAttribute('aria-label', s);
+  }
 
   function item(cls, label, fn) {
     const b = make('button', 'pip-menu-item ' + cls);
@@ -68,6 +83,7 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
     }
     if (note) out.push(make('p', 'pip-menu-note', note));
     const all = F().list(),
+      cur = F().current(),
       box = make('div', 'pip-menu-list');
     if (!all.length) box.append(make('p', 'pip-menu-empty', t('pipFavEmpty')));
     for (const f of all) {
@@ -75,7 +91,9 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
         box.append(nameForm(f.name, (name) => F().rename(f.id, name)));
         continue;
       }
-      const row = make('div', 'pip-menu-row'),
+      const on = cur?.id === f.id,
+        mod = on && cur.modified,
+        row = make('div', 'pip-menu-row' + (on ? ' on' : '')),
         load = item('pip-menu-load', null, () => {
           if (F().load(f.id)) return close();
           note = t('qFavGone');
@@ -83,11 +101,28 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
         }),
         txt = make('span', 'pip-menu-txt');
       load.dataset.id = f.id;
-      txt.append(make('strong', '', f.name), make('small', '', fmt('pipFavCount', { n: f.count })));
+      load.setAttribute('aria-pressed', String(on));
+      txt.append(
+        make('strong', '', f.name),
+        make('small', '', (mod ? t('pipFavModified') + ' · ' : '') + fmt('pipFavCount', { n: f.count })),
+      );
       txt.firstChild.title = f.name;
-      load.append(icon('star'), txt);
+      load.append(icon(on ? 'check' : 'star'), txt);
+      row.append(load);
+      if (mod)
+        row.append(
+          small(
+            'refresh',
+            t('pipFavUpdate'),
+            () => {
+              F().update(f.id);
+              draw();
+              menu.querySelector('.pip-menu-row.on .pip-menu-load')?.focus();
+            },
+            'pip-menu-update',
+          ),
+        );
       row.append(
-        load,
         small('pencil', t('pipFavRename'), () => {
           editing = f.id;
           note = '';
@@ -193,11 +228,13 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
   function close() {
     if (isOpen()) menu.hidePopover();
   }
+  paintButton();
   return {
     menu,
     open: isOpen,
     close,
     refresh() {
+      paintButton();
       if (isOpen() && !editing) draw();
     },
   };

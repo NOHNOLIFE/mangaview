@@ -1,5 +1,5 @@
 // 画中画窗口的纯规则（media/pip.mjs、media/pipview.mjs、media/piplist.mjs 调用，tests/core/pip.test.mjs 覆盖）：入口的作用、
-// 播放列表的行（书名小标题）、可见范围与滚动位置，「固定」切换时窗口尺寸的变化。
+// 播放列表的行（书名小标题）、可见范围与滚动位置，列表的宽度与能否停靠，「固定」切换时窗口尺寸的变化。
 // 入口（文件栏标题行的「画中画」、音频卡片上的同一个按钮、Z 键）按作用的文件与窗口的状态决定做什么（entry）：
 // - 视频、音频：它是当前曲目且画面已在画中画窗口里 → 'close' 关闭窗口；否则 'show'：它成为当前曲目、开始播放（已在播放的不中断），
 //   画面搬进窗口（没开就打开）；
@@ -46,16 +46,29 @@ export function listRows(items, bookOf = (it) => it.book) {
   });
   return { rows, at };
 }
-// 「固定」（功能栏停靠在画面下方 + 播放列表停靠在右侧）：停靠的列表是固定宽度 SIDE（不随面板宽度变化），面板至少 DOCK_MIN 宽时
-// 才停靠，更窄时固定也按浮出的方式显示。两个值与 piplist.css 的 --side、容器查询一致（改一处要同步另一处）。
+// 「固定」：功能栏横向占满窗口底部，播放列表停靠在右侧、只占功能栏以上的高度（内容区在它左边）。列表的宽度可以拖动左边缘调节
+// （布局类偏好 'pipSide'，停靠与浮出共用，夹在 [SIDE_MIN, SIDE_MAX]，默认 SIDE）；内容区至少留 STAGE_MIN 宽时才停靠（docks），
+// 更窄时固定也按浮出的方式显示。piplist.css 的 --side 默认值与 SIDE 一致。
 export const SIDE = 220,
-  DOCK_MIN = 420;
+  SIDE_MIN = 160,
+  SIDE_MAX = 420,
+  STAGE_MIN = 200,
+  DOCK_MIN = SIDE + STAGE_MIN;
+// 列表宽度的归一化：不是数字的用默认值，夹在上下限之内并取整。
+export const sideWidth = (v) =>
+  Number.isFinite(+v) && v !== null && v !== '' ? Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, +v))) : SIDE;
+// 面板宽 width、列表宽 side 时，固定的列表能否停靠（内容区至少留 stageMin）。
+export const docks = (width, side = SIDE, stageMin = STAGE_MIN) => width >= side + stageMin;
+// 拖动调宽时列表宽度的上限：停靠时给内容区留出 stageMin（不会拖着拖着变成浮出），浮出时不超过面板宽。
+export const sideRoom = (width, docked, stageMin = STAGE_MIN) =>
+  Math.max(SIDE_MIN, Math.min(SIDE_MAX, docked ? width - stageMin : width));
 // 真实画中画窗口里切换「固定」时窗口要变化的尺寸，使内容区（画面）的宽高保持不变：固定时宽度加上列表宽（列表会停靠时）、
-// 高度加上功能栏高；取消时减回。on：切到固定；width / height：窗口当前的内尺寸；side：停靠列表的宽；dock：功能栏的高；
-// dockMin：停靠所需的最小面板宽。返回 {dw, dh}（resizeBy 的参数）与目标内尺寸 {width, height}。
-export function pinResize({ on, width, height, side = SIDE, dock = 0, dockMin = DOCK_MIN }) {
-  const docks = on ? width + side >= dockMin : width >= dockMin, // 固定之后 / 取消之前，列表是否停靠
-    dw = docks ? (on ? side : -side) : 0,
+// 高度加上功能栏高；取消时减回（功能栏占满宽度、列表只在它上方，内容区仍是窗口减去列表宽、功能栏高）。
+// on：切到固定；width / height：窗口当前的内尺寸；side：列表的宽；dock：功能栏的高；stageMin：停靠时内容区的最小宽。
+// 返回 {dw, dh}（resizeBy 的参数）与目标内尺寸 {width, height}。
+export function pinResize({ on, width, height, side = SIDE, dock = 0, stageMin = STAGE_MIN }) {
+  const docked = on ? docks(width + side, side, stageMin) : docks(width, side, stageMin), // 固定之后 / 取消之前，列表是否停靠
+    dw = docked ? (on ? side : -side) : 0,
     dh = Math.max(0, dock) * (on ? 1 : -1);
   return { dw, dh, width: Math.max(0, width + dw), height: Math.max(0, height + dh) };
 }
