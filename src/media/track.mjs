@@ -24,8 +24,8 @@
 //   与 {page: true}（全屏）、视频全屏期间换上的在页内显示，不改变那个选择。
 // - 视频全屏期间（S.full，shell.mjs）当前曲目不在正文里时（别的书里、没滚到的），lift(p) 把它的页节点临时挂到阅读区里
 //   （铺满窗口显示），unlift(p) 取下（媒体元素先回停放处）；该页回到正文时 host 一并接手。playerOf(页节点) 找节点对应的播放器（含这种情况）。
-// - 当前文件（target，规则见 core/selection.mjs fileTarget：当前曲目在播放或全屏时是它，暂停时只在本书且中线在视窗内才是它，
-//   否则视窗中心所在的页，含图片）：文件栏、长按 A / D、空格作用的对象，{book, page, i, kind, player}；
+// - 当前文件（target，规则见 core/selection.mjs fileTarget：有当前曲目时就是它——播放或暂停、在不在视窗里、在不在本书都一样；
+//   没有当前曲目时是视窗中心所在的页，含图片）：文件栏、长按 A / D、空格作用的对象，{book, page, i, kind, player}；
 //   current 是其中的媒体播放器（播不了的、图片为 null）。书签作用的对象（here：当前曲目在本书且中线在视窗内时是它，
 //   否则视窗中心所在的页的播放器）：书签快捷键、右键书签面板。
 // - 自动滚动开始时先播哪个（pick：当前曲目在本书且中线在视窗内时是它，否则中线在视窗内、离视窗中心最近的媒体，没有为 null）。
@@ -298,15 +298,11 @@ export function install(ctx, S) {
       player = kind === 'video' || kind === 'audio' ? S.find(book, page) : null;
     return { book, page, i, kind, player };
   }
-  // 当前文件（core/selection.mjs fileTarget）：在播放（含等着播放）或全屏的当前曲目（任何书里），暂停的当前曲目在本书且中线在视窗内时也是它，
-  // 否则视窗中心所在的页。
+  // 当前文件（core/selection.mjs fileTarget）：有当前曲目时是它（任何书里、播放或暂停），否则视窗中心所在的页。
   function target() {
     const tr = S.track,
-      center = () => (ctx.current ? centerFile() : null);
-    if (!tr) return center();
-    const own = { book: tr.book, page: tr.page, i: tr.book.pages.indexOf(tr.page), kind: tr.kind, player: tr },
-      on = { playing: !!S.on?.(tr), full: S.full === tr, inBook: tr.book === ctx.current, inView: inView(tr) };
-    return fileTarget(own, on.playing || on.full || on.inView ? null : center(), on);
+      own = tr && { book: tr.book, page: tr.page, i: tr.book.pages.indexOf(tr.page), kind: tr.kind, player: tr };
+    return fileTarget(own, own || !ctx.current ? null : centerFile());
   }
   const usable = (p) => (p && p.state !== 'failed' ? p : null);
   const current = () => usable(target()?.player);

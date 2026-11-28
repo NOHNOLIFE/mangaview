@@ -40,7 +40,8 @@
 //   save(name?) 把当前列表里没有被过滤的项按当前顺序存成一个新收藏（name 为空时用默认名），返回 {id, name, count}，没有可保存的项时为 null；
 //   load(id) 用收藏的内容替换列表并从第一个可接续项开始播放，找不到的书（已删除、过期）和文件跳过，一项都找不到时提示、不替换，返回是否载入；
 //   rename(id, name)（name 为空时不改）、remove(id)：返回是否改了；update(id = 当前收藏) 用当前列表里没有被过滤的项替换它的内容，返回是否改了；
-//   current() → 当前收藏 {id, name, modified（列表相对它已修改）}，没有为 null（载入、保存、更新后停留在它上面，见上）。
+//   current() → 当前收藏 {id, name, modified（列表相对它已修改）}，没有为 null（载入、保存、更新后停留在它上面，见上）；
+//   leave() 退出当前收藏（「退出预设」：之后没有当前收藏，列表与播放状态原样不动），返回是否脱离了（没有当前收藏时为 false）。
 // 事件：ctx.emit('queue', key)：'list' 列表的内容或项的状态变了（替换、追加、移除、过滤变化、列表里的书的书签或页变化、书被删除）；
 // 'scope' / 'types' / 'marked' 偏好变了（本窗口或别的窗口）；'favorites' 收藏列表或当前收藏变了（本窗口或别的窗口）。
 // 当前曲目变了是 ctx.emit('media', 'track')，播放 / 暂停 'state'，当前曲目的时间 'time'（当前曲目不一定是文件栏显示的文件，见 core/selection.mjs fileTarget），画面的显示位置 'display'。
@@ -428,6 +429,13 @@ export function install(ctx, S) {
       f.items = items.map((e) => ({ book: e.book.id, page: e.name }));
       curFav = { id, base: sigOf(Q.items) };
       writeFavorites(all);
+      return true;
+    },
+    // 退出当前收藏：只脱离它（之后没有当前收藏），列表与播放状态原样不动；返回是否脱离了。
+    leave() {
+      if (!curFav) return false;
+      curFav = null;
+      emit('favorites');
       return true;
     },
     current() {

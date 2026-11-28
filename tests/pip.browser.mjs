@@ -839,8 +839,35 @@ try {
     `(async()=>{const {books}=await import('./src/core/books.mjs');mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Alpha'));})()`,
   );
   await wait(() => js(`rows().length===4&&${favBtn}.classList.contains('modified')`), 'adding a book modifies it');
-  await js(`${favBtn}.click()`);
-  await wait(() => js(`!(${menuOpen})`), 'menu closed');
+  // 「退出收藏列表」（「保存当前列表」右侧）：有当前收藏时可用；点击后脱离（按钮不再高亮、菜单里没有打勾项），
+  // 播放列表与播放状态原样不动，菜单保持打开；没有当前收藏时置灰。
+  await openMenu();
+  const leaveBtn = `pq('.pip-menu-head .pip-menu-leave')`,
+    listNow = `JSON.stringify([mvCtx.media.queue.items().map(x=>x.page.name),track(),mvCtx.media.queue.playing()])`;
+  await wait(() => js(`!!${leaveBtn}&&!${leaveBtn}.disabled`), 'leave enabled');
+  assert.deepEqual(
+    await js(
+      `[${leaveBtn}.getAttribute('aria-label'),${leaveBtn}.querySelector('use').getAttribute('href'),(()=>{const a=pq('.pip-menu-add').getBoundingClientRect(),l=${leaveBtn}.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(l.top+l.bottom)/2)<1&&l.left>=a.right-0.5;})()]`,
+    ),
+    ['Leave the saved list (keep the current play list)', '#i-exit', true],
+    'To the right of "Save the current list"',
+  );
+  await shotPip('pip-window-menu-leave');
+  const listBefore = await js(listNow);
+  await js(`${leaveBtn}.click()`);
+  await wait(() => js(`!${favBtn}.classList.contains('on')`), 'left the saved list');
+  assert.deepEqual(
+    await js(
+      `[${menuOpen},mvCtx.media.queue.favorites.current(),!!pq('.pip-menu-row.on,.pip-menu-load[aria-pressed="true"]'),pq('.pip-menu-row .pip-menu-load use').getAttribute('href'),${leaveBtn}.disabled,${favBtn}.classList.contains('modified'),${favBtn}.getAttribute('aria-label')]`,
+    ),
+    [true, null, false, '#i-star', true, false, 'Saved play lists'],
+    'Left: nothing ticked, the button is not highlighted, the menu stays open',
+  );
+  assert.equal(await js(listNow), listBefore, 'The play list and playback are untouched');
+  assert.equal(await js('mvCtx.media.queue.favorites.leave()'), false, 'Nothing to leave');
+  // 再次载入：停留在它上面（菜单收起）。
+  await js(`pq('.pip-menu-load').click()`);
+  await wait(() => js(`${favBtn}.classList.contains('on')&&!(${menuOpen})`), 'loaded again, menu closed');
   // 列表被整体替换（播放不在列表里的别的书）：脱离当前收藏。
   await js(
     `(async()=>{const {books}=await import('./src/core/books.mjs');const b=[...books.values()].find(b=>b.title==='Many');mvCtx.media.queue.play({book:b,page:b.pages[0]});})()`,
@@ -1397,7 +1424,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, sections-only shared with the control bar, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, detach on replacing, load, rename, delete), virtual list, layout (title row with volume and pin, centred buttons, pinned controls across the bottom with the list docked above, floating controls and list), sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
+    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, sections-only shared with the control bar, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with volume and pin, centred buttons, pinned controls across the bottom with the list docked above, floating controls and list), sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
   );
 } finally {
   if (ws?.readyState === 1) {

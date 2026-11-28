@@ -334,13 +334,13 @@ try {
   );
   assert.equal(await js(`el('03 song.wav')?.currentTime??0`), 0, 'The centre audio is untouched');
   assert.equal(await js(`fb().name`), STEM);
-  // 暂停的当前曲目中线离开视窗：仍是当前曲目，文件栏回到视窗中心所在的页；回到它所在处又显示它。
+  // 暂停的当前曲目中线离开视窗：仍是当前曲目，文件栏仍显示它（当前文件不随滚动改变），视窗中心的音频不取而代之。
   await js(`toPage('03 song.wav',0.95)`);
   await delay(300);
   assert.deepEqual(
     await js(`[fb().name,look(${JSON.stringify(LONG)}).selected]`),
-    ['03 song', true],
-    'A paused track that leaves: the file bar shows the centre page, the track stays selected',
+    [STEM, true],
+    'A paused track that leaves: still selected and in the file bar',
   );
   await js(`toPage(${JSON.stringify(LONG)})`);
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'back where the paused track is');
@@ -714,7 +714,8 @@ try {
   await js(`filebar.querySelector('.fb-name > .name-btn').focus()`);
   await key('Enter', 'Enter', 13, { text: '\r' });
   await wait(() => centred(LONG), 'Enter on the name locates the file');
-  await js(`el(${JSON.stringify(LONG)}).pause();reader.focus()`);
+  // 暂停的当前曲目仍是当前文件：清空播放列表取消它，文件栏才跟随视窗中心。
+  await js(`el(${JSON.stringify(LONG)}).pause();mvClearQueue();reader.focus()`);
   // 图片：普通文字，可选中、不是按钮。
   await js(`toPage('07.svg')`);
   await showBar();
@@ -738,7 +739,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: file bar above the control bar zones (title without extension, full path in tooltip, a locate button for media; the file's buttons packed at the right end of the title row with picture-in-picture: image bookmark / section / cover, video also fullscreen, audio bookmark / section; registered buttons by order; a playback row only for video and audio, the zones row stays put), section button in the normal colour, subtitles button in the control bar for the shown media, current file = selected media else the centre page, bookmark from the file bar and hold D on the selected media, dimming (off-centre videos darker, centre / hovered videos as before, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump selects, video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px (the name shrinks first, then cover and fullscreen go into ⋯ on hover), no updates while hidden",
+    "PASS: file bar above the control bar zones (title without extension, full path in tooltip, a locate button for media; the file's buttons packed at the right end of the title row with picture-in-picture: image bookmark / section / cover, video also fullscreen, audio bookmark / section; registered buttons by order; a playback row only for video and audio, the zones row stays put), section button in the normal colour, subtitles button in the control bar for the shown media, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the file bar and hold D on the selected media, dimming (off-centre videos darker, centre / hovered videos as before, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump selects, video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px (the name shrinks first, then cover and fullscreen go into ⋯ on hover), no updates while hidden",
   );
 } finally {
   if (errors.length) console.error('Page errors:', errors);

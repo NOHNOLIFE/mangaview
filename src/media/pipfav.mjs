@@ -1,7 +1,9 @@
 // 画中画面板按钮行最右的「收藏列表」按钮与菜单（pipview.mjs 装配；数据是 ctx.media.queue.favorites，见 queue.mjs）。
 // - 按钮点击打开 / 关闭菜单（popover，建在面板所在的文档里；点菜单外、Esc 收起）。菜单贴着按钮弹出（上方放得下放上方，否则下方），
 //   右沿与按钮对齐、夹在窗口内，列表长时在菜单里滚动。
-// - 第一项「保存当前列表」：点击后就地变成名称输入框（默认名 favorites.defaultName()），回车保存、Esc 取消；当前列表没有可保存的项时不可用。
+// - 第一行「保存当前列表」：点击后就地变成名称输入框（默认名 favorites.defaultName()），回车保存、Esc 取消；当前列表没有可保存的项时不可用。
+//   它右侧是「退出收藏列表」（图标 exit，开发约定「预设行为一致」的「退出预设」）：有当前收藏时可用、没有时置灰；点击后脱离当前收藏
+//   （favorites.leave()：按钮不再高亮、菜单里没有打勾项），播放列表与播放状态原样不动，菜单保持打开并重画。
 // - 其下是已收藏的列表（名称、项数，按保存顺序）：点击即载入并播放（载入后菜单收起；一项都找不到时在菜单里说明，列表不变），
 //   每个有「改名」（就地编辑，回车保存、Esc 取消）和「删除」。没有收藏时是一句说明。
 // - 与书架预设、搜索预设同一种交互（开发约定「预设行为一致」，当前收藏的规则在 queue.mjs）：载入或保存后停留在它上面——按钮为强调色、
@@ -21,6 +23,12 @@ extend({
   pipFavNow: ['Saved list: {s}', '收藏列表：{s}', '保存したリスト：{s}', '저장된 목록: {s}'],
   pipFavModified: ['modified', '已修改', '変更あり', '수정됨'],
   pipFavUpdate: ['Update with the current list', '用当前列表更新', '現在のリストで更新', '현재 목록으로 업데이트'],
+  pipFavLeave: [
+    'Leave the saved list (keep the current play list)',
+    '退出收藏列表（保留当前播放列表）',
+    '保存したリストから抜ける（現在の再生リストはそのまま）',
+    '저장된 목록에서 나가기 (현재 재생 목록 유지)',
+  ],
 });
 const GAP = 6,
   EDGE = 6;
@@ -79,7 +87,21 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
       });
       add.append(icon('plus'), make('span', '', t('pipFavSave')));
       add.disabled = !F().defaultName();
-      out.push(add);
+      const leave = small(
+          'exit',
+          t('pipFavLeave'),
+          () => {
+            F().leave();
+            note = '';
+            draw();
+            menu.querySelector('.pip-menu-item:not(:disabled)')?.focus();
+          },
+          'pip-menu-leave',
+        ),
+        head = make('div', 'pip-menu-head');
+      leave.disabled = !F().current();
+      head.append(add, leave);
+      out.push(head);
     }
     if (note) out.push(make('p', 'pip-menu-note', note));
     const all = F().list(),

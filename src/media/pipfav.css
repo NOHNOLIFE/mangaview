@@ -1,5 +1,5 @@
 /* 画中画面板的收藏列表菜单（pipfav.mjs）：popover，贴着按钮行最右的「收藏列表」按钮；限高时在菜单里滚动。
-   第一项「保存当前列表」（或就地的名称输入框），其下是已收藏的列表：一行一个（名称、项数 + 用当前列表更新（已修改时）、改名、删除）。
+   第一行「保存当前列表」（或就地的名称输入框）与它右侧的「退出收藏列表」（没有当前收藏时置灰），其下是已收藏的列表：一行一个（名称、项数 + 用当前列表更新（已修改时）、改名、删除）。
    当前收藏：按钮为强调色（.on），已修改时右上角一个强调色圆点（.modified，与书架的预设按钮相同）；菜单里那一项打勾、图标为强调色。 */
 .pip .pip-tools [data-id='fav'] {
   position: relative;
@@ -61,7 +61,14 @@
   height: 16px;
   color: var(--muted);
 }
+.pip-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
 .pip-menu-add {
+  flex: 1 1 0;
   color: var(--accent);
 }
 .pip-menu-add .i {

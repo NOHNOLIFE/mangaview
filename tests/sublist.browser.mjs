@@ -152,7 +152,8 @@ await browserTest(
       'Nothing under the backdrop reacts',
     );
 
-    // ---- 字幕上横向拖动：松手时跳到下一条 / 上一条的开始时间（一次一条），提示在主窗口的浮层里；不算单击（不打开列表、不播放）；Esc 取消。
+    // ---- 字幕上横向拖动（像滑动屏幕）：向左拖松手时跳到下一条、向右拖跳到上一条的开始时间（一次一条），提示在主窗口的浮层里；
+    // 不算单击（不打开列表、不播放）；Esc 取消。
     const mouse = (type, x, y) =>
       cdp('Input.dispatchMouseEvent', {
         type,
@@ -177,22 +178,26 @@ await browserTest(
       return texts.filter(Boolean);
     };
     await at(CLIP, 1.6);
-    let texts = await cueDrag(60);
-    assert.deepEqual([...new Set(texts)], ['Next subtitle → 0:03'], 'One step forward: ' + JSON.stringify(texts));
+    let texts = await cueDrag(-60);
+    assert.deepEqual(
+      [...new Set(texts)],
+      ['Next subtitle → 0:03'],
+      'Dragged left: one step forward: ' + JSON.stringify(texts),
+    );
     await at(CLIP, 3);
     await delay(250);
     assert.deepEqual([await paused(CLIP), await js('state()')], [true, null], 'A drag is not a click');
-    texts = await cueDrag(-60);
-    assert.deepEqual([...new Set(texts)], ['Previous subtitle → 0:01']);
+    texts = await cueDrag(60);
+    assert.deepEqual([...new Set(texts)], ['Previous subtitle → 0:01'], 'Dragged right: one step back');
     await at(CLIP, 1.5);
-    await cueDrag(-200); // 拖得再远也只跳一条
+    await cueDrag(200); // 拖得再远也只跳一条
     await at(CLIP, 0);
-    texts = await cueDrag(-60);
+    texts = await cueDrag(60);
     assert.deepEqual([...new Set(texts)], ['No previous subtitle']);
     await delay(250);
     assert.equal(await js(`el(${N(CLIP)}).currentTime`), 0, 'Nothing before the first');
     await wait(() => js(`document.querySelector('.mv-hud').hidden`), 'hint hides');
-    await cueDrag(60, { cancel: true });
+    await cueDrag(-60, { cancel: true });
     await delay(250);
     assert.deepEqual([await js(`el(${N(CLIP)}).currentTime`), await js('hudText()')], [0, null], 'Esc cancels');
     await shot('sublist-drag');
@@ -325,7 +330,7 @@ await browserTest(
       'subtitle style (no background, outlined white text); a click on the cue of the current track opens the subtitle list ' +
       '(modal, highlight and selection on the current cue, search, arrows / Enter / click jump without playing, follows playback, Esc / outside click close, ' +
       '1500 cues virtualised, opens in the picture-in-picture window of the subtitle); other media: a click on the cue plays as before; ' +
-      'sideways drag on the cue jumps one cue back / forward with the hint (none before the first, Esc cancels, not a click); audio card cue centred; ' +
+      'sideways drag on the cue jumps one cue like swiping a screen (left: next, right: previous) with the hint (none before the first, Esc cancels, not a click); audio card cue centred; ' +
       'bars across the subtitle area moving while playing (' +
       mode +
       ' in this browser), still when paused / reduced motion, stopped out of view and in picture-in-picture, random without capture and playback unaffected'
