@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entry, span, centerTop, revealTop, listRows, pinResize, SIDE, DOCK_MIN } from '../../src/core/pip.mjs';
+import {
+  entry,
+  span,
+  centerTop,
+  revealTop,
+  listRows,
+  pinResize,
+  sideWidth,
+  docks,
+  sideRoom,
+  SIDE,
+  SIDE_MIN,
+  SIDE_MAX,
+  DOCK_MIN,
+} from '../../src/core/pip.mjs';
 
 test('入口：视频、音频成为当前曲目并在画中画显示，已在画中画的当前曲目再按即关闭；图片只开 / 关窗口', () => {
   assert.equal(entry({ open: false, kind: 'video' }), 'show', 'Opens the window with the file');
@@ -66,33 +80,33 @@ test('播放列表的行：跨多本书时每段连续的同一本书前有一�
 });
 
 test('切换固定时窗口尺寸的变化：内容区保持不变，列表只在会停靠时计入宽度', () => {
-  assert.deepEqual(pinResize({ on: true, width: 480, height: 480, side: 220, dock: 112, dockMin: 420 }), {
+  assert.deepEqual(pinResize({ on: true, width: 480, height: 480, side: 220, dock: 112, stageMin: 200 }), {
     dw: 220,
     dh: 112,
     width: 700,
     height: 592,
   });
   assert.deepEqual(
-    pinResize({ on: false, width: 700, height: 592, side: 220, dock: 112, dockMin: 420 }),
+    pinResize({ on: false, width: 700, height: 592, side: 220, dock: 112, stageMin: 200 }),
     { dw: -220, dh: -112, width: 480, height: 480 },
     'Unpinning gives it back',
   );
   assert.deepEqual(
-    pinResize({ on: true, width: 150, height: 300, side: 220, dock: 76, dockMin: 420 }),
+    pinResize({ on: true, width: 150, height: 300, side: 220, dock: 76, stageMin: 200 }),
     { dw: 0, dh: 76, width: 150, height: 376 },
     'Still too narrow to dock: the list floats, the width stays',
   );
   assert.deepEqual(
-    pinResize({ on: false, width: 360, height: 400, side: 220, dock: 112, dockMin: 420 }),
+    pinResize({ on: false, width: 360, height: 400, side: 220, dock: 112, stageMin: 200 }),
     { dw: 0, dh: -112, width: 360, height: 288 },
     'The list was floating: only the height changes',
   );
   assert.equal(
-    pinResize({ on: true, width: 200, height: 200, side: 220, dock: 0, dockMin: 420 }).dw,
+    pinResize({ on: true, width: 200, height: 200, side: 220, dock: 0, stageMin: 200 }).dw,
     220,
     'Exactly wide enough',
   );
-  assert.deepEqual(pinResize({ on: false, width: 10, height: 10, dock: 40, side: 220, dockMin: 420 }), {
+  assert.deepEqual(pinResize({ on: false, width: 10, height: 10, dock: 40, side: 220, stageMin: 200 }), {
     dw: 0,
     dh: -40,
     width: 10,
@@ -100,4 +114,32 @@ test('切换固定时窗口尺寸的变化：内容区保持不变，列表只�
   });
   assert.equal(pinResize({ on: true, width: 480, height: 480 }).dw, SIDE, 'Defaults');
   assert.ok(DOCK_MIN > SIDE);
+  assert.deepEqual(
+    pinResize({ on: true, width: 300, height: 300, side: 320, dock: 100 }),
+    { dw: 320, dh: 100, width: 620, height: 400 },
+    'A wider list counts with its own width',
+  );
+  assert.equal(
+    pinResize({ on: false, width: 500, height: 400, side: 320, dock: 100 }).dw,
+    0,
+    'Too narrow for a wide list',
+  );
+});
+
+test('列表宽度：夹在上下限之内，内容区留够宽度才停靠，拖动的上限', () => {
+  assert.equal(sideWidth(undefined), SIDE);
+  assert.equal(sideWidth('x'), SIDE);
+  assert.equal(sideWidth(null), SIDE);
+  assert.equal(sideWidth(10), SIDE_MIN);
+  assert.equal(sideWidth(9999), SIDE_MAX);
+  assert.equal(sideWidth(250.6), 251);
+  assert.equal(sideWidth('300'), 300);
+  assert.ok(docks(420, 220));
+  assert.ok(!docks(419, 220));
+  assert.ok(docks(520, 320) && !docks(500, 320));
+  assert.equal(docks(DOCK_MIN), true, 'Defaults');
+  assert.equal(sideRoom(500, true), 300, 'Docked: the content keeps its minimum');
+  assert.equal(sideRoom(900, true), SIDE_MAX);
+  assert.equal(sideRoom(300, true), SIDE_MIN, 'Never below the minimum');
+  assert.equal(sideRoom(300, false), 300, 'Floating: up to the panel width');
 });

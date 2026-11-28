@@ -27,12 +27,11 @@ import {
   nextMode,
   nextLoop,
 } from '../core/control.mjs';
-import { nudge } from '../core/model.mjs';
 import { make, icon } from '../ui/dom.mjs';
 import { hasImages } from './transport.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
 import { hoverPop, morePop } from '../ui/hoverpop.mjs';
-import { dial, arrows } from './controlbar-dial.mjs';
+import { dial, arrows, volumeDial } from './controlbar-dial.mjs';
 
 extend({
   tbEdgeBottom: [
@@ -56,9 +55,6 @@ extend({
   cbMedia: ['Media', '影音', 'メディア', '미디어'],
   cbMediaPrev: ['Previous media', '上一个媒体', '前のメディア', '이전 미디어'],
   cbMediaNext: ['Next media', '下一个媒体', '次のメディア', '다음 미디어'],
-  cbVolume: ['Volume', '音量', '音量', '볼륨'],
-  cbMute: ['Mute', '静音', 'ミュート', '음소거'],
-  cbUnmute: ['Unmute', '取消静音', 'ミュート解除', '음소거 해제'],
   cbMore: ['More', '更多', 'その他', '더 보기'],
   cbAutoScroll: ['Auto-scroll', '自动滚动', '自動スクロール', '자동 스크롤'],
   cbAutoScrollStop: ['Stop auto-scroll', '停止自动滚动', '自動スクロールを停止', '자동 스크롤 중지'],
@@ -215,33 +211,8 @@ export function install(ctx) {
     presets: RATES.play.presets.map((v) => ({ value: v, text: rateLabel(v) })),
   });
   btns.playRate = playDial.button;
-  const muteBtn = make('button', 'cb-btn dial-mute');
-  muteBtn.type = 'button';
-  muteBtn.append(icon('volume-x'));
-  muteBtn.addEventListener('click', () => M()?.setMuted(!M().muted));
-  const level = () => (M() ? (M().muted ? 0 : Math.round(M().volume * 100)) : 100);
-  const volDial = dial({
-    id: 'volume',
-    cls: 'cb-volume',
-    label: () => t('cbVolume') + ' ' + level() + '%',
-    face: (b) => {
-      if (!b.firstChild) b.append(icon('volume'));
-      setIcon(b, M()?.volIcon() ?? 'volume');
-      b.setAttribute('aria-pressed', String(!!M()?.muted));
-    },
-    click: () => M()?.setMuted(!M().muted),
-    nudge: (d) => M()?.setVolume(nudge(M().muted ? 0 : M().volume, d)),
-    slider: {
-      min: 0,
-      max: 100,
-      step: 5,
-      get: level,
-      set: (v) => M()?.setVolume(v / 100),
-      text: (v) => v + '%',
-    },
-    presets: [25, 50, 75, 100].map((v) => ({ value: v, text: v + '%' })),
-    extra: muteBtn,
-  });
+  // 音量：与画中画面板标题行的是同一个组件（controlbar-dial.mjs volumeDial）。
+  const volDial = volumeDial(ctx);
   btns.volume = volDial.button;
   // 字幕：作用于文件栏显示的那个媒体（ctx.media.target()），开关与选择菜单用字幕模块登记的同一份控件（ctx.player.add 的 'subs'）。
   const subsControl = () => ctx.player?.controls().find((x) => x.id === 'subs');
@@ -296,7 +267,6 @@ export function install(ctx) {
     bar.setAttribute('aria-label', t('controlBar'));
     modePop.setAttribute('aria-label', t('cbMode'));
     for (const b of Object.values(btns)) if (b.label) setLabel(b, labelOf(b));
-    setLabel(muteBtn, t('cbMute'));
   }
   function syncBooks() {
     const o = others(),
@@ -356,11 +326,7 @@ export function install(ctx) {
     syncMedia();
   }
   function syncMedia() {
-    const m = M();
     volDial.sync();
-    setIcon(muteBtn, m?.muted ? 'volume' : 'volume-x');
-    setLabel(muteBtn, t(m?.muted ? 'cbUnmute' : 'cbMute'));
-    pressed(muteBtn, m?.muted);
     syncSteps();
   }
   function syncAll() {

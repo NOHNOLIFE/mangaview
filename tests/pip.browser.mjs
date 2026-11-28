@@ -551,6 +551,64 @@ try {
     [false, mainTop],
     'Keys in the window never reach the main window',
   );
+  // 标题行的音量按钮：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
+  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与总控栏的同步。
+  const volBtn = `pq('.pip-head [data-id="volume"]')`;
+  assert.deepEqual(
+    await js(
+      `[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id).concat(${volBtn}.className,${volBtn}.nextElementSibling.dataset.id)`,
+    ),
+    ['volume', 'pin', 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'pin'],
+    'Title row: the volume left of the pin',
+  );
+  const v0 = await js('mvCtx.media.volume');
+  await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`);
+  assert.ok(Math.abs((await js('mvCtx.media.volume')) - Math.min(1, v0 + 0.05)) < 0.001, 'Wheel on the button');
+  await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:100,bubbles:true,cancelable:true}))`);
+  assert.ok(Math.abs((await js('mvCtx.media.volume')) - Math.min(1, v0 + 0.05) + 0.05) < 0.001, 'Wheel down');
+  assert.deepEqual(
+    await js(
+      `[pq('.pip-stage>.mv-hud').hidden,pq('.pip-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
+    ),
+    [false, false, true],
+    'The button hints in the window',
+  );
+  await js(`${volBtn}.click()`);
+  assert.deepEqual(
+    await js(
+      `[mvCtx.media.muted,${volBtn}.getAttribute('aria-pressed'),${volBtn}.querySelector('use').getAttribute('href'),document.querySelector('#controlbar [data-id="volume"] use').getAttribute('href')]`,
+    ),
+    [true, 'true', '#i-volume-x', '#i-volume-x'],
+    'A click mutes, in step with the control bar',
+  );
+  await js(`${volBtn}.click()`);
+  assert.equal(await js('mvCtx.media.muted'), false);
+  await js(`${volBtn}.dispatchEvent(new (W().PointerEvent)('pointerenter',{pointerType:'mouse'}))`);
+  await wait(() => js(`!!D().querySelector('.dial-pop:popover-open')`), 'volume panel in the window');
+  assert.deepEqual(
+    await js(
+      `(()=>{const p=D().querySelector('.dial-pop:popover-open'),r=p.getBoundingClientRect(),b=${volBtn}.getBoundingClientRect();
+        return [!!p.querySelector('.dial-mute'),!!p.querySelector('input.dial-range'),p.querySelectorAll('.dial-preset').length,r.bottom<=b.top,r.left>=0&&r.right<=W().innerWidth,W().getComputedStyle(p).display,!document.querySelector('.dial-pop:popover-open')];})()`,
+    ),
+    [true, true, 4, true, true, 'grid', true],
+    'The same panel as on the control bar, above the button, in the window',
+  );
+  await shotPip('pip-window-volume');
+  await js(`D().querySelector('.dial-pop .dial-preset[data-value="50"]').click()`);
+  assert.equal(await js('mvCtx.media.volume'), 0.5, 'Presets work in the window');
+  await js(`${volBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
+  await js(
+    `D().querySelector('.dial-pop').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
+  );
+  await wait(() => js(`!D().querySelector('.dial-pop:popover-open')`), 'the panel folds away');
+  await js(`mvCtx.media.setVolume(${v0})`);
+  // 窗口里屏蔽系统右键菜单（输入框除外）。
+  assert.deepEqual(
+    await js(`(()=>{const ev=el=>!el.dispatchEvent(new (W().MouseEvent)('contextmenu',{bubbles:true,cancelable:true}));
+      const i=D().createElement('input');pq('.pip-head').append(i);const r=[ev(pq('.pip-stage')),ev(pq('.pip-name')),ev(pq('.pip-list')),ev(i)];i.remove();return r;})()`),
+    [true, true, true, false],
+    'No context menu in the window except in inputs',
+  );
 
   // ---- 列表项：书签标记位（缩略图的书签角标同一画法：书签图标，多于一个带数量，有区段书签时区段配色；没有书签留空位）、跨多本书时的书名小标题（也占一行）、被过滤的项弱化、当前曲目高亮。
   await js(
@@ -558,7 +616,7 @@ try {
       b.bookmarks=[{id:'pm1',name:'05 b.wav',t:0.5,at:1,label:'x'},{id:'pm3',name:'05 b.wav',t:1.5,at:4,label:'w'},{id:'pm2',name:'02 song.wav',t:0.2,at:2,label:'y',end:{name:'02 song.wav',t:1,at:3,label:'z'}}];
       (await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
-  await wait(() => js(`rowOf('05 b.wav')?.querySelector('.pip-mk').dataset.marks==='mark:2'`), 'bookmark marks');
+  await wait(() => js(`rowOf('05 b.wav')?.querySelector('.pip-mk').dataset.marks==='mark'`), 'bookmark marks');
   const mk = () =>
     js(
       `['02 song.wav','04 clip.webm','05 b.wav'].map(n=>{const m=rowOf(n).querySelector('.pip-mk'),k=m.querySelector('.mk'),x=rowOf(n).querySelector('.mid-name').getBoundingClientRect();
@@ -568,8 +626,16 @@ try {
   const marks = await mk();
   assert.deepEqual(
     marks.map((m) => m[0]),
-    ['#i-bookmark:sec', '', '#i-bookmark#2'],
-    'The thumbnail badge: a section in the section colour, a count above one, an empty slot without bookmarks',
+    ['#i-bookmark:sec', '', '#i-bookmark'],
+    'The thumbnail badge without a count: a section in the section colour, the bookmark icon however many',
+  );
+  // 有书签标记的行不显示类型图标；没有标记的行在同一个位置显示类型图标。
+  assert.deepEqual(
+    await js(
+      `['02 song.wav','04 clip.webm','05 b.wav'].map(n=>{const r=rowOf(n),m=r.querySelector('.pip-mk');return [...r.querySelectorAll('.pip-mk>svg.i, :scope>svg.i')].map(s=>s.querySelector('use').getAttribute('href')).join()+'|'+m.classList.contains('marked');})`,
+    ),
+    ['|true', '#i-film|false', '|true'],
+    'A type icon only on rows without a mark',
   );
   assert.equal(marks[0][1], 'rgb(90, 180, 255)', 'Sections in the section colour');
   assert.notEqual(marks[2][1], marks[0][1]);
@@ -577,10 +643,10 @@ try {
   assert.equal(new Set(marks.map((m) => m[2])).size, 1, 'Names line up with or without a mark');
   assert.equal(
     await js(
-      `rowOf('05 b.wav').querySelector('.mk').outerHTML===document.querySelector('#preview .pv-mk[data-name="05 b.wav"] .mk')?.outerHTML`,
+      `rowOf('05 b.wav').querySelector('.mk svg').outerHTML===document.querySelector('#preview .pv-mk[data-name="05 b.wav"] .mk svg')?.outerHTML&&!rowOf('05 b.wav').querySelector('.mk b')`,
     ),
     true,
-    'The same badge as on the thumbnail',
+    'The same badge as on the thumbnail, without the count',
   );
   const over = (n) =>
     js(`rowOf('${n}').dispatchEvent(new (W().PointerEvent)('pointerover',{bubbles:true,pointerType:'mouse'}))`);
@@ -642,9 +708,11 @@ try {
   const favBtn = `pq('.pip-tools [data-id="fav"]')`,
     menuOpen = `!!D().querySelector('.pip-menu:popover-open')`;
   assert.deepEqual(
-    await js(`[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label'))`),
-    ['pin:Pin the controls and the play list'],
-    'Title row: the name, then only the pin',
+    await js(
+      `[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
+    ),
+    ['volume:Volume N%', 'pin:Pin the controls and the play list'],
+    'Title row: the name, then the volume and the pin',
   );
   await js(`${favBtn}.click()`);
   await wait(() => js(menuOpen), 'favorites menu');
@@ -666,13 +734,69 @@ try {
     ),
     ['Mix', '4 files', '[["Mix",4]]'],
   );
-  // 载入：列表换成收藏的内容，从第一项开始播放，菜单收起。
+  // 预设行为一致：保存后停留在这个收藏上（按钮为强调色、提示写明收藏名，菜单里那一项打勾、按下）。
+  const favState = () =>
+    js(
+      `(()=>{const b=${favBtn},r=pq('.pip-menu-row');return [b.classList.contains('on'),b.classList.contains('modified'),b.getAttribute('aria-label'),b.title===b.getAttribute('aria-label'),r?r.classList.contains('on'):null,r?r.querySelector('.pip-menu-load').getAttribute('aria-pressed'):null,r?r.querySelector('.pip-menu-load use').getAttribute('href'):null,r?r.querySelector('small').textContent:null,!!pq('.pip-menu-update')];})()`,
+    );
+  assert.deepEqual(
+    await favState(),
+    [true, false, 'Saved list: Mix', true, true, 'true', '#i-check', '4 files', false],
+    'Saving stays on the new saved list',
+  );
+  // 列表被改动（移除）：标出「已修改」（按钮带圆点、提示与那一项注明），那一项多一个「用当前列表更新」。
   await js(`rowOf('05 b.wav').querySelector('[data-id="remove"]').click()`);
-  await wait(() => js(`rows().length===3`), 'removed');
+  await wait(() => js(`rows().length===3&&${favBtn}.classList.contains('modified')`), 'removed: modified');
+  const openMenu = async () => {
+    if (!(await js(menuOpen))) await js(`${favBtn}.click()`);
+    await wait(() => js(menuOpen), 'favorites menu open');
+  };
+  await openMenu();
+  assert.deepEqual(
+    await favState(),
+    [true, true, 'Saved list: Mix (modified)', true, true, 'true', '#i-check', 'modified · 4 files', true],
+    'Changing the list marks it modified',
+  );
+  await shotPip('pip-window-menu-modified');
+  // 载入：列表换成收藏的内容，从第一项开始播放，菜单收起；不再是「已修改」。
   await js(`pq('.pip-menu-load').click()`);
   await wait(
     () => js(`track()==='02 song.wav'&&mvCtx.media.queue.playing()&&rows().length===4&&!(${menuOpen})`),
     'loading plays the saved list',
+  );
+  assert.deepEqual((await favState()).slice(0, 3), [true, false, 'Saved list: Mix'], 'Loaded: not modified');
+  // 追加也算改动；「用当前列表更新」把收藏换成当前列表，之后不再是「已修改」。
+  await js(`rowOf('05 b.wav').querySelector('[data-id="remove"]').click()`);
+  await wait(() => js(`rows().length===3&&${favBtn}.classList.contains('modified')`), 'modified again');
+  await openMenu();
+  await wait(() => js(`!!pq('.pip-menu-update')`), 'update button');
+  assert.equal(await js(`pq('.pip-menu-update').getAttribute('aria-label')`), 'Update with the current list');
+  await js(`pq('.pip-menu-update').click()`);
+  await wait(() => js(`!pq('.pip-menu-update')`), 'updated');
+  assert.deepEqual(
+    await favState(),
+    [true, false, 'Saved list: Mix', true, true, 'true', '#i-check', '3 files', false],
+    'Updated with the current list',
+  );
+  assert.equal(await js(`JSON.stringify(mvCtx.media.queue.favorites.list().map(f=>[f.name,f.count]))`), '[["Mix",3]]');
+  await js(
+    `(async()=>{const {books}=await import('./src/core/books.mjs');mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Alpha'));})()`,
+  );
+  await wait(() => js(`rows().length===4&&${favBtn}.classList.contains('modified')`), 'adding a book modifies it');
+  await js(`${favBtn}.click()`);
+  await wait(() => js(`!(${menuOpen})`), 'menu closed');
+  // 列表被整体替换（播放不在列表里的别的书）：脱离当前收藏。
+  await js(
+    `(async()=>{const {books}=await import('./src/core/books.mjs');const b=[...books.values()].find(b=>b.title==='Many');mvCtx.media.queue.play({book:b,page:b.pages[0]});})()`,
+  );
+  await wait(
+    () => js(`mvCtx.media.queue.items().length===300&&!${favBtn}.classList.contains('on')`),
+    'replaced: no current saved list',
+  );
+  await js(`mvCtx.media.queue.playing()&&mvCtx.media.queue.toggle()`);
+  assert.deepEqual(
+    [await js(`${favBtn}.getAttribute('aria-label')`), await js(`mvCtx.media.queue.favorites.current()`)],
+    ['Saved play lists', null],
   );
   // 改名（就地编辑）、删除。
   await js(`${favBtn}.click()`);
@@ -738,7 +862,7 @@ try {
     [[0, 0, 480, 480], false, false, 480],
     'Unpinned by default: the content fills the panel ' + JSON.stringify(g),
   );
-  assert.deepEqual(await js(`[...${bq('.pip-tools')}.children].map(b=>b.dataset.id)`), [
+  assert.deepEqual(await js(`[...${bq('.pip-tools')}.querySelectorAll('[data-id]')].map(b=>b.dataset.id)`), [
     'prev',
     'next',
     'scope',
@@ -754,17 +878,19 @@ try {
   const move = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8 + x, y: 8 + y });
   await move(100, 470);
   await wait(async () => (await geo()).dockOn, 'the controls pop up at the bottom');
-  // 三行共用同一个左右内边距：播放键、「上一个」与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；
-  // 「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距。
+  // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组在行内居中；
+  // 音量、「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距，音量紧挨在「固定」左边。
   const align = () =>
     js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.pip-dock'),h=R('.pip-head'),n=R('.pip-name .name-btn'),p=R('.pip-pin'),pl=R('.pip-play'),pv=R('.pip-tools [data-id="prev"]'),fv=R('.pip-tools [data-id="fav"]'),fl=R('.pip-tools [data-id="filter"]'),tm=R('.pip-time'),sc=R('.pip-tools [data-id="sections"]');
-      const r=Math.round;return {left:[pl.left-d.left,pv.left-d.left].map(r),right:[d.right-tm.right,d.right-fv.right,d.right-p.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
-        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-fl.right),groups:fl.left-sc.right>40,bottom:r(d.bottom-fv.bottom)};})()`);
+      const vb=R('.pip-vol');
+      const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-p.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
+        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-fl.right),groups:fl.left-sc.right>40,bottom:r(d.bottom-fv.bottom),
+        midCentred:Math.abs((pv.left+sc.right)/2-(d.left+d.right)/2)<1.5,vol:[r(vb.width),r(vb.height),r(p.left-vb.right),r(vb.top-p.top)]};})()`);
   let a = await align();
   assert.deepEqual(
     a,
     {
-      left: [8, 8],
+      left: [8],
       right: [8, 8, 8],
       pinTop: 8,
       pin: [24, 24],
@@ -773,6 +899,8 @@ try {
       gapRight: 2,
       groups: true,
       bottom: 8,
+      midCentred: true,
+      vol: [24, 24, 2, 0],
     },
     'One padding for the three rows',
   );
@@ -799,7 +927,7 @@ try {
   await move(100, 200);
   await wait(async () => !(await geo()).sideOn, 'folds away when the pointer leaves');
   assert.equal(await js(`${bq('.pip-side')}.classList.contains('revealed')`), false, 'Not revealed once it folds');
-  // 「固定」：功能栏停靠在内容区下方、列表停靠在右侧（固定宽度），一起切换；状态记住。普通容器里不调整窗口大小。
+  // 「固定」：功能栏横向占满面板底部，列表停靠在右侧、只占功能栏以上的高度（内容区在它左边），一起切换；状态记住。普通容器里不调整窗口大小。
   await js(
     `window.__resized=0;window.resizeBy=(()=>{const f=window.resizeBy;return (...a)=>{__resized++;return f.apply(window,a);};})()`,
   );
@@ -812,16 +940,16 @@ try {
       g.dockOn,
       g.side[2],
       g.side[0] + g.side[2],
-      g.side[3],
+      g.side[3] === g.stage[3] && g.side[1] === 0,
       g.stage[2] + g.side[2],
-      g.dock[2] === g.stage[2],
+      g.dock[2],
       g.head[1] === g.stage[3],
       g.line[1] === g.head[1] + g.head[3],
       g.tools[1] === g.line[1] + g.line[3],
       g.dock[1] + g.dock[3],
     ],
-    [true, true, 220, 480, 480, 480, true, true, true, true, 480],
-    'Pinned: the controls under the content, the list docked on the right ' + JSON.stringify(g),
+    [true, true, 220, 480, true, 480, 480, true, true, true, 480],
+    'Pinned: the controls across the bottom, the list docked on the right above them ' + JSON.stringify(g),
   );
   assert.deepEqual(
     await js(
@@ -830,7 +958,11 @@ try {
     ['true', 'true', 0, true],
   );
   a = await align();
-  assert.deepEqual([a.left, a.right, a.pinTop, a.nameMid], [[8, 8], [8, 8, 8], 8, true], 'Pinned rows line up too');
+  assert.deepEqual(
+    [a.left, a.right, a.pinTop, a.nameMid, a.midCentred],
+    [[8], [8, 8, 8], 8, true, true],
+    'Pinned rows line up too',
+  );
   await shot('pip-panel-pinned');
   // 取消固定：两者一起收起，内容区占满；指针在功能栏上时功能栏保持浮出，移开淡出。
   await move(100, 100);
@@ -935,6 +1067,74 @@ try {
     }
   }
   await shot('pip-panel-600x900');
+  // ---- 列表宽度：拖动左边缘的手柄调节（停靠与浮出共用一个宽度，记住）；停靠时拖不到让内容区少于最小宽度（不会因此变成浮出）；
+  // 聚焦手柄后 ← → 每次 16px。
+  await js(`box.style.width='480px';box.style.height='480px'`);
+  await js('frame().then(frame)');
+  g = await geo();
+  assert.deepEqual([g.sideDocked, g.side[2]], [true, 220], 'Docked at the default width');
+  const gripAt = () =>
+    js(
+      `(()=>{const r=${bq('.pip-grip')}.getBoundingClientRect(),s=${bq('.pip-side')}.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,s.right];})()`,
+    );
+  const dragGrip = async (toX) => {
+    const [x, y] = await gripAt();
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, x, y });
+    for (const f of [0.3, 0.7, 1])
+      await cdp('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        button: 'left',
+        buttons: 1,
+        x: x + (toX - x) * f,
+        y,
+      });
+    await cdp('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      button: 'left',
+      buttons: 0,
+      clickCount: 1,
+      x: toX,
+      y,
+    });
+  };
+  let [gx, , sideRight] = await gripAt();
+  assert.deepEqual(
+    await js(
+      `[${bq('.pip-grip')}.getAttribute('role'),getComputedStyle(${bq('.pip-grip')}).cursor,${bq('.pip-grip')}.getAttribute('aria-label')]`,
+    ),
+    ['separator', 'col-resize', 'Play list width'],
+  );
+  await dragGrip(sideRight - 260);
+  g = await geo();
+  assert.deepEqual(
+    [g.side[2], g.stage[2], g.dock[2], g.sideDocked, await js(`localStorage.getItem('mv2:pipSide')`)],
+    [260, 220, 480, true, '260'],
+    'Dragging the edge widens the docked list, the content gives way ' + JSON.stringify(g),
+  );
+  [gx, , sideRight] = await gripAt();
+  await dragGrip(gx - 150);
+  g = await geo();
+  assert.deepEqual([g.side[2], g.stage[2], g.sideDocked], [280, 200, true], 'Docked: the content keeps its minimum');
+  await shot('pip-panel-wide-list');
+  await js(
+    `${bq('.pip-grip')}.focus();${bq('.pip-grip')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}))`,
+  );
+  g = await geo();
+  assert.deepEqual([g.side[2], await js(`localStorage.getItem('mv2:pipSide')`)], [264, '264'], '→ narrows it by 16px');
+  // 浮出时用同一个宽度。
+  await js(`${bq('.pip-grip')}.blur();${bq('.pip-pin')}.click()`);
+  await move(470, 200);
+  await wait(async () => (await geo()).sideOn, 'the list floats out');
+  g = await geo();
+  assert.deepEqual([g.sideDocked, g.side[2], g.stage[2]], [false, 264, 480], 'The floating list has the same width');
+  await move(100, 200);
+  await wait(async () => !(await geo()).sideOn, 'folds away');
+  await js(`${bq('.pip-pin')}.click()`);
+  await wait(async () => (await geo()).sideDocked, 'pinned again');
+  [gx, , sideRight] = await gripAt();
+  await dragGrip(sideRight - 220);
+  assert.deepEqual([(await geo()).side[2], await js(`localStorage.getItem('mv2:pipSide')`)], [220, '220']);
   await js(`${bq('.pip-pin')}.click()`);
   await js(`view.destroy();box.remove()`);
   assert.equal(
@@ -1136,7 +1336,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, sections-only shared with the control bar, keys in the window, bookmark marks, book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, load, rename, delete), virtual list, layout (title row and controls, pinned / floating controls and list), sideways drag seeking in the panel, nothing sticks out at any size, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
+    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, sections-only shared with the control bar, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, detach on replacing, load, rename, delete), virtual list, layout (title row with volume and pin, centred buttons, pinned controls across the bottom with the list docked above, floating controls and list), sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
   );
 } finally {
   if (ws?.readyState === 1) {

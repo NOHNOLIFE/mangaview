@@ -1,42 +1,48 @@
 // 画中画窗口里的播放器面板：可以装进任意文档里的任意容器（mount），真实的画中画窗口（pip.mjs）只是其中一种宿主，
 // 自动化测试也把它装进普通容器。它不是另一套播放：曲目、进度、播放列表都是 ctx.media.queue 的同一份，这里只是显示和操作。
-// - 自上而下：内容区（当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.mjs），字幕照常）、
-//   功能栏（.pip-dock）：标题行（文件名居中，与文件栏的标题行同一表现（reader/view.mjs fileName）：点击 / Enter 让主窗口定位到当前曲目，
-//   完整路径在悬停提示里；右端只有「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停 + 进度条（书签与区段标记，可点击拖动）
-//   + 时间（悬停换成快退 / 快进，与文件栏同一份控件））、按钮行（左组：上一个、下一个、循环范围（三态轮换，图标随状态）、
-//   只播放书签区段（与总控栏的开关是同一个偏好，图标、说明相同）；右组：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
-//   有任何过滤生效时显示为按下）、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。播放列表在窗口右侧（piplist.mjs）。
+// - 自上而下：主体（.pip-body：内容区，当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.mjs），
+//   字幕照常；没有字幕可显示的音频在这里不显示音柱；固定时右侧停靠播放列表 piplist.mjs）、功能栏（.pip-dock，占满窗口宽度）：
+//   标题行（文件名居中，与文件栏的标题行同一表现（reader/view.mjs fileName）：点击 / Enter 让主窗口定位到当前曲目，完整路径在悬停提示里；
+//   右端是音量与「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停 + 进度条（书签与区段标记，可点击拖动）
+//   + 时间（悬停换成快退 / 快进，与文件栏同一份控件））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态轮换，图标随状态）、
+//   只播放书签区段（与总控栏的开关是同一个偏好，图标、说明相同）；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
+//   有任何过滤生效时显示为按下）、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。
+// - 音量：与总控栏的音量按钮是同一个组件（reader/controlbar-dial.mjs volumeDial：悬停 / 聚焦弹出滑杆、档位与静音，滚轮逐档，点击静音），
+//   弹出层放在这个文档里；在内容区上转滚轮也调音量（每格 5%，与按钮上的滚轮相同）。调音量的提示显示在这个面板的提示浮层里。
 //   按钮只有图标，文字在 tooltip 与 aria-label；状态随 'media' / 'queue' / 'transport' 事件同步（偏好在别的窗口改了也一样）。
-// - 「固定」（布局类偏好 'pipPin'，默认不固定）：功能栏与播放列表一起切换。固定时功能栏常显在内容区下方、列表停靠在右侧；
+// - 「固定」（布局类偏好 'pipPin'，默认不固定）：功能栏与播放列表一起切换。固定时功能栏常显在窗口底部（占满宽度）、列表停靠在它上方的右侧；
 //   不固定时两者收起、内容区占满：鼠标移到面板下部（功能栏所在的高度）稍停即浮在内容区上淡入，移开稍等淡出
 //   （键盘聚焦其中、过滤或收藏菜单开着时不淡出）；列表靠近右缘浮出（piplist.mjs，功能栏的高度范围内不触发）。
 // - 真实的画中画窗口（mount 的 resize 选项）里切换「固定」时保持内容区的大小：在点击的手势里同步调用窗口的 resizeBy
 //   （需要用户激活并消耗它，每次手势只能调整一次，所以不做逐帧动画），等窗口的 'resize' 再切换布局（设超时兜底），两者落在同一帧；
 //   目标尺寸见 core/pip.mjs pinResize。浏览器拒绝、或被屏幕与尺寸上限截断时照常切换布局，由内容区让出空间。普通容器里不调整窗口。
-// - 画中画窗口的标题（document.title）是当前曲目的文件名（与标题行相同），没有曲目时是主窗口的标题（应用名）。
+// - 画中画窗口的 document.title 设为当前曲目的文件名（与标题行相同），没有曲目时是主窗口的标题（应用名）；浏览器在画中画的标题栏里
+//   另外强制显示来源（如 127.0.0.1），网页改不了。
+// - 右键：面板里屏蔽系统右键菜单（输入框除外，如收藏列表的名称框）。
 // - 内容区的画面不在这里时（在页内播放、没有曲目）显示占位：说明正在主窗口播放 + 「在画中画显示」按钮（stage.take 收进来）；没有曲目时是一句说明。
 // - 内容区与主窗口的画面是同一套交互（media/surface.mjs 的 ctx.media.surface）：单击（没有拖动）= 播放 / 暂停当前曲目，按住横向拖动 =
 //   快进 / 快退（同一套判定与换算），按钮（占位的「在画中画显示」）、带 data-nodrag 的元素除外；竖向拖动什么也不做。
-// - 提示浮层（hud.mjs，与主窗口同一个组件、同一套样式，在内容区中上部，按内容区大小缩放）：这个面板里发生的操作——内容区的拖动、
-//   窗口里的按键（← → / A D、Q / E）、时间处的快退 / 快进——提示都显示在这里，不显示到主窗口。
+// - 提示浮层（hud.mjs，与主窗口同一个组件、同一套样式，在内容区中上部，按内容区大小缩放）：这个面板里发生的操作——内容区的拖动与滚轮、
+//   窗口里的按键（← → / A D、Q / E）、时间处的快退 / 快进、音量按钮——提示都显示在这里，不显示到主窗口。
 // - 按键（装在 keys 上：画中画窗口是它的 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
 //   空格 播放 / 暂停；← → / A D 点按 2 秒、按住递增快退 / 快进（ctx.pageHold，与长按 A / D 同一份逻辑）；↑ ↓ 在列表里移动选中项，Enter 播放它；
 //   Q / ; 、E / ' 音量（提示带音量条）。焦点在按钮上时空格、Enter 交给按钮；菜单、输入框里的按键不在这里处理。
 // - 装进别的文档时自带所需的样式表（STYLES）、图标 sprite、lang 属性，并对那个窗口接上拖动滚动（ui/dragscroll.mjs install）；
 //   主文档上靠 document 委托的东西（全局点击分派、快捷键）在那里不生效，面板里只用元素自己的事件（悬停弹层 ui/hoverpop.mjs 按按钮所在的文档工作）。
 // - 尺寸：容器是 size 查询容器（pip）；内容区占去其余高度（画面 object-fit 保持比例），窗口变矮时依次收起按钮行、标题行，
-//   变窄时收起时间、按钮行的按钮等分缩小、固定的播放列表改为浮出，任何尺寸都不溢出容器（pipview.css）。
+//   变窄时按钮行改为从左排起、按钮等分缩小，再窄收起时间，固定的播放列表放不下时改为浮出，任何尺寸都不溢出容器（pipview.css）。
 // mount(容器, {keys, resize}) → {root, screen（交给 stage.take 的容器）, ready（样式表载入完成的 Promise）, destroy()}；resize 为真时切换「固定」
 // 会调整容器所在窗口的大小（只给真实的画中画窗口）；destroy 时画面若在这里，先收回页内。
 import { extend } from '../core/lang.mjs';
 import { shownName, stem, nudge } from '../core/model.mjs';
 import { nextScope, toggleType } from '../core/playlist.mjs';
-import { pinResize, SIDE, DOCK_MIN } from '../core/pip.mjs';
+import { pinResize, STAGE_MIN } from '../core/pip.mjs';
 import { install as dragScroll } from '../ui/dragscroll.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { fileName } from '../reader/view.mjs';
+import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
-import { playlist } from './piplist.mjs';
+import { playlist, SIDE_KEY } from './piplist.mjs';
 import { favorites } from './pipfav.mjs';
 
 extend({
@@ -63,10 +69,11 @@ extend({
   pipVideo: ['Type: video', '类型：视频', '種類：動画', '유형: 동영상'],
   pipMarked: ['Only files with bookmarks', '只含书签', 'しおりのあるファイルだけ', '책갈피가 있는 파일만'],
 });
-// 装进别的文档时链接的样式表（相对本文件）：全局样式与深色主题变量、播放器（进度条、时间、字幕容器）、书签标记、
-// 书签角标（.mk，播放列表的书签标记位）、音频的图、字幕、文件详情框、本面板。
+// 装进别的文档时链接的样式表（相对本文件）：全局样式与深色主题变量、总控栏（音量按钮与它的小面板）、播放器（进度条、时间、字幕容器）、
+// 书签标记、书签角标（.mk，播放列表的书签标记位）、音频的图、字幕、文件详情框、本面板。
 const STYLES = [
   '../style.css',
+  '../reader/controlbar.css',
   './shell.css',
   './media.css',
   '../marks/bookmarks.css',
@@ -111,6 +118,7 @@ export function install(ctx) {
   const Q = () => ctx.media.queue,
     M = () => ctx.media;
   ctx.prefs.add(PIN);
+  ctx.prefs.add(SIDE_KEY);
   const views = new Set();
   const each = (fn) => {
     for (const v of views) fn(v);
@@ -169,7 +177,9 @@ export function install(ctx) {
       name = make('div', 'pip-name'),
       pinBox = make('div', 'pip-head-end'),
       line = make('div', 'pip-line'),
-      tools = make('div', 'pip-tools');
+      tools = make('div', 'pip-tools'),
+      toolsMid = make('div', 'pip-tools-mid'),
+      toolsEnd = make('div', 'pip-tools-end');
     stage.append(art, screen, idle);
     // 提示浮层：这个面板里的操作的提示都在这里（见文件开头）。
     const hud = M().hud(stage);
@@ -178,9 +188,14 @@ export function install(ctx) {
       time = ctx.player.timeBox(() => tp(), 'pip-time', hud);
     line.append(play, seek.bar, time.box);
     const pinBtn = btn('pin', 'pin', 'pipPin', () => pin(!pinned), 'pip-pin');
-    pinBox.append(pinBtn);
+    // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里。
+    const vol = volumeDial(ctx, { cls: 'pip-vol', hud });
+    vol.button.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') e.preventDefault();
+    });
+    pinBox.append(vol.button, pinBtn);
     head.append(name, pinBox);
-    // 按钮行：左组（上一个、下一个、循环范围、只播放书签区段），右组（过滤、收藏列表）。
+    // 按钮行：中组（上一个、下一个、循环范围、只播放书签区段）居中，右组（过滤、收藏列表）在右端。
     const B = {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
       next: btn('next', 'skip-forward', 'cbMediaNext', () => Q().next()),
@@ -188,10 +203,12 @@ export function install(ctx) {
       sections: btn('sections', 'sections', 'mvSections', () =>
         ctx.transport.setSectionsOnly(!ctx.transport.sectionsOnly),
       ),
-      filter: btn('filter', 'filter', 'pipFilter', () => {}, 'pip-right'),
+      filter: btn('filter', 'filter', 'pipFilter', () => {}),
       fav: btn('fav', 'star', 'pipFav', () => {}),
     };
-    tools.append(...Object.values(B));
+    toolsMid.append(B.prev, B.next, B.scope, B.sections);
+    toolsEnd.append(B.filter, B.fav);
+    tools.append(toolsMid, toolsEnd);
     // 过滤的二级按钮：弹出层里的开关，点了不收起（keep-pop）。
     const pop = make('div', 'pip-pop'),
       F = {
@@ -201,10 +218,10 @@ export function install(ctx) {
       };
     pop.append(...Object.values(F));
     dock.append(head, line, tools);
-    body.append(stage, dock);
-    root.append(body);
+    body.append(stage);
+    root.append(body, dock);
     box.append(root);
-    root.append(pop); // 弹出层与按钮在同一个文档里（hoverpop 按按钮所在的文档定位）
+    root.append(pop, vol.pop); // 弹出层与按钮在同一个文档里（hoverpop 按按钮所在的文档定位）
     const filterPop = morePop(B.filter, pop);
 
     // ---- 浮出：功能栏（不固定时）与播放列表（不固定或太窄时）。want(是否显示, 延迟)；busy() 为真时不收起（check() 在它变化后补收起）；
@@ -239,14 +256,16 @@ export function install(ctx) {
       };
     }
     let pinned = ctx.get(PIN, false) === true;
-    const dockBusy = () => dock.matches(':hover') || dock.matches(':focus-within') || filterPop.open() || fav.open();
+    const volOpen = () => vol.pop.matches(':popover-open');
+    const dockBusy = () =>
+      dock.matches(':hover') || dock.matches(':focus-within') || filterPop.open() || fav.open() || volOpen();
     const dockPeek = peeker('dock-peek', dockBusy);
     const fav = favorites(ctx, { root, button: B.fav, onClose: () => dockPeek.check() });
-    pop.addEventListener('toggle', () => queueMicrotask(() => dockPeek.check()));
+    for (const p of [pop, vol.pop]) p.addEventListener('toggle', () => queueMicrotask(() => dockPeek.check()));
     dock.addEventListener('focusin', () => pinned || dockPeek.want(true, 0));
     dock.addEventListener('focusout', () => queueMicrotask(() => dockPeek.check()));
     const L = playlist(ctx, { win, root, peeker });
-    root.append(L.side);
+    body.append(L.side);
     // 「固定」：功能栏与列表一起切换布局。
     function layout(on) {
       root.classList.toggle('pinned', on);
@@ -266,9 +285,9 @@ export function install(ctx) {
         on,
         width: win.innerWidth,
         height: win.innerHeight,
-        side: SIDE,
+        side: L.width(),
         dock: dock.offsetHeight,
-        dockMin: DOCK_MIN,
+        stageMin: STAGE_MIN,
       });
       if (!r.dw && !r.dh) return layout(on);
       let timer = 0;
@@ -294,7 +313,7 @@ export function install(ctx) {
     // 指针在面板上移动：下部（功能栏所在的高度）浮出功能栏；右缘浮出播放列表（piplist.mjs），功能栏的高度范围内右缘不触发。
     root.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
-      const b = body.getBoundingClientRect(),
+      const b = root.getBoundingClientRect(),
         band = e.clientY >= b.bottom - dock.offsetHeight && e.clientY <= b.bottom;
       if (!pinned) dockPeek.want(e.clientX >= b.left && e.clientX <= b.right && band);
       L.hover(e, band);
@@ -365,7 +384,6 @@ export function install(ctx) {
       time.sync(p);
       line.classList.toggle('playing', on);
       stage.classList.toggle('playing', on);
-      stage.classList.toggle('nosubs', !!p?.node.classList.contains('mv-nosubs'));
       B.prev.disabled = !q.canStep(-1);
       B.next.disabled = !q.canStep(1);
       setIcon(B.scope, SCOPE_ICON[q.scope]);
@@ -406,6 +424,20 @@ export function install(ctx) {
       press: () => Q().toggle(),
       hud: () => hud,
       tap: true,
+    });
+    // 内容区上转滚轮：调音量（每格一档 5%，同音量按钮上的滚轮），提示在这个面板的浮层里；Ctrl + 滚轮留给浏览器缩放，弹出层里的照常滚动。
+    stage.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.deltaY || e.ctrlKey || e.target.closest?.('[popover],dialog')) return;
+        e.preventDefault();
+        vol.nudge(e.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false },
+    );
+    // 屏蔽系统右键菜单（输入框除外）。
+    root.addEventListener('contextmenu', (e) => {
+      if (!e.target.closest?.('input,textarea,[contenteditable="true"]')) e.preventDefault();
     });
 
     // ---- 按键
@@ -481,7 +513,8 @@ export function install(ctx) {
           progress();
           return L.paint();
         }
-        if (key === 'volume' || key === 'current') return; // 当前文件（主窗口滚动）与面板无关：面板只显示当前曲目
+        if (key === 'volume') return vol.sync();
+        if (key === 'current') return; // 当前文件（主窗口滚动）与面板无关：面板只显示当前曲目
         if (key === 'track') L.track();
         later();
       },
@@ -500,6 +533,7 @@ export function install(ctx) {
       },
       lang() {
         labels();
+        vol.sync();
         fav.refresh();
         later();
       },
@@ -518,6 +552,7 @@ export function install(ctx) {
         stopHold();
         L.destroy();
         filterPop.hide();
+        vol.hide();
         fav.close();
         unsurface();
         hud.hide();

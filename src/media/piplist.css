@@ -1,10 +1,10 @@
-/* 画中画面板的播放列表（piplist.mjs）：窗口右侧的一栏，固定宽度（--side，与 core/pip.mjs SIDE 一致）。平时收起（透明、不接收指针），
-   .list-peek 时浮在内容上淡入；固定（.pinned）且面板至少 420px 宽（core/pip.mjs DOCK_MIN）时停靠在右侧（参与布局，主体相应变窄），
-   更窄时固定也按浮出的方式显示。.revealed（已完全显示）由 piplist.mjs 维护。
+/* 画中画面板的播放列表（piplist.mjs）：窗口右侧的一栏，宽度是根元素上的 --side（拖动左边缘的调宽手柄 .pip-grip 调节，默认同 core/pip.mjs SIDE）。
+   平时收起（透明、不接收指针），.list-peek 时浮在内容上淡入（占满面板的高度）；固定且放得下时（根元素的 .side-docked，piplist.mjs 按
+   core/pip.mjs docks 判断）停靠在内容区右侧、只占功能栏以上的高度（参与布局，内容区相应变窄），否则固定也按浮出的方式显示。
+   .revealed（已完全显示）由 piplist.mjs 维护。
    行固定高度（piplist.mjs ROW），只渲染可视范围的行（绝对定位）；书名小标题（.pip-group）也占一行。
    行的底色按层叠出：列表底 --list-bg（不透明）+ 行的状态色 --row（选中、当前曲目）；叠在行右端的按钮用同样的两层，看起来与行一体。 */
 .pip-side {
-  --side: 220px;
   --list-bg: rgb(20, 21, 25);
   position: absolute;
   z-index: 5;
@@ -13,7 +13,7 @@
   bottom: 0;
   display: flex;
   flex-direction: column;
-  width: var(--side);
+  width: var(--side, 220px);
   max-width: 100%;
   border-left: 1px solid var(--line2);
   background: var(--list-bg);
@@ -29,19 +29,51 @@
   visibility: visible;
   transition: opacity 0.12s;
 }
-@container pip (min-width: 420px) {
-  .pip.pinned .pip-side {
-    --list-bg: var(--bg);
-    position: relative;
-    z-index: auto;
-    flex: none;
-    border-left-color: var(--line);
-    background: var(--list-bg);
-    box-shadow: none;
-    opacity: 1;
-    visibility: visible;
-    transition: none;
-  }
+.pip.side-docked .pip-side {
+  --list-bg: var(--bg);
+  position: relative;
+  z-index: auto;
+  flex: none;
+  border-left-color: var(--line);
+  background: var(--list-bg);
+  box-shadow: none;
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+/* 调宽手柄：左边缘一条窄带（与主窗口缩略图栏的 #grip 同一样子），悬停或键盘聚焦时中间的短条变长、变为强调色。 */
+.pip-grip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.pip-grip::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: calc(50% - 20px);
+  width: 4px;
+  height: 40px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  transition:
+    background-color 0.15s,
+    height 0.2s var(--ease),
+    top 0.2s var(--ease);
+}
+.pip-grip:hover::after,
+.pip-grip:focus-visible::after {
+  top: calc(50% - 32px);
+  height: 64px;
+  background: var(--accent);
+}
+.pip-grip:focus-visible {
+  outline: none;
 }
 .pip-list {
   position: relative;
@@ -90,25 +122,26 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.pip-item > .i {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  color: var(--muted);
-}
 .pip-item > .mid-name {
   flex: 1 1 auto;
   justify-content: flex-start;
 }
-/* 书签标记位：始终占位（各行的文件名对齐）；里面是缩略图的书签角标（pagemarks.mjs badge，.mk 样式见 marks/bookmarks.css），这里只改定位。 */
+/* 标记位：固定宽度（各行的文件名对齐）；有书签时是缩略图的书签角标（pagemarks.mjs badge，.mk 样式见 marks/bookmarks.css，这里只改定位），
+   没有时是类型图标，两者在同一个位置。 */
 .pip-mk {
   display: flex;
   flex: none;
   align-items: center;
-  width: 26px;
+  justify-content: center;
+  width: 24px;
 }
 .pip-mk > .mk {
   position: static;
+}
+.pip-mk > .i {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
 }
 .pip-item.sel {
   --row: rgba(255, 255, 255, 0.08);
@@ -117,7 +150,6 @@
 .pip-item.filtered {
   color: var(--faint);
 }
-.pip-item.filtered > .i,
 .pip-item.filtered .pip-mk {
   opacity: 0.6;
 }
@@ -128,7 +160,7 @@
   color: var(--accent-hi);
   font-weight: 600;
 }
-.pip-item.current > .i {
+.pip-item.current .pip-mk > .i {
   color: var(--accent);
 }
 .pip-item.current.sel {
