@@ -1,10 +1,11 @@
 import { shownName, pageKind } from '../core/model.mjs';
 import { norm } from '../core/match.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
-export function install(ctx, { sheet, sheets, masonry }) {
+export function install(ctx, { sheet, sheets }) {
   const { t, fmt, make } = ctx;
   // ---- 全屏书架书签 ----
-  // 网格：书签缩略图都按同一比例显示（CSS grid）；瀑布流：按缩略图自身比例在每组里逐列排布（markLayout）。
+  // 显示模式（偏好 ovMarksView）：全图显示 / 填充都是等大的格子（CSS grid，比例同书签列表），书签图完整显示或等比放大裁剪（overview.css）；
+  // 瀑布流：按缩略图自身比例在每组里逐列排布（markLayout）。
   // 按书分组并显示书名，当前书高亮。上下按画面位置找最近的一格。
   let marks = [],
     count = 0,
@@ -12,11 +13,13 @@ export function install(ctx, { sheet, sheets, masonry }) {
     mframe = 0,
     mfollow = false,
     prefer = null; // prefer：重建时保留的选中项 {book, id, end}
-  const sm = () => ctx.shelfmarks;
+  const sm = () => ctx.shelfmarks,
+    masonry = () => shelfSheet.mode() === 'masonry';
   // groups：打开时的全部书签（按书分组）；搜索只在其中过滤后重建列表，不重新读取书架。
   let groups = [];
   const shelfSheet = sheet('shelfOverview', ['c', '['], 'ov-marks', {
     find: 'ovFindMarks',
+    view: 'ovMarksView',
     setup(quiet) {
       groups = sm()?.groups() || [];
       if (!groups.length) {

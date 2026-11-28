@@ -113,6 +113,10 @@
   height: 100%;
   object-fit: contain;
 }
+/* 显示模式「填充」（dialog 的 data-view，overview-sheet.mjs）：等比放大铺满格子，超出的裁掉；视频画面同样。 */
+.overview[data-view='fill'] .ov-img :is(canvas, img) {
+  object-fit: cover;
+}
 /* 长条页：只显示顶部，底部渐隐提示还有内容。 */
 .ov-item.tall .ov-img > canvas,
 .ov-item.tall .ov-img > img {
@@ -217,11 +221,18 @@
   position: relative;
   aspect-ratio: var(--bm-ar, 3/4);
 }
+/* 书签图：全图显示时完整显示（与书签列表、缩略图一致），填充时等比放大裁剪；音频的封面同样（bookmarks.css 默认完整显示）。 */
 .ov-mark > img {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+}
+.overview[data-view='fill'] .ov-mark > img {
   object-fit: cover;
+}
+.overview[data-view='fill'] .ov-mark > .bm-ph.mv-art.has-cover {
+  background-size: cover;
 }
 /* 瀑布流（overview-marks.mjs 的 markLayout 按缩略图比例逐列定位）。 */
 .ov-marks.masonry .ov-sec-grid {
@@ -235,6 +246,7 @@
   aspect-ratio: auto;
 }
 .ov-layout,
+.ov-filter,
 .ov-shelf {
   flex: none;
 }
@@ -394,17 +406,29 @@
     width: auto;
   }
 }
-/* 搜索框旁的类型开关（图片 / 视频 / 音频）：始终占位，按下时高亮（.icon-btn[aria-pressed]）。 */
+/* 搜索框旁的「过滤」：类型开关（图片 / 视频 / 音频）在它正上方的二级弹出层里（ui/hoverpop.mjs，popover，不参与标题行的布局），
+   开着的类型高亮（.icon-btn[aria-pressed]），有类型开着时「过滤」也显示为按下。 */
 .ov-kinds {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  overflow: visible;
+}
+.ov-kinds:popover-open {
   display: flex;
-  flex: none;
   gap: 2px;
 }
 @media (max-width: 560px) {
   .overview .ov-find {
     flex: 1 1 60%;
   }
-  .ov-kinds {
+  .ov-filter {
     order: 1;
   }
 }

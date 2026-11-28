@@ -1,5 +1,7 @@
-// 全屏总览的面板外壳（全屏缩略图、全屏书架书签共用）：标题行、搜索框与类型开关、网格 / 瀑布流切换、滚动区、开合动画和按键分发。
+// 全屏总览的面板外壳（全屏缩略图、全屏书架书签共用）：标题行、搜索框与「过滤」（类型开关）、显示模式切换、滚动区、点空白处关闭、开合动画和按键分发。
 // 内容与导航由各自的 hooks 提供（overview-pages.mjs、overview-marks.mjs）。
+import { viewButton, modeOf } from '../ui/viewmode.mjs';
+import { morePop } from '../ui/hoverpop.mjs';
 const ACTS = {
   arrowleft: 'left',
   a: 'left',
@@ -26,18 +28,10 @@ const KINDS = [
   KIND_LABEL = { image: 'kindImage', video: 'kindVideo', audio: 'kindAudio' };
 export function install(ctx) {
   const { t, make, main } = ctx;
-  const sheets = [],
-    masonry = () => ctx.get('ovLayout', 'grid') === 'masonry';
-  function syncLayout() {
-    for (const s of sheets) {
-      const m = masonry(),
-        label = t(m ? 'ovMasonry' : 'ovGrid');
-      s.lay.querySelector('use').setAttribute('href', '#i-' + (m ? 'masonry' : 'overview'));
-      s.lay.title = label;
-      s.lay.setAttribute('aria-label', label);
-    }
-  }
+  const sheets = [];
   // 全屏面板外壳：标题行、滚动区、开合动画和按键分发；内容与导航由 hooks 提供。
+  // hooks.view：显示模式的偏好键（全图显示 fit / 填充 fill / 瀑布流 masonry，ui/viewmode.mjs，各界面各存各的，默认全图显示）；
+  // 当前模式记在 dialog 的 data-view 上（overview.css 按它决定图的填充方式）。
   function sheet(id, keys, bodyClass, hooks) {
     const dialog = make('dialog', 'overview');
     dialog.id = id;
@@ -48,18 +42,18 @@ export function install(ctx) {
     name.id = id + 'Title';
     const shut = ctx.iconButton('close', t('close'), () => s.close()),
       shelfBtn = ctx.iconButton('library', t('ovShelf'), () => ctx.actions.shelf(), 'ov-shelf');
-    // 切换布局后焦点回到列表，空格 / Enter 仍是“打开选中项”而不是再按一次按钮。
-    const lay = ctx.iconButton(
-      'overview',
-      '',
-      () => {
-        ctx.put('ovLayout', masonry() ? 'grid' : 'masonry');
-        syncLayout();
-        for (const o of sheets) if (o.dialog.open) o.relayout();
-        scroller.focus({ preventScroll: true });
-      },
-      'ov-layout',
-    );
+    // 显示模式按钮：点击轮换（全图显示 → 填充 → 瀑布流）并重排，焦点回到列表，空格 / Enter 仍是“打开选中项”而不是再按一次按钮。
+    const mode = () => modeOf(ctx.get(hooks.view), 'fit'),
+      lay = ctx.iconButton('view-fit', '', () => {}, 'ov-layout'),
+      view = viewButton(ctx, lay, {
+        mode,
+        change(m) {
+          ctx.put(hooks.view, m);
+          dialog.dataset.view = m;
+          if (dialog.open) hooks.relayout();
+          scroller.focus({ preventScroll: true });
+        },
+      });
     const scroller = make('div', 'ov-scroll'),
       body = make('div', bodyClass);
     scroller.tabIndex = -1;
@@ -70,27 +64,32 @@ export function install(ctx) {
       none = make('div', 'ov-none'),
       noneText = make('span'),
       clear = make('button', 'link-btn');
-    // 搜索框旁的类型开关（图片 / 视频 / 音频）：可多选，全不选等于不限；与搜索词一样只在本次打开期间有效。切换后焦点回到列表。
+    // 搜索框旁的「过滤」按钮：图片 / 视频 / 音频三个类型开关收在它的二级弹出层里（ui/hoverpop.mjs：悬停、聚焦、点击都弹出，
+    // 点开关不收起，可多选），全不选等于不限，有任何类型开着时按钮显示为按下；与搜索词一样只在本次打开期间有效。
+    // 用鼠标切换后焦点回到列表（弹出层在指针移开后收起）；用键盘切换时焦点留在开关上。
+    // 弹出层放在对话框里（模态对话框之外的元素不可操作），以 popover 显示在最上层。
     const kinds = new Set(),
+      filterBtn = ctx.iconButton('filter', '', () => {}, 'ov-filter'),
       kindBox = make('div', 'ov-kinds');
     kindBox.setAttribute('role', 'group');
     const kindBtns = KINDS.map(([k, name]) => {
       const b = ctx.iconButton(
         name,
         '',
-        () => {
+        (e) => {
           if (kinds.has(k)) kinds.delete(k);
           else kinds.add(k);
           syncKinds();
           hooks.filter();
-          scroller.focus({ preventScroll: true });
+          if (e?.detail) scroller.focus({ preventScroll: true });
         },
-        'ov-kind',
+        'ov-kind keep-pop',
       );
       b.dataset.kind = k;
       return b;
     });
     kindBox.append(...kindBtns);
+    const filterPop = morePop(filterBtn, kindBox);
     function syncKinds() {
       for (const b of kindBtns) {
         const k = b.dataset.kind,
@@ -99,6 +98,10 @@ export function install(ctx) {
         b.title = label;
         b.setAttribute('aria-label', label);
       }
+      const label = t('ovFilter');
+      filterBtn.setAttribute('aria-pressed', String(kinds.size > 0));
+      filterBtn.title = label;
+      filterBtn.setAttribute('aria-label', label);
     }
     syncKinds();
     q.type = 'search';
@@ -117,9 +120,9 @@ export function install(ctx) {
     };
     q.addEventListener('input', () => hooks.filter());
     scroller.append(body, none);
-    // 右侧依次是布局切换、书架（橙色加宽，常用）、关闭；书名和位置文字占据剩余宽度。
-    head.append(name, pos, find, kindBox, lay, shelfBtn, shut);
-    dialog.append(head, scroller);
+    // 右侧依次是搜索框、过滤、显示模式、书架（橙色加宽，常用）、关闭；书名和位置文字占据剩余宽度。
+    head.append(name, pos, find, filterBtn, lay, shelfBtn, shut);
+    dialog.append(head, scroller, kindBox);
     document.body.append(dialog);
     let closing = 0;
     const s = {
@@ -129,7 +132,7 @@ export function install(ctx) {
       scroller,
       body,
       lay,
-      relayout: () => hooks.relayout(),
+      mode,
       query: () => q.value,
       kinds: () => kinds,
       filtered: () => !!q.value.trim() || kinds.size > 0,
@@ -143,8 +146,9 @@ export function install(ctx) {
         q.value = '';
         kinds.clear();
         syncKinds(); // 搜索词和类型只在一次打开期间有效（关闭后立即重新打开时 close 事件可能还没到）
+        dialog.dataset.view = mode();
         if (!hooks.setup(quiet)) return false;
-        syncLayout();
+        view.sync();
         q.placeholder = t(hooks.find);
         q.setAttribute('aria-label', q.placeholder);
         noneText.textContent = t('ovNoMatch');
@@ -253,6 +257,32 @@ export function install(ctx) {
       const node = e.target.closest('.ov-item');
       if (node) hooks.hover(node);
     });
+    // 点列表的空白处（格子之间、列表下方）即关闭，与关闭按钮一样；拖动滚动过的不算点击（dragscroll.mjs 拦下拖动后的 click）。
+    // 按下和松开都要落在空白处；选中的格子缩小（transform）后让出的边缘仍算格子（按未缩小的大小判断），滚动条、分组标题、「没有匹配的项」不算空白。
+    let downBlank = false;
+    const blank = (e) => {
+      const el = e.target;
+      if (!scroller.contains(el) || el.closest('.ov-item, .ov-sec-head, .ov-none, button, input')) return false;
+      const box = scroller.getBoundingClientRect();
+      if (e.clientX >= box.left + scroller.clientLeft + scroller.clientWidth) return false;
+      const scope = el.closest('.ov-sec') ?? (el === body || body.contains(el) ? body : null);
+      for (const n of scope?.querySelectorAll('.ov-item') ?? []) {
+        const r = n.getBoundingClientRect();
+        if (
+          Math.abs(e.clientX - (r.left + r.width / 2)) <= n.offsetWidth / 2 &&
+          Math.abs(e.clientY - (r.top + r.height / 2)) <= n.offsetHeight / 2
+        )
+          return false;
+      }
+      return true;
+    };
+    scroller.addEventListener('pointerdown', (e) => {
+      downBlank = e.button === 0 && blank(e);
+    });
+    scroller.addEventListener('click', (e) => {
+      if (downBlank && e.button === 0 && blank(e)) s.close();
+      downBlank = false;
+    });
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
       s.close();
@@ -267,6 +297,7 @@ export function install(ctx) {
       kinds.clear();
       syncKinds();
       none.hidden = true;
+      filterPop.hide();
       hooks.cleanup();
       main.focus({ preventScroll: true });
     });
@@ -281,5 +312,5 @@ export function install(ctx) {
     });
     return s;
   }
-  return { sheets, masonry, sheet };
+  return { sheets, sheet };
 }

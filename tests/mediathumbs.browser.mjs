@@ -102,6 +102,13 @@ try {
     const [x, y] = await center(sel);
     await click(x, y);
   };
+  // 全屏界面的类型开关在「过滤」按钮的二级弹出层里：指针移到「过滤」上弹出，再点开关（点开关不收起弹出层）。
+  const kindTap = async (sheet, kind) => {
+    const [x, y] = await center(sheet + ' .ov-filter');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await wait(() => js(`document.querySelector('${sheet} .ov-kinds').matches(':popover-open')`), 'filter pop');
+    await tap(sheet + ' .ov-kind[data-kind="' + kind + '"]');
+  };
   await cdp('Runtime.enable');
   await cdp('Page.enable');
   const wide = () =>
@@ -214,21 +221,32 @@ try {
     ),
     ['Images:false', 'Videos:false', 'Audio:false'],
   );
-  await tap('#overview .ov-kind[data-kind="video"]');
+  await kindTap('#overview', 'video');
   await wait(async () => JSON.stringify(await items()) === '[0,2]', 'video only');
+  // 「过滤」：有类型开着时显示为按下；按钮在窗口顶部、上方放不下，弹出层在它正下方（不盖住按钮），点开关后不收起。
+  assert.deepEqual(
+    await js(
+      `(()=>{const b=document.querySelector('#overview .ov-filter'),p=document.querySelector('#overview .ov-kinds'),r=b.getBoundingClientRect(),q=p.getBoundingClientRect();return [b.getAttribute('aria-label'),b.getAttribute('aria-pressed'),p.matches(':popover-open'),q.top>=r.bottom,Math.abs(q.left+q.width/2-(r.left+r.width/2))<2];})()`,
+    ),
+    ['Filter by type', 'true', true, true, true],
+  );
   await delay(300);
   assert.equal(await headBox(), before, 'Header does not move');
   assert.equal(await js('document.activeElement.classList.contains("ov-scroll")'), true, 'Focus goes back to the list');
-  await tap('#overview .ov-kind[data-kind="image"]');
+  await kindTap('#overview', 'image');
   await wait(async () => JSON.stringify(await items()) === '[0,1,2]', 'image + video');
-  await tap('#overview .ov-kind[data-kind="video"]');
-  await tap('#overview .ov-kind[data-kind="image"]');
-  await tap('#overview .ov-kind[data-kind="audio"]');
+  await kindTap('#overview', 'video');
+  await kindTap('#overview', 'image');
+  await kindTap('#overview', 'audio');
   await wait(() => js(`!document.querySelector('#overview .ov-none').hidden`), 'no match for audio');
   await shot('mthumbs-overview-none');
   await js(`document.querySelector('#overview .ov-none button').click()`);
   await wait(async () => JSON.stringify(await items()) === '[0,1,2]', 'clear resets types');
   assert.equal(await js(`document.querySelectorAll('#overview .ov-kind[aria-pressed=true]').length`), 0);
+  assert.equal(await js(`document.querySelector('#overview .ov-filter').getAttribute('aria-pressed')`), 'false');
+  // 指针离开后弹出层收起。
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 500 });
+  await wait(() => js(`!document.querySelector('#overview .ov-kinds').matches(':popover-open')`), 'filter pop closes');
   // 加了类型开关后标题行在常见宽度下仍不溢出（说明文字的宽度上限为它们留出位置）。
   for (const w of [800, 900, 1100, 1400]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -240,7 +258,7 @@ try {
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
   await delay(150);
-  await tap('#overview .ov-kind[data-kind="image"]');
+  await kindTap('#overview', 'image');
   await key('Escape', 'Escape', 27);
   await wait(() => js(`!document.querySelector('dialog[open]')`));
   await key('v', 'KeyV', 86);
@@ -294,13 +312,13 @@ try {
     'shelf bookmarks',
   );
   const marksShown = () => js(`document.querySelectorAll('#shelfOverview .ov-mark').length`);
-  await tap('#shelfOverview .ov-kind[data-kind="video"]');
+  await kindTap('#shelfOverview', 'video');
   await wait(async () => (await marksShown()) === 2, 'video bookmarks only');
-  await tap('#shelfOverview .ov-kind[data-kind="video"]');
-  await tap('#shelfOverview .ov-kind[data-kind="image"]');
+  await kindTap('#shelfOverview', 'video');
+  await kindTap('#shelfOverview', 'image');
   await wait(async () => (await marksShown()) === 1, 'image bookmarks only');
-  await tap('#shelfOverview .ov-kind[data-kind="image"]');
-  await tap('#shelfOverview .ov-kind[data-kind="audio"]');
+  await kindTap('#shelfOverview', 'image');
+  await kindTap('#shelfOverview', 'audio');
   await wait(
     () =>
       js(

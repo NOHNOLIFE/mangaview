@@ -168,12 +168,12 @@ try {
       (await js(`notice.textContent==='Added 4 bookmarks from PotPlayer'`)),
     'import notice',
   );
-  // 名称为「<文件名>-<pbf 里的名称>」（文件名不含扩展名），没有名称的按应用内规则编号；原名另存为 pbfName。
+  // 名称为 .pbf 里的名称（不带文件名），没有名称的按应用内规则编号；原名另存为 pbfName。
   assert.deepEqual(await marks(), [
-    ['01 clip.webm', 0.5, '01 clip-Intro', 'Intro', 'pbf'],
-    ['01 clip.webm', 1.5, '01 clip-Mid * part', 'Mid * part', 'pbf'],
-    ['02 song.wav', 2, '02 song-Verse', 'Verse', 'pbf'],
-    ['02 song.wav', 6, '02 song-Bookmark1', '', 'pbf'],
+    ['01 clip.webm', 0.5, 'Intro', 'Intro', 'pbf'],
+    ['01 clip.webm', 1.5, 'Mid * part', 'Mid * part', 'pbf'],
+    ['02 song.wav', 2, 'Verse', 'Verse', 'pbf'],
+    ['02 song.wav', 6, 'Bookmark1', '', 'pbf'],
   ]);
   let rec = await record();
   assert.deepEqual(
@@ -213,10 +213,10 @@ try {
       `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.title,e.querySelector('.bm-name')?.textContent??null,!!e.querySelector('.bm-ph.audio')])`,
     ),
     [
-      ['Page 1 · 0:00 · 01 clip-Intro', '', '01 clip-Intro', false],
-      ['Page 1 · 0:01 · 01 clip-Mid * part', '', '01 clip-Mid * part', false],
-      ['Page 2 · 0:02 · 02 song-Verse', '', '02 song-Verse', true],
-      ['Page 2 · 0:06 · 02 song-Bookmark1', '', '02 song-Bookmark1', true],
+      ['Page 1 · 01 clip · 0:00 · Intro', '', 'Intro', false],
+      ['Page 1 · 01 clip · 0:01 · Mid * part', '', 'Mid * part', false],
+      ['Page 2 · 02 song · 0:02 · Verse', '', 'Verse', true],
+      ['Page 2 · 02 song · 0:06 · Bookmark1', '', 'Bookmark1', true],
     ],
   );
   const ids = (await record()).bookmarks.map((b) => b.id),
@@ -239,13 +239,15 @@ try {
   await shot('pbf-panel');
   // 在应用内删除一个来自 .pbf 的书签。
   await js(
-    `document.querySelector('.bm-panel .bm-item[aria-label="Page 1 · 0:01 · 01 clip-Mid * part"] .bm-del').click()`,
+    `document.querySelector('.bm-panel .bm-item[aria-label="Page 1 · 01 clip · 0:01 · Mid * part"] .bm-del').click()`,
   );
   await wait(async () => (await record()).bookmarks.length === 3, 'deleted in the app');
   // 手动改名（铅笔按钮，就地编辑）：之后 .pbf 里改名也不覆盖它。
-  await js(`document.querySelector('.bm-panel .bm-item[aria-label="Page 2 · 0:02 · 02 song-Verse"] .bm-ren').click()`);
+  await js(
+    `document.querySelector('.bm-panel .bm-item[aria-label="Page 2 · 02 song · 0:02 · Verse"] .bm-ren').click()`,
+  );
   await wait(
-    () => js(`document.activeElement?.classList.contains('bm-edit')&&document.activeElement.value==='02 song-Verse'`),
+    () => js(`document.activeElement?.classList.contains('bm-edit')&&document.activeElement.value==='Verse'`),
     'editor',
   );
   await cdp('Input.insertText', { text: 'My verse' });
@@ -259,7 +261,7 @@ try {
   await wait(
     () =>
       js(
-        `[...node('02 song.wav').querySelectorAll('.mv-marks .mv-mk')].map(b=>b.getAttribute('aria-label')).join('|')==='0:02 · My verse|0:06 · 02 song-Bookmark1'`,
+        `[...node('02 song.wav').querySelectorAll('.mv-marks .mv-mk')].map(b=>b.getAttribute('aria-label')).join('|')==='0:02 · My verse|0:06 · Bookmark1'`,
       ),
     'markers with names',
   );
@@ -284,10 +286,10 @@ try {
     );
   });
   assert.deepEqual(await marks(), [
-    ['01 clip.webm', 0.5, '01 clip-Opening', 'Opening', 'pbf'],
-    ['01 clip.webm', 2.2, '01 clip-Late', 'Late', 'pbf'],
+    ['01 clip.webm', 0.5, 'Opening', 'Opening', 'pbf'],
+    ['01 clip.webm', 2.2, 'Late', 'Late', 'pbf'],
     ['02 song.wav', 2, 'My verse', 'Verse 2', 'pbf'],
-    ['02 song.wav', 6, '02 song-Bookmark1', '', 'pbf'],
+    ['02 song.wav', 6, 'Bookmark1', '', 'pbf'],
   ]);
   assert.equal(await js('pbfReads.length'), 4, 'Changed files are read again');
   // 没有变化：只取大小和修改时间，不读内容。
@@ -313,7 +315,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: .pbf pairing (X.pbf, X.wav.pbf, unpaired ignored, not pages), UTF-16LE parsing with names containing *, import into the bookmark list with names, lazy video thumbnails and audio placeholders, merge on the existing folder check (add only, 1 s duplicates, <file>-<name> names follow renames unless renamed in the app, deleted ones stay deleted), size/mtime check without re-reading',
+    'PASS: .pbf pairing (X.pbf, X.wav.pbf, unpaired ignored, not pages), UTF-16LE parsing with names containing *, import into the bookmark list with names, lazy video thumbnails and audio placeholders, merge on the existing folder check (add only, 1 s duplicates, .pbf names follow renames unless renamed in the app, deleted ones stay deleted), size/mtime check without re-reading',
   );
 } finally {
   if (ws?.readyState === 1) {

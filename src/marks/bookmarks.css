@@ -98,11 +98,12 @@
     box-shadow 0.12s,
     transform 0.12s var(--ease);
 }
+/* 书签图完整显示（与缩略图一致，同样宽度下画面大小相当），比例与格子不同时留边；书签面板、书架书签栏固定如此（没有显示模式按钮）。 */
 .bm-thumb img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 /* 媒体书签：还没有画面的视频是占位小块（类型图标），音频是音频的图（封面或占位图）；名称叠在下沿（.bm-name），时间点在类型角标（.bm-type）里。 */
 .bm-ph {
@@ -125,9 +126,14 @@
   height: 26px;
   color: var(--faint);
 }
-/* 音频书签：整格是音频的图（media/art.css），不压暗；占位图的音符避开下沿的名称和时间角标。 */
+/* 音频书签：整格是音频的图（media/art.css），不压暗；占位图的音符避开下沿的名称和时间角标。封面与书签图一样完整显示（art.css 默认铺满，这里改掉）。 */
 .bm-ph.mv-art {
   padding: 0;
+}
+.bm-thumb > .bm-ph.mv-art.has-cover,
+.cp-item .bm-ph.mv-art.has-cover,
+.ov-mark > .bm-ph.mv-art.has-cover {
+  background: var(--cover) center / contain no-repeat #16171b;
 }
 .bm-ph.mv-art > .mv-note {
   top: 40%;
@@ -170,6 +176,46 @@
 }
 .named > .bm-ph:not(.mv-art) {
   padding-bottom: 44px; /* 图标居中在名称和类型角标之上，不被盖住 */
+}
+/* 视频、音频书签的文件名行（tile.mjs fileLine）：贴在名称条上方，与名称各占一行，同样的底色；文件名省略中间，类型角标（图标 + 时间点）在右端。 */
+.bm-file {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 4px 0 6px;
+  overflow: hidden;
+  background: rgba(10, 10, 12, 0.88);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 10.5px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.filed:not(.named) > .bm-file {
+  bottom: 0;
+}
+.bm-file > .mid-name {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+}
+.bm-file > .bm-type {
+  position: static;
+  flex: none;
+  padding: 0;
+  background: none;
+  color: #fff;
+  line-height: 18px;
+}
+.ov-mark.filed > .ov-n {
+  bottom: 42px;
+}
+.filed > .bm-ph:not(.mv-art) {
+  padding-bottom: 40px; /* 图标居中在名称和文件名行之上 */
 }
 /* 全屏书架书签：页码在左下角，类型角标在右下角，铅笔按钮在右上角。 */
 .ov-mark > .ov-n {
