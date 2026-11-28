@@ -1,7 +1,13 @@
-/* 键鼠操作（help.mjs）：左手 / 右手两块键盘局部 + 鼠标示意 + 补充按键。键帽按 1/4 键宽的网格列排布，键名字号随区块宽度缩放；说明只在提示框里。 */
+/* 键鼠操作（help.mjs）：左手 / 右手两块键盘局部 + 鼠标示意 + 补充按键。键帽按 1/4 键宽的网格列排布，键名字号随区块宽度缩放；说明只在提示框里。
+   功能键按类别（[data-cat]，help.mjs CATS）着色：边框与底色取类别色，键名仍是正文色；类别色作文字时（图例、提示框）在深色底上对比度不低于 4.5:1。 */
 #help {
   --hk-hold: #ffc95a;
   --hk-shift: #8fb3ff;
+  --hk-nav: #7ed957;
+  --hk-media: #f58cd8;
+  --hk-mark: #40d0d8;
+  --hk-view: #c4c7d2;
+  --hk-del: #ff5f5f;
   --hk-row: 36px;
   --hk-row1: 30px;
   width: min(62rem, 94vw);
@@ -54,6 +60,37 @@
 .hk-legend .lg-shift::before {
   content: '⇧';
   margin-right: 3px;
+}
+.hk-cat {
+  color: var(--c);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hk-cat::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border: 1px solid var(--c);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 35%, transparent);
+  vertical-align: -0.5px;
+}
+[data-cat='nav'] {
+  --c: var(--hk-nav);
+}
+[data-cat='media'] {
+  --c: var(--hk-media);
+}
+[data-cat='mark'] {
+  --c: var(--hk-mark);
+}
+[data-cat='view'] {
+  --c: var(--hk-view);
+}
+[data-cat='del'] {
+  --c: var(--hk-del);
 }
 .hk-legend .lg-hint {
   color: var(--faint);
@@ -137,12 +174,26 @@
   background: rgba(255, 122, 89, 0.36);
   outline: none;
 }
+.hk-key.on[data-cat] {
+  border-color: color-mix(in srgb, var(--c) 62%, transparent);
+  border-bottom-color: var(--c);
+  background: color-mix(in srgb, var(--c) 17%, transparent);
+}
+/* 选中的键与另一只手上等价的键一起高亮 */
+.hk-key.on[data-cat]:hover,
+.hk-key.on[data-cat]:focus-visible,
+.hk-key.on[data-cat].twin {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 36%, transparent);
+  box-shadow: 0 0 0 1px var(--c);
+}
 .hk-key.mod {
   border-color: rgba(143, 179, 255, 0.6);
   background: rgba(143, 179, 255, 0.16);
 }
 .hk-key.mod:hover,
-.hk-key.mod:focus-visible {
+.hk-key.mod:focus-visible,
+.hk-key.mod.twin {
   border-color: var(--hk-shift);
   background: rgba(143, 179, 255, 0.3);
 }
@@ -363,6 +414,9 @@
   font-size: 13px;
   line-height: 1.45;
   pointer-events: none;
+}
+.hk-tip .hk-cat {
+  font-size: 12px;
 }
 .hk-tip kbd {
   min-width: 22px;

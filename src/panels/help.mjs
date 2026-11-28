@@ -2,6 +2,8 @@
 // 键位图只画用得到的局部键盘：有功能的键高亮，键帽上只写键名；其余键是暗淡的占位，只为保持真实的相对位置。
 // 功能说明只在提示框里：悬停、键盘聚焦或点按一个功能键 / 阅读区边缘时显示（与它的 aria-label 相同）；占位键 aria-hidden。
 // 说明只写功能名，不写“打开 / 关闭”“单击”等常规动作；*…* 包住的“长按”和文案里的“Shift”用各自的强调色显示。
+// 功能键按类别分色（CATS，登记在 KEYS 的数据里）：标题行的图例列出各类别；提示框与 aria-label 里也写类别名，不只靠颜色。
+// 左右手上等价的键（同一个功能对象）同色，悬停或聚焦一个键时另一只手上与它等价的键一起高亮（.twin）。
 import { extend } from '../core/lang.mjs';
 extend({
   hkLeft: ['Left hand', '左手', '左手', '왼손'],
@@ -9,6 +11,11 @@ extend({
   hkMouse: ['Mouse', '鼠标', 'マウス', '마우스'],
   hkHold: ['Hold', '长按', '長押し', '길게'],
   hkHint: ['Hover a key to see what it does', '悬停按键查看功能', 'キーに重ねると説明を表示', '키에 올리면 설명 표시'],
+  hkCatNav: ['Scroll & books', '滚动与切书', 'スクロール・本', '스크롤·책'],
+  hkCatMedia: ['Media', '媒体', 'メディア', '미디어'],
+  hkCatMark: ['Bookmarks', '书签', 'しおり', '책갈피'],
+  hkCatView: ['Panels', '界面', 'パネル', '패널'],
+  hkCatDel: ['Delete', '删除', '削除', '삭제'],
   hkSpace: ['Space', '空格', 'スペース', '스페이스'],
   hkTipEsc: [
     'Hide toolbar, control bar, floating panels',
@@ -46,14 +53,24 @@ extend({
     '次の画面、*長押し*でメディアを早送り',
     '다음 화면, *길게*: 미디어 빨리 감기',
   ],
-  hkTipVolDown: ['Volume down', '音量减', '音量を下げる', '볼륨 낮추기'],
+  hkTipVolDown: [
+    'Volume down, Shift: previous media',
+    '音量减，Shift 上一个媒体',
+    '音量を下げる、Shift で前のメディア',
+    '볼륨 낮추기, Shift: 이전 미디어',
+  ],
   hkTipPip: [
     'Picture-in-picture (inside: Space, A D, ↑ ↓ Enter for the list, Q E)',
     '画中画（窗口内：空格、A D、↑ ↓ Enter 选播放列表、Q E）',
-    'ピクチャーインピクチャー（ウィンドウ内：スペース、A D、↑ ↓ Enter でリスト、Q E）',
+    'ピクチャーインピクチャー（内部：スペース、A D、↑ ↓ Enter でリスト、Q E）',
     'PIP 화면 (창 안: 스페이스, A D, ↑ ↓ Enter 목록, Q E)',
   ],
-  hkTipVolUp: ['Volume up', '音量加', '音量を上げる', '볼륨 높이기'],
+  hkTipVolUp: [
+    'Volume up, Shift: next media',
+    '音量加，Shift 下一个媒体',
+    '音量を上げる、Shift で次のメディア',
+    '볼륨 높이기, Shift: 다음 미디어',
+  ],
   hkTipMark: [
     'Next bookmark, *hold*: add, Shift: reverse / section',
     '跳转书签，*长按*添加书签；Shift 反向 / 区段书签',
@@ -61,10 +78,10 @@ extend({
     '다음 책갈피, *길게*: 추가; Shift: 반대로 / 구간 책갈피',
   ],
   hkTipShift: [
-    'W, S, ↑, ↓: books; F, Enter: reverse; Space: auto-scroll',
-    '配合 W、S、↑、↓ 切书，F、Enter 反向，空格自动滚动',
-    'W・S・↑・↓ で本の切替、F・Enter で逆方向、スペースで自動スクロール',
-    'W·S·↑·↓: 책 전환, F·Enter: 반대로, 스페이스: 자동 스크롤',
+    "W S ↑ ↓: books; Q E ; ': media; F, Enter: reverse; Space: auto-scroll",
+    "配合 W S ↑ ↓ 切书，Q E ; ' 切换媒体，F、Enter 反向，空格自动滚动",
+    "W S ↑ ↓ で本、Q E ; ' でメディアの切替、F・Enter で逆方向、スペースで自動スクロール",
+    "W S ↑ ↓: 책 전환, Q E ; ': 미디어 전환, F·Enter: 반대로, 스페이스: 자동 스크롤",
   ],
   hkTipMarks: ['Full-screen bookmarks', '全屏书签', '全画面しおり', '전체 화면 책갈피'],
   hkTipRename: [
@@ -180,20 +197,29 @@ export const ZONES = [
   { id: 'left', title: 'hkLeft', rows: ['fn', null, 'tab', 'caps', 'shift', 'ctrl'], from: 0, to: 8 },
   { id: 'right', title: 'hkRight', rows: ['num', 'tab', 'caps', 'shift', 'ctrl'], from: 10.5, to: 18.25 },
 ];
-// 有功能的键：tip 说明（文案 key）；hold：有长按功能，shift：受 Shift 影响（键帽角上的小标记）；mod：Shift 键本身。
-const up = { tip: 'hkTipUp', shift: true },
-  down = { tip: 'hkTipDown', shift: true },
-  back = { tip: 'hkTipBack', hold: true },
-  fwd = { tip: 'hkTipFwd', hold: true },
-  mark = { tip: 'hkTipMark', hold: true, shift: true },
+// 功能类别（图例按这个顺序；颜色在 help.css 的 [data-cat]，与长按、Shift 两种强调色及彼此明显区分）。
+export const CATS = [
+  { id: 'nav', name: 'hkCatNav' }, // 滚动、翻屏、书首 / 书尾、切书
+  { id: 'media', name: 'hkCatMedia' }, // 播放、音量、切换媒体、画中画
+  { id: 'mark', name: 'hkCatMark' }, // 书签的跳转、添加、重命名
+  { id: 'view', name: 'hkCatView' }, // 书架、全屏书签 / 缩略图、工具栏与总控栏、Esc
+  { id: 'del', name: 'hkCatDel' }, // 删除记录
+];
+// 有功能的键：tip 说明（文案 key）；cat：类别（CATS 的 id，Shift 键本身没有）；hold：有长按功能，shift：受 Shift 影响（键帽角上的小标记）；
+// mod：Shift 键本身（用 Shift 的强调色）。左右手上等价的键共用同一个对象（twins），类别也就相同。
+const up = { tip: 'hkTipUp', cat: 'nav', shift: true },
+  down = { tip: 'hkTipDown', cat: 'nav', shift: true },
+  back = { tip: 'hkTipBack', cat: 'nav', hold: true },
+  fwd = { tip: 'hkTipFwd', cat: 'nav', hold: true },
+  mark = { tip: 'hkTipMark', cat: 'mark', hold: true, shift: true },
   rev = { tip: 'hkTipShift', mod: true },
-  marks = { tip: 'hkTipMarks' },
-  thumbs = { tip: 'hkTipThumbs' },
-  volDown = { tip: 'hkTipVolDown' },
-  volUp = { tip: 'hkTipVolUp' };
+  marks = { tip: 'hkTipMarks', cat: 'view' },
+  thumbs = { tip: 'hkTipThumbs', cat: 'view' },
+  volDown = { tip: 'hkTipVolDown', cat: 'media', shift: true },
+  volUp = { tip: 'hkTipVolUp', cat: 'media', shift: true };
 export const KEYS = {
-  Esc: { tip: 'hkTipEsc' },
-  F2: { tip: 'hkTipRename' },
+  Esc: { tip: 'hkTipEsc', cat: 'view' },
+  F2: { tip: 'hkTipRename', cat: 'mark' },
   W: up,
   S: down,
   A: back,
@@ -201,29 +227,31 @@ export const KEYS = {
   F: mark,
   C: marks,
   V: thumbs,
-  B: { tip: 'hkTipShelf' },
-  T: { tip: 'hkTipBars' },
-  Z: { tip: 'hkTipPip' },
+  B: { tip: 'hkTipShelf', cat: 'view' },
+  T: { tip: 'hkTipBars', cat: 'view' },
+  Z: { tip: 'hkTipPip', cat: 'media' },
   Q: volDown,
   E: volUp,
   ShiftLeft: rev,
-  Space: { tip: 'hkTipSpace', shift: true },
+  Space: { tip: 'hkTipSpace', cat: 'media', shift: true },
   ';': volDown,
   "'": volUp,
   Enter: mark,
   ShiftRight: rev,
   '[': marks,
   ']': thumbs,
-  Home: { tip: 'hkTipStart' },
-  End: { tip: 'hkTipEnd' },
-  PageUp: { tip: 'prev' },
-  PageDown: { tip: 'next' },
-  Delete: { tip: 'hkTipDelete' },
+  Home: { tip: 'hkTipStart', cat: 'nav' },
+  End: { tip: 'hkTipEnd', cat: 'nav' },
+  PageUp: { tip: 'prev', cat: 'nav' },
+  PageDown: { tip: 'next', cat: 'nav' },
+  Delete: { tip: 'hkTipDelete', cat: 'del' },
   ArrowUp: up,
   ArrowDown: down,
   ArrowLeft: back,
   ArrowRight: fwd,
 };
+// 与这个键等价的键（另一只手上同一个功能）。
+export const twins = (id) => Object.keys(KEYS).filter((k) => k !== id && KEYS[id] && KEYS[k] === KEYS[id]);
 const NAMES = {
   Insert: 'Ins',
   PageUp: 'PgUp',
@@ -291,14 +319,17 @@ export function install(ctx) {
     return el;
   };
   // 功能项：可聚焦；说明（功能键前加键名）写进 aria-label，也是悬停 / 聚焦时提示框的文字。
-  function item(el, text, key) {
+  // 功能键的类别名放在键名之后（提示框里是带类别色的小标签）。
+  function item(el, text, key, cat) {
     el.tabIndex = 0;
     el.setAttribute('role', 'listitem');
     el.dataset.tip = text;
     if (key) el.dataset.name = key;
-    el.setAttribute('aria-label', (key ? key + ' ' : '') + plain(text));
+    if (cat) el.dataset.cat = cat;
+    el.setAttribute('aria-label', [key, cat && catName(cat), plain(text)].filter(Boolean).join(' '));
     return el;
   }
+  const catName = (id) => t(CATS.find((c) => c.id === id).name);
   // 键帽上只有键名（单键宽放不下的长键名如 Home、PgUp 略小一号）；占位键的键名用 ::after 画（极淡），不进入 textContent 和读屏。长按 / Shift 的角标也是 CSS 画的。
   function key(id) {
     const f = KEYS[id],
@@ -314,7 +345,7 @@ export function install(ctx) {
     if (f.shift) el.classList.add('has-shift');
     if (f.hold) el.classList.add('has-hold');
     el.append(make('span', 'hk-cap', name(id)));
-    return item(el, t(f.tip), name(id));
+    return item(el, t(f.tip), name(id), f.cat);
   }
   // 键帽按 1/4 键宽的网格列排布，列号由真实键盘上的位置算出。
   function zone(z) {
@@ -406,12 +437,17 @@ export function install(ctx) {
     }
     return list;
   }
-  // 图例只说明两种强调色（与键帽角标、提示框里的颜色一致）。
+  // 图例：两种强调色（与键帽角标、提示框里的颜色一致）与各功能类别的颜色和名称。
   function legend() {
     const p = make('p', 'hk-legend');
     p.append(
       make('span', 'lg-hold em-hold', t('hkHold')),
       make('span', 'lg-shift em-shift', 'Shift'),
+      ...CATS.map((c) => {
+        const s = make('span', 'lg-cat hk-cat', t(c.name));
+        s.dataset.cat = c.id;
+        return s;
+      }),
       make('span', 'lg-hint', t('hkHint')),
     );
     return p;
@@ -426,13 +462,30 @@ export function install(ctx) {
 
   // 悬停与键盘焦点是同一个“选中”：同一时间只有一个提示框；指针离开后回到焦点所在的项。
   // 提示框放在该项正下方，下面放不下就放上方，横向夹在对话框内，不遮住该项。
+  // 选中一个功能键时，另一只手上与它等价的键一起高亮（.twin）。
   let pointed = null;
+  function pair(el) {
+    for (const k of body.querySelectorAll('.hk-key.twin')) k.classList.remove('twin');
+    const id = el?.dataset.key;
+    if (id)
+      for (const k of body.querySelectorAll('.hk-key.on'))
+        if (twins(id).includes(k.dataset.key)) k.classList.add('twin');
+  }
   function show(el) {
     if (!el?.dataset.tip || !dialog.open) {
       tip.hidden = true;
+      pair(null);
       return;
     }
-    tip.replaceChildren(...(el.dataset.name ? [make('kbd', '', el.dataset.name), ' '] : []), ...rich(el.dataset.tip));
+    pair(el);
+    const cat = el.dataset.cat,
+      chip = cat ? make('span', 'hk-cat', catName(cat)) : null;
+    if (chip) chip.dataset.cat = cat;
+    tip.replaceChildren(
+      ...(el.dataset.name ? [make('kbd', '', el.dataset.name), ' '] : []),
+      ...(chip ? [chip, ' '] : []),
+      ...rich(el.dataset.tip),
+    );
     tip.hidden = false;
     tip.style.left = '0px'; // 先放到左端再量宽度：留在上一个位置会按剩下的宽度折行
     const d = dialog.getBoundingClientRect(),
@@ -448,6 +501,7 @@ export function install(ctx) {
   function hide() {
     pointed = null;
     tip.hidden = true;
+    pair(null);
   }
   const focused = () => (body.contains(document.activeElement) ? document.activeElement : null);
   body.addEventListener('pointerover', (e) => {

@@ -26,7 +26,7 @@
 //   窗口里的按键（← → / A D、Q / E）、时间处的快退 / 快进、音量按钮——提示都显示在这里，不显示到主窗口。
 // - 按键（装在 keys 上：画中画窗口是它的 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
 //   空格 播放 / 暂停；← → / A D 点按 2 秒、按住递增快退 / 快进（ctx.pageHold，与长按 A / D 同一份逻辑）；↑ ↓ 在列表里移动选中项，Enter 播放它；
-//   Q / ; 、E / ' 音量（提示带音量条）。焦点在按钮上时空格、Enter 交给按钮；菜单、输入框里的按键不在这里处理。
+//   Q / ; 、E / ' 音量（提示带音量条）；Shift+Q / ; 、Shift+E / ' 播放列表的上一个 / 下一个（按住不连续切换）。焦点在按钮上时空格、Enter 交给按钮；菜单、输入框里的按键不在这里处理。
 // - 装进别的文档时自带所需的样式表（STYLES）、图标 sprite、lang 属性，并对那个窗口接上拖动滚动（ui/dragscroll.mjs install）；
 //   主文档上靠 document 委托的东西（全局点击分派、快捷键）在那里不生效，面板里只用元素自己的事件（悬停弹层 ui/hoverpop.mjs 按按钮所在的文档工作）。
 // - 尺寸：容器是 size 查询容器（pip）；内容区占去其余高度（画面 object-fit 保持比例），窗口变矮时依次收起按钮行、标题行，
@@ -474,7 +474,8 @@ export function install(ctx) {
         e.code === 'Quote'
       ) {
         const d = low === 'q' || low === ';' || e.code === 'Semicolon' ? -1 : 1;
-        M().setVolume(nudge(M().volume, d), hud);
+        if (!e.shiftKey) M().setVolume(nudge(M().volume, d), hud);
+        else if (!e.repeat) Q().step(d);
       } else return;
       e.preventDefault();
       e.stopPropagation();
