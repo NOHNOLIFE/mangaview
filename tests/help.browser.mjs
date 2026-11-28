@@ -208,7 +208,7 @@ try {
   );
   assert.deepEqual(
     await js('[...document.querySelectorAll("#helpBody .hk-key.has-shift")].map(e=>e.dataset.key).sort()'),
-    ['ArrowDown', 'ArrowUp', 'Enter', 'F', 'S', 'Space', 'W'],
+    ["'", ';', 'ArrowDown', 'ArrowUp', 'E', 'Enter', 'F', 'Q', 'S', 'Space', 'W'].sort(),
     'Shift combos are marked',
   );
   assert.equal(await js('document.querySelectorAll("#helpBody .hk-key.mod").length'), 2);
@@ -282,11 +282,11 @@ try {
   await hover(W);
   let t = await tip('#helpBody [data-key=W]');
   good(t, 'W hover');
-  assert.equal(t.text, 'W 向上滚动，Shift 上一本');
+  assert.equal(t.text, 'W 滚动与切书 向上滚动，Shift 上一本');
   await hover(F);
   t = await tip('#helpBody [data-key=F]');
   good(t, 'F hover');
-  assert.equal(t.text, 'F 跳转书签，长按添加书签；Shift 反向 / 区段书签');
+  assert.equal(t.text, 'F 书签 跳转书签，长按添加书签；Shift 反向 / 区段书签');
   assert.deepEqual([t.hold, t.shift], [['长按'], ['Shift']], 'Hold and Shift are emphasised');
   assert.ok(
     t.colors.every((c) => c !== t.base) && t.colors[0] !== t.colors[1],
@@ -299,9 +299,86 @@ try {
     t.colors,
     'Legend explains the same colours',
   );
+  // 功能类别：图例按顺序列出各类别（类别色 + 名称）；键帽按类别着色（底边是类别色），左右手上等价的键同色；
+  // 悬停 / 聚焦一个键时另一只手上与它等价的键一起高亮（且只有它）；类别色作文字（图例、提示框）、键名在着色的键帽上对比度都至少 4.5:1；
+  // 提示框里写着类别名，颜色与图例相同；类别色与长按、Shift 两种强调色及彼此明显区分。
+  await js(String.raw`window.hkRGB=(s)=>{let m=s.match(/^rgba?\(([^)]+)\)/),k=255;if(!m){m=s.match(/^color\(srgb ([^)]+)\)/);k=1;}if(!m)throw Error('color '+s);
+    const v=m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);return [v[0]/k,v[1]/k,v[2]/k,v[3]??1];};
+    window.hkLum=(c)=>{const f=(x)=>x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4;return 0.2126*f(c[0])+0.7152*f(c[1])+0.0722*f(c[2]);};
+    window.hkContrast=(a,b)=>{const x=hkLum(a),y=hkLum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);};
+    window.hkBg=(el)=>{const st=[];for(let e=el;e;e=e.parentElement){const c=hkRGB(getComputedStyle(e).backgroundColor);if(c[3]>0)st.push(c);if(c[3]>=1)break;}
+      let b=[0,0,0,1];for(const c of st.reverse())b=c.slice(0,3).map((x,i)=>x*c[3]+b[i]*(1-c[3])).concat(1);return b;};
+    window.hkText=(el)=>hkContrast(hkRGB(getComputedStyle(el).color),hkBg(el));`);
+  const cats = await js(
+    'JSON.stringify([...document.querySelectorAll(".hk-legend .lg-cat")].map(e=>[e.dataset.cat,e.textContent,getComputedStyle(e).color,hkText(e)]))',
+  ).then(JSON.parse);
+  assert.deepEqual(
+    cats.map((c) => c.slice(0, 2)),
+    [
+      ['nav', '滚动与切书'],
+      ['media', '媒体'],
+      ['mark', '书签'],
+      ['view', '界面'],
+      ['del', '删除'],
+    ],
+    'Legend lists the categories',
+  );
+  for (const c of cats) assert.ok(c[3] >= 4.5, c[0] + ' legend text contrast ' + c[3]);
+  const accents = [...cats.map((c) => c[2]), ...t.colors].map((s) =>
+    s
+      .match(/[\d.]+/g)
+      .slice(0, 3)
+      .map(Number),
+  );
+  for (let i = 0; i < accents.length; i++)
+    for (let j = i + 1; j < accents.length; j++)
+      assert.ok(
+        Math.hypot(...accents[i].map((x, k) => x - accents[j][k])) > 70,
+        'Distinct colours ' + i + ' ' + j + ': ' + accents[i] + ' / ' + accents[j],
+      );
+  const colorOf = Object.fromEntries(cats.map((c) => [c[0], c[2]]));
+  const keyCols = await js(
+    'JSON.stringify([...document.querySelectorAll("#helpBody .hk-key.on")].map(e=>[e.dataset.key,e.dataset.cat??null,getComputedStyle(e).borderBottomColor,hkText(e.querySelector(".hk-cap"))]))',
+  ).then(JSON.parse);
+  for (const [k, cat, col, contrast] of keyCols) {
+    if (k.startsWith('Shift')) assert.equal(cat, null, k);
+    else assert.equal(col, colorOf[cat], k + ' coloured as ' + cat);
+    assert.ok(contrast >= 4.5, k + ' key name contrast ' + contrast);
+  }
+  const twinsNow = () => js('[...document.querySelectorAll("#helpBody .twin")].map(e=>e.dataset.key)');
+  assert.deepEqual(await twinsNow(), ['Enter'], 'Hovering F lights up Enter on the other hand');
+  const [bgF, bgEnter] = await js(
+    '["F","Enter"].map(k=>getComputedStyle(document.querySelector("#helpBody [data-key="+k+"]")).backgroundColor)',
+  );
+  assert.equal(bgEnter, bgF, 'The twin is highlighted like the hovered key');
+  assert.deepEqual(
+    await js(
+      'JSON.stringify([...help.querySelectorAll(".hk-tip .hk-cat")].map(e=>[e.textContent,getComputedStyle(e).color,hkText(e)>=4.5]))',
+    ).then(JSON.parse),
+    [['书签', colorOf.mark, true]],
+    'The tip names the category in its colour',
+  );
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+  await js(q(';') + '.focus()');
+  await delay(50);
+  assert.deepEqual(await twinsNow(), ['Q'], 'Focusing ; lights up Q');
+  t = await tip();
+  assert.equal(t.text, '; 媒体 音量减，Shift 上一个媒体');
+  await js(q('ShiftRight') + '.focus()');
+  await delay(50);
+  assert.deepEqual(await twinsNow(), ['ShiftLeft'], 'The two Shift keys pair up');
+  await js(q('Space') + '.focus()');
+  await delay(50);
+  assert.deepEqual(await twinsNow(), [], 'Space has no twin');
+  await js(q('E') + '.focus()');
+  await delay(50);
+  await shoot('zh-twin-800x900');
+  await js('document.activeElement.blur()');
+  await hover(F);
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
   await delay(60);
   assert.equal((await tip('#helpBody [data-key=F]')).hidden, true, 'Tip hides when the pointer leaves');
+  assert.deepEqual(await js('document.querySelectorAll("#helpBody .twin").length'), 0, 'Twin highlight goes with it');
   await js('help.querySelector("[data-close]").focus()');
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
@@ -309,12 +386,12 @@ try {
   assert.equal(await js('document.activeElement.dataset.key'), 'Esc', 'Tab moves into the key map');
   t = await tip();
   good(t, 'Esc focus');
-  assert.match(t.text, /^Esc 收起/);
+  assert.match(t.text, /^Esc 界面 收起/);
   await js(q('ArrowRight') + '.focus()');
   await delay(50);
   t = await tip();
   good(t, '→ focus');
-  assert.equal(t.text, '→ 下一屏，长按媒体快进');
+  assert.equal(t.text, '→ 滚动与切书 下一屏，长按媒体快进');
   // 触屏点按也显示提示框（点按聚焦该项）。
   await js('document.activeElement.blur()');
   const Bk = await rect('B');
@@ -326,7 +403,7 @@ try {
   await delay(80);
   t = await tip('#helpBody [data-key=B]');
   good(t, 'B tap');
-  assert.equal(t.text, 'B 书架');
+  assert.equal(t.text, 'B 界面 书架');
   // 阅读区边缘有提示框；鼠标按键图例与左 / 右半屏只是文字，没有提示框。
   await js('document.querySelector("#helpBody [data-area=right]").focus()');
   await delay(50);

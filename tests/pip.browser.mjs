@@ -147,7 +147,7 @@ try {
     window.pq=s=>D()?.querySelector(s)??null;
     window.rows=()=>[...(D()?.querySelectorAll('.pip-item')??[])].sort((a,b)=>a.dataset.i-b.dataset.i);
     window.rowOf=name=>rows().find(r=>r.item.page.name===name)??null;
-    window.pkey=(key,code,type='keydown')=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true}));`);
+    window.pkey=(key,code,type='keydown',o={})=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true,...o}));`);
   const H = (id) => `document.querySelector('#filebar [data-head="${id}"]')`;
   const showBar = async () => {
     await wait(() => js(`!controlbar.classList.contains('leaving')`), 'fade finished');
@@ -195,6 +195,18 @@ try {
   );
   assert.equal(await js(`${H('pip')}.getAttribute('aria-label')`), 'Picture-in-picture');
   const top0 = await js('reader.scrollTop');
+  // Shift+Q / E / ; / '（播放列表的上一个 / 下一个媒体）：没有当前曲目时没有效果：不按页序去找、不定位、不调音量。
+  const vol0 = await js('mvCtx.media.volume');
+  await js('reader.focus()');
+  await key('E', 'KeyE', 69, { modifiers: 8 });
+  await key('"', 'Quote', 222, { modifiers: 8 });
+  await key(':', 'Semicolon', 186, { modifiers: 8 });
+  await delay(150);
+  assert.deepEqual(
+    await js(`[reader.scrollTop,track(),mvCtx.media.volume]`),
+    [top0, null, vol0],
+    "Shift+E / Shift+' / Shift+; without a track do nothing",
+  );
   await tap(`${H('pip')}`);
   await wait(isOpen, 'the window opens from the file bar');
   await wait(
@@ -544,6 +556,50 @@ try {
   await wait(() => js(`rowOf('04 clip.webm').classList.contains('sel')`), '↓ selects the next row');
   await js(`pkey('ArrowDown','ArrowDown');pkey('ArrowUp','ArrowUp');pkey('Enter','Enter')`);
   await wait(() => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`), 'Enter plays the selected row');
+  // Shift+Q / Shift+; 上一个、Shift+E / Shift+' 下一个媒体（播放列表，与总控栏的上一个 / 下一个同一个动作）：保持播放或暂停，
+  // 主窗口不滚动、不定位，不调音量；按住（repeat）不连续切换。主窗口与画中画窗口里都可用。
+  const vol1 = await js('mvCtx.media.volume');
+  await js(`pkey('Q','KeyQ','keydown',{shiftKey:true})`);
+  await wait(
+    () => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused`),
+    'Shift+Q in the window: previous, still playing',
+  );
+  await js(`pkey(' ','Space')`);
+  await wait(() => js(`elOf('02 song.wav').paused`), 'paused');
+  await js(`pkey('"','Quote','keydown',{shiftKey:true})`);
+  await wait(() => js(`track()==='04 clip.webm'`), "Shift+' in the window: next");
+  await delay(150);
+  assert.equal(await js(`elOf('04 clip.webm').paused`), true, 'Stays paused');
+  await js(`pkey('"','Quote','keydown',{shiftKey:true,repeat:true})`);
+  await delay(150);
+  assert.equal(await js('track()'), '04 clip.webm', 'Holding does not repeat');
+  await js(`pkey(' ','Space')`);
+  await wait(() => js(`!elOf('04 clip.webm').paused`), 'plays again');
+  await js('reader.focus()');
+  await key('E', 'KeyE', 69, { modifiers: 8 });
+  await wait(
+    () => js(`track()==='05 b.wav'&&!elOf('05 b.wav').paused`),
+    'Shift+E in the main window: next, still playing',
+  );
+  await key(':', 'Semicolon', 186, { modifiers: 8 });
+  await wait(
+    () => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`),
+    'Shift+; in the main window: previous',
+  );
+  await key('E', 'KeyE', 69, { modifiers: 8, autoRepeat: true, hold: true });
+  await delay(150);
+  await cdp('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'E',
+    code: 'KeyE',
+    windowsVirtualKeyCode: 69,
+    modifiers: 8,
+  });
+  assert.deepEqual(
+    await js(`[track(),reader.scrollTop,mvCtx.media.volume]`),
+    ['04 clip.webm', mainTop, vol1],
+    'Held keys do not repeat; the main window does not move; the volume is untouched',
+  );
   await js(`pkey('b','KeyB');pkey('w','KeyW');pkey('w','KeyW','keyup')`);
   await delay(200);
   assert.deepEqual(
