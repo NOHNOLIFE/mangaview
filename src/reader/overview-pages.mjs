@@ -3,11 +3,13 @@ import { pageKey } from './thumbs.mjs';
 import { shownName, pageKind, cellRatio } from '../core/model.mjs';
 import { sourceOf } from '../core/sources.mjs';
 import { norm } from '../core/match.mjs';
+import { artRatio, knownRatio, ART_RATIO } from '../media/art.mjs';
 // 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标与区段范围；按文件名搜索、按类型过滤。
 // 显示模式（偏好 ovPagesView，ui/viewmode.mjs）：全图显示与填充都是规整网格，瀑布流按页面比例排。
 // 网格：列宽不小于 MIN_COL；格子比例取本书已知页面比例的中位数（限制在 0.7 ~ 1.6），打开期间不变，图片加载不会挪动格子。
 // 全图显示：比格子高出 TALL 倍以上的长条页只显示顶部（裁切、底部渐隐），其余按比例完整显示；填充：等比放大铺满格子（长条页同样取顶部）。
-// 瀑布流：每张放进当前最短的一列，高度按页面比例，超长条最多 MAX_RATIO 倍列宽（只显示顶部）。
+// 瀑布流：每张放进当前最短的一列，高度按页面比例，超长条最多 MAX_RATIO 倍列宽（只显示顶部）；音频按音频的图的比例（关联的封面图，
+// 没有封面时是占位图的正方形，media/art.mjs artRatio），封面拿到后才知道的，拿到后保持选中项的位置重排。
 const GAP = 6,
   MIN_COL = 150,
   TALL = 1.6,
@@ -28,6 +30,8 @@ export function install(ctx, { sheet }) {
     here = -1,
     frame = 0,
     dirty = false,
+    relay = false, // 音频的图的比例变了：只重排总览
+    artR = ART_RATIO, // 本书音频的图的比例（高 / 宽）
     follow = false,
     hays = [],
     pm = new Map(),
@@ -48,6 +52,8 @@ export function install(ctx, { sheet }) {
       here = view.position()?.i ?? 0;
       sel = here;
       ratio = cellRatio(b.pages);
+      artR = knownRatio(b) ?? ART_RATIO;
+      artFor(b);
       hays = [];
       pm = ctx.marks?.pages(b) ?? new Map();
       spans = ctx.marks?.spans(b) ?? [];
@@ -158,7 +164,7 @@ export function install(ctx, { sheet }) {
         c = 0;
         for (let j = 1; j < n; j++) if (heights[j] < heights[c] - 0.5) c = j;
       }
-      const pr = (p.h || 1120) / (p.w || 800),
+      const pr = !p.w && pageKind(p) === 'audio' ? artR : (p.h || 1120) / (p.w || 800),
         h = m ? Math.round(w * Math.min(MAX_RATIO, pr)) : gh;
       const it = {
         x: GAP + c * (w + GAP),
@@ -259,16 +265,32 @@ export function install(ctx, { sheet }) {
       frame = requestAnimationFrame(() => {
         frame = 0;
         if (!thumbs.dialog.open) return;
-        if (dirty) {
-          dirty = false;
+        if (dirty || relay) {
+          const pages = dirty;
+          dirty = relay = false;
           keep(layout);
           if (follow) reveal(sel);
-          view.layout();
-          view.hooks.measured();
+          if (pages) {
+            view.layout();
+            view.hooks.measured();
+          }
         }
         paint();
       });
   }
+  // 音频的图的比例：先用上次得到的（打开时不跳），取到的不同就重排（已建的格子原地移动，不重建、不闪烁）；封面换了（'cover'）重新取。
+  function artFor(b) {
+    if (!b.pages.some((p) => pageKind(p) === 'audio')) return;
+    artRatio(ctx, b).then((r) => {
+      if (b !== book || r === artR) return;
+      artR = r;
+      relay = true;
+      schedule();
+    });
+  }
+  ctx.on('cover', (b) => {
+    if (thumbs.dialog.open && b === book) artFor(b);
+  });
   // 用键盘选中后，补齐尺寸的重排仍保证选中项完整可见；读者自己滚动后不再干预。
   for (const type of ['wheel', 'pointerdown'])
     sc.addEventListener(

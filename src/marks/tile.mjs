@@ -1,11 +1,12 @@
 import { isMedia } from './list.mjs';
-import { nameStrip } from '../media/art.mjs';
+import { nameStrip, fileStrip } from '../media/art.mjs';
 import { midName } from '../reader/view.mjs';
-// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名行与类型角标、区段标记、名称）、
+import { shownName } from '../core/model.mjs';
+// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名条、书签名与类型角标、区段标记）、
 // 区段的起点与区段书签两项、成对高亮、最近书签的位置、显示比例。
 export function install(ctx, S) {
   const { main, t, make, icon } = ctx;
-  // 格子里的内容（书签列表、全屏书架书签、设置封面共用）：画面或媒体占位、媒体的文件名行（带类型角标与时间点）、生效区段的起点 / 区段书签标记、名称。
+  // 格子里的内容（书签列表、全屏书架书签、设置封面共用）：画面或媒体占位、媒体的文件名条与书签名 / 类型角标一行、生效区段的起点 / 区段书签标记。
   // holder 为格子，img 为其中的 <img>，end：区段书签那一项。
   function face(holder, img, book, x, end = false) {
     S.paint(holder, img, book, x, end);
@@ -13,17 +14,26 @@ export function install(ctx, S) {
     if (x.bm.end && x.live) holder.append(markIcon(end ? 'end' : 'start'));
     named(holder, book, x.bm);
   }
-  // 视频、音频书签：名称条上方另起一行，显示所在的文件名（不含路径和扩展名，过长省略中间，midName），类型角标（图标 + 时间点）在这一行的右端。
-  // 与名称各占一行；图片书签没有这一行。读屏的文件名在项的 aria-label 里（names.mjs where）。
+  // 视频、音频书签的文字布局与缩略图里的音频相同：最底下是文件名条（art.mjs fileStrip，与缩略图同一段代码与样式：带扩展名，过长省略中间），
+  // 其上一行左端是书签名（.bm-name，过长省略末尾），右端是类型角标（图标 + 时间点，位置与样式同缩略图的角标）。
+  // 文件已不存在的书签用书签记下的页名。读屏的文件名与名称在项的 aria-label 里（names.mjs where）。
   function fileLine(holder, book, x, end) {
-    const el = make('span', 'bm-file');
-    el.setAttribute('aria-hidden', 'true');
-    el.append(midName(S.file(book, end ? x.bm.end : x.bm)), S.mediaBadge(book, x, end));
-    holder.classList.add('filed');
-    holder.append(el);
+    const m = end ? x.bm.end : x.bm,
+      i = end ? x.e : x.i,
+      page = i >= 0 ? book.pages[i] : null,
+      row = make('span', 'bm-row');
+    fileStrip(ctx, holder, midName(page ? shownName(page) : m.name));
+    row.setAttribute('aria-hidden', 'true');
+    row.append(make('span', 'bm-name'), S.mediaBadge(book, x, end));
+    holder.append(row);
   }
-  // 名称叠在缩略图下沿（读屏已在 aria-label 里）：媒体书签都有名称；图片书签只在改过名时显示。改名后原地更新。区段的两项显示同一个名称。
-  const named = (holder, book, bm) => nameStrip(ctx, holder, S.name(book, bm));
+  // 书签名（读屏已在 aria-label 里）：媒体书签都有名称，在文件名条上方那一行的左端；图片书签只在改过名时显示，是下沿的名称条（nameStrip）。
+  // 改名后原地更新。区段的两项显示同一个名称。
+  function named(holder, book, bm) {
+    const row = holder.querySelector(':scope>.bm-row');
+    if (row) row.firstChild.textContent = S.name(book, bm);
+    else nameStrip(ctx, holder, S.name(book, bm));
+  }
   // 一项一格，大小相同：缩略图、铅笔（重命名）与删除按钮。区段的起点和区段书签（end，data-end）各是一项，按位置排在列表里（list.mjs 的 entries），
   // 生效时各带一个互相呼应的区段标记（.sec-start / .sec-end）；区段书签那一项的删除按钮只删区段书签（起点变回普通书签）。
   // 区段暂不生效时（页序改变使区段书签排到起点前）区段书签那一项变灰（.off）、两项都不画标记，起点按普通书签显示，数据保留。

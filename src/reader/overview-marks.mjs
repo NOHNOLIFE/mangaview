@@ -1,11 +1,12 @@
 import { shownName, pageKind } from '../core/model.mjs';
 import { norm } from '../core/match.mjs';
+import { artRatio, knownRatio } from '../media/art.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 export function install(ctx, { sheet, sheets }) {
   const { t, fmt, make } = ctx;
   // ---- 全屏书架书签 ----
   // 显示模式（偏好 ovMarksView）：全图显示 / 填充都是等大的格子（CSS grid，比例同书签列表），书签图完整显示或等比放大裁剪（overview.css）；
-  // 瀑布流：按缩略图自身比例在每组里逐列排布（markLayout）。
+  // 瀑布流：按缩略图自身比例在每组里逐列排布（markLayout）；音频书签按音频的图的比例（书的封面图，没有封面时占位图的正方形，media/art.mjs artRatio）。
   // 按书分组并显示书名，当前书高亮。上下按画面位置找最近的一格。
   let marks = [],
     count = 0,
@@ -157,6 +158,10 @@ export function install(ctx, { sheet, sheets }) {
       if (masonry()) markSchedule();
     };
     node.append(img, make('span', 'ov-n', i >= 0 ? String(i + 1) : ''));
+    if (i >= 0 && pageKind(book.pages[i]) === 'audio') {
+      node.classList.add('ov-audio');
+      artFit(node, book);
+    }
     // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型角标、区段标记、名称（bookmarks.mjs）。
     ctx.marks?.face(node, img, book, x, end);
     // 铅笔按钮：就地重命名（与 F2 相同）。
@@ -246,6 +251,20 @@ export function install(ctx, { sheet, sheets }) {
       list.style.height = Math.max(0, ...hs) - gap + 'px';
     }
   }
+  // 音频书签的比例：先用已知的，取到后（或封面换了）不同就重排。
+  function artFit(node, book) {
+    const known = knownRatio(book);
+    if (known) node.dataset.r = known;
+    artRatio(ctx, book).then((r) => {
+      if (!node.isConnected || +node.dataset.r === r) return;
+      node.dataset.r = r;
+      if (masonry()) markSchedule();
+    });
+  }
+  ctx.on('cover', (b) => {
+    if (shelfSheet.dialog.open)
+      for (const m of marks) if (m.book === b && m.node.classList.contains('ov-audio')) artFit(m.node, b);
+  });
   // 缩略图加载出真实比例后重排；键盘选中的项保持可见（读者自己滚动、悬停后不再干预）。
   function markSchedule() {
     if (!mframe)
