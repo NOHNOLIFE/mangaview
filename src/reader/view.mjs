@@ -18,7 +18,10 @@ import { stop as stopFling, dragging } from '../ui/dragscroll.mjs';
 const jobs = new Map(),
   SMALL_W = 256,
   SMALL_H = 4096;
-export const limits = { read: 30000 }; // 单张图读取 + 解码的上限（毫秒），留足机械硬盘唤醒的时间
+// read：单张图读取 + 解码的上限（毫秒），留足机械硬盘唤醒的时间。
+// strip：正文长条在 DOM 里的高度上限（像素，见 Reader 的「窗口化」）：Chrome 把元素高度夹在约 3355 万 px，页面缩放时按比例更小，500% 下仍安全。
+export const limits = { read: 30000, strip: 6000000 };
+const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
 let running = 0;
 
 // ---- 小图（缩略图栏、全屏缩略图）的加载时机：
@@ -364,6 +367,14 @@ export function fitLines(el) {
   put(lo);
 }
 
+// 正文的窗口化（超长的书）：排版坐标 panes[0].starts 是整本书的坐标（书坐标）；DOM 里的长条高度不超过 limits.strip，
+// 窗口起点 base（整数像素）：DOM 坐标 = 书坐标 − base。总高不超过上限时 base 恒为 0，与不窗口化完全相同。
+// - 读写正文的滚动位置一律用书坐标的接口：top（读写；写入时夹在 0..max）、height（相当于 scrollHeight）、max、
+//   scrollTo(y, smooth)；DOM 里的节点位置（offsetTop 等）换成书坐标时加上 base。按相对位移直接写 scrollTop 的（拖动与惯性）不受影响。
+// - 换窗：base 与 scrollTop 同步平移、同一任务内重画槽位，画面不动、书坐标不变，不算用户滚动。书首 / 书尾那一侧不算窗口边缘。
+//   滚动停下 SHIFT_IDLE 毫秒（且不在拖动）时离窗口边缘不到 1/4 窗口就换；滚动中离边缘不到 1/8 窗口立即换；
+//   写入 top 时目标落在窗口外或 1/8 的边缘带里，直接换到以目标为中心的窗口（跳转、书首 / 书尾、恢复阅读位置）。
+// - 缩略图栏（panes[1]）不窗口化。
 export class Reader {
   constructor(main, preview, hooks) {
     this.main = main;
@@ -371,21 +382,22 @@ export class Reader {
     this.hooks = hooks;
     this.fit = true;
     this.panes = [main, preview].map((el) => ({ el, strip: el.firstElementChild, slots: new Map(), starts: [0] }));
+    this.base = 0; // 窗口起点（书坐标，整数像素）
+    this.span = 0; // 正文长条在 DOM 里的高度
     main.addEventListener(
       'scroll',
       () => {
-        if (main.scrollTop !== this.correctedTop) {
-          this.up = main.scrollTop < (this.previousTop || 0);
+        const top = this.top;
+        this.edges();
+        if (top === this.previousTop) return this.schedule(); // 只是换窗：书坐标没变
+        if (top !== this.correctedTop) {
+          this.up = top < (this.previousTop || 0);
           this.browsing = false;
         }
         // 用户滚动结束缩放锚定；靠近书尾时浏览器把校正后的位置夹到最大值，不算用户滚动。
-        if (
-          this.held &&
-          Math.abs(main.scrollTop - this.correctedTop) >= 1 &&
-          !(this.correctedTop > main.scrollTop && main.scrollTop >= main.scrollHeight - main.clientHeight - 1)
-        )
+        if (this.held && Math.abs(top - this.correctedTop) >= 1 && !(this.correctedTop > top && top >= this.max - 1))
           this.held = null;
-        this.previousTop = main.scrollTop;
+        this.previousTop = top;
         this.follow();
         this.schedule();
         hooks.progress();
@@ -410,6 +422,79 @@ export class Reader {
     this.single = false;
     this.keep = null;
     main.style.setProperty('--vh', main.clientHeight + 'px');
+  }
+  // ---- 书坐标的滚动位置（见类前的「窗口化」）
+  get top() {
+    return this.base + this.main.scrollTop;
+  }
+  set top(y) {
+    const main = this.main;
+    if (this.whole()) {
+      main.scrollTop = y; // 不窗口化：与直接写 scrollTop 相同（浏览器夹在可滚动范围内）
+      return;
+    }
+    y = Math.min(Math.max(0, +y || 0), this.max);
+    const dom = y - this.base,
+      band = limits.strip / 8;
+    if (dom < (this.base > 0 ? band : 0) || dom + main.clientHeight > this.span - (this.base < this.last() ? band : 0))
+      this.rebase(y);
+    else main.scrollTop = dom;
+  }
+  // 总高（相当于 scrollHeight）：窗口在书尾（或不窗口化）时取浏览器的实际值。
+  get height() {
+    const T = this.panes[0].starts.at(-1);
+    return this.base + this.span < T - 0.5 ? Math.round(T) : this.base + this.main.scrollHeight;
+  }
+  get max() {
+    return Math.max(0, this.height - this.main.clientHeight);
+  }
+  // 滚到 y：smooth 时目标在当前窗口里就平滑滚动，否则直接定位。
+  scrollTo(y, smooth = false) {
+    const dom = y - this.base;
+    if (smooth && dom >= 0 && dom + this.main.clientHeight <= this.span + 0.5)
+      this.main.scrollTo({ top: dom, behavior: 'smooth' });
+    else this.top = y;
+  }
+  whole() {
+    return !this.base && this.span >= this.panes[0].starts.at(-1) - 0.5;
+  }
+  last() {
+    return Math.max(0, Math.ceil(this.panes[0].starts.at(-1) - limits.strip));
+  }
+  // 换到以 y 为视窗顶部时视窗居中的窗口：base 与 scrollTop 同步平移，同一任务内重画槽位。
+  rebase(y = this.top) {
+    const p = this.panes[0],
+      T = p.starts.at(-1),
+      L = limits.strip,
+      H = this.main.clientHeight;
+    clearTimeout(this.shiftTimer);
+    this.shiftTimer = 0;
+    this.base = Math.min(this.last(), Math.max(0, Math.round(y + H / 2 - L / 2)));
+    this.span = Math.min(L, T - this.base);
+    p.strip.style.height = this.span + 'px';
+    this.main.scrollTop = y - this.base;
+    this.paint();
+  }
+  // 滚动中检查离窗口边缘的距离：不到 1/8 窗口立即换窗，不到 1/4 窗口等滚动停下后再换。
+  room() {
+    const dom = this.main.scrollTop;
+    return Math.min(
+      this.base > 0 ? dom : Infinity,
+      this.base < this.last() ? this.span - dom - this.main.clientHeight : Infinity,
+    );
+  }
+  edges() {
+    if (this.whole()) return;
+    const room = this.room();
+    if (room < limits.strip / 8) return this.rebase();
+    clearTimeout(this.shiftTimer);
+    this.shiftTimer = room < limits.strip / 4 ? setTimeout(() => this.idleShift(), SHIFT_IDLE) : 0;
+  }
+  idleShift() {
+    this.shiftTimer = 0;
+    if (this.whole() || this.room() >= limits.strip / 4) return;
+    if (dragging()) this.shiftTimer = setTimeout(() => this.idleShift(), SHIFT_IDLE);
+    else this.rebase();
   }
   // 视频的高度封顶值（阅读视窗高度）：窗口尺寸停止变化约 200ms 后才重新计算，拖动过程中占位高度不变；
   // 期间视窗变矮时，画面在原占位里按 --vh 临时等比缩小（media/shell.css）。重算时沿用缩放锚点（held）。
@@ -437,12 +522,12 @@ export class Reader {
   // 重排后在同一帧内重画页面位置，不留一帧"滚动位置已更新、页面还在旧位置"的画面（缩放时来回跳动的原因）。
   resized() {
     const main = this.main,
-      top = main.scrollTop,
+      top = this.top,
       h = this.viewH ?? main.clientHeight;
     if (!this.held)
       this.held = {
         anchor: this.anchor(h),
-        end: top >= 1 && main.scrollHeight - top - Math.max(h, main.clientHeight) <= 1,
+        end: top >= 1 && this.height - top - Math.max(h, main.clientHeight) <= 1,
       };
     clearTimeout(this.heldTimer);
     this.heldTimer = setTimeout(() => {
@@ -471,6 +556,8 @@ export class Reader {
     this.held = null;
     this.keep = null;
     stopFling();
+    clearTimeout(this.shiftTimer);
+    this.base = 0;
     this.main.scrollTop = 0;
     this.preview.scrollTop = 0;
     this.cap = this.main.clientHeight || Infinity;
@@ -478,13 +565,9 @@ export class Reader {
   }
   anchor(h = this.main.clientHeight) {
     if (this.single) return this.singleAnchor(h);
-    if (
-      !this.book?.pages.length ||
-      this.panes[0].starts.length !== this.book.pages.length + 1 ||
-      this.main.scrollTop < 1
-    )
+    if (!this.book?.pages.length || this.panes[0].starts.length !== this.book.pages.length + 1 || this.top < 1)
       return null;
-    const { i, f } = at(this.panes[0].starts, this.main.scrollTop + h / 2);
+    const { i, f } = at(this.panes[0].starts, this.top + h / 2);
     return { name: this.book.pages[i].name, f };
   }
   // 单文件模式下的阅读位置：视窗中心所在的页（书首也不返回 null）；f 取 keep（仍在那一页时），否则取该页在长条里"上沿对齐视窗顶部、
@@ -493,7 +576,7 @@ export class Reader {
     const pages = this.book?.pages,
       starts = this.panes[0].starts;
     if (!pages?.length || starts.length !== pages.length + 1) return null;
-    const page = pages[at(starts, this.main.scrollTop + h / 2).i];
+    const page = pages[at(starts, this.top + h / 2).i];
     if (this.keep?.name === page.name) return this.keep;
     return { name: page.name, f: this.stripF(page) };
   }
@@ -515,7 +598,7 @@ export class Reader {
     let anchor = null;
     if (pages?.length && starts.length === pages.length + 1) {
       if (on) {
-        const { i, f } = at(starts, this.main.scrollTop + this.main.clientHeight / 2);
+        const { i, f } = at(starts, this.top + this.main.clientHeight / 2);
         anchor = { name: pages[i].name, f };
       } else anchor = this.anchor();
     }
@@ -534,9 +617,7 @@ export class Reader {
       H = this.preview.clientHeight,
       main = this.main;
     // 已滚到书尾时，补齐图片尺寸后仍停在书尾，“再按一次切书”才可靠。
-    const end =
-      stick &&
-      (this.held ? this.held.end : main.scrollTop >= 1 && main.scrollHeight - main.scrollTop - main.clientHeight <= 1);
+    const end = stick && (this.held ? this.held.end : this.top >= 1 && this.height - this.top - main.clientHeight <= 1);
     if (!H) this.browsing = false;
     // 读者正在独立浏览缩略图时，补齐图片尺寸不能把导航拉回正文。
     const navPos = this.browsing && nav.starts.length > 1 ? at(nav.starts, this.preview.scrollTop + H / 2) : null;
@@ -545,7 +626,7 @@ export class Reader {
       if (!k && this.single) {
         const vh = Math.max(1, main.clientHeight);
         p.starts = Array.from({ length: (this.book?.pages.length || 0) + 1 }, (_, i) => i * vh);
-        p.strip.style.height = p.starts.at(-1) + 'px';
+        this.fitWindow(p);
         continue;
       }
       p.starts = offsets(
@@ -555,18 +636,26 @@ export class Reader {
         k ? Infinity : this.cap,
         k === 1,
       );
-      p.strip.style.height = p.starts.at(-1) + 'px';
+      if (k) p.strip.style.height = p.starts.at(-1) + 'px';
+      else this.fitWindow(p);
     }
     const i = anchor ? this.book?.pages.findIndex((p) => p.name === anchor.name) : -1;
     if (i >= 0) this.place({ i, f: anchor.f });
-    else this.main.scrollTop = 0;
-    if (end && i >= 0) main.scrollTop = main.scrollHeight;
-    this.correctedTop = this.main.scrollTop;
+    else this.top = 0;
+    if (end && i >= 0) this.top = this.height;
+    this.correctedTop = this.top;
     this.viewH = main.clientHeight;
     if (navPos) this.preview.scrollTop = point(nav.starts, navPos) - H / 2;
     this.follow();
     this.schedule();
     this.hooks.laid?.();
+  }
+  // 重排后正文长条在 DOM 里的高度：不超过上限时就是全书（base 为 0），否则沿用当前窗口（夹在新的范围内），由随后的定位决定是否换窗。
+  fitWindow(p) {
+    const T = p.starts.at(-1);
+    this.base = T <= limits.strip ? 0 : Math.min(this.base, this.last());
+    this.span = Math.min(T, T - this.base, limits.strip);
+    p.strip.style.height = this.span + 'px';
   }
   // 下一帧按当前锚点重排一次（多张缩略图补齐尺寸时合并）。
   relayout() {
@@ -583,9 +672,10 @@ export class Reader {
     const n = this.book?.pages.length || 0,
       starts = this.panes[0].starts;
     if (!n || starts.length !== n + 1) return null;
-    const { i } = at(starts, this.main.scrollTop + this.main.clientHeight / 2),
-      max = this.main.scrollHeight - this.main.clientHeight;
-    return { i, n, ratio: max > 0 ? Math.min(1, Math.max(0, this.main.scrollTop / max)) : 1 };
+    const top = this.top,
+      { i } = at(starts, top + this.main.clientHeight / 2),
+      max = this.height - this.main.clientHeight;
+    return { i, n, ratio: max > 0 ? Math.min(1, Math.max(0, top / max)) : 1 };
   }
   // 跳到页内位置（书签、媒体、缩略图栏）：先停住拖动后的惯性。
   jump(pos) {
@@ -598,10 +688,10 @@ export class Reader {
     if (this.single) {
       const page = this.book?.pages[pos.i];
       if (page && pos.f != null) this.keep = { name: page.name, f: pos.f };
-      this.main.scrollTop = this.panes[0].starts[pos.i] ?? 0;
+      this.top = this.panes[0].starts[pos.i] ?? 0;
       return;
     }
-    this.main.scrollTop = point(this.panes[0].starts, pos) - this.main.clientHeight / 2;
+    this.top = point(this.panes[0].starts, pos) - this.main.clientHeight / 2;
   }
   // 点击缩略图栏：图片按点击处在缩略图里的位置定位；视频、音频直接把该文件放到阅读区中央（不选中、不播放）。
   fromPreview(y) {
@@ -616,7 +706,7 @@ export class Reader {
   follow() {
     if (!this.book?.pages.length || !this.preview.clientWidth || this.browsing) return;
     const [body, nav] = this.panes,
-      mid = this.main.scrollTop + this.main.clientHeight / 2;
+      mid = this.top + this.main.clientHeight / 2;
     this.preview.scrollTop = point(nav.starts, at(body.starts, mid)) - this.preview.clientHeight / 2;
   }
   schedule() {
@@ -630,7 +720,8 @@ export class Reader {
     for (const [k, p] of this.panes.entries()) {
       const { el, starts, slots } = p,
         H = el.clientHeight,
-        top = el.scrollTop;
+        base = k ? 0 : this.base,
+        top = base + el.scrollTop;
       if (!this.book?.pages.length || !H) {
         if (slots.size) this.clear(p);
         continue;
@@ -659,7 +750,7 @@ export class Reader {
           p.strip.append(node);
           slots.set(i, node);
         }
-        node.style.top = starts[i] + 'px';
+        node.style.top = starts[i] - base + 'px';
         node.style.height = starts[i + 1] - starts[i] + 'px';
         const kind = pageKind(page);
         // 视频、音频页交给 media.mjs（hooks.media）：正文里是播放器，缩略图栏里是固定样式的占位；视频的占位上再叠真实画面（hooks.frame，持久化，只为可见项生成）。

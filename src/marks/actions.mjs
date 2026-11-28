@@ -25,7 +25,7 @@ export function install(ctx, S) {
         i = a ? ctx.current.pages.findIndex((p) => p.name === a.name) : -1;
       return i < 0 ? null : { i, f: a.f, name: a.name, h: view.stripH(ctx.current.pages[i]) };
     }
-    const { i, f } = at(s, main.scrollTop + main.clientHeight / 2);
+    const { i, f } = at(s, view.top + main.clientHeight / 2);
     return { i, f, name: ctx.current.pages[i].name, h: s[i + 1] - s[i] };
   }
   // 添加书签的位置：有书签作用的媒体（ctx.media.here：当前曲目在本书且中线在视窗内时是它，否则视窗中心的媒体；
@@ -53,7 +53,7 @@ export function install(ctx, S) {
   function cursor() {
     const s = starts();
     if (!s) return null;
-    const y = main.scrollTop + main.clientHeight / 2,
+    const y = view.top + main.clientHeight / 2,
       m = mediaNow(),
       page = at(s, y).i;
     return (x) => {
@@ -74,7 +74,7 @@ export function install(ctx, S) {
   }
   function go(x) {
     seat(x.i, x.bm);
-    S.last = { id: x.bm.id, top: main.scrollTop, book: ctx.current, t: isMedia(x.bm) ? x.bm.t : null };
+    S.last = { id: x.bm.id, top: view.top, book: ctx.current, t: isMedia(x.bm) ? x.bm.t : null };
     S.markDock();
     S.reveal();
   }
@@ -82,7 +82,7 @@ export function install(ctx, S) {
   const repeat = (book) =>
     S.last &&
     S.last.book === book &&
-    Math.abs(main.scrollTop - S.last.top) < 2 &&
+    Math.abs(view.top - S.last.top) < 2 &&
     (S.last.t == null || Math.abs((mediaNow()?.t ?? S.last.t) - S.last.t) < 1.5);
   // d=1：下一个书签，到末尾回到第一个；d=-1（Shift）：上一个，到开头回到最后一个。
   function next(d = 1) {
@@ -219,7 +219,7 @@ export function install(ctx, S) {
       i = a ? book.pages.findIndex((p) => p.name === a.name) : -1;
       if (i < 0) return null;
     } else {
-      ({ i, f } = at(s, main.scrollTop + main.clientHeight / 2));
+      ({ i, f } = at(s, view.top + main.clientHeight / 2));
       h = s[i + 1] - s[i];
     }
     const page = book.pages[i];

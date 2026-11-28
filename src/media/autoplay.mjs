@@ -62,7 +62,7 @@ export function install(ctx, S) {
     S.select(p, 'play');
     start(p);
   }
-  // 翻屏的落点：从当前位置翻 d 屏（step 像素）后有视频进入播放范围时为该视频居中的 scrollTop，否则为 null（照常翻屏）。
+  // 翻屏的落点：从当前位置翻 d 屏（step 像素）后有视频进入播放范围时为该视频居中的位置（书坐标，ctx.view.top），否则为 null（照常翻屏）。
   // 只在未运行、混合 / 影音模式、自动播放开启时对齐；播不了的视频不算。
   function align(d, step) {
     const book = ctx.current,
@@ -74,8 +74,8 @@ export function install(ctx, S) {
         videos.push({ mid: (starts[i] + starts[i + 1]) / 2 });
     });
     if (!videos.length) return null;
-    const top = main.scrollTop,
-      max = Math.max(0, main.scrollHeight - main.clientHeight),
+    const top = ctx.view.top,
+      max = ctx.view.max,
       to = turnTo({ top, d, step, viewH: main.clientHeight, max, videos });
     return Math.abs(to - Math.min(max, Math.max(0, top + d * step))) < 0.5 ? null : to;
   }

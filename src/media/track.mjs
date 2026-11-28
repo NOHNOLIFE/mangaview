@@ -255,17 +255,19 @@ export function install(ctx, S) {
   };
 
   // ---- 视窗
-  const middle = (p) => p.node.offsetTop + p.node.offsetHeight / 2;
+  // 书坐标（正文超长时窗口化，DOM 位置加上窗口起点 base，见 reader/view.mjs）。
+  const middle = (p) => ctx.view.base + p.node.offsetTop + p.node.offsetHeight / 2;
   // 中线在视窗内：只算正文里、当前书的播放器。
   const inView = (p) => {
     if (!hosted(p) || p.book !== ctx.current) return false;
-    const y = middle(p);
-    return y >= main.scrollTop && y <= main.scrollTop + main.clientHeight;
+    const y = middle(p),
+      top = ctx.view.top;
+    return y >= top && y <= top + main.clientHeight;
   };
   function nearest(ok = () => true) {
     let best = null,
       bd = Infinity;
-    const c = main.scrollTop + main.clientHeight / 2;
+    const c = ctx.view.top + main.clientHeight / 2;
     for (const p of players.values()) {
       if (p.state === 'failed' || !inView(p) || !ok(p)) continue;
       const d = Math.abs(middle(p) - c);
@@ -286,7 +288,7 @@ export function install(ctx, S) {
       return a ? book.pages.findIndex((pg) => pg.name === a.name) : -1;
     }
     const s = view.panes?.[0]?.starts ?? [];
-    return s.length === book.pages.length + 1 ? at(s, main.scrollTop + main.clientHeight / 2).i : -1;
+    return s.length === book.pages.length + 1 ? at(s, view.top + main.clientHeight / 2).i : -1;
   }
   // 视窗中心所在的页 {book, page, i, kind, player}（媒体页带上它的播放器）；没有为 null。
   function centerFile() {

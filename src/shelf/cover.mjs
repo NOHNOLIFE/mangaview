@@ -142,7 +142,7 @@ export function install(ctx) {
       const a = view.anchor();
       i = a ? b.pages.findIndex((p) => p.name === a.name) : -1;
       f = a?.f ?? 0.5;
-    } else ({ i, f } = at(s, ctx.main.scrollTop + ctx.main.clientHeight / 2));
+    } else ({ i, f } = at(s, view.top + ctx.main.clientHeight / 2));
     const page = b.pages[i],
       kind = page && pageKind(page);
     if (!page || kind === 'audio') return null;

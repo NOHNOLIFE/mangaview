@@ -438,7 +438,7 @@ export function install(ctx, S) {
         const now = ctx.view.anchor(),
           i = a ? book.pages.findIndex((pg) => pg.name === a.name) : -1;
         if (!a) {
-          if (now) ctx.main.scrollTop = 0;
+          if (now) ctx.view.top = 0;
         } else if (i >= 0 && (now?.name !== a.name || Math.abs(now.f - a.f) > 0.001)) ctx.view.jump({ i, f: a.f });
       }),
     );

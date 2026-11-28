@@ -47,7 +47,7 @@ const QUIET = 250,
 export function install(ctx) {
   const { main } = ctx;
   const M = () => ctx.media?.run;
-  const glide = new Glide(main);
+  const glide = new Glide(ctx.view); // 书坐标（超长的书窗口化，reader/view.mjs）
   let mode = null, // 正在运行的驱动器名，未运行为 null
     frame = 0,
     prev = null,
@@ -95,7 +95,7 @@ export function install(ctx) {
       H = main.clientHeight;
     if (!H || starts.length !== book.pages.length + 1) return null;
     const lo = H / 2,
-      hi = Math.max(lo, main.scrollHeight - H / 2),
+      hi = Math.max(lo, ctx.view.height - H / 2),
       { raw, stops, away } = plays(book),
       pages = stops.map((i) => ({ i, top: starts[i], bottom: starts[i + 1] }));
     let spans = raw && raw.map((s) => ({ a: point(starts, s.a), b: point(starts, s.b) }));
@@ -129,7 +129,7 @@ export function install(ctx) {
       jumped = true;
       held = 0;
       // 正文重排把位置校正到 correctedTop（view.mjs layout）；其余都是用户或别的模块挪的。
-      if (main.scrollTop !== ctx.view.correctedTop) quiet = now + QUIET;
+      if (ctx.view.top !== ctx.view.correctedTop) quiet = now + QUIET;
     }
     if (playing) return watch(now, book);
     if (now < quiet) return;
