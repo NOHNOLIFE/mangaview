@@ -1,28 +1,45 @@
-// 搜索预设：把当前筛选条件存为预设，点选应用并停留在该预设上，条件改动后标出「已修改」并可用当前条件更新，可命名、重命名、删除；
-// 别的窗口改了预设时重新读入。菜单与按钮状态是与书架预设（shelfsets.mjs）共用的 presetmenu.mjs。
+// 搜索预设（界面上叫「搜索条件预设」）：把当前搜索与筛选条件存为预设，点选应用并停留在该预设上，条件改动后标出「已修改」并可用当前条件更新，
+// 可命名、重命名、删除；「退出预设」离开当前预设、不清空条件。别的窗口改了预设时重新读入。
+// 菜单与按钮状态是与书架预设（shelfsets.mjs）共用的 presetmenu.mjs。
 import { extend } from '../core/lang.mjs';
 import { clean, same } from './criteria.mjs';
 import { $ } from './util.mjs';
 import { presetMenu } from './presetmenu.mjs';
 
 extend({
-  presets: ['Presets', '预设', 'プリセット', '프리셋'],
+  presets: ['Search presets', '搜索条件预设', '検索条件プリセット', '검색 조건 프리셋'],
   presetSave: [
-    'Save current filters as a preset',
-    '将当前筛选保存为预设',
-    '現在の絞り込みをプリセットに保存',
-    '현재 필터를 프리셋으로 저장',
+    'Save the current search as a preset',
+    '将当前搜索条件保存为预设',
+    '現在の検索条件をプリセットに保存',
+    '현재 검색 조건을 프리셋으로 저장',
   ],
   presetEmpty: [
-    'No presets yet. Set some filters, then save them here.',
-    '还没有预设。设置好筛选条件后，可以在这里保存。',
-    'プリセットはまだありません。絞り込みを設定してからここで保存できます。',
-    '아직 프리셋이 없습니다. 필터를 설정한 뒤 여기에서 저장하세요.',
+    'No search presets yet. Set a search or filters, then save them here.',
+    '还没有搜索条件预设。设置好搜索或筛选条件后，可以在这里保存。',
+    '検索条件プリセットはまだありません。検索や絞り込みを設定してからここで保存できます。',
+    '아직 검색 조건 프리셋이 없습니다. 검색어나 필터를 설정한 뒤 여기에서 저장하세요.',
   ],
-  presetNothing: ['Set a filter first', '请先设置筛选条件', '先に絞り込みを設定してください', '먼저 필터를 설정하세요'],
-  presetUpdate: ['Update with current filters', '用当前条件更新', '現在の条件で更新', '현재 조건으로 업데이트'],
+  presetNothing: [
+    'Set a search or filter first',
+    '请先设置搜索或筛选条件',
+    '先に検索や絞り込みを設定してください',
+    '먼저 검색어나 필터를 설정하세요',
+  ],
+  presetUpdate: [
+    'Update with the current search',
+    '用当前搜索条件更新',
+    '現在の検索条件で更新',
+    '현재 검색 조건으로 업데이트',
+  ],
   presetAll: ['All books (no filter)', '全部书籍（无筛选）', 'すべての本（絞り込みなし）', '모든 책 (필터 없음)'],
-  presetNow: ['Preset: {s}', '预设：{s}', 'プリセット：{s}', '프리셋: {s}'],
+  presetNow: ['Search preset: {s}', '搜索条件预设：{s}', '検索条件プリセット：{s}', '검색 조건 프리셋: {s}'],
+  presetLeaveHint: [
+    'Leave the search preset; the current search and filters stay',
+    '退出搜索条件预设，保留当前的搜索条件',
+    '検索条件プリセットを終了します（現在の検索条件はそのまま）',
+    '검색 조건 프리셋에서 나갑니다 (현재 검색 조건은 유지)',
+  ],
 });
 export function install(ctx, S) {
   const { t, shelf } = ctx;
@@ -69,6 +86,12 @@ export function install(ctx, S) {
       }
       savePresets();
     },
+    // 退出预设：只离开当前预设，搜索与筛选条件不动。
+    leave() {
+      S.presetId = null;
+      storeFilter();
+    },
+    leaveHint: 'presetLeaveHint',
     changed: () => drawFilterUI(),
     empty: 'presetEmpty',
     updateLabel: 'presetUpdate',

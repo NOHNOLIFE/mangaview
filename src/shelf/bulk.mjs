@@ -1,7 +1,8 @@
 // 书架的批量操作菜单（「批量操作」按钮，在显示模式按钮右侧）：顶部一行说明对象与数量——多选时（select.mjs）是已选的书，
-// 否则是当前列表里筛选出的全部书；各项作用于这个对象：复制书名、移入书架 / 书库（数量为实际会移动的）、添加到播放列表
-// （含视频、音频的书按显示顺序追加，与卡片上的按钮同一个动作，浏览器不支持画中画时没有）；过期书籍页签为复制书名、删除，
-// 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数。移动书籍（S.move）也在这里。
+// 这一行右端另有「退出多选」；否则是当前列表里筛选出的全部书。各项作用于这个对象：复制书名 N、移入书架 / 书库（数量为实际会移动的）、
+// 添加到播放列表（含视频、音频的书按显示顺序追加，与卡片上的按钮同一个动作，浏览器不支持画中画时没有）；多选时另有
+// 「删除已选书籍 N」（先确认，只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选书籍 N」），
+// 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。移动书籍（S.move）也在这里。
 import { extend } from '../core/lang.mjs';
 import { $, anchor } from './util.mjs';
 import { discardAll } from './remove.mjs';
@@ -15,7 +16,15 @@ extend({
   ],
   bulkPicked: ['Selected books: {n}', '已选书籍 {n} 本', '選択した本 {n} 冊', '선택한 책 {n}권'],
   bulkAll: ['All books: {n}', '全部书籍 {n} 本', 'すべての本 {n} 冊', '모든 책 {n}권'],
-  bulkCopy: ['Copy titles', '复制书名', '書名をコピー', '제목 복사'],
+  bulkCopy: ['Copy titles ({n})', '复制书名 {n}', '書名をコピー {n}', '제목 복사 {n}'],
+  bulkExit: ['Exit multi-select', '退出多选', '複数選択を終了', '다중 선택 종료'],
+  bulkRemove: ['Delete selected books ({n})', '删除已选书籍 {n}', '選択した本を削除 {n}', '선택한 책 삭제 {n}'],
+  confirmRemovePicked: [
+    'Delete the records, tags and bookmarks of the {n} selected books? The original files will not be deleted.',
+    '删除已选的 {n} 本书的记录、标签和书签？不会删除原文件。',
+    '選択した {n} 冊の記録・タグ・しおりを削除しますか？ 元のファイルは削除されません。',
+    '선택한 {n}권의 기록, 태그, 책갈피를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
+  ],
   bulkToShelf: ['Move to shelf ({n})', '移入书架 {n}', '本棚へ移動 {n}', '책장으로 이동 {n}'],
   bulkToLibrary: ['Move to library ({n})', '移入书库 {n}', 'ライブラリへ移動 {n}', '서고로 이동 {n}'],
   bulkQueue: ['Add to the play list ({n})', '添加到播放列表 {n}', '再生リストに追加 {n}', '재생 목록에 추가 {n}'],
@@ -56,6 +65,15 @@ export function install(ctx, S) {
     draw();
     ctx.emit('books');
   }
+  // 删除已选的书：确认后只删除记录，之后退出多选。
+  async function removePicked(list) {
+    if (!list.length || !confirm(fmt('confirmRemovePicked', { n: list.length }))) return;
+    await discardAll(list);
+    notice(null, fmt('clearedN', { n: list.length }));
+    S.clearPicks();
+    draw();
+    ctx.emit('books');
+  }
   let counts = { shelf: 0, library: 0, all: 0, expired: 0 };
   // counts：各页签的书数（shelf.mjs 的 draw 传入）；只有选中变化时（select.mjs）不传，沿用上次的。
   function drawBulk(c = counts) {
@@ -64,7 +82,21 @@ export function install(ctx, S) {
       picking = S.picking(),
       list = picking ? S.pickedBooks() : S.shown,
       bb = $('bulkBtn');
-    acts.replaceChildren(make('p', 'bulk-head', fmt(picking ? 'bulkPicked' : 'bulkAll', { n: list.length })));
+    const head = make('div', 'bulk-head' + (picking ? ' picking' : ''));
+    head.append(make('p', '', fmt(picking ? 'bulkPicked' : 'bulkAll', { n: list.length })));
+    if (picking) {
+      // 「退出多选」：与 Esc 相同，取消全部选中；菜单随之收起，焦点回到批量按钮。
+      const quit = make('button', 'bulk-exit');
+      quit.type = 'button';
+      quit.append(icon('exit'), make('span', '', t('bulkExit')));
+      quit.onclick = () => {
+        $('bulkPop').hidePopover();
+        S.clearPicks();
+        bb.focus();
+      };
+      head.append(quit);
+    }
+    acts.replaceChildren(head);
     let n = 0;
     const btn = (name, label, fn, cls = '') => {
       const el = make('button', cls);
@@ -77,10 +109,13 @@ export function install(ctx, S) {
       acts.append(el);
       n++;
     };
-    if (list.length) btn('copy', t('bulkCopy'), () => ctx.copy(list.map(ctx.title).join('\n')));
+    if (list.length) btn('copy', fmt('bulkCopy', { n: list.length }), () => ctx.copy(list.map(ctx.title).join('\n')));
+    const removeItem = () =>
+      btn('trash', fmt('bulkRemove', { n: list.length }), () => removePicked(S.pickedBooks()), 'danger');
     if (S.view === 'expired') {
       if (!picking) btn('link', t('restoreAll'), restoreBatch);
-      if (list.length) btn('trash', fmt('removeAll', { n: list.length }), () => removeAll(list), 'danger');
+      if (picking) removeItem();
+      else if (list.length) btn('trash', fmt('removeAll', { n: list.length }), () => removeAll(list), 'danger');
     } else {
       const toShelf = list.filter((b) => b.place !== 'shelf'),
         toLib = list.filter((b) => b.place !== 'library'),
@@ -88,6 +123,7 @@ export function install(ctx, S) {
       if (toShelf.length) btn('library', fmt('bulkToShelf', { n: toShelf.length }), () => move(toShelf, 'shelf'));
       if (toLib.length) btn('archive', fmt('bulkToLibrary', { n: toLib.length }), () => move(toLib, 'library'));
       if (media.length) btn('list-plus', fmt('bulkQueue', { n: media.length }), () => S.addToQueue(media));
+      if (picking) removeItem();
       // 清空：书架 / 书库整个列表（不受搜索、筛选和选中影响），确认后删除记录；多选时不显示，免得误以为只清空选中的。
       const place = S.view,
         whole = place === 'all' ? 0 : counts[place];

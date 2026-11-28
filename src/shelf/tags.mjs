@@ -1,4 +1,4 @@
-// 书的标签：标签芯片、标签统计（按使用次数）、标签编辑对话框（输入联想、最近用过的标签）。
+// 书的标签：标签芯片、标签统计（按使用次数）、标签编辑对话框（输入行下方的联想面板、最近用过的标签）。
 import { natural } from '../core/model.mjs';
 import { norm, hue } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
@@ -114,7 +114,8 @@ export function install(ctx, S) {
     );
     sugs = suggestions();
     if (hl >= sugs.length) hl = sugs.length - 1;
-    // 联想是输入框下方的浮层（绝对定位，不参与对话框布局）：结果增减时对话框大小和输入框位置都不动；标签紧凑地一行排多个。
+    // 联想是输入行下方的一栏（在对话框里，左右与输入行对齐）：对话框顶部位置不动、随它向下撑高，输入框位置不变；
+    // 面板自身限高、内部滚动；标签紧凑地一行排多个。
     const box = $('tagSuggest');
     box.hidden = sugOff || !sugs.length;
     input.setAttribute('aria-expanded', String(!box.hidden));
