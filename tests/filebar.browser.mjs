@@ -1,5 +1,5 @@
-// 文件栏与选中媒体：文件栏两行（标题行：不带扩展名的文件名与标题行按钮区；播放行：播放与进度、时间与快退 / 快进、三个固定的按钮位）、
-// 当前文件（选中的媒体，否则视窗中心所在的页）、三种文件的按钮排布（直接显示书签与区段，其余收进悬停展开的「⋯」）、各宽度下不溢出、
+// 文件栏与选中媒体：文件栏（标题行：不带扩展名的文件名与右端靠右排列的按钮；播放行：播放与进度、时间与快退 / 快进，只在视频、音频时出现）、
+// 当前文件（选中的媒体，否则视窗中心所在的页）、三种文件的按钮（有几个排几个，窄时次要的收进悬停展开的「⋯」）、各宽度下不溢出、
 // 选中 / 未选中的外观（未选中视频的压暗、视窗中心与悬停的视频）、阶梯音柱、总控栏的字幕按钮、书签标记、设置为封面、视频全屏（居中、不混入其他页）、只在显示时更新。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -122,11 +122,11 @@ try {
       const want=n.offsetTop+n.offsetHeight*f-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight*f-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
     window.box=el=>{const r=el.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
-    window.fb=()=>{const f=document.getElementById('filebar'),q=s=>f.querySelector(s),vis=e=>!!e&&e.isConnected&&getComputedStyle(e).visibility!=='hidden'&&!!e.offsetParent,tools=q('.fb-tools');
-      const slots=Object.fromEntries([...f.querySelectorAll('[data-slot]')].map(b=>[b.dataset.slot,{inRow:!!b.closest('.fb-tools'),inMore:!!b.closest('.fb-more-pop'),disabled:b.disabled,label:b.getAttribute('aria-label'),pressed:b.getAttribute('aria-pressed'),box:box(b)}]));
+    window.fb=()=>{const f=document.getElementById('filebar'),q=s=>f.querySelector(s),vis=e=>!!e&&e.isConnected&&getComputedStyle(e).visibility!=='hidden'&&!!e.offsetParent,tools=q('.fb-head-tools');
+      const slots=Object.fromEntries([...f.querySelectorAll('[data-slot]')].map(b=>[b.dataset.slot,{inRow:!!b.closest('.fb-head-tools'),inMore:!!b.closest('.fb-more-pop'),disabled:b.disabled,label:b.getAttribute('aria-label'),pressed:b.getAttribute('aria-pressed'),box:box(b)}]));
       return {name:q('.fb-name').textContent,title:q('.fb-name .mid-name')?.title??null,mid:vis(q('.fb-play')),play:q('.fb-play').getAttribute('aria-label'),playOff:q('.fb-play').disabled,
         time:q('.fb-time .mv-clock').textContent,fill:getComputedStyle(q('.mv-fill')).backgroundColor,marks:q('.mv-bar').querySelectorAll('.mv-mk').length,
-        places:[...tools.children].map(c=>c.dataset.slot??(c.matches('.fb-more')?'more':null)),placeBoxes:[...tools.children].map(c=>box(c)),
+        places:[...tools.children].map(c=>c.dataset.slot??c.dataset.head??(c.matches('.fb-more')?'more':null)),placeBoxes:[...tools.children].map(c=>box(c)),tools:box(tools),lineShown:!q('.fb-line').hidden&&!!q('.fb-line').offsetParent,
         slots,more:vis(q('.fb-more')),row:box(f),head:box(q('.fb-head')),line:box(q('.fb-line')),bar:box(q('.mv-bar')),nameBox:box(q('.fb-name')),playBox:box(q('.fb-play')),timeBox:box(q('.fb-time')),
         scroll:[f.scrollWidth,f.clientWidth],zones:box(controlbar.querySelector('.cb-zones'))};};
     window.dimOf=name=>getComputedStyle(node(name).querySelector('video')).filter;
@@ -185,12 +185,17 @@ try {
     s.row.bottom <= s.zones.top + 1 && Math.abs(s.row.width - s.zones.width) < 1,
     'File bar above the three zones, same width',
   );
-  assert.ok(s.head.bottom <= s.line.top + 0.5, 'Title row above the playback row');
-  assert.ok(s.nameBox.bottom <= s.line.top + 0.5 && s.playBox.top >= s.head.bottom - 0.5, 'Name on top, play below');
-  // 图片：文件名不带扩展名（完整路径在提示），播放行留空，三个按钮位：添加书签、添加区段书签、设置为封面。
+  // 图片：文件名不带扩展名（完整路径在提示）；没有播放行（文件栏只有标题行）；标题行右端靠右排列：添加书签、添加区段书签、设置为封面、画中画。
   assert.deepEqual([s.name, s.title], ['01', '01.svg']);
   assert.equal(s.mid, false, 'No playback controls for an image');
-  assert.deepEqual(s.places, ['bookmark', 'section', 'cover']);
+  assert.equal(s.lineShown, false, 'No playback row for an image');
+  assert.ok(Math.abs(s.row.top - s.head.top) < 1 && s.row.height < 44, 'Only the title row: ' + JSON.stringify(s.row));
+  assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'pip']);
+  const packed = (st) =>
+    st.placeBoxes.every((b, i, a) => i === 0 || Math.abs(b.left - a[i - 1].right) <= 2.5) &&
+    Math.abs(st.placeBoxes.at(-1).right - st.head.right) <= 4.5 &&
+    st.placeBoxes.every((b) => Math.abs(b.top - st.nameBox.top) < 4);
+  assert.ok(packed(s), 'Buttons packed at the right end of the title row: ' + JSON.stringify(s.placeBoxes));
   assert.deepEqual(
     [s.slots.bookmark.label, s.slots.section.label, s.slots.cover.label],
     ['Add bookmark', 'Add section bookmark', 'Set as cover'],
@@ -205,8 +210,7 @@ try {
     await js(`getComputedStyle(filebar.querySelector('[data-slot="section"] .i')).color`),
     await js(`getComputedStyle(filebar.querySelector('[data-slot="bookmark"] .i')).color`),
   );
-  const places = s.placeBoxes,
-    imageMid = { play: s.playBox, name: s.nameBox };
+  const imageMid = { name: s.nameBox, zones: s.zones, row: s.row };
   await shot('filebar-image');
 
   // ---- 视窗中心换成视频：文件名只显示末段、不带扩展名，完整路径在提示里；按钮位：书签、区段、「⋯」（设置为封面、全屏），位置与图片时相同。
@@ -222,14 +226,19 @@ try {
     'Spaces kept where the name is split',
   );
   assert.equal(s.mid, true);
-  assert.deepEqual(s.places, ['bookmark', 'section', 'more']);
-  assert.deepEqual(s.placeBoxes, places, 'The three places do not move between file types');
+  assert.equal(s.lineShown, true, 'Playback row for a video');
+  assert.ok(s.head.bottom <= s.line.top + 0.5, 'Title row above the playback row');
+  assert.ok(s.nameBox.bottom <= s.line.top + 0.5 && s.playBox.top >= s.head.bottom - 0.5, 'Name on top, play below');
+  assert.ok(s.row.height > imageMid.row.height + 20, 'One more row than for an image');
+  assert.deepEqual(s.zones, imageMid.zones, 'The row of zones stays put when the playback row comes and goes');
+  // 视频：添加书签、添加区段书签、设置为封面、全屏、画中画，全部直接显示，靠右排列；没有「⋯」。
+  assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'full', 'pip']);
+  assert.ok(packed(s), 'Packed at the right end: ' + JSON.stringify(s.placeBoxes));
+  assert.equal(s.more, false, 'No ⋯ in a wide window');
+  assert.deepEqual([s.slots.cover.label, s.slots.full.label, s.slots.full.inRow], ['Set as cover', 'Fullscreen', true]);
   const mid = (b) => Math.round((b.left + b.right) / 2);
-  assert.deepEqual(
-    [s.playBox, mid(s.nameBox), s.nameBox.top],
-    [imageMid.play, mid(imageMid.name), imageMid.name.top],
-    'Play button keeps its place, the name stays centred',
-  );
+  assert.equal(mid(s.nameBox), mid(imageMid.name), 'The name stays centred');
+  assert.ok(Math.abs(s.nameBox.top - imageMid.name.top) > 20, 'The title row moves up with the playback row below');
   assert.ok(
     Math.abs(mid(s.nameBox) - mid(s.head)) <= 1,
     'Name centred in the title row: ' + JSON.stringify([s.nameBox, s.head]),
@@ -237,19 +246,6 @@ try {
   assert.ok(s.bar.width > s.row.width * 0.5, 'The progress bar takes most of the row: ' + s.bar.width);
   assert.equal(s.play, 'Play');
   assert.match(s.time, /^0:00 \/ 0:04$/);
-  // 「⋯」悬停即展开，在按钮正上方；里面是设置为封面、全屏。
-  await hover('#filebar .fb-more');
-  await wait(() => js(`filebar.querySelector('.fb-more-pop').matches(':popover-open')`), 'hover opens ⋯');
-  assert.deepEqual(
-    await js(
-      `(()=>{const p=filebar.querySelector('.fb-more-pop'),r=p.getBoundingClientRect(),b=filebar.querySelector('.fb-more').getBoundingClientRect();return {items:[...p.children].map(c=>c.dataset.slot),above:r.bottom<=b.top&&b.top-r.bottom<=10,over:r.left<=b.left+b.width/2&&r.right>=b.left+b.width/2};})()`,
-    ),
-    { items: ['cover', 'full'], above: true, over: true },
-  );
-  await shot('filebar-more');
-  await away();
-  await wait(() => js(`!filebar.querySelector('.fb-more-pop').matches(':popover-open')`), 'leaving closes ⋯');
-  await reshow(); // 指针离开后总控栏随之收起：重新显示
   // 视频画面内没有浮动控件：只有画面、字幕容器和大播放键。
   await delay(300);
   let v = await js(`look(${JSON.stringify(LONG)})`);
@@ -377,10 +373,11 @@ try {
   }
   await reshow();
 
-  // ---- 音频：书签、区段（第三个位留空），位置不变；卡片自己的控件保留并与文件栏同步（另有画中画按钮）；卡片上没有字幕按钮；未选中时卡片连同小图压暗（不变）。
+  // ---- 音频：书签、区段、画中画，靠右排列；卡片自己的控件保留并与文件栏同步（另有画中画按钮）；卡片上没有字幕按钮；未选中时卡片连同小图压暗（不变）。
   s = await js('fb()');
-  assert.deepEqual(s.places, ['bookmark', 'section', null]);
-  assert.deepEqual(s.placeBoxes, places, 'The places do not move for audio');
+  assert.deepEqual(s.places, ['bookmark', 'section', 'pip']);
+  assert.ok(packed(s), 'Audio buttons packed at the right end: ' + JSON.stringify(s.placeBoxes));
+  assert.equal(s.lineShown, true, 'Playback row for audio');
   assert.equal(s.name, '03 song');
   assert.equal(await js(`${C('subs')}.disabled`), true, 'No subtitles for this audio');
   await delay(300);
@@ -552,8 +549,6 @@ try {
       'video ready: ' + name,
     );
     const top = await js('reader.scrollTop');
-    await hover('#filebar .fb-more');
-    await wait(() => js(`filebar.querySelector('.fb-more-pop').matches(':popover-open')`), '⋯ for fullscreen');
     await tap('#filebar [data-slot="full"]');
     await wait(
       () =>
@@ -566,8 +561,6 @@ try {
     return top;
   };
   const leaveFull = async (name, top) => {
-    await hover('#filebar .fb-more');
-    await wait(() => js(`filebar.querySelector('.fb-more-pop').matches(':popover-open')`), '⋯ to leave');
     await tap('#filebar [data-slot="full"]');
     await wait(
       () => js(`!document.fullscreenElement&&!node(${JSON.stringify(name)}).classList.contains('mv-full')`),
@@ -598,7 +591,8 @@ try {
   await js(`document.querySelector('#bar [data-act="preview"]').click()`);
   await wait(() => js(`!document.body.classList.contains('docked')`), 'thumbnails undocked');
 
-  // ---- 各宽度下不溢出：标题行先缩短文件名（中间省略），播放行由进度条让出宽度；三个按钮位始终都在。
+  // ---- 各宽度下不溢出：标题行先缩短文件名（中间省略），文件名被截断且不到 200px 宽时次要按钮（设置为封面、全屏）收进「⋯」；
+  // 播放行由进度条让出宽度。
   await js(`mvClearQueue()`);
   await js(`toPage(${JSON.stringify(LONG)})`);
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`));
@@ -609,14 +603,21 @@ try {
     await js('frame().then(frame)');
     s = await js('fb()');
     const items = await js(
-      `[...filebar.querySelectorAll('.fb-name,.fb-play,.mv-bar,.fb-time,.fb-tools>*')].filter(e=>getComputedStyle(e).visibility!=='hidden'&&e.offsetParent).map(e=>box(e))`,
+      `[...filebar.querySelectorAll('.fb-name,.fb-play,.mv-bar,.fb-time,.fb-head-tools>*')].filter(e=>getComputedStyle(e).visibility!=='hidden'&&e.offsetParent).map(e=>box(e))`,
     );
     assert.ok(s.scroll[0] <= s.scroll[1], w + ': no horizontal overflow');
     for (const it of items)
       assert.ok(it.left >= s.row.left - 0.5 && it.right <= s.row.right + 0.5, w + ': inside the file bar');
-    assert.ok(s.row.height <= 76, w + ': two rows high (' + s.row.height + ')');
+    assert.ok(s.row.height <= 80, w + ': two rows high (' + s.row.height + ')');
     assert.ok(s.bar.width >= 40, w + ': progress keeps a minimum width');
-    assert.deepEqual(s.places, ['bookmark', 'section', 'more'], w + ': the three places');
+    assert.ok(packed(s), w + ': packed at the right end');
+    const cut = await js(
+      `(()=>{const h=filebar.querySelector('.fb-name .mid-name>span');return h.scrollWidth>h.clientWidth+.5;})()`,
+    );
+    if (w >= 700) assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'full', 'pip'], w + ': all shown');
+    if (w <= 360) assert.deepEqual(s.places, ['bookmark', 'section', 'more', 'pip'], w + ': cover and fullscreen in ⋯');
+    if (s.places.includes('more')) assert.ok(s.nameBox.width < 200 || cut, w + ': ⋯ only after the name is cut');
+    else assert.ok(!cut || s.nameBox.width >= 199, w + ': the name is cut to 200px before using ⋯: ' + s.nameBox.width);
     // 放不下时文件名中间省略（结尾保留），不推动其他元素。
     assert.ok(
       await js(
@@ -626,16 +627,55 @@ try {
     );
     await shot('filebar-' + w);
   }
+  // 最窄时：「⋯」悬停即在按钮正上方展开，里面是设置为封面、全屏。
+  await hover('#filebar .fb-more');
+  await wait(() => js(`filebar.querySelector('.fb-more-pop').matches(':popover-open')`), 'hover opens ⋯');
+  assert.deepEqual(
+    await js(
+      `(()=>{const p=filebar.querySelector('.fb-more-pop'),r=p.getBoundingClientRect(),b=filebar.querySelector('.fb-more').getBoundingClientRect();return {items:[...p.children].map(c=>c.dataset.slot),above:r.bottom<=b.top&&b.top-r.bottom<=10,over:r.left<=b.left+b.width/2&&r.right>=b.left+b.width/2,inside:r.left>=0&&r.right<=innerWidth};})()`,
+    ),
+    { items: ['cover', 'full'], above: true, over: true, inside: true },
+  );
+  await shot('filebar-more');
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 180, y: 120 });
+  await wait(() => js(`!filebar.querySelector('.fb-more-pop').matches(':popover-open')`), 'leaving closes ⋯');
+  await reshow();
+  // 名称短、放得下时不收进「⋯」。
+  await js(`toPage('06 tall.webm')`);
+  await wait(() => js(`fb().name==='06 tall'`), 'short name');
+  s = await js('fb()');
+  assert.deepEqual(
+    s.places,
+    ['bookmark', 'section', 'cover', 'full', 'pip'],
+    'A short name leaves room for every button',
+  );
+  assert.ok(s.scroll[0] <= s.scroll[1] && packed(s));
   await size(1280);
+  await wait(() => js(`innerWidth===1280`));
+  await js(`toPage(${JSON.stringify(LONG)})`);
+  await wait(() => js(`fb().name===${JSON.stringify(STEM)}`));
+  await js('frame().then(frame)');
+  assert.deepEqual((await js('fb()')).places, ['bookmark', 'section', 'cover', 'full', 'pip'], 'Wide again: ⋯ unfolds');
 
-  // ---- 标题行右端的按钮区（ctx.fileBar.addHead）：只有「画中画」（没有「定位」「停止」）；与文件名同在一行。
+  // ---- 标题行右端的按钮区（ctx.fileBar.addHead）：登记的只有「画中画」（没有「定位」「停止」），排在本模块的按钮之后；与文件名同在一行。
   await showBar();
   assert.deepEqual(
     await js(
-      `(()=>{const h=filebar.querySelector('.fb-head-tools'),r=h.getBoundingClientRect(),n=filebar.querySelector('.fb-name').getBoundingClientRect();return [h.parentElement.matches('.fb-head'),h.previousElementSibling.matches('.fb-name'),[...h.children].map(b=>b.dataset.head+':'+b.getAttribute('aria-label')),Math.abs((r.top+r.bottom)/2-(n.top+n.bottom)/2)<2,r.right<=filebar.getBoundingClientRect().right];})()`,
+      `(()=>{const h=filebar.querySelector('.fb-head-tools'),r=h.getBoundingClientRect(),n=filebar.querySelector('.fb-name').getBoundingClientRect();return [h.parentElement.matches('.fb-head'),h.previousElementSibling.matches('.fb-name'),[...h.querySelectorAll('[data-head]')].map(b=>b.dataset.head+':'+b.getAttribute('aria-label')),Math.abs((r.top+r.bottom)/2-(n.top+n.bottom)/2)<2,r.right<=filebar.getBoundingClientRect().right];})()`,
     ),
     [true, true, ['pip:Picture-in-picture'], true, true],
   );
+  // 其他模块登记的按钮按 order 排列（本模块的按钮是 10）：order 5 排在最前，默认 50 排在「画中画」之后；点击收到当前文件，state 照常生效。
+  await js(`(()=>{window.headClicks=[];mvCtx.fileBar.addHead({id:'late',icon:'more',label:'cbMore',click:(tg)=>headClicks.push(tg?.kind),state:(tg)=>({pressed:tg?.kind==='video'})});
+    mvCtx.fileBar.addHead({id:'early',icon:'more',label:'cbMore',order:5,click:()=>{}});})()`);
+  await wait(
+    () => js(`fb().places.join()==='early,bookmark,section,cover,full,pip,late'`),
+    'registered buttons by order',
+  );
+  assert.equal(await js(`filebar.querySelector('[data-head="late"]').getAttribute('aria-pressed')`), 'true');
+  await tap('#filebar [data-head="late"]');
+  await wait(() => js(`headClicks.join()==='video'`), 'a registered button gets the current file');
+  await js(`filebar.querySelectorAll('[data-head="late"],[data-head="early"]').forEach(b=>b.remove())`);
 
   // ---- 文件名：视频、音频的文件名是按钮（与画中画的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，点击或 Enter 让主窗口定位到这个文件；
   // 图片的文件名是普通文字（可选中、不可点）。
@@ -695,7 +735,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: file bar above the control bar zones in two rows (title without extension, full path in tooltip, a locate button for media; playback row with a wide progress bar), three fixed places (image: bookmark / section / cover; video: bookmark / section / ⋯ with cover and fullscreen on hover; audio: bookmark / section), section button in the normal colour, subtitles button in the control bar for the shown media, current file = selected media else the centre page, bookmark from the file bar and hold D on the selected media, dimming (off-centre videos darker, centre / hovered videos as before, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump selects, video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px, no updates while hidden',
+    "PASS: file bar above the control bar zones (title without extension, full path in tooltip, a locate button for media; the file's buttons packed at the right end of the title row with picture-in-picture: image bookmark / section / cover, video also fullscreen, audio bookmark / section; registered buttons by order; a playback row only for video and audio, the zones row stays put), section button in the normal colour, subtitles button in the control bar for the shown media, current file = selected media else the centre page, bookmark from the file bar and hold D on the selected media, dimming (off-centre videos darker, centre / hovered videos as before, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump selects, video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px (the name shrinks first, then cover and fullscreen go into ⋯ on hover), no updates while hidden",
   );
 } finally {
   if (errors.length) console.error('Page errors:', errors);

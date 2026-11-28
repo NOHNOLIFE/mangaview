@@ -157,7 +157,19 @@
   flex: none;
   width: 20px;
   height: 20px;
+  border-radius: 5px;
   color: var(--accent);
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    color 0.15s;
+}
+/* 悬停或键盘聚焦：书架图标反色并填满底色（提示可以点击）；底色用 box-shadow 向外延伸，不改变尺寸与位置。 */
+#barTitle:hover > .i,
+#barTitle:focus-visible > .i {
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--accent);
+  color: var(--accent-ink);
 }
 #bookTitle {
   min-width: 0;

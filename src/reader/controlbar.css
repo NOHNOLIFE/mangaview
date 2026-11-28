@@ -23,7 +23,7 @@
   -webkit-user-select: none;
   user-select: none;
 }
-/* 文件栏的行容器：内容由文件栏模块放入（两行：标题行、播放与按钮行），与三区那一行同宽，之间一条细线。 */
+/* 文件栏的行容器：内容由文件栏模块放入（标题行，视频、音频时另有播放行），与三区那一行同宽，之间一条细线。 */
 #filebar {
   display: flex;
   flex-direction: column;

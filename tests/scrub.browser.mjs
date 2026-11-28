@@ -301,12 +301,7 @@ try {
   await js(`el(${JSON.stringify(CLIP)}).currentTime=1`);
   await at(CLIP, 1);
   await showBar();
-  {
-    const [mx, my] = await center('#filebar .fb-more');
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mx, y: my });
-  }
-  await wait(() => js(`filebar.querySelector('.fb-more-pop').matches(':popover-open')`), '⋯ opens');
-  await tap('#filebar [data-slot="full"]');
+  await tap('#filebar [data-slot="full"]'); // 全屏按钮在文件栏标题行右端（窄窗口时才收进「⋯」）
   await wait(() => js(`node(${JSON.stringify(CLIP)}).classList.contains('mv-full')`), 'fullscreen');
   await js('frame().then(frame)');
   const fullTop = await js('reader.scrollTop');
