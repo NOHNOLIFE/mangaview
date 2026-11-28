@@ -10,7 +10,7 @@ import { listeners, emit } from './core/events.mjs';
 import { normalize } from './core/normalize.mjs';
 import { expired, looseLost, lostSources, probeAll } from './core/status.mjs';
 import { prefs, prefix, get, put, dropKey, resetPrefs } from './core/prefs.mjs';
-import { books, bases, persist, pull, joinLoose } from './core/books.mjs';
+import { books, bases, persist, persistFields, pull, joinLoose } from './core/books.mjs';
 import {
   $,
   main,
@@ -98,6 +98,7 @@ const ctx = {
   readingList,
   readRatio,
   persist,
+  persistFields,
   pull,
   normalize,
   flush,

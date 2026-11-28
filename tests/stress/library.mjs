@@ -11,7 +11,7 @@
 //      autoCheck 开时全部检查跑完的用时与期间的帧间隔（另量列一个文件夹的原生耗时与 listDir 的耗时，区分浏览器与应用的开销）；
 //   3. 启动后的 JS 堆、DOM 节点数、进程内存；
 //   4. 书架：打开（B 键）到卡片出现、可见封面加载完；页签切换；整个列表从头滚到尾；三种显示模式；搜索框逐字输入；DOM 节点数；
-//   5. 滚完整个书架后堆与进程内存的增量、经 ctx.getThumb 取过的不同键数（≈ reader/thumbs.mjs 会话缓存的条目数，它没有上限），
+//   5. 滚完整个书架后堆与进程内存的增量、经 ctx.getThumb 取过的不同键数与 reader/thumbs.mjs 会话缓存的实际条目数、字节数（按字节封顶），
 //      以及清掉这个缓存（forget('')，释放对象 URL）之后的进程内存，看增量是不是被缓存钉住；
 //   6. 书架书签栏（#shelfmarks）的构建、滚动、节点数；全屏书架书签（C 键）的打开、滚动、逐字搜索；
 //   7. 日常操作：上一本 / 下一本（Shift+S / Shift+W，书签栏关 / 开）、添加书签（右键面板的按钮，书签栏关 / 开）、ctx.persist 一本书、
@@ -684,8 +684,17 @@ await stress('library', async ({ js, cdp, startup, heap, procMem, row }) => {
     '滚完后经 ctx.getThumb 取过的不同封面键（≈ 会话缓存条目）',
     sc.thumbs.keys,
     '个',
-    '调用 ' + sc.thumbs.calls + ' 次；缓存没有上限',
+    '调用 ' + sc.thumbs.calls + ' 次',
   );
+  const tcs = await js("import('./src/reader/thumbs.mjs').then((m) => m.thumbCacheSize?.() ?? null)");
+  if (tcs)
+    row(
+      '书架',
+      '滚完后 getThumb 会话缓存（实际）',
+      Math.round((tcs.bytes / 1048576) * 10) / 10,
+      'MB',
+      tcs.count + ' 条，上限 ' + Math.round(tcs.limit / 1048576) + ' MB',
+    );
   const m1 = await mem('书架', '滚完整个列表后');
   row('书架', '滚完后 JS 堆增量', Math.round((m1.h.heapMB - before.h.heapMB) * 10) / 10, 'MB', '相对打开前');
   if (m1.p && before.p)

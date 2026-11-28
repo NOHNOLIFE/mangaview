@@ -1,6 +1,7 @@
 // books：书目记录（含只读文件句柄，不能导出）；thumbs：封面 / 书签缩略图，键为 `${bookId}:${kind}`。
 // 多个窗口共用这个库：写入完成后通知 on('write')（windows.mjs 转告其他窗口）；存储结构升级时（别的窗口以更高版本打开）
 // 本窗口立即让出连接并通知 on('versionchange')，不卡住新窗口；自己的升级被旧窗口挡住时通知 on('blocked')。
+// update / updateMany：读出最新记录、算出新记录、写回在同一个读写事务里（core/books.mjs 的 persist / persistFields 用）。
 const listeners = { write: [], versionchange: [], blocked: [] };
 let frozen = false,
   blocked = false;
@@ -87,5 +88,38 @@ export async function update(id, fn) {
       if (out !== undefined) emit('write', 'books', 'put', id);
     };
     tx.onabort = () => reject(err || tx.error || req.error);
+  });
+}
+// 批量版的 update：一批记录共用一个读写事务，各自读出最新记录后调用 fn(id, 存储中的记录或 undefined)（同步，返回要写入的记录，
+// undefined 表示不写）；写入通知按记录逐条发出（windows.mjs 合并成一批转告）。fn 抛出时整批不写。
+export async function updateMany(ids, fn) {
+  const conn = await db;
+  if (frozen || !ids.length) return;
+  return new Promise((resolve, reject) => {
+    const tx = conn.transaction('books', 'readwrite'),
+      os = tx.objectStore('books'),
+      wrote = [];
+    let err;
+    for (const id of ids) {
+      const req = os.get(id);
+      req.onsuccess = () => {
+        if (err) return;
+        try {
+          const out = fn(id, req.result);
+          if (out !== undefined) {
+            os.put(out);
+            wrote.push(id);
+          }
+        } catch (e) {
+          err = e;
+          tx.abort();
+        }
+      };
+    }
+    tx.oncomplete = () => {
+      resolve();
+      for (const id of wrote) emit('write', 'books', 'put', id);
+    };
+    tx.onabort = () => reject(err || tx.error);
   });
 }

@@ -27,26 +27,54 @@ export async function makeThumb(blob, { width = 320, crop = null } = {}) {
     URL.revokeObjectURL(url);
   }
 }
-const cache = new Map();
+// 封面 / 书签缩略图的会话缓存（getThumb）：与页面小图同一做法，按字节 LRU 封顶 THUMB_BYTES，命中时移到最近使用的一端；
+// 淘汰的对象 URL 延后释放（刚设给 <img> 还没加载完的不会失效）。被淘汰的地址之后会失效：要长期持有、之后再赋给新元素的地方
+// 不要自己缓存地址，每次经 getThumb 取（如 shelf/bookcover.mjs）。
+let THUMB_BYTES = 48 * 1024 * 1024,
+  thumbBytes = 0;
+const cache = new Map(); // 键 → {out: {url,w,h}, size}
 // 返回 {url,w,h}；没有缓存时为 null。对象 URL 在 forget 时释放。
 export async function getThumb(key) {
-  if (cache.has(key)) return cache.get(key);
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit.out;
+  }
   const rec = await thumbs('get', key);
   if (!rec) return null;
-  const out = { url: URL.createObjectURL(rec.blob), w: rec.w, h: rec.h };
-  cache.set(key, out);
+  const again = cache.get(key); // 同一个键并发读取时只留一份
+  if (again) return again.out;
+  const size = rec.blob?.size ?? 0,
+    out = { url: URL.createObjectURL(rec.blob), w: rec.w, h: rec.h };
+  cache.set(key, { out, size });
+  thumbBytes += size;
+  for (const k of cache.keys()) {
+    if (thumbBytes <= THUMB_BYTES || k === key) break;
+    dropThumb(k, true);
+  }
   return out;
+}
+function dropThumb(key, later) {
+  const e = cache.get(key);
+  if (!e) return;
+  cache.delete(key);
+  thumbBytes -= e.size;
+  if (later) setTimeout(URL.revokeObjectURL, 10000, e.out.url);
+  else URL.revokeObjectURL(e.out.url);
+}
+// 缓存现状（压力测试、测试用）；limitThumbs 改上限（只给测试用，正常运行不调用）。
+export const thumbCacheSize = () => ({ count: cache.size, bytes: thumbBytes, limit: THUMB_BYTES });
+export function limitThumbs(bytes) {
+  THUMB_BYTES = bytes;
+  for (const k of [...cache.keys()]) if (thumbBytes > THUMB_BYTES) dropThumb(k, true);
 }
 export async function saveThumb(key, { blob, w, h }) {
   await thumbs('put', { blob, w, h }, key);
   forget(key);
 }
 export function forget(prefix) {
-  for (const [k, v] of cache)
-    if (k === prefix || k.startsWith(prefix)) {
-      URL.revokeObjectURL(v.url);
-      cache.delete(k);
-    }
+  for (const k of [...cache.keys()]) if (k === prefix || k.startsWith(prefix)) dropThumb(k, false);
 }
 export async function dropThumbs(bookId) {
   forget(bookId + ':');

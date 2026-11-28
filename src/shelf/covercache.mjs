@@ -1,5 +1,7 @@
 // 封面缓存（后台）：为每本书生成默认封面的压缩小图和识别用的指纹（封面摘要、合并作品各卷的摘要、媒体文件大小）；
 // 串行读盘，多个窗口时只由持有后台磁盘任务的窗口进行。卡片上的显示见 card.mjs。
+// 逐本检查的扫描（sweep / sweepSizes）按时间片进行：连续占用主线程约 SLICE 毫秒就让出、空闲时继续（ctx.disk.turn() 常立即返回，
+// 不让出的话上万本书的一轮检查会在一个任务里跑完）。
 import { fileOf, nameOrder, pageKind } from '../core/model.mjs';
 import { keyOf, dirOf } from '../core/sources.mjs';
 import { digest } from './util.mjs';
@@ -19,6 +21,21 @@ export function install(ctx, S) {
     new Promise((r) =>
       window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 2000 }) : setTimeout(r, 50),
     );
+  // 时间片：每个扫描一个；tick() 在本片用满时等到空闲再继续，rest() 在等过真正的异步操作（读盘）之后重新计时。
+  const SLICE = 10;
+  const slicer = () => {
+    let at = performance.now();
+    return {
+      async tick() {
+        if (performance.now() - at < SLICE) return;
+        await idle();
+        at = performance.now();
+      },
+      rest() {
+        at = performance.now();
+      },
+    };
+  };
   let sizing = false,
     resize = false;
   async function sweepSizes() {
@@ -28,8 +45,10 @@ export function install(ctx, S) {
     }
     sizing = true;
     resize = false;
+    const slice = slicer();
     try {
       for (const b of [...books.values()]) {
+        await slice.tick();
         if (!books.has(b.id) || !unsized(b)) continue;
         await ctx.disk.turn();
         if (!books.has(b.id) || !unsized(b)) continue;
@@ -49,6 +68,7 @@ export function install(ctx, S) {
           }
           if (n && books.has(b.id)) await ctx.persist(b);
         });
+        slice.rest();
       }
     } finally {
       sizing = false;
@@ -105,11 +125,17 @@ export function install(ctx, S) {
     }
     return c.list;
   };
-  const picPage = (b) =>
-    byFileName(b).find((p) => {
-      const k = pageKind(p);
-      return k === 'image' || (k === 'video' && !p.vfail && !p.bad);
-    }) ?? null;
+  // 常见情形：按文件名第一页（coverPage，已缓存）就是图片，即是它，不必把整本排序。
+  const picPage = (b) => {
+    const first = coverPage(b);
+    if (first && pageKind(first) === 'image') return first;
+    return (
+      byFileName(b).find((p) => {
+        const k = pageKind(p);
+        return k === 'image' || (k === 'video' && !p.vfail && !p.bad);
+      }) ?? null
+    );
+  };
   const picOf = (fp) => fp?.pic ?? (fp?.thumb ? fp.cover?.name : undefined); // 旧记录没有 pic：画面就取自指纹页
   const fpFresh = (b) => {
     const p = coverPage(b);
@@ -177,12 +203,17 @@ export function install(ctx, S) {
       return;
     }
     sweeping = true;
+    const slice = slicer();
     try {
       do {
         again = false;
         for (const b of [...books.values()]) {
+          await slice.tick();
           await ctx.disk.turn();
-          if (needs(b, false) && !ctx.expired(b)) await queue(() => ensureCover(b));
+          if (needs(b, false) && !ctx.expired(b)) {
+            await queue(() => ensureCover(b));
+            slice.rest();
+          }
         }
       } while (again);
     } finally {
