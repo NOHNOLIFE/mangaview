@@ -609,10 +609,10 @@ try {
     js(
       `[shelfOverview.dataset.view,document.querySelector('#shelfOverview .ov-layout').dataset.mode,getComputedStyle(document.querySelector('#shelfOverview .ov-mark>img')).objectFit,getComputedStyle(document.querySelector('#shelfOverview .ov-mark')).position]`,
     );
-  assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'relative']);
+  assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'absolute']);
   const sl = await center('#shelfOverview .ov-layout');
   await click(sl.x, sl.y);
-  assert.deepEqual(await markView(), ['fill', 'fill', 'cover', 'relative']);
+  assert.deepEqual(await markView(), ['fill', 'fill', 'cover', 'absolute']);
   assert.equal(await js(`localStorage.getItem('mv2:ovMarksView')`), '"fill"');
   assert.equal(await js(`localStorage.getItem('mv2:ovPagesView')`), '"fit"', 'Thumbnails keep their own mode');
   await click(sl.x, sl.y);
@@ -631,7 +631,7 @@ try {
   assert.equal(await msel(), 0);
   await click(sl.x, sl.y);
   assert.equal(await js('document.querySelector("#shelfOverview .ov-marks").classList.contains("masonry")'), false);
-  assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'relative']);
+  assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'absolute']);
   // Enter 跨书跳转并关闭；[ 再打开时选中刚跳到的书签；V 切到全屏缩略图，C 切回。
   await press('Enter');
   await wait(mClosed);

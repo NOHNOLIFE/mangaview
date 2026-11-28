@@ -371,7 +371,7 @@ MangaView 会在三种情况下检查文件夹里文件的增删（第一种可�
 | `src/core/store.mjs` | IndexedDB 存储 |
 | `src/core/subtitles.mjs` | 字幕的解码与解析（.srt .vtt .ass .ssa .lrc） |
 | `src/core/windows.mjs` | 多个窗口之间的协调：改动通知、后台读盘任务只在一个窗口进行、全局操作后重新载入 |
-| `src/marks/bookmarks.mjs`、`src/marks/bookmarks.css` | 书签、书签面板、书架书签列表 |
+| `src/marks/bookmarks.mjs`、`src/marks/bookmarks.css`、`src/core/tilegrid.mjs`、`src/ui/vgrid.mjs` | 书签、书签面板、书架书签列表（三个书签列表只建可见范围的格子，书签再多也不卡） |
 | `src/marks/pbf.mjs` | PotPlayer 书签（.pbf）的解析、合并与后台读取 |
 | `src/marks/startpick.mjs`、`src/marks/startpick.css` | 添加区段书签时的「选择起点」对话框 |
 | `src/media/media.mjs`、`src/media/media.css` | 视频、音频：播放器与控件、当前曲目与后台播放、播放列表、当前文件、自动播放、统一音量、媒体按键、拖动定位、播完后的接续、播放位置记忆、总控栏的影音驱动器 |

@@ -179,7 +179,11 @@ try {
     await wait(async () => (await p.js(`document.querySelectorAll('.bm-panel:not([hidden]) .bm-item').length`)) === 2);
     await act(p, 'bookmarks');
   }
-  assert.equal(await A.js(`document.querySelectorAll('.bm-panel .bm-item').length`), 2);
+  assert.equal(
+    await A.js(`document.querySelectorAll('.bm-panel .bm-item').length`),
+    0,
+    'Closing the panel releases its items',
+  );
 
   // ---- 写入以存储中的最新记录为基础：别的写入者加的标签和本程序不认识的字段，在本窗口保存时保留下来。
   await raw(

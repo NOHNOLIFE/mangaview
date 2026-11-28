@@ -386,9 +386,10 @@ async function dockBuild(max) {
     groups = document.querySelectorAll('#shelfmarks .sm-book').length,
     items = document.querySelectorAll('#shelfmarks .bm-item').length,
     imgs = document.querySelectorAll('#shelfmarks img[src]').length,
+    count = document.querySelector('#shelfmarks .sm-head .count').textContent,
     after = mvCtx.__stress.thumbs();
   const s = await H.scrollAll(list, max);
-  return { f, settled, groups, items, imgs, thumbCalls: after.calls - before.calls, keys: after.keys, s };
+  return { f, settled, groups, items, imgs, count, thumbCalls: after.calls - before.calls, keys: after.keys, s };
 }
 const toggleDock = async () => {
   const f = await mvStress.frames(async () => {
@@ -406,16 +407,15 @@ async function overviewMarks(word, max) {
     await H.until(() => shelfOverview.open);
     await H.frame();
   });
+  // 列表只建可见范围（2.2.6 起）：结果数取位置文字里的总数（书签数，不含区段书签那一项），另记文档里的格子数。
+  const results = () => +(/\/\s*(\d+)/.exec(shelfOverview.querySelector('.ov-pos').textContent)?.[1] ?? 0);
   const sections = shelfOverview.querySelectorAll('.ov-sec').length,
     items = shelfOverview.querySelectorAll('.ov-item').length,
+    total = results(),
     sc = shelfOverview.querySelector('.ov-scroll') || shelfOverview.querySelector('[class*=scroll]');
   const s = await H.scrollAll(sc, max);
-  const r = await H.typeInto(
-    shelfOverview.querySelector('.ov-find input'),
-    word,
-    () => shelfOverview.querySelectorAll('.ov-item').length,
-  );
-  return { f, sections, items, s, ...r };
+  const r = await H.typeInto(shelfOverview.querySelector('.ov-find input'), word, results);
+  return { f, sections, items, total, s, ...r };
 }
 
 // 上一本 / 下一本：Shift+S / Shift+W，到当前书换掉并画完一帧。
@@ -725,14 +725,17 @@ await stress('library', async ({ js, cdp, startup, heap, procMem, row }) => {
     '书签栏',
     '打开（常驻）并构建',
     dk.f,
-    dk.groups + ' 组 / ' + dk.items + ' 项，缩略图返回后设了图的 ' + dk.imgs + ' 个',
+    '共 ' +
+      dk.count +
+      ' 个书签，建出 ' +
+      dk.groups +
+      ' 组 / ' +
+      dk.items +
+      ' 项，缩略图返回后设了图的 ' +
+      dk.imgs +
+      ' 个',
   );
-  frameRow(
-    '书签栏',
-    '构建后到缩略图读取全部返回',
-    dk.settled,
-    '构建时 ctx.getThumb 调用 ' + dk.thumbCalls + ' 次（每项一次，不论是否可见）',
-  );
+  frameRow('书签栏', '构建后到缩略图读取全部返回', dk.settled, '构建时 ctx.getThumb 调用 ' + dk.thumbCalls + ' 次');
   frameRow('书签栏', '从头滚到尾', dk.s, '滚动 ' + dk.s.range + ' px，每帧 ' + dk.s.step + ' px');
   const d1 = await mem('书签栏', '打开并滚完后');
   row('书签栏', 'DOM 节点增量', d1.h.nodes - d0.h.nodes, '个');
@@ -757,12 +760,17 @@ await stress('library', async ({ js, cdp, startup, heap, procMem, row }) => {
   frameRow('日常', '书签栏关：添加书签之后 1.5 秒', amOff.after);
 
   const ov = await run(overviewMarks, '幻想', STEPS);
-  frameRow('全屏书签', '打开（C）', ov.f, ov.sections + ' 组 / ' + ov.items + ' 项');
+  frameRow(
+    '全屏书签',
+    '打开（C）',
+    ov.f,
+    '共 ' + ov.total + ' 个书签，建出 ' + ov.sections + ' 组 / ' + ov.items + ' 项',
+  );
   frameRow('全屏书签', '从头滚到尾', ov.s, '滚动 ' + ov.s.range + ' px，每帧 ' + ov.s.step + ' px');
   ov.each.forEach((f, i) =>
-    frameRow('全屏书签', '搜索逐字输入第 ' + (i + 1) + ' 个字（幻想）', f, '剩 ' + ov.seen[i] + ' 项'),
+    frameRow('全屏书签', '搜索逐字输入第 ' + (i + 1) + ' 个字（幻想）', f, '剩 ' + ov.seen[i] + ' 个书签'),
   );
-  frameRow('全屏书签', '清空搜索', ov.clear, '回到 ' + ov.after + ' 项');
+  frameRow('全屏书签', '清空搜索', ov.clear, '回到 ' + ov.after + ' 个书签');
   await mem('全屏书签', '打开时');
   await js('shelfOverview.close(),new Promise(r=>setTimeout(r,500))');
 

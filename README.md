@@ -371,7 +371,7 @@ Opening `index.html` straight from disk does not work, because installing, offli
 | `src/core/store.mjs` | IndexedDB storage |
 | `src/core/subtitles.mjs` | Subtitle decoding and parsing (.srt .vtt .ass .ssa .lrc) |
 | `src/core/windows.mjs` | Coordination between windows: change notices, background disk work in one window only, reloading after global operations |
-| `src/marks/bookmarks.mjs`, `src/marks/bookmarks.css` | Bookmarks, bookmark panel, shelf bookmark list |
+| `src/marks/bookmarks.mjs`, `src/marks/bookmarks.css`, `src/core/tilegrid.mjs`, `src/ui/vgrid.mjs` | Bookmarks, bookmark panel, shelf bookmark list (the three bookmark lists build only the items in view, so they stay quick with any number of bookmarks) |
 | `src/marks/pbf.mjs` | PotPlayer bookmarks (.pbf): parsing, merging and background reading |
 | `src/marks/startpick.mjs`, `src/marks/startpick.css` | The **Choose the section start** dialog for adding section bookmarks |
 | `src/media/media.mjs`, `src/media/media.css` | Video and audio: player and controls, current track and background play, play list, current file, autoplay, shared volume, media keys, drag to seek, moving on when a media ends, play position memory, the control bar's media driver |

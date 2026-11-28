@@ -2,7 +2,8 @@ import { pageKind } from '../core/model.mjs';
 import { forget, grabFrames, frameOf, fileStamp } from '../reader/thumbs.mjs';
 import { isMedia, key, endKey } from './list.mjs';
 import { audioArt, typeBadge } from '../media/art.mjs';
-// 书签缩略图：添加书签时截取（图片截视口区域、视频截当前画面），列表里绘制缩略图与媒体占位，视频书签画面的懒生成队列。
+// 书签缩略图：添加书签时截取（图片截视口区域、视频截当前画面），列表里绘制缩略图与媒体占位，视频书签画面的懒生成队列；
+// 截好后经 S.thumbed（bookmarks.mjs）只重建列表里用到这张图的格子。
 // 视频书签的缩略图是书签时间点的画面：在播放器里添加时直接截当前画面，否则在列表里可见时排队截取（懒生成、串行、持久化）；音频没有画面，显示音频的图（书的封面或占位图，media/art.mjs）。
 const THUMB_W = 240,
   READ = 20000; // READ：截取书签画面时取文件的时限（毫秒）
@@ -26,9 +27,9 @@ export function install(ctx, S) {
     }
     const thumb = await ctx.makeThumb(await ctx.source(book, page), { width: 240, crop });
     if (!book.bookmarks.includes(bm) || (end && bm.end !== end)) return;
-    await ctx.saveThumb(end ? endKey(book, bm) : key(book, bm), thumb);
-    if (book === ctx.current && !S.panel.hidden) S.render();
-    S.renderDock();
+    const k = end ? endKey(book, bm) : key(book, bm);
+    await ctx.saveThumb(k, thumb);
+    S.thumbed([k]);
   }
   // 媒体书签的缩略图：视频在播放器里正停在书签时间时直接截当前画面；截不到就删掉旧图（更新区段书签时），等它在列表里可见时再截。音频没有画面。
   async function shoot(book, bm, player, end = null) {
@@ -46,8 +47,7 @@ export function install(ctx, S) {
       forget(k);
       await ctx.thumbs('delete', k);
     }
-    if (book === ctx.current && !S.panel.hidden) S.render();
-    S.renderDock();
+    S.thumbed([k]);
   }
   // ---- 书签缩略图（书签面板、书架书签、全屏书架书签、设置封面共用）：holder 为缩略图容器，img 为其中的 <img>，end 为区段终点那一项。
   // 图片书签：保存的缩略图，没有时显示空白占位。视频书签：书签时间点的画面，还没有时先显示占位，进入可见范围后排队截取；
@@ -204,7 +204,16 @@ export function install(ctx, S) {
       shooting = false;
     }
   }
+  // 格子被列表摘下（滚出可见范围、列表关闭）：不再等它进入可见范围截画面，免得观察器拉住摘下的格子。
+  function release(el) {
+    for (const h of [el, ...el.querySelectorAll('.bm-media')])
+      if (h._shot) {
+        seen.unobserve(h);
+        h._shot = null;
+      }
+  }
   S.snap = snap;
+  S.release = release;
   S.shoot = shoot;
   S.paint = paint;
   S.mediaBadge = mediaBadge;
