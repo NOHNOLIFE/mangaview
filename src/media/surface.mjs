@@ -2,7 +2,11 @@
 // - 单击（没有拖动）= 播放 / 暂停这块画面的播放器；
 // - 按住横向拖动 = 快进 / 快退：经全局拖动滚动（ui/dragscroll.mjs sideways）接入，方向判定与换算见 core/scrub.mjs，
 //   判定为横向后不滚动、不触发点击、没有惯性；拖动中提示浮层显示偏移与目标时间（按整秒变化），松手才定位（拖动中不读盘），Esc 取消。
+//   偏移的规则（起步 ±2 秒、距离阈值）见 core/scrub.mjs。
 //   只对当前曲目（选中的媒体）、时长已知的生效；其他媒体上同样接手这个手势但什么也不做（横向拖动不定位、不算点击），竖向照常；
+// - 字幕文字（.mv-cue，只有它在字幕容器里接收指针）上，当前曲目有字幕时：单击 = 在字幕所在的窗口里打开字幕列表（subtitles.mjs 的
+//   ctx.media.subs.open，sublist.mjs）；按住横向拖动 = 松手时按方向跳到上一条 / 下一条字幕的开始时间（向右下一条，与快进一致；一次拖动只跳一条，
+//   规则见 core/subtitles.mjs cueStep），拖动中提示要跳到哪里，Esc 取消。不是当前曲目的媒体上的字幕与画面的其他地方一样；
 // - 提示显示在这块画面所在处（登记时给出的浮层，hud.mjs）。
 // 各处的差异只作为登记的参数：surface(根元素, opts) → 注销函数。按下 / 点击归包含它的最近一个登记：
 //   player(元素)：元素所在画面的播放器，不属于任何画面为 null（必填）；
@@ -14,16 +18,26 @@
 //   press(播放器)：单击的动作，默认后台播放 / 暂停（driver.mjs press）；
 //   tap：为真时自己监听根元素上的点按（ui/dragscroll.mjs tap，根元素可以在另一个文档里，那个窗口须已接上拖动滚动）；
 //   否则由外层分派：ctx.media.tap(元素) 处理点击并返回它是否属于画面（正文的点按先问这里，不是才翻屏，reader/tap.mjs）。
-// 正文（#reader）的登记在这里：视频是整个画面，音频是卡片的字幕区（它不接收指针，按矩形判断）可定位；卡片上单击等同它自己的播放键，
-// 控件（壳）上不动作；画面在外部时页内的占位（.mv-away，自己处理点击）、带 data-nodrag 的元素、播不了的不接手；
+// 正文（#reader）的登记在这里：视频是整个画面，音频是卡片的字幕区（容器不接收指针，按矩形判断）可定位；卡片上单击等同它自己的播放键
+// （不是当前曲目时，字幕文字上也一样），控件（壳）上不动作；画面在外部时页内的占位（.mv-away，自己处理点击）、带 data-nodrag 的元素、播不了的不接手；
 // 竖向拖动滚动正文，全屏的视频除外（什么也不做，不滚动背后的正文）；提示在主窗口（全屏时在全屏的播放器里）。
 // 画中画面板的登记在 pipview.mjs：当前曲目，整个内容区（按钮除外），竖向拖动不滚动，提示在面板自己的浮层里。
+import { extend } from '../core/lang.mjs';
 import { clock } from '../core/model.mjs';
 import { offset, target } from '../core/scrub.mjs';
+import { cueStep } from '../core/subtitles.mjs';
 import { sideways, tap } from '../ui/dragscroll.mjs';
 
+extend({
+  mvCuePrev: ['Previous subtitle', '上一条字幕', '前の字幕', '이전 자막'],
+  mvCueNext: ['Next subtitle', '下一条字幕', '次の字幕', '다음 자막'],
+  mvCueNoPrev: ['No previous subtitle', '没有上一条字幕', '前の字幕はありません', '이전 자막 없음'],
+  mvCueNoNext: ['No next subtitle', '没有下一条字幕', '次の字幕はありません', '다음 자막 없음'],
+});
+
 export function install(ctx, S) {
-  const { api } = S;
+  const { api } = S,
+    { t } = ctx;
   const areas = new Map(); // 根元素 → 参数
   const elOf = (t) => (t?.nodeType === 1 ? t : (t?.parentElement ?? null));
   const areaOf = (t) => {
@@ -47,15 +61,20 @@ export function install(ctx, S) {
       untap?.();
     };
   }
-  // 点击：属于某块画面时按它的规则播放 / 暂停，返回 true。
+  // 当前曲目上、有字幕时被按到的字幕文字（没有为 null）。
+  const cueAt = (el, p) => (p === S.track && ctx.media.subs?.cues(p) ? (el.closest('.mv-cue') ?? null) : null);
+  // 点击：属于某块画面时按它的规则播放 / 暂停（字幕文字上是打开字幕列表），返回 true。
   function click(target) {
-    const t = elOf(target),
-      root = areaOf(t);
+    const el = elOf(target),
+      root = areaOf(el);
     if (!root) return false;
     const o = areas.get(root),
-      p = o.player(t);
+      p = o.player(el);
     if (!p) return false;
-    if (p.state !== 'failed' && o.play(t, p)) o.press(p);
+    if (p.state === 'failed') return true;
+    const cue = cueAt(el, p);
+    if (cue && ctx.media.subs.open(p, cue)) return true;
+    if (o.play(el, p)) o.press(p);
     return true;
   }
   // 横向定位的会话：p 为当前曲目，el 为捕获指针、按其宽度换算的元素，hud 为提示浮层，fixed 为竖向拖动不滚动。
@@ -87,6 +106,38 @@ export function install(ctx, S) {
       },
     };
   }
+  // 字幕上横向拖动的会话：方向随位移（拖回另一侧即换方向），松手时按当时的播放位置跳到上一条 / 下一条的开始时间。
+  function cueSession(p, el, hud, fixed) {
+    let dir = 0;
+    const goal = () => {
+      const cues = ctx.media.subs?.cues(p),
+        i = cues ? cueStep(cues, api.time(p), dir) : -1;
+      return i >= 0 ? cues[i].start : null;
+    };
+    return {
+      el,
+      fixed,
+      move(dx) {
+        const d = dx < 0 ? -1 : dx > 0 ? 1 : dir || 1;
+        if (d === dir) return;
+        dir = d;
+        const to = goal(),
+          text =
+            to == null
+              ? t(d < 0 ? 'mvCueNoPrev' : 'mvCueNoNext')
+              : t(d < 0 ? 'mvCuePrev' : 'mvCueNext') + ' → ' + clock(to);
+        hud.show(d < 0 ? 'rewind' : 'fast-forward', text, null, 0);
+      },
+      end() {
+        hud.hide(700);
+        const to = dir ? goal() : null;
+        if (to != null && S.all().includes(p)) S.seek(p, to);
+      },
+      cancel() {
+        if (dir) hud.hide(0);
+      },
+    };
+  }
   sideways({
     grab(e) {
       const t = elOf(e.target),
@@ -97,6 +148,7 @@ export function install(ctx, S) {
       if (!p || p.state === 'failed' || !o.seek(e, p)) return null;
       const el = o.width(p),
         fixed = !o.scroll(p);
+      if (cueAt(t, p)) return cueSession(p, el, o.hud(p), fixed);
       // 不是当前曲目（或时长未知）：横向拖动什么也不做。
       if (p !== S.track || !api.duration(p)) return { el, fixed, move() {}, end() {}, cancel() {} };
       return session(p, el, o.hud(p), fixed);
@@ -109,7 +161,7 @@ export function install(ctx, S) {
     player: (t) => S.playerOf(t.closest('.page.media')),
     seek: (e, p) =>
       !e.target.closest('[data-nodrag],.mv-away') && (p.kind !== 'audio' || inside(p.subs.getBoundingClientRect(), e)),
-    play: (t) => !t.closest('.mv-shell,.mv-subs,.mv-away'),
+    play: (t) => !t.closest('.mv-shell,.mv-away'),
     width: (p) => p.node,
     scroll: (p) => S.full !== p,
   });

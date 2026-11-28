@@ -425,21 +425,24 @@ try {
     'flex',
     'Equaliser while playing',
   );
-  // 没有字幕的音频：选中且播放中，字幕区显示阶梯音柱（跳动）；暂停时静止；减少动态效果时静止。
+  // 没有字幕的音频：选中且播放中，字幕区显示横向铺满的音柱（跳动，wave.mjs）；暂停时静止；减少动态效果时静止。
   const bars = () =>
     js(
-      `(()=>{const b=node('03 song.wav').querySelector('.mv-bars'),s=node('03 song.wav').querySelector('.mv-subs').getBoundingClientRect(),r=b.getBoundingClientRect(),i=getComputedStyle(b.querySelector('i'));return {shown:getComputedStyle(b).display,anim:i.animationName,inside:r.top>=s.top-.5&&r.bottom<=s.bottom+.5&&r.height>30,n:b.children.length};})()`,
+      `(()=>{const b=node('03 song.wav').querySelector('.mv-bars'),s=node('03 song.wav').querySelector('.mv-subs').getBoundingClientRect(),r=b.getBoundingClientRect();return {shown:getComputedStyle(b).display,inside:r.top>=s.top-.5&&r.bottom<=s.bottom+.5&&r.height>30,wide:b.children.length===Math.floor((r.width+3)/9)};})()`,
     );
-  assert.deepEqual(await bars(), { shown: 'flex', anim: 'mv-bars', inside: true, n: 24 });
+  const wave = () => js(`node('03 song.wav').querySelector('.mv-bars').dataset.wave`);
+  await wait(async () => /^(live|random)$/.test(await wave()), 'bars move while playing');
+  assert.deepEqual(await bars(), { shown: 'flex', inside: true, wide: true });
   await shot('filebar-audio');
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  assert.equal((await bars()).anim, 'none', 'Reduced motion: still');
+  await wait(async () => (await wave()) === 'still', 'Reduced motion: still');
   await cdp('Emulation.setEmulatedMedia', { features: [] });
   await tap('#reader .page[data-name="03 song.wav"] .mv-card .mv-play');
   await wait(() => js(`fb().play==='Play'`), 'file bar follows the card');
   assert.equal(await js(`getComputedStyle(node('03 song.wav').querySelector('.mv-eq')).display`), 'none');
   assert.equal(await js(`look('03 song.wav').selected`), true);
-  assert.deepEqual(await bars(), { shown: 'flex', anim: 'none', inside: true, n: 24 }, 'Paused: still bars');
+  await wait(async () => (await wave()) === 'still', 'Paused: still bars');
+  assert.deepEqual(await bars(), { shown: 'flex', inside: true, wide: true }, 'Paused: still bars');
 
   // ---- 时间处：悬停原位换成快退 / 快进（宽度不变）；点按一次 2 秒，长按按长按 A / D 的步长递增，显示同样的提示浮层。
   {

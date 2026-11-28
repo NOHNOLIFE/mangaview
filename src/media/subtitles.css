@@ -1,5 +1,7 @@
-/* 字幕（subtitles.mjs）：统一的基础样式（白字、半透明深色底、无特效），最多 3 行，超出的省略。
-   容器 .mv-subs 由播放面板提供（shell.css）：视频叠在画面底部；音频是卡片里固定 3 行高的字幕区。 */
+/* 字幕（subtitles.mjs）：统一的基础样式（主窗口、全屏、画中画相同）：不用底色，白色实心字加黑色描边（描边画在字形下面，不吃掉笔画）
+   与轻微的阴影，亮的画面上也清晰；最多 3 行，超出的省略。
+   容器 .mv-subs 由播放面板提供（shell.css）：视频叠在画面底部；音频是卡片里固定 3 行高的字幕区（字幕纵向居中）。
+   容器不接收指针，字幕文字接收：单击打开字幕列表（sublist.mjs），横向拖动跳到上一条 / 下一条（surface.mjs）。 */
 .mv-cue {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -8,15 +10,20 @@
   max-width: 100%;
   overflow: hidden;
   padding: 2px 10px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.72);
   color: #fff;
   font-size: 21px;
+  font-weight: 600;
   line-height: 1.4;
   text-align: center;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  pointer-events: none;
+  -webkit-text-stroke: 0.16em #000;
+  paint-order: stroke fill;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.75),
+    0 0 1px #000;
+  pointer-events: auto;
+  cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
 }

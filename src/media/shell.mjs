@@ -8,8 +8,8 @@
 // 外观：未选中（见 core/selection.mjs）压暗并在中央显示大播放键（点它等同点击画面）；视频压得更暗，视窗中心所在的（.mv-center，autoplay.mjs）、
 // 悬停或键盘聚焦的视频恢复到音频的压暗程度；选中不压暗、不描边。
 // 播放与暂停只在播放键图标、进度条颜色和音频的跳动音柱上有区别。播放不了的不显示大播放键。
-// 字幕容器 .mv-subs 由这里建好（aria-live="off"）：视频叠在画面底部；音频是卡片里始终占位、可容 3 行的区域，里面另有阶梯音柱（.mv-bars），
-// 没有字幕可显示（.mv-nosubs，subtitles.mjs）的音频选中时显示，播放中跳动（纯 CSS，不分析音频）。
+// 字幕容器 .mv-subs 由这里建好（aria-live="off"）：视频叠在画面底部；音频是卡片里始终占位、可容 3 行的区域（字幕纵向居中），里面另有音柱（.mv-bars），
+// 没有字幕可显示（.mv-nosubs，subtitles.mjs）的音频选中时显示、横向铺满字幕区，播放中按真实音频（取不到时随机波形）跳动（wave.mjs，render 时通知它）。
 // 只有按钮、进度条、可选中的文件名带 data-nodrag，面板的空白处可以拖动滚动正文。
 // 音频卡片：纯色底，右侧一张方形小图（像内嵌的专辑图，art.mjs：书的当前封面，没有封面时按文件名配色的占位图；封面换了已显示的卡片跟着变）。
 // 视频全屏：整个页面进入全屏（已在全屏时不再请求），该视频成为选中媒体、画面在页内（在画中画里的先收回），在正文里居中（窗口尺寸变化时
@@ -22,6 +22,7 @@ import { shownName, stem, clock } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { audioArt } from './art.mjs';
+import { wave } from './wave.mjs';
 
 extend({
   mvPlay: ['Play', '播放', '再生', '재생'],
@@ -34,7 +35,7 @@ extend({
   mvFwd: ['Fast-forward', '快进', '早送り', '빨리 감기'],
 });
 // 壳的宽度预算（像素，与 shell.css 一致）：放不下全部控件时，次要控件收进「⋯」弹出层。
-// BARS：阶梯音柱的根数。
+// BARS：音柱的初始根数（显示时 wave.mjs 按字幕区宽度重排）。
 const BTN = 32,
   GAP = 2,
   PAD = 12,
@@ -120,11 +121,12 @@ export function install(ctx, S) {
       eq.append(make('i'), make('i'), make('i'), make('i'));
       head.append(icon('music'), eq, name);
       const art = audioArt(ctx, make('span'), book, page); // 不存进页记录，每次建卡片时取当前封面
-      // 字幕区里的阶梯音柱：没有字幕可显示时，选中即显示、播放中跳动（shell.css）。
+      // 字幕区里的音柱：没有字幕可显示时，选中即显示、播放中跳动（wave.mjs）。
       const bars = make('span', 'mv-bars');
       bars.setAttribute('aria-hidden', 'true');
       for (let i = 0; i < BARS; i++) bars.append(make('i'));
       p.subs.append(bars);
+      p.wave = wave(p, bars);
       card.append(head, art, p.subs, p.shell);
       p.card = card;
       p.art = art;
@@ -365,6 +367,7 @@ export function install(ctx, S) {
       setLabel(p.play, t(on ? 'mvPause' : 'mvPlay'));
     }
     p.node.classList.toggle('playing', on);
+    p.wave?.kick();
     p.clockEl?.sync(p);
     renderControls(p);
     progress(p);

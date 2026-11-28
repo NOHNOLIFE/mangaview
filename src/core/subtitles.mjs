@@ -1,5 +1,6 @@
 // 外挂字幕（.srt .vtt .ass .ssa .lrc）的解码与解析（纯逻辑）。只取文字和时间：样式标签、特效、定位、绘图指令一律去掉；
 // 输出统一的 cue 列表 [{start,end,text}]（秒，按开始时间排序），坏数据跳过、不报错。与媒体的配对只看文件名，见 model.mjs pairSubs。
+// 另有字幕列表与字幕上的拖动（media/sublist.mjs、media/surface.mjs）用的规则：某一时刻对应哪一条（cueIndex）、上一条 / 下一条（cueStep）、搜索（findCues）。
 import { extOf } from './model.mjs';
 
 // ---- 解码：先看 BOM（UTF-8 / UTF-16LE / UTF-16BE），再按 UTF-8 严格解码，失败后依次尝试东亚常见的旧编码，
@@ -219,4 +220,52 @@ export function cuesAt(cues, t) {
   const out = [];
   for (let i = lo - 1; i >= 0 && reach[i] > t; i--) if (cues[i].end > t) out.push(cues[i]);
   return out.reverse();
+}
+// 开始时间不晚于 t 的最后一条的序号（没有为 -1）。
+function lastStarted(cues, t) {
+  let lo = 0,
+    hi = cues.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (cues[mid].start <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+// ---- 某一时刻对应的一条（字幕列表的高亮，规则与最近书签相同）：正在显示的（几条重叠时取开始得最晚的），
+// 没有则取开始时间在 t 之前（含正好在 t）最近的一条，都没有则第一条；没有字幕为 -1。
+export function cueIndex(cues, t) {
+  if (!cues?.length) return -1;
+  if (!Number.isFinite(t)) return 0;
+  const shown = cuesAt(cues, t).at(-1);
+  if (shown) return cues.lastIndexOf(shown);
+  return Math.max(0, lastStarted(cues, t));
+}
+
+// ---- 上一条 / 下一条（字幕上横向拖动，dir 为 -1 / 1）：返回要跳到的那一条的序号，没有为 -1。t 带 EPS 的容差
+// （跳到某条的开始时间后，播放位置可能比它略早一点）。
+// 下一条：开始时间晚于 t 的第一条。上一条：正在显示某条时是它之前开始的最近一条（同一时间开始的几条算一条），
+// 没有正在显示的时是 t 之前开始的最近一条（回到刚刚显示过的那一句）。
+export const EPS = 0.05;
+export function cueStep(cues, t, dir) {
+  if (!cues?.length || !Number.isFinite(t)) return -1;
+  const now = t + EPS,
+    i = lastStarted(cues, now);
+  if (dir > 0) return i + 1 < cues.length ? i + 1 : -1;
+  if (i < 0) return -1;
+  const shown = cuesAt(cues, now).at(-1);
+  if (!shown) return i;
+  const from = cues.lastIndexOf(shown);
+  for (let k = from - 1; k >= 0; k--) if (cues[k].start < shown.start) return lastStarted(cues, cues[k].start);
+  return -1;
+}
+
+// ---- 搜索（字幕列表的搜索框）：文字含有 query 的各条的序号（不区分大小写与全角半角、忽略首尾空白；query 为空时是全部）。
+const fold = (s) => s.normalize('NFKC').toLowerCase();
+export function findCues(cues, query) {
+  const q = fold(String(query ?? '').trim());
+  const out = [];
+  for (let i = 0; i < (cues?.length ?? 0); i++) if (!q || fold(cues[i].text).includes(q)) out.push(i);
+  return out;
 }

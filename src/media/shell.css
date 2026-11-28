@@ -2,7 +2,7 @@
    进度条（.mv-bar）与时间（.mv-tbox，悬停 / 聚焦时换成快退 / 快进）与文件栏（reader/filebar.css）共用。壳的宽度预算见 shell.mjs（BTN 等）。
    外观：未选中（没有 .selected）压暗并在中央显示大播放键；视频压得更暗，视窗中心所在的（.mv-center）、悬停或键盘聚焦的视频恢复到
    音频的压暗程度（音频连同右侧小图）；选中不压暗、不描边。
-   播放与暂停只在播放键图标、进度条颜色（播放中强调色）和音频的音柱（标题旁的跳动音柱；没有字幕可显示时字幕区的阶梯音柱）上有区别，
+   播放与暂停只在播放键图标、进度条颜色（播放中强调色）和音频的音柱（标题旁的跳动音柱；没有字幕可显示时字幕区的音柱，wave.mjs）上有区别，
    减少动态效果时音柱静止。 */
 .page.media.video {
   background: #000;
@@ -337,7 +337,8 @@ body.mv-fullvideo #controlbar {
   gap: 2px;
 }
 
-/* 字幕容器（字幕模块往里写内容）：视频叠在画面底部；音频在卡片里始终占位 3 行，有无字幕卡片高度不变。 */
+/* 字幕容器（字幕模块往里写内容）：视频叠在画面底部；音频在卡片里始终占位 3 行，有无字幕卡片高度不变。
+   容器本身不接收指针（点击落到画面 / 卡片上），只有字幕文字（.mv-cue，subtitles.css）接收：单击打开字幕列表、横向拖动跳到上一条 / 下一条（surface.mjs）。 */
 .mv-subs {
   display: flex;
   flex-direction: column;
@@ -359,15 +360,17 @@ body.mv-fullvideo #controlbar {
 .media.video .mv-subs:empty {
   display: none;
 }
+/* 音频卡片：字幕在 3 行字幕区里纵向居中。 */
 .mv-card .mv-subs {
+  justify-content: center;
   height: calc(3 * 26px);
   padding: 0 8px;
   font-size: 20px;
   line-height: 26px;
   color: var(--text);
 }
-/* 阶梯音柱：音频没有字幕可显示（.mv-nosubs，subtitles.mjs）时，选中即在字幕区显示；播放中逐格跳动，暂停、减少动态效果时静止成阶梯。
-   每根柱子由一格格小方块组成（渐变），高度按整格变化（steps），纯 CSS，不分析音频。 */
+/* 音柱（wave.mjs）：音频没有字幕可显示（.mv-nosubs，subtitles.mjs）时，选中即在字幕区显示，横向铺满字幕区。每根柱子由一格格小方块组成（渐变），
+   高度按整格变化：wave.mjs 按真实音频（取不到时随机波形）逐帧设 --h（顶部裁掉的像素），只在显示中、在视窗内且播放时变化；暂停、减少动态效果时静止。 */
 .mv-bars {
   display: none;
   align-items: flex-end;
@@ -381,51 +384,11 @@ body.mv-fullvideo #controlbar {
   display: flex;
 }
 .mv-bars i {
-  flex: 0 1 6px;
+  flex: 0 0 6px;
   height: 100%;
   background: repeating-linear-gradient(to top, var(--accent) 0 4px, transparent 4px 6px);
   opacity: 0.85;
-  clip-path: inset(var(--h, 40%) 0 0 0);
-  animation: none 1.2s steps(5, jump-none) infinite alternate;
-}
-.media.audio.playing .mv-bars i {
-  animation-name: mv-bars;
-}
-/* 静止时排成阶梯（--h 为顶部裁掉的比例），跳动时各柱错开相位与节奏。 */
-.mv-bars i:nth-child(6n + 1) {
-  --h: 70%;
-  animation-duration: 0.9s;
-}
-.mv-bars i:nth-child(6n + 2) {
-  --h: 58%;
-  animation-delay: -0.4s;
-}
-.mv-bars i:nth-child(6n + 3) {
-  --h: 46%;
-  animation-duration: 1.4s;
-  animation-delay: -0.2s;
-}
-.mv-bars i:nth-child(6n + 4) {
-  --h: 34%;
-  animation-duration: 1s;
-  animation-delay: -0.7s;
-}
-.mv-bars i:nth-child(6n + 5) {
-  --h: 22%;
-  animation-delay: -0.9s;
-}
-.mv-bars i:nth-child(6n) {
-  --h: 10%;
-  animation-duration: 1.6s;
-  animation-delay: -0.3s;
-}
-@keyframes mv-bars {
-  from {
-    clip-path: inset(85% 0 0 0);
-  }
-  to {
-    clip-path: inset(5% 0 0 0);
-  }
+  clip-path: inset(var(--h, 60%) 0 0 0);
 }
 
 /* 音频：固定高度（model.mjs AUDIO_H）的卡片，横向占满阅读区（两侧留边距），不设最大宽度；纯色底。
@@ -530,8 +493,7 @@ body.mv-fullvideo #controlbar {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mv-eq i,
-  .mv-bars i {
+  .mv-eq i {
     animation: none;
   }
   .mv-eq i:nth-child(odd) {

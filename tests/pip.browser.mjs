@@ -893,7 +893,7 @@ try {
   await wait(() => js(`!${bq('.pip-stage>.mv-hud')}.hidden`), 'hint in the panel');
   assert.deepEqual(
     await js(`[${bq('.pip-stage>.mv-hud')}.textContent,document.querySelector('body>.mv-hud').hidden]`),
-    ['+0:01 → 0:02', true],
+    ['+0:02 → 0:03', true],
     'The hint shows in the panel, not in the main window',
   );
   await cdp('Input.dispatchMouseEvent', {
@@ -904,7 +904,7 @@ try {
     x: 8 + 180,
     y: 8 + 151,
   });
-  await wait(() => js(`Math.abs(elOf('04 clip.webm').currentTime-2)<0.3`), 'dragging seeks');
+  await wait(() => js(`Math.abs(elOf('04 clip.webm').currentTime-3)<0.3`), 'dragging seeks');
   assert.equal(await js(`elOf('04 clip.webm').paused`), true, 'Dragging does not count as a click');
   await js(`mvCtx.media.queue.toggle()`);
 

@@ -1,5 +1,6 @@
 // 横向拖动快进 / 快退（src/media/surface.mjs、src/core/scrub.mjs，经 src/ui/dragscroll.mjs 接入；画中画内容区的见 pipstage.browser.mjs）：视频画面、音频卡片的字幕区上横向拖动，
-// 松手定位、拖动中显示整秒的偏移与目标时间、不滚动不触发点击、Esc 取消、超出时长时截断；竖向拖动照常滚动；全屏的视频竖向拖动什么也不做。
+// 松手定位、拖动中显示整秒的偏移与目标时间（锁定后立即 ±2 秒，距离阈值以内保持 2 秒，超过后从 2 秒起增加）、不滚动不触发点击、Esc 取消、
+// 超出时长时截断；竖向拖动照常滚动；全屏的视频竖向拖动什么也不做。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -200,7 +201,8 @@ try {
   };
 
   // ---- 视频画面上横向拖动：拖动中只显示提示（整秒），不定位、不滚动；松手定位；没有触发点击（不播放）。
-  // 8 秒的视频：拖过整个画面宽度 ≈ 时长的 1/4、至少 30 秒、不超过时长 → 8 秒；拖 2.2 / 8 的宽度即 +2 秒。
+  // 锁定为横向后立即 +2 秒，位移不超过距离阈值（HOLD，60px）时保持 2 秒；超过后从 2 秒起增加：
+  // 8 秒的视频拖过整个画面宽度 ≈ 时长的 1/4、至少 30 秒、不超过时长 → 8 秒，超出阈值 2.1 / 8 个宽度即再加 2 秒。
   await js(`toPage(${JSON.stringify(CLIP)})`);
   await ready(CLIP);
   await js(`el(${JSON.stringify(CLIP)}).currentTime=1`);
@@ -223,25 +225,43 @@ try {
   await choose(CLIP);
   await js(`el(${JSON.stringify(CLIP)}).currentTime=1`);
   await at(CLIP, 1);
-  texts = await drag(x, y, path((w * 2.2) / 8, 3), false);
-  assert.ok(
-    texts.filter(Boolean).every((s) => WHOLE.test(s)),
-    'Whole seconds only: ' + JSON.stringify(texts),
+  texts = await drag(x, y, path(48, 3), false);
+  assert.ok(texts.filter(Boolean).length >= 3, 'A hint as soon as the direction is locked: ' + JSON.stringify(texts));
+  assert.deepEqual(
+    [...new Set(texts.filter(Boolean))],
+    ['+0:02 → 0:03'],
+    'Within the threshold: 2 s from the start: ' + JSON.stringify(texts),
   );
-  assert.equal(texts.at(-1), '+0:02 → 0:03');
-  assert.equal(new Set(texts.filter(Boolean)).size <= 3, true, 'Steps up second by second: ' + JSON.stringify(texts));
   assert.equal(await js(`el(${JSON.stringify(CLIP)}).currentTime`), 1, 'No seek while dragging');
   assert.equal(await js('reader.scrollTop'), top, 'No scrolling');
   await shot('scrub-video');
-  await mouse('mouseReleased', x + (w * 2.2) / 8, y + 3);
+  await mouse('mouseReleased', x + 48, y + 3);
   await at(CLIP, 3);
   await delay(400);
   assert.equal(await js(`el(${JSON.stringify(CLIP)}).paused`), true, 'No click: not played');
   assert.equal(await js('reader.scrollTop'), top, 'No fling');
   await wait(() => js(`document.querySelector('.mv-hud').hidden`), 'hint hides after release');
   // 向左：−2 秒。
-  texts = await drag(x, y, path((-w * 2.2) / 8, -2));
+  texts = await drag(x, y, path(-40, -2));
   assert.equal(texts.at(-1), '−0:02 → 0:01');
+  await at(CLIP, 1);
+  // 超过距离阈值：从 2 秒起逐秒增加（整秒，不回跳）。
+  await wait(() => js(`document.querySelector('.mv-hud').hidden`), 'hint hides');
+  texts = await drag(x, y, path(60 + (w * 2.1) / 8, 3, 24));
+  {
+    const shown = texts.filter(Boolean);
+    assert.ok(
+      shown.every((s) => WHOLE.test(s)),
+      'Whole seconds only: ' + JSON.stringify(texts),
+    );
+    assert.deepEqual(
+      [...new Set(shown)],
+      ['+0:02 → 0:03', '+0:03 → 0:04', '+0:04 → 0:05'],
+      'From 2 s up, second by second',
+    );
+  }
+  await at(CLIP, 5);
+  await js(`el(${JSON.stringify(CLIP)}).currentTime=1`);
   await at(CLIP, 1);
 
   // ---- 超出时长截断；Esc 取消（不定位，提示收起），松手也不定位、不播放。
@@ -266,14 +286,14 @@ try {
   assert.equal(await js(`el(${JSON.stringify(CLIP)}).currentTime`), 1, 'No seek');
   assert.equal(await hud(), null);
 
-  // ---- 音频卡片的字幕区（没有字幕时是空白区）：同样横向拖动定位；9 秒的音频：拖 3.2 / 9 个卡片宽即 +3 秒。
+  // ---- 音频卡片的字幕区（没有字幕时是空白区）：同样横向拖动定位；9 秒的音频：超出阈值 1.1 / 9 个卡片宽即 2 + 1 = +3 秒。
   await js(`toPage(${JSON.stringify(SONG)})`);
   await ready(SONG);
   await choose(SONG, '.mv-head');
   await js(`el(${JSON.stringify(SONG)}).currentTime=1`);
   await at(SONG, 1);
   [x, y, w] = await mid(SONG, '.mv-subs');
-  texts = await drag(x, y, path((w * 3.2) / 9, 2));
+  texts = await drag(x, y, path(60 + (w * 1.1) / 9, 2));
   assert.equal(texts.at(-1), '+0:03 → 0:04');
   await at(SONG, 4);
   await delay(300);
@@ -319,16 +339,16 @@ try {
     [fullTop, 1, null],
     'Vertical drag in fullscreen does nothing',
   );
-  texts = await drag(x, y, path((w * 1.2) / 8, 2));
-  assert.equal(texts.at(-1), '+0:01 → 0:02');
-  await at(CLIP, 2);
+  texts = await drag(x, y, path(30, 2));
+  assert.equal(texts.at(-1), '+0:02 → 0:03');
+  await at(CLIP, 3);
   assert.equal(await js('reader.scrollTop'), fullTop);
   assert.equal(await js(`node(${JSON.stringify(CLIP)}).classList.contains('mv-full')`), true, 'Still fullscreen');
   await shot('scrub-fullscreen');
 
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: horizontal drag does nothing on media other than the current track, seeks on the current track's video picture and the audio card subtitle area (hint in whole seconds while dragging, seek on release, no scroll / click / fling, clamped to the duration, Esc cancels), vertical drag scrolls, other card areas do not seek, fullscreen: horizontal seeks and vertical does nothing",
+    "PASS: horizontal drag does nothing on media other than the current track, seeks on the current track's video picture and the audio card subtitle area (2 s at once and within the threshold, then growing from 2 s; hint in whole seconds while dragging, seek on release, no scroll / click / fling, clamped to the duration, Esc cancels), vertical drag scrolls, other card areas do not seek, fullscreen: horizontal seeks and vertical does nothing",
   );
 } finally {
   if (errors.length) console.error('Page errors:', errors);
