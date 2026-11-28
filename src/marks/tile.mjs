@@ -1,16 +1,26 @@
 import { isMedia } from './list.mjs';
 import { nameStrip } from '../media/art.mjs';
-// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、类型角标、区段标记、名称）、
+import { midName } from '../reader/view.mjs';
+// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名行与类型角标、区段标记、名称）、
 // 区段的起点与区段书签两项、成对高亮、最近书签的位置、显示比例。
 export function install(ctx, S) {
   const { main, t, make, icon } = ctx;
-  // 格子里的内容（书签列表、全屏书架书签、设置封面共用）：画面或媒体占位、媒体的类型角标与时间点、生效区段的起点 / 区段书签标记、名称。
+  // 格子里的内容（书签列表、全屏书架书签、设置封面共用）：画面或媒体占位、媒体的文件名行（带类型角标与时间点）、生效区段的起点 / 区段书签标记、名称。
   // holder 为格子，img 为其中的 <img>，end：区段书签那一项。
   function face(holder, img, book, x, end = false) {
     S.paint(holder, img, book, x, end);
-    if (isMedia(end ? x.bm.end : x.bm)) holder.append(S.mediaBadge(book, x, end));
+    if (isMedia(end ? x.bm.end : x.bm)) fileLine(holder, book, x, end);
     if (x.bm.end && x.live) holder.append(markIcon(end ? 'end' : 'start'));
     named(holder, book, x.bm);
+  }
+  // 视频、音频书签：名称条上方另起一行，显示所在的文件名（不含路径和扩展名，过长省略中间，midName），类型角标（图标 + 时间点）在这一行的右端。
+  // 与名称各占一行；图片书签没有这一行。读屏的文件名在项的 aria-label 里（names.mjs where）。
+  function fileLine(holder, book, x, end) {
+    const el = make('span', 'bm-file');
+    el.setAttribute('aria-hidden', 'true');
+    el.append(midName(S.file(book, end ? x.bm.end : x.bm)), S.mediaBadge(book, x, end));
+    holder.classList.add('filed');
+    holder.append(el);
   }
   // 名称叠在缩略图下沿（读屏已在 aria-label 里）：媒体书签都有名称；图片书签只在改过名时显示。改名后原地更新。区段的两项显示同一个名称。
   const named = (holder, book, bm) => nameStrip(ctx, holder, S.name(book, bm));
@@ -104,7 +114,8 @@ export function install(ctx, S) {
       opts,
     );
   }
-  // 缩略图按视口形状截取；显示时把比例限制在 3:4 ~ 4:3，避免窄窗口或宽屏下变成长条（居中裁切，书签位置仍在中央）。
+  // 缩略图按视口形状截取；格子的比例限制在 3:4 ~ 4:3，避免窄窗口或宽屏下变成长条。书签图在格子里完整显示（contain，与缩略图一致，
+  // 同样宽度下画面大小相当），比例不同时留边；全屏书签的「填充」模式才裁切（overview.css）。
   const ratio = () => String(Math.min(4 / 3, Math.max(3 / 4, main.clientWidth / Math.max(1, main.clientHeight))));
   Object.assign(S, { tile, face, named, mates, spotOf, cards, ratio });
 }

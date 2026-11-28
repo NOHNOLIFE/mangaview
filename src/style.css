@@ -338,6 +338,10 @@ body.docked {
   top: 100%;
   height: 12px;
 }
+.hover-pop.below::after {
+  top: auto;
+  bottom: 100%;
+}
 .mid-name {
   display: flex;
   justify-content: center;

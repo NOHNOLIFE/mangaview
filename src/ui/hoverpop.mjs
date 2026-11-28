@@ -1,9 +1,10 @@
-// 悬停 / 聚焦弹出的浮层：总控栏的速率、音量、播放模式小面板与「⋯」，文件栏与音频卡片的「⋯」，画中画窗口的「过滤」共用。
+// 悬停 / 聚焦弹出的浮层：总控栏的速率、音量、播放模式小面板与「⋯」，文件栏与音频卡片的「⋯」，画中画窗口与全屏界面的「过滤」共用。
 // 按钮可以在别的文档里（画中画窗口）：焦点、窗口尺寸、Esc 都取按钮所在的文档与窗口（浮层须与按钮在同一个文档里）。
-// - 指针悬停或键盘聚焦按钮时在按钮正上方弹出（水平居中、夹在窗口内，placeAbove），移开（或焦点离开）后稍等收起。
+// - 指针悬停或键盘聚焦按钮时在按钮正上方弹出（水平居中、夹在窗口内，placeAbove；上方放不下时（如窗口顶部标题行里的按钮）改在正下方，
+//   浮层带 .below），移开（或焦点离开）后稍等收起。
 // - 同一时间只显示一组：弹出一个时收起其他的；嵌套的除外（「⋯」里的速率按钮弹出自己的小面板时「⋯」保持打开，
 //   指针停在里层面板上外层不收起，里层收起后外层再按指针位置决定是否收起）。Esc 全部收起。
-// - 浮层用 popover="manual"（top layer，显示在 <dialog> 之上，不靠 z-index）；与按钮之间的空隙由浮层下方的透明延伸区
+// - 浮层用 popover="manual"（top layer，显示在 <dialog> 之上，不靠 z-index）；与按钮之间的空隙由浮层朝按钮一侧的透明延伸区
 //   （style.css .hover-pop::after）补上，指针经过时不会收起。
 // 接口：hoverPop(按钮, 浮层, onShow?) → {show, hide, open}（onShow 在弹出后调用，重画内容）；
 //   morePop(按钮, 浮层) → 同上，另外点击按钮也弹出（不收起：悬停已弹出时点击不会把它关掉），点了浮层里的按钮即收起
@@ -11,14 +12,16 @@
 const CLOSE = 220; // 指针离开后多久收起（毫秒）
 const open = []; // 打开着的浮层（外层在前）：{btn, pop, hide, check}
 
-// 定位：按钮正上方 8px，水平居中，夹在窗口内（浮层已显示，尺寸可读）。
+// 定位：按钮正上方 8px，水平居中，夹在窗口内（浮层已显示，尺寸可读）；上方放不下而下方放得下时改在正下方 8px（.below）。
 export function placeAbove(btn, pop) {
-  const { innerWidth } = btn.ownerDocument.defaultView,
+  const { innerWidth, innerHeight } = btn.ownerDocument.defaultView,
     r = btn.getBoundingClientRect(),
     w = pop.offsetWidth,
-    h = pop.offsetHeight;
+    h = pop.offsetHeight,
+    below = r.top - h - 8 < 4 && r.bottom + 8 + h <= innerHeight - 4;
+  pop.classList.toggle('below', below);
   pop.style.left = Math.round(Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2))) + 'px';
-  pop.style.top = Math.round(Math.max(4, r.top - h - 8)) + 'px';
+  pop.style.top = Math.round(below ? r.bottom + 8 : Math.max(4, r.top - h - 8)) + 'px';
 }
 
 export function hoverPop(btn, pop, onShow) {

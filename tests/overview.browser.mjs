@@ -277,21 +277,42 @@ try {
   assert.equal((await sel()).i, 6, 'Keyboard continues from the hovered tile');
   await move(t5.x, t5.y);
   assert.equal((await sel()).i, 6, 'A stationary pointer does not steal the selection');
-  // 瀑布流：标题行的按钮切换（图标、提示随模式变化），按页面比例逐列排布，长条封顶 3 倍列宽；键盘、悬停、缩小式选中照常。
+  // 显示模式：标题行的按钮轮换 全图显示（默认）→ 填充 → 瀑布流（图标、提示随模式变化）；全屏缩略图与全屏书签各存各的。
+  // 全图显示：等大的格子、完整显示，长条页只显示顶部 + 底部渐隐；填充：同样的格子，等比放大裁剪。
   const lay = () =>
     js(
-      '(b=>[b.title,b.getAttribute("aria-label"),b.querySelector("use").getAttribute("href")])(document.querySelector("#overview .ov-layout"))',
+      '(b=>[b.title,b.getAttribute("aria-label"),b.dataset.mode,b.querySelector("use").getAttribute("href"),overview.dataset.view])(document.querySelector("#overview .ov-layout"))',
     );
-  assert.deepEqual(await lay(), [
-    'Layout: grid (click for masonry)',
-    'Layout: grid (click for masonry)',
-    '#i-overview',
-  ]);
+  const fitOf = (i) =>
+    js(
+      `(s=>s&&[s.objectFit,s.objectPosition])((n=>n&&getComputedStyle(n))(document.querySelector('.ov-item[data-i="${i}"] .ov-img>:is(img,canvas)')))`,
+    );
+  const fitLabel = 'Display: Whole image — click for Fill';
+  assert.deepEqual(await lay(), [fitLabel, fitLabel, 'fit', '#i-view-fit', 'fit']);
+  assert.deepEqual(await fitOf(8), ['contain', '50% 50%'], 'Whole image: shown completely');
+  assert.deepEqual(await fitOf(9), ['cover', '50% 0%'], 'Long strips: only the top');
+  assert.equal(await js(`getComputedStyle(document.querySelector('.ov-item[data-i="9"]'),'::after').content`), '""');
+  const gridBoxes = () =>
+    js(
+      `[...document.querySelectorAll('.ov-item')].map(n=>[+n.dataset.i,parseFloat(n.style.left),parseFloat(n.style.top),parseFloat(n.style.width),parseFloat(n.style.height)]).sort((a,b)=>a[0]-b[0])`,
+    );
+  const fitBoxes = await gridBoxes();
   const lb = await center('#overview .ov-layout');
   await click(lb.x, lb.y);
-  assert.deepEqual(await lay(), ['Layout: masonry (click for grid)', 'Layout: masonry (click for grid)', '#i-masonry']);
+  const fillLabel = 'Display: Fill — click for Masonry';
+  assert.deepEqual(await lay(), [fillLabel, fillLabel, 'fill', '#i-view-fill', 'fill']);
   assert.equal(await js('document.activeElement.classList.contains("ov-scroll")'), true, 'Focus returns to the list');
-  assert.equal(await js(`localStorage.getItem('mv2:ovLayout')`), '"masonry"');
+  assert.equal(await js(`localStorage.getItem('mv2:ovPagesView')`), '"fill"');
+  assert.equal(await js(`localStorage.getItem('mv2:ovMarksView')`), null, 'Full-screen bookmarks keep their own mode');
+  assert.deepEqual(await gridBoxes(), fitBoxes, 'Fill uses the same equal cells');
+  assert.deepEqual(await fitOf(8), ['cover', '50% 50%'], 'Fill: scaled up and cropped');
+  assert.deepEqual(await fitOf(9), ['cover', '50% 0%']);
+  await delay(200);
+  await shot('overview-fill');
+  await click(lb.x, lb.y);
+  const masonryLabel = 'Display: Masonry — click for Whole image';
+  assert.deepEqual(await lay(), [masonryLabel, masonryLabel, 'masonry', '#i-view-masonry', 'masonry']);
+  assert.equal(await js(`localStorage.getItem('mv2:ovPagesView')`), '"masonry"');
   await delay(200);
   await shot('overview-masonry');
   const mbox = await js(
@@ -331,10 +352,10 @@ try {
   await wait(closed);
   await press('v');
   await wait(isOpen);
-  assert.equal((await lay())[2], '#i-masonry', 'Layout is remembered');
+  assert.equal((await lay())[2], 'masonry', 'Display mode is remembered');
   await click(lb.x, lb.y);
-  assert.equal((await lay())[2], '#i-overview');
-  assert.equal(await js(`localStorage.getItem('mv2:ovLayout')`), '"grid"');
+  assert.equal((await lay())[2], 'fit', 'Back to the first mode');
+  assert.equal(await js(`localStorage.getItem('mv2:ovPagesView')`), '"fit"');
   // Enter 跳到该页顶部并关闭。
   await press('Home');
   for (let i = 0; i < 9; i++) await press('d');
@@ -381,6 +402,51 @@ try {
   await wait(isOpen);
   await press('d');
   await press(' ');
+  await wait(closed);
+  await wait(() => at(13));
+  // 点列表的空白处（格子之间）即关闭；选中格子缩小后让出的边缘不算空白；拖动滚动后松手不算点击。
+  await js('reader.focus()');
+  await press('v');
+  await wait(isOpen);
+  await delay(250);
+  const gap = await js(
+    `(()=>{const n=document.querySelector('.ov-item.sel'),r=n.getBoundingClientRect(),w=n.offsetWidth,cx=r.left+r.width/2,cy=r.top+r.height/2;return {edge:cx-w/2+2,mid:cy,gap:cx+w/2+3,scaled:r.width<w-2};})()`,
+  );
+  assert.ok(gap.scaled, 'Selected tile is shrunken');
+  await click(gap.edge, gap.mid);
+  await delay(300);
+  assert.equal(await isOpen(), true, 'The edge left by the shrunken selection is not blank');
+  // 同一行里相邻两格之间的空隙（都在视窗内）。
+  const between = () =>
+    js(
+      `(()=>{const s=document.querySelector('.ov-scroll').getBoundingClientRect(),ns=[...document.querySelectorAll('.ov-item:not(.sel)')].sort((a,b)=>a.dataset.i-b.dataset.i);
+        for(const [k,n] of ns.entries()){const m=ns[k+1];if(!m||+m.dataset.i!==+n.dataset.i+1)continue;const a=n.getBoundingClientRect(),b=m.getBoundingClientRect();
+          if(a.top===b.top&&a.top>s.top+10&&a.bottom<s.bottom-90)return {x:(a.right+b.left)/2,y:a.top+a.height/2};}return null;})()`,
+    );
+  const g1 = await between();
+  await move(g1.x, g1.y);
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: g1.x,
+    y: g1.y,
+    button: 'left',
+    buttons: 1,
+    clickCount: 1,
+  });
+  for (const dy of [10, 40, 80])
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g1.x, y: g1.y - dy, button: 'left', buttons: 1 });
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: g1.x,
+    y: g1.y - 80,
+    button: 'left',
+    clickCount: 1,
+  });
+  await delay(300);
+  assert.equal(await isOpen(), true, 'Drag scrolling is not a click');
+  await delay(600); // 惯性停下
+  const gap2 = await between();
+  await click(gap2.x, gap2.y);
   await wait(closed);
   await wait(() => at(13));
   // 全屏书架书签：先在两本书里加书签（长按 F）。
@@ -538,8 +604,17 @@ try {
   await press('ArrowLeft');
   await press('ArrowLeft');
   assert.equal(await msel(), 0);
-  // 全屏书架书签也能切换瀑布流（与全屏缩略图共用偏好），键盘照常。
+  // 全屏书架书签的显示模式自己记（默认全图显示：书签图完整显示）；填充：同样的格子，书签图等比放大裁剪；瀑布流键盘照常。
+  const markView = () =>
+    js(
+      `[shelfOverview.dataset.view,document.querySelector('#shelfOverview .ov-layout').dataset.mode,getComputedStyle(document.querySelector('#shelfOverview .ov-mark>img')).objectFit,getComputedStyle(document.querySelector('#shelfOverview .ov-mark')).position]`,
+    );
+  assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'relative']);
   const sl = await center('#shelfOverview .ov-layout');
+  await click(sl.x, sl.y);
+  assert.deepEqual(await markView(), ['fill', 'fill', 'cover', 'relative']);
+  assert.equal(await js(`localStorage.getItem('mv2:ovMarksView')`), '"fill"');
+  assert.equal(await js(`localStorage.getItem('mv2:ovPagesView')`), '"fit"', 'Thumbnails keep their own mode');
   await click(sl.x, sl.y);
   assert.equal(await js('document.querySelector("#shelfOverview .ov-marks").classList.contains("masonry")'), true);
   assert.equal(await js('getComputedStyle(document.querySelector("#shelfOverview .ov-mark")).position'), 'absolute');
@@ -556,6 +631,7 @@ try {
   assert.equal(await msel(), 0);
   await click(sl.x, sl.y);
   assert.equal(await js('document.querySelector("#shelfOverview .ov-marks").classList.contains("masonry")'), false);
+  assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'relative']);
   // Enter 跨书跳转并关闭；[ 再打开时选中刚跳到的书签；V 切到全屏缩略图，C 切回。
   await press('Enter');
   await wait(mClosed);
@@ -624,9 +700,17 @@ try {
   await wait(closed);
   assert.equal(await js('document.body.classList.contains("docked")'), true, 'Docked strip stays');
   // 两个侧栏的最小宽度一致（160px）：保存的过小宽度在读取时也被夹住。
-  await js(`localStorage.setItem('mv2:width','60');localStorage.setItem('mv2:shelfmarksWidth','60')`);
+  // 同时：旧版共用的 ovLayout 为瀑布流时，还没有自己的值的界面沿用瀑布流，之后删掉旧键。
+  await js(
+    `localStorage.setItem('mv2:width','60');localStorage.setItem('mv2:shelfmarksWidth','60');localStorage.setItem('mv2:ovLayout','"masonry"');localStorage.removeItem('mv2:ovMarksView')`,
+  );
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Short'`));
+  assert.deepEqual(
+    await js(`['ovLayout','ovPagesView','ovMarksView'].map(k=>localStorage.getItem('mv2:'+k))`),
+    [null, '"fit"', '"masonry"'],
+    'Old shared layout carried over once',
+  );
   assert.deepEqual(
     await js('[document.getElementById("panel").offsetWidth,document.getElementById("shelfmarks").offsetWidth]'),
     [160, 160],
@@ -688,11 +772,17 @@ try {
   assert.equal(await js('shelfOverview.open'), true, 'Shelf bookmarks stay open');
   assert.equal(await msel(), before, 'Selection kept');
   await wait(() => js('document.activeElement===document.querySelector("#shelfOverview .ov-scroll")'));
-  await press('Escape');
+  // 点列表下方的空白处：关闭，与关闭按钮一样（阅读位置不变）。
+  const below = await js(
+    `(()=>{const s=document.querySelector('#shelfOverview .ov-scroll').getBoundingClientRect(),b=document.querySelector('#shelfOverview .ov-marks').getBoundingClientRect();return b.bottom<s.bottom-30?{x:s.left+s.width/2,y:s.bottom-15}:null;})()`,
+  );
+  const top0 = await js('reader.scrollTop');
+  await click(below.x, below.y);
   await wait(mClosed);
+  assert.equal(await js('reader.scrollTop'), top0, 'Closing does not jump');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: full-width block buttons in mirrored sidebar heads open full-screen thumbnails / shelf bookmarks (floating, docked, focus mode), corner gestures removed, wider edge zone, regular grid, long strips capped, grid keyboard navigation, hover selection shared with keyboard, shrinking selection, grid / masonry toggle (both views, remembered), thumbnail cache across reopen and book switches, revalidation after focus, C / V / [ / ] keys, equal minimum widths',
+    'PASS: full-width block buttons in mirrored sidebar heads open full-screen thumbnails / shelf bookmarks (floating, docked, focus mode), corner gestures removed, wider edge zone, regular grid, long strips capped, grid keyboard navigation, hover selection shared with keyboard, shrinking selection, display mode (whole image / fill / masonry, each view remembered on its own, old shared layout carried over), click on blank space closes, thumbnail cache across reopen and book switches, revalidation after focus, C / V / [ / ] keys, equal minimum widths',
   );
 } finally {
   if (ws?.readyState === 1) {

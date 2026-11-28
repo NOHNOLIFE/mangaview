@@ -307,10 +307,10 @@ try {
     js(
       `[...node('03 long.wav').querySelectorAll('.mv-marks .mv-mk')].map(b=>[b.className.replace('mv-mk ','').replace(' hot',''),Math.round(parseFloat(b.style.left)),b.getAttribute('aria-label')])`,
     );
-  // 媒体书签的名称：<文件名>-书签N（文件名不含扩展名）。
+  // 媒体书签的名称：书签N（不带文件名，N 按这个文件里已有的最大序号加一）。
   assert.deepEqual(await dots(), [
-    ['mark', 25, '0:05 · 03 long-Bookmark1'],
-    ['mark', 60, '0:12 · 03 long-Bookmark2'],
+    ['mark', 25, '0:05 · Bookmark1'],
+    ['mark', 60, '0:12 · Bookmark2'],
   ]);
   await js(`node('03 long.wav').querySelector('.mv-mk').click()`);
   await wait(async () => Math.abs((await now('03 long.wav')) - 5) < 0.05, 'marker click seeks');
@@ -413,11 +413,11 @@ try {
       `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.querySelector('.bm-thumb .bm-type')?.textContent??null,!!e.querySelector('.bm-thumb>.bm-ph.audio'),e.querySelector(':scope>.bm-thumb>.bm-name')?.textContent??null,'end' in e.dataset])`,
     ),
     [
-      ['Page 2 · 0:01 · 02 clip-Bookmark1', '0:01', false, '02 clip-Bookmark1', false],
-      ['Page 3 · 0:05 · 03 long-Bookmark1 · Section start', '0:05', true, '03 long-Bookmark1', false],
-      ['Section bookmark · Page 3 · 0:10', '0:10', true, '03 long-Bookmark1', true],
-      ['Page 3 · 0:12 · 03 long-Bookmark2', '0:12', true, '03 long-Bookmark2', false],
-      ['Page 4 · 0:00 · 04 clip-Bookmark1', '0:00', false, '04 clip-Bookmark1', false],
+      ['Page 2 · 02 clip · 0:01 · Bookmark1', '0:01', false, 'Bookmark1', false],
+      ['Page 3 · 03 long · 0:05 · Bookmark1 · Section start', '0:05', true, 'Bookmark1', false],
+      ['Section bookmark · Page 3 · 03 long · 0:10', '0:10', true, 'Bookmark1', true],
+      ['Page 3 · 03 long · 0:12 · Bookmark2', '0:12', true, 'Bookmark2', false],
+      ['Page 4 · 04 clip · 0:00 · Bookmark1', '0:00', false, 'Bookmark1', false],
     ],
   );
   await wait(

@@ -365,7 +365,7 @@ try {
   s = await state();
   assert.deepEqual(s.books, kept.books);
   assert.deepEqual(s.thumbs, kept.thumbs);
-  // 书架的布局、筛选、排序、视图与全屏总览的布局属于偏好；书架预设和最近用过的标签是用户数据，保留（由下面的“其余键保留”检查）。
+  // 书架的布局、筛选、排序、视图与全屏总览的显示模式（旧的 ovLayout 载入时转成 ovPagesView / ovMarksView）属于偏好；书架预设和最近用过的标签是用户数据，保留（由下面的“其余键保留”检查）。
   const prefKeys = [
     'lang',
     'autoCheck',
@@ -375,6 +375,8 @@ try {
     'width',
     'edgeTop',
     'ovLayout',
+    'ovPagesView',
+    'ovMarksView',
     'shelfLayout',
     'shelfDisplay',
     'shelfPanel',

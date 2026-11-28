@@ -4,14 +4,15 @@ import { shownName, pageKind, cellRatio } from '../core/model.mjs';
 import { sourceOf } from '../core/sources.mjs';
 import { norm } from '../core/match.mjs';
 // 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标与区段范围；按文件名搜索、按类型过滤。
+// 显示模式（偏好 ovPagesView，ui/viewmode.mjs）：全图显示与填充都是规整网格，瀑布流按页面比例排。
 // 网格：列宽不小于 MIN_COL；格子比例取本书已知页面比例的中位数（限制在 0.7 ~ 1.6），打开期间不变，图片加载不会挪动格子。
-// 比格子高出 TALL 倍以上的长条页只显示顶部（裁切），其余按比例完整显示。
+// 全图显示：比格子高出 TALL 倍以上的长条页只显示顶部（裁切、底部渐隐），其余按比例完整显示；填充：等比放大铺满格子（长条页同样取顶部）。
 // 瀑布流：每张放进当前最短的一列，高度按页面比例，超长条最多 MAX_RATIO 倍列宽（只显示顶部）。
 const GAP = 6,
   MIN_COL = 150,
   TALL = 1.6,
   MAX_RATIO = 3;
-export function install(ctx, { sheet, masonry }) {
+export function install(ctx, { sheet }) {
   const { fmt, make, main, view } = ctx;
   // ---- 全屏缩略图 ----
   // items：每页的位置 {x,y,w,h,c(列),r(列内序号),k(结果内序号),tall}，不符合搜索的页为 null；cols：每列的页序号；shown：符合搜索的页序号。
@@ -35,8 +36,10 @@ export function install(ctx, { sheet, masonry }) {
     spanKey = '',
     keyed = false; // 这次选中来自键盘移动：选中后为它弹出文件详情框
   const nodes = new Map();
+  const masonry = () => thumbs.mode() === 'masonry';
   const thumbs = sheet('overview', ['v', ']'], 'ov-grid', {
     find: 'ovFindPages',
+    view: 'ovPagesView',
     setup() {
       const b = ctx.current;
       if (!b?.pages.length) return false;
