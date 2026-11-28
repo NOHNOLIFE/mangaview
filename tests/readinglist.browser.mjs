@@ -256,12 +256,11 @@ try {
   );
   assert.equal(cost.open, true);
   assert.ok(cost.sections > 0 && cost.sections < 60, 'Only nearby sections are built: ' + cost.sections);
-  // 只建可见范围后：打开约 40–50ms / 110–200ms（原先约 370ms / 500–550ms）。书架书签栏滚动时现建格子，4 倍降速、每帧 300px 下
-  // 实测 6–11 个长帧（原先一次建好全部、靠 content-visibility 跳过绘制，0–1 个）；其中约一半来自专注模式 focus.css 里的 :has(:focus-visible)。
+  // 只建可见范围后：打开约 40–50ms / 90–200ms（原先约 370ms / 500–550ms）。书架书签栏滚动时现建格子，4 倍降速、每帧 300px 下实测 3 个左右的长帧。
   assert.ok(cost.dock < 400, 'Shelf bookmarks render quickly with many books: ' + cost.dock);
   assert.ok(cost.overview < 600, 'Full-screen shelf bookmarks open quickly with many books: ' + cost.overview);
   assert.ok(
-    cost.scrollLong <= 12 && cost.ovScrollLong <= 8,
+    cost.scrollLong <= 8 && cost.ovScrollLong <= 8,
     'Scrolling stays smooth: ' + [cost.scrollLong, cost.ovScrollLong],
   );
 

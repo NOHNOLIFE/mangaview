@@ -1,5 +1,5 @@
 /* 专注模式：常驻侧栏（书架书签列表、停靠的缩略图栏）没有悬停、没有键盘焦点时隐藏内容但保留位置，底色与阅读区相同（--reader）。
-   悬停或用键盘进入时，不透明底色（::before）和内容一起淡入：显示稍等 80ms 再开始、隐藏等 250ms，鼠标快速划过时不会闪。
+   悬停或用键盘进入时（键盘焦点在栏内由 focus.mjs 标成 .kb），不透明底色（::before）和内容一起淡入：显示稍等 80ms 再开始、隐藏等 250ms，鼠标快速划过时不会闪。
    ::before 的负 z-index 落在面板自己的层叠上下文里。 */
 body.focus-mode.shelfmarks .sm-dock,
 body.focus-mode.docked #panel {
@@ -23,15 +23,15 @@ body.focus-mode.docked #panel > * {
   opacity: 0;
   transition: opacity 0.3s ease 0.25s;
 }
-body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, :has(:focus-visible)),
-body.focus-mode.docked #panel:is(:hover, :focus-visible, :has(:focus-visible)) {
+body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, .kb),
+body.focus-mode.docked #panel:is(:hover, :focus-visible, .kb) {
   border-color: var(--line2);
   transition-delay: 0.08s;
 }
-body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, :has(:focus-visible))::before,
-body.focus-mode.docked #panel:is(:hover, :focus-visible, :has(:focus-visible))::before,
-body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, :has(:focus-visible)) > *,
-body.focus-mode.docked #panel:is(:hover, :focus-visible, :has(:focus-visible)) > * {
+body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, .kb)::before,
+body.focus-mode.docked #panel:is(:hover, :focus-visible, .kb)::before,
+body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, .kb) > *,
+body.focus-mode.docked #panel:is(:hover, :focus-visible, .kb) > * {
   opacity: 1;
   transition: opacity 0.18s ease 0.08s;
 }
@@ -41,8 +41,8 @@ body.focus-mode.docked #panel .side-open {
   visibility: hidden;
   transition: visibility 0s 0.25s;
 }
-body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, :has(:focus-visible)) .side-open,
-body.focus-mode.docked #panel:is(:hover, :focus-visible, :has(:focus-visible)) .side-open {
+body.focus-mode.shelfmarks .sm-dock:is(:hover, :focus-visible, .kb) .side-open,
+body.focus-mode.docked #panel:is(:hover, :focus-visible, .kb) .side-open {
   visibility: visible;
   transition-delay: 0.15s;
 }

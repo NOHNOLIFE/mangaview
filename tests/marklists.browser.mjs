@@ -68,7 +68,7 @@ await browserTest(
     );
     await key('Escape');
     await wait(() => js('document.querySelector(".bm-panel").hidden'), 'panel closed');
-    assert.equal(await js(`document.querySelectorAll('.bm-panel .bm-item').length`), 0, 'Closing releases the items');
+    await wait(() => js(`document.querySelectorAll('.bm-panel .bm-item').length===0`), 'closing releases the items');
 
     // ==== 2. 书架书签栏：4000 个书签，节点与读缩略图有上限，定位到最近书签，切书只改高亮，滚到末尾看得到最后一组 ====
     await js('thumbCalls=0');
@@ -198,7 +198,7 @@ await browserTest(
     assert.ok((await js(`shelfOverview.querySelectorAll('.ov-mark').length`)) < 300);
     await js('mvCtx.overview.shelfmarks.close()');
     await wait(() => js('!shelfOverview.open'), 'closed');
-    assert.equal(await js(`shelfOverview.querySelectorAll('.ov-mark').length`), 0, 'Closing releases the items');
+    await wait(() => js(`shelfOverview.querySelectorAll('.ov-mark').length===0`), 'closing releases the items');
     return 'thousands of bookmarks: the panel, shelf bookmark dock and full-screen shelf bookmarks build only nearby items (nodes and thumbnail reads bounded), show the last item at the end, locate on the nearest bookmark, follow reading and book switches by highlight only, and search correctly';
   },
 );
