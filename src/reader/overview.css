@@ -177,19 +177,16 @@
 .ov-item.failed {
   background: rgba(255, 102, 114, 0.12);
 }
-/* 全屏书架书签：按书分组的等宽网格（书签缩略图比例统一，即紧密排列）。 */
+/* 全屏书架书签：按书分组，组头下方 10px 起是格子（不窄于 150px、间距 4px，同 auto-fill；瀑布流同样的列宽），组的下边距 10px。
+   overview-marks.mjs 按这些数值排布（core/tilegrid.mjs），只为可见范围建分组和格子，都绝对定位。 */
 .ov-marks {
+  position: relative;
   padding: 0 4px 16px;
 }
-/* 全屏书架书签的分组：只排版、绘制可见附近的分组（藏书很多时打开、滚动不卡）；排过的分组记住实际高度。 */
 .ov-sec {
-  padding-bottom: 10px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 260px;
-}
-/* 选中项（及成对高亮的另一项）所在的分组不做绘制隔离，选中的阴影不被分组边缘裁掉。 */
-.ov-sec:has(.ov-mark:is(.sel, .mate)) {
-  content-visibility: visible;
+  position: absolute;
+  left: 4px;
+  right: 4px;
 }
 .ov-sec-head {
   display: flex;
@@ -211,16 +208,6 @@
 .ov-sec.current .ov-sec-head strong {
   color: var(--accent);
 }
-.ov-sec-grid {
-  padding-top: 10px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 4px;
-}
-.ov-mark {
-  position: relative;
-  aspect-ratio: var(--bm-ar, 3/4);
-}
 /* 书签图：全图显示时完整显示（与书签列表、缩略图一致），填充时等比放大裁剪；音频的封面同样（bookmarks.css 默认完整显示）。 */
 .ov-mark > img {
   display: block;
@@ -233,17 +220,6 @@
 }
 .overview[data-view='fill'] .ov-mark > .bm-ph.mv-art.has-cover {
   background-size: cover;
-}
-/* 瀑布流（overview-marks.mjs 的 markLayout 按缩略图比例逐列定位）。 */
-.ov-marks.masonry .ov-sec-grid {
-  display: block;
-  position: relative;
-  margin-top: 10px;
-  padding-top: 0;
-}
-.ov-marks.masonry .ov-mark {
-  position: absolute;
-  aspect-ratio: auto;
 }
 .ov-layout,
 .ov-filter,

@@ -133,18 +133,21 @@ export function install(ctx) {
   ctx.on('synced', (book) => {
     if (book === ctx.current && !S.panel.hidden) S.render();
   });
-  ctx.on('thumbs', (keys) => {
-    if (!keys.some((k) => k.includes(':bm:'))) return;
-    if (!S.panel.hidden) S.render();
-    S.renderDock();
-  });
+  // 书签缩略图换了（本窗口截好，或别的窗口存好）：书签面板与书架书签栏只重建用到这些图的格子。
+  S.thumbed = (keys) => {
+    const set = new Set(keys.filter((k) => k.includes(':bm:')));
+    if (!set.size) return;
+    S.panelThumbs(set);
+    S.dockThumbs(set);
+  };
+  ctx.on('thumbs', (keys) => S.thumbed(keys));
 
   dock(ctx, S);
   playerMarks(ctx, S);
   pageMarkers(ctx, S);
   // ranges(book,page)：一个媒体内生效的区段（秒）；entries(list 的结果)：列表里的项（区段书签单独一项，按位置排序）；
   // face / named / where / name：书签格子的内容、名称、位置说明、名称文字（全屏书架书签、设置封面共用）；mates(容器,选择器)：区段两项的成对高亮。
-  // edit(item,book,bm,after)：就地重命名（rename.mjs）。
+  // edit(item,book,bm,after)：就地重命名（rename.mjs）；release(格子)：列表摘下格子时停止它的懒截图（snap.mjs）。
   // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签与区段（media/marks.mjs，文件详情框也用它）。
   // changed(book)：书签在别处（如 .pbf 导入，pbf.mjs）增改后，更新面板、书架书签列表和其他界面。
   ctx.marks = {
@@ -167,6 +170,7 @@ export function install(ctx) {
     name: S.name,
     ensure: S.ensure,
     edit: S.edit,
+    release: S.release,
     changed: S.changed,
   };
 }

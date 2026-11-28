@@ -31,6 +31,7 @@ const shell = [
     'src/core/status.mjs',
     'src/core/store.mjs',
     'src/core/subtitles.mjs',
+    'src/core/tilegrid.mjs',
     'src/core/windows.mjs',
     'src/marks/actions.mjs',
     'src/marks/bookmarks.css',
@@ -152,6 +153,7 @@ const shell = [
     'src/ui/dragscroll.mjs',
     'src/ui/hoverpop.mjs',
     'src/ui/icons.mjs',
+    'src/ui/vgrid.mjs',
     'src/ui/viewmode.mjs',
   ].map((p) => new URL(p, self.registration.scope).href),
   index = new URL('index.html', self.registration.scope).href;

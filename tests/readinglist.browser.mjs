@@ -236,7 +236,7 @@ try {
   const cost = await js(`(async()=>{const b=document.querySelector('#bar [data-act="shelfmarks"]'),out={};
     b.click();await frame();
     let t=performance.now();b.click();await frame();out.dock=Math.round(performance.now()-t);
-    out.groups=document.querySelectorAll('#shelfmarks .sm-book').length;out.items=document.querySelectorAll('#shelfmarks .bm-item').length;
+    out.groups=document.querySelectorAll('#shelfmarks .sm-book').length;out.items=document.querySelectorAll('#shelfmarks .bm-item').length;out.count=document.querySelector('#shelfmarks .sm-head .count').textContent;
     const list=document.querySelector('#shelfmarks .sm-list'),gaps=[];let last=performance.now();
     for(let i=0;i<80;i++){list.scrollTop+=300;await new Promise(r=>requestAnimationFrame(r));const now=performance.now();gaps.push(now-last);last=now;}
     out.scrollMax=Math.round(Math.max(...gaps));out.scrollLong=gaps.filter(g=>g>50).length;
@@ -248,13 +248,20 @@ try {
   await cdp('Emulation.setCPUThrottlingRate', { rate: 1 });
   console.log('2000 books / 300 with bookmarks (CPU 4x slower):', JSON.stringify(cost));
   // 改动前（每个分组都排版、绘制）在同样条件下约为：书架书签 1300–1700ms、滚动 17–30 个长帧，全屏书架书签 1200–1500ms。
-  assert.equal(cost.groups, 300);
-  assert.equal(cost.open, true);
-  assert.equal(cost.sections, 300);
-  assert.ok(cost.dock < 1000, 'Shelf bookmarks render quickly with many books: ' + cost.dock);
-  assert.ok(cost.overview < 1100, 'Full-screen shelf bookmarks open quickly with many books: ' + cost.overview);
+  // 两个列表都只为可见范围建分组和格子：300 本书、900 个书签里只有可见附近的几十个。
+  assert.equal(cost.count, '900');
   assert.ok(
-    cost.scrollLong <= 8 && cost.ovScrollLong <= 8,
+    cost.groups > 0 && cost.groups < 60 && cost.items < 200,
+    'Only nearby groups are built: ' + [cost.groups, cost.items],
+  );
+  assert.equal(cost.open, true);
+  assert.ok(cost.sections > 0 && cost.sections < 60, 'Only nearby sections are built: ' + cost.sections);
+  // 只建可见范围后：打开约 40–50ms / 110–200ms（原先约 370ms / 500–550ms）。书架书签栏滚动时现建格子，4 倍降速、每帧 300px 下
+  // 实测 6–11 个长帧（原先一次建好全部、靠 content-visibility 跳过绘制，0–1 个）；其中约一半来自专注模式 focus.css 里的 :has(:focus-visible)。
+  assert.ok(cost.dock < 400, 'Shelf bookmarks render quickly with many books: ' + cost.dock);
+  assert.ok(cost.overview < 600, 'Full-screen shelf bookmarks open quickly with many books: ' + cost.overview);
+  assert.ok(
+    cost.scrollLong <= 12 && cost.ovScrollLong <= 8,
     'Scrolling stays smooth: ' + [cost.scrollLong, cost.ovScrollLong],
   );
 

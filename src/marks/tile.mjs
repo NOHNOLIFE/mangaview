@@ -1,9 +1,9 @@
-import { isMedia } from './list.mjs';
+import { isMedia, key, endKey } from './list.mjs';
 import { nameStrip, fileStrip } from '../media/art.mjs';
 import { midName } from '../reader/view.mjs';
 import { shownName } from '../core/model.mjs';
 // 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名条、书签名与类型角标、区段标记）、
-// 区段的起点与区段书签两项、成对高亮、最近书签的位置、显示比例。
+// 区段的起点与区段书签两项、成对高亮、显示比例，以及列表复用格子用的内容签名（tileSig）。列表只为可见范围建格子（ui/vgrid.mjs）。
 export function install(ctx, S) {
   const { main, t, make, icon } = ctx;
   // 格子里的内容（书签列表、全屏书架书签、设置封面共用）：画面或媒体占位、媒体的文件名条与书签名 / 类型角标一行、生效区段的起点 / 区段书签标记。
@@ -49,12 +49,10 @@ export function install(ctx, S) {
       ),
       thumb = make('span', 'bm-thumb'),
       img = make('img');
-    const label = end
-      ? t('secEnd') + ' · ' + S.where(book, x, true)
-      : S.where(book, x) + (x.bm.end ? ' · ' + t('secStart') : '');
     item.dataset.id = x.bm.id;
     if (end) item.dataset.end = '';
-    item.setAttribute('aria-label', withBook ? ctx.title(book) + ' · ' + label : label);
+    item.setAttribute('aria-label', labelOf(book, x, withBook, end));
+    item._tk = end ? endKey(book, x.bm) : key(book, x.bm); // 缩略图的键：缩略图换了时列表据此重建这一格
     const name = S.name(book, x.bm);
     if (name && !isMedia(x.bm)) item.title = name;
     img.alt = '';
@@ -63,20 +61,46 @@ export function install(ctx, S) {
     face(thumb, img, book, x, end);
     item.append(
       thumb,
-      ctx.iconButton('pencil', t('bmRename'), () => S.editItem(item), 'bm-ren'),
+      button('bm-ren', t('bmRename'), () => S.editItem(item)),
       end
-        ? ctx.iconButton('close', t('secDelete'), () => S.dropEnd(book, x.bm), 'bm-del')
-        : ctx.iconButton('close', t('bmDelete'), () => S.drop(book, x.bm), 'bm-del'),
+        ? button('bm-del', t('secDelete'), () => S.dropEnd(book, x.bm))
+        : button('bm-del', t('bmDelete'), () => S.drop(book, x.bm)),
     );
+    item._bare = true;
     return item;
   }
+  // 铅笔 / 删除按钮：按钮一开始就在（可聚焦、读屏名称齐全），图标等这一格第一次悬停或聚焦时才画（arm）——它们平时不显示，
+  // 列表滚动时每格少建两个图标（svg use），快速滚动不掉帧。
+  function button(cls, label, action) {
+    const b = make('button', 'icon-btn ' + cls);
+    b.type = 'button';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.onclick = ctx.safe(action);
+    return b;
+  }
+  function arm(item) {
+    if (!item?._bare) return;
+    item._bare = false;
+    for (const b of item.querySelectorAll(':scope>.bm-ren,:scope>.bm-del'))
+      b.append(icon(b.classList.contains('bm-ren') ? 'pencil' : 'close'));
+  }
+  function labelOf(book, x, withBook, end) {
+    const label = end
+      ? t('secEnd') + ' · ' + S.where(book, x, true)
+      : S.where(book, x) + (x.bm.end ? ' · ' + t('secStart') : '');
+    return withBook ? ctx.title(book) + ' · ' + label : label;
+  }
+  // 格子内容的签名：页序、区段状态、读屏说明（含位置、名称、书名）、名称变了才重建这一格，否则列表重画时原样保留（已加载的图不闪）。
+  const tileSig = (book, x, withBook = false, end = false) =>
+    JSON.stringify([x.i, x.e, x.live, end, labelOf(book, x, withBook, end), S.name(book, x.bm)]);
   const markIcon = (kind) => {
     const el = make('span', 'bm-mk ' + kind);
     el.append(icon(kind === 'start' ? 'bm-start' : 'bm-end'));
     return el;
   };
   // 成对高亮：悬停或聚焦生效区段的起点或区段书签，两项一起以区段配色高亮（.mate）。box 为列表容器，sel 为项的选择器。
-  // 返回 set(项)，供列表自己管理选中项时调用（全屏书架书签的键盘选中）。
+  // 返回 set(项)，供列表自己管理选中项时调用（全屏书架书签的键盘选中）；set.apply(项) 给之后才建出的格子（滚入可见范围）补上高亮。
   function mates(box, sel = '.bm-item') {
     let hot = null;
     const set = (el) => {
@@ -86,27 +110,27 @@ export function install(ctx, S) {
       for (const e of box.querySelectorAll(sel + '.mate')) e.classList.remove('mate');
       if (id) for (const e of box.querySelectorAll(sel + '[data-id="' + CSS.escape(id) + '"]')) e.classList.add('mate');
     };
-    box.addEventListener('pointerover', (e) => set(e.target.closest(sel)));
+    box.addEventListener('pointerover', (e) => {
+      arm(e.target.closest('.bm-item'));
+      set(e.target.closest(sel));
+    });
     box.addEventListener('pointerleave', () =>
       set(box.contains(document.activeElement) ? document.activeElement.closest(sel) : null),
     );
-    box.addEventListener('focusin', (e) => set(e.target.closest(sel)));
+    box.addEventListener('focusin', (e) => {
+      arm(e.target.closest('.bm-item'));
+      set(e.target.closest(sel));
+    });
     box.addEventListener('focusout', (e) => {
       if (!box.contains(e.relatedTarget)) set(box.matches(':hover') ? box.querySelector(sel + ':hover') : null);
     });
+    set.apply = (el) => el.classList.toggle('mate', !!hot && el.dataset.id === hot);
     return set;
   }
-  // 最近书签（S.nearest 的 {id, end}）在列表里对应的一项（起点与区段书签各是一项）。scope 为所在的列表或分组。
-  const spotOf = (scope, r) =>
-    (r &&
-      scope?.querySelector(
-        '.bm-item[data-id="' + CSS.escape(r.id) + '"]' + (r.end ? '[data-end]' : ':not([data-end])'),
-      )) ||
-    null;
   // 列表（书签面板、书架书签栏）：区段两项的成对高亮；视频、音频书签悬停 / 聚焦时显示文件详情框（filecard.mjs），区段书签那一项是区段书签那一端。
-  // opts 原样交给 fileCard.attach（如 ready：浮出的面板淡入完成后才弹）。
+  // opts 原样交给 fileCard.attach（如 ready：浮出的面板淡入完成后才弹）。返回成对高亮的 set（见 mates）。
   function cards(box, opts) {
-    mates(box);
+    const mate = mates(box);
     ctx.fileCard?.attach(
       box,
       (target) => {
@@ -123,9 +147,10 @@ export function install(ctx, S) {
       },
       opts,
     );
+    return mate;
   }
   // 缩略图按视口形状截取；格子的比例限制在 3:4 ~ 4:3，避免窄窗口或宽屏下变成长条。书签图在格子里完整显示（contain，与缩略图一致，
   // 同样宽度下画面大小相当），比例不同时留边；全屏书签的「填充」模式才裁切（overview.css）。
   const ratio = () => String(Math.min(4 / 3, Math.max(3 / 4, main.clientWidth / Math.max(1, main.clientHeight))));
-  Object.assign(S, { tile, face, named, mates, spotOf, cards, ratio });
+  Object.assign(S, { tile, tileSig, face, named, mates, cards, ratio });
 }

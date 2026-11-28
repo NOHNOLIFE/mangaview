@@ -71,20 +71,25 @@
   font-size: 12px;
   font-weight: 600;
 }
+/* 书签列表：每行 4 格、间距 6px（panel.mjs 按同样的数值排布，只为可见范围建格子，绝对定位在 .bm-cells 里）。 */
 .bm-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-content: start;
-  gap: 6px;
+  position: relative;
   min-height: 0;
   padding: 4px 2px 2px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.bm-cells {
+  position: relative;
+}
 .bm-item {
   position: relative;
   min-width: 0;
   cursor: pointer;
+}
+.bm-cells > .bm-item,
+.sm-book > .bm-item {
+  position: absolute;
 }
 .bm-thumb {
   position: relative;
@@ -215,20 +220,32 @@
   flex: none;
   margin-left: auto;
 }
-/* 窄格子（书签面板、书架书签栏常见的 70–90px）：这一行收紧边距，角标省去类型图标（文件名条带扩展名，类型仍看得出），把宽度让给书签名；
-   铅笔 / 删除按钮略小，不碰左上角的区段标记。 */
-.bm-item,
+/* 窄格子（书签面板、书架书签栏常见的 70–90px，不宽于 110px）：这一行收紧边距，角标省去类型图标（文件名条带扩展名，类型仍看得出），把宽度让给书签名；
+   铅笔 / 删除按钮略小，不碰左上角的区段标记。书签面板、书架书签栏按排布算出的格子宽度给列表加 .bm-narrow（格子很多，不用逐格的容器查询），
+   设置封面的格子按容器查询。 */
 .cp-item.filed {
   container: bm-cell / inline-size;
 }
+.bm-narrow .bm-item > :is(.bm-del, .bm-ren) {
+  width: 20px;
+  height: 20px;
+}
+.bm-narrow .bm-item > .bm-ren {
+  right: 25px;
+}
+.bm-narrow .bm-row {
+  left: 3px;
+  right: 3px;
+  gap: 3px;
+}
+.bm-narrow .bm-row > .bm-name,
+.bm-narrow .bm-row > .bm-type {
+  padding: 1px 4px;
+}
+.bm-narrow .bm-row > .bm-type > .i {
+  display: none;
+}
 @container bm-cell (max-width: 110px) {
-  .bm-item > :is(.bm-del, .bm-ren) {
-    width: 20px;
-    height: 20px;
-  }
-  .bm-item > .bm-ren {
-    right: 25px;
-  }
   .bm-row {
     left: 3px;
     right: 3px;
@@ -409,6 +426,7 @@ body.shelfmarks {
   padding: 0 10px;
 }
 .sm-list {
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 0 10px 16px;
@@ -416,24 +434,19 @@ body.shelfmarks {
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-/* 每本书一组缩略图，不显示书名；组间留空，当前书的一组淡色高亮。
-   藏书很多时只排版、绘制可见附近的分组（content-visibility），排过的分组记住实际高度。 */
+/* 每本书一组缩略图，不显示书名；组间留空 8px，当前书的一组淡色高亮。组内边距 6px，格子不窄于 68px、间距 6px（同 auto-fill）。
+   dock.mjs 按这些数值排布，只为可见范围建分组和格子（绝对定位在 .sm-space 里，总高与真实一致）。 */
+.sm-space {
+  position: relative;
+}
 .sm-book {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
-  gap: 6px;
-  padding: 6px;
+  position: absolute;
+  left: 0;
+  right: 0;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
 }
-.sm-book + .sm-book {
-  margin-top: 8px;
-}
-/* 当前书的一组始终排版（列表定位、当前标记都在这一组里）。 */
 .sm-book.current {
-  content-visibility: visible;
   background: rgba(255, 122, 89, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.22);
 }
