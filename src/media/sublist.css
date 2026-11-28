@@ -1,0 +1,109 @@
+/* 字幕列表（sublist.mjs）：模态对话框（基础外观见 style.css 的 dialog），大小按所在窗口（主窗口或画中画窗口）自适应；
+   顶部是搜索框与关闭按钮，其下是虚拟列表（固定行高 44px，与 sublist.mjs ROW 一致）：开始时间 + 最多两行的文字。
+   正在显示（或之前最近）的一条带强调色的时间与左侧色条（.on），选中项与悬停同一种底色（.sel / :hover）。 */
+.sub-list {
+  width: min(560px, calc(100vw - 16px));
+  height: min(640px, calc(100vh - 16px));
+  max-width: none;
+  max-height: none;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.sl-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sl-find {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sl-find .i {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  width: 17px;
+  height: 17px;
+  color: var(--faint);
+  pointer-events: none;
+}
+.sl-find input {
+  width: 100%;
+  height: 33px;
+  padding-left: 33px;
+}
+.sl-close {
+  flex: none;
+}
+.sl-list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.sl-space {
+  position: relative;
+}
+.sl-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 14px 0 12px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sl-row:hover,
+.sl-row.sel {
+  background: var(--s3);
+}
+.sl-row.on {
+  border-left-color: var(--accent);
+}
+.sl-time {
+  flex: none;
+  min-width: 4ch;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.sl-row.on .sl-time {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sl-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 18px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.sl-none {
+  margin: 0;
+  padding: 24px 16px;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+.sl-none[hidden] {
+  display: none;
+}

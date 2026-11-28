@@ -79,6 +79,7 @@ const STYLES = [
   '../marks/bookmarks.css',
   './art.css',
   './subtitles.css',
+  './sublist.css',
   './filecard.css',
   './pipview.css',
   './piplist.css',

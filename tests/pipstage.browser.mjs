@@ -192,16 +192,16 @@ try {
   await click(...B(240, 200));
   await wait(() => paused(CLIP), 'a click pauses');
   assert.deepEqual([await js('reader.scrollTop'), await js('track()')], [top, CLIP], 'Nothing else happens');
-  await js(`elOf('${CLIP}').currentTime=1`);
-  await at(CLIP, 1);
+  await js(`elOf('${CLIP}').currentTime=0`);
+  await at(CLIP, 0);
 
   // ---- 横向拖动：提示显示在面板里（不在主窗口），与主窗口的提示同一个样子（只按内容区缩放），在内容区中上部；松手定位，不算点击。
   await mouse('mousePressed', ...B(100, 150));
-  for (let x = 100; x <= 180; x += 20) {
+  for (let x = 100; x <= 140; x += 10) {
     await mouse('mouseMoved', ...B(x, 151));
     await js('frame()');
   }
-  assert.deepEqual([await js('hudOf(box)'), await js('mainHud().hidden')], ['+0:01 → 0:02', true], 'Hint in the panel');
+  assert.deepEqual([await js('hudOf(box)'), await js('mainHud().hidden')], ['+0:02 → 0:02', true], 'Hint in the panel');
   const look = (sel) =>
     js(`(()=>{const h=${sel},c=getComputedStyle(h),i=getComputedStyle(h.querySelector('.i')),f=parseFloat(c.fontSize),px=v=>Math.round(parseFloat(v)/f*100)/100;
       return {border:c.borderTopWidth+' '+c.borderTopStyle+' '+c.borderTopColor,bg:c.backgroundColor,shadow:c.boxShadow,weight:c.fontWeight,radius:px(c.borderTopLeftRadius),
@@ -218,7 +218,7 @@ try {
     'Upper middle of the content, full size',
   );
   await shot('pipstage-hud');
-  await mouse('mouseReleased', ...B(180, 151));
+  await mouse('mouseReleased', ...B(140, 151));
   await at(CLIP, 2);
   await delay(300);
   assert.equal(await paused(CLIP), true, 'Dragging is not a click');

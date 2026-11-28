@@ -1,6 +1,6 @@
 // 外挂字幕的显示：字幕按钮（开关、多个字幕时的选择菜单；登记在 ctx.player.add，card: false：按钮只在总控栏右区（reader/controlbar.mjs），
 // 作用于文件栏显示的那个媒体，菜单按所点的按钮定位）、读取与缓存、随播放时间更新。
-// 没有字幕可显示（没有字幕文件，或字幕关着）的媒体页带 .mv-nosubs：音频卡片的字幕区改为显示阶梯音柱（shell.css）。
+// 没有字幕可显示（没有字幕文件，或字幕关着）的媒体页带 .mv-nosubs：音频卡片的字幕区改为显示音柱（shell.css、wave.mjs）。
 // - 配对只看文件名，在导入、刷新列目录时顺带完成（sources.mjs，记在 page.subs）；解析在 core/subtitles.mjs。
 // - 只在该媒体第一次要显示字幕时（字幕开着、播放器挂上源）读字幕文件，解析结果在会话内缓存（CACHE 条），
 //   之后每次挂上源只取文件的大小和修改时间，变了才重读；读不到时简短提示，不影响播放。
@@ -8,10 +8,14 @@
 //   没选过的默认取与媒体完全同名的，其次按文件名顺序第一个（model.mjs defaultSub）。
 // - 显示在面板（shell.mjs）建好的字幕容器 p.subs（.mv-subs）里：视频叠在画面底部（全屏同样显示），音频在卡片里始终占位 3 行的字幕区。
 // 时间更新：timeupdate，视频播放中另用 requestVideoFrameCallback 逐帧；定位、变速、只播区段的跳转后立即刷新；卸载源时清空。
+// - 字幕文字可以操作（手势在 surface.mjs，只对当前曲目）：单击打开字幕列表（sublist.mjs，在字幕所在的窗口里），横向拖动跳到上一条 / 下一条。
+//   为此对外提供 ctx.media.subs：cues(播放器) 它正在用的字幕（没有、关着、还没读到为 null），open(播放器, 字幕元素) 打开字幕列表（打开了返回 true）。
+//   字幕换了、关了、源被卸载时开着的列表随之关闭。
 import { extend } from '../core/lang.mjs';
 import { fileOf, defaultSub } from '../core/model.mjs';
 import { subsOf, subFile } from '../core/sources.mjs';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
+import { sublist } from './sublist.mjs';
 
 extend({
   mvSubs: ['Subtitles', '字幕', '字幕', '자막'],
@@ -33,7 +37,8 @@ export function install(ctx) {
   let on = get('subs', true) !== false;
   const cache = new Map(), // 书 id、页名、字幕文件名 → {stamp,cues}，最近用过的在末尾
     state = new WeakMap(), // 播放器 → {box,cue,file,cues,loading,token,frame,sig}
-    failed = new Set(); // 本次会话已提示过读不到的字幕
+    failed = new Set(), // 本次会话已提示过读不到的字幕
+    list = sublist(ctx);
   const limit = (p, ms) => {
     let tm;
     return Promise.race([
@@ -80,6 +85,7 @@ export function install(ctx) {
     });
     // 卸载源（离开视窗、播不了）：清空显示，下次挂上源时重新核对文件。
     el.addEventListener('emptied', () => {
+      list.drop(p);
       stopFrames(p);
       s.token++;
       s.loading = false;
@@ -124,12 +130,14 @@ export function install(ctx) {
     p.node.classList.toggle('mv-nosubs', !(on && chosen(p)));
     const file = on && p.state === 'ready' ? chosen(p) : null;
     if (!file) {
+      list.drop(p);
       s.cues = null;
       s.file = null;
       draw(p);
       return;
     }
     if (s.file === file && (s.cues || s.loading)) return draw(p);
+    list.drop(p);
     s.file = file;
     s.cues = null;
     draw(p);
@@ -170,6 +178,18 @@ export function install(ctx) {
     setup(p);
     show(p);
   });
+  // ---- 字幕上的操作（surface.mjs）用：正在用的字幕、打开字幕列表。
+  const using = (p) => {
+    const s = state.get(p);
+    return on && p.state === 'ready' && s?.cues?.length ? s.cues : null;
+  };
+  ctx.media.subs = {
+    cues: using,
+    open: (p, cue) => {
+      const cues = using(p);
+      return !!cues && list.open(p, cues, cue);
+    },
+  };
 
   // ---- 开关与选择菜单（.menu-pop）：只有一个字幕时按钮直接开 / 关；有多个时弹出菜单：关闭 + 各个字幕。
   const menu = make('div', 'menu-pop mv-subs-pop');

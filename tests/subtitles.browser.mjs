@@ -217,7 +217,7 @@ try {
     'In the panel container, no controls in the picture',
   );
   assert.equal(await js(`document.querySelectorAll('.mv-subs-own').length`), 0, 'No fallback container');
-  assert.match(box.bg, /^rgba\(0, 0, 0, 0\.\d+\)$/);
+  assert.equal(box.bg, 'rgba(0, 0, 0, 0)', 'No dark background: white text with a black outline');
   // 字号（比早先的大约 20%）：页内视频 clamp(19px, 3.36vw, 40px)。
   const vfont = await js(
     `(()=>{const s=getComputedStyle(node('01 clip.webm').querySelector('.mv-cue'));return [parseFloat(s.fontSize),innerWidth];})()`,

@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isContent, isSub, pairSubs, defaultSub } from '../../src/core/model.mjs';
-import { parseSubs, decodeSubs, encodings, cuesAt, clockOf } from '../../src/core/subtitles.mjs';
+import {
+  parseSubs,
+  decodeSubs,
+  encodings,
+  cuesAt,
+  clockOf,
+  cueIndex,
+  cueStep,
+  findCues,
+} from '../../src/core/subtitles.mjs';
 import {
   skipped,
   scan,
@@ -300,4 +309,64 @@ test('文件选择器回退：字幕只在本次会话持有 File，不写进记
     [['v.mp4', ['v.srt'], null]],
   );
   assert.equal(await (await subFile({ sources: [] }, g.pages[0], 'v.srt')).text(), 'S');
+});
+
+// 字幕列表与字幕上的拖动用的规则：0–2 第一句，3–4 第二句，4–5 与 4–9 重叠，9.5–10 最后一句。
+const LIST = [
+  { start: 0, end: 2, text: 'Hello World' },
+  { start: 3, end: 4, text: 'second' },
+  { start: 4, end: 5, text: 'Ｆｕｌｌ width' },
+  { start: 4, end: 9, text: 'long sign' },
+  { start: 9.5, end: 10, text: 'last hello' },
+];
+test('字幕列表的高亮：正在显示的一条，否则之前最近的一条，都没有则第一条', () => {
+  assert.equal(cueIndex([], 1), -1);
+  assert.equal(cueIndex(null, 1), -1);
+  assert.equal(cueIndex(LIST, 1), 0, 'showing');
+  assert.equal(cueIndex(LIST, 2.5), 0, 'between: the one before');
+  assert.equal(cueIndex(LIST, 3), 1, 'exactly at the start');
+  assert.equal(cueIndex(LIST, 4.5), 3, 'overlapping: the one that started last');
+  assert.equal(cueIndex(LIST, 6), 3, 'a long one still showing');
+  assert.equal(cueIndex(LIST, 9.2), 3, 'after everything ended: the one that started last');
+  assert.equal(cueIndex(LIST, 20), 4);
+  const late = [
+    { start: 5, end: 6, text: 'x' },
+    { start: 7, end: 8, text: 'y' },
+  ];
+  assert.equal(cueIndex(late, 1), 0, 'before the first: the first');
+  assert.equal(cueIndex(late, NaN), 0);
+});
+test('字幕上的拖动：上一条 / 下一条的开始时间，一次一条', () => {
+  assert.equal(cueStep(LIST, 1, 1), 1);
+  assert.equal(cueStep(LIST, 1, -1), -1, 'nothing before the first');
+  assert.equal(cueStep(LIST, 2.5, 1), 1, 'in a gap: the next one');
+  assert.equal(cueStep(LIST, 2.5, -1), 0, 'in a gap: back to the one just shown');
+  assert.equal(cueStep(LIST, 3, -1), 0, 'showing: the one before it');
+  assert.equal(cueStep(LIST, 3, 1), 2);
+  assert.equal(cueStep(LIST, 3 - 0.01, 1), 2, 'just before the start counts as on it');
+  assert.equal(cueStep(LIST, 3 - 0.01, -1), 0);
+  assert.equal(LIST[cueStep(LIST, 4, -1)].start, 3, 'two starting together count as one');
+  assert.equal(cueStep(LIST, 4.5, 1), 4);
+  assert.equal(cueStep(LIST, 9.6, 1), -1, 'nothing after the last');
+  assert.equal(cueStep(LIST, 9.6, -1), 3);
+  assert.equal(cueStep(LIST, 0, -1), -1);
+  assert.equal(cueStep([], 1, 1), -1);
+  assert.equal(cueStep(LIST, NaN, 1), -1);
+  // 连续向前：每次落在下一条的开始时间，依次走完
+  const seen = [];
+  for (let t = 0, i; (i = cueStep(LIST, t, 1)) >= 0; t = LIST[i].start) seen.push(LIST[i].start);
+  assert.deepEqual(seen, [3, 4, 9.5]);
+  // 连续向后
+  const back = [];
+  for (let t = 9.5, i; (i = cueStep(LIST, t, -1)) >= 0; t = LIST[i].start) back.push(LIST[i].start);
+  assert.deepEqual(back, [4, 3, 0]);
+});
+test('字幕列表的搜索：不区分大小写与全角半角，空白搜索是全部', () => {
+  assert.deepEqual(findCues(LIST, ''), [0, 1, 2, 3, 4]);
+  assert.deepEqual(findCues(LIST, '  '), [0, 1, 2, 3, 4]);
+  assert.deepEqual(findCues(LIST, 'hello'), [0, 4]);
+  assert.deepEqual(findCues(LIST, ' HELLO '), [0, 4]);
+  assert.deepEqual(findCues(LIST, 'full'), [2]);
+  assert.deepEqual(findCues(LIST, 'nothing'), []);
+  assert.deepEqual(findCues(null, 'x'), []);
 });
