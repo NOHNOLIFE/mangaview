@@ -245,7 +245,7 @@ try {
   const SEC = 'rgb(90, 180, 255)';
   const items = (root = '.bm-panel') =>
     js(
-      `[...document.querySelectorAll('${root} .bm-item')].map(e=>[e.dataset.id,'end' in e.dataset,e.getAttribute('aria-label'),e.querySelector(':scope>.bm-thumb>.bm-name')?.textContent??null,e.querySelector(':scope>.bm-thumb>.bm-file>.mid-name')?.textContent??null])`,
+      `[...document.querySelectorAll('${root} .bm-item')].map(e=>[e.dataset.id,'end' in e.dataset,e.getAttribute('aria-label'),e.querySelector(':scope>.bm-thumb>.bm-name,:scope>.bm-thumb>.bm-row>.bm-name')?.textContent??null,e.querySelector(':scope>.bm-thumb>.mv-fname>.mid-name')?.textContent??null])`,
     );
   await menu();
   const list1 = await items();
@@ -260,13 +260,13 @@ try {
     ['i1a', true, 'Section bookmark · Page 3', null, null],
     ['i2b', false, 'Page 3', null, null],
   ]);
-  // 媒体书签：名称不带文件名；文件名（不含扩展名）另占一行，也在读屏说明里；图片书签没有文件名行。
+  // 媒体书签：名称不带文件名；文件名（与缩略图一样带扩展名）在最底下的文件名条上，读屏说明里是不带扩展名的文件名；图片书签没有文件名条。
   assert.deepEqual(list1.slice(25), [
-    ['c1', false, 'Page 13 · clip · 0:01 · Bookmark1', 'Bookmark1', 'clip'],
-    ['s2', false, 'Page 14 · song · 0:02 · Bookmark1', 'Bookmark1', 'song'],
-    ['s3', false, 'Page 14 · song · 0:03 · Verse', 'Verse', 'song'],
-    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2 · Section start', 'Bookmark2', 'song'],
-    ['s5', true, 'Section bookmark · Page 14 · song · 0:08', 'Bookmark2', 'song'],
+    ['c1', false, 'Page 13 · clip · 0:01 · Bookmark1', 'Bookmark1', 'clip.webm'],
+    ['s2', false, 'Page 14 · song · 0:02 · Bookmark1', 'Bookmark1', 'song.wav'],
+    ['s3', false, 'Page 14 · song · 0:03 · Verse', 'Verse', 'song.wav'],
+    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2 · Section start', 'Bookmark2', 'song.wav'],
+    ['s5', true, 'Section bookmark · Page 14 · song · 0:08', 'Bookmark2', 'song.wav'],
   ]);
   const nth = (n, sel = '') => '.bm-panel .bm-item:nth-child(' + n + ')' + sel;
   const [t1, ts, te] = await Promise.all([
@@ -302,33 +302,28 @@ try {
     async () => /rgb\(90, 180, 255\) 0px 0px 0px 2px/.test(await ring(nth(6, ' .bm-thumb'))),
     'Hovering the start highlights the end',
   );
-  // 名称叠在缩略图下沿，底色接近不透明；文件名行紧贴在名称上方、同样占满宽度，类型角标在文件名行的右端。
+  // 文件名条叠在缩略图下沿、占满宽度，底色接近不透明；其上一行左端是书签名、右端是类型角标，两者不重叠（各处的细节见 marktiles.browser.mjs）。
   await js(`document.querySelector('.bm-panel .bm-grid').scrollTop=1e5`);
   await delay(100);
   const [nt, nn, nb, nf] = await Promise.all([
     box(nth(27, ' .bm-thumb')),
-    box(nth(27, ' .bm-name')),
+    box(nth(27, ' .bm-row>.bm-name')),
     box(nth(27, ' .bm-type')),
-    box(nth(27, ' .bm-file')),
+    box(nth(27, ' .mv-fname')),
   ]);
   assert.ok(
-    Math.abs(nn.bottom - nt.bottom) < 0.5 && Math.abs(nn.left - nt.left) < 0.5 && Math.abs(nn.right - nt.right) < 0.5,
+    Math.abs(nf.bottom - nt.bottom) < 0.5 && Math.abs(nf.left - nt.left) < 0.5 && Math.abs(nf.right - nt.right) < 0.5,
+    'File name strip at the bottom',
   );
-  assert.ok(
-    Math.abs(nf.bottom - nn.top) < 0.5 && Math.abs(nf.left - nt.left) < 0.5 && Math.abs(nf.right - nt.right) < 0.5,
-    'File name line right above the name',
-  );
-  assert.ok(
-    nb.bottom <= nn.top + 0.5 && nb.top >= nf.top - 0.5 && nb.right <= nf.right + 0.5,
-    'Type badge in the file line',
-  );
+  assert.ok(nb.bottom <= nf.top + 0.5 && nn.bottom <= nf.top + 0.5, 'Name and type badge above the file strip');
+  assert.ok(nn.left < nb.left && nn.right <= nb.left + 0.5, 'Name on the left, type badge on the right');
   assert.equal(
-    await js(`getComputedStyle(document.querySelector('${nth(27, ' .bm-file')}')).backgroundColor`),
+    await js(`getComputedStyle(document.querySelector('${nth(27, ' .mv-fname')}')).backgroundColor`),
     'rgba(10, 10, 12, 0.88)',
   );
   assert.equal(
-    await js(`getComputedStyle(document.querySelector('${nth(27, ' .bm-name')}')).backgroundColor`),
-    'rgba(10, 10, 12, 0.88)',
+    await js(`getComputedStyle(document.querySelector('${nth(27, ' .bm-row>.bm-name')}')).backgroundColor`),
+    'rgba(0, 0, 0, 0.78)',
   );
   // 音频书签：书有封面（默认封面取自第一张图）时以封面作背景。
   await wait(() =>
@@ -384,9 +379,15 @@ try {
   p = await box(nth(27, ' .bm-ren'));
   await click(p.x, p.y);
   assert.deepEqual(await editor(), ['Bookmark1', 'Bookmark1', 's2']);
+  // 媒体书签：输入框盖住文件名条上方的书签名一行，不盖住文件名条。
   const ed = await box(nth(27, ' .bm-edit')),
-    th = await box(nth(27, ' .bm-thumb'));
-  assert.ok(Math.abs(ed.bottom - th.bottom) < 0.5 && Math.abs(ed.width - th.width) < 0.5, 'Editor over the name');
+    th = await box(nth(27, ' .bm-thumb')),
+    row = await box(nth(27, ' .bm-row')),
+    fs = await box(nth(27, ' .mv-fname'));
+  assert.ok(
+    ed.top <= row.top + 0.5 && Math.abs(ed.bottom - fs.top) < 0.5 && Math.abs(ed.width - th.width) < 0.5,
+    'Editor over the name',
+  );
   await shot('marknames-edit');
   await type('Zzz');
   await tap('Escape');

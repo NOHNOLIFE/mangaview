@@ -105,7 +105,7 @@
   height: 100%;
   object-fit: contain;
 }
-/* 媒体书签：还没有画面的视频是占位小块（类型图标），音频是音频的图（封面或占位图）；名称叠在下沿（.bm-name），时间点在类型角标（.bm-type）里。 */
+/* 媒体书签：还没有画面的视频是占位小块（类型图标），音频是音频的图（封面或占位图）；文件名、书签名与类型角标叠在下部（见下面的 .bm-row）。 */
 .bm-ph {
   position: absolute;
   inset: 0;
@@ -148,9 +148,9 @@
 .cp-item {
   position: relative;
 }
-/* 名称：叠在缩略图下沿，一行，超出省略；底色接近不透明（白底页面上对比度仍远高于 4.5:1）。有名称时类型角标、页码移到它上方。
-   缩略图里音频的文件名条也是它（media/art.mjs nameStrip）。 */
-.bm-name {
+/* 下沿的文字条（media/art.mjs strip）：图片书签的名称条（.bm-name，改过名时）与视频、音频的文件名条（.mv-fname，媒体书签与缩略图里的音频共用）。
+   一行，超出省略（文件名省略中间）；底色接近不透明（白底页面上对比度仍远高于 4.5:1）。 */
+.mv-strip {
   position: absolute;
   z-index: 1;
   left: 0;
@@ -167,62 +167,93 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.bm-name > .mid-name {
+.mv-strip > .mid-name {
   justify-content: flex-start;
 }
-.named > .bm-type,
+/* 有文字条时，类型角标、全屏书签的页码移到它上方（缩略图里的音频：角标在文件名条上方的右端，见 media/media.css）。 */
+:is(.named, .filed) > .bm-type,
 .ov-mark.named > .ov-n {
   bottom: 24px;
 }
 .named > .bm-ph:not(.mv-art) {
   padding-bottom: 44px; /* 图标居中在名称和类型角标之上，不被盖住 */
 }
-/* 视频、音频书签的文件名行（tile.mjs fileLine）：贴在名称条上方，与名称各占一行，同样的底色；文件名省略中间，类型角标（图标 + 时间点）在右端。 */
-.bm-file {
+/* 视频、音频书签（tile.mjs fileLine）：最底下是文件名条，其上一行（.bm-row，与缩略图的类型角标同一高度）左端是书签名，右端是类型角标；
+   书签名过长省略末尾，与角标之间留空，不重叠。页码（全屏书签）再往上一行，铅笔 / 删除按钮与区段标记在上沿，互不重叠。 */
+.bm-row {
   position: absolute;
   z-index: 1;
-  left: 0;
-  right: 0;
-  bottom: 20px;
+  left: 4px;
+  right: 4px;
+  bottom: 24px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 4px;
   height: 18px;
-  padding: 0 4px 0 6px;
-  overflow: hidden;
-  background: rgba(10, 10, 12, 0.88);
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 10.5px;
-  line-height: 18px;
   pointer-events: none;
 }
-.filed:not(.named) > .bm-file {
-  bottom: 0;
+.bm-row > .bm-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 1px 5px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.bm-file > .mid-name {
-  flex: 1 1 auto;
-  justify-content: flex-start;
+.bm-row > .bm-name:empty {
+  visibility: hidden;
 }
-.bm-file > .bm-type {
+.bm-row > .bm-type {
   position: static;
   flex: none;
-  padding: 0;
-  background: none;
-  color: #fff;
-  line-height: 18px;
+  margin-left: auto;
+}
+/* 窄格子（书签面板、书架书签栏常见的 70–90px）：这一行收紧边距，角标省去类型图标（文件名条带扩展名，类型仍看得出），把宽度让给书签名；
+   铅笔 / 删除按钮略小，不碰左上角的区段标记。 */
+.bm-item,
+.cp-item.filed {
+  container: bm-cell / inline-size;
+}
+@container bm-cell (max-width: 110px) {
+  .bm-item > :is(.bm-del, .bm-ren) {
+    width: 20px;
+    height: 20px;
+  }
+  .bm-item > .bm-ren {
+    right: 25px;
+  }
+  .bm-row {
+    left: 3px;
+    right: 3px;
+    gap: 3px;
+  }
+  .bm-row > .bm-name,
+  .bm-row > .bm-type {
+    padding: 1px 4px;
+  }
+  .bm-row > .bm-type > .i {
+    display: none;
+  }
 }
 .ov-mark.filed > .ov-n {
-  bottom: 42px;
+  bottom: 44px;
 }
 .filed > .bm-ph:not(.mv-art) {
-  padding-bottom: 40px; /* 图标居中在名称和文件名行之上 */
+  padding-bottom: 44px; /* 图标居中在文件名条与书签名一行之上 */
 }
 /* 全屏书架书签：页码在左下角，类型角标在右下角，铅笔按钮在右上角。 */
 .ov-mark > .ov-n {
   right: auto;
   left: 3px;
 }
-/* 就地重命名（rename.mjs）：输入框盖在名称的位置。 */
+/* 就地重命名（rename.mjs）：输入框盖在书签名的位置：图片书签在下沿，视频、音频书签盖住文件名条上方的书签名一行。 */
 .bm-edit {
   position: absolute;
   z-index: 3;
@@ -242,6 +273,9 @@
   color: #fff;
   font-size: 12px;
   user-select: text;
+}
+.filed > .bm-edit {
+  bottom: 20px;
 }
 .bm-thumb.empty::before {
   content: '';

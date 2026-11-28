@@ -4,7 +4,7 @@ import { isMedia, list } from './list.mjs';
 // 书签的名称与位置文案（书签项的读屏说明、提示、搜索）。
 // 名称存为完整字符串 bm.label：媒体书签都有名称（应用内新增为「书签N」，.pbf 导入为 .pbf 里的原名，原名为空时为「书签N」，见 pbf.mjs），
 // 图片书签只有手动改过才有。named：用户手动改过的名称（不被 .pbf 覆盖）；pbfName：.pbf 里的原名（跟随 .pbf 改名时比较它）。
-// N 接着同一个媒体文件里已有的最大序号；「书签」按创建时的界面语言。所在的文件名不进名称，由书签列表项另起一行显示（tile.mjs）。
+// N 接着同一个媒体文件里已有的最大序号；「书签」按创建时的界面语言。所在的文件名不进名称，由书签列表项最底下的文件名条显示（tile.mjs）。
 // bare：名称已是这种格式。旧版本的名称带「<文件名>-」前缀（<文件名> 不含路径和扩展名）：没有 bare 的媒体书签读入时去掉前缀
 // （凡以它开头的都去掉，去掉后为空的按默认名称），再补上 bare；多个窗口同时处理得出同样的结果，按 id 合并不重复、不丢。
 // 读取名称一律经 nameOf / ctx.marks.name，不各自读 label。
@@ -154,7 +154,5 @@ export function install(ctx, S) {
     if (i < 0) return t('bmGone') + media + (n ? ' · ' + n : '');
     return fmt('bmPage', { n: i + 1 }) + (media ? media + ' · ' + clock(m.t) : '') + (n ? ' · ' + n : '');
   }
-  // 媒体书签所在的文件名（不含路径和扩展名，列表项的文件名行用它）；图片书签为空字符串。
-  const fileOfMark = (book, m) => (isMedia(m) ? fileStem(book, m.name) : '');
-  Object.assign(S, { where, name, fresh, fallback, rename, ensure, word, file: fileOfMark });
+  Object.assign(S, { where, name, fresh, fallback, rename, ensure, word });
 }

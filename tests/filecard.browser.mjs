@@ -214,12 +214,12 @@ try {
   assert.deepEqual(ratios.media, [true, true, true], 'Media tiles use the full-screen cell ratio ' + ratios.r);
   assert.ok(Math.abs(cell - ratios.r) < 0.02, 'Same as the full-screen grid cells: ' + cell + ' / ' + ratios.r);
   const audio = await js(
-    "(()=>{const p=rail('03 song.wav'),t=p.querySelector('.mv-tile.audio'),b=t.querySelector(':scope>.bm-type'),n=t.querySelector(':scope>.bm-name'),k=preview.querySelector('.pv-mk[data-name=\"03 song.wav\"] .mk'),r=x=>x.getBoundingClientRect();" +
-      "return {art:t.classList.contains('mv-art'),named:t.classList.contains('named'),name:n?.textContent,music:b?.querySelector('use')?.getAttribute('href'),badgeRight:Math.round(r(t).right-r(b).right),badgeAbove:r(b).bottom<=r(n).top+.5,nameBottom:Math.round(r(t).bottom-r(n).bottom),mk:k?Math.round(r(t).right-r(k).right)<=4&&r(k).top-r(t).top<=4:false,title:p.title,imgTitle:rail('01.svg').title,buttons:t.querySelectorAll('button').length}})()",
+    "(()=>{const p=rail('03 song.wav'),t=p.querySelector('.mv-tile.audio'),b=t.querySelector(':scope>.bm-type'),n=t.querySelector(':scope>.mv-fname'),k=preview.querySelector('.pv-mk[data-name=\"03 song.wav\"] .mk'),r=x=>x.getBoundingClientRect();" +
+      "return {art:t.classList.contains('mv-art'),filed:t.classList.contains('filed'),name:n?.textContent,music:b?.querySelector('use')?.getAttribute('href'),badgeRight:Math.round(r(t).right-r(b).right),badgeAbove:r(b).bottom<=r(n).top+.5,nameBottom:Math.round(r(t).bottom-r(n).bottom),mk:k?Math.round(r(t).right-r(k).right)<=4&&r(k).top-r(t).top<=4:false,title:p.title,imgTitle:rail('01.svg').title,buttons:t.querySelectorAll('button').length}})()",
   );
   assert.deepEqual(audio, {
     art: true,
-    named: true,
+    filed: true,
     name: '03 song.wav',
     music: '#i-music',
     badgeRight: 4,

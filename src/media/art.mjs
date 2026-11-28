@@ -1,5 +1,6 @@
 // 音频的图：音频卡片右侧的小图、音频书签、缩略图栏 / 全屏缩略图里的音频小块三处共用。
-// 音频书签和缩略图里的音频是同一种样子：整格是音频的图，右下角类型角标（typeBadge：图标 + 时间点 / 时长），下沿名称条（nameStrip）。
+// 媒体书签和缩略图里的视频、音频是同一套格子文字：下沿是文件名条（fileStrip，与缩略图同一段代码与样式），其上一行右端是类型角标
+// （typeBadge：图标 + 时间点 / 时长；书签在这一行的左端另有书签名，marks/tile.mjs）。图片书签改过名时下沿是名称条（nameStrip）。
 // 所在的书有封面时显示书的当前封面（ctx.coverBg，自定义封面优先；封面换了经 'cover' 事件跟着变）；没有封面时是占位图：
 // 按文件名自动配色（同名同色）的浅色渐变 + 音符，由 art.css 现场画出，不用图片文件。
 import { norm } from '../core/match.mjs';
@@ -61,17 +62,17 @@ export function typeBadge(ctx, kind, s) {
   if (Number.isFinite(s)) el.append(ctx.make('span', '', clock(s)));
   return el;
 }
-// 下沿的名称条（书签名称、缩略图里音频的文件名共用）：一行，超出省略；content 为文字或元素（文件名用 midName，省略中间）。
-// 有名称时格子带 .named，类型角标移到名称条之上；content 为空时移除。返回名称条（没有为 null）。
-export function nameStrip(ctx, holder, content) {
-  let el = holder.querySelector(':scope>.bm-name');
-  holder.classList.toggle('named', !!content);
+// 下沿的文字条（.mv-strip，一行，超出省略）：名称条 nameStrip（.bm-name，图片书签的名称，格子带 .named）与文件名条 fileStrip
+// （.mv-fname，视频、音频的文件名，格子带 .filed）。content 为文字或元素；为空时移除。返回文字条（没有为 null）。
+function strip(ctx, holder, cls, flag, content) {
+  let el = holder.querySelector(':scope>.' + cls);
+  holder.classList.toggle(flag, !!content);
   if (!content) {
     el?.remove();
     return null;
   }
   if (!el) {
-    el = ctx.make('span', 'bm-name');
+    el = ctx.make('span', cls + ' mv-strip');
     el.setAttribute('aria-hidden', 'true');
     holder.append(el);
   }
@@ -79,3 +80,39 @@ export function nameStrip(ctx, holder, content) {
   else el.replaceChildren(content);
   return el;
 }
+export const nameStrip = (ctx, holder, content) => strip(ctx, holder, 'bm-name', 'named', content);
+// 文件名条（缩略图里的音频、媒体书签共用）：name 为 reader/view.mjs 的 midName(shownName(页))，即带扩展名（散图带相对目录）、过长省略中间。
+// 有文件名条时类型角标移到它上方（样式在 bookmarks.css 的 .mv-strip / .filed）。
+export const fileStrip = (ctx, holder, name) => strip(ctx, holder, 'mv-fname', 'filed', name);
+
+// 音频的图的比例（高 / 宽），全屏缩略图、全屏书签的瀑布流按它排：有封面时是封面图的比例，没有封面时是占位图的固有比例（正方形，
+// 与音频卡片的小图一致）。封面图是已在内存里的小缩略图（ctx.bookCover），只解码取尺寸，结果按地址缓存。
+export const ART_RATIO = 1;
+const RATIO_MIN = 0.4,
+  RATIO_MAX = 2.5,
+  byUrl = new Map(), // 封面地址 → Promise<比例>（最多 64 项；同一张封面只解码一次）
+  byBook = new Map(); // 书 id → 最近一次得到的比例（再次打开时先用它，不跳动）
+function ratioOf(url) {
+  let p = byUrl.get(url);
+  if (p) return p;
+  const img = new Image();
+  img.src = url;
+  p = img.decode().then(
+    () =>
+      img.naturalWidth && img.naturalHeight
+        ? Math.min(RATIO_MAX, Math.max(RATIO_MIN, img.naturalHeight / img.naturalWidth))
+        : ART_RATIO,
+    () => ART_RATIO,
+  );
+  if (byUrl.size >= 64) byUrl.delete(byUrl.keys().next().value);
+  byUrl.set(url, p);
+  return p;
+}
+// artRatio(ctx, 书) → Promise<比例>；knownRatio(书) → 已知的比例（还没取过为 undefined）。封面换了（'cover' 事件）后重新调用即得新比例。
+export async function artRatio(ctx, book) {
+  const url = book && ctx.bookCover ? await ctx.bookCover(book).catch(() => null) : null,
+    r = url ? await ratioOf(url) : ART_RATIO;
+  if (book) byBook.set(book.id, r);
+  return r;
+}
+export const knownRatio = (book) => (book ? byBook.get(book.id) : undefined);
