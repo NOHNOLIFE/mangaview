@@ -1,16 +1,18 @@
-// 书籍列表的布局与焦点：普通网格 / 瀑布流两种绝对定位布局、只挂载可见范围附近的卡片（虚拟列表）、
+// 书籍列表的布局与焦点：显示模式（全图显示 / 填充为等大的格子，封面完整显示 / 裁剪铺满；瀑布流按封面比例）、绝对定位、只挂载可见范围附近的卡片（虚拟列表）、
 // 选中的卡片（鼠标与键盘同一状态）与方向键导航。卡片内容见 card.mjs，何时重画见 shelf.mjs 的 draw。
 import { $ } from './util.mjs';
+import { modeOf } from '../ui/viewmode.mjs';
 
 export function install(ctx, S) {
-  const { books, make, safe, get, shelf } = ctx,
+  const { books, make, safe, get, put, shelf } = ctx,
     holder = $('books');
   const card = (...a) => S.card(...a);
   const fill = (...a) => S.fill(...a);
   const sig = (...a) => S.sig(...a);
   const ratioOf = (...a) => S.ratioOf(...a);
-  // ---- 列表：两种布局，都用绝对定位，只挂载可见范围附近的卡片，数千本书也只有几十个节点。
-  // 普通网格（默认）：等宽等高的单元格按行对齐，封面裁切填满；瀑布流：按封面比例，依次放进最短的一列，阅读顺序大体从左到右。
+  // ---- 列表：两种排法，都用绝对定位，只挂载可见范围附近的卡片，数千本书也只有几十个节点。
+  // 网格（全图显示、填充）：等宽等高的单元格按行对齐，全图显示时封面完整显示（比例不同时留边），填充（默认）时裁切铺满；
+  // 瀑布流：按封面比例，依次放进最短的一列，阅读顺序大体从左到右。
   // 卡片按书 id 复用：删除、移动、改名后只更新受影响的卡片，其余卡片和已加载的封面保持不动，位置变化以过渡移动。
   const MIN = 168,
     grid = make('div', 'grid'),
@@ -30,7 +32,18 @@ export function install(ctx, S) {
     const s = getComputedStyle(holder);
     return holder.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
   };
-  S.layoutMode = get('shelfLayout', 'grid') === 'masonry' ? 'masonry' : 'grid';
+  // 显示模式：shelfDisplay，默认填充；旧版的 shelfLayout 为 masonry 时首次沿用瀑布流，之后删掉旧键。
+  const legacy = get('shelfLayout', null);
+  if (legacy != null) {
+    if (get('shelfDisplay', null) == null && legacy === 'masonry') put('shelfDisplay', 'masonry');
+    ctx.dropKey('shelfLayout');
+  }
+  function setViewMode(m) {
+    S.viewMode = modeOf(m, 'fill');
+    S.layoutMode = S.viewMode === 'masonry' ? 'masonry' : 'grid';
+    grid.classList.toggle('fit', S.viewMode === 'fit');
+  }
+  setViewMode(get('shelfDisplay', 'fill'));
   function place(animate = false) {
     const w = innerWidth(),
       gap = w < 520 ? 10 : 16,
@@ -229,6 +242,7 @@ export function install(ctx, S) {
   S.grid = grid;
   S.empty = empty;
   S.nodes = nodes;
+  S.setViewMode = setViewMode;
   S.place = place;
   S.mount = mount;
   S.relayoutSoon = relayoutSoon;

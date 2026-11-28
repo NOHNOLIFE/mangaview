@@ -376,6 +376,7 @@ try {
     'edgeTop',
     'ovLayout',
     'shelfLayout',
+    'shelfDisplay',
     'shelfPanel',
     'shelfFilter',
     'shelfSort',

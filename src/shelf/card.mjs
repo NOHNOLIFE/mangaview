@@ -1,4 +1,4 @@
-// 书卡片：卡片的内容（书名、进度、标签、书签数、类型角标）、按内容摘要增量更新，以及封面的显示（进入视窗时加载，文字封面）。
+// 书卡片：卡片的内容（书名、进度、标签、书签数、类型角标、多选的选中样式）、按内容摘要增量更新，以及封面的显示（进入视窗时加载，文字封面）。
 // 卡片的位置与挂载见 layout.mjs，卡片上的操作按钮与「更多」菜单见 actions.mjs，封面的后台生成见 covercache.mjs。
 import { extend } from '../core/lang.mjs';
 import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf } from './criteria.mjs';
@@ -207,6 +207,7 @@ export function install(ctx, S) {
       el._act = act;
     }
     mark(el, el.dataset.id === S.activeId);
+    S.paintPick(el); // 多选的选中样式（select.mjs）
   }
   // 别的窗口换了封面缩略图（缓存已由 windows.mjs 清掉）：重新加载这张卡片的封面。
   ctx.on('thumbs', (keys) => {

@@ -1,0 +1,91 @@
+// 书架的多选（批量操作的对象）：在书卡片上点右键即选中 / 取消选中这本书并进入多选模式，Shift+右键选中从上一次点选的书到这本之间的一段
+// （按当前显示顺序，见 picks.mjs 的 pickRange）；左键照常打开书；Esc 取消全部选中，选中数为 0 即退出多选模式。
+// 关闭 / 打开书架、切换页签、切换书架预设时退出（S.clearPicks）；被筛选掉、被删除的书在重画时从选中里去掉（S.prunePicks）。
+// 选中状态按书 id 记在 S.picked，卡片（虚拟列表里重建、复用的）在 fill 时经 S.paintPick 画出选中样式与角标；批量按钮上的选中数见 bulk.mjs。
+import { extend } from '../core/lang.mjs';
+import { pickRange } from './picks.mjs';
+
+extend({
+  picked: ['Selected', '已选中', '選択中', '선택됨'],
+});
+export function install(ctx, S) {
+  const { t, make, icon, shelf } = ctx;
+  S.picked = new Set();
+  let anchor = null; // 上一次点选的书 id（Shift+右键的起点）
+  S.picking = () => S.picked.size > 0;
+  function paint(el) {
+    const on = S.picked.has(el.dataset.id);
+    el.classList.toggle('picked', on);
+    let mark = el.querySelector(':scope>.pick-mark');
+    if (on && !mark) {
+      mark = make('span', 'pick-mark');
+      mark.setAttribute('aria-hidden', 'true');
+      mark.append(icon('check'));
+      el.append(mark);
+    } else if (!on) mark?.remove();
+    if (on) el._pick.setAttribute('aria-description', t('picked'));
+    else el._pick.removeAttribute('aria-description');
+  }
+  function changed() {
+    S.grid.classList.toggle('picking', S.picking());
+    for (const el of S.nodes.values()) paint(el);
+    S.drawBulk();
+  }
+  function clear() {
+    if (!S.picked.size && !anchor) return;
+    S.picked.clear();
+    anchor = null;
+    changed();
+  }
+  // 重画时：只保留仍在当前列表里的书（筛选掉、删除、移出当前页签的都去掉）。
+  // 摘下的卡片（虚拟列表里暂时不在文档中的）也一并更新，重新挂上时不必重建。
+  function prune() {
+    const ids = new Set(S.shown.map((b) => b.id));
+    let gone = false;
+    for (const id of S.picked)
+      if (!ids.has(id)) {
+        S.picked.delete(id);
+        gone = true;
+      }
+    if (anchor && !ids.has(anchor)) anchor = null;
+    S.grid.classList.toggle('picking', S.picking());
+    if (gone) for (const el of S.nodes.values()) paint(el);
+  }
+  S.grid.addEventListener('contextmenu', (e) => {
+    const el = e.target.closest('.book');
+    if (!el) return;
+    e.preventDefault();
+    const id = el.dataset.id;
+    if (e.shiftKey && anchor)
+      for (const x of pickRange(
+        S.shown.map((b) => b.id),
+        anchor,
+        id,
+      ))
+        S.picked.add(x);
+    else if (S.picked.has(id)) S.picked.delete(id);
+    else S.picked.add(id);
+    anchor = id;
+    changed();
+  });
+  // Esc：有选中时先取消全部选中（不关闭书架）；弹出层、输入框里的 Esc 由它们自己处理。
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || !shelf.open || !S.picking() || shelf.querySelector(':popover-open')) return;
+      const el = e.target;
+      if (el?.closest?.('input,textarea,select') || (el !== document.body && !shelf.contains(el))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clear();
+    },
+    true,
+  );
+  shelf.addEventListener('close', () => {
+    if (!shelf.open) clear();
+  });
+  S.paintPick = paint;
+  S.clearPicks = clear;
+  S.prunePicks = prune;
+  S.pickedBooks = () => S.shown.filter((b) => S.picked.has(b.id));
+}

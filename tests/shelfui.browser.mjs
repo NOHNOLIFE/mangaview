@@ -154,7 +154,7 @@ try {
   const mounted = await js(`document.querySelectorAll('#books .book').length`);
   assert.ok(mounted > 8 && mounted < 80, 'Only cards near the viewport are mounted: ' + mounted);
   assert.equal(await js(`document.querySelectorAll('#books .book.active').length`), 1);
-  assert.equal(await js('layoutBtn.dataset.mode'), 'grid', 'Plain grid by default');
+  assert.equal(await js('layoutBtn.dataset.mode'), 'fill', 'Display mode Fill by default');
   assert.equal(
     await js(`new Set([...document.querySelectorAll('#books .book')].map(b=>b.style.height)).size`),
     1,
@@ -221,11 +221,11 @@ try {
   for (const id of witness)
     assert.equal(await js(`document.querySelector('#books .book[data-id="${id}"]')?.__keep`), 1);
   assert.equal(await js(`document.querySelector('[data-view="library"] .count').textContent`), '1');
-  // 3b. 瀑布流：单按钮切换并持久保存；高度随封面比例；方向键、悬停与增量更新同样有效。
+  // 3b. 显示模式（填充 → 瀑布流 → 全图显示 → 填充）：单按钮轮换并持久保存；瀑布流高度随封面比例；方向键、悬停与增量更新同样有效。
   await js('layoutBtn.click()');
   await wait(() => js(`layoutBtn.dataset.mode==='masonry'`));
-  assert.equal(await js(`localStorage.getItem('mv2:shelfLayout')`), '"masonry"');
-  assert.equal(await js('layoutBtn.getAttribute("aria-label")'), 'Layout: Masonry — click for Grid');
+  assert.equal(await js(`localStorage.getItem('mv2:shelfDisplay')`), '"masonry"');
+  assert.equal(await js('layoutBtn.getAttribute("aria-label")'), 'Display: Masonry — click for Whole image');
   await delay(450);
   assert.ok(
     await js(`new Set([...document.querySelectorAll('#books .book')].map(b=>b.style.height)).size>1`),
@@ -273,6 +273,22 @@ try {
   await js(`renameInput.value='';renameForm.requestSubmit()`);
   await wait(async () => (await active())?.name === r2.name);
   await shot('shelf-masonry');
+  // 全图显示：等大的格子，封面完整显示（contain）；填充：同样的格子，封面裁剪铺满（cover）。
+  const cells = () =>
+    js(
+      `[new Set([...document.querySelectorAll('#books .book')].map(b=>b.style.height)).size,getComputedStyle(document.querySelector('#books .book .cover img')).objectFit]`,
+    );
+  await js('layoutBtn.click()');
+  await wait(() => js(`layoutBtn.dataset.mode==='fit'&&!!document.querySelector('#books .book .cover img')`));
+  await delay(450);
+  assert.deepEqual(await cells(), [1, 'contain'], 'Whole image: equal cells, covers shown whole');
+  await shot('shelf-fit');
+  await js('layoutBtn.click()');
+  await wait(() => js(`layoutBtn.dataset.mode==='fill'`));
+  await delay(450);
+  assert.deepEqual(await cells(), [1, 'cover'], 'Fill: equal cells, covers cropped');
+  await js('layoutBtn.click()');
+  await wait(() => js(`layoutBtn.dataset.mode==='masonry'`));
   // 4. 书签数显示在卡片上；“包含书签”筛选；筛选摘要与计数。
   await js(`query.value='B35';query.dispatchEvent(new Event('input',{bubbles:true}))`);
   await wait(async () => JSON.stringify(await names()) === '["B35"]');
@@ -291,9 +307,9 @@ try {
   assert.equal(await js('clearBtn.disabled'), true);
   assert.ok(
     await js(
-      `(()=>{const x=s=>document.querySelector(s).getBoundingClientRect();return x('#clearBtn').left>x('#filters .search').right&&x('#filterToggle').left>x('#clearBtn').right&&x('#presetBtn').left>x('#filterToggle').right&&x('#sortBtn').left-x('#presetBtn').right>40&&x('#bulkBtn').left>x('#sortBtn').right&&x('#layoutBtn').left>x('#bulkBtn').right;})()`,
+      `(()=>{const x=s=>document.querySelector(s).getBoundingClientRect();return x('#clearBtn').left>x('#filters .search').right&&x('#filterToggle').left>x('#clearBtn').right&&x('#presetBtn').left>x('#filterToggle').right&&x('#sortBtn').left-x('#presetBtn').right>40&&x('#layoutBtn').left>x('#sortBtn').right&&x('#bulkBtn').left>x('#layoutBtn').right;})()`,
     ),
-    'Order: search, clear, filters, presets | sort, batch, layout',
+    'Order: search, clear, filters, presets | sort, display mode, batch',
   );
   assert.ok(
     await js(
@@ -407,6 +423,13 @@ try {
   await js('presetPop.hidePopover()');
   await js('filterToggle.click();markedToggle.click()');
   await wait(async () => (await names()).length === 2 && (await js(`presetBtn.classList.contains('modified')`)));
+  // 已修改：菜单里标出，可用当前条件更新（之后不再是已修改）。
+  await js('presetBtn.click()');
+  assert.ok((await js(`presetPop.querySelector('.pp-row.on small').textContent`)).startsWith('modified · '));
+  await js(`presetPop.querySelector('.pp-row.on [aria-label="Update with current filters"]').click()`);
+  assert.equal(await js(`presetBtn.classList.contains('modified')+'|'+presetBtn.title`), 'false|Preset: Favourites');
+  assert.equal(JSON.parse(await js(`localStorage.getItem('mv2:shelfPresets')`))[0].f.marked, false);
+  await js('presetPop.hidePopover()');
   await js('presetBtn.click()');
   await js(`presetPop.querySelector('.pp-row [aria-label="Delete preset"]').click()`);
   assert.equal(await js(`localStorage.getItem('mv2:shelfPresets')`), '[]');
@@ -556,7 +579,7 @@ try {
   // 11. 旧数据或损坏的偏好值不报错、不白屏。
   await cdp('Emulation.clearDeviceMetricsOverride');
   await js(
-    `localStorage.setItem('mv2:shelfFilter','{"q":5,"tags":"x","min":"-3","max":"abc","preset":"nope"}');localStorage.setItem('mv2:shelfPresets','{"a":1}');localStorage.setItem('mv2:shelfLayout','"weird"');localStorage.setItem('mv2:recentTags','7');`,
+    `localStorage.setItem('mv2:shelfFilter','{"q":5,"tags":"x","min":"-3","max":"abc","preset":"nope"}');localStorage.setItem('mv2:shelfPresets','{"a":1}');localStorage.setItem('mv2:shelfDisplay','"weird"');localStorage.setItem('mv2:recentTags','7');`,
   );
   await js(
     `import('./src/core/store.mjs').then(async({library})=>{const all=await library('getAll');all[0].tags='bad';all[0].bookmarks=null;await library('put',all[0]);})`,
@@ -566,10 +589,10 @@ try {
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   await wait(async () => (await names()).length > 5);
-  assert.equal(await js('layoutBtn.dataset.mode+"|"+query.value+"|"+filterBadge.textContent'), 'grid||');
+  assert.equal(await js('layoutBtn.dataset.mode+"|"+query.value+"|"+filterBadge.textContent'), 'fill||');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: focus on current book, virtualized grid and masonry layouts (toggle, persistence), arrow keys, hover = focus, incremental delete / move, bookmark count, has-bookmarks filter, navigation scope, filter persistence across views and reloads, presets, tag suggestions, storage warning, compact layout, legacy / corrupt preferences',
+    'PASS: focus on current book, virtualized list in the three display modes (fill, masonry, whole image; persistence), arrow keys, hover = focus, incremental delete / move, bookmark count, has-bookmarks filter, navigation scope, filter persistence across views and reloads, presets, tag suggestions, storage warning, compact layout, legacy / corrupt preferences',
   );
 } finally {
   if (ws?.readyState === 1) {

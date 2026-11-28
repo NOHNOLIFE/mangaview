@@ -157,6 +157,7 @@
 <button role="tab" data-view="all"><svg class="i" aria-hidden="true"><use href="#i-all"/></svg><span data-t="viewAll"></span><span class="count"></span></button>
 <button role="tab" data-view="expired" class="expired-tab"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span data-t="viewExpired"></span><span class="count"></span></button>
 </div>
+<button type="button" id="setBtn" class="icon-btn tool-btn preset-btn" popovertarget="setPop" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg></button>
 <div class="tools">
 <button class="icon-btn" data-act="refresh" data-label="refresh"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
 <button data-act="folder"><svg class="i" aria-hidden="true"><use href="#i-folder-plus"/></svg><span data-t="folder"></span></button>
@@ -168,11 +169,11 @@
 <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="query" type="search" data-placeholder="search" autocomplete="off"><kbd class="search-key" aria-hidden="true">/</kbd><span id="shelfCount" class="search-count"></span></label>
 <button type="reset" id="clearBtn" class="icon-btn tool-btn" data-label="clearFilters"><svg class="i" aria-hidden="true"><use href="#i-filter-x"/></svg></button>
 <button type="button" id="filterToggle" class="icon-btn tool-btn" aria-expanded="false" aria-controls="filterPanel"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><svg class="i chev" aria-hidden="true"><use href="#i-chevron-down"/></svg><span id="filterBadge" class="nbadge"></span></button>
-<button type="button" id="presetBtn" class="icon-btn tool-btn" popovertarget="presetPop" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg></button>
+<button type="button" id="presetBtn" class="icon-btn tool-btn preset-btn" popovertarget="presetPop" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg></button>
 <span class="spacer"></span>
 <button type="button" id="sortBtn" class="icon-btn tool-btn" popovertarget="sortPop" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg></button>
-<button type="button" id="bulkBtn" class="icon-btn tool-btn" popovertarget="bulkPop" data-label="bulk"><svg class="i" aria-hidden="true"><use href="#i-bulk"/></svg></button>
 <button type="button" id="layoutBtn" class="icon-btn tool-btn"></button>
+<button type="button" id="bulkBtn" class="icon-btn tool-btn" popovertarget="bulkPop"><svg class="i" aria-hidden="true"><use href="#i-bulk"/></svg><span id="bulkBadge" class="nbadge"></span></button>
 <div id="filterPanel" class="filter-panel" hidden>
 <div class="fp-row"><div class="range"><input id="min" type="number" min="0" data-placeholder="min"><span>–</span><input id="max" type="number" min="0" data-placeholder="max"></div><button type="button" id="markedToggle" class="icon-btn tool-btn toggle" aria-pressed="false" data-label="hasBookmarks"><svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg></button><div id="kindFilter" class="kind-filter" role="group" data-aria="fileTypes"><button type="button" class="icon-btn tool-btn toggle" data-kind="image" aria-pressed="false" data-label="kindImage"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg></button><button type="button" class="icon-btn tool-btn toggle" data-kind="video" aria-pressed="false" data-label="kindVideo"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg></button><button type="button" class="icon-btn tool-btn toggle" data-kind="audio" aria-pressed="false" data-label="kindAudio"><svg class="i" aria-hidden="true"><use href="#i-music"/></svg></button></div></div>
 <div id="tagSection" class="fp-tags"><label class="tag-search"><svg class="i" aria-hidden="true"><use href="#i-tag"/></svg><input id="tagQuery" type="search" data-placeholder="findTag" autocomplete="off"></label><div id="tagBar" class="tag-bar collapsed"></div><button type="button" id="tagMore" class="link-btn" hidden></button></div>
@@ -183,6 +184,7 @@
 </form>
 <div id="bulkPop" class="menu-pop" popover><div id="bulkActions" class="bulk-actions"></div></div>
 <div id="presetPop" class="menu-pop preset-pop" popover></div>
+<div id="setPop" class="menu-pop preset-pop" popover></div>
 <div id="sortPop" class="menu-pop sort-pop" popover role="menu" data-aria="shelfSort"></div>
 <div id="cardMenu" class="menu-pop card-menu" popover role="menu"></div>
 <div id="books"></div>

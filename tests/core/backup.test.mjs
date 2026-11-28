@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeMarks, unionById } from '../../src/panels/backup.mjs';
+import { mergeMarks, unionById, BY_ID } from '../../src/panels/backup.mjs';
 
 test('合并备份：书签取并集，区段书签补缺（嵌套、交叉的也并入），本机的保留', () => {
   const pages = ['0', '1', '2', '3', '4', '5'].map((name) => ({ name }));
@@ -69,4 +69,8 @@ test('合并备份：收藏的播放列表按 id 取并集，本机的保留', (
   assert.equal(unionById(null, theirs), theirs, 'Nothing here yet: take the backup');
   assert.equal(unionById('{bad', theirs), theirs);
   assert.equal(unionById(mine, 'null'), mine, 'A broken backup value leaves this one alone');
+});
+test('按 id 合并的存储键：收藏的播放列表、书架预设', () => {
+  assert.ok(BY_ID.has('mv2:playlists'));
+  assert.ok(BY_ID.has('mv2:shelfSets'));
 });
