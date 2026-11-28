@@ -37,15 +37,13 @@ export function install(ctx, S) {
   // 显示顺序：位次大的在前，相同时按名称。
   const inOrder = (list) => list.sort(byRank(byName));
   ctx.orderBooks = inOrder;
-  // 位次写进内存，返回改过的书；保存分批并发（数千本时不逐本串行等待）。
+  // 位次写进内存，返回改过的书；保存只写实际改动的字段（默认只有 rank），一批书一个事务（ctx.persistFields，数千本时不逐本保存）。
   const setRanks = (pairs) =>
     pairs.map(([b, r]) => {
       b.rank = r;
       return b;
     });
-  async function saveAll(list) {
-    for (let i = 0; i < list.length; i += 200) await Promise.all(list.slice(i, i + 200).map((b) => ctx.persist(b)));
-  }
+  const saveAll = (list, keys = ['rank']) => ctx.persistFields(list, keys);
   // 这些书移到最前（保持它们现在的先后）/ 按给出的先后排好；只改内存，返回改过的书，由调用方保存。
   S.lift = (list) => setRanks(lift(inOrder([...list]), books.values()));
   S.arrangeAs = (list) => setRanks(arrange(list));

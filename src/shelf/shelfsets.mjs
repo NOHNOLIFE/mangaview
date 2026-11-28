@@ -96,7 +96,7 @@ export function install(ctx, S) {
     for (const b of S.lift(out)) changed.add(b);
     const kept = p.ordered ? S.arrangeAs(pick(p.ids).filter((b) => !ctx.expired(b))) : S.lift(into);
     for (const b of kept) changed.add(b);
-    await S.saveAll([...changed]);
+    await S.saveAll([...changed], ['place', 'rank']);
     notice(null, fmt('setApplied', { s: p.name }));
     S.draw();
     ctx.emit('books');

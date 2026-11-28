@@ -106,3 +106,24 @@ test('多窗口接收：只换进本窗口没有未保存改动的字段；句�
   assert.notEqual(print({ a: 1, b: 2 }).l, print({ a: 2, b: 1 }).l);
   assert.equal(print({ a: 1, b: 2 }).l, print({ b: 2, a: 1 }).l);
 });
+test('按字段保存（persistFields）：只合并给出的字段，其余字段原样取存储中的，本窗口在别的字段上未保存的改动不写', () => {
+  const stored = { id: 'b', rank: 1, place: 'shelf', name: null, tags: ['a'] };
+  const base = snap(structuredClone(stored)),
+    mine = structuredClone(stored),
+    theirs = structuredClone(stored);
+  mine.rank = 5;
+  mine.tags = ['a', 'm']; // 未保存的改动，不在这次的字段里
+  theirs.name = 'Renamed';
+  theirs.place = 'library';
+  const { out, take, joined } = merge(base, mine, theirs, ['rank', 'place']);
+  assert.deepEqual(out, { id: 'b', rank: 5, place: 'library', name: 'Renamed', tags: ['a'] });
+  assert.deepEqual(take, ['place'], 'A listed field changed only in storage is taken into memory');
+  assert.deepEqual(joined, []);
+  // 两边都改了同一个字段：与整本保存一样以本窗口为准。
+  const t2 = { ...structuredClone(stored), rank: 9 };
+  assert.equal(merge(base, mine, t2, ['rank']).out.rank, 5);
+  // 只刷新这几个字段的指纹：其余字段仍算本窗口的改动，之后整本保存时写入。
+  refresh(base, mine, ['rank']);
+  assert.deepEqual(changes(base, mine, { ...stored, rank: 5 }), []);
+  assert.deepEqual(merge(base, mine, { ...stored, rank: 5 }).out.tags, ['a', 'm']);
+});

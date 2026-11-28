@@ -9,8 +9,19 @@
 // 接口：hoverPop(按钮, 浮层, onShow?) → {show, hide, open}（onShow 在弹出后调用，重画内容）；
 //   morePop(按钮, 浮层) → 同上，另外点击按钮也弹出（不收起：悬停已弹出时点击不会把它关掉），点了浮层里的按钮即收起
 //   （带 .keep-pop 的除外，如速率按钮：它的小面板接着用）；按钮带 aria-haspopup / aria-expanded。
+// Esc 的监听每个窗口只挂一个（模块级，不随实例增加）：主窗口里收起全部打开着的浮层，别的窗口里收起按钮在那个窗口的；
+// 实例只在打开期间登记在 open 里，收起后不再被任何长期存在的对象引用（随卡片等宿主一起回收）。
 const CLOSE = 220; // 指针离开后多久收起（毫秒）
 const open = []; // 打开着的浮层（外层在前）：{btn, pop, hide, check}
+const wins = new WeakSet();
+function escOn(win) {
+  if (wins.has(win)) return;
+  wins.add(win);
+  win.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    for (const o of [...open].reverse()) if (win === window || o.btn.ownerDocument.defaultView === win) o.hide();
+  });
+}
 
 // 定位：按钮正上方 8px，水平居中，夹在窗口内（浮层已显示，尺寸可读）；上方放不下而下方放得下时改在正下方 8px（.below）。
 export function placeAbove(btn, pop) {
@@ -82,19 +93,14 @@ export function hoverPop(btn, pop, onShow) {
     if (btn.matches(':focus-visible')) show();
   });
   pop.addEventListener('focusin', () => clearTimeout(timer));
-  // 浏览器自己收起（如另一个 popover 打开）时同步记录。
+  // 浏览器自己收起（如另一个 popover 打开）时同步记录；不经 show 打开的（按钮的 popovertarget）也登记，Esc 能收起它。
   pop.addEventListener('toggle', (e) => {
     if (e.newState === 'closed' && open.includes(me)) hide();
+    else if (e.newState === 'open' && !open.includes(me)) {
+      open.push(me);
+      escOn(btn.ownerDocument.defaultView);
+    }
   });
-  // Esc 收起：按钮所在的窗口（弹出时接上，每个窗口一次）。
-  const wins = new WeakSet();
-  function escOn(win) {
-    if (wins.has(win)) return;
-    wins.add(win);
-    win.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') hide();
-    });
-  }
   escOn(window);
   return { show, hide, open: isOpen };
 }

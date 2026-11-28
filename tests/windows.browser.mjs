@@ -235,6 +235,21 @@ try {
     ),
   );
   assert.ok(Date.now() - t0 < 1000, 'Moving to the library shows in the other window within a second');
+  // 整理顺序（位次按字段批量保存，ctx.persistFields）：另一个窗口的书架随之更新顺序。
+  const order = (p) =>
+    p.js(
+      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.name').textContent]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(',')`,
+    );
+  for (const [v, want] of [
+    ['nameDesc', 'Omega,Beta'],
+    ['nameAsc', 'Beta,Omega'],
+  ]) {
+    await A.js('sortBtn.click()');
+    await wait(() => A.js(`sortPop.matches(':popover-open')`));
+    await A.js(`sortPop.querySelector('[data-sort="${v}"]').click()`);
+    await wait(async () => (await order(A)) === want);
+    await wait(async () => (await order(B)) === want);
+  }
   await A.js('shelf.close()');
   await B.js('shelf.close()');
 

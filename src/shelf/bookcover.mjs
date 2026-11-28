@@ -1,7 +1,8 @@
 // 书的当前封面（供音频的缩略图、音频书签、音频播放面板作背景）：ctx.bookCover(book) → Promise<图片地址|null>。
 // 自定义封面（cover.mjs）优先，否则是默认封面（covercache.mjs 生成）；全书只有音频、用文字封面时为 null。
-// 不另读盘、不另存：直接取书架已有的封面缩略图（getThumb 带会话缓存）。结果按封面的签名缓存，封面变了（设置 / 重置、
-// 默认封面重新生成、别的窗口换了封面）时失效并派发 ctx.emit('cover', book)，已显示的背景随之更新。
+// 不另读盘、不另存：直接取书架已有的封面缩略图（getThumb 带会话缓存）。地址每次经 getThumb 取、不在这里缓存（getThumb 的缓存有上限，
+// 被淘汰的地址会失效）；这里只记各书封面的签名，封面变了（设置 / 重置、默认封面重新生成、别的窗口换了封面）时派发
+// ctx.emit('cover', book)，已显示的背景随之更新。
 // ctx.coverBg(el, book)：把封面设为元素的背景（CSS 变量 --cover 与 .has-cover），并在封面变化时自动更新。
 export const coverSig = (b) =>
   b.customCover
@@ -12,7 +13,7 @@ export const coverSig = (b) =>
         ? 'd' + (b.fp.pic ?? '') + '|' + (b.fp.src ?? '')
         : '';
 export function install(ctx) {
-  const cache = new Map(); // 书 id → {sig, p}
+  const sigs = new Map(); // 书 id → 最近一次取封面时的签名
   async function load(b) {
     const custom = b.customCover ? await ctx.getThumb(b.id + ':custom').catch(() => null) : null;
     if (custom) return custom.url;
@@ -21,21 +22,19 @@ export function install(ctx) {
   }
   function bookCover(b) {
     if (!b) return Promise.resolve(null);
-    const sig = coverSig(b);
-    let c = cache.get(b.id);
-    if (!c || c.sig !== sig) cache.set(b.id, (c = { sig, p: load(b) }));
-    return c.p;
+    sigs.set(b.id, coverSig(b));
+    return load(b);
   }
-  // 封面变了：清掉缓存，稍后（等书目记下新封面的签名）通知各处重取。
+  // 封面变了：稍后（等书目记下新封面的签名）通知各处重取。
   const timers = new Map();
   function changed(id) {
-    cache.delete(id);
+    sigs.delete(id);
     if (timers.has(id)) return;
     timers.set(
       id,
       setTimeout(() => {
         timers.delete(id);
-        cache.delete(id);
+        sigs.delete(id);
         const b = ctx.books.get(id);
         if (b) ctx.emit('cover', b);
       }),
@@ -55,7 +54,7 @@ export function install(ctx) {
     }
   });
   ctx.on('synced', (b, keys) => {
-    if (keys?.some((k) => k === 'customCover' || k === 'fp') && cache.get(b.id)?.sig !== coverSig(b)) changed(b.id);
+    if (keys?.some((k) => k === 'customCover' || k === 'fp') && sigs.get(b.id) !== coverSig(b)) changed(b.id);
   });
   function paint(el, b) {
     bookCover(b).then((url) => {

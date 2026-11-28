@@ -1,4 +1,4 @@
-// 多窗口写入合并（纯逻辑，core/books.mjs 的保存 persist 与接收其他窗口改动 pull 共用，tests/core/merge.test.mjs 覆盖）。
+// 多窗口写入合并（纯逻辑，core/books.mjs 的保存 persist / persistFields 与接收其他窗口改动 pull 共用，tests/core/merge.test.mjs 覆盖）。
 // 每本书只记“本窗口所知的存储版本”各字段的指纹（base），不保留整本副本。保存时在同一个读写事务里读出存储中的最新记录：
 // 本窗口没改过的字段沿用存储中的值；两边都改过的字段，带 id 的条目数组（如书签）按条目合并，基本类型数组（如标签）按集合合并，其余以本窗口为准。
 // 字段名一律不写死：新增的字段自动参与合并，不认识的字段原样保留。页面列表等由磁盘推导的数据冲突时以后写的为准，刷新时会重新得出。
@@ -156,11 +156,12 @@ function entries(base, mine, theirs) {
 }
 // 保存：mine 是内存中的书，theirs 是存储中的最新记录。返回要写入的记录 out，
 // take：本窗口没改、存储中已变的字段（内存随之跟进）；joined：两边合并出的新值（内存也换成它）。
-export function merge(base, mine, theirs) {
+// keys：只合并这几个字段（按字段的批量保存 persistFields，其余字段原样取存储中的），不给时为全部字段。
+export function merge(base, mine, theirs, keys = keysOf(base, mine, theirs)) {
   const out = { ...theirs },
     take = [],
     joined = [];
-  for (const k of keysOf(base, mine, theirs)) {
+  for (const k of keys) {
     const was = base.get(k) ?? NONE,
       m = print(mine[k]),
       t = print(theirs[k]);

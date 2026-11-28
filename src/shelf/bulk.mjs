@@ -39,7 +39,7 @@ export function install(ctx, S) {
   async function move(list, place) {
     // 移过去的书排到最前（保持它们之间的先后）；每本书只保存一次。
     for (const b of list) b.place = place;
-    await S.saveAll([...new Set([...list, ...S.lift(list)])]);
+    await S.saveAll([...new Set([...list, ...S.lift(list)])], ['place', 'rank']);
     notice(null, fmt(place === 'shelf' ? 'movedShelfN' : 'movedLibraryN', { n: list.length }));
     draw();
     ctx.emit('books');

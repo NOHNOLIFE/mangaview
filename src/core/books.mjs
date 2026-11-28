@@ -1,6 +1,7 @@
-// 书目（books：id → 书）与保存：persist 只写本窗口改过的字段（多窗口合并见 merge.mjs），pull 接收别的窗口写入的改动，
+// 书目（books：id → 书）与保存：persist 只写本窗口改过的字段（多窗口合并见 merge.mjs），persistFields 一批书只保存指定的几个字段，
+// pull 接收别的窗口写入的改动，
 // joinLoose 把旧版留下的多本散图图集并为一本（启动时）。
-import { library, thumbs, update } from './store.mjs';
+import { library, thumbs, update, updateMany } from './store.mjs';
 import { snap, merge, changes, adopt, refresh } from './merge.mjs';
 import { sortMode, sortedPages } from './model.mjs';
 import { dirOf, addLoose, allPages } from './sources.mjs';
@@ -49,6 +50,47 @@ export function persist(book) {
     },
     () => notice('storage'),
   );
+}
+// 按字段的批量保存：list 里的书只改了 keys 这几个字段（如整理顺序只改 rank，移入书架 / 书库另改 place）。
+// 每 CHUNK 本书共用一个读写事务（依次进行）：读出存储中的记录，只按 persist 的规则合并这几个字段（不为其余字段算指纹），写回；没有改动的不写。
+// bases 只更新这几个字段的指纹，其余字段未保存的改动留给之后的 persist。多窗口语义与 persist 一致：已被别的窗口删除的不写回并移除，
+// 本窗口还没写入过的书退回 persist（整本写入），写入通知照常逐条发出。
+const CHUNK = 500;
+export function persistFields(list, keys) {
+  const mine = [...new Set(list)].filter((b) => books.get(b.id) === b),
+    known = new Map(mine.filter((b) => bases.has(b)).map((b) => [b.id, b])),
+    gone = [],
+    took = [];
+  const ids = [...known.keys()],
+    each = (id, stored) => {
+      const book = known.get(id);
+      if (books.get(id) !== book) return;
+      if (!stored) {
+        gone.push(book);
+        return;
+      }
+      const r = merge(bases.get(book), book, stored, keys);
+      for (const k of r.take) adopt(book, k, stored[k]);
+      for (const k of r.joined) book[k] = r.out[k];
+      refresh(bases.get(book), book, keys);
+      if (r.take.length) took.push([book, r.take]);
+      return keys.every((k) => r.out[k] === stored[k]) ? undefined : r.out;
+    };
+  const saved = (async () => {
+    for (let i = 0; i < ids.length; i += CHUNK) await updateMany(ids.slice(i, i + CHUNK), each);
+  })().then(
+    () => {
+      const all = new Set(gone);
+      for (const b of gone) vanish(b, all);
+      if (gone.length) {
+        ctx.redrawShelf();
+        emit('books');
+      }
+      for (const [b, k] of took) followed(b, k);
+    },
+    () => notice('storage'),
+  );
+  return Promise.all([saved, ...mine.filter((b) => !bases.has(b)).map(persist)]).then(() => {});
 }
 // 别的窗口写入了这些书（windows.mjs 转来）：按书重读，只换进本窗口没有未保存改动的字段；记录已删除的移除，新增的加入。
 export async function pull(ids) {
