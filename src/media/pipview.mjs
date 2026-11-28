@@ -27,7 +27,8 @@
 // - 按键（装在 keys 上：画中画窗口是它的 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
 //   空格 播放 / 暂停；← → / A D 点按 2 秒、按住递增快退 / 快进（ctx.pageHold，与长按 A / D 同一份逻辑）；↑ ↓ 在列表里移动选中项，Enter 播放它；
 //   Q / ; 、E / ' 音量（提示带音量条）；Shift+Q / ; 、Shift+E / ' 播放列表的上一个 / 下一个（按住不连续切换）。焦点在按钮上时空格、Enter 交给按钮；菜单、输入框里的按键不在这里处理。
-// - 装进别的文档时自带所需的样式表（STYLES）、图标 sprite、lang 属性，并对那个窗口接上拖动滚动（ui/dragscroll.mjs install）；
+// - 装进别的文档时自带所需的样式表（STYLES：由主窗口取文本后注入，那个文档自己不发请求，离线时也有样式，见 styles；装好之前面板不显示）、
+//   图标 sprite、lang 属性，并对那个窗口接上拖动滚动（ui/dragscroll.mjs install）；
 //   主文档上靠 document 委托的东西（全局点击分派、快捷键）在那里不生效，面板里只用元素自己的事件（悬停弹层 ui/hoverpop.mjs 按按钮所在的文档工作）。
 // - 尺寸：容器是 size 查询容器（pip）；内容区占去其余高度（画面 object-fit 保持比例），窗口变矮时依次收起按钮行、标题行，
 //   变窄时按钮行改为从左排起、按钮等分缩小，再窄收起时间，固定的播放列表放不下时改为浮出，任何尺寸都不溢出容器（pipview.css）。
@@ -69,7 +70,7 @@ extend({
   pipVideo: ['Type: video', '类型：视频', '種類：動画', '유형: 동영상'],
   pipMarked: ['Only files with bookmarks', '只含书签', 'しおりのあるファイルだけ', '책갈피가 있는 파일만'],
 });
-// 装进别的文档时链接的样式表（相对本文件）：全局样式与深色主题变量、总控栏（音量按钮与它的小面板）、播放器（进度条、时间、字幕容器）、
+// 面板需要的样式表（相对本文件；主文档里链接，别的文档里注入文本，见 styles）：全局样式与深色主题变量、总控栏（音量按钮与它的小面板）、播放器（进度条、时间、字幕容器）、
 // 书签标记、书签角标（.mk，播放列表的书签标记位）、音频的图、字幕、文件详情框、本面板。
 const STYLES = [
   '../style.css',
@@ -93,25 +94,59 @@ const PIN = 'pipPin',
   LEAVE = 400, // 指针离开后多久淡出
   RESIZED = 300; // 调整窗口大小后最多等这么久的 'resize'，之后照常切换布局
 
-// 文档里还没有的样式表补上，返回全部载入（或失败、超时）的 Promise。
+// 样式表：主文档里用 <link>（还没有的补上）。别的文档（画中画窗口）不受 Service Worker 控制，它自己发出的请求直接走网络，
+// 离线或本地服务器没开时一张也拿不到（主窗口靠离线缓存照常运行）；所以由主窗口取样式表的文本（这里的 fetch 经 Service Worker），
+// 按 STYLES 的顺序以 <style data-href> 注入，那个文档自己不发请求。取不到的（失败、超时）退回 <link>。
+// 样式表里的 url() 因此只能是 data: 或绝对地址。返回全部装好（或失败、超时）的 Promise。
+const WAIT = 2000; // 一张样式表最多等这么久
+const hrefs = STYLES.map((s) => new URL(s, import.meta.url).href);
+function link(doc, href) {
+  const l = doc.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = href;
+  doc.head.append(l);
+  return new Promise((r) => {
+    l.onload = l.onerror = r;
+    setTimeout(r, WAIT);
+  });
+}
+const texts = new Map(); // 地址 → Promise<文本 | null>；取到的留着（再开窗口不再取），失败的下次重取
+function sheetText(href) {
+  let p = texts.get(href);
+  if (p) return p;
+  p = Promise.race([
+    fetch(href).then(
+      (r) => (r.ok ? r.text() : null),
+      () => null,
+    ),
+    new Promise((r) => setTimeout(r, WAIT, null)),
+  ]);
+  texts.set(href, p);
+  p.then((text) => text == null && texts.get(href) === p && texts.delete(href));
+  return p;
+}
+const styled = new WeakMap(); // 别的文档 → 装样式的 Promise（同一个文档只装一次）
 function styles(doc) {
-  const have = new Set([...doc.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.href));
-  const loads = [];
-  for (const s of STYLES) {
-    const href = new URL(s, import.meta.url).href;
-    if (have.has(href)) continue;
-    const l = doc.createElement('link');
-    l.rel = 'stylesheet';
-    l.href = href;
-    loads.push(
-      new Promise((r) => {
-        l.onload = l.onerror = r;
-        setTimeout(r, 2000);
-      }),
-    );
-    doc.head.append(l);
+  if (doc === document) {
+    const have = new Set([...doc.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.href));
+    return Promise.all(hrefs.filter((href) => !have.has(href)).map((href) => link(doc, href)));
   }
-  return Promise.all(loads);
+  let done = styled.get(doc);
+  if (!done) {
+    done = Promise.all(hrefs.map(sheetText)).then((list) =>
+      Promise.all(
+        list.map((text, i) => {
+          if (text == null) return link(doc, hrefs[i]);
+          const s = doc.createElement('style');
+          s.dataset.href = hrefs[i];
+          s.textContent = text;
+          doc.head.append(s);
+        }),
+      ),
+    );
+    styled.set(doc, done);
+  }
+  return done;
 }
 
 export function install(ctx) {
@@ -138,6 +173,7 @@ export function install(ctx) {
       own = doc !== document;
     const ready = styles(doc);
     if (own) {
+      doc.documentElement.style.background = '#0e0f11'; // 样式装好之前窗口也是深色（style.css 的 --bg）
       if (!doc.querySelector('svg.sprite')) doc.body.prepend(document.querySelector('svg.sprite').cloneNode(true));
       doc.documentElement.lang = document.documentElement.lang;
       if (!wired.has(win)) {
@@ -222,6 +258,11 @@ export function install(ctx) {
     body.append(stage);
     root.append(body, dock);
     box.append(root);
+    // 别的文档里样式是异步装上的：装好之前面板不显示，不闪出没有样式的内容。
+    if (own) {
+      root.style.visibility = 'hidden';
+      ready.then(() => (root.style.visibility = ''));
+    }
     root.append(pop, vol.pop); // 弹出层与按钮在同一个文档里（hoverpop 按按钮所在的文档定位）
     const filterPop = morePop(B.filter, pop);
 
