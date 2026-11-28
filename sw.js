@@ -144,6 +144,7 @@ const shell = [
     'src/ui/dragscroll.mjs',
     'src/ui/hoverpop.mjs',
     'src/ui/icons.mjs',
+    'src/ui/viewmode.mjs',
   ].map((p) => new URL(p, self.registration.scope).href),
   index = new URL('index.html', self.registration.scope).href;
 self.addEventListener('install', (e) =>
