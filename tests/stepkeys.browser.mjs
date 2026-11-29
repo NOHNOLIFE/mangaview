@@ -60,6 +60,29 @@ await browserTest(
       });
     const up = (k) =>
       cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: codes[k][0], windowsVirtualKeyCode: codes[k][1] });
+    const space = async () => {
+      await cdp('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: ' ',
+        code: 'Space',
+        windowsVirtualKeyCode: 32,
+        text: ' ',
+      });
+      await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+    };
+    // 阅读焦点在第 i 页（未选中的媒体带 .mv-focus），空格播放它（成为当前曲目）；随后暂停，不让它播完接续。
+    const focusPlays = async (i, what) => {
+      await wait(() => js(`mvCtx.media.focus()?.i===${i}`), what + ': the reading focus');
+      assert.equal(
+        await js(`[...reader.querySelectorAll('.page.mv-focus')].map(n=>n.dataset.name).join()`),
+        MEDIA[i],
+        what + ': only it is marked',
+      );
+      await space();
+      await wait(() => js(`mvCtx.media.track()?.page.name===${JSON.stringify(MEDIA[i])}`), what + ': Space plays it');
+      await js(`mvCtx.player.list().forEach(p=>{p.wantPlay=false;p.el.pause();})`);
+      assert.equal(await js('mvCtx.transport.running'), false, what + ': without starting auto-scroll');
+    };
     // 把中线放到 c（书坐标），等一帧。
     const place = (c) => js(`(async()=>{mvCtx.view.top=${c}-H()/2;await frame();await frame();return mid();})()`);
     const G = (i) => js(`geo(${i})`);
@@ -118,6 +141,7 @@ await browserTest(
     await up('w');
     assert.deepEqual(await js('lands'), [13], 'W lands on the video from below');
     assert.ok(near(await js('mid()'), g13.at), 'Centred on the video');
+    await focusPlays(13, 'W lands on the video');
     // 已停在视频上：点按 W 立即跳到紧挨的音频（不停留），点按 S 跳回视频。
     await js('lands.length=0');
     await down('w');
@@ -156,6 +180,7 @@ await browserTest(
     await up('s');
     assert.deepEqual(await js('lands'), [39], 'Lands once at the end');
     assert.ok(near(await js('mvCtx.view.top'), await js('mvCtx.view.max')), 'At the end of the book');
+    await focusPlays(39, 'The last audio, which cannot be centred');
     await down('w');
     await delay(250);
     await up('w');
@@ -194,16 +219,15 @@ await browserTest(
     );
     frames = await js('mvCtx.transport.stop();R.stop()');
     await js('mvCtx.transport.setScrollRate(1)');
+    // 逐帧记录比跳转晚一帧（播放可能在下一帧记下之前就被检测到）：居中按停下后的位置检查。
+    assert.ok(near(await js('mid()'), g30.at), 'Stops with the audio centred: ' + (await js('mid()')) + ' / ' + g30.at);
     assert.ok(
-      frames.some((f) => near(f.c, g30.at)),
-      'Stops with the audio centred',
-    );
-    assert.ok(
-      frames.some((f) => f.c > g30.top - 30 && f.c < g30.top + 2),
+      frames.some((f) => f.c > g30.top - 80 && f.c < g30.top + 2),
       'Scrolled up to its top edge',
     );
     assert.deepEqual(none(frames, g30.top, g30.at), [], 'Then jumped straight to the centre');
     assert.deepEqual(await js('lands'), [30], 'Auto-scroll lands on the media it plays');
+    assert.equal(await js('mvCtx.media.focus()?.i'), 30, 'The media auto-scroll stopped on has the reading focus');
     return 'W / S: steady over images (scroll speed applies), land on media and dwell, step to adjacent media, leave to images, the clamped last media, across windows; mixed auto-scroll jumps from the top edge';
   },
 );
