@@ -410,15 +410,17 @@ export function install(ctx, { sheet }) {
     while (col[k + d] != null && (d > 0 ? items[col[k]].y < target : items[col[k]].y > target)) k += d;
     return col[k];
   }
-  // 跳过去：图片停在该页的上沿；视频、音频把该文件放到阅读区中央（不选中、不播放）。
+  // 跳过去：图片停在该页的上沿；视频、音频把该文件放到阅读区中央并落焦（不选中、不播放）。
   function choose(i) {
     const b = book,
       s = view.panes[0].starts;
     thumbs.close();
     if (b && ctx.current === b && s.length === b.pages.length + 1) {
       view.browsing = false;
-      if (pageKind(b.pages[i]) !== 'image') view.jump({ i, f: 0.5 });
-      else view.top = s[i];
+      if (pageKind(b.pages[i]) !== 'image') {
+        view.jump({ i, f: 0.5 });
+        ctx.media?.land?.(i); // 落焦到它（书首 / 书尾无法居中时也是它）
+      } else view.top = s[i];
     }
   }
   grid.addEventListener('click', (e) => {

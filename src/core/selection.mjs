@@ -1,11 +1,18 @@
-// 当前曲目（选中媒体）的规则（纯逻辑）：每个窗口最多一个当前曲目（视频或音频），图片没有任何状态，也不引入键盘焦点之类的状态。
-// - 成为当前曲目：点击画面或播放键（press）、开始播放（play，含自动滚动、自动播放、播放列表接续）、上一个 / 下一个媒体切到（switch）、书签跳到它（goto）。
+// 当前曲目（选中媒体）与阅读焦点的规则（纯逻辑）：每个窗口最多一个当前曲目（视频或音频）、一个阅读焦点（当前书里的一页），
+// 两者都与键盘焦点（HTML focus）无关。
+// - 成为当前曲目：点击画面或播放键（press）、开始播放（play，含自动滚动、自动播放、播放列表接续）、上一个 / 下一个媒体切到（switch）。
+//   书签跳转不改变当前曲目（只落焦并定位到书签时间，media/media.mjs goto）。
 // - 后台播放：暂停后仍是当前曲目；离开视窗、切书都不取消。选中了别的媒体、播放列表结束后台播放（stop）、文件打不开或播放器被释放（gone）时取消。
 //   例外：由自动播放开始、用户尚未接手的（auto）中线离开视窗（全屏中的除外）或切书时取消。
-// - 当前文件（文件栏显示的文件，长按 A / D、空格作用的对象）：有当前曲目时就是它（播放或暂停、在不在视窗里、在不在本书都一样，
-//   滚动、切书、暂停都不换），没有当前曲目时是视窗中心所在的页。
-// - 书签作用的对象（书签快捷键、右键书签面板）：当前曲目在本书且中线在视窗内时是它，否则是视窗中心所在的页。
-export const PICKS = new Set(['press', 'play', 'switch', 'goto']);
+// - 阅读焦点（focusAt）：落焦动作（W / S 与自动滚动落到媒体、书签跳转、上一个 / 下一个媒体的定位、点击媒体、点文件名定位、
+//   全屏缩略图跳到媒体）把它设到目标页；落焦后视窗没有再动（位置与落焦时相同，正文重排的校正不算动）就保持，
+//   否则是视窗中线所在的页（单文件模式下是显示的那一页）。不随鼠标悬停改变。
+// - 空格（spaceAction）：自动滚动运行中（或 Shift）切换自动滚动；阅读焦点是能播放的视频、音频就后台播放 / 暂停它；
+//   否则有当前曲目就播放 / 暂停它，没有则开始自动滚动。
+// - 当前文件（文件栏显示的文件，长按 A / D 作用的对象）：有当前曲目时就是它（播放或暂停、在不在视窗里、在不在本书都一样，
+//   滚动、切书、暂停都不换），没有当前曲目时是阅读焦点所在的页。空格与文件栏的播放键作用的对象可以不同。
+// - 书签作用的对象（书签快捷键、右键书签面板）：当前曲目在本书且中线在视窗内时是它，否则是阅读焦点所在的页。
+export const PICKS = new Set(['press', 'play', 'switch']);
 // 事件之后的当前曲目：e = {type, player?, auto?, inView?, full?}；auto：当前曲目由自动播放开始、用户尚未接手。
 // 'view' 是滚动、重排后的检查（inView：中线在视窗内，full：正在全屏），'book' 是切书。
 export function selectAfter(sel, e) {
@@ -17,8 +24,25 @@ export function selectAfter(sel, e) {
   if (e.type === 'view') return !e.full && !e.inView ? null : sel;
   return sel; // 'pause' 等：不变
 }
-// 当前文件：有当前曲目时是它，否则视窗中心所在的页；都没有为 null。
-export const fileTarget = (track, center) => track ?? center ?? null;
-// 书签作用的对象：当前曲目在本书（inBook）且中线在视窗内（inView）时是它，否则视窗中心所在的页；都没有为 null。
-export const markTarget = (track, { inBook = false, inView = false } = {}, center = null) =>
-  track && inBook && inView ? track : (center ?? null);
+// 阅读焦点所在的页：land = {i, top, fix} 是最近一次落焦（i 页，落焦时的滚动位置 top、当时的重排校正位置 fix），没有为 null；
+// view = {top, fixed}：现在的滚动位置与最近一次正文重排校正到的位置（reader/view.mjs correctedTop）；center：视窗中线所在的页。
+// 返回 {i, land}：land 是仍然有效的落焦（经重排校正的换成校正后的位置），视窗动过即为 null、i 取 center。
+export function focusAt(land, view, center) {
+  if (land) {
+    if (Math.abs(view.top - land.top) < 1) return { i: land.i, land };
+    if (view.fixed !== land.fix && Math.abs(view.top - view.fixed) < 1)
+      return { i: land.i, land: { ...land, top: view.top, fix: view.fixed } };
+  }
+  return { i: center, land: null };
+}
+// 空格：'toggle' 切换自动滚动、'focus' 播放 / 暂停阅读焦点（playable：它是能播放的视频、音频）、'track' 播放 / 暂停当前曲目、'start' 开始自动滚动。
+export function spaceAction({ shift = false, running = false, playable = false, track = false } = {}) {
+  if (shift || running) return 'toggle';
+  if (playable) return 'focus';
+  return track ? 'track' : 'start';
+}
+// 当前文件：有当前曲目时是它，否则阅读焦点所在的页；都没有为 null。
+export const fileTarget = (track, focus) => track ?? focus ?? null;
+// 书签作用的对象：当前曲目在本书（inBook）且中线在视窗内（inView）时是它，否则阅读焦点所在的页；都没有为 null。
+export const markTarget = (track, { inBook = false, inView = false } = {}, focus = null) =>
+  track && inBook && inView ? track : (focus ?? null);

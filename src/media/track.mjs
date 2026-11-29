@@ -1,4 +1,4 @@
-// 当前曲目（选中媒体，规则见 core/selection.mjs）、它的画面的显示位置（ctx.media.stage），以及当前文件与书签作用的对象。
+// 当前曲目（选中媒体，规则见 core/selection.mjs）、它的画面的显示位置（ctx.media.stage）、阅读焦点（ctx.media.focus / land），以及当前文件与书签作用的对象。
 // - 当前曲目 S.track：带 .selected 类（不压暗、没有大播放键，shell.css）。select(播放器, 原因, {stay, page}) 换成别的，release(播放器) 被释放或打不开、
 //   stop() 结束后台播放（播放列表没有可接续的项时，queue.mjs）时取消；离开视窗、切书都不取消（由自动播放开始、用户尚未接手的除外，见 autoplay.mjs）。变化时派发 ctx.emit('media', 'track')。
 // - 后台播放：当前曲目的播放器脱离正文的虚拟列表存活。正文回收它所在的页时（view.mjs release → letGo）不释放，而是把页的内容收进一个
@@ -24,14 +24,21 @@
 //   与 {page: true}（全屏）、视频全屏期间换上的在页内显示，不改变那个选择。
 // - 视频全屏期间（S.full，shell.mjs）当前曲目不在正文里时（别的书里、没滚到的），lift(p) 把它的页节点临时挂到阅读区里
 //   （铺满窗口显示），unlift(p) 取下（媒体元素先回停放处）；该页回到正文时 host 一并接手。playerOf(页节点) 找节点对应的播放器（含这种情况）。
+// - 阅读焦点（规则见 core/selection.mjs focusAt）：当前书里的一页，没有书时为空。落焦动作调用 land(i)（ctx.media.land，调用前已滚到位）
+//   记下这一页与当时的滚动位置；视窗没有再动（正文重排的校正不算动，view.mjs correctedTop）就保持，否则是视窗中线所在的页（centerIndex，
+//   单文件模式下是显示的那一页）。focusFile() / ctx.media.focus() → {book, page, i, kind, player}（媒体页带上它的播放器）或 null。
+//   不随鼠标悬停改变。滚动、重画、切书后每帧至多核对一次（focusSoon），只按页的累计高度二分查找，不遍历页、不读布局；
+//   变化时派发 ctx.emit('media', 'focus')，并让当前文件随之更新（S.mark）。
+//   显示：焦点是视频、音频时它的页节点带 .mv-focus（未选中时大播放键是强调色，视频恢复到普通的压暗程度，shell.css；
+//   当前曲目不显示）；页节点回收、停放（unhost / host）时不带走，由下一次核对标到新节点上。
 // - 当前文件（target，规则见 core/selection.mjs fileTarget：有当前曲目时就是它——播放或暂停、在不在视窗里、在不在本书都一样；
-//   没有当前曲目时是视窗中心所在的页，含图片）：文件栏、长按 A / D、空格作用的对象，{book, page, i, kind, player}；
+//   没有当前曲目时是阅读焦点所在的页，含图片）：文件栏、长按 A / D 作用的对象，{book, page, i, kind, player}；
 //   current 是其中的媒体播放器（播不了的、图片为 null）。书签作用的对象（here：当前曲目在本书且中线在视窗内时是它，
-//   否则视窗中心所在的页的播放器）：书签快捷键、右键书签面板。
-// - 自动滚动开始时先播哪个（pick：当前曲目在本书且中线在视窗内时是它，否则中线在视窗内、离视窗中心最近的媒体，没有为 null）。
+//   否则阅读焦点所在的页的播放器）：书签快捷键、右键书签面板。
+// - 自动滚动开始时先播哪个、空格作用于哪个（pick：阅读焦点是能播放的视频、音频时是它的播放器，否则为 null）。
 import { extend } from '../core/lang.mjs';
 import { pageKind, at } from '../core/model.mjs';
-import { selectAfter, fileTarget, markTarget } from '../core/selection.mjs';
+import { selectAfter, focusAt, fileTarget, markTarget } from '../core/selection.mjs';
 
 extend({
   mvAway: [
@@ -158,7 +165,7 @@ export function install(ctx, S) {
   // 停放中的播放器回到正文的页节点 node：页的内容、类名一起搬过去，媒体元素放回原处（或留在外部容器里）。
   function host(p, node) {
     const old = p.node;
-    for (const c of old.classList) if (c !== 'mv-center') node.classList.add(c);
+    for (const c of old.classList) if (c !== 'mv-focus') node.classList.add(c);
     node.replaceChildren(...old.childNodes);
     if (p.lifted) {
       p.lifted = false;
@@ -176,7 +183,7 @@ export function install(ctx, S) {
     if (S.full === p) S.leaveFull();
     const node = p.node,
       keep = make('div');
-    for (const c of node.classList) if (c !== 'mv-center') keep.classList.add(c);
+    for (const c of node.classList) if (c !== 'mv-focus') keep.classList.add(c);
     players.delete(node);
     p.node = keep;
     p.visible = false;
@@ -264,20 +271,6 @@ export function install(ctx, S) {
       top = ctx.view.top;
     return y >= top && y <= top + main.clientHeight;
   };
-  function nearest(ok = () => true) {
-    let best = null,
-      bd = Infinity;
-    const c = ctx.view.top + main.clientHeight / 2;
-    for (const p of players.values()) {
-      if (p.state === 'failed' || !inView(p) || !ok(p)) continue;
-      const d = Math.abs(middle(p) - c);
-      if (d < bd) {
-        bd = d;
-        best = p;
-      }
-    }
-    return best;
-  }
   // 视窗中心所在的页（单文件模式下是显示的那一页），没有时为 -1。
   function centerIndex() {
     const book = ctx.current,
@@ -290,30 +283,84 @@ export function install(ctx, S) {
     const s = view.panes?.[0]?.starts ?? [];
     return s.length === book.pages.length + 1 ? at(s, view.top + main.clientHeight / 2).i : -1;
   }
-  // 视窗中心所在的页 {book, page, i, kind, player}（媒体页带上它的播放器）；没有为 null。
-  function centerFile() {
+  // ---- 阅读焦点
+  // landed：最近一次落焦 {book, page, i, top, fix}（见文件开头），视窗动过、切书、页序变了即作废。
+  let landed = null;
+  function focusIndex() {
+    const book = ctx.current;
+    if (!book?.pages.length) return -1;
+    if (landed && landed.book === book && book.pages[landed.i] === landed.page) {
+      const view = ctx.view,
+        r = focusAt(landed, { top: view.top, fixed: view.correctedTop }, -1);
+      if (r.land) {
+        landed = r.land;
+        return r.i;
+      }
+    }
+    landed = null;
+    return centerIndex();
+  }
+  // 落焦：当前书第 i 页（调用前已滚到位）。
+  function land(i) {
     const book = ctx.current,
-      i = centerIndex();
+      page = book?.pages[i];
+    if (!page) return;
+    landed = { book, page, i, top: ctx.view.top, fix: ctx.view.correctedTop };
+    markFocus();
+  }
+  // 阅读焦点所在的页 {book, page, i, kind, player}（媒体页带上它的播放器）；没有为 null。
+  function focusFile() {
+    const book = ctx.current,
+      i = focusIndex();
     if (i < 0) return null;
     const page = book.pages[i],
       kind = pageKind(page),
       player = kind === 'video' || kind === 'audio' ? S.find(book, page) : null;
     return { book, page, i, kind, player };
   }
-  // 当前文件（core/selection.mjs fileTarget）：有当前曲目时是它（任何书里、播放或暂停），否则视窗中心所在的页。
+  // 显示：焦点所在的媒体页节点带 .mv-focus；焦点变了派发 'focus'，当前文件随之更新。每帧至多一次（focusSoon）。
+  let marked = null,
+    seen = { book: null, i: -1 },
+    focusFrame = 0;
+  function markFocus() {
+    if (focusFrame) cancelAnimationFrame(focusFrame);
+    focusFrame = 0;
+    const book = ctx.current,
+      i = focusIndex(),
+      page = i >= 0 ? book.pages[i] : null,
+      kind = page && pageKind(page),
+      node = ((kind === 'video' || kind === 'audio') && ctx.view.panes?.[0]?.slots?.get(i)) || null;
+    if (node !== marked) {
+      marked?.classList.remove('mv-focus');
+      marked = node;
+      node?.classList.add('mv-focus');
+    }
+    if (seen.book === (book ?? null) && seen.i === i) return;
+    seen = { book: book ?? null, i };
+    S.mark?.();
+    ctx.emit('media', 'focus');
+  }
+  const focusSoon = () => {
+    if (!focusFrame) focusFrame = requestAnimationFrame(markFocus);
+  };
+  main.addEventListener('scroll', focusSoon, { passive: true });
+  ctx.on('select', focusSoon);
+  // 当前文件（core/selection.mjs fileTarget）：有当前曲目时是它（任何书里、播放或暂停），否则阅读焦点所在的页。
   function target() {
     const tr = S.track,
       own = tr && { book: tr.book, page: tr.page, i: tr.book.pages.indexOf(tr.page), kind: tr.kind, player: tr };
-    return fileTarget(own, own || !ctx.current ? null : centerFile());
+    return fileTarget(own, own || !ctx.current ? null : focusFile());
   }
   const usable = (p) => (p && p.state !== 'failed' ? p : null);
   const current = () => usable(target()?.player);
-  // 书签作用的媒体播放器：当前曲目在本书且中线在视窗内时是它，否则视窗中心所在的页的（图片、播不了的为 null）。
+  // 书签作用的媒体播放器：当前曲目在本书且中线在视窗内时是它，否则阅读焦点所在的页的（图片、播不了的为 null）。
   function here() {
-    const tr = S.track;
-    const p = markTarget(tr, { inBook: !!tr && tr.book === ctx.current, inView: !!tr && inView(tr) }, null);
-    return usable(p ?? (ctx.current ? centerFile()?.player : null));
+    const tr = S.track,
+      own = !!tr && tr.book === ctx.current && inView(tr);
+    return usable(markTarget(tr, { inBook: own, inView: own }, own || !ctx.current ? null : focusFile()?.player));
   }
+  // 能播放的视频、音频（没有记为播不了）。
+  const playable = (page) => ['video', 'audio'].includes(pageKind(page)) && !page.bad && !S.failedPages.has(page);
   // ---- 全屏的当前曲目不在正文里：页节点临时挂到阅读区里（铺满窗口），取下时媒体元素先回停放处（同一任务内，不中断）。
   function lift(p) {
     if (!p || hosted(p) || p.lifted) return;
@@ -329,9 +376,10 @@ export function install(ctx, S) {
   }
   // 页节点对应的播放器：正文里的，或临时挂在阅读区里的当前曲目。
   const playerOf = (node) => (node && (players.get(node) ?? (S.track?.node === node ? S.track : null))) || null;
+  // 阅读焦点是能播放的视频、音频时为它的播放器，否则为 null。
   const pick = () => {
-    const tr = S.track;
-    return tr && tr.state !== 'failed' && inView(tr) ? tr : nearest();
+    const f = ctx.current ? focusFile() : null;
+    return f?.player && f.player.state !== 'failed' && playable(f.page) ? f.player : null;
   };
   Object.assign(S, {
     hosted,
@@ -347,8 +395,11 @@ export function install(ctx, S) {
     after,
     stop: () => setTrack(null, true), // 结束后台播放：外部容器的登记与显示位置不变
     inView,
-    nearest,
     centerIndex,
+    focusFile,
+    land,
+    focusSoon,
+    playable,
     target,
     current,
     here,

@@ -1,19 +1,21 @@
 // 媒体与总控（reader/transport.mjs 的 ctx.transport）、文件栏、总控栏的衔接：
 // - 后台播放（press，用于点击画面 / 卡片、它自己的播放键、文件栏的播放键、空格）：只播放 / 暂停这个文件，不滚动、不跳转，不启动自动滚动；
+//   在阅读区点击的（from 'page'）同时落焦到它（track.mjs land，播不了的也落焦）；
 //   开始播放时它成为当前曲目（p.by = 'user'）；它不在播放列表里时列表换成它所在的书（queue.mjs ensure），已在列表里的不改列表。
 //   自动滚动运行中：点的是自动滚动正在播的那个，则暂停它并停止自动滚动；是别的媒体（不是当前曲目），则停止自动滚动并后台播放它；
 //   是与自动滚动无关的当前曲目（漫画模式下，或混合模式尚未遇到媒体时）则只播放 / 暂停它，不影响自动滚动。
 //   新的曲目的画面显示在哪里按上一次的明确选择（track.mjs）；当前曲目只播放 / 暂停，显示位置不变（页内占位自己负责收回）。
-// - 'media' 模式的驱动器（影音模式的自动滚动）：开始 = 当前曲目在本书且中线在视窗内就播放它，否则播放视窗内离中心最近的媒体，
-//   都没有时从视窗顶部所在的页往后找第一个媒体，滚到居中再播放；停止 = 暂停自动滚动播放的媒体。播完之后按页序与循环切换（order.mjs finished）。
+// - 'media' 模式的驱动器（影音模式的自动滚动）：开始 = 阅读焦点是能播放的媒体就播放它，否则从视窗顶部所在的页往后找第一个媒体，
+//   滚到居中、落焦再播放；停止 = 暂停自动滚动播放的媒体。播完之后按页序与循环切换（order.mjs finished）。
 //   running 与自动滚动播放的媒体（p.by === 'scroll'）保持一致：它开始播放即报告运行，暂停、播完不再继续、打不开时报告停止
 //   （ctx.transport.report，只在 'media' 是当前模式生效的驱动器时起作用）；后台播放的媒体不影响运行状态。
-// - 混合模式的驱动器（reader/engine.mjs）经 ctx.media.run 播放、暂停媒体并查看它的状态；它播放的媒体成为当前曲目（p.by = 'scroll'），
+// - 混合模式的驱动器（reader/engine.mjs）经 ctx.media.run 播放、暂停媒体并查看它的状态（run.first：阅读焦点是能播放的媒体时为它的页）；
+//   它播放的媒体成为当前曲目（p.by = 'scroll'），
 //   不读写播放列表。翻屏对齐经 ctx.media.align（autoplay.mjs）。
 // - 当前文件（track.mjs target）变化时派发 ctx.emit('media', 'current')；当前曲目变了另派发 'track'（track.mjs），播放 / 暂停派发 'state'，
 //   当前文件或当前曲目的时间变化派发 'time'（媒体元素自己的事件经 S.notify 转来，元素停放或在外部容器里时照样派发）。
 // - 上一个 / 下一个媒体（总控栏）：自动滚动运行中由自动滚动切换（滚到居中播放）；否则有当前曲目时在播放列表里切换（不跳转，保持播放或暂停，queue.mjs）；
-//   都不是时在本书里按页序定位到上一个 / 下一个媒体并居中（两端相接），不播放、不选中。
+//   都不是时在本书里按页序定位到上一个 / 下一个媒体并居中、落焦（两端相接），不播放、不选中。
 // - 播放速率 ctx.transport.playRate 作用于所有媒体元素（含之后加载的），变速不变调（preservesPitch 保持默认）。
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）与当前媒体的名称与时间（now）；变化时派发 ctx.emit('media', 字段名)。
 import { pageKind, shownName } from '../core/model.mjs';
@@ -75,6 +77,7 @@ export function install(ctx, S) {
       time = times.get(page) ?? savedPos(book, page);
     S.queued = { page, time, play: true, hop: false, by: 'scroll' };
     ctx.view.jump({ i, f: 0.5 });
+    S.land(i);
     claimNow();
     requestAnimationFrame(claimNow);
     return true;
@@ -90,6 +93,10 @@ export function install(ctx, S) {
 
   // ---- 后台播放：单个媒体自己的播放键、点击画面、文件栏的播放键、空格。from：'page' 在阅读区点击，'bar' 文件栏的播放键、空格。
   function press(p, from = 'bar') {
+    if (from === 'page' && p.book === ctx.current && S.hosted(p)) {
+      const i = p.book.pages.indexOf(p.page);
+      if (i >= 0) S.land(i);
+    }
     if (p.state === 'failed') return;
     const tr = ctx.transport;
     if (tr.running && p === S.track && p.by === 'scroll') {
@@ -114,7 +121,7 @@ export function install(ctx, S) {
   const run = {
     // 能否停下来播放：视频、音频，且没有记为播不了。
     playable: (page) => ['video', 'audio'].includes(pageKind(page)) && !page.bad && !S.failedPages.has(page),
-    // 开始运行时先播哪一个：当前曲目在本书且中线在视窗内就是它（在播放的接着播），否则视窗内离中心最近的媒体；都没有为 null（直接滚动）。
+    // 开始运行时先播哪一个：阅读焦点是能播放的媒体就是它（在播放的接着播；刚播完的当前曲目除外）；否则为 null（直接滚动）。
     first() {
       const p = pick();
       return p && !(p === S.track && p.done) ? p.page : null;
@@ -222,6 +229,7 @@ export function install(ctx, S) {
     else {
       if (S.full) S.leaveFull();
       ctx.view.jump({ i, f: 0.5 });
+      S.land(i);
     }
   }
 

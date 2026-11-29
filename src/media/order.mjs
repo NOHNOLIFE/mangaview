@@ -3,8 +3,8 @@
 //   （ctx.transport.loop）切换：单文件循环重播它，本书循环播完最后一个回到第一个，跨书循环播完本书的媒体后进入阅读列表里下一本有媒体的书
 //   （最后一本之后回到第一本）；混合模式由 reader/engine.mjs 查看媒体状态后接着往下滚，这里不动作。后台播放的（'user'）按播放列表接续
 //   （queue.mjs S.proceed），不滚动、不跳转。自动播放开始的（'auto'）播完即停。影音模式的接续规则在 core/playlist.mjs（following）。
-// - 切到本书第 i 页的媒体（switchTo，自动滚动的切换）：滚到视窗中央，从头（或第一个区段）播放。
-// - 待接手的播放请求（S.queued：影音模式切到的、书签跳转要播放的页，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
+// - 切到本书第 i 页的媒体（switchTo，自动滚动的切换）：滚到视窗中央并落焦（ctx.media.land），从头（或第一个区段）播放。
+// - 待接手的播放请求（S.queued：自动滚动切到的、要播放的页，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
 import { pageKind } from '../core/model.mjs';
 import { following } from '../core/playlist.mjs';
 import { nextBook } from '../core/engine.mjs';
@@ -84,19 +84,20 @@ export function install(ctx, S) {
     S.queued = { page, time: s, play: true, hop: true, by: 'scroll' };
     if (S.full) S.leaveFull();
     ctx.view.jump({ i, f: 0.5 });
+    S.land(i);
     if (document.hidden) ctx.view.paint(); // 窗口在后台时不会有动画帧：立即排版，照常切换
     claimNow();
     requestAnimationFrame(claimNow);
   }
   // 要播放的页的播放器在视窗里时接手：成为当前曲目，定位到指定时间，play 为真则播放，否则只挂上源停在该画面。
-  // fresh：书签跳转带起的后台播放，不在播放列表里时替换列表（queue.mjs）。
+  // fresh：后台播放（by 'user'）不在播放列表里时替换列表（queue.mjs）。
   function claim(p) {
     if (!S.queued || S.queued.page !== p.page || p.book !== ctx.current) return;
     const q = S.queued;
     S.queued = null;
     if (p.state === 'failed') return;
     p.by = q.by ?? 'user';
-    S.select(p, q.hop ? 'switch' : 'goto');
+    S.select(p, q.hop ? 'switch' : 'play');
     p.hop = !!q.hop;
     seek(p, q.time);
     if (q.play) {

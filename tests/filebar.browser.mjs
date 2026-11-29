@@ -254,14 +254,16 @@ try {
     await js(`[...node(${JSON.stringify(LONG)}).children].map(c=>c.className||c.tagName.toLowerCase())`),
     ['video', 'mv-subs', 'mv-big', 'mv-fail'],
   );
-  // 未选中：压暗 + 大播放键；视窗中心所在的视频是普通的压暗程度。没有强调色外框。
-  await wait(() => js(`dimOf(${JSON.stringify(LONG)})==='brightness(0.55)'`), 'centre video: usual dimming');
+  // 未选中：压暗 + 大播放键；阅读焦点所在的视频是普通的压暗程度，大播放键是强调色。没有强调色外框。
+  await wait(() => js(`dimOf(${JSON.stringify(LONG)})==='brightness(0.55)'`), 'focused video: usual dimming');
   v = await js(`look(${JSON.stringify(LONG)})`);
   assert.deepEqual([v.selected, v.big, v.after], [false, '1', 'none']);
-  assert.equal(
-    await js(`node(${JSON.stringify(LONG)}).classList.contains('mv-center')`),
-    true,
-    'Marked as the centre video',
+  assert.deepEqual(
+    await js(
+      `[node(${JSON.stringify(LONG)}).classList.contains('mv-focus'),getComputedStyle(node(${JSON.stringify(LONG)}).querySelector('.mv-big')).color]`,
+    ),
+    [true, 'rgb(255, 122, 89)'],
+    'Marked as the reading focus: accent triangle',
   );
   await shot('filebar-video');
 
@@ -357,19 +359,25 @@ try {
   await js(`mvClearQueue()`);
   await wait(() => js(`!look(${JSON.stringify(LONG)}).selected`), 'deselected once the list is emptied');
   await wait(() => js(`fb().name==='03 song'`), 'file bar follows the centre page again');
-  // 不在视窗中心的未选中视频压得更暗；悬停时恢复到普通的压暗程度。
+  // 不是阅读焦点的未选中视频压得更暗；悬停不改变阅读焦点与外观（大播放键不是强调色）。
   await js(`toPage('03 song.wav')`);
   await wait(() => js(`dimOf(${JSON.stringify(LONG)})==='brightness(0.22)'`), 'off-centre video: darker');
-  assert.equal(await js(`node(${JSON.stringify(LONG)}).classList.contains('mv-center')`), false);
+  assert.equal(await js(`node(${JSON.stringify(LONG)}).classList.contains('mv-focus')`), false);
   {
     const [x, y] = await js(
       `(()=>{const r=node(${JSON.stringify(LONG)}).getBoundingClientRect();const t=Math.max(r.top,0),b=Math.min(r.bottom,innerHeight);return [r.left+r.width/2,(t+b)/2];})()`,
     );
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    await wait(() => js(`dimOf(${JSON.stringify(LONG)})==='brightness(0.55)'`), 'hovered video: usual dimming');
+    await delay(400);
+    assert.deepEqual(
+      await js(
+        `[dimOf(${JSON.stringify(LONG)}),node(${JSON.stringify(LONG)}).classList.contains('mv-focus'),mvCtx.media.focus()?.page.name,getComputedStyle(node(${JSON.stringify(LONG)}).querySelector('.mv-big')).color]`,
+      ),
+      ['brightness(0.22)', false, '03 song.wav', 'rgb(255, 255, 255)'],
+      'Hovering changes neither the reading focus nor the look',
+    );
     await shot('filebar-dim-hover');
     await hover('#reader .page[data-name="03 song.wav"]');
-    await wait(() => js(`dimOf(${JSON.stringify(LONG)})==='brightness(0.22)'`), 'darker again');
   }
   await reshow();
 
@@ -521,13 +529,22 @@ try {
     'cover set from the file bar',
   );
 
-  // ---- 单击 F 跳到书签：该媒体成为选中媒体并从书签处开始后台播放（自动播放关闭也一样），文件栏随之换成它。
+  // ---- 单击 F 跳到书签：落焦到该媒体并定位到书签时间，不选中、不播放；没有当前曲目，文件栏随阅读焦点换成它。之后空格播放它。
   await key('f', 'KeyF', 70);
-  await wait(
-    () => js(`look(${JSON.stringify(LONG)}).selected&&fb().name===${JSON.stringify(STEM)}`),
-    'bookmark jump selects the media',
+  await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'bookmark jump: the file bar follows the reading focus');
+  await delay(300);
+  assert.deepEqual(
+    await js(
+      `[look(${JSON.stringify(LONG)}).selected,el(${JSON.stringify(LONG)}).paused,mvCtx.media.focus()?.page.name,node(${JSON.stringify(LONG)}).classList.contains('mv-focus')]`,
+    ),
+    [false, true, LONG, true],
+    'Bookmark jump lands on the media without selecting or playing it',
   );
-  await wait(() => js(`!el(${JSON.stringify(LONG)}).paused`), 'bookmark jump plays it (autoplay off)');
+  await key(' ', 'Space', 32);
+  await wait(
+    () => js(`look(${JSON.stringify(LONG)}).selected&&!el(${JSON.stringify(LONG)}).paused`),
+    'Space plays the focused media',
+  );
 
   // ---- 视频全屏：页面全屏、视频铺满窗口，底缘弹出文件栏 + 总控栏；退出回到原来的阅读位置。
   // 无头浏览器不允许真正进入全屏：替换成立即生效的模拟（只验证请求全屏的对象与页面的反应）。
@@ -739,7 +756,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: file bar above the control bar zones (title without extension, full path in tooltip, a locate button for media; the file's buttons packed at the right end of the title row with picture-in-picture: image bookmark / section / cover, video also fullscreen, audio bookmark / section; registered buttons by order; a playback row only for video and audio, the zones row stays put), section button in the normal colour, subtitles button in the control bar for the shown media, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the file bar and hold D on the selected media, dimming (off-centre videos darker, centre / hovered videos as before, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump selects, video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px (the name shrinks first, then cover and fullscreen go into ⋯ on hover), no updates while hidden",
+    "PASS: file bar above the control bar zones (title without extension, full path in tooltip, a locate button for media; the file's buttons packed at the right end of the title row with picture-in-picture: image bookmark / section / cover, video also fullscreen, audio bookmark / section; registered buttons by order; a playback row only for video and audio, the zones row stays put), section button in the normal colour, subtitles button in the control bar for the shown media, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the file bar and hold D on the selected media, dimming (videos off the reading focus darker, the focused one as before with an accent triangle, hovering changes nothing, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump lands without selecting (Space plays it), video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px (the name shrinks first, then cover and fullscreen go into ⋯ on hover), no updates while hidden",
   );
 } finally {
   if (errors.length) console.error('Page errors:', errors);

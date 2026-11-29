@@ -1,5 +1,5 @@
 // 主窗口的播放（media/shell.mjs、track.mjs、driver.mjs）：视频全屏跟随当前曲目（含别的书里的视频），当前文件不随滚动、切书改变
-// （暂停的当前曲目仍是文件栏、空格、长按 D 作用的对象；没有当前曲目时跟随视窗中心），画面在外部容器时页内占位的那一帧 / 缩略图与点击，显示位置跟随上一次的明确选择，字幕字号。
+// （暂停的当前曲目仍是文件栏、长按 D 作用的对象，阅读焦点是图片时也是空格的对象；空格播放阅读焦点所在的视频、音频；没有当前曲目时跟随视窗中心），画面在外部容器时页内占位的那一帧 / 缩略图与点击，显示位置跟随上一次的明确选择，字幕字号。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -253,13 +253,29 @@ try {
   await delay(900);
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68 });
   assert.ok((await js(`elOf('05 song.wav').currentTime`)) > t5 + 0.5, 'Hold D seeks the paused track');
+  // 阅读焦点是视窗中心未选中的视频（强调色三角）：空格播放它，它成为当前曲目，原来暂停的当前曲目不动。
+  await wait(() => js(`mvCtx.media.focus()?.page.name==='04 film.webm'`), 'the centre video is the reading focus');
+  await key(' ', 'Space', 32);
+  await playing('04 film.webm');
+  assert.deepEqual(
+    await js(`[track(),elOf('05 song.wav').paused]`),
+    ['04 film.webm', true],
+    'Space plays the reading focus, not the paused track',
+  );
+  await key(' ', 'Space', 32);
+  await wait(() => js(`elOf('04 film.webm').paused`), 'Space pauses it');
+  // 阅读焦点是图片：空格作用于当前曲目（暂停中的也一样）。
+  assert.ok(await js(`toPage('05 song.wav')`));
+  await delay(200);
   await key(' ', 'Space', 32);
   await playing('05 song.wav');
-  assert.equal(
-    await js(`elOf('04 film.webm')?.paused??true`),
-    true,
-    'Space resumes the track, not the video at the centre',
-  );
+  await key(' ', 'Space', 32);
+  await wait(() => js(`elOf('05 song.wav').paused`), 'the song is the track again, paused');
+  assert.ok(await js(`toPage('03.svg')`));
+  await delay(300);
+  await key(' ', 'Space', 32);
+  await playing('05 song.wav');
+  assert.equal(await js(`elOf('04 film.webm')?.paused??true`), true, 'Focus on an image: Space resumes the track');
   await key(' ', 'Space', 32);
   await wait(() => js(`elOf('05 song.wav').paused`), 'paused again');
   // 切到别的书：仍是它，空格恢复它播放。
@@ -362,8 +378,9 @@ try {
   );
   await key(' ', 'Space', 32);
   await wait(() => js(`elOf('04 film.webm').paused`), 'paused');
-  assert.ok(await js(`toPage('05 song.wav')`));
-  await key(' ', 'Space', 32); // 暂停的当前曲目不在视窗里：空格仍作用于它
+  assert.ok(await js(`toPage('06.svg')`));
+  await delay(200);
+  await key(' ', 'Space', 32); // 暂停的当前曲目不在视窗里、阅读焦点是图片：空格作用于它
   await playing('04 film.webm');
   assert.equal(
     await js(`box.querySelector('.mv-screen video')===elOf('04 film.webm')`),
@@ -374,7 +391,9 @@ try {
   await wait(() => js(`elOf('04 film.webm').paused`), 'paused again');
   await js(`mvClearQueue()`);
   await wait(() => js('track()===null'), 'no track');
-  await key(' ', 'Space', 32); // 没有当前曲目：空格作用于视窗中心的音频
+  assert.ok(await js(`toPage('05 song.wav')`));
+  await delay(200);
+  await key(' ', 'Space', 32); // 没有当前曲目：空格作用于阅读焦点（视窗中心）的音频
   await playing('05 song.wav');
   assert.equal(
     await js(`box.querySelector('.mv-screen audio')===elOf('05 song.wav')`),

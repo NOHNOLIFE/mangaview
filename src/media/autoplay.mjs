@@ -1,12 +1,10 @@
-// 自动播放、翻屏对齐视频与视窗中心所在的视频（.mv-center）：
+// 自动播放与翻屏对齐视频：
 // - 自动播放（设置里的「自动播放」，默认关闭）：未在自动滚动、混合 / 影音模式、没有任何媒体在播放（含后台播放的当前曲目）时，
-//   滚动停稳后播放中线在视窗内、离视窗中心最近的视频（音频不自动开始；手动暂停过、播完的在它中线离开视窗之前不再自动播放；
+//   滚动停稳后阅读焦点（track.mjs）是视频就播放它（音频不自动开始；播不了的、手动暂停过、播完的在它中线离开视窗之前不再自动播放；
 //   不碰当前曲目）。启动或切书后，本窗口有过用户操作才自动播放，避免一打开就出声。
 // - 由自动播放开始的视频（p.by === 'auto'）成为当前曲目，但中线离开视窗（全屏中的除外）或切书即暂停并取消（core/selection.mjs），
 //   播完不接续，不重建播放列表；用户手动接管（点它播放 / 暂停，driver.mjs press）后按后台播放对待。
 // - 翻屏对齐（align，keys.mjs 的 A / D / ← / →）：翻过去之后有视频进入播放范围时，直接落在该视频居中处（漫画模式、自动播放关闭时不对齐）。
-// - 视窗中心所在的视频带 .mv-center（未选中的视频压得更暗，它恢复到普通的压暗程度，shell.css）：滚动、重画时每帧至多更新一次，
-//   只按页的累计高度二分查找（centerIndex），不遍历页、不读布局。
 import { extend } from '../core/lang.mjs';
 import { pageKind } from '../core/model.mjs';
 import { turnTo } from '../core/engine.mjs';
@@ -27,9 +25,7 @@ export function install(ctx, S) {
   const { main, get, put } = ctx,
     { players } = S;
   const start = (...a) => S.start(...a),
-    inView = (...a) => S.inView(...a),
-    nearest = (...a) => S.nearest(...a),
-    centerIndex = (...a) => S.centerIndex(...a);
+    inView = (...a) => S.inView(...a);
   let armed = false;
   ctx.prefs.sync('autoplay');
   // 由自动播放开始、用户尚未接手的当前曲目离开视窗或切书：暂停并取消。
@@ -56,8 +52,8 @@ export function install(ctx, S) {
   function settled() {
     if (!allowed() || !armed || document.hidden || ctx.transport?.running) return;
     if (S.all().some((p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay)) return;
-    const p = nearest((p) => p.kind === 'video' && !p.userPaused && !p.done && p !== S.track);
-    if (!p) return;
+    const p = S.pick();
+    if (!p || p.kind !== 'video' || p.userPaused || p.done || p === S.track) return;
     p.by = 'auto';
     S.select(p, 'play');
     start(p);
@@ -79,27 +75,9 @@ export function install(ctx, S) {
       to = turnTo({ top, d, step, viewH: main.clientHeight, max, videos });
     return Math.abs(to - Math.min(max, Math.max(0, top + d * step))) < 0.5 ? null : to;
   }
-  // 视窗中心所在的视频（.mv-center）。
-  let centered = null,
-    centerFrame = 0;
-  function markCenter() {
-    centerFrame = 0;
-    const book = ctx.current,
-      i = centerIndex(),
-      page = i >= 0 ? book.pages[i] : null,
-      node = (page && pageKind(page) === 'video' && ctx.view.panes?.[0]?.slots?.get(i)) || null;
-    if (node === centered) return;
-    centered?.classList.remove('mv-center');
-    centered = node;
-    node?.classList.add('mv-center');
-  }
-  const centerSoon = () => {
-    if (!centerFrame) centerFrame = requestAnimationFrame(markCenter);
-  };
   main.addEventListener(
     'scroll',
     () => {
-      centerSoon();
       watch();
       clearTimeout(settleTimer);
       settleTimer = setTimeout(settled, SETTLE);
@@ -131,5 +109,5 @@ export function install(ctx, S) {
     get: () => get('autoplay', false) === true,
     set: (v) => put('autoplay', v),
   });
-  Object.assign(S, { align, centerSoon });
+  Object.assign(S, { align });
 }
