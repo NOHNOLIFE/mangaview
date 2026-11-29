@@ -839,6 +839,43 @@ dialog > header {
   gap: 12px;
   padding: 16px 14px 12px 22px;
 }
+/* 自绘确认框（ui/confirm.mjs）：文字保留换行，长了在框内滚动；按钮靠右，危险操作的确认按钮用危险色。 */
+.confirm-box {
+  width: min(30rem, calc(100vw - 32px));
+  padding: 20px 20px 16px 22px;
+}
+.confirm-box[open] {
+  gap: 18px;
+}
+.cf-text {
+  min-height: 0;
+  max-height: min(60vh, 26rem);
+  margin: 0;
+  padding-right: 4px;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.cf-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.cf-actions button {
+  min-width: 5.5rem;
+}
+.cf-actions .danger {
+  border-color: rgba(255, 102, 114, 0.45);
+  background: rgba(255, 102, 114, 0.14);
+}
+.cf-actions .danger:not(:disabled):hover {
+  border-color: rgba(255, 102, 114, 0.6);
+  background: rgba(255, 102, 114, 0.24);
+}
 h2 {
   margin: 0;
   font-size: 17px;

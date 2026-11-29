@@ -91,6 +91,7 @@ export function install(ctx, S) {
     for (const [id, el] of nodes) if (!want.has(id) && el.isConnected) el.remove();
     for (const id of want) {
       const b = books.get(id);
+      if (!b) continue; // 刚从内存删除、列表还没重画的书（删除时的确认框是异步的，期间可能滚动或调整大小）
       let el = nodes.get(id);
       if (!el) {
         el = card(b);

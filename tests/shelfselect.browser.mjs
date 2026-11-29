@@ -1,7 +1,7 @@
 // 书架的多选、批量操作菜单、书架预设与显示模式的旧偏好迁移（select.mjs、bulk.mjs、shelfsets.mjs、presetmenu.mjs、layout.mjs）。
 // 独立临时配置 + OPFS 测试图与现场生成的极短音频（tests/media-fixtures.mjs），不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
-import { browserTest } from './harness.mjs';
+import { browserTest, answerConfirm } from './harness.mjs';
 
 await browserTest(
   { name: 'shelfselect', media: true, lang: 'en-US' },
@@ -95,6 +95,30 @@ await browserTest(
     ]);
     assert.equal(await js('!!bulkActions.querySelector(".bulk-exit")'), false, 'No exit button without a selection');
     await closeMenu();
+    // 「批量操作」悬停即展开（在按钮下方，上方放不下），移开稍等收起；Esc 收起后焦点回到按钮，不因此再弹出。
+    {
+      const [bx, by] = await js(
+        `(()=>{const r=bulkBtn.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+      );
+      await move(bx, by);
+      await wait(() => js(`bulkPop.matches(':popover-open')`), 'bulk menu opens on hover');
+      assert.ok(
+        await js(`bulkPop.getBoundingClientRect().top>=bulkBtn.getBoundingClientRect().bottom`),
+        'The batch menu drops below its button',
+      );
+      await move(bx - 300, by + 300);
+      await wait(() => js(`!bulkPop.matches(':popover-open')`), 'bulk menu closes after the pointer leaves');
+      await menu();
+      await js(`bulkActions.querySelector('button:not(.bulk-exit)').focus()`);
+      await key('Escape');
+      await wait(() => js(`!bulkPop.matches(':popover-open')`), 'Esc closes the batch menu');
+      await delay(300);
+      assert.deepEqual(
+        await js(`[bulkPop.matches(':popover-open'),document.activeElement.id,shelf.open]`),
+        [false, 'bulkBtn', true],
+        'Focus returns to the batch button without reopening the menu',
+      );
+    }
 
     // 1. 右键点选、Shift+右键选一段、再右键取消；书架不关闭，不打开书，不弹系统菜单。
     await rclick('B');
@@ -129,8 +153,9 @@ await browserTest(
     // 「退出多选」在顶部一行的右端（与「已选书籍 N 本」同一行）。
     assert.deepEqual(
       await js(`(()=>{const p=bulkActions.querySelector('.bulk-head p').getBoundingClientRect(),x=bulkActions.querySelector('.bulk-exit'),r=x.getBoundingClientRect(),m=bulkPop.getBoundingClientRect();
-        return [x.textContent,Math.abs((p.top+p.bottom)/2-(r.top+r.bottom)/2)<2,r.left>p.right-1,m.right-r.right<16,x.querySelector('use').getAttribute('href')];})()`),
-      ['Exit multi-select', true, true, true, '#i-exit'],
+        return [x.textContent,x.title,x.getAttribute('aria-label'),Math.round(r.width)+'x'+Math.round(r.height),Math.abs((p.top+p.bottom)/2-(r.top+r.bottom)/2)<2,r.left>p.right-1,m.right-r.right<16,x.querySelector('use').getAttribute('href')];})()`),
+      ['', 'Exit multi-select', 'Exit multi-select', '30x30', true, true, true, '#i-exit'],
+      'Exit multi-select is an icon-only button at the right end of the head row',
     );
     // 多选用蓝色（--pick）：描边、罩层、打勾圆标、选中数角标；与「正在读」的强调色描边分得清。
     const blue = 'rgb(47, 125, 255)';
@@ -223,7 +248,7 @@ await browserTest(
     assert.deepEqual([await picked(), await badge()], ['', '']);
 
     // 7. 书架预设：保存当前书架、已修改、用当前书架更新、再存一个、切换（已保存的状态不确认）、未保存时确认、改名、删除。
-    await js('window.asked=[];window.confirm=m=>(window.asked.push(m),window.answer)');
+    await js(answerConfirm());
     const sets = () =>
       js(`JSON.parse(localStorage.getItem('mv2:shelfSets')||'[]').map(p=>p.name+':'+p.ids.length).join()`);
     const setState = () =>
@@ -325,14 +350,36 @@ await browserTest(
     assert.equal(await setState(), 'Shelf preset: Six|true|false');
     // 退出预设：在「保存为预设」右侧同一行；离开后按钮不再高亮、菜单里没有打勾项、菜单保持打开，书架不变（不移动任何书）；
     // 没有当前预设时置灰。
+    // 头部一行是三个纯图标按钮：保存（最大，占满剩余宽度、高 36px）、空白预设、退出预设（32px 方形），竖向居中对齐。
     await openSets();
     const leave = `setPop.querySelector('.pp-top .pp-leave')`;
     assert.deepEqual(
       await js(
-        `(()=>{const a=setPop.querySelector('.pp-top .pp-add').getBoundingClientRect(),l=${leave}.getBoundingClientRect();return [${leave}.disabled,${leave}.textContent,${leave}.title,Math.abs(a.top-l.top)<1&&Math.abs(a.bottom-l.bottom)<1,l.left>=a.right-1,${leave}.querySelector('use').getAttribute('href')];})()`,
+        `(()=>{const top=setPop.querySelector('.pp-top'),[a,b,l]=[...top.children],r=e=>e.getBoundingClientRect(),c=e=>Math.round((r(e).top+r(e).bottom)/2);
+        return [[...top.children].map(e=>e.className.replace('icon-btn ','')).join(),[a,b,l].map(e=>e.textContent).join(''),a.title,b.title,l.title,l.getAttribute('aria-label'),
+        Math.round(r(a).height),[b,l].map(e=>Math.round(r(e).width)+'x'+Math.round(r(e).height)).join(),c(a)===c(b)&&c(b)===c(l),r(b).left>=r(a).right&&r(l).left>=r(b).right,
+        Math.round(r(top).right-r(l).right),r(a).width>r(top).width-100,[a,b,l].map(e=>e.querySelector('use').getAttribute('href')).join(),l.disabled,b.disabled];})()`,
       ),
-      [false, 'Exit preset', 'Leave the shelf preset; no books are moved', true, true, '#i-exit'],
+      [
+        'pp-add primary,pp-blank,pp-leave',
+        '',
+        'Save the books on the shelf as a preset',
+        'Move every book on the shelf to the library and leave the shelf preset; no book is deleted',
+        'Leave the shelf preset; no books are moved',
+        'Exit preset · Leave the shelf preset; no books are moved',
+        36,
+        '32x32,32x32',
+        true,
+        true,
+        0,
+        true,
+        '#i-plus,#i-blank,#i-exit',
+        false,
+        false,
+      ],
     );
+    assert.equal(await js(`setPop.querySelector('.pp-row:not(.on) .pp-apply use').getAttribute('href')`), '#i-layers');
+    await shot('shelf-sets-head');
     const kept = await shelfNames(),
       asks = await js('window.asked.length');
     await js(`${leave}.click()`);
@@ -368,6 +415,42 @@ await browserTest(
       `[...setPop.querySelectorAll('.pp-row')].find(r=>r.textContent.includes('Eight')).querySelector('[aria-label="Delete preset"]').click()`,
     );
     assert.equal(await sets(), 'Five:5');
+    // 空白预设：书架里的书按显示顺序移到书库最前，不确认（没有删除书）；退出多选、脱离当前预设，菜单保持打开；书架空了置灰。
+    await js('setPop.hidePopover()');
+    const shown = (place) =>
+      js(
+        `mvCtx.orderBooks([...mvCtx.books.values()]).filter(b=>(b.place==='library')===${place === 'library'}&&!mvCtx.expired(b)).map(b=>b.title).join('')`,
+      );
+    const onShelf = await shown('shelf'),
+      inLib = await shown('library');
+    await rclick(onShelf[0]);
+    assert.equal(await picked(), onShelf[0]);
+    await openSets();
+    const blankBtn = `setPop.querySelector('.pp-top .pp-blank')`,
+      asks0 = await js('window.asked.length'),
+      count0 = await sets();
+    await js(`${blankBtn}.click()`);
+    await wait(async () => (await shelfNames()) === '', 'blank preset empties the shelf');
+    assert.equal(await js('window.asked.length'), asks0, 'A blank preset does not ask');
+    assert.equal(await shown('library'), onShelf + inLib, 'Shelf books go to the front of the library, in order');
+    assert.equal(await setState(), 'Shelf presets|false|false');
+    assert.deepEqual(
+      await js(
+        `[setPop.matches(':popover-open'),setPop.querySelectorAll('.pp-row.on').length,${blankBtn}.disabled,${leave}.disabled]`,
+      ),
+      [true, 0, true, true],
+    );
+    assert.equal(await picked(), '', 'A blank preset leaves multi-select');
+    assert.equal(await sets(), count0, 'Presets are kept');
+    await wait(() => js(`document.querySelectorAll('#books .book').length===0`), 'shelf tab empty');
+    await shot('shelf-sets-blank');
+    // 再点选「Five」：书架是空的，不会把书移到书库，不确认。
+    await js(
+      `[...setPop.querySelectorAll('.pp-apply')].find(b=>b.querySelector('strong').textContent==='Five').click()`,
+    );
+    await wait(async () => (await shelfNames()).length === 5, 'Five again after the blank preset');
+    assert.equal(await js('window.asked.length'), asks0);
+    await openSets();
     // Esc 只关闭菜单。
     await js(`setPop.querySelector('.pp-apply').focus()`);
     await key('Escape');

@@ -1,10 +1,12 @@
 // 搜索预设（界面上叫「搜索条件预设」）：把当前搜索与筛选条件存为预设，点选应用并停留在该预设上，条件改动后标出「已修改」并可用当前条件更新，
-// 可命名、重命名、删除；「退出预设」离开当前预设、不清空条件。别的窗口改了预设时重新读入。
+// 可命名、重命名、删除；「空白预设」清空搜索与全部筛选条件并脱离当前预设（S.clearFilters，不确认）；「退出预设」离开当前预设、不清空条件。
+// 别的窗口改了预设时重新读入。图标是「列表 + 放大镜」（list-search，按钮与菜单里未选中的行；五角星只表示评分）。
 // 菜单与按钮状态是与书架预设（shelfsets.mjs）共用的 presetmenu.mjs。
 import { extend } from '../core/lang.mjs';
 import { clean, same } from './criteria.mjs';
 import { $ } from './util.mjs';
 import { presetMenu } from './presetmenu.mjs';
+import { addIcons } from '../ui/icons.mjs';
 
 extend({
   presets: ['Search presets', '搜索条件预设', '検索条件プリセット', '검색 조건 프리셋'],
@@ -40,6 +42,15 @@ extend({
     '検索条件プリセットを終了します（現在の検索条件はそのまま）',
     '검색 조건 프리셋에서 나갑니다 (현재 검색 조건은 유지)',
   ],
+  presetBlankHint: [
+    'Clear the search and all filters and leave the search preset',
+    '清空搜索与全部筛选条件，并退出搜索条件预设',
+    '検索とすべての絞り込みを解除し、検索条件プリセットを終了します',
+    '검색어와 모든 필터를 지우고 검색 조건 프리셋에서 나갑니다',
+  ],
+});
+addIcons({
+  'list-search': '<path d="M3 6h13M3 12h7M3 18h7"/><circle cx="16" cy="15" r="3.5"/><path d="m18.6 17.6 2.9 2.9"/>',
 });
 export function install(ctx, S) {
   const { t, shelf } = ctx;
@@ -92,6 +103,11 @@ export function install(ctx, S) {
       storeFilter();
     },
     leaveHint: 'presetLeaveHint',
+    // 空白预设：清空搜索与全部筛选条件并脱离当前预设；没有条件也没有当前预设时置灰。
+    blank: () => S.clearFilters(),
+    blankDisabled: () => !filtering() && !S.presetId,
+    blankHint: 'presetBlankHint',
+    icon: 'list-search',
     changed: () => drawFilterUI(),
     empty: 'presetEmpty',
     updateLabel: 'presetUpdate',

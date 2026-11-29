@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
+import { answerConfirm } from './harness.mjs';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -185,7 +186,7 @@ try {
   assert.notEqual((await active()).name, r.name, 'Keyboard continues from the hovered card');
   await shot('shelf-focus');
   // 3. 删除、移动后增量更新：其余卡片节点和已加载的封面保持不动，焦点交给相邻的书。
-  await js('window.confirm=()=>true');
+  await js(answerConfirm(true));
   const victim = await active();
   const witness = await wait(async () => {
     const w = await js(
@@ -396,13 +397,18 @@ try {
   await wait(() => js(`presetPop.matches(':popover-open')`));
   assert.deepEqual(
     await js(
-      `[presetPop.querySelector('.pp-empty').textContent,presetPop.querySelector('.pp-add').textContent,presetPop.querySelector('.pp-leave').disabled]`,
+      `[presetPop.querySelector('.pp-empty').textContent,presetPop.querySelector('.pp-top').textContent,presetPop.querySelector('.pp-add').title,presetPop.querySelector('.pp-blank').title,presetPop.querySelector('.pp-blank').disabled,presetPop.querySelector('.pp-leave').disabled,presetBtn.querySelector('use').getAttribute('href')]`,
     ),
     [
       'No search presets yet. Set a search or filters, then save them here.',
+      '',
       'Save the current search as a preset',
+      'Clear the search and all filters and leave the search preset',
+      false,
       true,
+      '#i-list-search',
     ],
+    'Icon-only head row; blank is available while filtering; no star icon',
   );
   await js(`presetPop.querySelector('.pp-add').click()`);
   await wait(() => js(`!!presetPop.querySelector('.pp-name input')`));
@@ -434,11 +440,15 @@ try {
   // 退出预设：「保存为预设」右侧同一行；离开后条件不变（列表仍是筛选结果）、按钮不再高亮、菜单保持打开且没有打勾项、按钮置灰；
   // 再点选回到该预设。
   const leave = `presetPop.querySelector('.pp-top .pp-leave')`;
-  assert.deepEqual(await js(`[${leave}.disabled,${leave}.textContent,${leave}.title]`), [
-    false,
-    'Exit preset',
-    'Leave the search preset; the current search and filters stay',
-  ]);
+  assert.deepEqual(
+    await js(`[${leave}.disabled,${leave}.textContent,${leave}.title,${leave}.getAttribute('aria-label')]`),
+    [
+      false,
+      '',
+      'Leave the search preset; the current search and filters stay',
+      'Exit preset · Leave the search preset; the current search and filters stay',
+    ],
+  );
   const kept = JSON.stringify(await names());
   await js(`${leave}.click()`);
   assert.deepEqual(
@@ -472,6 +482,24 @@ try {
     'false|Search preset: Favourites',
   );
   assert.equal(JSON.parse(await js(`localStorage.getItem('mv2:shelfPresets')`))[0].f.marked, false);
+  // 空白预设：清空搜索与全部筛选条件并脱离当前预设，不确认，菜单保持打开；之后没有条件也没有当前预设，按钮置灰。
+  const blank = `presetPop.querySelector('.pp-top .pp-blank')`;
+  assert.equal(await js(`${blank}.disabled`), false);
+  await js(`${blank}.click()`);
+  await wait(async () => (await names()).length > 5, 'blank preset clears the filters');
+  assert.deepEqual(
+    await js(
+      `[presetBtn.title,presetBtn.classList.contains('on'),presetPop.matches(':popover-open'),presetPop.querySelectorAll('.pp-row.on').length,${blank}.disabled,query.value,clearBtn.disabled]`,
+    ),
+    ['Search presets', false, true, 0, true, '', true],
+  );
+  assert.equal(
+    await js(`presetPop.querySelector('.pp-row .pp-apply use').getAttribute('href')`),
+    '#i-list-search',
+    'Unselected presets use the search preset icon',
+  );
+  assert.equal(JSON.parse(await js(`localStorage.getItem('mv2:shelfPresets')`)).length, 1, 'The preset itself is kept');
+  await shot('shelf-presets-blank');
   await js('presetPop.hidePopover()');
   await js('presetBtn.click()');
   await js(`presetPop.querySelector('.pp-row [aria-label="Delete preset"]').click()`);

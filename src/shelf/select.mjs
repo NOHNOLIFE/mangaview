@@ -1,7 +1,7 @@
 // 书架的多选（批量操作的对象）：在书卡片上点右键即选中 / 取消选中这本书并进入多选模式，Shift+右键选中从上一次点选的书到这本之间的一段
 // （按当前显示顺序，见 picks.mjs 的 pickRange）；左键照常打开书；Esc 或批量操作菜单里的「退出多选」（bulk.mjs）取消全部选中，
 // 选中数为 0 即退出多选模式。选中样式用多选的蓝色（--pick，见 shelf.css），与「正在读」、悬停的描边区分。
-// 关闭 / 打开书架、切换页签、切换书架预设时退出（S.clearPicks）；被筛选掉、被删除的书在重画时从选中里去掉（S.prunePicks）。
+// 关闭 / 打开书架、切换页签、切换书架预设或点「空白预设」时退出（S.clearPicks）；被筛选掉、被删除的书在重画时从选中里去掉（S.prunePicks）。
 // 选中状态按书 id 记在 S.picked，卡片（虚拟列表里重建、复用的）在 fill 时经 S.paintPick 画出选中样式与角标；批量按钮上的选中数见 bulk.mjs。
 import { extend } from '../core/lang.mjs';
 import { pickRange } from './picks.mjs';

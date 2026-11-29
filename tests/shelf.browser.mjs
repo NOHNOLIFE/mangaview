@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
+import { answerConfirm } from './harness.mjs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -175,12 +176,10 @@ try {
   );
   await js('bulkBtn.click()');
   await wait(() => js(`bulkPop.matches(':popover-open')`));
-  assert.deepEqual(await js(`[...bulkActions.querySelectorAll('button')].map(b=>b.textContent)`), [
-    '退出多选',
-    '复制书名 1',
-    '移动到顶部 1',
-    '删除已选书籍 1',
-  ]);
+  assert.deepEqual(
+    await js(`[...bulkActions.querySelectorAll('button')].map(b=>b.textContent||b.getAttribute('aria-label'))`),
+    ['退出多选', '复制书名 1', '移动到顶部 1', '删除已选书籍 1'],
+  );
   await js(`bulkActions.querySelector('.bulk-exit').click()`);
   assert.equal(await js(`document.querySelectorAll('#books .book.picked').length`), 0);
   await js('bulkBtn.click()');
@@ -238,7 +237,8 @@ try {
   );
   await wait(() => js('renameBook.open'));
   await js(
-    `window.confirm=()=>true;[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta').querySelector('[aria-label="删除记录"]').click()`,
+    answerConfirm(true) +
+      `;[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta').querySelector('[aria-label="删除记录"]').click()`,
   );
   await wait(async () => (await js('records()')).length === 2);
   await js(`renameInput.value='Zeta again';renameForm.requestSubmit()`);

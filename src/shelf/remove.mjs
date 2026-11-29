@@ -1,4 +1,4 @@
-// 删除书：discard 直接删除记录，remove 先确认，discardAll 批量删除；clearAll 清空全部书目。只删除记录，不动原文件。
+// 删除书：discard 直接删除记录，remove 先确认（ctx.confirm，危险操作），discardAll 批量删除；clearAll 清空全部书目（同样先确认）。只删除记录，不动原文件。
 // 删除的是当前书时切到阅读列表里原顺序的下一本，没有则上一本，列表空了回到书架页（reader/session.mjs 的 successorOf / leave）。
 import { library, thumbs } from '../core/store.mjs';
 import { t, title } from '../core/locale.mjs';
@@ -27,14 +27,14 @@ export async function discardAll(list) {
   for (const b of list) if (books.has(b.id)) await discard(b, next);
 }
 export async function remove(book) {
-  if (!book || !confirm(t('confirmRemove') + '\n' + title(book))) return;
+  if (!book || !(await ctx.confirm(t('confirmRemove') + '\n' + title(book), { ok: t('remove'), danger: true }))) return;
   await discard(book);
   ctx.redrawShelf();
 }
 
 // 其他窗口先停止写入，清空后自动重新载入（windows.mjs）。
 export async function clearAll() {
-  if (!books.size || !confirm(t('confirmClear'))) return;
+  if (!books.size || !(await ctx.confirm(t('confirmClear'), { danger: true }))) return;
   await ctx.hold?.();
   try {
     for (const book of books.values()) sortRequests.delete(book);
