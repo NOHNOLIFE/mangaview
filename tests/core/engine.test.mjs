@@ -19,6 +19,11 @@ import {
   leaving,
   STEP_SPEED,
   stepSpeed,
+  SLIDE_MIN,
+  SLIDE_MAX,
+  SLIDE_FAR,
+  slideMs,
+  slideAt,
   DWELL,
   PAGE_MS,
   pageInterval,
@@ -483,4 +488,25 @@ test('comic mode with sections only: intersect the image runs with the sections'
     { a: 1000, b: 1600 },
     { a: 2900, b: 2900, hold: 300 },
   ]);
+});
+
+test('landing on a media slides there: duration by distance, ease-out, far or tiny moves go straight', () => {
+  assert.equal(slideMs(0.5, 800), 0, 'Already there');
+  assert.equal(slideMs(SLIDE_FAR * 800 + 1, 800), 0, 'Too far: no slide through pages that would all be read');
+  assert.equal(slideMs(100, 0), 0, 'No view height yet');
+  assert.equal(slideMs(50, 800), SLIDE_MIN);
+  assert.equal(slideMs(1500, 800), SLIDE_MAX);
+  const a = slideMs(200, 800),
+    b = slideMs(600, 800);
+  assert.ok(a > SLIDE_MIN && b > a && b < SLIDE_MAX, 'Longer for longer distances: ' + a + ' / ' + b);
+  assert.equal(slideAt(100, 500, 0), 100);
+  assert.equal(slideAt(100, 500, 1), 500);
+  assert.equal(slideAt(100, 500, 2), 500, 'Clamped past the end');
+  assert.equal(slideAt(500, 100, 1), 100, 'Upwards too');
+  const pts = [0, 0.25, 0.5, 0.75, 1].map((p) => slideAt(0, 100, p));
+  assert.ok(
+    pts.every((v, k) => !k || v > pts[k - 1]),
+    'Always forward',
+  );
+  assert.ok(pts[1] - pts[0] > pts[2] - pts[1] && pts[2] - pts[1] > pts[4] - pts[3], 'Fast first, slow at the end');
 });

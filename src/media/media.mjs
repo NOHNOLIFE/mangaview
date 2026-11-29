@@ -13,7 +13,7 @@
 //   进度条上有一层 .mv-marks 容器，ctx.player.decorate(fn) 在每个播放器创建时（以及 ctx.player.refresh() 时）调用 fn(播放器) 画标记。
 // - 当前曲目、阅读焦点与当前文件（track.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；
 //   阅读焦点是当前书里「眼前的」一页（落焦动作设定，视窗动过即为视窗中线所在的页），ctx.media.focus() → {book, page, i, kind, player} 或 null，
-//   ctx.media.land(i) 落焦到当前书第 i 页（调用前已滚到位），变化时派发 ctx.emit('media', 'focus')；空格作用于它（能播放时，keys.mjs）；
+//   ctx.media.land(i) 落焦到当前书第 i 页（调用前已滚到位；正要滑过去的 land(i, 目标位置) 先落焦，被打断 land(-1)），变化时派发 ctx.emit('media', 'focus')；空格作用于它（能播放时，keys.mjs）；
 //   当前文件是当前曲目，否则阅读焦点所在的页，文件栏、长按 A / D 作用于它；ctx.media.current() 是其中的媒体播放器（没有为 null），
 //   ctx.media.here() 是书签作用的媒体播放器，ctx.media.track() 是当前曲目的播放器。
 //   当前曲目的画面的显示位置（页内 / 外部容器）是 ctx.media.stage（track.mjs）。
@@ -154,7 +154,7 @@ export function install(ctx) {
     stage: S.stage,
     // 阅读焦点（track.mjs）：focus() → {book, page, i, kind, player} 或 null；land(i) 落焦到当前书第 i 页（调用前已滚到位）。
     focus: () => S.focusFile(),
-    land: (i) => S.land(i),
+    land: (i, to) => S.land(i, to),
     // 在 host 里建一个提示浮层（hud.mjs；画中画面板用，主窗口的是 S.hud）。
     hud: (host) => S.makeHud(host),
     // 跳到媒体书签（marks/actions.mjs，正文已滚到该页并落焦）：定位到书签时间，不改变播放状态——正在播放的从书签时间接着播，

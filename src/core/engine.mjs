@@ -1,5 +1,5 @@
 // 总控运行引擎的纯逻辑，不碰界面和存储（reader/engine.mjs、reader/autoscroll.mjs、media/ 调用，tests/core/engine.test.mjs 覆盖）：
-// 滚动速率换算成每帧位移、自动滚动的下一步（滚动 / 停下播放 / 跳到下一段 / 停留 / 到书末）、W / S 的下一步（带方向，与自动滚动共用
+// 滚动速率换算成每帧位移、落到媒体时的滑动（slideMs / slideAt）、自动滚动的下一步（滚动 / 停下播放 / 跳到下一段 / 停留 / 到书末）、W / S 的下一步（带方向，与自动滚动共用
 // 「中线进入媒体页即跳到居中」：entering）、单文件模式下按页推进、
 // 漫画模式只经过的图片段（imageRuns）、只播区段时的图片区段（imageSpans）与两者的交集（intersect）、跨书循环的下一本、翻屏时对齐视频。
 // 坐标都是正文内容里的像素；「中线」指视窗中线（scrollTop + 视窗高度 / 2），停靠点、区段都用中线坐标表示。
@@ -13,6 +13,18 @@ export const travel = (speed, dt) => (speed * Math.min(MAX_DT, Math.max(0, dt ||
 // W / S 在图片上的匀速滚动：STEP_SPEED 像素 / 秒 × 滚动速率（与自动滚动同一个 scrollRate，按 travel 推进）。
 export const STEP_SPEED = 650;
 export const stepSpeed = (rate) => STEP_SPEED * (rate > 0 ? rate : 1);
+// ---- 落到媒体时的滑动（W / S 与自动滚动跳到媒体居中处时用，不瞬移）：先快后慢（ease-out）滑过去，时长随距离增加、夹在 SLIDE_MIN..SLIDE_MAX。
+// slideMs：滑动的时长（毫秒）；不到 1 像素的为 0（直接到位）；超过 SLIDE_FAR 屏的（途经的页都要读盘）也为 0，
+// far 为 false 时不设这个上限（翻屏：连续按下累计的距离照样滑过去，时长封顶）。
+// slideAt：进度 p（0..1）时的位置。
+export const SLIDE_MIN = 220,
+  SLIDE_MAX = 480,
+  SLIDE_FAR = 2;
+export const slideMs = (dist, viewH, far = true) =>
+  !(dist >= 1) || !(viewH > 0) || (far && dist > SLIDE_FAR * viewH)
+    ? 0
+    : Math.min(SLIDE_MAX, Math.max(SLIDE_MIN, 160 + dist * 0.35));
+export const slideAt = (from, to, p) => from + (to - from) * (1 - (1 - Math.min(1, Math.max(0, p))) ** 3);
 
 // ---- 下一步
 // 停靠点与区段端点离当前中线不到 EPS 像素即视为已到达。

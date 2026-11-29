@@ -291,7 +291,7 @@ export function install(ctx, S) {
     if (!book?.pages.length) return -1;
     if (landed && landed.book === book && book.pages[landed.i] === landed.page) {
       const view = ctx.view,
-        r = focusAt(landed, { top: view.top, fixed: view.correctedTop }, -1);
+        r = focusAt(landed, { top: view.top, fixed: view.correctedTop, now: performance.now() }, -1);
       if (r.land) {
         landed = r.land;
         return r.i;
@@ -300,12 +300,17 @@ export function install(ctx, S) {
     landed = null;
     return centerIndex();
   }
-  // 落焦：当前书第 i 页（调用前已滚到位）。
-  function land(i) {
+  // 落焦：当前书第 i 页（调用前已滚到位）。正要滑过去的先落焦：land(i, to)，to 是滑到位时的滚动位置（书坐标），
+  // 滑动期间（至多 LAND_SLIDE 毫秒）焦点就在它上面；到位后再调用 land(i)，被打断则 land(-1) 取消落焦（焦点回到视窗中线所在的页）。
+  const LAND_SLIDE = 1500;
+  function land(i, to = null) {
     const book = ctx.current,
       page = book?.pages[i];
-    if (!page) return;
-    landed = { book, page, i, top: ctx.view.top, fix: ctx.view.correctedTop };
+    if (!page) {
+      if (!landed) return;
+      landed = null;
+    } else if (to == null) landed = { book, page, i, top: ctx.view.top, fix: ctx.view.correctedTop };
+    else landed = { book, page, i, top: to, fix: ctx.view.correctedTop, until: performance.now() + LAND_SLIDE };
     markFocus();
   }
   // 阅读焦点所在的页 {book, page, i, kind, player}（媒体页带上它的播放器）；没有为 null。

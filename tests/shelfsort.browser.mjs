@@ -272,8 +272,10 @@ try {
   await down('d');
   await delay(60);
   await up('d');
-  await wait(() => js('reader.scrollTop>0'));
-  assert.equal(await js('reader.scrollTop'), await js('Math.max(1,reader.clientHeight-64)'), 'Tap turns one screen');
+  await wait(
+    () => js('reader.scrollTop===Math.max(1,reader.clientHeight-64)'),
+    'Tap turns one screen (it slides there)',
+  );
   assert.equal(await js('bookTitle.textContent'), 'Book B');
   await delay(100);
   assert.equal(await js('document.querySelector(".hold").hidden'), true, 'No ring for page keys');

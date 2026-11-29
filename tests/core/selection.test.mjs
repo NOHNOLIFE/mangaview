@@ -100,3 +100,14 @@ test('空格：运行中 / Shift 切换自动滚动，焦点能播放即播它�
   assert.equal(spaceAction({}), 'start');
   assert.equal(spaceAction(), 'start');
 });
+
+test('a landing made before the slide holds until the slide is over', () => {
+  const land = { i: 5, top: 900, fix: 0, until: 1000 };
+  assert.deepEqual(focusAt(land, { top: 200, fixed: 0, now: 400 }, 2), { i: 5, land }, 'On the way: the target page');
+  assert.deepEqual(focusAt(land, { top: 900, fixed: 0, now: 2000 }, 2), { i: 5, land }, 'Arrived: still in place');
+  assert.deepEqual(
+    focusAt(land, { top: 200, fixed: 0, now: 2000 }, 2),
+    { i: 2, land: null },
+    'Never arrived in time: the centre page',
+  );
+});

@@ -384,10 +384,9 @@ try {
     const top = await js('reader.scrollTop=600');
     for (const type of ['mousePressed', 'mouseReleased'])
       await cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, x: 600, y });
-    await delay(100);
-    assert.equal(
-      await js('reader.scrollTop'),
-      600 + (await js('Math.max(1,reader.clientHeight-64)')),
+    // 翻屏是滑过去的：等到位。
+    await wait(
+      () => js('reader.scrollTop===600+Math.max(1,reader.clientHeight-64)'),
       'Right half pages forward at y=' + y,
     );
     await move(400, 400);

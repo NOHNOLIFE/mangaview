@@ -1,9 +1,11 @@
 // 自动滚动（总控栏的大按钮）的漫画、混合模式驱动器（影音模式的在 media/driver.mjs）。纯规则在 core/engine.mjs。
 // - 漫画：只滚图片，匀速向下滚动（ctx.transport.scrollRate，1.0× = 每秒视窗高度的 10%）；视频、音频页不进入画面：
 //   连续的图片是一段（core/engine.mjs imageRuns），段尾到达视窗底时直接跳到下一段的开头，比视窗还短的段在原处停留相应的时间；不碰任何媒体。
-// - 混合：同样滚动；视窗中线到达媒体页的上沿即直接跳到它居中处（书首、书尾夹到尽头）停住（core/engine.mjs 的 entering，与 W / S 共用），
+// - 停到媒体上（混合模式的停靠、相邻媒体）不瞬移：先落焦，再滑到它居中处（autoscroll.mjs slideTo，时长与曲线在 core/engine.mjs），到位后播放；
+//   滑动中被用户挪动则放弃这次滑动、按新位置接着走；停止运行即停下。漫画模式跳过媒体、只播区段跳到下一段、书末回到书首仍是直接跳。
+// - 混合：同样滚动；视窗中线到达媒体页的上沿即滑到它居中处（书首、书尾夹到尽头）停住（core/engine.mjs 的 entering，与 W / S 共用），
 //   落焦（ctx.media.land）并经 ctx.media.run 播放（只播区段、播放位置记忆照常），播完接着往下滚；
-//   页序上紧挨的下一页也是要播的媒体时，播完直接定位到它（居中、落焦）接着播，不滚动过去（core/engine.mjs 的 chained）；
+//   页序上紧挨的下一页也是要播的媒体时，播完直接滑到它（居中、落焦）接着播，不匀速滚动过去（core/engine.mjs 的 chained）；
 //   始终按页序。开始运行时先播 ctx.media.run.first() 给出的媒体（阅读焦点是能播放的媒体时是它，在播放的接着播），没有则直接滚动；
 //   遇到媒体之前不打断后台播放（当前曲目照常播放）。它播放的媒体成为当前曲目（顶掉原来的，画面在页内），但不读写播放列表，播完由这里决定下一步。
 //   运行中暂停 = 暂停滚动或暂停正在播放的媒体，继续时从原处接着；正在播放的媒体被滚出视窗就从新位置继续滚动（媒体作为当前曲目照常播放，
@@ -60,7 +62,8 @@ export function install(ctx) {
     flat = null, // 上一帧是否在单文件模式（null：刚开始，下一帧重新判断）
     cur = null, // 单文件模式下正在停留计时的页序号（null：下一帧把所在的页当作自己换到的页）
     elapsed = 0, // 在这一页已停留的时间（毫秒）
-    held = 0; // 漫画模式在比视窗还短的图片段上已停留的距离（像素，next 的 held）
+    held = 0, // 漫画模式在比视窗还短的图片段上已停留的距离（像素，next 的 held）
+    arriving = null; // 正在滑向要停下播放的媒体 {i}（autoscroll.mjs slideTo）：到位后落焦并播放
   const skip = new Set(); // 已播过或播不了、不再停靠的媒体页序号；离开视窗中线后清掉
 
   // 当前书的书签列表与各媒体的区段（只播区段用），书签变化、切书时重取。
@@ -120,11 +123,23 @@ export function install(ctx) {
       flat = single;
       cur = null;
       elapsed = 0;
+      arriving = null;
       glide.reset();
       jumped = true;
       quiet = 0;
     }
     if (single) return paged(dt, book);
+    if (arriving) {
+      const st = glide.slideStep(now);
+      if (st === 'going') return;
+      if (st === 'done') return settle(now, book);
+      // 滑动中被别人挪过：放弃这次滑动（取消落焦），按新位置接着走
+      arriving = null;
+      ctx.media?.land?.(-1);
+      jumped = true;
+      held = 0;
+      if (ctx.view.top !== ctx.view.correctedTop) quiet = now + QUIET;
+    }
     const { y, moved } = glide.here();
     if (moved) {
       jumped = true;
@@ -156,13 +171,23 @@ export function install(ctx) {
     held = 0;
     if (r.type === 'end') return ended(book);
     if (r.to > c + 0.01 || r.type !== 'scroll') idle = 0;
+    if (r.type === 'play') return reach(g, r, now, book);
     if (r.type !== 'scroll' && Math.abs(r.to - c) > 0.5) stopFling();
     glide.set(r.to - g.H / 2);
-    if (r.type === 'play') {
-      ctx.media?.land?.(r.i);
-      playing = { i: r.i, page: book.pages[r.i], since: now };
-      M().play(playing.page);
-    }
+  }
+  // 停到第 r.i 页的媒体上：先落焦，再滑到它居中处（不瞬移；不需要滑时直接到位），到位后播放。
+  function reach(g, r, now, book) {
+    stopFling();
+    arriving = { i: r.i };
+    ctx.media?.land?.(r.i, r.to - g.H / 2); // 先落焦，再滑过去
+    if (!glide.slideTo(r.to - g.H / 2, g.H, now)) settle(now, book);
+  }
+  function settle(now, book) {
+    const i = arriving.i;
+    arriving = null;
+    ctx.media?.land?.(i);
+    playing = { i, page: book.pages[i], since: now };
+    M().play(playing.page);
   }
   // 停下来播放时：播完或播不了就记下、接着滚；被滚出视窗从新位置接着滚；在视窗里被别处暂停（系统媒体键等）即停止运行。
   // 单文件循环：播完重新播放它。播完的下一页紧挨着也是要播的媒体：直接定位到它居中并播放。
@@ -178,12 +203,8 @@ export function install(ctx) {
     const g = geometry(book),
       r = g && chained(g.stops, done, skip);
     if (!r) return;
-    stopFling();
-    glide.set(r.to - g.H / 2);
-    ctx.media?.land?.(r.i);
     idle = 0;
-    playing = { i: r.i, page: book.pages[r.i], since: now };
-    M().play(playing.page);
+    reach(g, r, now, book);
   }
   // 单文件循环：从头（只播区段时从第一个区段）重新播放停下来播的那个媒体。
   function replay(now) {
@@ -283,6 +304,7 @@ export function install(ctx) {
     flat = null; // 单文件模式下从当前页重新计时
     cur = null;
     held = 0;
+    arriving = null;
     glide.reset();
     if (name === 'mixed') {
       const page = M()?.first();
@@ -298,8 +320,11 @@ export function install(ctx) {
     cancelAnimationFrame(frame);
     frame = 0;
     if (playing) M()?.pause();
+    if (arriving) ctx.media?.land?.(-1);
     mode = null;
     playing = null;
+    arriving = null;
+    glide.reset();
   }
   // 自己停下（没有可走的内容、媒体被别处暂停等）：报告给总控，总控栏的「自动滚动」随之回到未运行。
   function finish() {
@@ -319,6 +344,7 @@ export function install(ctx) {
     }
     own = null;
     playing = null;
+    arriving = null;
     cur = null;
     skip.clear();
     glide.reset();

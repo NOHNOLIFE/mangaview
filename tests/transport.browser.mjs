@@ -563,7 +563,7 @@ try {
   await wheel(4);
   await delay(900);
   assert.deepEqual(await playing(), [], 'Comic mode: no autoplay');
-  // 翻屏对齐：翻过去之后有视频进入播放范围，这一次直接落在视频居中处（一次滚动到位）；漫画模式、自动播放关闭时照常翻一屏。
+  // 翻屏对齐：翻过去之后有视频进入播放范围，这一次直接落在视频居中处（一次滑动到位，不越过再校正）；漫画模式、自动播放关闭时照常翻一屏。
   const turn = async () => {
     const [vm, h] = await js(`[mid('04 v.webm'),reader.clientHeight]`);
     const from = Math.round(vm - h - 100);
@@ -571,7 +571,7 @@ try {
     await delay(150);
     await js('record()');
     await key('d', 'KeyD', 68);
-    await delay(400);
+    await delay(800); // 翻屏是滑过去的（至多约半秒）
     const seen = await js('recOn=false,rec');
     return { from, plain: from + h - 64, centre: Math.round(vm - h / 2), seen, now: await top() };
   };
@@ -583,7 +583,10 @@ try {
   {
     const r = await turn();
     assert.ok(Math.abs(r.now - r.centre) <= 1, 'Lands with the video centred: ' + JSON.stringify([r.now, r.centre]));
-    assert.ok(!r.seen.some((t) => Math.abs(t - r.plain) < 2), 'In one move, not a turn and a correction');
+    assert.ok(
+      r.seen.every((t, k) => t <= r.centre + 1 && (!k || t >= r.seen[k - 1] - 0.5)),
+      'In one slide, not a turn and a correction',
+    );
     await wait(async () => (await playing()).join() === '04 v.webm', 'and it autoplays');
     await js(`el('04 v.webm').pause()`);
   }

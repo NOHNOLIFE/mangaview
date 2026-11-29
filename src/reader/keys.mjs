@@ -1,6 +1,7 @@
 // 按键：全局快捷键的分派（功能模块的按键经 ctx.keys 接入），W / S 的逐个媒体推进，长按翻页键（交给 ctx.pageHold）。
 // W / S、↑ / ↓（长条）：按视窗位置走、经过全部页（规则在 core/engine.mjs 的 walk / parked / chained）：中线在图片上匀速滚动
-// （stepSpeed：650 px/s × 总控的滚动速率），进入视频、音频页即跳到它居中处、落焦（ctx.media.land）并停住；按住时停留 DWELL 后接着走
+// （stepSpeed：650 px/s × 总控的滚动速率），进入视频、音频页即滑到它居中处（autoscroll.mjs slideTo，不瞬移）、落焦（ctx.media.land）并停住；
+// 先落焦、再滑动；滑动中松开按键也滑完，滑动中再按则接着滑向下一个；按住时停留 DWELL 后接着走
 // （紧挨的媒体直接跳过去，图片从居中处滚出去）；按下时已停在媒体上则不停留、直接接着走。位置用书坐标（ctx.view，超长的书窗口化）。
 import { $, main, shelf, safe, showing } from '../ui/dom.mjs';
 import { books } from '../core/books.mjs';
@@ -8,7 +9,7 @@ import { current, step, flush, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { actions } from './actions.mjs';
 import { bar, showBar } from './toolbar.mjs';
-import { screenStep, screenSpan, toStart, toEnd } from './tap.mjs';
+import { screenStep, screenSpan, toStart, toEnd, turnTo, turnTarget, stopTurn } from './tap.mjs';
 import { flip } from './single.mjs';
 import { remove } from '../shelf/remove.mjs';
 import { Glide } from './autoscroll.mjs';
@@ -17,11 +18,17 @@ import { pageKind } from '../core/model.mjs';
 import { stop as stopFling } from '../ui/dragscroll.mjs';
 let ctx;
 let hold = null,
-  halt = null;
+  halt = null,
+  finishing = null; // 已松开、还在滑完最后一次落焦的推进
 let landed = null; // W / S 上次落到的 {book, i}：书首、书尾几个媒体夹在同一处时用来分辨停在哪一个
-function stop() {
+let glide = null, // W / S 共用的推进器（滑动跨越先后两次按键）
+  going = null; // 正在滑向的媒体 {book, i, dir}
+// hard：立即停下（换了按键）；否则正在滑向媒体的滑完、落焦后再停。
+function stop(hard = false) {
   hold = null;
-  halt?.();
+  if (hard) finishing?.(true);
+  halt?.(hard);
+  finishing = hard ? null : (halt ?? finishing);
   halt = null;
 }
 // 长按翻页键（A / D / ← / →）：按满 HOLD_LONG 算长按，松开时不翻屏，交给 ctx.pageHold（{start(d),stop()}，留给媒体快进 / 快退；未接入时长按无功能）。
@@ -34,16 +41,16 @@ function cancelPage() {
   if (p.done) ctx.pageHold?.stop?.();
   pageHold = null;
 }
-// 翻屏（A / D / ← / → 短按）：翻过去之后有视频进入播放范围时，这一次直接落在该视频居中处（位置由 ctx.media.align 算出），否则照常翻一屏；单文件模式下是翻页（screenStep）。
+// 翻屏（A / D / ← / → 短按）：滑过去，不瞬移（tap.mjs turnTo）；翻过去之后有视频进入播放范围时，这一次直接落在该视频居中处（位置由 ctx.media.align 算出），
+// 否则照常翻一屏；滑动中再按，从正在滑向的位置再翻一屏、接着滑过去（不再对齐）；单文件模式下是翻页（screenStep）。
 function turn(d) {
-  const to = ctx.single?.active ? null : ctx.media?.align?.(d, screenSpan());
+  const to = ctx.single?.active || turnTarget() != null ? null : ctx.media?.align?.(d, screenSpan());
   if (to == null) return screenStep(d);
-  stopFling();
-  view.top = to;
+  turnTo(to);
 }
 function startHold(code, d) {
   if (hold === code) return;
-  stop();
+  stop(true);
   hold = code;
   halt = stepper(d);
 }
@@ -61,30 +68,55 @@ function geometry() {
   });
   return { book, H, lo, hi, stops: stopsOf(pages, lo, hi) };
 }
-// 按住 W / S（dir：1 向下、-1 向上）：逐帧推进，返回停止函数。
+// 按住 W / S（dir：1 向下、-1 向上）：逐帧推进，返回停止函数（hard：立即停；否则正在滑向媒体的滑完再停）。
+// 落到媒体：先落焦（ctx.media.land(i, 目标位置)）再滑过去（glide.slideTo），到位后停留。滑动中再按（going 还在）：当作已经到了正在滑向的媒体——
+// 紧挨的也是媒体就从当前位置接着滑向它；同方向、下一页是图片则滑到位后不停留、直接滚出去；反方向则放弃这次滑动往回滚。
 function stepper(dir) {
-  const g = new Glide(view);
+  const g = (glide ??= new Glide(view));
   let prev = performance.now(),
     frame = 0,
     until = 0, // 停在媒体上停留到这个时刻
     on = null, // 停留中的媒体页序号
     shifted = false, // 停留中被别人挪过位置
-    leave = null; // 正在离开的媒体页序号
+    leave = null, // 正在离开的媒体页序号
+    eager = false, // 滑动中按下的：到位后不停留
+    ending = false; // 已松开按键：滑完这一次后停下
   const last = (geo) => (landed?.book === geo.book ? landed.i : null);
-  const land = (geo, r) => {
-    stopFling();
-    g.set(r.to - geo.H / 2);
-    landed = { book: geo.book, i: r.i };
-    ctx.media?.land?.(r.i);
-    on = r.i;
-    until = performance.now() + DWELL;
+  const quit = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  };
+  // 滑到位：落焦在到位的位置上，开始停留。
+  const arrive = (now) => {
+    const { book, i } = going;
+    going = null;
+    landed = { book, i };
+    if (book === current) ctx.media?.land?.(i);
+    on = i;
+    until = eager ? now : now + DWELL;
+    eager = false;
     shifted = false;
     leave = null;
   };
-  // 停在第 i 页的媒体上接着走：紧挨的也是媒体就跳过去（再停留），否则从这里滚出去。
-  const depart = (geo, i) => {
+  // 放弃正在进行的滑动（被别人挪过、往回走）：取消落焦，焦点回到视窗中线所在的页。
+  const drop = () => {
+    going = null;
+    g.reset();
+    ctx.media?.land?.(-1);
+  };
+  // 落到第 r.i 页的媒体：先落焦，再滑到它居中处（不需要滑时直接到位）。
+  const land = (geo, r, now = performance.now()) => {
+    stopFling();
+    stopTurn();
+    const y = r.to - geo.H / 2;
+    going = { book: geo.book, i: r.i, dir };
+    ctx.media?.land?.(r.i, y);
+    if (!g.slideTo(y, geo.H, now)) arrive(now);
+  };
+  // 停在第 i 页的媒体上接着走：紧挨的也是媒体就滑过去（再停留），否则从这里滚出去。
+  const depart = (geo, i, now) => {
     const r = chained(geo.stops, i, undefined, dir);
-    if (r) return land(geo, r);
+    if (r) return land(geo, r, now);
     on = null;
     leave = i;
   };
@@ -92,6 +124,14 @@ function stepper(dir) {
     frame = requestAnimationFrame(tick);
     const dt = now - prev;
     prev = now;
+    if (going) {
+      const st = g.slideStep(now);
+      if (st === 'going') return;
+      if (st === 'done') arrive(now);
+      else drop(); // 滑动中被别人挪过：放弃，按新位置接着走
+      if (ending) return quit();
+      if (st === 'done') return;
+    }
     const geo = geometry();
     if (!geo) return;
     const { y, moved } = g.here(),
@@ -102,7 +142,7 @@ function stepper(dir) {
       // 停留完：没被挪过就从停着的媒体接着走，被挪过（滚轮、拖动、正文重排）则按新位置判断
       const i = shifted ? parked(geo.stops, c, last(geo)) : on;
       on = null;
-      if (i != null) return depart(geo, i);
+      if (i != null) return depart(geo, i, now);
     }
     if (leave != null && !leaving(geo.stops, leave, c)) leave = null;
     const r = walk({
@@ -114,17 +154,33 @@ function stepper(dir) {
       stops: geo.stops,
       leave,
     });
-    if (r.type === 'land') land(geo, r);
-    else if (r.type === 'scroll') g.set(r.to - geo.H / 2);
+    if (r.type === 'land') land(geo, r, now);
+    else if (r.type === 'scroll') {
+      stopTurn();
+      g.set(r.to - geo.H / 2);
+    }
   };
-  // 按下时已停在媒体上：不停留，直接接着走。
   const geo = geometry();
-  if (geo) {
-    const i = parked(geo.stops, g.here().y + geo.H / 2, last(geo));
+  if (geo && going?.book === geo.book) {
+    // 滑动中再按：当作已经到了正在滑向的媒体。
+    const r = chained(geo.stops, going.i, undefined, dir);
+    if (r) land(geo, r);
+    else if (going.dir === dir) eager = true;
+    else {
+      leave = going.i;
+      drop();
+    }
+  } else {
+    if (going) drop();
+    // 按下时已停在媒体上：不停留，直接接着走。
+    const i = geo ? parked(geo.stops, g.here().y + geo.H / 2, last(geo)) : null;
     if (i != null) depart(geo, i);
   }
   frame = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(frame);
+  return (hard) => {
+    if (hard || !going) quit();
+    else ending = true;
+  };
 }
 export function install(c) {
   ctx = c;

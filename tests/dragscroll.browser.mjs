@@ -166,9 +166,12 @@ try {
   // 没有拖动：照常点击翻屏（右半屏后一屏）；几像素以内的抖动仍算点击。
   const step = await js('reader.clientHeight-64');
   await click(mx, my);
-  assert.equal((await pos('reader'))[1], paused + step, 'A click still turns the screen');
+  await wait(
+    async () => (await pos('reader'))[1] === paused + step,
+    'a click still turns the screen (it slides there)',
+  );
   await drag(mx, my, 3, -3, { steps: 2 });
-  assert.equal((await pos('reader'))[1], paused + 2 * step, 'A few pixels of jitter is still a click');
+  await wait(async () => (await pos('reader'))[1] === paused + 2 * step, 'a few pixels of jitter is still a click');
   await clicks();
   // 2. 打断：滚轮、按键、再次按下、程序性跳转都立即停住惯性；滑行中按下这一下不翻屏。
   const fling = async () => {

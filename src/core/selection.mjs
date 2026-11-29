@@ -5,7 +5,7 @@
 // - 后台播放：暂停后仍是当前曲目；离开视窗、切书都不取消。选中了别的媒体、播放列表结束后台播放（stop）、文件打不开或播放器被释放（gone）时取消。
 //   例外：由自动播放开始、用户尚未接手的（auto）中线离开视窗（全屏中的除外）或切书时取消。
 // - 阅读焦点（focusAt）：落焦动作（W / S 与自动滚动落到媒体、书签跳转、上一个 / 下一个媒体的定位、点击媒体、点文件名定位、
-//   全屏缩略图跳到媒体）把它设到目标页；落焦后视窗没有再动（位置与落焦时相同，正文重排的校正不算动）就保持，
+//   全屏缩略图跳到媒体）把它设到目标页（滑过去的先落焦、再滑动）；落焦后视窗没有再动（位置与落焦时相同，正文重排的校正不算动）就保持，
 //   否则是视窗中线所在的页（单文件模式下是显示的那一页）。不随鼠标悬停改变。
 // - 空格（spaceAction）：自动滚动运行中（或 Shift）切换自动滚动；阅读焦点是能播放的视频、音频就后台播放 / 暂停它；
 //   否则有当前曲目就播放 / 暂停它，没有则开始自动滚动。
@@ -26,9 +26,12 @@ export function selectAfter(sel, e) {
 }
 // 阅读焦点所在的页：land = {i, top, fix} 是最近一次落焦（i 页，落焦时的滚动位置 top、当时的重排校正位置 fix），没有为 null；
 // view = {top, fixed}：现在的滚动位置与最近一次正文重排校正到的位置（reader/view.mjs correctedTop）；center：视窗中线所在的页。
+// 正在滑向落焦处的（先落焦、再滑动）：land.until 是这次滑动最晚结束的时刻，view.now 还没到它时焦点就在 land.i，不看视窗位置；
+// 到位后调用方重新落焦（不带 until），被打断则取消落焦。
 // 返回 {i, land}：land 是仍然有效的落焦（经重排校正的换成校正后的位置），视窗动过即为 null、i 取 center。
 export function focusAt(land, view, center) {
   if (land) {
+    if (land.until != null && view.now < land.until) return { i: land.i, land };
     if (Math.abs(view.top - land.top) < 1) return { i: land.i, land };
     if (view.fixed !== land.fix && Math.abs(view.top - view.fixed) < 1)
       return { i: land.i, land: { ...land, top: view.top, fix: view.fixed } };

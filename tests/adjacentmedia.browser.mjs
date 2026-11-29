@@ -134,30 +134,40 @@ try {
     lo = await js('reader.clientHeight/2'),
     hi = await js('reader.scrollHeight-reader.clientHeight/2'),
     clamp = (x) => Math.min(hi, Math.max(lo, x));
-  // 音频 → 紧挨着的视频：中线直接从音频跳到视频，中间没有经过的位置。
+  // 音频 → 紧挨着的视频：不匀速滚过去、也不瞬移，滑过去（先快后慢，几十帧之内到位）。
   const between = (p, q) => centres.filter((x) => x > clamp(p) + 2 && x < clamp(q) - 2);
+  // 从 p 滑到 q：中间有连续的几帧、一直向前、开头的一步比末尾的大（匀速滚动每步相等）、很快到位。
+  const slid = (p, q, what) => {
+    const k0 = centres.findLastIndex((x, k) => x <= p + 2 && centres.slice(k + 1).some((y) => y >= q - 2)),
+      k1 = centres.findIndex((x, k) => k > k0 && x >= q - 2),
+      seq = centres.slice(k0, k1 + 1),
+      steps = seq.slice(1).map((x, k) => x - seq[k]);
+    assert.ok(k0 >= 0 && k1 > k0, what + ': reaches the target');
+    assert.ok(steps.length >= 4 && steps.length < 45, what + ': a short slide, not a jump: ' + steps.length);
+    assert.ok(
+      steps.every((d) => d >= -0.5),
+      what + ': always forward',
+    );
+    assert.ok(Math.max(...steps.slice(0, 3)) > 2 * steps.at(-1), what + ': fast first, slow at the end: ' + steps);
+  };
   assert.ok(clamp(v) - clamp(a) > 20, 'The two media are apart: ' + [a, v]);
-  assert.deepEqual(between(a, v), [], 'Jumps straight to the next media');
+  slid(clamp(a), clamp(v), 'To the next media');
   assert.ok(
     centres.some((x) => Math.abs(x - clamp(v)) < 2),
     'Lands with the video centred',
   );
   // 视频 → 图片 → 音频：照常匀速滚动过去。
   assert.ok(between(v, cTop).length > 5, 'Scrolls past the image as usual');
-  // 图片 → 音频：中线到达音频页的上沿即跳到它居中处，上沿与居中处之间没有经过的位置。
+  // 图片 → 音频：中线到达音频页的上沿即滑到它居中处（不再匀速滚到对齐）。
   assert.ok(clamp(c) - cTop > 20, 'The audio centre is below its top edge: ' + [cTop, c]);
   assert.ok(
     centres.some((x) => x > cTop - 40 && x <= cTop + 2),
     'Scrolls up to the top edge of the audio',
   );
-  assert.deepEqual(
-    centres.filter((x) => x > cTop + 2 && x < clamp(c) - 2),
-    [],
-    'Jumps from the top edge straight to the centre',
-  );
+  slid(cTop, clamp(c), 'From the top edge to the centre');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: mixed mode jumps straight between adjacent media, scrolls between images and media, jumps from the top edge of a media to its centre',
+    'PASS: mixed mode slides between adjacent media, scrolls between images and media, slides from the top edge of a media to its centre',
   );
 } finally {
   if (ws?.readyState === 1) {
