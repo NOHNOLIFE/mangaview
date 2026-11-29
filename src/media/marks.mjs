@@ -1,51 +1,66 @@
 import { clock } from '../core/model.mjs';
 import { union } from '../core/sections.mjs';
-import { secLength, toSec } from '../core/fold.mjs';
+import { EMPTY, whole, ofRanges, length, at, toAxis, seps, files, sig as sigOf } from '../core/timeline.mjs';
 import { list, isMedia } from '../marks/list.mjs';
 // 播放器上的书签：进度条上的书签标记与区段、「添加书签」「添加区段书签」按钮（音频卡片与文件栏）。由 marks/bookmarks.mjs 安装（S 为书签模块的共享对象）。
-// 进度条标记只依赖进度条元素本身（drawBar / wireBar：给一个进度条和它的书、页、时长、定位函数就能画、能交互），不依赖它所在的面板。
+// 进度条标记只依赖进度条元素本身（drawBar / wireBar：给一个进度条和它的书、页、时长、定位函数（以及可选的时间轴，core/timeline.mjs）就能画、能交互），
+// 不依赖它所在的面板；标记的提示建在进度条所在的文档里。
 const NEAR = 9; // 指针离标记这么多像素以内算指向它（挤在一起时取最近的）
 export function install(ctx, S) {
   const { t, make } = ctx;
-  // ---- 进度条上的书签：按时间位置画出该文件的全部书签。普通书签是轨道上的圆点；起点与区段书签是一对方括号，各在自己的时间点上（不连线、不分层）。
-  // 指针指向某个标记（标记挤在一起时取离指针最近的）：只高亮它这一对（区段的两个方括号，两者之间的一段在轨道上以区段配色显示），
+  // ---- 进度条上的书签：按时间位置画出时间轴上各文件的全部书签。普通书签是轨道上的圆点；起点与区段书签是一对方括号，各在自己的时间点上（不连线、不分层）。
+  // 指针指向某个标记（标记挤在一起时取最近的）：只高亮它这一对（区段的两个方括号，两者之间的一段在轨道上以区段配色显示），
   // 提示两端的时间与名称；点击跳到该标记的时间。键盘聚焦标记同样。
-  // 开着音视频区段时（.sec-only，shell.mjs），各区段常显（即所有区段的并集），并集以外变暗。
-  // 开着音视频区段（ctx.transport.sectionsMedia）且这个文件有区段时，进度条按区段折叠（shell.mjs makeBar）：标记按同一映射画在区段时间轴上，段与段之间画一道分隔（.mv-sep），不再有变暗的部分。
-  function drawBar(bar, book, page, d, seek) {
+  // 进度条按时间轴画（core/timeline.mjs）：tl 省略时是这个文件自己的——开着音视频区段（ctx.transport.sectionsMedia）且它有区段时为区段并集
+  // （与 shell.mjs makeBar 同一映射），否则整个文件；宿主可传入别的时间轴（合并进度条，trackbar.mjs），这时画出轴上所有文件的标记。
+  // 落在 span 之外的标记不画；相邻 span 之间画分隔（.mv-sep），前后是不同的文件时是更明显的分隔（.mv-sep.file，样式在 trackbar.css）。
+  // 整个文件的轴上，区段的并集以外变暗（.mv-dim，开着音视频区段时才显示，见 media.css）。
+  // seek(t, {book, page})：点击标记时定位（第二个参数是标记所在的文件）。
+  function drawBar(bar, book, page, d, seek, tl = null) {
     let layer = bar.querySelector(':scope>.mv-marks');
     if (!layer) bar.append((layer = make('div', 'mv-marks')));
     wireBar(bar, layer);
     layer._seek = seek;
-    const items =
-      d && book.bookmarks?.length ? list(book).filter((x) => x.i >= 0 && isMedia(x.bm) && x.bm.name === page.name) : [];
-    const secs = items.filter((x) => x.live),
-      all = union(secs.map((x) => ({ a: x.bm.t, b: x.bm.end.t }))),
-      rs = ctx.transport?.sectionsMedia ? all : [],
-      L = secLength(rs),
-      at = (s) => (L ? toSec(rs, s) / L : s / d); // 在进度条上的位置（0–1）
+    const sorted = new Map(), // 书 → 整理好的书签列表（一次重画里每本书只整理一次）
+      itemsOf = (bk, pg) => {
+        if (!bk?.bookmarks?.length) return [];
+        if (!sorted.has(bk)) sorted.set(bk, list(bk));
+        return sorted.get(bk).filter((x) => x.i >= 0 && isMedia(x.bm) && x.bm.name === pg.name);
+      };
+    const own = !tl,
+      mine = d && page ? itemsOf(book, page) : [],
+      secs = mine.filter((x) => x.live),
+      all = union(secs.map((x) => ({ a: x.bm.t, b: x.bm.end.t })));
+    const folded = own && !!ctx.transport?.sectionsMedia && all.length > 0; // 自己的轴按区段折叠
+    if (own) tl = folded ? ofRanges(book, page, all) : d && page ? whole(book, page, d) : EMPTY;
+    const L = length(tl),
+      groups = own
+        ? page && L
+          ? [{ book, page, items: mine }]
+          : []
+        : files(tl).map((f) => ({ ...f, items: itemsOf(f.book, f.page) }));
     const sig =
-      (L ? 'sec|' : '') +
-      d +
+      sigOf(tl) +
       '|' +
-      items.map((x) => [x.bm.id, x.bm.t, x.live ? x.bm.end.t : '', S.name(book, x.bm)].join(',')).join(';');
+      groups
+        .map((g) =>
+          g.items.map((x) => [x.bm.id, x.bm.t, x.live ? x.bm.end.t : '', S.name(g.book, x.bm)].join(',')).join(';'),
+        )
+        .join('/');
     if (layer._sig === sig) return;
     layer._sig = sig;
     hot(layer, null);
-    const pct = (s) => Math.min(100, Math.max(0, at(s) * 100)) + '%',
+    const pct = (u) => Math.min(100, Math.max(0, (u / L) * 100)) + '%',
       out = [],
       marks = [];
-    // 变暗：所有区段的并集以外的部分（没有区段时不画）；按区段折叠时改为段间的分隔。
-    let from = 0;
-    if (L)
-      for (const s of rs.slice(1)) {
-        const sep = make('i', 'mv-sep');
-        sep.style.cssText =
-          'position:absolute;top:50%;width:2px;height:10px;margin:-5px 0 0 -1px;border-radius:1px;background:rgba(0,0,0,.85);pointer-events:none';
-        sep.style.left = pct(s.a);
-        out.push(sep);
-      }
-    else {
+    for (const s of seps(tl)) {
+      const sep = make('i', s.file ? 'mv-sep file' : 'mv-sep');
+      sep.style.left = pct(s.u);
+      out.push(sep);
+    }
+    // 变暗：整个文件的轴上，所有区段的并集以外的部分（没有区段时不画）。
+    if (own && !folded && L) {
+      let from = 0;
       for (const s of all) {
         if (s.a > from) out.push(dim(from, s.a));
         from = s.b;
@@ -55,39 +70,52 @@ export function install(ctx, S) {
     function dim(a, b) {
       const el = make('i', 'mv-dim');
       el.style.left = pct(a);
-      el.style.width = ((b - a) / d) * 100 + '%';
+      el.style.width = ((b - a) / L) * 100 + '%';
       return el;
     }
-    const name = (x) => (S.name(book, x.bm) ? ' · ' + S.name(book, x.bm) : '');
-    for (const x of items) {
-      if (!x.live) {
-        const tip = clock(x.bm.t) + name(x);
-        out.push(marker(x.bm.t, 'mark', tip));
-        continue;
+    for (const g of groups) {
+      const pos = (s) => at(tl, g.book, g.page, s),
+        name = (x) => (S.name(g.book, x.bm) ? ' · ' + S.name(g.book, x.bm) : ''),
+        file = { book: g.book, page: g.page };
+      for (const x of g.items) {
+        if (!x.live) {
+          const u = pos(x.bm.t);
+          if (u != null) out.push(marker(u, x.bm.t, 'mark', clock(x.bm.t) + name(x), file));
+          continue;
+        }
+        const ua = pos(x.bm.t),
+          ub = pos(x.bm.end.t);
+        if (ua == null && ub == null) continue;
+        const tip = t('secStart') + ' ' + clock(x.bm.t) + ' – ' + clock(x.bm.end.t) + name(x),
+          a = ua ?? toAxis(tl, g.book, g.page, x.bm.t),
+          b = ub ?? toAxis(tl, g.book, g.page, x.bm.end.t),
+          span = make('i', 'mv-span');
+        span.dataset.sec = x.bm.id;
+        span.style.left = pct(a);
+        span.style.width = (Math.max(0, b - a) / L) * 100 + '%';
+        out.push(span);
+        if (ua != null) out.push(marker(ua, x.bm.t, 'start', tip, file, x.bm.id));
+        if (ub != null)
+          out.push(
+            marker(
+              ub,
+              x.bm.end.t,
+              'end',
+              t('secEnd') + ' ' + clock(x.bm.end.t) + ' · ' + t('secStart') + ' ' + clock(x.bm.t) + name(x),
+              file,
+              x.bm.id,
+            ),
+          );
       }
-      const tip = t('secStart') + ' ' + clock(x.bm.t) + ' – ' + clock(x.bm.end.t) + name(x),
-        span = make('i', 'mv-span');
-      span.dataset.sec = x.bm.id;
-      span.style.left = pct(x.bm.t);
-      span.style.width = (at(x.bm.end.t) - at(x.bm.t)) * 100 + '%';
-      out.push(
-        span,
-        marker(x.bm.t, 'start', tip, x.bm.id),
-        marker(
-          x.bm.end.t,
-          'end',
-          t('secEnd') + ' ' + clock(x.bm.end.t) + ' · ' + t('secStart') + ' ' + clock(x.bm.t) + name(x),
-          x.bm.id,
-        ),
-      );
     }
-    function marker(s, kind, tip, sec) {
+    function marker(u, s, kind, tip, file, sec) {
       const b = make('button', 'mv-mk ' + kind);
       b.type = 'button';
       b.setAttribute('aria-label', tip);
-      b.style.left = pct(s);
+      b.style.left = pct(u);
       b.dataset.t = s;
       b.dataset.tip = tip;
+      b._file = file;
       if (sec) b.dataset.sec = sec;
       marks.push(b);
       return b;
@@ -95,14 +123,18 @@ export function install(ctx, S) {
     layer.replaceChildren(...out);
     layer._marks = marks;
   }
-  // 提示：一个浮在最上层（popover）的小条，跟着指向 / 聚焦的标记，不受面板裁切（视频全屏时也在最上层）。
-  let tipEl = null;
-  function tip(b) {
-    if (!tipEl) {
-      tipEl = make('div', 'mv-tip');
+  // 提示：一个浮在最上层（popover）的小条，跟着指向 / 聚焦的标记，不受面板裁切（视频全屏时也在最上层）；
+  // 建在进度条所在的文档里（画中画窗口里的显示在那个窗口里），每个文档一个。
+  const tips = new WeakMap();
+  function tip(b, doc = document) {
+    let tipEl = tips.get(doc);
+    if (!tipEl?.isConnected) {
+      tipEl = doc.createElement('div');
+      tipEl.className = 'mv-tip';
       tipEl.popover = 'manual';
       tipEl.setAttribute('aria-hidden', 'true');
-      document.body.append(tipEl);
+      doc.body.append(tipEl);
+      tips.set(doc, tipEl);
     }
     if (!b) {
       if (tipEl.matches(':popover-open')) tipEl.hidePopover();
@@ -113,7 +145,8 @@ export function install(ctx, S) {
     const r = b.getBoundingClientRect(),
       w = tipEl.offsetWidth,
       h = tipEl.offsetHeight;
-    tipEl.style.left = Math.round(Math.min(innerWidth - w - 4, Math.max(4, r.left + r.width / 2 - w / 2))) + 'px';
+    tipEl.style.left =
+      Math.round(Math.min(doc.defaultView.innerWidth - w - 4, Math.max(4, r.left + r.width / 2 - w / 2))) + 'px';
     tipEl.style.top = Math.round(r.top - h - 6 < 4 ? r.bottom + 6 : r.top - h - 6) + 'px';
   }
   // 指向 / 聚焦的标记（null 为没有）：区段的一对（两个方括号和两者之间的一段）一起高亮，普通书签只高亮它自己。
@@ -123,7 +156,7 @@ export function install(ctx, S) {
     const id = b?.dataset.sec ?? null;
     for (const el of layer.children)
       el.classList.toggle('hot', !!b && (el === b || (id != null && el.dataset.sec === id)));
-    tip(b);
+    tip(b, layer.ownerDocument);
   }
   // 离指针最近的标记：圆点按到它的距离，方括号按到它那一竖的距离；NEAR 像素以外为 null。
   function nearest(layer, e) {
@@ -151,7 +184,7 @@ export function install(ctx, S) {
       if (e.pointerType !== 'touch' && !e.buttons) hot(layer, nearest(layer, e));
     });
     bar.addEventListener('pointerleave', () => {
-      const f = document.activeElement;
+      const f = layer.ownerDocument.activeElement;
       hot(layer, layer.contains(f) ? f : null);
     });
     bar.addEventListener(
@@ -172,7 +205,7 @@ export function install(ctx, S) {
         down = null;
         if (!b || !layer.contains(b)) return;
         e.stopPropagation();
-        layer._seek?.(+b.dataset.t);
+        layer._seek?.(+b.dataset.t, b._file);
       },
       true,
     );
@@ -181,10 +214,19 @@ export function install(ctx, S) {
       if (!layer.contains(e.relatedTarget)) hot(layer, null);
     });
   }
-  // 播放器（media.mjs 的 ctx.player）的进度条：音频卡片上的（视频画面内没有）；文件栏的进度条经 ctx.player.drawMarks(进度条, 播放器) 画，没有播放器时清空。
-  const drawFor = (bar, p) =>
+  // 播放器（media.mjs 的 ctx.player）的进度条：音频卡片上的（视频画面内没有）；文件栏、画中画的进度条（trackbar.mjs）经
+  // ctx.player.drawMarks(进度条, 播放器, 时间轴?, seek?) 画（时间轴省略为它自己的；seek(t, {book, page}) 省略为在这个播放器里定位，
+  // 别的文件上的标记不响应），没有播放器时清空。
+  const drawFor = (bar, p, tl = null, seek = null) =>
     p
-      ? drawBar(bar, p.book, p.page, ctx.player.api.duration(p), (s) => ctx.player.api.seek(p, s))
+      ? drawBar(
+          bar,
+          p.book,
+          p.page,
+          ctx.player.api.duration(p),
+          seek ?? ((s, f) => (!f || f.page === p.page) && ctx.player.api.seek(p, s)),
+          tl,
+        )
       : drawBar(bar, null, null, 0, null);
   const drawPlayer = (p) => p.bar && drawFor(p.bar, p);
   // media.mjs 在 bookmarks.mjs 之后安装：等安装完再登记到播放器。

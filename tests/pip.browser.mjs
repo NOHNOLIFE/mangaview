@@ -640,14 +640,14 @@ try {
     'Keys in the window never reach the main window',
   );
   // 按钮行的音量按钮（紧挨在「只播放书签区段」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
-  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与总控栏的同步。标题行右端只有「固定」。
+  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与总控栏的同步。标题行右端是「添加书签」「添加区段书签」「固定」（与文件栏同一个组件）。
   const volBtn = `pq('.pip-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
       `[[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
     ),
-    [['pin'], 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'sections'],
-    'The volume right of sections-only; only the pin on the title row',
+    [['bookmark', 'section', 'pin'], 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'sections'],
+    'The volume right of sections-only; the title row: add bookmark, add section bookmark, pin',
   );
   const v0 = await js('mvCtx.media.volume');
   await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`);
@@ -799,8 +799,8 @@ try {
     await js(
       `[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
     ),
-    ['pin:Pinned: controls'],
-    'Title row: the name, then the pin (saying its current mode)',
+    ['bookmark:Add bookmark', 'section:Add section bookmark', 'pin:Pinned: controls'],
+    'Title row: the name, then the two bookmark buttons and the pin (saying its current mode)',
   );
   await js(`${favBtn}.click()`);
   await wait(() => js(menuOpen), 'favorites menu');

@@ -3,7 +3,7 @@
    （.pip-dock：标题行 .pip-head、播放行 .pip-line、按钮行 .pip-tools）。功能栏不固定（「全部隐藏」，无 .pinned）时浮在面板底部，平时隐藏，
    .dock-peek 时淡入；播放列表只在 .list-pinned 时可能停靠（piplist.css）。
    功能栏的三行共用同一个左右内边距（--pip-pad）：播放键与左边对齐，时间、「收藏列表」、「固定」与右边对齐；按钮行的中组（含音量）在行内居中；
-   按钮行与播放键同一规格（32px），标题行的「固定」小一号（24px），离上缘、右缘都是 --pip-pad。
+   按钮行与播放键同一规格（32px），标题行的按钮（两个书签按钮、「固定」）小一号（24px），离上缘、右缘都是 --pip-pad。
    窗口变矮时依次收起按钮行、标题行，变窄时按钮行改为从左排起、按钮等分缩小，再窄收起时间；根元素 overflow: hidden，任何尺寸都不溢出。
    当前曲目的画面（track.mjs 的 .mv-screen，内含媒体元素与字幕容器）由 stage.take 放进 .pip-screen，样式在这里提供；
    内容区里还有提示浮层（hud.mjs 的 .mv-hud，样式在 media.css，这里只给位置与缩放）。 */
@@ -179,45 +179,22 @@ body:has(> .pip) {
   visibility: visible;
   transition: opacity 0.12s;
 }
-/* 标题行：三列网格（同文件栏），文件名在正中，过长时向左让出、不压右端的按钮；「固定」在右列的右端。 */
+/* 标题行与播放行是与文件栏共用的组件（trackbar.mjs，共同样式在 trackbar.css）：文件名在正中，过长时向左让出、不压右端的按钮；
+   右端是「添加书签」「添加区段书签」与「固定」，比按钮行的按钮小一号。 */
 .pip-head {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 6px;
   height: calc(24px + var(--pip-pad));
-  min-width: 0;
   padding: var(--pip-pad) var(--pip-pad) 0;
 }
 .pip-name {
-  grid-column: 2;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  overflow: hidden;
   font-weight: 600;
 }
-.pip-name > .mid-name {
-  justify-content: center;
-  -webkit-user-select: text;
-  user-select: text;
-  cursor: text;
-}
-.pip-head-end {
-  grid-column: 3;
-  justify-self: end;
-  display: flex;
-  gap: 2px;
-}
-.pip .icon-btn.pip-pin {
+.pip .pip-head-end .icon-btn {
   flex: none;
   width: 24px;
   height: 24px;
   border-radius: 6px;
 }
-.pip-pin .i {
+.pip-head-end .icon-btn .i {
   width: 15px;
   height: 15px;
 }
@@ -231,33 +208,13 @@ body:has(> .pip) {
   width: min(248px, calc(100vw - 8px));
 }
 .pip-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
   height: 40px;
   padding: 0 var(--pip-pad);
-}
-.pip-line .mv-bar {
-  flex: 1 1 0;
-  min-width: 24px;
-}
-.pip-line.playing .mv-fill {
-  background: var(--accent);
 }
 .pip .icon-btn {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-}
-.pip-play {
-  flex: none;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  border-radius: 50% !important;
-  color: var(--text);
-}
-.pip-play .i {
-  fill: currentColor;
 }
 /* 按钮行：三列网格，中组（上一个 … 只播音视频区段、音量）在行内居中，右组（过滤、整理书籍顺序、整理文件顺序、收藏列表）贴右；
    「全部隐藏」时（.end-in-side）右组在播放列表这一栏的底部一行（piplist.css .pip-side-foot），按钮行只有中组。

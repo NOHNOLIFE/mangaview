@@ -28,7 +28,7 @@ import { shownName, pageKind, clock } from '../core/model.mjs';
 import { midLines, fitLines } from '../reader/view.mjs';
 import { audioArt } from './art.mjs';
 import { union } from '../core/sections.mjs';
-import { secLength, toSec } from '../core/fold.mjs';
+import { whole, ofRanges, length, toAxis } from '../core/timeline.mjs';
 
 const GAP = 8,
   EDGE = 4,
@@ -156,10 +156,11 @@ export function install(ctx) {
       if (pin) {
         pin.hidden = at == null || !d;
         if (at != null && d) {
-          // 按区段折叠的进度条（音视频区段，core/fold.mjs）：指针按同一映射。
+          // 按区段折叠的进度条（音视频区段，core/timeline.mjs 的区段并集）：指针按同一映射。
           const rs = ctx.transport?.sectionsMedia ? union(ctx.marks?.ranges?.(book, page) ?? []) : [],
-            L = secLength(rs);
-          pin.style.left = Math.min(100, Math.max(0, (L ? toSec(rs, at) / L : at / d) * 100)) + '%';
+            tl = rs.length ? ofRanges(book, page, rs) : whole(book, page, d),
+            L = length(tl);
+          pin.style.left = Math.min(100, Math.max(0, L ? ((toAxis(tl, book, page, at) ?? 0) / L) * 100 : 0)) + '%';
         }
         const layer = parts.bar.querySelector('.mv-marks');
         for (const el of layer?.children ?? [])
