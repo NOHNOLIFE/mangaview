@@ -207,6 +207,9 @@ try {
     [top0, null, vol0],
     "Shift+E / Shift+' / Shift+; without a track do nothing",
   );
+  // 窗口尺寸：存档的尺寸作为 requestWindow 的宽高；本标签页里之后每次都用同一个尺寸请求（浏览器才沿用上次的位置与大小，见 media/pip.mjs）。
+  await js(`localStorage.setItem('mv2:pipWindow',JSON.stringify({width:520,height:400}));sessionStorage.removeItem('mv2:pipAsk');window.__asks=[];
+    (()=>{const f=documentPictureInPicture.requestWindow.bind(documentPictureInPicture);documentPictureInPicture.requestWindow=o=>{__asks.push(o);return f(o);};})()`);
   await tap(`${H('pip')}`);
   await wait(isOpen, 'the window opens from the file bar');
   await wait(
@@ -220,7 +223,25 @@ try {
     ['en', true, true, top0, null],
     'Own styles, icons and lang; the main window does not move; no track',
   );
-  assert.equal(await js(`D().title===document.title`), true, 'Without a track the window title is the app name');
+  assert.deepEqual(
+    await js(`[D().title,__asks]`),
+    ['MangaView - Player', [{ width: 520, height: 400 }]],
+    'A fixed window title; the saved size is requested',
+  );
+  // 窗口大小变化后（去抖）内尺寸存为偏好，本标签页的请求尺寸不变。
+  await js(`W().dispatchEvent(new (W().Event)('resize'))`);
+  await wait(
+    () =>
+      js(
+        `(()=>{const v=JSON.parse(localStorage.getItem('mv2:pipWindow')),w=W(),f=(n,lo,hi)=>Math.round(Math.min(hi,Math.max(lo,n)));return v.width===f(w.innerWidth,200,screen.availWidth)&&v.height===f(w.innerHeight,150,screen.availHeight);})()`,
+      ),
+    'the window size is saved after a resize',
+  );
+  assert.deepEqual(
+    await js(`JSON.parse(sessionStorage.getItem('mv2:pipAsk')).ask`),
+    { width: 520, height: 400 },
+    'The request of this tab stays',
+  );
   await showBar();
   await wait(() => js(`${H('pip')}.getAttribute('aria-pressed')==='true'`), 'entry pressed while open');
   assert.equal(await js(`${H('pip')}.getAttribute('aria-label')`), 'Exit picture-in-picture');
@@ -253,7 +274,7 @@ try {
     [0, 'out', true, '02 song', true, true, ['02 song', '04 clip', '05 b'], true],
     'Picture in the window, placeholder in the page, name, art and the list',
   );
-  assert.equal(await js(`D().title`), '02 song', 'The window title is the track name');
+  assert.equal(await js(`D().title`), 'MangaView - Player', 'The window title stays the same with a track');
   await shotPip('pip-window-audio');
   await wait(
     () => js(`node('02 song.wav').querySelector('.mv-x[data-control="pip"]').getAttribute('aria-pressed')==='true'`),
@@ -304,7 +325,7 @@ try {
     () => js(`!!pq('.pip-screen video')&&pq('.pip-idle').hidden&&pq('.pip-name').textContent==='04 clip'`),
     'straight into the window',
   );
-  await wait(() => js(`D().title==='04 clip'`), 'the window title follows the track');
+  assert.equal(await js(`D().title`), 'MangaView - Player', 'The window title does not follow the track');
   assert.deepEqual(
     await js(
       `[mvCtx.media.stage.where(),!!node('04 clip.webm').querySelector(':scope>.mv-away'),rowOf('04 clip.webm').classList.contains('current'),elOf('02 song.wav')?.paused??true]`,
@@ -430,10 +451,10 @@ try {
   await wait(() => js(`pq('.pip-idle').textContent.includes('Nothing is playing')`), 'the hint again');
   assert.deepEqual(
     await js(
-      `[...['prev','next','play'].map(id=>pq('[data-id="'+id+'"]').disabled),!!pq('.pip-name .name-btn'),D().title===document.title]`,
+      `[...['prev','next','play'].map(id=>pq('[data-id="'+id+'"]').disabled),!!pq('.pip-name .name-btn'),D().title]`,
     ),
-    [true, true, true, false, true],
-    'Track buttons disabled without a track; no name, the app name as the title',
+    [true, true, true, false, 'MangaView - Player'],
+    'Track buttons disabled without a track; no name, the same window title',
   );
   assert.equal(await isOpen(), true, 'Stopping does not close the window');
   assert.equal(await js(`!!pq('[data-id="stop"]')||!!pq('[data-id="shuffle"]')`), false, 'No stop or shuffle button');
@@ -607,15 +628,15 @@ try {
     [false, mainTop],
     'Keys in the window never reach the main window',
   );
-  // 标题行的音量按钮：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
-  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与总控栏的同步。
-  const volBtn = `pq('.pip-head [data-id="volume"]')`;
+  // 按钮行的音量按钮（紧挨在「只播放书签区段」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
+  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与总控栏的同步。标题行右端只有「固定」。
+  const volBtn = `pq('.pip-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
-      `[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id).concat(${volBtn}.className,${volBtn}.nextElementSibling.dataset.id)`,
+      `[[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
     ),
-    ['volume', 'pin', 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'pin'],
-    'Title row: the volume left of the pin',
+    [['pin'], 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'sections'],
+    'The volume right of sections-only; only the pin on the title row',
   );
   const v0 = await js('mvCtx.media.volume');
   await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`);
@@ -767,8 +788,8 @@ try {
     await js(
       `[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
     ),
-    ['volume:Volume N%', 'pin:Pin the controls and the play list'],
-    'Title row: the name, then the volume and the pin',
+    ['pin:Pinned: controls'],
+    'Title row: the name, then the pin (saying its current mode)',
   );
   await js(`${favBtn}.click()`);
   await wait(() => js(menuOpen), 'favorites menu');
@@ -939,17 +960,28 @@ try {
       return {stage:R('.pip-stage'),head:R('.pip-head'),line:R('.pip-line'),tools:R('.pip-tools'),dock:R('.pip-dock'),side:R('.pip-side'),
         sideOn:st('.pip-side').visibility==='visible',dockOn:st('.pip-dock').visibility==='visible',sideDocked:st('.pip-side').position!=='absolute'};})()`);
   let g = await geo();
-  // 默认不固定：功能栏、列表都收起，内容区占满。
+  // 「固定」三段（一个按钮循环切换，按钮写当前段）：默认「底部固定」——功能栏常显在底部（占满宽度），列表收起，内容区在功能栏以上。
+  const pinOf = () => js(`${bq('.pip-pin')}.dataset.pin`);
+  const setPin = async (m) => {
+    for (let i = 0; i < 3 && (await pinOf()) !== m; i++) await js(`${bq('.pip-pin')}.click()`);
+    assert.equal(await pinOf(), m, 'Pin mode ' + m);
+  };
+  const pinLook = () =>
+    js(
+      `[${bq('.pip-pin')}.dataset.pin,${bq('.pip-pin')}.getAttribute('aria-label'),${bq('.pip-pin')}.title,${bq('.pip-pin use')}.getAttribute('href'),localStorage.getItem('mv2:pipPin')]`,
+    );
   assert.deepEqual(
-    [g.stage, g.dockOn, g.sideOn, g.dock[1] + g.dock[3]],
-    [[0, 0, 480, 480], false, false, 480],
-    'Unpinned by default: the content fills the panel ' + JSON.stringify(g),
+    [g.dockOn, g.sideOn, g.sideDocked, g.dock[1] + g.dock[3], g.stage[3] === g.dock[1], g.stage[2], g.dock[2]],
+    [true, false, false, 480, true, 480, 480],
+    'Controls pinned by default, the list folded ' + JSON.stringify(g),
   );
+  assert.deepEqual(await pinLook(), ['bar', 'Pinned: controls', 'Pinned: controls', '#i-pin-bar', null]);
   assert.deepEqual(await js(`[...${bq('.pip-tools')}.querySelectorAll('[data-id]')].map(b=>b.dataset.id)`), [
     'prev',
     'next',
     'scope',
     'sections',
+    'volume',
     'filter',
     'fav',
   ]);
@@ -957,18 +989,15 @@ try {
     await js(`!!${bq('.pip-dock [data-id="locate"]')}||!!${bq('[data-id="list"]')}||!!${bq('[data-id="dock"]')}`),
     false,
   );
-  // 指针移到下部：功能栏浮出（停留后淡入）。
   const move = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8 + x, y: 8 + y });
-  await move(100, 470);
-  await wait(async () => (await geo()).dockOn, 'the controls pop up at the bottom');
-  // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组在行内居中；
-  // 音量、「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距，音量紧挨在「固定」左边。
+  // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组（含音量）在行内居中；
+  // 「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距；音量与按钮行的按钮同一规格，紧挨在「只播放书签区段」右边。
   const align = () =>
     js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.pip-dock'),h=R('.pip-head'),n=R('.pip-name .name-btn'),p=R('.pip-pin'),pl=R('.pip-play'),pv=R('.pip-tools [data-id="prev"]'),fv=R('.pip-tools [data-id="fav"]'),fl=R('.pip-tools [data-id="filter"]'),tm=R('.pip-time'),sc=R('.pip-tools [data-id="sections"]');
       const vb=R('.pip-vol');
       const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-p.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
-        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-fl.right),groups:fl.left-sc.right>40,bottom:r(d.bottom-fv.bottom),
-        midCentred:Math.abs((pv.left+sc.right)/2-(d.left+d.right)/2)<1.5,vol:[r(vb.width),r(vb.height),r(p.left-vb.right),r(vb.top-p.top)]};})()`);
+        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-fl.right),groups:fl.left-vb.right>40,bottom:r(d.bottom-fv.bottom),
+        midCentred:Math.abs((pv.left+vb.right)/2-(d.left+d.right)/2)<1.5,vol:[r(vb.width),r(vb.height),r(vb.left-sc.right),r(vb.top-sc.top)]};})()`);
   let a = await align();
   assert.deepEqual(
     a,
@@ -983,12 +1012,12 @@ try {
       groups: true,
       bottom: 8,
       midCentred: true,
-      vol: [24, 24, 2, 0],
+      vol: [32, 32, 2, 0],
     },
     'One padding for the three rows',
   );
-  await shot('pip-panel-dock-peek');
-  // 功能栏的高度范围内靠近右缘不弹出列表（功能栏最右的按钮点得到）；在上部靠近右缘才弹出。
+  await shot('pip-panel-pin-bar');
+  // 功能栏的高度范围内靠近右缘不弹出列表（功能栏最右的按钮点得到）；在上部靠近右缘才弹出，只盖住功能栏以上的部分。
   await move(470, 470);
   await delay(500);
   g = await geo();
@@ -997,25 +1026,26 @@ try {
   await wait(async () => (await geo()).sideOn, 'the list floats out at the right edge');
   g = await geo();
   assert.deepEqual(
-    [g.stage[2], g.side[0] + g.side[2], g.side[2], g.side[3], g.sideDocked],
-    [480, 480, 220, 480, false],
+    [g.stage[2], g.side[0] + g.side[2], g.side[2], g.side[1], g.side[3], g.sideDocked, g.dockOn],
+    [480, 480, 220, 0, g.stage[3], false, true],
+    'The list floats over the content above the pinned controls ' + JSON.stringify(g),
   );
   // 「已完全显示」（.revealed）在淡入结束之后才成立。
   await wait(() => js(`${bq('.pip-side')}.classList.contains('revealed')`), 'revealed after the fade');
   await shot('pip-panel-list-peek');
-  // 列表已浮出时，指针在列表上移动（包括功能栏的高度范围内）不收起。
-  await move(360, 470);
+  // 列表已浮出时，指针在列表上移动不收起。
+  await move(360, 300);
   await delay(500);
   assert.ok((await geo()).sideOn, 'Stays while the pointer is on it');
   await move(100, 200);
   await wait(async () => !(await geo()).sideOn, 'folds away when the pointer leaves');
   assert.equal(await js(`${bq('.pip-side')}.classList.contains('revealed')`), false, 'Not revealed once it folds');
-  // 「固定」：功能栏横向占满面板底部，列表停靠在右侧、只占功能栏以上的高度（内容区在它左边），一起切换；状态记住。普通容器里不调整窗口大小。
+  // 「底部和播放列表固定」：功能栏横向占满面板底部，列表停靠在右侧、只占功能栏以上的高度（内容区在它左边）；状态记住。普通容器里不调整窗口大小。
   await js(
     `window.__resized=0;window.resizeBy=(()=>{const f=window.resizeBy;return (...a)=>{__resized++;return f.apply(window,a);};})()`,
   );
   await js(`${bq('.pip-pin')}.click()`);
-  await wait(async () => (await geo()).sideDocked, 'pinned');
+  await wait(async () => (await geo()).sideDocked, 'both pinned');
   g = await geo();
   assert.deepEqual(
     [
@@ -1032,13 +1062,19 @@ try {
       g.dock[1] + g.dock[3],
     ],
     [true, true, 220, 480, true, 480, 480, true, true, true, 480],
-    'Pinned: the controls across the bottom, the list docked on the right above them ' + JSON.stringify(g),
+    'Both pinned: the controls across the bottom, the list docked on the right above them ' + JSON.stringify(g),
   );
+  assert.deepEqual(await pinLook(), [
+    'all',
+    'Pinned: controls and play list',
+    'Pinned: controls and play list',
+    '#i-pin-all',
+    '"all"',
+  ]);
   assert.deepEqual(
-    await js(
-      `[${bq('.pip-pin')}.getAttribute('aria-pressed'),localStorage.getItem('mv2:pipPin'),__resized,${bq('.pip-side')}.classList.contains('revealed')]`,
-    ),
-    ['true', 'true', 0, true],
+    await js(`[__resized,${bq('.pip-side')}.classList.contains('revealed')]`),
+    [0, true],
+    'No window resizing in a plain container; docked counts as revealed',
   );
   a = await align();
   assert.deepEqual(
@@ -1047,22 +1083,18 @@ try {
     'Pinned rows line up too',
   );
   await shot('pip-panel-pinned');
-  // 取消固定：两者一起收起，内容区占满；指针在功能栏上时功能栏保持浮出，移开淡出。
+  // 「全部隐藏」：两者都收起，内容区占满；指针在功能栏上时功能栏保持浮出，移开淡出。
   await move(100, 100);
   await js(`${bq('.pip-pin')}.click()`);
   await move(100, 110);
-  await wait(async () => !(await geo()).dockOn, 'unpinned: the controls fade out');
+  await wait(async () => !(await geo()).dockOn, 'all hidden: the controls fade out');
   g = await geo();
   assert.deepEqual(
-    [
-      g.stage[3],
-      g.stage[2],
-      g.sideOn,
-      await js(`[${bq('.pip-pin')}.getAttribute('aria-pressed'),localStorage.getItem('mv2:pipPin')].join()`),
-    ],
-    [480, 480, false, 'false,false'],
+    [g.stage[3], g.stage[2], g.sideOn, (await pinLook()).join()],
+    [480, 480, false, 'none,All hidden,All hidden,#i-pin-none,"none"'],
     'The content fills the panel',
   );
+  // 指针移到下部：功能栏浮出（停留后淡入）。
   await move(100, 470);
   await wait(async () => (await geo()).dockOn, 'up again');
   g = await geo();
@@ -1072,6 +1104,7 @@ try {
     g.dock[3] + 'px',
     'Subtitles make room for the floating controls',
   );
+  await shot('pip-panel-dock-peek');
   await move(100, 420);
   await delay(100);
   assert.ok((await geo()).dockOn, 'Stays while the pointer is on it');
@@ -1082,11 +1115,23 @@ try {
   await move(100, 100);
   await delay(300);
   assert.equal((await geo()).dockOn, false, 'Passing over quickly does not pop it up');
+  // 右缘浮出的列表在「全部隐藏」时占满面板的高度。
+  await move(470, 200);
+  await wait(async () => (await geo()).sideOn, 'the list floats out over the whole panel');
+  g = await geo();
+  assert.deepEqual([g.side[1], g.side[3], g.sideDocked], [0, 480, false]);
+  await move(100, 200);
+  await wait(async () => !(await geo()).sideOn, 'and folds away');
   await move(100, 470);
   await wait(async () => (await geo()).dockOn, 'up once more');
+  // 再按一次回到「底部固定」（循环）。
   await js(`${bq('.pip-pin')}.click()`);
   g = await geo();
-  assert.deepEqual([g.dockOn, g.dock[1] === g.stage[3], g.sideDocked], [true, true, true], 'Pinned again');
+  assert.deepEqual(
+    [g.dockOn, g.dock[1] === g.stage[3], g.sideDocked, await pinOf()],
+    [true, true, false, 'bar'],
+    'Back to the first mode',
+  );
 
   // ---- 内容区上横向拖动即快进 / 快退当前曲目（与主窗口同一套换算），提示显示在面板自己的浮层里。
   await js(`(()=>{const q=mvCtx.media.queue;q.play(q.items().find(i=>i.page.name==='04 clip.webm'));})()`);
@@ -1133,9 +1178,8 @@ try {
         if(r.left<c.left-0.5||r.right>c.right+0.5||(!clip||el===clip)&&(r.top<c.top-0.5||r.bottom>c.bottom+0.5))out.push(el.className.baseVal??el.className);}
       const st=s=>getComputedStyle(box.querySelector(s));
       return {out:[...new Set(out)],docked:st('.pip-side').position!=='absolute',tools:st('.pip-tools').display!=='none',head:st('.pip-head').display!=='none'};})()`);
-  for (const pinned of [false, true]) {
-    if ((await js(`${bq('.pip-pin')}.getAttribute('aria-pressed')`)) !== String(pinned))
-      await js(`${bq('.pip-pin')}.click()`);
+  for (const mode of ['none', 'bar', 'all']) {
+    await setPin(mode);
     for (const [w, h] of [
       [480, 480],
       [420, 300],
@@ -1146,8 +1190,8 @@ try {
       [600, 900],
     ]) {
       const f = await fit(w, h);
-      assert.deepEqual(f.out, [], 'Nothing sticks out at ' + w + '×' + h + (pinned ? ' with the list pinned' : ''));
-      assert.equal(f.docked, pinned && w >= 420, 'Docked list at ' + w);
+      assert.deepEqual(f.out, [], 'Nothing sticks out at ' + w + '×' + h + ' (' + mode + ')');
+      assert.equal(f.docked, mode === 'all' && w >= 420, 'Docked list at ' + w + ' (' + mode + ')');
       assert.deepEqual([f.tools, f.head], [h > 200, h > 140], 'Rows fold away at ' + w + '×' + h);
     }
   }
@@ -1215,12 +1259,12 @@ try {
   assert.deepEqual([g.sideDocked, g.side[2], g.stage[2]], [false, 264, 480], 'The floating list has the same width');
   await move(100, 200);
   await wait(async () => !(await geo()).sideOn, 'folds away');
-  await js(`${bq('.pip-pin')}.click()`);
+  await setPin('all');
   await wait(async () => (await geo()).sideDocked, 'pinned again');
   [gx, , sideRight] = await gripAt();
   await dragGrip(sideRight - 220);
   assert.deepEqual([(await geo()).side[2], await js(`localStorage.getItem('mv2:pipSide')`)], [220, '220']);
-  await js(`${bq('.pip-pin')}.click()`);
+  await setPin('none');
   await js(`view.destroy();box.remove()`);
   assert.equal(
     await js(`mvCtx.media.stage.where()+':'+!!node('04 clip.webm').querySelector(':scope>video')`),
@@ -1235,13 +1279,19 @@ try {
   await key('z', 'KeyZ', 90);
   await wait(() => js(`!!pq('.pip-screen video')`), 'clip in the window');
   assert.deepEqual(
+    await js(`[__asks.length>1,__asks.every(a=>a.width===520&&a.height===400),D().title]`),
+    [true, true, 'MangaView - Player'],
+    'Every opening in this tab requests the same size',
+  );
+  assert.deepEqual(
     await js(
       `(()=>{const r=pq('.pip').getBoundingClientRect();return [Math.round(r.width)===W().innerWidth,Math.round(r.height)===W().innerHeight,D().scrollingElement.scrollHeight<=W().innerHeight,D().scrollingElement.scrollWidth<=W().innerWidth];})()`,
     ),
     [true, true, true, true],
   );
-  // 真实窗口里切换「固定」：在点击的手势里调用窗口的 resizeBy（宽加列表宽〔列表会停靠时〕、高加功能栏高，取消时减回），
-  // 等窗口的 resize（或超时）再切换布局；被拒绝时照常切换、不报错。无头模式下窗口大小不受控，这里只断言调用与退回路径。
+  // 真实窗口里切换「固定」：在点击的手势里调用窗口的 resizeBy，使画面大小不变（core/pip.mjs pinResize：功能栏固定 / 浮出时高度加减功能栏高，
+  // 列表停靠 / 浮出时宽度加减列表宽〔列表会停靠时〕），等窗口的 resize（或超时）再切换布局；被拒绝时照常切换、不报错。
+  // 无头模式下窗口大小不受控，这里只断言调用与退回路径。这时处于「全部隐藏」（上面最后的选择）。
   const pipJs = async (expression) => {
     const t = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
       (x) => x.type === 'page' && x.url === 'about:blank',
@@ -1264,26 +1314,29 @@ try {
   await js(
     `window.__rz=[];(()=>{const w=W(),f=w.resizeBy;w.resizeBy=function(dw,dh){__rz.push([dw,dh,w.innerWidth,pq('.pip-dock').offsetHeight,navigator.userActivation&&w.navigator.userActivation.isActive]);return f.call(this,dw,dh);};})()`,
   );
+  const isPinned = (dock, list) =>
+    js(`pq('.pip').classList.contains('pinned')===${dock}&&pq('.pip').classList.contains('list-pinned')===${list}`);
+  assert.ok(await isPinned(false, false), 'All hidden in the real window');
   await pipJs(`document.querySelector('.pip-pin').click()`);
-  await wait(() => js(`pq('.pip').classList.contains('pinned')`), 'pinned in the real window');
+  await wait(() => isPinned(true, false), 'controls pinned in the real window');
   let rz = await js('__rz');
   assert.equal(rz.length, 1, 'resizeBy once');
-  assert.deepEqual(
-    rz[0].slice(0, 2),
-    [rz[0][2] + 220 >= 420 ? 220 : 0, rz[0][3]],
-    'Grows by the list and the controls',
-  );
+  assert.deepEqual(rz[0].slice(0, 2), [0, rz[0][3]], 'Grows by the controls');
   assert.equal(rz[0][4], true, 'Called within the click (user activation)');
   await pipJs(`document.querySelector('.pip-pin').click()`);
-  await wait(() => js(`!pq('.pip').classList.contains('pinned')`), 'unpinned in the real window');
+  await wait(() => isPinned(true, true), 'both pinned in the real window');
   rz = await js('__rz');
-  assert.deepEqual(rz[1].slice(0, 2), [rz[1][2] >= 420 ? -220 : 0, -rz[1][3]], 'Shrinks back');
+  assert.deepEqual(rz[1].slice(0, 2), [rz[1][2] >= 200 ? 220 : 0, 0], 'Grows by the list');
+  await pipJs(`document.querySelector('.pip-pin').click()`);
+  await wait(() => isPinned(false, false), 'all hidden again in the real window');
+  rz = await js('__rz');
+  assert.deepEqual(rz[2].slice(0, 2), [rz[2][2] >= 420 ? -220 : 0, -rz[2][3]], 'Shrinks back');
   // 浏览器拒绝调整：照常切换布局（内容区让出空间），不报错。
   await js(`W().resizeBy=()=>{throw new (W().DOMException)('no','NotAllowedError');}`);
   await js(`pq('.pip-pin').click()`);
-  await wait(() => js(`pq('.pip').classList.contains('pinned')`), 'pinned without resizing');
+  await wait(() => isPinned(true, false), 'controls pinned without resizing');
   await js(`pq('.pip-pin').click()`);
-  await wait(() => js(`!pq('.pip').classList.contains('pinned')`), 'unpinned without resizing');
+  await wait(() => isPinned(true, true), 'both pinned without resizing');
   await js(`delete W().resizeBy`);
 
   // ---- 用户直接关掉窗口（pagehide）：画面回到页内，继续后台播放，不重新加载、时间连续。
@@ -1424,7 +1477,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, sections-only shared with the control bar, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with volume and pin, centred buttons, pinned controls across the bottom with the list docked above, floating controls and list), sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
+    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, sections-only shared with the control bar, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with the pin, the volume right of sections-only, centred buttons; three pin modes cycling: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), the window size (saved after resizing, the same request every time in a tab), a fixed window title, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
   );
 } finally {
   if (ws?.readyState === 1) {

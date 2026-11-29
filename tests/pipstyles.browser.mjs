@@ -33,13 +33,13 @@ await browserTest(
     await wait(() => js('!!mvCtx.pip.window()'), 'the picture-in-picture window opens');
     const look =
       await js(`(()=>{const w=mvCtx.pip.window(),d=w.document,pip=d.querySelector('.pip'),cs=s=>w.getComputedStyle(d.querySelector(s));
-      return {bg:cs('.pip').backgroundColor,display:cs('.pip').display,shown:cs('.pip').visibility,dock:cs('.pip-dock').position,play:cs('.pip-play').borderRadius,
+      return {bg:cs('.pip').backgroundColor,display:cs('.pip').display,shown:cs('.pip').visibility,body:cs('.pip-body').position,play:cs('.pip-play').borderRadius,
         icon:cs('.pip-play .i').width,full:pip.getBoundingClientRect().height===w.innerHeight,
         rules:[...d.styleSheets].map(s=>s.cssRules.length),requests:w.performance.getEntriesByType('resource').length};})()`);
     assert.equal(look.bg, 'rgb(14, 15, 17)', 'The panel has the dark background');
     assert.deepEqual(
-      [look.display, look.shown, look.dock, look.play, look.full],
-      ['flex', 'visible', 'absolute', '50%', true],
+      [look.display, look.shown, look.body, look.play, look.full],
+      ['flex', 'visible', 'relative', '50%', true],
       'The panel is laid out by its style sheets and shown',
     );
     assert.ok(parseFloat(look.icon) <= 24, 'Icons have their size: ' + look.icon);

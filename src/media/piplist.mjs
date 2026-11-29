@@ -1,7 +1,7 @@
 // 画中画面板里的播放列表（pipview.mjs 装配；数据与操作都是 ctx.media.queue 的同一份）：窗口右侧的一栏。
 // - 显示：不固定时收起，鼠标靠近面板右缘（ctx.atEdge 的 EDGE，按面板的矩形算）停留片刻即浮在内容上淡入（占满面板的高度），移开稍等淡出；
 //   键盘聚焦列表或按 ↑ ↓ 时也浮出。指针在功能栏所在的高度范围内（面板下部，不论功能栏是否已浮出）时靠近右缘不触发（保证功能栏最右的按钮点得到）；
-//   列表已浮出、指针在列表上时不受此限。标题行的「固定」（pipview.mjs，根元素的 .pinned）固定时停靠在右侧、只占功能栏以上的高度
+//   列表已浮出、指针在列表上时不受此限。标题行的「固定」在「底部和播放列表固定」段（pipview.mjs，根元素的 .list-pinned）时停靠在右侧、只占功能栏以上的高度
 //   （根元素的 .side-docked，内容区在它左边、相应变窄；功能栏占满宽度在其下方）；面板太窄（内容区留不出 core/pip.mjs STAGE_MIN，docks）时
 //   固定也不停靠，按收起时的方式浮出。
 // - 宽度：拖动左边缘的调宽手柄（.pip-grip，role="separator"，与主窗口缩略图栏的手柄同一手感；聚焦后 ← → 每次 16px）调节，停靠与浮出共用一个宽度，
@@ -55,7 +55,7 @@ export function playlist(ctx, { win, root, peeker }) {
   const peek = peeker('list-peek', () => resizing || side.matches(':hover') || side.matches(':focus-within'), settle);
   // 是否停靠：固定、且面板放得下（内容区留出 STAGE_MIN）。在 ResizeObserver 里调用时同一帧内重排，不闪。
   function dock() {
-    const on = root.classList.contains('pinned') && docks(root.clientWidth, width);
+    const on = root.classList.contains('list-pinned') && docks(root.clientWidth, width);
     if (on === docked()) return;
     root.classList.toggle('side-docked', on);
     settle();
