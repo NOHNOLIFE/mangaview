@@ -2,9 +2,9 @@
 // 自动化测试也把它装进普通容器。它不是另一套播放：曲目、进度、播放列表都是 ctx.media.queue 的同一份，这里只是显示和操作。
 // - 自上而下：主体（.pip-body：内容区，当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.mjs），
 //   字幕照常；没有字幕可显示的音频在这里不显示音柱；固定时右侧停靠播放列表 piplist.mjs）、功能栏（.pip-dock，占满窗口宽度）：
-//   标题行（文件名居中，与文件栏的标题行同一表现（reader/view.mjs fileName）：点击 / Enter 让主窗口定位到当前曲目，完整路径在悬停提示里；
-//   右端是「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停 + 进度条（书签与区段标记，可点击拖动）
-//   + 时间（悬停换成快退 / 快进，与文件栏同一份控件））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态轮换，图标随状态）、
+//   标题行与播放行是与文件栏同一个组件（trackbar.mjs，作用于当前曲目）：标题行（文件名居中：点击 / Enter 让主窗口定位到当前曲目，
+//   完整路径在悬停提示里；右端是「添加书签」「添加区段书签」与「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
+//   + 进度条（书签与区段标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态轮换，图标随状态）、
 //   只播音视频区段（直接开关 ctx.transport.sectionsMedia，与总控栏「只播区段」弹出层里的「音视频区段」是同一个偏好）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
 //   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
 //   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
@@ -49,9 +49,9 @@ import { pinResize, pinMode, nextPin, pinParts, STAGE_MIN } from '../core/pip.mj
 import { install as dragScroll } from '../ui/dragscroll.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { addIcons } from '../ui/icons.mjs';
-import { fileName } from '../reader/view.mjs';
 import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
+import { trackBar } from './trackbar.mjs';
 import { sortItem, relabel } from '../ui/sortmenu.mjs';
 import { playlist, SIDE_KEY } from './piplist.mjs';
 import { favorites } from './pipfav.mjs';
@@ -124,6 +124,7 @@ const STYLES = [
   './subtitles.css',
   './sublist.css',
   './filecard.css',
+  './trackbar.css',
   './pipview.css',
   './piplist.css',
   './pipfav.css',
@@ -255,20 +256,34 @@ export function install(ctx) {
       screen = make('div', 'pip-screen'),
       idle = make('div', 'pip-idle'),
       dock = make('div', 'pip-dock'),
-      head = make('div', 'pip-head'),
-      name = make('div', 'pip-name'),
-      pinBox = make('div', 'pip-head-end'),
-      line = make('div', 'pip-line'),
       tools = make('div', 'pip-tools'),
       toolsMid = make('div', 'pip-tools-mid'),
       toolsEnd = make('div', 'pip-tools-end');
     stage.append(art, screen, idle);
     // 提示浮层：这个面板里的操作的提示都在这里（见文件开头）。
     const hud = M().hud(stage);
-    const play = btn('play', 'play', 'mvPlay', () => Q().toggle(), 'pip-play'),
-      seek = ctx.player.seekBar(() => tp()),
-      time = ctx.player.timeBox(() => tp(), 'pip-time', hud);
-    line.append(play, seek.bar, time.box);
+    // 标题行与播放行：与文件栏同一个组件（trackbar.mjs），作用于当前曲目；右端按钮区是两个书签按钮 + 「固定」。
+    const bar = trackBar(ctx, {
+      names: {
+        head: 'pip-head',
+        name: 'pip-name',
+        tools: 'pip-head-end',
+        line: 'pip-line',
+        play: 'pip-play',
+        time: 'pip-time',
+      },
+      button: (id, name, label, action) => btn(id, name, label, action, id === 'play' ? '' : 'pip-hb'),
+      target: () => {
+        const tr = Q().track();
+        return tr ? { book: tr.book, page: tr.page, kind: tr.kind, player: tp() } : null;
+      },
+      press: () => Q().toggle(),
+      playable: (f) => !!f,
+      locate: () => Q().locate(),
+      hud,
+      after: () => later(),
+    });
+    const { head, line } = bar;
     let mode = pinMode(ctx.get(PIN, null));
     const pinBtn = btn('pin', PIN_ICON[mode], PIN_LABEL[mode], () => pin(nextPin(mode)), 'pip-pin');
     // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「只播音视频区段」。
@@ -276,8 +291,7 @@ export function install(ctx) {
     vol.button.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') e.preventDefault();
     });
-    pinBox.append(pinBtn);
-    head.append(name, pinBox);
+    bar.setTools([pinBtn]);
     // 按钮行：中组（上一个、下一个、循环范围、只播音视频区段、音量）居中，右组（过滤、收藏列表）在右端。
     const B = {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
@@ -464,9 +478,7 @@ export function install(ctx) {
 
     // ---- 内容区与状态
     let artPage = null,
-      idleKey = '',
-      named = null,
-      drawn = null; // 书签标记按哪个播放器、哪个时长画的
+      idleKey = '';
     function here() {
       const st = M().stage;
       return !!Q().track() && st.container === screen && !!st.screen();
@@ -500,23 +512,13 @@ export function install(ctx) {
       }
       idleKey = key;
     }
-    // 标题行的文件名（点击定位当前曲目）。
-    function paintName() {
-      const tr = Q().track();
-      if (tr?.page === named) return;
-      named = tr?.page ?? null;
-      if (!named) return name.replaceChildren();
-      name.replaceChildren(fileName(named, () => Q().locate()));
-    }
     function states() {
-      const tr = Q().track(),
-        p = tp(),
-        on = Q().playing(),
+      const on = Q().playing(),
         q = Q();
-      setIcon(play, on ? 'pause' : 'play');
-      setLabel(play, on ? 'mvPause' : 'mvPlay');
-      play.disabled = !tr;
-      time.sync(p);
+      bar.states();
+      // 播放键按播放列表的状态（含等着播放）。
+      setIcon(bar.play, on ? 'pause' : 'play');
+      setLabel(bar.play, on ? 'mvPause' : 'mvPlay');
       line.classList.toggle('playing', on);
       stage.classList.toggle('playing', on);
       B.prev.disabled = !q.canStep(-1);
@@ -534,24 +536,14 @@ export function install(ctx) {
       B.books.disabled = n.books < 2;
       B.files.disabled = n.n < 2;
     }
+    // 进度与时间（组件）；时间轴或曲目变了时内容区跟着重画。
     function progress() {
-      const p = tp(),
-        text = ctx.player.paintBar(seek, p);
-      time.text.textContent = p ? text : '';
-      const d = p ? ctx.player.api.duration(p) : null;
-      if (drawn?.p !== p || drawn.d !== d) {
-        drawn = { p, d };
-        paintStage();
-        paintName();
-        time.size(d);
-        ctx.player.drawMarks?.(seek.bar, p);
-      }
+      if (bar.progress()) paintStage();
     }
     function refresh() {
       paintStage();
-      paintName();
+      bar.refresh();
       states();
-      progress();
       L.paint();
     }
 
@@ -642,8 +634,7 @@ export function install(ctx) {
       for (const b of root.querySelectorAll('button[data-text]')) b.textContent = t(b.dataset.text);
       relabel(root);
       root.setAttribute('aria-label', t('pipPanel'));
-      seek.bar.setAttribute('aria-label', t('mvSeek'));
-      time.labels();
+      bar.lang();
       L.lang();
       if (own) {
         doc.documentElement.lang = document.documentElement.lang;
@@ -673,8 +664,7 @@ export function install(ctx) {
       },
       states,
       marks(book) {
-        const p = tp();
-        if (p?.book === book) ctx.player.drawMarks?.(seek.bar, p);
+        bar.marks(book);
       },
       lang() {
         labels();

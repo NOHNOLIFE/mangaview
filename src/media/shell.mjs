@@ -1,4 +1,4 @@
-// 单个文件的播放面板（壳）：正文里每个媒体页的 DOM（build）、音频卡片上的控件与宽度不够时的「⋯」弹出层、进度条（makeBar）与时间
+// 单个文件的播放面板（壳）：正文里每个媒体页的 DOM（build）、音频卡片上的控件与宽度不够时的「⋯」弹出层、进度条（makeBar：按时间轴画，带悬停预览 peek.mjs）与时间
 // （makeTime：悬停 / 聚焦时原位换成快退 / 快进；这两样文件栏共用），以及状态显示（render：播放键、登记的按钮、进度与时间）、
 // 书签标记等装饰（decorate）的重画、视频全屏（fullscreen）。
 // 视频画面内没有控件，只有字幕和未选中时的大播放键；它的文件名、播放键、进度条等按钮在文件栏（reader/filebar.mjs）。
@@ -20,10 +20,11 @@
 import { extend } from '../core/lang.mjs';
 import { shownName, stem, clock } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
-import { secLength, toSec, fromSec } from '../core/fold.mjs';
+import { EMPTY, whole, ofRanges, length, toAxis, fromAxis } from '../core/timeline.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { audioArt } from './art.mjs';
 import { wave } from './wave.mjs';
+import { peek } from './peek.mjs';
 
 extend({
   mvPlay: ['Play', '播放', '再生', '재생'],
@@ -219,9 +220,11 @@ export function install(ctx, S) {
     }
   });
   // 进度条（音频卡片、文件栏、文件详情框、画中画共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
-  // 上面有一层 .mv-marks（书签标记，marks.mjs），进度由 paintBar 画。
-  // 开着音视频区段且该媒体有自己的区段时（S.secOf），进度条只显示区段的并集：各段首尾相接（core/fold.mjs 的区段时间轴），
-  // 点击与拖动只落在区段内，时间显示为「区段内已播 / 区段总长」；标记按同一映射画（marks.mjs）。
+  // 上面有一层 .mv-marks（书签标记，marks.mjs），进度由 paintBar 画；可交互的进度条接上悬停预览（peek.mjs）。
+  // 进度条按时间轴画（core/timeline.mjs）：默认是这个播放器自己的（lineOf：整个文件；开着音视频区段且它有自己的区段时（S.secOf）为区段并集，
+  // 点击与拖动只落在区段内，时间显示为「区段内已播 / 区段总长」）；宿主可以给 parts.line(播放器) 换成别的时间轴（trackbar.mjs：合并进度条），
+  // 目标落在别的文件上时交给 parts.jump(span, t)（没有时为 ctx.media.merge.seek）：拖动中只移动滑块，松开才切过去。
+  // 返回 parts {bar, fill, knob, line, jump, hold, axis}；hold 为拖动中滑块所在的轴上位置（null 为跟随播放），axis 为上次画的时间轴。
   function makeBar(get) {
     const bar = make('div', 'mv-bar'),
       track = make('div', 'mv-track'),
@@ -234,15 +237,34 @@ export function install(ctx, S) {
     bar.setAttribute('aria-valuemin', '0');
     track.append(fill);
     bar.append(track, make('div', 'mv-marks'), knob);
-    let scrub = false;
-    const to = (e) => {
+    const parts = { bar, fill, knob, line: null, jump: null, hold: null };
+    let scrub = false,
+      away = null; // 拖到别的文件上：松开时切过去的 {span, t}
+    // 定位到轴上的位置 u：在这个播放器的文件里照旧定位；在别的文件里拖动中只移动滑块，commit 时切过去。
+    function aim(p, u, commit) {
+      const tl = lineFor(parts, p),
+        r = fromAxis(tl, u);
+      if (!r) return;
+      if (r.span.page === p.page && r.span.book === p.book) {
+        away = null;
+        parts.hold = null;
+        return seek(p, r.t);
+      }
+      away = r;
+      if (!commit) {
+        parts.hold = u;
+        return paintBar(parts, p);
+      }
+      away = null;
+      parts.hold = null;
+      (parts.jump ?? ctx.media?.merge?.seek)?.(r.span, r.t);
+    }
+    const to = (e, commit = false) => {
       const p = get(),
         r = bar.getBoundingClientRect(),
-        d = p && api.duration(p);
-      if (!d || !r.width) return;
-      const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-        rs = S.secOf(p);
-      seek(p, rs.length ? fromSec(rs, f * secLength(rs)) : f * d);
+        L = p ? length(lineFor(parts, p)) : 0;
+      if (!L || !r.width) return;
+      aim(p, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * L, commit);
     };
     bar.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !get()) return;
@@ -256,12 +278,18 @@ export function install(ctx, S) {
     });
     bar.addEventListener('lostpointercapture', () => {
       scrub = false;
+      const p = get(),
+        r = away;
+      away = null;
+      parts.hold = null;
+      if (p && r) (parts.jump ?? ctx.media?.merge?.seek)?.(r.span, r.t);
     });
     bar.addEventListener('keydown', (e) => {
       const p = get(),
-        d = p && api.duration(p);
-      if (!d) return;
-      const now = api.time(p);
+        tl = p && lineFor(parts, p),
+        L = tl ? length(tl) : 0;
+      if (!L) return;
+      const now = toAxis(tl, p.book, p.page, api.time(p)) ?? 0;
       const k = e.key,
         next =
           k === 'ArrowLeft' || k === 'ArrowDown'
@@ -271,25 +299,40 @@ export function install(ctx, S) {
               : k === 'Home'
                 ? 0
                 : k === 'End'
-                  ? d
+                  ? L
                   : null;
       if (next == null) return;
       e.preventDefault();
       e.stopPropagation();
-      seek(p, Math.min(d, Math.max(0, next)));
+      aim(p, Math.min(L, Math.max(0, next)), true);
     });
-    return { bar, fill, knob };
+    peek(ctx, bar, () => {
+      const p = get();
+      return p ? { tl: lineFor(parts, p), player: p } : null;
+    });
+    return parts;
   }
-  // 画进度：parts 为 makeBar 的结果（播放器自己的就是 p），p 为作用的播放器（null 为空），at 为指定的时间（拖动、定位时）。
-  // 按区段折叠时（见 makeBar）位置与时间都是区段时间轴上的。
-  function paintBar(parts, p, at) {
-    const d = p ? api.duration(p) : null,
+  // 播放器自己的时间轴（见 makeBar）：按时长与区段（p.ranges 的同一份）记在播放器上，没变就是同一个对象。
+  function lineOf(p) {
+    const d = api.duration(p),
       rs = d ? S.secOf(p) : [],
-      total = rs.length ? secLength(rs) : d,
+      c = p._line;
+    if (c && c.d === d && c.rs === rs) return c.tl;
+    const tl = rs.length ? ofRanges(p.book, p.page, rs) : whole(p.book, p.page, d);
+    p._line = { d, rs, tl };
+    return tl;
+  }
+  const lineFor = (parts, p) => parts.line?.(p) ?? lineOf(p);
+  // 画进度：parts 为 makeBar 的结果（播放器自己的就是 p），p 为作用的播放器（null 为空），at 为指定的时间（拖动、定位时）。
+  // 位置与时间都是时间轴上的（见 makeBar）。
+  function paintBar(parts, p, at) {
+    const tl = p ? lineFor(parts, p) : EMPTY,
+      total = length(tl),
       t = p ? (at ?? api.time(p)) : 0,
-      now = rs.length ? toSec(rs, t) : t,
+      now = parts.hold ?? (p ? (toAxis(tl, p.book, p.page, t) ?? 0) : 0),
       f = total ? Math.min(1, Math.max(0, now / total)) : 0,
       text = clock(now) + ' / ' + (total ? clock(total) : '-:--');
+    parts.axis = tl; // 画的是哪条时间轴（宿主据此重画标记、按轴长设时间的宽度）
     parts.fill.style.transform = 'scaleX(' + f + ')';
     parts.knob.style.left = f * 100 + '%';
     parts.bar.setAttribute('aria-valuemax', String(Math.round(total || 0)));
@@ -517,6 +560,7 @@ export function install(ctx, S) {
     layoutControls,
     fitter,
     makeBar,
+    lineOf,
     makeTime,
     paintBar,
     timeWidth,
