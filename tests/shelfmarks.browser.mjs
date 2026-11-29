@@ -241,6 +241,36 @@ try {
     assert.ok(Math.abs(i2[0] - i1[2]) <= 0.5 && i2[1] === i1[1], 'No gap between tiles: ' + JSON.stringify(g));
     assert.ok(Math.abs(g.groups[1][1] - g.groups[0][3] - 6) <= 0.5, 'Space between books: ' + JSON.stringify(g));
   }
+  // 最小宽度（与缩略图栏共用的 SIDE_MIN）：拖到最窄正好是一列最窄的格子（不被调宽手柄、滚动条挡住；这里列表短、没有滚动条，格子宽出滚动条那一点），再拖回 260px。
+  {
+    const grip = await box('#shelfmarks .sm-grip');
+    await mouse('mouseMoved', grip.x, grip.y);
+    await mouse('mousePressed', grip.x, grip.y, 'left');
+    await mouse('mouseMoved', 5, grip.y, 'left');
+    await mouse('mouseReleased', 5, grip.y, 'left');
+    await laid(10);
+    const n = await js(`import('./src/marks/dock.mjs').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
+      a=[...d.querySelectorAll('.sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()),g=d.querySelector('.sm-grip').getBoundingClientRect();
+      return {min:m.SIDE_MIN,w:d.offsetWidth,cols:new Set(a.map(r=>Math.round(r.left))).size,tile:a[0].width,fits:a.every(r=>r.right<=g.left+g.width/2+.5&&r.left>=0),
+        room:l.clientWidth-parseFloat(getComputedStyle(l).paddingRight)};})`);
+    assert.equal(n.w, n.min, 'Dragged to the minimum: ' + JSON.stringify(n));
+    assert.ok(n.cols === 1 && n.tile >= 68 && n.tile <= 80 && n.fits, 'One column of the narrowest tiles: ' + JSON.stringify(n));
+    await shot('shelfmarks-min');
+    const g2 = await box('#shelfmarks .sm-grip');
+    await mouse('mouseMoved', g2.x, g2.y);
+    await mouse('mousePressed', g2.x, g2.y, 'left');
+    await mouse('mouseMoved', 260, g2.y, 'left');
+    await mouse('mouseReleased', 260, g2.y, 'left');
+    await wait(async () => Math.abs((await box('#shelfmarks')).width - 260) <= 1, 'back to 260px');
+    await wait(
+      () =>
+        js(
+          `(a=>a.length===2&&a[0].top===a[1].top)([...document.querySelectorAll('#shelfmarks .sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()))`,
+        ),
+      'tiles laid out again side by side',
+    );
+    await laid(10);
+  }
   let p = await item(1, 2);
   const before = await center();
   const tile = `document.querySelector('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(2)')`,

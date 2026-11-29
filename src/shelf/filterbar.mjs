@@ -1,24 +1,24 @@
 // 书架的筛选界面：一行主工具条（搜索框、筛选面板开关、清除）、可折叠的筛选面板（页数、评分、书签、类型、标签）、
 // 面板收起时的生效条件摘要，以及书架内的搜索快捷键与弹出层的 Esc。筛选状态见 filter.mjs。
-// 页数、评分的数字输入框不写 placeholder：每个前面一个不可点击的图标（index.html 的 .nf-icon），图标与输入框悬停时显示说明
-// （最少页数 / 最多页数 / 最低评分 / 最高评分，data-label，aria-label 同）；图标在这里登记。
+// 页数、评分各排成「图标 [最小]–[最大]」：图标在输入框外、不可点击（index.html 的 .nf-icon，悬停显示「页数」/「评分」，在 drawFilterUI 里随语言设置），
+// 输入框不写 placeholder，悬停显示最少页数 / 最多页数 / 最低评分 / 最高评分（data-label，aria-label 同）；页数的图标（双页）在这里登记，评分用五角星。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
 import { EMPTY } from './criteria.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { $ } from './util.mjs';
 
-// 数字条件前的图标：左边是页 / 五角星，右边是 ≥ / ≤。
-const PAGE = '<path d="M3 4.5A1.5 1.5 0 0 1 4.5 3H9l3.5 3.5v13a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 19.5z"/>',
-  STAR = '<path d="m7.5 6 1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8L2 10l3.8-.5z"/>',
-  GE = '<path d="m16 7 6 3-6 3M16 17h6"/>',
-  LE = '<path d="m22 7-6 3 6 3M16 17h6"/>';
-addIcons({ 'pages-min': PAGE + GE, 'pages-max': PAGE + LE, 'rate-min': STAR + GE, 'rate-max': STAR + LE });
+// 页数条件前的图标：摊开的两页（与其他 24×24 线条图标同样占满画布）。
+addIcons({
+  pages: '<path d="M12 6.5C10.2 5.2 7.4 4.5 3 4.5v14c4.4 0 7.2.7 9 2 1.8-1.3 4.6-2 9-2v-14c-4.4 0-7.2.7-9 2zM12 6.5v14M6 9h3M15 9h3"/>',
+});
 
 extend({
   moreTags: ['Show all ({n} more)', '展开全部（还有 {n} 个）', 'すべて表示（あと {n} 個）', '모두 보기 ({n}개 더)'],
   lessTags: ['Show less', '收起', '閉じる', '접기'],
   filtersHide: ['Hide filters', '收起筛选', '絞り込みを閉じる', '필터 접기'],
+  fPages: ['Pages', '页数', 'ページ数', '쪽수'],
+  fRating: ['Rating', '评分', '評価', '평점'],
 });
 export function install(ctx, S) {
   const { t, fmt, make, icon, get, put, shelf } = ctx;
@@ -57,6 +57,14 @@ export function install(ctx, S) {
     toggle.title = t(panel.hidden ? 'filters' : 'filtersHide');
     toggle.setAttribute('aria-label', t('filters'));
     $('clearBtn').disabled = !filtering() && !S.presetId;
+    // 页数、评分前的图标：说明随界面语言（不是 index.html 的静态标签），整组的 aria-label 同。
+    for (const [id, key] of [
+      ['pageRange', 'fPages'],
+      ['rateRange', 'fRating'],
+    ]) {
+      $(id).setAttribute('aria-label', t(key));
+      $(id).querySelector('.nf-icon').title = t(key);
+    }
     $('markedToggle').setAttribute('aria-pressed', String(S.F.marked));
     for (const b of $('kindFilter').querySelectorAll('[data-kind]'))
       b.setAttribute('aria-pressed', String(S.F.kinds.includes(b.dataset.kind)));

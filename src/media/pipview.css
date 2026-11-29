@@ -343,25 +343,11 @@ body:has(> .pip) {
   display: flex;
   gap: 2px;
 }
-/* 整理顺序的二级按钮：竖排的文字按钮（点一次整理一次）。 */
+/* 整理顺序的二级按钮：竖排的排序选项（ui/sortmenu.css：图标 + 短描述，点一次整理一次）。 */
 .pip-pop.pip-sort:popover-open {
   flex-direction: column;
   align-items: stretch;
-  min-width: 140px;
-}
-.pip-sort-item {
-  justify-content: flex-start;
-  height: 30px;
-  padding: 0 10px;
-  border-color: transparent;
-  border-radius: 7px;
-  background: transparent;
-  font-size: 12.5px;
-}
-.pip-sort-item:not(:disabled):hover,
-.pip-sort-item:focus-visible {
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.08);
+  min-width: 160px;
 }
 /* 很窄时收起时间（进度条仍可拖动），按钮行的按钮等分缩小。 */
 @container pip (max-width: 250px) {

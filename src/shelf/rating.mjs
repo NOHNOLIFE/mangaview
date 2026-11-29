@@ -3,6 +3,10 @@
 // - 每颗星左半 / 右半各 0.5 分（最低 1 分）：悬停预览、点击即保存并收起；键盘 ← → 每次 0.5（↑ ↓ 同），Home / End 到 1 / 10，回车确认，Esc 取消；
 //   「清除评分」删掉这个字段。弹出层里显示（预览中的）分数，星按分数配色（与封面上的评分角标同一个函数）。
 // - 保存后只增量重画（S.draw），设了评分筛选时这本书随之进出列表；收起后焦点回到评分按钮。
+// - 快捷键：主键盘（字母上方一排）的数字键 1–9、0 长按评 1–10 分（0 为 10 分）：按下 SHOW 后出现长按进度环（ui/dom.mjs holdRing，
+//   与长按 F / Enter 添加书签同一套），满 HOLD 即保存，并在进度环处用亮色提示「评分 N」；提前松开取消，按键重复不响应。
+//   阅读时作用于当前书（经 ctx.keys 接入，输入框内、对话框打开时、带修饰键时由 reader/keys.mjs 让路）；书架打开时作用于选中的卡片
+//   （S.activeId：键盘焦点或悬停），进度环这时搬进书架对话框（顶层）；输入框内、书架上另有对话框或弹出层时、带修饰键时不响应。
 import { extend } from '../core/lang.mjs';
 import { $ } from './util.mjs';
 import { STARS, RATE_MIN, RATE_MAX, ratingOf, rateText, rateColor, starFill, starValue, rateKey } from './criteria.mjs';
@@ -12,9 +16,15 @@ extend({
   rate: ['Rate', '评分', '評価', '평점 매기기'],
   rateClear: ['Clear rating', '清除评分', '評価を消去', '평점 지우기'],
   rateNone: ['Not rated', '未评分', '未評価', '평점 없음'],
+  rateKeep: ['Keep holding to rate {n}', '继续按住评 {n} 分', '押し続けると {n} 点で評価', '계속 누르면 {n}점'],
+  rateSet: ['Rating {n}', '评分 {n}', '評価 {n}', '평점 {n}'],
 });
+const SHOW = 150, // 按下多久后出现进度环、满多久评分（与长按 F / Enter 添加书签相同；进度环的填充动画 0.4 秒）
+  HOLD = 550;
+// 数字键对应的分数：Digit1–Digit9 为 1–9，Digit0 为 10；不是主键盘的数字键为 null（按物理键位，与输入法、布局无关）。
+export const digitRating = (code) => (/^Digit\d$/.test(code) ? +code[5] || 10 : null);
 export function install(ctx, S) {
-  const { books, t, make, icon, iconButton, safe, shelf } = ctx;
+  const { books, t, fmt, make, icon, iconButton, safe, shelf } = ctx;
   const pop = make('div', 'menu-pop rate-pop'),
     stars = make('div', 'rp-stars'),
     num = make('span', 'rp-num'),
@@ -155,4 +165,72 @@ export function install(ctx, S) {
     return btn;
   };
   S.closeRate = () => close(false);
+
+  // ---- 评分快捷键（见文件开头）。
+  // 进度环（ctx.ring，全应用一个）在书架里评分时搬进书架对话框，显示在它之上（对话框在顶层，挂在 body 上的会被盖住），阅读时放回 body。
+  const ringEl = document.querySelector('.hold');
+  const ringIn = (box) => {
+    if (ringEl && ringEl.parentNode !== box) box.append(ringEl);
+  };
+  let press = null;
+  function cancelPress() {
+    if (!press) return;
+    clearTimeout(press.show);
+    clearTimeout(press.add);
+    if (!press.done) press.ring.hide();
+    press = null;
+  }
+  // 写入评分：没变就不保存；书架开着时增量重画。
+  async function setRating(b, v) {
+    if (!books.has(b.id) || ratingOf(b) === v) return;
+    b.rating = v;
+    await ctx.persist(b);
+    if (shelf.open) S.draw();
+    ctx.emit('books');
+  }
+  // 开始长按：book 为评分的对象，ring 为显示进度的长按进度环。
+  function begin(e, book, inShelf) {
+    const v = digitRating(e.code),
+      ring = ctx.ring;
+    e.preventDefault();
+    if (e.repeat || press) return;
+    ringIn(inShelf ? shelf : document.body);
+    const p = (press = { code: e.code, ring, done: false });
+    p.show = setTimeout(() => ring.show('star', fmt('rateKeep', { n: rateText(v) })), SHOW);
+    p.add = setTimeout(() => {
+      p.done = true;
+      press = null;
+      ring.done('star', fmt('rateSet', { n: rateText(v) }));
+      safe(setRating)(book, v);
+    }, HOLD);
+  }
+  const plainKey = (e) => digitRating(e.code) != null && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+  ctx.keys.push({
+    down(e) {
+      if (!plainKey(e) || !ctx.current) return false;
+      begin(e, ctx.current, false);
+      return true;
+    },
+    up(e) {
+      if (press?.code === e.code) cancelPress();
+    },
+    blur: cancelPress,
+  });
+  // 书架打开时（阅读区的全局快捷键在对话框打开时让路，这里另外接）：作用于选中的卡片。
+  window.addEventListener('keydown', (e) => {
+    if (!shelf.open || !plainKey(e) || e.isComposing) return;
+    if (e.target.closest?.('input,select,textarea,[contenteditable="true"]')) return;
+    if ([...document.querySelectorAll('dialog[open]')].some((d) => d !== shelf && !d.classList.contains('overview')))
+      return;
+    if (shelf.querySelector(':popover-open')) return;
+    const b = books.get(S.activeId);
+    if (b) begin(e, b, true);
+  });
+  shelf.addEventListener('close', () => {
+    if (ringEl?.parentNode === shelf) {
+      cancelPress();
+      ctx.ring.hide();
+      ringIn(document.body);
+    }
+  });
 }

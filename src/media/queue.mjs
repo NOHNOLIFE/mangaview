@@ -6,13 +6,20 @@
 // - 追加：addBook(书) 把这本书可播放的视频、音频按页序接到列表末尾，已在列表里的不重复；不播放、不改变当前曲目。
 // - 移除：remove(项) 从列表删掉它；移除的是当前曲目时切到它后面最近的可接续项（后面没有时从头找；保持播放或暂停），
 //   没有可接续项时停止播放并取消当前曲目（文件栏回到阅读焦点所在的页）。
-// - 整理顺序（一次性，同书架的「整理顺序」；之后顺序保持）：整理书籍顺序（书名正序 / 反序、书架顺序 ctx.orderBooks；同一本书的项归并成连续的一段）、
-//   整理文件顺序（每本书只在它原来占的位置之间重排：文件名正序 / 反序 core/model.mjs nameOrder、书内顺序即页序）；
+// - 整理顺序（一次性，同书架的「整理顺序」；之后顺序保持）：整理书籍顺序（书名正序 / 反序、文件夹时间正序 / 反序、书架顺序 ctx.orderBooks；
+//   同一本书的项归并成连续的一段）、整理文件顺序（每本书只在它原来占的位置之间重排：文件名正序 / 反序 core/model.mjs nameOrder、
+//   修改时间正序 / 反序、书内顺序即页序）；按时间的先读完缺的时间（文件只读列表里的、书的文件夹时间经 ctx.readFolderTimes，都只读元数据）再一次排好，
+//   时间未知的排在最后、相同时按名称，读取期间列表不动，再次整理即放弃上一次未完成的；
 //   置顶 / 置底：一项只在它所在的那一段（连续的同一本书的项）之内移到最前 / 最后，整本书的一段移到列表最前 / 最后。
 //   都只改顺序：当前曲目与播放状态不变，算作在列表基础上的改动（当前收藏标「已修改」）。
 // - 空白列表（clear）：清空列表、脱离当前收藏；后台播放的当前曲目停止并取消（文件栏回到阅读焦点所在的页）。
 // - 过滤：类型（音频、视频，可多选，全不选即不限）与「只含书签」（文件上至少有一个书签）。被过滤的项留在列表里、标记为已过滤：
 //   接续、上一个 / 下一个跳过它们，仍然可以直接点它播放、移除、定位。
+// - 折叠（只播放书签区段开着时，规则 core/playlist.mjs folded，区段 sections.mjs sectionMap）：所在的书没有任何区段，或这个媒体没有自己的区段
+//   也不整个处在图片区段之内的项被折叠——列表里连续的几项收成一行「已折叠 N 项」（piplist.mjs，当前曲目所在的项照常显示），
+//   播完接续、上一个 / 下一个（含 canStep）、循环、跨书都跳过它们；正在播放的当前曲目不被打断，播完接着下一个没被折叠的项。
+//   折叠只是显示与路线，不改列表本身：保存 / 更新收藏、「已修改」、整理顺序、置顶 / 置底、移除都按完整的列表。
+//   开着只播区段且有自己区段的媒体，新成为当前曲目（play）时从第一个区段的起点开始，不读播放位置记忆。
 // - 接续（proceed，order.mjs finished 对后台播放的当前曲目调用）：按循环范围（afterEnd）：单文件重播；列表播完末项回到第一项；
 //   跨书在列表播完后取阅读列表（ctx.readingList，与上一本 / 下一本一致）里末项所在书的下一本有可接续媒体的书（最后一本之后回到第一本）：
 //   它的项已在列表里时跳到列表里它的第一个可接续项，列表不变；否则列表换成那本书。开着「只播放书签区段」且书里有区段时
@@ -40,7 +47,8 @@
 // - step(d) / prev() / next()：上一个 / 下一个（见上）；canStep(d) 有没有可切换的项（跨书范围在列表一端时，阅读列表里有别的书即为真，不逐本查找）。
 // - remove(item)：从列表移除（见上）。addBook(book) → 追加的项数（见上；都已在列表里时为 0）。
 // - toEdge(item, 'top' | 'bottom')：置顶 / 置底（在它所在的一段之内）；bookToEdge(item, 'top' | 'bottom')：item 所在的一段整个移到列表最前 / 最后。
-// - arrangeBooks('nameAsc' | 'nameDesc' | 'shelf')、arrangeFiles('nameAsc' | 'nameDesc' | 'pages')：整理顺序（见上）。以上都返回是否改了顺序。
+// - arrangeBooks('nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'shelf')、arrangeFiles('nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'pages')：
+//   整理顺序（见上）。以上都返回是否改了顺序（arrangeBooks / arrangeFiles 返回 Promise：按时间的先读盘）。
 // - clear()：空白列表（见上），返回是否有变化。
 // - locate(item?)：主窗口跳到该项（默认当前曲目）所在的页并居中、落焦，必要时切书；不播放、不改变当前曲目。
 // - scope / setScope(v)、types / setTypes(数组)、marked / setMarked(b)：读写偏好；filtering() 有没有过滤生效（类型或只含书签）。
@@ -75,8 +83,11 @@ import {
   groupBooks,
   sortWithin,
   reorderShown,
+  timeOrder,
+  folded,
 } from '../core/playlist.mjs';
 import { nextBook } from '../core/engine.mjs';
+import { readMissingTimes } from '../core/sources.mjs';
 
 extend({
   qFavBooks: ['{s} and more ({n} books)', '{s} 等 {n} 本', '{s} ほか（{n} 冊）', '{s} 외 ({n}권)'],
@@ -154,21 +165,29 @@ export function install(ctx, S) {
     if (!m) cache.set(book, (m = ctx.marks?.pages?.(book) ?? new Map()));
     return m;
   };
-  // 每项是否可接续：播得了、没有被过滤；chain 为真（播完接续、移除当前曲目）时另按只播区段的规则（sections.mjs sectionMap）。
-  function oks(items = Q.items, chain = false) {
+  // 每项是否可接续：播得了、没有被过滤；route 为真（路线：播完接续、上一个 / 下一个、移除当前曲目、跨书、载入收藏后的起播）时
+  // 另跳过被折叠的项（开着只播区段时，core/playlist.mjs folded）。保存 / 更新收藏不看折叠（route 为假），按完整的列表。
+  function oks(items = Q.items, route = false) {
     const F = filter(),
       marks = new Map(),
-      secs = new Map();
+      fold = route ? folder() : null;
     return items.map((e) => {
       const i = indexOf(e.book, e.name),
         page = i < 0 ? null : e.book.pages[i];
       if (!playable(page)) return false;
       if (!passes(F, pageKind(page), F.marked ? (marksOf(e.book, marks).get(i)?.n ?? 0) : 0)) return false;
-      if (!chain) return true;
-      if (!secs.has(e.book)) secs.set(e.book, sectionMap(e.book));
-      const w = secs.get(e.book);
-      return !w || !!w.get(page.name)?.length || !!w.covered?.has(i);
+      return !fold?.(e.book, page.name, i);
     });
+  }
+  // 折叠的判定（一次调用里每本书的区段只算一次）：folder()(书, 页名, 页序号) → 是否折叠。只播区段关着时总是假。
+  function folder() {
+    const only = !!S.only,
+      secs = new Map();
+    return (book, name, i) => {
+      if (!only) return false;
+      if (!secs.has(book)) secs.set(book, sectionMap(book));
+      return folded(only, secs.get(book), name, i);
+    };
   }
   // 当前曲目在 items 里的位置；不在其中（播不了的不列入）时按页序放在它所在书的项之间（如 1.5：第 1、2 项之间）。
   function place(p, items = Q.items) {
@@ -246,7 +265,7 @@ export function install(ctx, S) {
     start(p);
   }
   // 跨书（d 为 1 下一本、-1 上一本）：从列表末项 / 首项所在的书起，取阅读列表里下一本 / 上一本有可接续媒体的书（两端相接，可能回到它自己；
-  // chain 为真且开着只播区段时跳过没有区段的书）。它的项已在列表里时切到列表里它的第一个 / 最后一个可接续项，列表不变；否则列表换成那本书。
+  // chain 为真时按路线判断：开着只播区段时没有区段的书整本折叠、跳过）。它的项已在列表里时切到列表里它的第一个 / 最后一个可接续项，列表不变；否则列表换成那本书。
   function crossPlan(d, chain) {
     const end = d > 0 ? Q.items.at(-1) : Q.items[0],
       from = end?.book ?? S.track?.book;
@@ -259,9 +278,7 @@ export function install(ctx, S) {
     });
     const list = ctx.readingList(),
       order = d > 0 ? list : [...list].reverse();
-    const fine = (b) =>
-      (!chain || !S.only || !!sectionMap(b)) &&
-      (mine.has(b) ? mine.get(b).some((k) => ok[k]) : oks(entriesOf(b), chain).some(Boolean));
+    const fine = (b) => (mine.has(b) ? mine.get(b).some((k) => ok[k]) : oks(entriesOf(b), chain).some(Boolean));
     const to = nextBook(order, from, true, fine);
     if (!to) return null;
     const pick = (ks) => (d > 0 ? ks[0] : ks.at(-1));
@@ -282,7 +299,7 @@ export function install(ctx, S) {
     if (!p) return null;
     const items = at(p) >= 0 ? Q.items : entriesOf(p.book),
       cur = place(p, items),
-      ok = oks(items),
+      ok = oks(items, true),
       r = stepTo({ scope: pref.scope, ok, cur, d });
     return r && { ...r, items, ok, cur };
   }
@@ -293,7 +310,7 @@ export function install(ctx, S) {
     const play = on(p);
     if (r.items !== Q.items) setItems(r.items, true);
     if (r.type === 'item') go(r.i, play);
-    else cross(d, play, false);
+    else cross(d, play, true);
   }
   function canStep(d) {
     const r = plan(d);
@@ -355,9 +372,36 @@ export function install(ctx, S) {
       return k < 0 ? vis : (whole ? moveRun : moveItem)(vis, k, edge, bookOf);
     });
   const byTitle = (a, b) => natural(ctx.title(a), ctx.title(b));
-  function arrangeBooks(kind) {
+  // 按时间整理要先读盘（文件的修改时间、书的文件夹时间，只读文件元数据、串行），读完再一次排好，读取期间列表不动；再次整理即放弃上一次未完成的。
+  const TIMES = ['timeAsc', 'timeDesc'];
+  let timeJob = 0;
+  // 列表里显示的项（播得了的）。
+  const visible = () => Q.items.filter((e) => playable(pageOf(e)));
+  async function readFor(kind, files) {
+    const id = ++timeJob,
+      active = () => id === timeJob;
+    if (!TIMES.includes(kind)) return true;
+    const vis = visible(),
+      books = [...new Set(vis.map(bookOf))].filter((b) => ctx.books.has(b.id) && !ctx.expired?.(b));
+    if (files)
+      for (const book of books) {
+        const pages = vis
+          .filter((e) => e.book === book)
+          .map(pageOf)
+          .filter((p) => p && !Number.isFinite(p.lastModified));
+        if (!pages.length) continue;
+        await readMissingTimes({ ...book, pages }, active); // 只读这本书里列表中的文件
+        if (!active()) return false;
+        if (pages.some((p) => Number.isFinite(p.lastModified)) && ctx.books.has(book.id)) await ctx.persist(book);
+      }
+    else await ctx.readFolderTimes?.(books, active); // 书架 shelf/sort.mjs 的文件夹时间（记在书上，显示读取进度）
+    return active();
+  }
+  async function arrangeBooks(kind) {
+    if (!(await readFor(kind, false))) return false;
     return reorder((vis) => {
       let cmp = kind === 'nameDesc' ? (a, b) => byTitle(b, a) : byTitle;
+      if (TIMES.includes(kind)) cmp = timeOrder((b) => b.folderTime, kind === 'timeDesc', byTitle);
       if (kind === 'shelf') {
         const rank = new Map(ctx.orderBooks([...new Set(vis.map(bookOf))]).map((b, i) => [b, i]));
         cmp = (a, b) => rank.get(a) - rank.get(b);
@@ -366,10 +410,12 @@ export function install(ctx, S) {
     });
   }
   const byName = nameOrder();
-  function arrangeFiles(kind) {
+  async function arrangeFiles(kind) {
+    if (!(await readFor(kind, true))) return false;
     return reorder((vis) => {
-      const cmp =
-        kind === 'pages'
+      const cmp = TIMES.includes(kind)
+        ? timeOrder((e) => pageOf(e)?.lastModified, kind === 'timeDesc', (a, b) => byName(pageOf(a), pageOf(b)))
+        : kind === 'pages'
           ? (a, b) => indexOf(a.book, a.name) - indexOf(b.book, b.name)
           : kind === 'nameDesc'
             ? (a, b) => byName(pageOf(b), pageOf(a))
@@ -397,6 +443,8 @@ export function install(ctx, S) {
     setItems(keep);
   });
   ctx.on('marks', (book) => touches(book) && emit('list'));
+  // 只播区段开关变了：折叠随之变化（media/sections.mjs 在同一事件里更新 S.only，等它之后再通知）。
+  ctx.on('transport', (key) => key === 'sectionsOnly' && queueMicrotask(() => emit('list')));
   ctx.on('synced', (book, keys) => {
     if (touches(book) && keys.some((k) => k === 'bookmarks' || k === 'pages')) emit('list');
   });
@@ -520,6 +568,7 @@ export function install(ctx, S) {
       const p = S.track,
         F = filter(),
         marks = new Map(),
+        fold = folder(),
         out = [];
       for (const e of Q.items) {
         const i = indexOf(e.book, e.name),
@@ -527,12 +576,14 @@ export function install(ctx, S) {
         if (!playable(page)) continue;
         const kind = pageKind(page),
           m = marksOf(e.book, marks).get(i);
+        const current = !!p && p.book === e.book && p.page.name === e.name;
         out.push({
           book: e.book,
           page,
           kind,
-          current: !!p && p.book === e.book && p.page.name === e.name,
+          current,
           filtered: !passes(F, kind, m?.n ?? 0),
+          folded: !current && fold(e.book, e.name, i),
           marks: markKind(m),
           count: m?.n ?? 0,
         });
@@ -543,8 +594,10 @@ export function install(ctx, S) {
     playing: () => !!S.track && on(S.track),
     play(item, { time } = {}) {
       if (!item?.book || !item.page) return;
+      // 开着只播区段且它有自己的区段：新成为当前曲目时从第一个区段的起点开始，不读播放位置记忆；其余沿用记忆（已有播放器的从它的位置）。
       const p0 = S.find(item.book, item.page),
-        tm = time ?? (p0 ? null : (times.get(item.page) ?? savedPos(item.book, item.page)));
+        own = S.only && p0 !== S.track ? (sectionMap(item.book)?.get(item.page.name) ?? []) : [],
+        tm = time ?? (own.length ? own[0].a : p0 ? null : (times.get(item.page) ?? savedPos(item.book, item.page)));
       const p = playAt(item.book, item.page, { time: tm, play: true });
       if (p) ensure(p);
     },

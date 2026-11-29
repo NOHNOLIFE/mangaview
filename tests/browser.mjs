@@ -235,6 +235,13 @@ try {
     ['파일명 · 오름차순', '파일명 · 내림차순', '수정일 · 오름차순', '수정일 · 내림차순'],
   );
   assert.equal(await js('defaultSortName.textContent'), '파일명 · 오름차순');
+  // 选项与书架、播放列表的整理顺序同一组件（ui/sortmenu.mjs）：图标 + 短描述；文件名 ↑A-Z / ↓A-Z，修改时间顺时针 / 逆时针的弯箭头。
+  assert.deepEqual(
+    await js(
+      `['default','nameAsc','nameDesc','timeAsc','timeDesc','shuffle'].map(m=>sortOptions.querySelector('[data-mode="'+m+'"].sort-item svg.i use').getAttribute('href'))`,
+    ),
+    ['#i-sliders', '#i-sort-name-asc', '#i-sort-name-desc', '#i-sort-time-asc', '#i-sort-time-desc', '#i-shuffle'],
+  );
   await js('sortOptions.close()');
   await wait(() => js('!sortOptions.open'));
   assert.deepEqual(

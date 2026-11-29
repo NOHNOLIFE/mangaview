@@ -92,7 +92,8 @@
   position: relative;
 }
 .pip-item,
-.pip-group {
+.pip-group,
+.pip-fold {
   position: absolute;
   left: 0;
   right: 0;
@@ -100,6 +101,18 @@
   display: flex;
   align-items: center;
   height: 32px;
+}
+/* 折叠行（只播区段开着时连续被折叠的项）：一行弱化的文字「已折叠 N 项」，不可操作（没有悬停高亮、按钮）。 */
+.pip-fold {
+  padding: 0 10px 0 36px;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  font-style: italic;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: default;
+  user-select: none;
 }
 /* 书名小标题：小字、弱化，单行末尾省略（作品名省略末尾），可选中；行尾的「整本书置顶」「整本书置底」同项的按钮（悬停 / 聚焦时显示）。 */
 .pip-group {

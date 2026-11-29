@@ -7,14 +7,16 @@ import { vgrid } from '../ui/vgrid.mjs';
 // 切书只改高亮（当前书、最近书签）并定位；阅读位置变化（正文滚动、媒体的播放时间）时当前标记跟随，只改前后两个格子，它不在可见范围时列表滚过去（follow）；
 // 增删改书签与 'books' 只重算排布、更新可见范围；各书整理好的书签按书缓存。
 const DWELL = 150,
-  MIN_W = 160,
-  BROWSE = 1500; // DWELL / MIN_W：与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge。BROWSE：手动滚动书架书签列表后这段时间内不自动定位
+  BROWSE = 1500; // DWELL：与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge。BROWSE：手动滚动书架书签列表后这段时间内不自动定位
 // 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度，组间距。
 const PAD = 0,
   CELL = 68,
   GAP = 0,
   SPACE = 6,
   NARROW = 110; // 格子不宽于它时用窄格子的样式（bookmarks.css 的 .bm-narrow）
+// 左右两侧栏（这里与右侧缩略图栏 reader/panel.mjs）拖宽度的共同下限，只在这里定义：书架书签栏刚好放下一列最窄的格子——
+// 格子 CELL + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px。
+export const SIDE_MIN = CELL + 5 + 11 + 1;
 export function install(ctx, S) {
   const { main, t, fmt, notice, make } = ctx;
   // 书架书签：开关打开后在左侧常驻一列（正文让出宽度），按阅读列表的顺序集中显示列表里所有书的书签。
@@ -393,7 +395,7 @@ export function install(ctx, S) {
   ctx.shelf.addEventListener('close', renderDock); // 在书架页移动、删除书目后同步
   // 拖动右缘或用左右方向键调整宽度，与右侧缩略图栏的拖动条一致。
   const width = (v) => {
-    const w = Math.round(Math.max(MIN_W, Math.min(innerWidth * 0.45, v)));
+    const w = Math.round(Math.max(SIDE_MIN, Math.min(innerWidth * 0.45, v)));
     document.documentElement.style.setProperty('--sm-w', w + 'px');
     return w;
   };

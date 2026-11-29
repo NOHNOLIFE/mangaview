@@ -519,7 +519,7 @@ try {
     'addedNew|0',
     'Focus lands on the first item; nothing is checked',
   );
-  assert.deepEqual(await js(`[...sortPop.querySelectorAll('.sp-item')].map(b=>b.textContent)`), [
+  assert.deepEqual(await js(`[...sortPop.querySelectorAll('.sort-item')].map(b=>b.textContent)`), [
     'Date added · descending',
     'Date added · ascending',
     'Folder time · descending',

@@ -173,6 +173,12 @@ extend({
     '책장: 책 선택, Enter: 읽기, Delete: 기록 삭제',
   ],
   hkMoreCopy: ['Copy the listed titles', '复制书架列出的书名', '本棚の書名をコピー', '책장 제목 복사'],
+  hkMoreRate: [
+    '*Hold*: rate the book 1–10 (0 is 10)',
+    '*长按*给作品评 1–10 分（0 为 10 分）',
+    '*長押し*で本を 1–10 点で評価（0 は 10 点）',
+    '*길게*: 책 평점 1–10 (0은 10점)',
+  ],
 });
 
 // ==== 键位数据。改键位（reader/keys.mjs、media/keys.mjs 及经 ctx.keys 接入的各模块的按键处理）要同步这里的 KEYS / MORE 和 README 的按键表。====
@@ -298,6 +304,7 @@ export const MORE = [
   [['/', 'Ctrl+F'], 'hkMoreSearch'],
   [['↑ ↓ ← →'], 'hkMoreShelf'],
   [['Ctrl+C'], 'hkMoreCopy'],
+  [['1 … 9 0'], 'hkMoreRate'], // shelf/rating.mjs：阅读时作用于当前书，书架里作用于选中的卡片
 ];
 // 说明文字拆成片段：*…* 是长按（.em-hold），“Shift”是修饰键（.em-shift），其余是普通文字。plain 为去掉标记的纯文本。
 export const plain = (text) => text.replace(/\*/g, '');

@@ -16,6 +16,8 @@
 //   置顶 / 置底只在这一项所在的一段（连续的同一本书的项）之内移动；书名小标题行尾有「整本书置顶」「整本书置底」（悬停 / 聚焦时显示），
 //   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
 //   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
+//   开着只播区段时被折叠的项（queue.mjs，当前曲目除外）：连续的几项合成一行「已折叠 N 项」（.pip-fold，listRows 的 fold 行）：只有文字，
+//   不读图、不可点、没有悬停按钮，键盘 ↑ ↓ 跳过它们。
 // - 底部一行（.pip-side-foot）：「全部隐藏」时 pipview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
@@ -38,6 +40,7 @@ extend({
   pipBookTop: ['Move the book to the top', '整本书置顶', '本ごと先頭へ移動', '책 전체를 맨 위로 이동'],
   pipBookBottom: ['Move the book to the bottom', '整本书置底', '本ごと末尾へ移動', '책 전체를 맨 아래로 이동'],
   pipListWidth: ['Play list width', '播放列表宽度', '再生リストの幅', '재생 목록 너비'],
+  pipFolded: ['{n} folded', '已折叠 {n} 项', '{n} 件を折りたたみ', '{n}개 접힘'],
 });
 export const SIDE_KEY = 'pipSide';
 const ROW = 32, // 行高（与 piplist.css 一致）
@@ -245,7 +248,15 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     for (const r of runsOf(items)) for (let i = r[0]; i < r[1]; i++) runAt[i] = r;
     books = new Set(items.map((it) => it.book)).size;
     const keep = new Set(items.map((it) => it.page)),
-      heads = new Set(flat.flatMap((row, k) => (row.head ? [headKey(flat[k + 1].item)] : [])));
+      heads = new Set(
+        flat.flatMap((row, k) =>
+          row.head
+            ? [headKey(items[flat[k + 1].i])]
+            : row.fold
+              ? ['f:' + items[row.i].book.id + '\n' + items[row.i].page.name]
+              : [],
+        ),
+      );
     for (const [k, r] of shown)
       if (typeof k === 'string' ? !heads.has(k) : !keep.has(k)) {
         r.remove();
@@ -261,8 +272,17 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     for (let k = from; k < to; k++) {
       const row = flat[k];
       let r;
-      if (row.head) {
-        const first = flat[k + 1].item,
+      if (row.fold) {
+        const key = 'f:' + items[row.i].book.id + '\n' + items[row.i].page.name;
+        r = shown.get(key);
+        if (!r) {
+          shown.set(key, (r = make('div', 'pip-fold')));
+          r.setAttribute('role', 'presentation');
+        }
+        const text = ctx.fmt('pipFolded', { n: row.fold });
+        if (r.textContent !== text) r.textContent = text;
+      } else if (row.head) {
+        const first = items[flat[k + 1].i], // 下一行（项或折叠行）的第一项
           key = headKey(first),
           run = runAt[flat[k + 1].i];
         r = shown.get(key);
@@ -327,7 +347,10 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
       peek.want(false, 2500);
     }
     const base = sel >= 0 ? sel : currentIndex();
-    select(base < 0 ? (d > 0 ? 0 : items.length - 1) : base + d, true);
+    let i = base < 0 ? (d > 0 ? 0 : items.length - 1) : base + d;
+    while (items[i]?.folded) i += d < 0 ? -1 : 1; // 跳过被折叠的项
+    if (!items[i]) return;
+    select(i, true);
   }
   const enter = () => items[sel] && Q().play(items[sel]);
   let scrollFrame = 0;

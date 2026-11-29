@@ -15,7 +15,7 @@ export function stepIn(list, cur, d) {
   return (d > 0 ? others.find((i) => i > cur) : others.findLast((i) => i < cur)) ?? (d > 0 ? others[0] : others.at(-1));
 }
 // ---- 播放列表（后台播放，media/queue.mjs）：有序的项（书 + 文件，可以跨书），只在本窗口内存里。
-// 下面的函数按项在列表里的序号工作：ok[k] 为第 k 项可接续（没有被过滤、播得了；接续时另按只播区段的规则），cur 为当前曲目的序号
+// 下面的函数按项在列表里的序号工作：ok[k] 为第 k 项可接续（没有被过滤、播得了、没有被折叠），cur 为当前曲目的序号
 // （不在列表里时可以是两项之间的小数，如 1.5 表示在第 1、2 项之间）。
 // 循环范围（设置类偏好 'playScope'）：'file' 单文件 | 'list' 列表（默认）| 'books' 跨书，都循环；旧值 'book'（本书）与不认识的值读作列表。
 export const SCOPES = ['file', 'list', 'books'];
@@ -127,6 +127,19 @@ export function moveRun(items, k, edge, bookOf = (x) => x.book) {
     rest = [...items.slice(0, r[0]), ...items.slice(r[1])];
   return edge === 'top' ? [...run, ...rest] : [...rest, ...run];
 }
+// 按时间整理（文件的修改时间、书的文件夹时间）：time(x) 取时间（未知为非有限数），desc 为反序（新的在前）；
+// 时间未知的排在最后，相同或都未知时按 tie。读盘取时间由调用方先做完再一次排好。
+export const timeOrder =
+  (time, desc = false, tie = () => 0) =>
+  (a, b) => {
+    const x = time(a),
+      y = time(b),
+      kx = Number.isFinite(x),
+      ky = Number.isFinite(y);
+    if (kx !== ky) return kx ? -1 : 1;
+    if (kx && x !== y) return desc ? y - x : x - y;
+    return tie(a, b);
+  };
 // 整理书籍顺序：同一本书的项归并成连续的一段（段内保持原来的先后），各段按 cmp(书a, 书b) 排列，相同时按在列表里第一次出现的先后。
 export function groupBooks(items, cmp, bookOf = (x) => x.book) {
   const groups = new Map();
@@ -190,6 +203,11 @@ export function defaultName(base, taken = []) {
   if (!names.has(base)) return base;
   for (let n = 2; ; n++) if (!names.has(base + ' (' + n + ')')) return base + ' (' + n + ')';
 }
+// ---- 播放列表的折叠（只播放书签区段开着时）：only 为开关；map 为该书的区段（media/sections.mjs sectionMap：页名 → 区段，covered 为
+// 整个处在图片区段之内的媒体页序号；本书一个区段都没有时为 null）；name、i 为该项的页名与页序号。
+// 本书没有区段，或这个媒体没有自己的区段也不整个处在图片区段之内，即折叠：列表里收成一行「已折叠 N 项」，播完接续、上一个 / 下一个、循环都跳过它；
+// 只是显示与路线，不改列表本身（保存收藏、整理顺序等照旧按完整的列表）。
+export const folded = (only, map, name, i) => !!only && (!map || (!map.get(name)?.length && !map.covered?.has(i)));
 // ---- 只播放书签区段：ranges 为一个媒体内生效的区段的并集 [{a,b}]（秒，按起点排序，互不重叠）：区段可以嵌套、交叉，
 // 调用方先用 core/sections.mjs 的 union 合并（media/sections.mjs 的 rangesOf），重叠的部分只播一次。
 // 开始播放（或自动切到该媒体）时从哪里播：在某个区段内就从当前时间继续；否则从当前时间之后的第一个区段起点开始，之后没有区段时从第一个区段开始。

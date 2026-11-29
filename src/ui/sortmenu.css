@@ -1,0 +1,65 @@
+/* 排序选项（ui/sortmenu.mjs）：阅读区的排序对话框、书架的「整理顺序」菜单、画中画的两个整理按钮共用：图标 + 短描述，
+   悬停与键盘焦点同一高亮，按下（阅读区的当前排序）为强调色淡底、强调色图标与对勾。选择器写成 button.sort-item 且这个样式表排在
+   style.css、shelf.css 之后，盖过对话框（.options button）与菜单（.menu-pop button）里按钮的通用样式。 */
+button.sort-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  height: auto;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: start;
+  white-space: nowrap;
+}
+button.sort-item:not(:disabled):hover,
+button.sort-item:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.07);
+}
+button.sort-item:disabled {
+  opacity: 0.45;
+}
+button.sort-item .i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.sort-item .sort-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.sort-item .sort-sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+button.sort-item .sort-check {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  opacity: 0;
+}
+button.sort-item[aria-pressed='true'],
+button.sort-item[aria-pressed='true']:not(:disabled):hover {
+  background: var(--accent-soft);
+}
+button.sort-item[aria-pressed='true'] .i {
+  color: var(--accent);
+}
+button.sort-item[aria-pressed='true'] .sort-check {
+  opacity: 1;
+}
