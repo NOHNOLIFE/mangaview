@@ -369,7 +369,7 @@ try {
   await delay(250);
   assert.match(
     await js(`getComputedStyle(document.querySelector('.bm-item:nth-child(5) .bm-thumb')).boxShadow`),
-    /rgb\(90, 180, 255\) 0px 0px 0px 2px/,
+    /rgb\(90, 180, 255\) 0px 0px 0px 4\.5px/, // 它同时是最近书签：双层描边，仍是区段配色
     'Hovering the start highlights its section bookmark',
   );
   assert.doesNotMatch(

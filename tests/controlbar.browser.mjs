@@ -659,7 +659,11 @@ try {
     for (let k = 1; k <= 5; k++)
       await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x, y: y - k * 20 });
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x, y: y - 100 });
-    assert.ok((await js('reader.scrollTop')) >= before + 90, 'Dragging the blank part of the panel scrolls');
+    // 拖动按帧重采样并经防抖滤波，落后的部分在松手后的几帧里追上。
+    await wait(
+      async () => (await js('reader.scrollTop')) >= before + 90,
+      'Dragging the blank part of the panel scrolls',
+    );
     assert.deepEqual(await playing(), []);
   }
 

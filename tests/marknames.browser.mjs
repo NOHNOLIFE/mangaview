@@ -269,13 +269,23 @@ try {
     ['s5', true, 'Section bookmark · Page 14 · song · 0:08', 'Bookmark2', 'song.wav'],
   ]);
   const nth = (n, sel = '') => '.bm-panel .bm-item:nth-child(' + n + ')' + sel;
+  // 按版面尺寸比（最近书签那一格画得小一圈，marks/bookmarks.css .active 的缩放不改变版面）。
+  const lay = (sel) =>
+    js(
+      `(()=>{const e=document.querySelector(${JSON.stringify(sel)});return {width:e.offsetWidth,height:e.offsetHeight};})()`,
+    );
   const [t1, ts, te] = await Promise.all([
     box(nth(1, ' .bm-thumb')),
     box(nth(3, ' .bm-thumb')),
     box(nth(6, ' .bm-thumb')),
   ]);
+  const [l1, ls, le] = await Promise.all([
+    lay(nth(1, ' .bm-thumb')),
+    lay(nth(3, ' .bm-thumb')),
+    lay(nth(6, ' .bm-thumb')),
+  ]);
   assert.ok(
-    Math.abs(ts.width - te.width) < 0.5 && Math.abs(ts.height - te.height) < 0.5 && Math.abs(ts.width - t1.width) < 0.5,
+    Math.abs(ls.width - le.width) < 0.5 && Math.abs(ls.height - le.height) < 0.5 && Math.abs(ls.width - l1.width) < 0.5,
     'Start and section bookmark are the same size as other items',
   );
   assert.equal(await js(`getComputedStyle(document.querySelector('${nth(3, ' .bm-mk.start')}')).color`), SEC);

@@ -456,6 +456,11 @@ try {
     list.innerHTML='<div class="ds-row" style="overflow-x:auto;overflow-y:hidden;height:80px"><div style="width:1200px;height:80px;background:linear-gradient(90deg,#444,#888)"></div></div><div style="height:900px"></div>';
     document.body.append(list);})()`);
   const sp = (sel) => pos(`document.querySelector('${sel}')`);
+  // 拖动经防抖滤波，落后的几像素在松手后追上（最后不到一像素追得慢）：等到位再读，总位移与指针一致。
+  const reach = async (sel, want) => {
+    await wait(async () => JSON.stringify(await sp(sel)) === JSON.stringify(want)).catch(() => {});
+    return sp(sel);
+  };
   const ds = `document.querySelector('#dsx')`;
   const reset = () => js(`${ds}.scrollLeft=0;${ds}.scrollTop=0;getSelection().removeAllRanges()`);
   await reset();
@@ -468,7 +473,7 @@ try {
   // 按钮（列表项）：拖动照常滚动，松手不触发点击；没有拖动时照常点击。
   const [ix, iy] = await at(`document.querySelector('.ds-btn')`);
   await drag(ix, iy, 0, -60, { pause: 120 });
-  assert.deepEqual(await sp('#dsx'), [0, 60], 'A button can be dragged');
+  assert.deepEqual(await reach('#dsx', [0, 60]), [0, 60], 'A button can be dragged');
   assert.deepEqual(await clicks(), [], 'No click on the button after a drag');
   await reset();
   await click(ix, iy);
@@ -489,7 +494,7 @@ try {
   assert.ok(await js('getSelection().toString().length>3'), 'Pressing on selectable text selects it');
   await reset();
   await drag(wx, wy + 30, 0, -50, { pause: 80 });
-  assert.deepEqual(await sp('#dsx'), [0, 50], 'Blank space next to text drags');
+  assert.deepEqual(await reach('#dsx', [0, 50]), [0, 50], 'Blank space next to text drags');
   assert.equal(await js('getSelection().toString()'), '', 'Dragging does not select text');
   // 滚动条本身：照常是原生滚动条（往下拖滚动条，内容向下滚），不当作拖动内容。
   const bar = await js(`${ds}.offsetWidth-${ds}.clientWidth`);
@@ -504,10 +509,10 @@ try {
   // 嵌套：横向拖动滚动横向条带，纵向拖动滚动外层列表。
   const [hx, hy] = await at(`document.querySelector('.ds-row')`);
   await drag(hx, hy, -100, 0, { pause: 80 });
-  assert.deepEqual(await sp('.ds-row'), [100, 0], 'Horizontal drag moves the horizontal strip');
+  assert.deepEqual(await reach('.ds-row', [100, 0]), [100, 0], 'Horizontal drag moves the horizontal strip');
   assert.deepEqual(await sp('#dsy'), [0, 0]);
   await drag(hx, hy, 0, -70, { pause: 80 });
-  assert.deepEqual(await sp('#dsy'), [0, 70], 'Vertical drag on the strip moves the outer list');
+  assert.deepEqual(await reach('#dsy', [0, 70]), [0, 70], 'Vertical drag on the strip moves the outer list');
   assert.deepEqual(await sp('.ds-row'), [100, 0]);
   // 只对鼠标：笔、触屏的按下拖动不走这套（用系统自带的滚动）。
   await reset();

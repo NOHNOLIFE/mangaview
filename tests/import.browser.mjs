@@ -574,8 +574,12 @@ try {
   );
   await reload();
   await open();
+  // 启动时的自动检查也会发通知，可能紧跟着盖掉这一条：记下出现过的通知再比。
+  await js(
+    `window.notes=[];new MutationObserver(()=>notes.push(notice.textContent)).observe(notice,{childList:true,characterData:true,subtree:true})`,
+  );
   await pick('t', 'merge');
-  await wait(() => js(`notice.textContent.includes('已合成一本：t')`));
+  await wait(() => js(`notes.some(x=>x.includes('已合成一本：t'))`));
   assert.equal((await js('records()')).filter((b) => b.title === 't').length, 1);
   assert.equal(await js(`byTitle('t').then(b=>b.sources.map(s=>s.key+':'+!!s.dir).join())`), 'P:true,Q:true');
   // 14. 没有任何目录句柄的合并作品点「重新授权」：按卷匹配所选文件夹，不默认绑到第一卷。

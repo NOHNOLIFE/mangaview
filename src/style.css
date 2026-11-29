@@ -628,7 +628,7 @@ body.docked #panel {
   background: rgba(42, 32, 22, 0.94);
   backdrop-filter: blur(16px);
   box-shadow: var(--shadow);
-  animation: drop 0.25s var(--ease);
+  animation: drop-mid 0.25s var(--ease);
 }
 #access > .i {
   color: var(--warn);
@@ -1066,6 +1066,13 @@ h2 {
   }
 }
 @keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+/* 水平居中（translateX(-50%)）的提示条用：落下时保持居中。 */
+@keyframes drop-mid {
   from {
     opacity: 0;
     transform: translate(-50%, -6px);
