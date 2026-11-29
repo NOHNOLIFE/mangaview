@@ -316,7 +316,7 @@ await browserTest(
     const mid =
       await js(`(()=>{const s=node(${N(SONG)}).querySelector('.mv-card>.mv-subs').getBoundingClientRect(),c=cueEl(${N(SONG)}).getBoundingClientRect();
       return [Math.round(Math.abs((c.top+c.bottom)/2-(s.top+s.bottom)/2)),Math.round(s.height)];})()`);
-    assert.ok(mid[0] <= 1 && mid[1] === 78, 'Centred in the 3-line area: ' + mid);
+    assert.ok(mid[0] <= 1 && mid[1] === 104, 'Centred in the 4-line area: ' + mid);
     await click(...(await center(`cueEl(${N(SONG)})`)));
     await wait(() => js(`state()?.on==='Lyric one'`), 'the list for the audio');
     await esc();

@@ -173,7 +173,7 @@ body.mv-fullvideo #controlbar {
 }
 .mv-card > .mv-away {
   grid-column: 1;
-  height: calc(3 * 26px); /* 与字幕区同高 */
+  height: calc(4 * 26px); /* 与字幕区同高 */
 }
 .mv-card > .mv-away .mv-away-text {
   flex-direction: row;
@@ -346,7 +346,7 @@ body.mv-fullvideo #controlbar {
   gap: 2px;
 }
 
-/* 字幕容器（字幕模块往里写内容）：视频叠在画面底部；音频在卡片里始终占位 3 行，有无字幕卡片高度不变。
+/* 字幕容器（字幕模块往里写内容）：视频叠在画面底部；音频在卡片里始终占位 4 行，有无字幕卡片高度不变。
    容器本身不接收指针（点击落到画面 / 卡片上），只有字幕文字（.mv-cue，subtitles.css）接收：单击打开字幕列表、横向拖动跳到上一条 / 下一条（surface.mjs）。 */
 .mv-subs {
   display: flex;
@@ -369,12 +369,12 @@ body.mv-fullvideo #controlbar {
 .media.video .mv-subs:empty {
   display: none;
 }
-/* 音频卡片：字幕在 3 行字幕区里纵向居中。 */
+/* 音频卡片：字幕在 4 行字幕区里纵向居中。卡片窄时字号随卡片宽度缩小（行高不变，仍是 4 行），每行放得下更多字，不漏显示。 */
 .mv-card .mv-subs {
   justify-content: center;
-  height: calc(3 * 26px);
+  height: calc(4 * 26px);
   padding: 0 8px;
-  font-size: 20px;
+  font-size: clamp(13px, 2.6cqi + 6px, 20px);
   line-height: 26px;
   color: var(--text);
 }
@@ -401,18 +401,25 @@ body.mv-fullvideo #controlbar {
 }
 
 /* 音频：固定高度（model.mjs AUDIO_H）的卡片，横向占满阅读区（两侧留边距），不设最大宽度；纯色底。
-   左列是类型图标 / 音柱 + 文件名、3 行字幕区，右侧是与这两行等高的方形小图（像内嵌的专辑图，art.mjs）；壳在最下，占满整行。 */
+   上下留出较宽的空白（与相邻的文件拉开，鼠标划过、按住拖动时有空白处可用）：空白不接收指针，点击落到正文上照常翻屏、不播放。
+   左列是类型图标 / 音柱 + 文件名、4 行字幕区，右侧是与这两行等高的方形小图（像内嵌的专辑图，art.mjs）；壳在最下，占满整行。
+   卡片是尺寸容器（字幕区的字号随卡片宽度，cqi）。 */
 .page.media.audio {
-  padding: 8px 12px;
+  padding: 24px 12px;
   background: transparent;
+  pointer-events: none; /* 卡片外的空白不算点在媒体上：点击翻屏、不播放；指针事件只给卡片与失败占位 */
+}
+:where(.page.media.audio) > * {
+  pointer-events: auto; /* 不提高优先级：子元素自己的 pointer-events（大播放键为 none）照旧 */
 }
 /* 单文件模式（reader/single.css）：音频页占满一屏，卡片保持长条里的高度（AUDIO_H 减去上下内边距），在槽内居中。 */
 #reader.single-file .page.media.audio .mv-card {
-  height: 172px;
+  height: 198px;
 }
 .mv-card {
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 106px;
+  grid-template-columns: minmax(0, 1fr) min(132px, 26%); /* 卡片窄时小图跟着缩小，给字幕区留宽度 */
   grid-template-rows: 22px auto 40px;
   align-content: center;
   gap: 6px 12px;
@@ -428,13 +435,15 @@ body.mv-fullvideo #controlbar {
 .mv-card > .mv-subs {
   grid-column: 1;
 }
-/* 小图：高度等于文件名行 + 间距 + 字幕区（22 + 6 + 78），正方形。 */
+/* 小图：正方形，宽时高度等于文件名行 + 间距 + 字幕区（22 + 6 + 104），卡片窄时随列宽缩小、纵向居中。 */
 .mv-card > .mv-art {
   position: relative;
   grid-column: 2;
   grid-row: 1 / 3;
-  width: 106px;
-  height: 106px;
+  align-self: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 10px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
@@ -554,7 +563,7 @@ body.mv-fullvideo #controlbar {
   color: inherit;
 }
 .media.audio .mv-fail {
-  inset: 8px 12px;
+  inset: 24px 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

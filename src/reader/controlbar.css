@@ -1,7 +1,10 @@
 /* 总控栏（controlbar.mjs）：底缘弹出，阅读区底部居中，默认一行（约 58px 高）。弹出层 #controlbar 内自上而下是文件栏的行容器（#filebar，
    空时 hidden、不占高度）和三区那一行（.cb-zones：左阅读、中运行、右媒体）。
    只有「自动滚动」大按钮是主按钮（强调色实心）；其余为普通图标按钮，组之间是细分隔线。禁用的控件只变暗，不隐藏、不移动。
-   窄窗口：.compact 时左、右区的次要按钮收进本区末尾的「⋯」弹出层（仍一行）；.stacked 时中区一行、左右两区并排一行（最多两行）。 */
+   窄窗口：.compact 时左、右区的次要按钮收进本区末尾的「⋯」弹出层（仍一行）；.stacked 时中区一行、左右两区并排一行（最多两行）。
+   中区以大按钮为界分成等宽的两半（.cb-half），大按钮在正中；滚动模式是三段式按钮（.cb-seg，当前段按下）。
+   固定（.docked，controlbar.mjs）：停靠在阅读区底部、占满阅读区宽度（内容仍限 1040px 居中），不浮动、没有圆角与弹出动画；
+   阅读区让出它的高度（--cbpin，style.css）。 */
 #controlbar {
   --leave-y: 8px;
   position: fixed;
@@ -23,6 +26,17 @@
   -webkit-user-select: none;
   user-select: none;
 }
+#controlbar.docked {
+  left: var(--dockL);
+  bottom: 0;
+  width: calc(100% - var(--dock) - var(--dockL));
+  padding: 6px max(8px, calc((100% - var(--dock) - var(--dockL) - 1040px) / 2));
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  animation: none;
+}
 /* 文件栏的行容器：内容由文件栏模块放入（标题行，视频、音频时另有播放行），与三区那一行同宽，之间一条细线。 */
 #filebar {
   display: flex;
@@ -38,13 +52,10 @@
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   grid-template-areas: 'left mid right';
   align-items: center;
-  column-gap: 12px;
+  column-gap: 8px;
   row-gap: 6px;
   min-width: 0;
   overflow: hidden;
-}
-#controlbar.compact .cb-zones {
-  column-gap: 8px;
 }
 #controlbar.stacked .cb-zones {
   grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr);
@@ -65,7 +76,24 @@
 }
 .cb-mid {
   grid-area: mid;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   justify-content: center;
+}
+.cb-half {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cb-half-a {
+  justify-content: flex-end;
+}
+.cb-half-b {
+  justify-content: flex-start;
+}
+/* 分两行时中区独占一行，两半不再等宽（省出宽度）。 */
+#controlbar.stacked .cb-mid {
+  display: flex;
 }
 .cb-right {
   grid-area: right;
@@ -163,7 +191,7 @@
 .cb-play:disabled {
   box-shadow: none;
 }
-/* 弹出层（悬停 / 聚焦在按钮正上方弹出，ui/hoverpop.mjs）：「⋯」收进来的次要按钮排成一行；播放模式的三项；
+/* 弹出层（悬停 / 聚焦在按钮正上方弹出，ui/hoverpop.mjs）：「⋯」收进来的次要按钮排成一行；
    速率、音量的小面板（滑杆 + 常用档位，音量另有静音）。 */
 .cb-pop {
   position: fixed;
@@ -178,12 +206,26 @@
   overflow: visible;
 }
 .cb-more-pop:popover-open,
-.fb-more-pop:popover-open,
-.mode-pop:popover-open {
+.fb-more-pop:popover-open {
   display: flex;
   gap: 2px;
 }
-/* 播放模式：选中的一项为浅强调色底。 */
+/* 滚动模式：三段式按钮，三段在一个细边框的槽里，当前段为浅强调色底（同按下的开关）。 */
+.cb-seg {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+}
+.cb-seg .cb-mode {
+  width: 28px;
+  height: 30px;
+  border-radius: 8px;
+}
 .cb-mode[aria-checked='true'] {
   background: var(--accent-soft);
   color: var(--accent);

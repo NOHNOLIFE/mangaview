@@ -452,7 +452,7 @@ try {
     `(()=>{const s=node('05 song.wav').querySelector('.mv-card>.mv-subs'),cs=getComputedStyle(s);return [parseFloat(cs.fontSize),parseFloat(cs.lineHeight),Math.round(s.getBoundingClientRect().height)];})()`,
   );
   assert.ok(
-    card[0] / 16.5 >= 1.17 && card[0] / 16.5 <= 1.23 && card[2] === 3 * card[1],
+    card[0] / 16.5 >= 1.17 && card[0] / 16.5 <= 1.23 && card[2] === 4 * card[1],
     'Audio card: ' + JSON.stringify(card),
   );
 

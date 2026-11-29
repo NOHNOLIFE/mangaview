@@ -248,11 +248,13 @@ kbd {
   user-select: none;
 }
 /* 隐藏正文滚动条：右缘留给缩略图栏触发，进度由页码与缩略图栏显示 */
+/* 总控栏固定在底部时（reader/controlbar.mjs）阅读区让出它的高度（--cbpin）。 */
 #reader {
   position: fixed;
   inset: 0;
   left: var(--dockL);
   right: var(--dock);
+  bottom: var(--cbpin, 0px);
   background: var(--reader);
   scrollbar-gutter: auto;
   scrollbar-width: none;
@@ -509,7 +511,7 @@ h1 {
   position: fixed;
   z-index: 3;
   left: calc(var(--dockL) + (100% - var(--dock) - var(--dockL)) / 2);
-  bottom: 20px;
+  bottom: calc(var(--cbpin, 0px) + 20px);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -687,7 +689,7 @@ body.docked #panel {
   position: fixed;
   z-index: 7;
   left: calc(var(--dockL) + (100% - var(--dock) - var(--dockL)) / 2);
-  bottom: 68px;
+  bottom: calc(var(--cbpin, 0px) + 68px);
   transform: translateX(-50%);
   max-width: min(90vw, 32rem);
   margin: 0;

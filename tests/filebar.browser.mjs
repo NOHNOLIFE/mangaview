@@ -190,7 +190,7 @@ try {
   assert.equal(s.mid, false, 'No playback controls for an image');
   assert.equal(s.lineShown, false, 'No playback row for an image');
   assert.ok(Math.abs(s.row.top - s.head.top) < 1 && s.row.height < 44, 'Only the title row: ' + JSON.stringify(s.row));
-  assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'pip']);
+  assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'pip', 'pin']);
   const packed = (st) =>
     st.placeBoxes.every((b, i, a) => i === 0 || Math.abs(b.left - a[i - 1].right) <= 2.5) &&
     Math.abs(st.placeBoxes.at(-1).right - st.head.right) <= 4.5 &&
@@ -232,7 +232,7 @@ try {
   assert.ok(s.row.height > imageMid.row.height + 20, 'One more row than for an image');
   assert.deepEqual(s.zones, imageMid.zones, 'The row of zones stays put when the playback row comes and goes');
   // 视频：添加书签、添加区段书签、设置为封面、全屏、画中画，全部直接显示，靠右排列；没有「⋯」。
-  assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'full', 'pip']);
+  assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'full', 'pip', 'pin']);
   assert.ok(packed(s), 'Packed at the right end: ' + JSON.stringify(s.placeBoxes));
   assert.equal(s.more, false, 'No ⋯ in a wide window');
   assert.deepEqual([s.slots.cover.label, s.slots.full.label, s.slots.full.inRow], ['Set as cover', 'Fullscreen', true]);
@@ -383,7 +383,7 @@ try {
 
   // ---- 音频：书签、区段、画中画，靠右排列；卡片自己的控件保留并与文件栏同步（另有画中画按钮）；卡片上没有字幕按钮；未选中时卡片连同小图压暗（不变）。
   s = await js('fb()');
-  assert.deepEqual(s.places, ['bookmark', 'section', 'pip']);
+  assert.deepEqual(s.places, ['bookmark', 'section', 'pip', 'pin']);
   assert.ok(packed(s), 'Audio buttons packed at the right end: ' + JSON.stringify(s.placeBoxes));
   assert.equal(s.lineShown, true, 'Playback row for audio');
   assert.equal(s.name, '03 song');
@@ -634,8 +634,9 @@ try {
     const cut = await js(
       `(()=>{const h=filebar.querySelector('.fb-name .mid-name>span');return h.scrollWidth>h.clientWidth+.5;})()`,
     );
-    if (w >= 700) assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'full', 'pip'], w + ': all shown');
-    if (w <= 360) assert.deepEqual(s.places, ['bookmark', 'section', 'more', 'pip'], w + ': cover and fullscreen in ⋯');
+    if (w >= 700) assert.deepEqual(s.places, ['bookmark', 'section', 'cover', 'full', 'pip', 'pin'], w + ': all shown');
+    if (w <= 360)
+      assert.deepEqual(s.places, ['bookmark', 'section', 'more', 'pip', 'pin'], w + ': cover and fullscreen in ⋯');
     if (s.places.includes('more')) assert.ok(s.nameBox.width < 200 || cut, w + ': ⋯ only after the name is cut');
     else assert.ok(!cut || s.nameBox.width >= 199, w + ': the name is cut to 200px before using ⋯: ' + s.nameBox.width);
     // 放不下时文件名中间省略（结尾保留），不推动其他元素。
@@ -666,7 +667,7 @@ try {
   s = await js('fb()');
   assert.deepEqual(
     s.places,
-    ['bookmark', 'section', 'cover', 'full', 'pip'],
+    ['bookmark', 'section', 'cover', 'full', 'pip', 'pin'],
     'A short name leaves room for every button',
   );
   assert.ok(s.scroll[0] <= s.scroll[1] && packed(s));
@@ -675,21 +676,25 @@ try {
   await js(`toPage(${JSON.stringify(LONG)})`);
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`));
   await js('frame().then(frame)');
-  assert.deepEqual((await js('fb()')).places, ['bookmark', 'section', 'cover', 'full', 'pip'], 'Wide again: ⋯ unfolds');
+  assert.deepEqual(
+    (await js('fb()')).places,
+    ['bookmark', 'section', 'cover', 'full', 'pip', 'pin'],
+    'Wide again: ⋯ unfolds',
+  );
 
-  // ---- 标题行右端的按钮区（ctx.fileBar.addHead）：登记的只有「画中画」（没有「定位」「停止」），排在本模块的按钮之后；与文件名同在一行。
+  // ---- 标题行右端的按钮区（ctx.fileBar.addHead）：登记的只有「画中画」（没有「定位」「停止」），排在本模块的按钮之后，最右端是「固定」；与文件名同在一行。
   await showBar();
   assert.deepEqual(
     await js(
       `(()=>{const h=filebar.querySelector('.fb-head-tools'),r=h.getBoundingClientRect(),n=filebar.querySelector('.fb-name').getBoundingClientRect();return [h.parentElement.matches('.fb-head'),h.previousElementSibling.matches('.fb-name'),[...h.querySelectorAll('[data-head]')].map(b=>b.dataset.head+':'+b.getAttribute('aria-label')),Math.abs((r.top+r.bottom)/2-(n.top+n.bottom)/2)<2,r.right<=filebar.getBoundingClientRect().right];})()`,
     ),
-    [true, true, ['pip:Picture-in-picture'], true, true],
+    [true, true, ['pip:Picture-in-picture', 'pin:Pin the control bar'], true, true],
   );
-  // 其他模块登记的按钮按 order 排列（本模块的按钮是 10）：order 5 排在最前，默认 50 排在「画中画」之后；点击收到当前文件，state 照常生效。
+  // 其他模块登记的按钮按 order 排列（本模块的按钮是 10，「固定」100）：order 5 排在最前，默认 50 排在「画中画」之后、「固定」之前；点击收到当前文件，state 照常生效。
   await js(`(()=>{window.headClicks=[];mvCtx.fileBar.addHead({id:'late',icon:'more',label:'cbMore',click:(tg)=>headClicks.push(tg?.kind),state:(tg)=>({pressed:tg?.kind==='video'})});
     mvCtx.fileBar.addHead({id:'early',icon:'more',label:'cbMore',order:5,click:()=>{}});})()`);
   await wait(
-    () => js(`fb().places.join()==='early,bookmark,section,cover,full,pip,late'`),
+    () => js(`fb().places.join()==='early,bookmark,section,cover,full,pip,late,pin'`),
     'registered buttons by order',
   );
   assert.equal(await js(`filebar.querySelector('[data-head="late"]').getAttribute('aria-pressed')`), 'true');

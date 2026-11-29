@@ -167,13 +167,13 @@ try {
     await tap('#reader .page[data-name="03 b.wav"] .mv-play');
     await wait(() => js(`!node('03 b.wav').classList.contains('playing')`), 'stopped');
   }
-  // 卡片排版：纯色底；右侧方形小图与「文件名行 + 字幕区」等高；壳占满整行；卡片高度、3 行字幕区不变。
+  // 卡片排版：纯色底；右侧方形小图与「文件名行 + 字幕区」等高；壳占满整行；卡片高度、4 行字幕区不变；上下各 24px 空白。
   async function layout(name) {
     const p = await js(`parts(${JSON.stringify(name)})`),
       pad = 14 + p.border;
-    assert.ok(near(p.card.height, p.node.height - 16), 'Card height unchanged: ' + JSON.stringify(p));
-    assert.ok(near(p.subs.height, 78), 'Three subtitle lines');
-    assert.ok(near(p.art.width, p.art.height) && near(p.art.width, 106), 'Square picture: ' + JSON.stringify(p.art));
+    assert.ok(near(p.card.height, p.node.height - 48), 'Card height unchanged: ' + JSON.stringify(p));
+    assert.ok(near(p.subs.height, 104), 'Four subtitle lines');
+    assert.ok(near(p.art.width, p.art.height) && near(p.art.width, 132), 'Square picture: ' + JSON.stringify(p.art));
     assert.ok(near(p.art.right, p.card.right - pad), 'Picture on the right');
     assert.ok(
       near(p.art.top, p.head.top) && near(p.art.bottom, p.subs.bottom),

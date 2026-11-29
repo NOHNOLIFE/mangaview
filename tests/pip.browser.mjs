@@ -191,7 +191,7 @@ try {
   await showBar();
   assert.deepEqual(
     await js(`[...document.querySelectorAll('#filebar .fb-head-tools [data-head]')].map(b=>b.dataset.head)`),
-    ['pip'],
+    ['pip', 'pin'],
   );
   assert.equal(await js(`${H('pip')}.getAttribute('aria-label')`), 'Picture-in-picture');
   const top0 = await js('reader.scrollTop');
@@ -1483,7 +1483,7 @@ try {
   await showBar();
   assert.deepEqual(
     await js(`[...document.querySelectorAll('#filebar .fb-head-tools [data-head]')].map(b=>b.dataset.head)`),
-    [],
+    ['pin'],
   );
   assert.equal(await js(`document.querySelectorAll('#reader .mv-x[data-control="pip"]').length`), 0, 'No card button');
   await key('b', 'KeyB', 66);

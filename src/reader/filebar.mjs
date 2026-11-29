@@ -6,7 +6,8 @@
 //   ctx.media.queue.locate）；图片的文件名是普通文字（可选中复制）。
 //   右端是按钮区（.fb-head-tools），按钮靠右排列、有几个排几个（不留空位，文件类型变了按钮数量跟着变）：先是这种文件的
 //   「添加书签」「添加区段书签」「设置为封面」「全屏」（core/filebar.mjs arrange：图片没有全屏，音频只有书签与区段），
-//   再是其他模块登记的按钮（「画中画」，media/pip.mjs，order 20；浏览器不支持时没有）。
+//   再是其他模块登记的按钮（「画中画」，media/pip.mjs，order 20；浏览器不支持时没有），最右端是本模块的「固定」开关（order 100，
+//   ctx.controlBar.pin：总控栏连同文件栏停靠在底部常显，按下 = 固定中，见 controlbar.mjs）。
 //   添加书签、添加区段书签沿用 ctx.player.add 的登记（与音频卡片上的同一份），设置为封面是 ctx.actions.setCover，全屏是 ctx.media.fullscreen。
 //   字幕按钮在总控栏右区（controlbar.mjs）。
 //   往标题行右端加按钮：ctx.fileBar.addHead({id, icon, label(文案 key), order?, click(当前文件), state?(当前文件)→{disabled,pressed,icon,label}})，
@@ -14,6 +15,7 @@
 //   （没有为 null），文件变了、当前曲目变了或播放状态变了时重新取 state。
 // - 播放行：播放 / 暂停（等同媒体自己的播放键）、进度条（书签与区段标记，media/marks.mjs；可点击、拖动）、当前时间 / 总时长，独占一行，
 //   只在当前文件是视频、音频时出现（图片时整行不显示，文件栏少一行；总控栏底边固定，三区那一行不动）。
+//   固定时图片也保留这一行的位置（内容不显示）：总控栏高度不随文件类型变化，阅读区不因此变高变矮。
 //   时间处悬停或键盘聚焦时原位换成「快退」「快进」（media/shell.mjs makeTime，与音频卡片共用）。
 // - 任何宽度都不横向溢出：标题行先缩短文件名；文件名被截断且宽度不到 NAME_MIN 时把次要按钮（设置为封面、全屏）收进「⋯」
 //   （排在它们原来的位置，悬停展开，ui/hoverpop.mjs）；播放行由进度条让出宽度（filebar.css）。
@@ -26,6 +28,7 @@ import { fileName } from './view.mjs';
 
 extend({
   fbBar: ['File bar', '文件栏', 'ファイルバー', '파일 바'],
+  fbPin: ['Pin the control bar', '固定总控栏', 'コントロールバーを固定', '컨트롤 바 고정'],
 });
 // 本模块的按钮排在登记的按钮之前（order 10）；文件名至少留这么宽，再窄就把次要按钮收进「⋯」。
 const OWN = 10,
@@ -146,8 +149,9 @@ export function install(ctx) {
         name.replaceChildren(fileName(page, media ? () => M()?.queue?.locate({ book, page }) : null));
       } else name.replaceChildren();
     }
-    line.hidden = !(tg?.kind === 'video' || tg?.kind === 'audio');
-    mid.classList.toggle('fb-void', !p);
+    const media = tg?.kind === 'video' || tg?.kind === 'audio';
+    line.hidden = !media && !ctx.controlBar.pinned?.();
+    mid.classList.toggle('fb-void', !p || !media);
     if (tg?.kind !== shownKind) {
       changed = true;
       shownKind = tg?.kind;
@@ -275,6 +279,15 @@ export function install(ctx) {
   ctx.on('lang', () => {
     if (!showing()) return;
     refresh();
+  });
+  // 「固定」：标题行最右端（在登记的按钮之后）。
+  addHead({
+    id: 'pin',
+    icon: 'pin-bar',
+    label: 'fbPin',
+    order: 100,
+    click: () => ctx.controlBar.pin?.(!ctx.controlBar.pinned?.()),
+    state: () => ({ pressed: !!ctx.controlBar.pinned?.() }),
   });
   refresh();
   // addHead：往标题行右端加按钮（见文件开头）；refresh()：立即按当前文件重画。
