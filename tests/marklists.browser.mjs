@@ -54,7 +54,7 @@ await browserTest(
     assert.equal(panel.actives, 1);
     assert.equal(panel.active, 'm9_49', 'The nearest bookmark is marked');
     assert.ok(
-      Math.abs(panel.h - (500 * panel.rowH + 499 * panel.gap)) < 2,
+      Math.abs(panel.h - (500 * panel.rowH + 499 * Math.round(panel.gap))) < 2,
       'List height as for all 500 rows: ' + JSON.stringify(panel),
     );
     await js(`(g=>g.scrollTop=g.scrollHeight)(document.querySelector('.bm-panel .bm-grid'))`);
@@ -199,6 +199,6 @@ await browserTest(
     await js('mvCtx.overview.shelfmarks.close()');
     await wait(() => js('!shelfOverview.open'), 'closed');
     await wait(() => js(`shelfOverview.querySelectorAll('.ov-mark').length===0`), 'closing releases the items');
-    return 'thousands of bookmarks: the panel, shelf bookmark dock and full-screen shelf bookmarks build only nearby items (nodes and thumbnail reads bounded), show the last item at the end, locate on the nearest bookmark, follow reading and book switches by highlight only, and search correctly';
+    return 'thousands of bookmarks: the panel, shelf bookmark dock and full-screen shelf bookmarks build only nearby items (nodes and thumbnail reads bounded), show the last item at the end, locate on the nearest bookmark, follow reading and book switches (a near change only moves the highlight), and search correctly';
   },
 );
