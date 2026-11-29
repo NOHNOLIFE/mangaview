@@ -181,13 +181,13 @@ try {
   await del();
   await wait(async () => (await current()) === 'E');
   assert.equal(await js('shelf.open'), false);
-  // 卡片上的删除按钮同样：书架页里删除当前书 D，切到 E（A、B、D、E 中 D 的下一本）。
+  // 卡片「⋯」菜单里的删除同样：书架页里删除当前书 D，切到 E（A、B、D、E 中 D 的下一本）。
   await js(`S().then(s=>s.select(s.readingList().find(b=>b.title==='D')))`);
   await wait(async () => (await current()) === 'D');
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   await js(`(async()=>{const id=(await S()).current.id;const card=document.querySelector('#books .book[data-id="'+id+'"]');card.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
-    const b=[...card.querySelectorAll('button')].find(x=>/^(Delete|Remove)/.test(x.getAttribute('aria-label')||x.title||''));b.click();})()`);
+    card.querySelector('.more').click();const b=[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>/^(Delete|Remove)/.test(x.textContent));b.click();})()`);
   await wait(async () => (await current()) === 'E');
   // 5. 批量：书库页签下清空书库（当前书 E 在其中）：列表空了，回到书架页，当前没有书。
   await js(`document.querySelector('#views [data-view="library"]').click()`);

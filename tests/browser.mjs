@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
+import { answerConfirm } from './harness.mjs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -330,7 +331,8 @@ try {
   await wait(async () => (await order()).length === 4);
   assert.deepEqual(await order(), ['10.svg', '2.svg', '1.svg', '0.svg']);
   await wait(() => js(`!document.querySelector('#bar [data-act="refresh"]').disabled`));
-  await js(`window.confirm=()=>true;navigator.storage.getDirectory().then(r=>r.removeEntry('other',{recursive:true}))`);
+  await js(answerConfirm(true));
+  await js(`navigator.storage.getDirectory().then(r=>r.removeEntry('other',{recursive:true}))`);
   await js(`document.querySelector('#bar [data-act="refresh"]').click()`);
   await wait(() => js(`!document.querySelector('#bar [data-act="refresh"]').disabled`));
   assert.equal(
