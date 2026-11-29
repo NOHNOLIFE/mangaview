@@ -178,10 +178,19 @@ try {
     await add(n, i === 0);
   const clipsId = (await js(`record('Clips')`)).id;
 
-  // 只为可见项生成：缩略图栏收起时不截帧（封面的后台检查只补识别指纹，不为不可见的视频截帧）。
-  await delay(2500);
-  assert.equal(await js('grabs'), 0, 'No frame grabs while no video thumbnail is visible');
-  assert.equal((await js('thumbKeys()')).filter((k) => k.includes(':vt:')).length, 0);
+  // 看不见的视频只有封面在后台（没有媒体在播放时）生成：含视频的书各截一张封面用的画面，其他视频不截帧。
+  const mixId = (await js(`record('Mix')`)).id;
+  await wait(
+    async () => (await js('thumbKeys()')).filter((k) => k.includes(':vt:')).length === 2,
+    'background covers of the video books',
+  );
+  await delay(1500);
+  assert.deepEqual(
+    (await js('thumbKeys()')).filter((k) => k.includes(':vt:')).sort(),
+    [clipsId + ':vt:01 dark.webm', mixId + ':vt:01 clip.webm'].sort(),
+    'Only the cover pictures are grabbed in the background',
+  );
+  assert.equal(await js('grabs'), 2, 'One grab per video book');
   // 打开缩略图栏：视频页是真实画面（开头接近纯黑，改取 30% 处的亮色画面），持久化，记下文件的大小 + 修改时间和来源。
   await js(`document.querySelector('#bar [data-act="preview"]').click()`);
   await wait(() => js(`stripFrame('01 dark.webm')?.naturalWidth>0`), 'strip video frame');
@@ -470,7 +479,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: video frames in the strip, full-screen thumbnails and covers (10% / 30% retry, earliest bookmark first, persisted with size + time check, failures not retried, visible only), first-picture default cover, text cover for audio-only books, type badges, type filters in full-screen views and the shelf (saved, preset, clear, prev / next), media sizes for recognition, restore by media name + size',
+    'PASS: video frames in the strip, full-screen thumbnails and covers (10% / 30% retry, earliest bookmark first, persisted with size + time check, failures not retried, hidden video books get only their cover in the background), first-picture default cover, text cover for audio-only books, type badges, type filters in full-screen views and the shelf (saved, preset, clear, prev / next), media sizes for recognition, restore by media name + size',
   );
 } finally {
   if (ws?.readyState === 1) {

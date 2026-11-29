@@ -414,7 +414,7 @@ try {
     await js('[...document.querySelectorAll("#helpBody .hk-btn")].map(e=>[e.textContent,e.hasAttribute("data-tip")])'),
     [
       ['翻屏（左 / 右半屏），点媒体播放 / 暂停，拖动滚动（在媒体上横向拖动定位）', false],
-      ['滚动，中键自动滚动', false],
+      ['滚动，中键自动滚动（媒体上：画中画播放）', false],
       ['书签面板，横向拖动跳到上 / 下一条字幕', false],
     ],
   );
@@ -488,7 +488,7 @@ try {
       w + 'x' + h + ' dialog inside the window',
     );
     if (w >= 800) assert.equal(f.y, 0, w + 'x' + h + ' needs no scrolling');
-    if (w === 500) assert.ok(f.y <= 80, '500x900 scrolls a little at most: ' + f.y);
+    if (w === 500) assert.ok(f.y <= 100, '500x900 scrolls a little at most: ' + f.y);
     await allTips('zh ' + w + 'x' + h);
     await shotTip('zh-tip-' + w + 'x' + h, 'F');
     await js('help.close()');

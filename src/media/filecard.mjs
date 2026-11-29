@@ -21,7 +21,9 @@
 // - current()：当前所指的元素，没有为 null。
 // - within(窗口, {thumb?})：另一个窗口（画中画）里的详情框，接口同上（popover 建在那个文档里，按那个窗口的大小摆放）；窗口小到放不下时不弹出，
 //   退回元素上的 title 提示（完整路径）。thumb 为真时（只有画中画的播放列表用）详情框顶部另有一张缩略图：视频是缩略图栏的同一张画面
-//   （ctx.frames：已有的直接用，没有时按它的规则在空闲时生成，本次会话每个文件只请求一次），音频是它的图（art.mjs）。其他详情框不带图。
+//   （ctx.frames：播放位置的画面 > 最早的书签 > 片长约 10% 处；已有的直接用，没有时按「指向的」一档立即生成（插队，正在播放也生成），
+//   生成中显示类型图标占位，完成后就地换上；指向别的项或收起时没开始的请求作废），音频是它的图（art.mjs）。
+//   小图变了（'thumbs' 事件，含别的窗口）时正显示的详情框就地换上新的。其他详情框不带图。
 import { shownName, pageKind, clock } from '../core/model.mjs';
 import { midLines, fitLines } from '../reader/view.mjs';
 import { audioArt } from './art.mjs';
@@ -34,7 +36,6 @@ const isMedia = (page) => !!page && pageKind(page) !== 'image';
 export function install(ctx) {
   const { t, make, icon } = ctx;
   const live = new Set(); // 各窗口的详情框（主窗口一份，画中画窗口各一份）
-  const asked = new WeakSet(); // 本次会话已请求生成画面的视频页（带图的详情框用，不重复排队）
   // 一个窗口里的详情框。fallback：窗口小到放不下（会盖住所指的元素或超出窗口）时不弹出，改在元素上设 title（画中画窗口用）。
   // thumb：顶部带缩略图（画中画的播放列表）。
   function instance(win, fallback = false, thumb = false) {
@@ -46,6 +47,7 @@ export function install(ctx) {
       pin = null,
       note = null,
       cur = null, // {el, book, page, mark, box}
+      wanted = null, // 正在请求生成画面的 AbortController（带图的详情框）
       timer = 0,
       frame = 0;
     // 第一次弹出时才建（进度条要等播放器模块装好）。
@@ -111,6 +113,8 @@ export function install(ctx) {
     }
     function hide() {
       cur = null;
+      wanted?.abort();
+      wanted = null;
       clearInterval(timer);
       timer = 0;
       if (card?.matches(':popover-open')) card.hidePopover();
@@ -166,12 +170,18 @@ export function install(ctx) {
         );
       }
     }
-    // 缩略图：视频用缩略图栏的同一张画面（没有时先显示类型图标，按 ctx.frames 的规则在空闲时生成），音频用它的图。
+    // 缩略图：视频用缩略图栏的同一张画面（没有时先显示类型图标，按「指向的」一档立即生成），音频用它的图。
+    // 同一个文件重画（小图变了、语言、书签）时原来的画面留到新的到来。
     function picture(book, page, kind) {
+      wanted?.abort();
+      wanted = null;
+      const same = pic._page === page;
+      pic._page = page;
       if (kind === 'audio') return pic.replaceChildren(audioArt(ctx, make('span', 'fc-art'), book, page));
-      pic.replaceChildren(icon('film'));
+      if (!same || !pic.querySelector('.fc-frame')) pic.replaceChildren(icon('film'));
+      const ctl = (wanted = new AbortController());
       const put = (th) => {
-        if (!th?.url || cur?.page !== page) return th;
+        if (!th?.url || cur?.page !== page || ctl.signal.aborted) return th;
         const img = make('img', 'fc-frame');
         img.alt = '';
         img.src = th.url;
@@ -181,11 +191,13 @@ export function install(ctx) {
       Promise.resolve(ctx.frames?.cached?.(book, page))
         .then(put)
         .then((th) => {
-          if (th || !ctx.frames?.get || asked.has(page)) return;
-          asked.add(page);
-          return ctx.frames.get(book, page).then((r) => r && Promise.resolve(ctx.frames.cached(book, page)).then(put));
+          if (th || !ctx.frames?.want || ctl.signal.aborted) return;
+          return ctx.frames.want(book, page, ctl.signal).then(put);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (wanted === ctl) wanted = null;
+        });
     }
     // 放在格子旁边，不挡住它：右侧放得下放右侧，否则左侧，再否则下方、上方；夹在窗口内。返回是否放得下（不挡住它、不超出窗口）。
     function place() {
@@ -283,6 +295,11 @@ export function install(ctx) {
       lang() {
         if (cur) render(true);
       },
+      // 小图变了（本窗口截出新的、写入播放位置的画面，或别的窗口）：正显示的就地换上。
+      thumbs(keys) {
+        if (pic && cur && pageKind(cur.page) === 'video' && ctx.frames?.touches?.(cur.book, cur.page, keys))
+          picture(cur.book, cur.page, 'video');
+      },
       marks(book) {
         if (cur?.book === book) {
           const l = parts?.bar.querySelector('.mv-marks');
@@ -300,6 +317,9 @@ export function install(ctx) {
   });
   ctx.on('marks', (book) => {
     for (const it of live) it.marks(book);
+  });
+  ctx.on('thumbs', (keys) => {
+    for (const it of live) it.thumbs(keys);
   });
   const main = instance(window);
   const others = new WeakMap();

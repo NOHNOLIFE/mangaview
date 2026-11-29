@@ -1,4 +1,5 @@
 // 正文与缩略图栏的点按：左右半屏翻屏（screenStep：滑过去，不瞬移，autoscroll.mjs slider）、点媒体播放 / 暂停、触屏开关工具栏；回到书首 / 滚到书尾（toStart / toEnd）。
+// 中键：正文与缩略图栏里的视频、音频上按中键在画中画里打开并播放（media/pip.mjs middle），不触发中键自动滚动；其他地方照旧。
 // 正文位置一律用书坐标（view.top / height，超长的书窗口化，见 view.mjs）。拖动滚动与惯性由 src/ui/dragscroll.mjs 统一提供；这里只接"没有拖动的点按"（dragscroll 的 tap），程序性滚动前先停住惯性。
 import { main, nav, showing } from '../ui/dom.mjs';
 import { stop, tap } from '../ui/dragscroll.mjs';
@@ -6,6 +7,7 @@ import { step, view } from './session.mjs';
 import { bar, showBar } from './toolbar.mjs';
 import { flip } from './single.mjs';
 import { slider } from './autoscroll.mjs';
+import { middle } from '../media/pip.mjs';
 let ctx;
 // 翻屏的滑动：连续翻屏时从正在滑向的位置累计，从当前位置接着滑过去。
 let turns = null;
@@ -52,4 +54,12 @@ export function install(c) {
     screenStep(e.clientX - r.left < main.clientWidth / 2 ? -1 : 1);
   });
   tap(nav, (e) => view.fromPreview(e.clientY - nav.getBoundingClientRect().top));
+  // 正文的页节点与缩略图栏的格子都带页名（data-name），显示的都是 view.book。
+  const fileAt = (el) => {
+    const name = el.closest('.page[data-name]')?.dataset.name,
+      book = view.book;
+    const page = name != null ? book?.pages.find((p) => p.name === name) : null;
+    return page ? { book, page } : null;
+  };
+  for (const box of [main, nav]) middle(box, fileAt, ctx);
 }
