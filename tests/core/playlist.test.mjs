@@ -344,13 +344,7 @@ test('只重排显示出来的项：不显示的跟在原来它前面的项之�
 });
 
 test('按时间整理：时间未知的排在最后，正序从旧到新、反序从新到旧，相同或都未知时按 tie', () => {
-  const xs = [
-    { n: 'b', t: 2 },
-    { n: 'a', t: NaN },
-    { n: 'c', t: 1 },
-    { n: 'd', t: 2 },
-    { n: 'e' },
-  ];
+  const xs = [{ n: 'b', t: 2 }, { n: 'a', t: NaN }, { n: 'c', t: 1 }, { n: 'd', t: 2 }, { n: 'e' }];
   const tie = (a, b) => a.n.localeCompare(b.n);
   assert.deepEqual(
     [...xs].sort(playlist.timeOrder((x) => x.t, false, tie)).map((x) => x.n),

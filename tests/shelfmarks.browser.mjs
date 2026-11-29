@@ -252,12 +252,16 @@ try {
     await mouse('mouseMoved', 5, grip.y, 'left');
     await mouse('mouseReleased', 5, grip.y, 'left');
     await laid(10);
-    const n = await js(`import('./src/marks/dock.mjs').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
+    const n =
+      await js(`import('./src/marks/dock.mjs').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
       a=[...d.querySelectorAll('.sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()),g=d.querySelector('.sm-grip').getBoundingClientRect();
       return {min:m.SIDE_MIN,w:d.offsetWidth,cols:new Set(a.map(r=>Math.round(r.left))).size,tile:a[0].width,fits:a.every(r=>r.right<=g.left+g.width/2+.5&&r.left>=0),
         room:l.clientWidth-parseFloat(getComputedStyle(l).paddingRight)};})`);
     assert.equal(n.w, n.min, 'Dragged to the minimum: ' + JSON.stringify(n));
-    assert.ok(n.cols === 1 && n.tile >= 68 && n.tile <= 80 && n.fits, 'One column of the narrowest tiles: ' + JSON.stringify(n));
+    assert.ok(
+      n.cols === 1 && n.tile >= 68 && n.tile <= 80 && n.fits,
+      'One column of the narrowest tiles: ' + JSON.stringify(n),
+    );
     await shot('shelfmarks-min');
     const g2 = await box('#shelfmarks .sm-grip');
     await mouse('mouseMoved', g2.x, g2.y);

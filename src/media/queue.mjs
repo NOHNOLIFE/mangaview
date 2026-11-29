@@ -414,7 +414,11 @@ export function install(ctx, S) {
     if (!(await readFor(kind, true))) return false;
     return reorder((vis) => {
       const cmp = TIMES.includes(kind)
-        ? timeOrder((e) => pageOf(e)?.lastModified, kind === 'timeDesc', (a, b) => byName(pageOf(a), pageOf(b)))
+        ? timeOrder(
+            (e) => pageOf(e)?.lastModified,
+            kind === 'timeDesc',
+            (a, b) => byName(pageOf(a), pageOf(b)),
+          )
         : kind === 'pages'
           ? (a, b) => indexOf(a.book, a.name) - indexOf(b.book, b.name)
           : kind === 'nameDesc'

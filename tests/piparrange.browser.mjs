@@ -61,7 +61,13 @@ await browserTest(
         `(()=>{const p=box.querySelector('.pip-sort:popover-open'),r=p.getBoundingClientRect(),b=bq('[data-id="sortBooks"]').getBoundingClientRect();return [[...p.children].map(c=>c.textContent),r.bottom<=b.top,r.left>=0&&r.right<=innerWidth];})()`,
       ),
       [
-        ['Title · ascending', 'Title · descending', 'Folder time · ascending', 'Folder time · descending', 'Shelf order'],
+        [
+          'Title · ascending',
+          'Title · descending',
+          'Folder time · ascending',
+          'Folder time · descending',
+          'Shelf order',
+        ],
         true,
         true,
       ],

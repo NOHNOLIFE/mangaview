@@ -38,20 +38,41 @@ await browserTest(
     await wait(() => js(`track()==='z1.wav'&&Q().playing()`), 'z1 plays');
     for (const t of ['Alpha', 'Mid']) await js(`Q().addBook(bookOf('${t}'))`);
     await wait(() => js(`Q().items().length===6`), 'six items');
-    assert.deepEqual(await js('rows()'), ['# Zed', 'z1.wav', 'z2.wav', 'z10.wav', '# Alpha', 'a1.wav', 'a2.wav', '# Mid', 'm1.wav']);
+    assert.deepEqual(await js('rows()'), [
+      '# Zed',
+      'z1.wav',
+      'z2.wav',
+      'z10.wav',
+      '# Alpha',
+      'a1.wav',
+      'a2.wav',
+      '# Mid',
+      'm1.wav',
+    ]);
 
     // 打开只播区段：z10、a1 连成一行（跨书），m1 一行；当前曲目 z1 照常显示；折叠行只有文字。
     await js('mvCtx.transport.setSectionsOnly(true)');
     await wait(async () => (await js('rows()')).some((r) => r.startsWith('[')), 'folded rows');
     await js('frame()');
-    assert.deepEqual(await js('rows()'), ['# Zed', 'z1.wav', 'z2.wav', '[2 folded]', '# Alpha', 'a2.wav', '# Mid', '[1 folded]']);
+    assert.deepEqual(await js('rows()'), [
+      '# Zed',
+      'z1.wav',
+      'z2.wav',
+      '[2 folded]',
+      '# Alpha',
+      'a2.wav',
+      '# Mid',
+      '[1 folded]',
+    ]);
     assert.deepEqual(
       await js(`Q().items().map(x=>x.folded)`),
       [false, false, true, true, false, true],
       'The current track is never folded',
     );
     assert.deepEqual(
-      await js(`(f=>[f.querySelectorAll('button,img,svg').length,f.getAttribute('role'),getComputedStyle(f).cursor])(box.querySelector('.pip-fold'))`),
+      await js(
+        `(f=>[f.querySelectorAll('button,img,svg').length,f.getAttribute('role'),getComputedStyle(f).cursor])(box.querySelector('.pip-fold'))`,
+      ),
       [0, 'presentation', 'default'],
     );
     await shot('pipfold-list');
@@ -64,7 +85,16 @@ await browserTest(
     await wait(() => js(`track()==='z2.wav'`), 'next: z2');
     await wait(async () => (await js(`timeOf('z2.wav')`)) >= 0.19, 'z2 from the section start');
     await js('frame()');
-    assert.deepEqual(await js('rows()'), ['# Zed', '[1 folded]', 'z2.wav', '[2 folded]', '# Alpha', 'a2.wav', '# Mid', '[1 folded]']);
+    assert.deepEqual(await js('rows()'), [
+      '# Zed',
+      '[1 folded]',
+      'z2.wav',
+      '[2 folded]',
+      '# Alpha',
+      'a2.wav',
+      '# Mid',
+      '[1 folded]',
+    ]);
     await js('Q().next()');
     await wait(() => js(`track()==='a2.wav'`), 'next: a2, folded items skipped');
     await js('Q().prev()');

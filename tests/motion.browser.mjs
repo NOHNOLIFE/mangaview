@@ -28,7 +28,7 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
   await js(`window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.H=()=>reader.clientHeight;window.mid=()=>mvCtx.view.top+H()/2;
     window.geo=i=>{const v=mvCtx.view,s=v.panes[0].starts,lo=H()/2,hi=v.height-H()/2;return {top:s[i],bottom:s[i+1],at:Math.min(hi,Math.max(lo,(s[i]+s[i+1])/2))};};
-    window.rec=()=>{const out=[];let on=true;const tick=()=>{if(!on)return;out.push({t:performance.now(),c:mid(),fix:mvCtx.view.correctedTop});requestAnimationFrame(tick);};
+    window.rec=()=>{const out=[];let on=true;const tick=()=>{if(!on)return;out.push({t:performance.now(),c:mid(),fix:window.shifted||0});requestAnimationFrame(tick);};
       requestAnimationFrame(tick);return {stop(){on=false;return out;}};};
     window.lands=[];const orig=mvCtx.media.land;mvCtx.media.land=function(i,to){lands.push(to!=null?'early '+i:i);return orig.call(this,i,to);};
     window.el=n=>mvCtx.player.list().find(p=>p.page.name===n)?.el;`);
@@ -54,10 +54,10 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
   {
     const g4 = await G(4);
     await place(g4.top - 40);
-    await js('lands.length=0;window.R=rec()');
+    await js('lands.length=0;window.shifted=0;window.R=rec()');
     await down('s');
     await wait(() => js("lands.includes('early 4')"), 'starts sliding to the audio');
-    await js('(()=>{const b=mvCtx.current;b.pages[2].h+=300;mvCtx.view.layout();})()');
+    await js('(()=>{const b=mvCtx.current,t0=mvCtx.view.top;b.pages[2].h+=300;mvCtx.view.layout();window.shifted=mvCtx.view.top-t0;})()');
     await wait(() => js('lands.includes(4)'), 'arrives');
     await up('s');
     const frames = await js('R.stop()');
