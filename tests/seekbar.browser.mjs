@@ -143,6 +143,9 @@ await browserTest(
     // ---- 音频卡片的进度条：预览是它的图 + 该时间点的字幕 + 时间，不读画面。（先收起总控栏，免得盖住卡片。）
     await key('t');
     await wait(() => js('controlbar.hidden'), 'control bar hidden');
+    // 页节点只为视窗附近建：先按书坐标滚到它，再居中。
+    await js(`mvCtx.view.top=mvCtx.view.panes[0].starts[mvCtx.current.pages.findIndex(p=>p.name==='03 song.wav')]`);
+    await wait(() => js(`!!node('03 song.wav')`), 'the audio page is built');
     await js(`node('03 song.wav').scrollIntoView({block:'center'})`);
     await wait(
       () =>

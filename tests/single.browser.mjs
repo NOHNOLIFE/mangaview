@@ -381,6 +381,10 @@ try {
   await js(`document.querySelector('#bar [data-act="preview"]').click()`);
   await wait(() => js(`document.body.classList.contains('docked')`));
   assert.equal(await aligned(), '05 song.wav', 'Docking the panel keeps the page');
+  // 缩略图栏只为可见范围建格子：先滚到 08.svg 那一格（格子按 210px 宽排，一屏只放得下三四格）。
+  await js(
+    `import('./src/reader/session.mjs').then(s=>{preview.dispatchEvent(new WheelEvent('wheel'));preview.scrollTop=s.view.panes[1].starts[s.current.pages.findIndex(p=>p.name==='08.svg')];})`,
+  );
   await wait(() => js(`!!document.querySelector('#preview .page[title="08.svg"]')`));
   {
     const [x, y] = await js(

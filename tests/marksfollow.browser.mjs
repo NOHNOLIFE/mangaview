@@ -10,7 +10,8 @@ const serve = (path, data) =>
   path === 'src/reader/view.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
 
 await browserTest(
-  { name: 'marksfollow', media: true, autoplay: true, lang: 'en-US', size: '1000,800', serve },
+  // 书签格子约 325px 高：窗口要高到列表放得下居中的一格和它上面完整的一格。
+  { name: 'marksfollow', media: true, autoplay: true, lang: 'en-US', size: '1000,1400', serve },
   async ({ js, wait, delay, cdp, move, key, shot }) => {
     await js(
       `localStorage.setItem('mv2:focusMode','false');localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:preview','false');`,

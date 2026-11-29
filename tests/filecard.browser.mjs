@@ -205,11 +205,15 @@ try {
 
   // ==== 3. 缩略图栏：不画视窗区域；视频、音频与全屏缩略图的格子同一比例；音频与音频书签同一种样子；媒体没有 title ====
   await js('document.querySelector(\'#bar [data-act="preview"]\').click()');
-  await wait(() => js("document.body.classList.contains('docked')&&!!rail('05 tail.wav')"), 'strip pinned');
+  await wait(() => js("document.body.classList.contains('docked')&&!!rail('02 clip.webm')"), 'strip pinned');
   await delay(300);
   assert.equal(await js("!!preview.querySelector('.viewport-marker')"), false, 'No viewport area in the strip');
+  // 缩略图栏只为可见范围建格子：逐个滚到那一格再量（格子按 210px 宽排，一屏只放得下三四格）。
   const ratios = await js(
-    "Promise.all([import('./src/core/model.mjs'),import('./src/reader/session.mjs')]).then(([m,s])=>{const r=m.cellRatio(s.current.pages);return {r,media:['02 clip.webm','03 song.wav','05 tail.wav'].map(n=>{const e=rail(n);return Math.abs(e.offsetHeight-e.offsetWidth*r)<1.5})}})",
+    "(async()=>{const [m,s]=await Promise.all([import('./src/core/model.mjs'),import('./src/reader/session.mjs')]);const r=m.cellRatio(s.current.pages),media=[];" +
+      "for(const n of ['02 clip.webm','03 song.wav','05 tail.wav']){preview.dispatchEvent(new WheelEvent('wheel'));preview.scrollTop=s.view.panes[1].starts[s.current.pages.findIndex(p=>p.name===n)];" +
+      'for(let k=0;k<30&&!rail(n);k++)await new Promise(f=>requestAnimationFrame(f));const e=rail(n);media.push(!!e&&Math.abs(e.offsetHeight-e.offsetWidth*r)<1.5);}' +
+      "preview.scrollTop=0;for(let k=0;k<60&&!(rail('01.svg')&&rail('03 song.wav'));k++)await new Promise(f=>requestAnimationFrame(f));return {r,media};})()",
   );
   assert.deepEqual(ratios.media, [true, true, true], 'Media tiles use the full-screen cell ratio ' + ratios.r);
   assert.ok(Math.abs(cell - ratios.r) < 0.02, 'Same as the full-screen grid cells: ' + cell + ' / ' + ratios.r);
@@ -297,6 +301,12 @@ try {
   await shot('filecard-strip-card');
   await move(300, 450);
   await wait(() => js('!card()'), 'gone when the pointer leaves');
+  // 05 tail.wav 在缩略图栏的下方（格子按 210px 宽排）：先把缩略图栏滚到它的下沿贴着栏底。
+  await js(
+    "import('./src/reader/session.mjs').then(s=>{preview.dispatchEvent(new WheelEvent('wheel'));const st=s.view.panes[1].starts,i=s.current.pages.findIndex(p=>p.name==='05 tail.wav');preview.scrollTop=st[i+1]-preview.clientHeight;})",
+  );
+  await wait(() => js("!!rail('05 tail.wav')"), 'the tail tile');
+  await delay(200);
   r = await rect("rail('05 tail.wav')");
   await move(r.x, Math.min(r.y, r.top + 20)); // 可能只露出上沿
   await wait(() => js('!!card()'));
@@ -314,7 +324,7 @@ try {
     ),
     false,
   );
-  r = await rect("rail('01.svg')");
+  r = await rect("rail('04.svg')");
   await move(r.x, r.y);
   await wait(() => js('!card()'), 'images show no card');
   // 长文件名：最多两行（类型图标在首行开头），放不下时省略中间、保留开头和结尾；详情框宽度固定，不随名称变化。

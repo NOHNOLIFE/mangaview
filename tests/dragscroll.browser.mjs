@@ -306,7 +306,10 @@ try {
   const dockList = `document.querySelector('#shelfmarks .sm-list')`;
   const top0 = await js('reader.scrollTop'),
     title0 = await js('bookTitle.textContent');
-  const [dx, dy] = await at(`${dockList}.querySelectorAll('.bm-item')[3]`);
+  // 书签格子 210px 宽、两百多像素高：取列表里第一个完整可见的格子。
+  const [dx, dy] = await at(
+    `[...${dockList}.querySelectorAll('.bm-item')].find(n=>{const r=n.getBoundingClientRect(),b=${dockList}.getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom})`,
+  );
   const d0 = (await pos(dockList))[1];
   await drag(dx, dy, 0, -150);
   const d1 = (await still(dockList))[1];

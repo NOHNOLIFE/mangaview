@@ -256,6 +256,12 @@ try {
     await mouse('mouseMoved', 5, grip.y, 'left');
     await mouse('mouseReleased', 5, grip.y, 'left');
     await laid(10);
+    // 书签栏的列表在 ResizeObserver 之后的下一帧才按新宽度重排：等格子变窄再量。
+    await wait(() =>
+      js(
+        `(l=>{const a=l.querySelector('.bm-item');return !!a&&a.getBoundingClientRect().width<=l.clientWidth-parseFloat(getComputedStyle(l).paddingRight)+.5})(document.querySelector('#shelfmarks .sm-list'))`,
+      ),
+    );
     const n =
       await js(`import('./src/marks/dock.mjs').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
       a=[...d.querySelectorAll('.sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()),g=d.querySelector('.sm-grip').getBoundingClientRect();

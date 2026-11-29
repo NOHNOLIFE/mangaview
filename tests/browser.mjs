@@ -128,7 +128,9 @@ try {
   for (const type of ['mousePressed', 'mouseReleased'])
     await cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, x: coords[0], y: coords[1] });
   const frac = () =>
-    js(`(reader.scrollTop+reader.clientHeight/2)/document.querySelector('#reader [data-name="0.svg"]').offsetHeight`);
+    js(
+      `(n=>(reader.scrollTop+reader.clientHeight/2-n.offsetTop)/n.offsetHeight)(document.querySelector('#reader [data-name="0.svg"]'))`,
+    );
   await wait(async () => Math.abs((await frac()) - 0.7) < 0.002);
   await js(`barTitle.click()`);
   await wait(() => js(`shelf.open&&document.querySelector('.pick').textContent.includes('65')`));
