@@ -33,7 +33,7 @@
 //   省略时从记住的位置开始；成为当前曲目，画面留在原来的显示位置。toggle()：当前曲目的播放 / 暂停。
 // - step(d) / prev() / next()：上一个 / 下一个（见上）；canStep(d) 有没有可切换的项（跨书范围在列表一端时，阅读列表里有别的书即为真，不逐本查找）。
 // - remove(item)：从列表移除（见上）。addBook(book) → 追加的项数（见上；都已在列表里时为 0）。
-// - locate(item?)：主窗口跳到该项（默认当前曲目）所在的页并居中，必要时切书；不播放、不改变当前曲目。
+// - locate(item?)：主窗口跳到该项（默认当前曲目）所在的页并居中、落焦，必要时切书；不播放、不改变当前曲目。
 // - scope / setScope(v)、types / setTypes(数组)、marked / setMarked(b)：读写偏好；filtering() 有没有过滤生效（类型或只含书签）。
 // - favorites：收藏列表。list() → [{id, name, count}]（按保存顺序；count 为保存的项数）；defaultName() → 保存当前列表时的默认名
 //   （第一项所在的书名，跨多本书时注明本数，与已有的重名时加序号；列表里没有可保存的项时为 ''）；
@@ -319,6 +319,7 @@ export function install(ctx, S) {
       if (starts.length !== book.pages.length + 1) return false;
       if (S.full) S.leaveFull();
       ctx.view.jump({ i, f: 0.5 });
+      S.land(i);
       return true;
     };
     if (!jump()) requestAnimationFrame(jump);

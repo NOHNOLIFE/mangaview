@@ -36,10 +36,10 @@ extend({
     '아래로 스크롤, 미디어마다 멈춤; Shift: 다음 책',
   ],
   hkTipSpace: [
-    'Play / pause media or auto-scroll, Shift: auto-scroll',
-    '播放 / 暂停媒体或自动滚动，Shift 自动滚动',
-    'メディア再生／一時停止か自動スクロール、Shift で自動スクロール',
-    '미디어 재생 / 일시 정지 또는 자동 스크롤, Shift: 자동 스크롤',
+    'Play / pause the media in front or the current one, else auto-scroll, Shift: auto-scroll',
+    '播放 / 暂停眼前或当前的媒体，否则自动滚动，Shift 自动滚动',
+    '目の前か現在のメディアを再生／一時停止、Shift で自動スクロール',
+    '눈앞 또는 현재 미디어 재생 / 일시 정지, 없으면 자동 스크롤, Shift: 자동 스크롤',
   ],
   hkTipBack: [
     'Previous screen, *hold*: rewind media',

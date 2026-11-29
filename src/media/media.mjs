@@ -11,9 +11,11 @@
 //   列表级的控制（音量、只播区段、上一个 / 下一个媒体、播放速率）在总控栏（reader/controlbar.mjs），经 ctx.media 读写；自动滚动的循环在总控（ctx.transport.loop），
 //   后台播放的循环范围、过滤与收藏列表在播放列表（ctx.media.queue，queue.mjs），它们的按钮和列表在画中画窗口（pip.mjs、pipview.mjs）；
 //   进度条上有一层 .mv-marks 容器，ctx.player.decorate(fn) 在每个播放器创建时（以及 ctx.player.refresh() 时）调用 fn(播放器) 画标记。
-// - 当前曲目与当前文件（track.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；当前文件是当前曲目，否则视窗中心所在的页，
-//   文件栏、长按 A / D、空格作用于它；ctx.media.current() 是其中的媒体播放器（没有为 null），ctx.media.here() 是书签作用的媒体播放器，
-//   ctx.media.track() 是当前曲目的播放器。
+// - 当前曲目、阅读焦点与当前文件（track.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；
+//   阅读焦点是当前书里「眼前的」一页（落焦动作设定，视窗动过即为视窗中线所在的页），ctx.media.focus() → {book, page, i, kind, player} 或 null，
+//   ctx.media.land(i) 落焦到当前书第 i 页（调用前已滚到位），变化时派发 ctx.emit('media', 'focus')；空格作用于它（能播放时，keys.mjs）；
+//   当前文件是当前曲目，否则阅读焦点所在的页，文件栏、长按 A / D 作用于它；ctx.media.current() 是其中的媒体播放器（没有为 null），
+//   ctx.media.here() 是书签作用的媒体播放器，ctx.media.track() 是当前曲目的播放器。
 //   当前曲目的画面的显示位置（页内 / 外部容器）是 ctx.media.stage（track.mjs）。
 // - 后台播放与自动滚动的分工（driver.mjs）：点媒体本体、它自己的播放键、文件栏的播放键、空格只是后台播放它（不滚动、不跳转）；
 //   自动滚动播放的媒体（p.by === 'scroll'）播完由自动滚动决定下一步，后台播放的（'user'）按播放列表接续，自动播放开始的（'auto'）播完即停。
@@ -71,7 +73,7 @@ export function install(ctx) {
     decorators: [],
     failedPages: new WeakSet(), // 本次会话里打不开的页：自动切换时跳过
     playing: null,
-    queued: null, // 影音模式切到的或书签跳转要播放的页 {page,time,play,hop,by,fresh}：该页的播放器出现在视窗里时接手
+    queued: null, // 自动滚动要播放的页 {page,time,play,hop,by}：该页的播放器出现在视窗里时接手
     track: null,
   };
   // 全部活着的播放器：正文里的，加上停放中的当前曲目（只有它可以不在正文里）。
@@ -89,7 +91,6 @@ export function install(ctx) {
     build = (...a) => S.build(...a),
     tile = (...a) => S.tile(...a),
     claim = (...a) => S.claim(...a),
-    claimNow = (...a) => S.claimNow(...a),
     load = (...a) => S.load(...a),
     unload = (...a) => S.unload(...a),
     current = (...a) => S.current(...a),
@@ -136,7 +137,7 @@ export function install(ctx) {
     }
     p.visible = visible;
     S.mark?.();
-    S.centerSoon?.();
+    S.focusSoon?.();
     if (visible && S.queued?.page === page) claim(p);
     if (visible) {
       if (p.state === 'idle') load(p);
@@ -151,14 +152,18 @@ export function install(ctx) {
     // 当前曲目的播放器（没有为 null；画中画面板用，与当前文件无关）。
     track: () => S.track,
     stage: S.stage,
+    // 阅读焦点（track.mjs）：focus() → {book, page, i, kind, player} 或 null；land(i) 落焦到当前书第 i 页（调用前已滚到位）。
+    focus: () => S.focusFile(),
+    land: (i) => S.land(i),
     // 在 host 里建一个提示浮层（hud.mjs；画中画面板用，主窗口的是 S.hud）。
     hud: (host) => S.makeHud(host),
-    // 跳到媒体书签（bookmarks.mjs，正文已滚到该页）：定位到书签时间并从那里开始后台播放（不取决于「自动播放」设置；
-    // 不在播放列表里时替换列表，画面的显示位置按上一次的选择，见 track.mjs）。
+    // 跳到媒体书签（marks/actions.mjs，正文已滚到该页并落焦）：定位到书签时间，不改变播放状态——正在播放的从书签时间接着播，
+    // 否则保持暂停；不成为当前曲目、不改播放列表。还没有播放器的，建出来时从这个时间开始（shell.mjs build 读 times）。
     goto(book, page, s) {
+      if (!Number.isFinite(s)) return;
       times.set(page, s);
-      S.queued = { page, time: s, play: true, hop: false, by: 'user', fresh: true };
-      claimNow();
+      const p = find(book, page);
+      if (p && p.state !== 'failed') seek(p, s);
     },
   };
   keys(ctx, S);

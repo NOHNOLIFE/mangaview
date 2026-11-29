@@ -1,13 +1,15 @@
-// 当前曲目（选中媒体）的规则（src/core/selection.mjs）：成为当前曲目、保持、取消，以及当前文件与书签作用的对象。
+// 当前曲目（选中媒体）与阅读焦点的规则（src/core/selection.mjs）：成为当前曲目、保持、取消，阅读焦点、空格，以及当前文件与书签作用的对象。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PICKS, selectAfter, fileTarget, markTarget } from '../../src/core/selection.mjs';
+import { PICKS, selectAfter, focusAt, spaceAction, fileTarget, markTarget } from '../../src/core/selection.mjs';
 
 const a = { id: 'a' },
   b = { id: 'b' };
 
-test('点击画面 / 播放键、开始播放、上一个 / 下一个媒体切到、书签跳到：成为当前曲目', () => {
-  assert.deepEqual([...PICKS].sort(), ['goto', 'play', 'press', 'switch']);
+test('点击画面 / 播放键、开始播放、上一个 / 下一个媒体切到：成为当前曲目；书签跳转不算', () => {
+  assert.deepEqual([...PICKS].sort(), ['play', 'press', 'switch']);
+  assert.equal(selectAfter(a, { type: 'goto', player: b }), a, 'A bookmark jump keeps the track');
+  assert.equal(selectAfter(null, { type: 'goto', player: b }), null);
   for (const type of PICKS) {
     assert.equal(selectAfter(null, { type, player: a }), a, type);
     assert.equal(selectAfter(a, { type, player: b }), b, type + '：选中别的媒体即取消原来的（一个窗口最多一个）');
@@ -41,7 +43,7 @@ test('「停止」、播放器被释放或打不开时取消；释放的是别�
   assert.equal(selectAfter(a, { type: 'gone', player: b }), a);
 });
 
-test('当前文件：有当前曲目时就是它（播放或暂停、在不在视窗里、在不在本书都一样），没有时是视窗中心所在的页', () => {
+test('当前文件：有当前曲目时就是它（播放或暂停、在不在视窗里、在不在本书都一样），没有时是阅读焦点所在的页', () => {
   const page = { name: '01.jpg' };
   assert.equal(
     fileTarget(a, page),
@@ -55,11 +57,46 @@ test('当前文件：有当前曲目时就是它（播放或暂停、在不在�
   assert.equal(fileTarget(undefined, undefined), null);
 });
 
-test('书签作用的对象：当前曲目在本书且中线在视窗内时是它，否则视窗中心所在的页', () => {
+test('书签作用的对象：当前曲目在本书且中线在视窗内时是它，否则阅读焦点所在的页', () => {
   const center = { name: '01.jpg' };
   assert.equal(markTarget(a, { inBook: true, inView: true }, center), a);
   assert.equal(markTarget(a, { inBook: true, inView: false }, center), center, 'Scrolled away: the centre page');
   assert.equal(markTarget(a, { inBook: false, inView: false }, center), center, 'In another book: the centre page');
   assert.equal(markTarget(null, {}, center), center);
   assert.equal(markTarget(a, { inBook: true, inView: false }), null);
+});
+
+test('阅读焦点：落焦后视窗没有动就保持落焦的页，动过即为视窗中线所在的页', () => {
+  const land = { i: 0, top: 0, fix: 120 };
+  assert.deepEqual(focusAt(null, { top: 500, fixed: 120 }, 4), { i: 4, land: null }, 'No landing: the centre page');
+  assert.deepEqual(
+    focusAt(land, { top: 0, fixed: 120 }, 1),
+    { i: 0, land },
+    'At the book head: the landed media, not the centre',
+  );
+  assert.deepEqual(focusAt(land, { top: 0.4, fixed: 120 }, 1), { i: 0, land }, 'Sub-pixel difference: still in place');
+  assert.deepEqual(focusAt(land, { top: 30, fixed: 120 }, 1), { i: 1, land: null }, 'Scrolled: the centre page');
+  assert.deepEqual(
+    focusAt(land, { top: 120, fixed: 120 }, 2),
+    { i: 2, land: null },
+    'Old correction value: counts as moved',
+  );
+});
+
+test('阅读焦点：正文重排把位置校正过去不算动，之后以校正后的位置为准', () => {
+  const land = { i: 3, top: 900, fix: 0 };
+  const r = focusAt(land, { top: 940, fixed: 940 }, 3);
+  assert.deepEqual(r, { i: 3, land: { i: 3, top: 940, fix: 940 } });
+  assert.deepEqual(focusAt(r.land, { top: 940, fixed: 940 }, 4), { i: 3, land: r.land });
+  assert.equal(focusAt(r.land, { top: 1000, fixed: 940 }, 4).i, 4, 'Moved after the correction');
+});
+
+test('空格：运行中 / Shift 切换自动滚动，焦点能播放即播它，否则当前曲目，否则开始自动滚动', () => {
+  assert.equal(spaceAction({ shift: true, playable: true, track: true }), 'toggle');
+  assert.equal(spaceAction({ running: true, playable: true, track: true }), 'toggle');
+  assert.equal(spaceAction({ playable: true, track: true }), 'focus', 'The focus wins over the track');
+  assert.equal(spaceAction({ playable: true }), 'focus');
+  assert.equal(spaceAction({ track: true }), 'track', 'Focus on an image / unplayable media: the track');
+  assert.equal(spaceAction({}), 'start');
+  assert.equal(spaceAction(), 'start');
 });

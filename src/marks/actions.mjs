@@ -4,7 +4,7 @@ import { starts as startsBefore } from '../core/sections.mjs';
 import { line, recent } from '../core/recent.mjs';
 import { isMedia, key, endKey, list, coord, coords } from './list.mjs';
 // 书签的数据操作：按阅读位置添加书签与区段书签（先在「选择起点」里选起点，startpick.mjs；规则见 core/sections.mjs）、删除、
-// 跳转（F / Enter 短按、长按添加；总控栏的循环不是跨书循环时只在本书内），以及最近书签（规则见 core/recent.mjs）。
+// 跳转（F / Enter 短按、长按添加；总控栏的循环不是跨书循环时只在本书内；跳过去即落焦到那一页，ctx.media.land），以及最近书签（规则见 core/recent.mjs）。
 const SHOW = 150,
   ADD = 550,
   NEAR = 2; // NEAR：同一媒体这么多秒内已有书签即视为已存在
@@ -28,8 +28,9 @@ export function install(ctx, S) {
     const { i, f } = at(s, view.top + main.clientHeight / 2);
     return { i, f, name: ctx.current.pages[i].name, h: s[i + 1] - s[i] };
   }
-  // 添加书签的位置：有书签作用的媒体（ctx.media.here：当前曲目在本书且中线在视窗内时是它，否则视窗中心的媒体；
-  // 从壳上的按钮添加时是那个播放器）时为它的当前播放时间；否则是屏幕中央的图片位置，中央是播放不了的媒体时不添加。
+  // 添加书签的位置：有书签作用的媒体（ctx.media.here：当前曲目在本书且中线在视窗内时是它，否则阅读焦点所在的媒体；
+  // 从壳上的按钮添加时是那个播放器）时为它的当前播放时间；否则阅读焦点是图片时为屏幕中央的图片位置（视窗中线），
+  // 焦点是播放不了的媒体、中央不是图片时不添加。
   function target(player = ctx.media?.here?.()) {
     const book = ctx.current;
     if (!book) return null;
@@ -38,8 +39,9 @@ export function install(ctx, S) {
       if (i >= 0)
         return { i, name: player.page.name, t: Math.round((ctx.player.api.time(player) || 0) * 1000) / 1000, player };
     }
-    const h = here();
-    return h && pageKind(book.pages[h.i]) === 'image' ? h : null;
+    const h = here(),
+      f = ctx.media?.focus?.();
+    return h && pageKind(book.pages[h.i]) === 'image' && (!f || f.kind === 'image') ? h : null;
   }
   // 书签作用的媒体所在的页与播放时间（媒体书签按时间比较前后）。
   function mediaNow() {
@@ -64,13 +66,12 @@ export function install(ctx, S) {
     };
   }
   S.last = null; // 最近一次跳到的书签：滚动位置被夹住（书首 / 书尾）时仍能接着跳下一个。
-  // 跳到媒体书签：把该媒体滚到视窗中央，定位到书签时间（自动播放开启则从该处播放，见 media.mjs goto）。
+  // 跳到书签并落焦到那一页。媒体书签：把该媒体滚到视窗中央，定位到书签时间，不改变播放状态（见 media/media.mjs goto）。
   function seat(i, m) {
     const book = ctx.current;
-    if (isMedia(m)) {
-      view.jump({ i, f: 0.5 });
-      ctx.media?.goto(book, book.pages[i], m.t);
-    } else view.jump({ i, f: m.f });
+    view.jump(isMedia(m) ? { i, f: 0.5 } : { i, f: m.f });
+    ctx.media?.land?.(i);
+    if (isMedia(m)) ctx.media?.goto(book, book.pages[i], m.t);
   }
   function go(x) {
     seat(x.i, x.bm);

@@ -1,9 +1,11 @@
 // 媒体按键：长按 A / D / ← / → 快退 / 快进文件栏显示的媒体（ctx.pageHold）；空格、Shift+空格、Q / E 调音量、Shift+Q / E 切换媒体（ctx.keys）。
-// 空格：自动滚动运行中即停止；否则文件栏显示的是视频、音频就后台播放 / 暂停它（driver.mjs press）；否则开始自动滚动。Shift+空格固定是自动滚动的开关。
+// 空格（规则见 core/selection.mjs spaceAction）：自动滚动运行中即停止；否则阅读焦点是能播放的视频、音频就后台播放 / 暂停它（driver.mjs press，
+// 不是当前曲目的随之成为当前曲目）；否则有当前曲目就播放 / 暂停它，没有则开始自动滚动。Shift+空格固定是自动滚动的开关。
 // 按住快退 / 快进的推进（S.hold）是同一份逻辑：长按 A / D 与文件栏、音频卡片时间处的快退 / 快进按钮（shell.mjs makeTime）共用，
 // 按下立即走一步（core/model.mjs seekStep：最初 2 秒），按住每 250 毫秒再走一步，步长随按住的时间递增；提示浮层显示累计偏移与目标时间，
 // 显示在操作发生处的浮层里（hud 参数，hud.mjs；默认主窗口的）：画中画面板里的按键、时间处的按钮传入面板自己的浮层。
 import { clock, seekStep, nudge } from '../core/model.mjs';
+import { spaceAction } from '../core/selection.mjs';
 
 export function install(ctx, S) {
   const { api } = S;
@@ -59,14 +61,13 @@ export function install(ctx, S) {
   };
   // 空格（见文件开头），不滚动。
   function space(shift) {
-    const tr = ctx.transport;
-    if (shift || tr.running) return tr.toggle();
-    const p = S.target()?.player;
-    if (p) {
-      if (p.state !== 'failed') S.press(p, 'bar');
-      return;
-    }
-    tr.start();
+    const tr = ctx.transport,
+      p = S.pick(),
+      act = spaceAction({ shift, running: tr.running, playable: !!p, track: !!S.track });
+    if (act === 'toggle') tr.toggle();
+    else if (act === 'focus') S.press(p, 'bar');
+    else if (act === 'track') S.press(S.track, 'bar');
+    else tr.start();
   }
   // 按键：空格、Shift+空格；Q / ; 音量减、E / ' 音量加（每次 5%，按住连续调）；
   // Shift+Q / Shift+; 播放列表的上一个、Shift+E / Shift+' 下一个（ctx.media.queue.step：与总控栏的上一个 / 下一个媒体在有当前曲目时同一个动作，

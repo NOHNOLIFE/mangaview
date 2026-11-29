@@ -445,32 +445,54 @@ try {
   await tapKey('c');
   await wait(async () => !(await js(`document.getElementById('shelfOverview').open`)), 'closed');
 
-  // ---- 单击 F 跳转书签对媒体生效：滚到该媒体、定位到书签时间并从该处开始后台播放（不取决于自动播放设置）。
+  // ---- 单击 F 跳转书签对媒体生效：滚到该媒体居中、落焦、定位到书签时间，不改变播放状态（暂停的保持暂停，不成为当前曲目）；
+  // 之后空格从书签时间播放；正在播放的从书签时间接着播。
   await js(`localStorage.setItem('mv2:autoplay','false');reader.scrollTop=0`);
   await delay(400);
+  const track0 = await js(`mvCtx.media.track()?.page.name??null`);
   await tapKey('f');
   await wait(
-    async () =>
-      (await centred('02 clip.webm')) &&
-      Math.abs((await now('02 clip.webm')) - 1) < 0.3 &&
-      !(await paused('02 clip.webm')),
-    'jumped to the video bookmark and plays',
+    async () => (await centred('02 clip.webm')) && Math.abs((await now('02 clip.webm')) - 1) < 0.3,
+    'jumped to the video bookmark at its time',
   );
+  await delay(300);
+  assert.deepEqual(
+    await js(
+      `[mvCtx.media.focus()?.page.name,mvCtx.media.track()?.page.name??null,node('02 clip.webm').classList.contains('mv-focus')]`,
+    ),
+    ['02 clip.webm', track0, true],
+    'The reading focus moves there, the track does not',
+  );
+  assert.equal(await paused('02 clip.webm'), true, 'A paused video stays paused');
+  await key(' ', 'Space', 32);
+  await wait(async () => !(await paused('02 clip.webm')), 'Space plays it');
+  assert.ok((await now('02 clip.webm')) < 2, 'From the bookmark time');
   await tapKey('f');
   await wait(
-    async () =>
-      (await centred('03 long.wav')) &&
-      Math.abs((await now('03 long.wav')) - 5) < 0.5 &&
-      !(await paused('03 long.wav')),
+    async () => (await centred('03 long.wav')) && Math.abs((await now('03 long.wav')) - 5) < 0.5,
     'next bookmark in the audio',
   );
+  await delay(200);
+  assert.deepEqual(
+    [await paused('03 long.wav'), await paused('02 clip.webm'), await js(`mvCtx.media.track()?.page.name`)],
+    [true, false, '02 clip.webm'],
+    'The paused audio stays paused, the playing video goes on as the track',
+  );
+  await key(' ', 'Space', 32);
+  await wait(
+    async () => !(await paused('03 long.wav')) && (await paused('02 clip.webm')),
+    'Space plays the audio from its bookmark and takes over',
+  );
+  assert.ok(Math.abs((await now('03 long.wav')) - 5) < 1, 'From the bookmark time');
   await tapKey('f');
   await wait(async () => Math.abs((await now('03 long.wav')) - 12) < 0.5, 'next bookmark in the same audio by time');
-  // 暂停之后再跳：同样从书签处播放。
+  assert.equal(await paused('03 long.wav'), false, 'Playing: goes on from the bookmark');
+  // 暂停之后再跳：定位到书签处，保持暂停。
   await js(`el('03 long.wav').pause()`);
   await tapKey('F', 8);
   await wait(async () => Math.abs((await now('03 long.wav')) - 5) < 0.5, 'Shift+F goes back');
-  await wait(async () => !(await paused('03 long.wav')), 'plays from the bookmark again');
+  await delay(300);
+  assert.equal(await paused('03 long.wav'), true, 'Paused: stays paused at the bookmark');
   await js(`localStorage.setItem('mv2:autoplay','false')`); // 下面显式播放，不让自动播放插手
 
   // ---- 影音模式的自动滚动（Shift+空格）播完后按页序切换，循环（本书〔默认〕/ 单文件）决定末尾与重复
