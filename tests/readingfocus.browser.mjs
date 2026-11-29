@@ -1,6 +1,6 @@
 // 阅读焦点（media/track.mjs，规则见 core/selection.mjs）：落焦动作（上一个 / 下一个媒体的定位、全屏缩略图跳到媒体、点击媒体、
 // 点文件名定位、书签跳转）把它设到目标页，视窗没有再动（正文重排的校正不算动）就保持，滚动后是视窗中线所在的页；不随悬停改变；
-// 只在未选中的视频、音频上显示（.mv-focus：强调色三角）；空格播放它；书签作用于它；自动播放、自动滚动的起步按它；变化时派发 'focus'。
+// 只在未选中的视频、音频上显示（.mv-focus：大播放键反向填充，强调色实底、深色三角）；空格播放它；书签作用于它；自动播放、自动滚动的起步按它；变化时派发 'focus'。
 // 独立临时配置 + OPFS 里现场生成的图片、音频、视频，不读取用户数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -25,7 +25,7 @@ await browserTest(
       window.node=n=>document.querySelector('#reader .page[data-name="'+n+'"]');
       window.focusName=()=>mvCtx.media.focus()?.page.name??null;
       window.marked=()=>[...document.querySelectorAll('#reader .mv-focus')].map(n=>n.dataset.name);
-      window.big=n=>getComputedStyle(node(n).querySelector('.mv-big')).color;
+      window.big=n=>getComputedStyle(node(n).querySelector('.mv-big')).backgroundColor;
       window.el=n=>mvCtx.player.list().find(p=>p.page.name===n)?.el;
       window.toPage=(n,f=0.5)=>{const b=mvCtx.current,i=b.pages.findIndex(p=>p.name===n),s=mvCtx.view.panes[0].starts;mvCtx.view.top=s[i]+(s[i+1]-s[i])*f-reader.clientHeight/2;return i>=0;};`);
     const ACCENT = 'rgb(255, 122, 89)';

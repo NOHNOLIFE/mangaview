@@ -221,11 +221,50 @@ try {
   // 悬停不跳转，点击才跳转（跨书）。
   const item = (b, n) => box(`#shelfmarks .sm-book:nth-child(${b}) .bm-item:nth-child(${n}) .bm-thumb`);
   await laid(10); // 打开列表后正文变窄重排，等位置稳定再比较
+  // 格子无缝拼接（同缩略图栏）：组占满列表宽度，格子之间没有间距、没有圆角；组之间留空。
+  {
+    const g = await js(`(()=>{const R=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];},
+      s=[...document.querySelectorAll('#shelfmarks .sm-book')],l=document.querySelector('#shelfmarks .sm-list'),a=[...s[0].querySelectorAll('.bm-item')],
+      g=document.querySelector('#shelfmarks .sm-grip').getBoundingClientRect();
+      return {list:R(l),grip:g.left,groups:s.map(R),items:a.map(R),radius:getComputedStyle(a[0].querySelector('.bm-thumb')).borderTopLeftRadius};})()`);
+    const [i1, i2] = g.items;
+    assert.equal(g.radius, '0px', 'Square tiles');
+    assert.ok(
+      Math.abs(g.groups[0][0] - g.list[0]) <= 0.5 && Math.abs(g.groups[0][2] - g.grip) <= 0.5,
+      'Group spans the list up to the resize grip: ' + JSON.stringify(g),
+    );
+    assert.ok(
+      Math.abs(i1[0] - g.groups[0][0]) <= 0.5 && Math.abs(i1[1] - g.groups[0][1]) <= 0.5,
+      'No padding: ' + JSON.stringify(g),
+    );
+    assert.ok(Math.abs(i2[0] - i1[2]) <= 0.5 && i2[1] === i1[1], 'No gap between tiles: ' + JSON.stringify(g));
+    assert.ok(Math.abs(g.groups[1][1] - g.groups[0][3] - 6) <= 0.5, 'Space between books: ' + JSON.stringify(g));
+  }
   let p = await item(1, 2);
   const before = await center();
+  const tile = `document.querySelector('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(2)')`,
+    look = () =>
+      js(
+        `(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height,getComputedStyle(e,'::before').boxShadow];})(${tile})`,
+      );
+  const rest = await look();
   await mouse('mouseMoved', p.x, p.y);
   await delay(300);
   assert.deepEqual(await center(), before, 'Hover does not jump');
+  // 悬停：叠加的高亮（强调色内描边），格子的尺寸与位置不变；与当前标记（缩小 + 双色描边）区分开。
+  {
+    const hot = await look();
+    assert.deepEqual(hot.slice(0, 4), rest.slice(0, 4), 'Hover keeps the tile in place');
+    assert.ok(/rgb\(255, 122, 89\).*inset/.test(hot[4]) && hot[4] !== rest[4], 'Hover overlay: ' + hot[4]);
+    assert.deepEqual(
+      await js(
+        `(e=>[getComputedStyle(e).transform,getComputedStyle(e,'::before').content])(document.querySelector('#shelfmarks .bm-item.active'))`,
+      ),
+      ['matrix(0.88, 0, 0, 0.88, 0, 0)', 'none'],
+      'The current mark shrinks and has no overlay',
+    );
+    await shot('shelfmarks-hover');
+  }
   await click(p.x, p.y);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 6, 0.5]));
   assert.equal(
@@ -384,8 +423,8 @@ try {
     nav = (d) => js(`document.querySelector('#controlbar [data-act="${d}"]').click()`);
   await mouse('mouseMoved', 600, 400);
   let top = await listTop();
-  await goto(8, 0.75);
-  await wait(async () => (await marked()) === 'Alpha · Page 9');
+  await goto(4, 0.75); // 标记仍在列表的可见范围内（格子无缝拼接、较大，后面的会超出可见范围而让列表滚过去）
+  await wait(async () => (await marked()) === 'Alpha · Page 5');
   assert.equal(await listTop(), top, 'Reading does not scroll the list');
   // 最近书签是阅读位置之前的一个（1.svg 的 0.25 处在后面，不算）。
   await goto(1, 0.2);
@@ -481,10 +520,10 @@ try {
   assert.equal(await js(`document.querySelector('${btn}').getAttribute('aria-pressed')`), 'false');
   // 未常驻：鼠标贴近左缘稍停弹出浮动列表（不挤压正文），移开后淡出收起。
   await mouse('mouseMoved', 400, 400);
-  await mouse('mouseMoved', 40, 400);
+  await mouse('mouseMoved', 56, 400);
   await delay(400);
-  assert.equal(await js('document.getElementById("shelfmarks").hidden'), true, '40px from the edge does not trigger');
-  await mouse('mouseMoved', 30, 400);
+  assert.equal(await js('document.getElementById("shelfmarks").hidden'), true, '56px from the edge does not trigger');
+  await mouse('mouseMoved', 40, 400);
   await delay(40);
   assert.equal(await js('document.getElementById("shelfmarks").hidden'), true, 'Edge needs a short dwell');
   await wait(() => js(`(s=>!s.hidden&&s.classList.contains('floating'))(document.getElementById('shelfmarks'))`));

@@ -575,6 +575,8 @@ try {
 
   // ---- 单个文件的播放面板。选中的不压暗、不描边；播放中进度条为强调色并显示音柱，播放键只换图标；未选中的压暗。
   assert.ok(await js(`toPage('03 b.wav')`));
+  // 指针一直停在靠左缘的播放键上（左缘触发区内）：控件上不算边缘，书架书签栏不弹出盖住它。
+  assert.equal(await js(`document.getElementById('shelfmarks').hidden`), true, 'No edge pop-out over a control');
   await tap('#reader .page[data-name="03 b.wav"] .mv-play');
   await wait(async () => (await playing()).join() === '03 b.wav');
   await delay(400);
@@ -898,7 +900,7 @@ try {
   await js('reader.focus()');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: control bar layout (one row, left 5 / middle 5 / right 5 with subtitles, rate buttons as wide as icons, auto-scroll button centred, icons with tooltips, no status lines), file bar row (above, same width, no height when hidden, shows and hides with the bar, controlbar event), play mode button (hover pop-up, click cycles, arrow keys), stable positions (modes, number widths, disabled buttons), disabling (right zone only without media, scroll speed in media mode, auto-scroll without images in comic mode / without media in media mode, with the reason in the tooltip), three-state loop button (icons, tooltips, saved, old cross-book preference), narrow windows (1280 / 900 / 700 one row, 560 / 480 ⋯ pop-ups, 420 / 360 two rows, ⋯ pop-ups right above on hover, rate panel inside ⋯), rate / volume panels (hover, gap, focus, one at a time, wheel, arrow keys, Esc, click to reset / mute), playback speed for all media incl. later ones, synced and remembered preferences, Space and own play buttons drive auto-scroll, running follows playback, book loop in media mode, next media after the view, previous / next media (page order, wrapping), comic mode plays one file, panel states (selected not dimmed and no outline, unselected dimmed, playing accent progress, equaliser, reduced motion), subtitle containers, last path segment as the file name, blank panel areas drag-scroll',
+    'PASS: control bar layout (one row, left 5 / middle 5 / right 5 with subtitles, rate buttons as wide as icons, auto-scroll button centred, icons with tooltips, no status lines), file bar row (above, same width, no height when hidden, shows and hides with the bar, controlbar event), play mode button (hover pop-up, click cycles, arrow keys), stable positions (modes, number widths, disabled buttons), disabling (right zone only without media, scroll speed in media mode, auto-scroll without images in comic mode / without media in media mode, with the reason in the tooltip), three-state loop button (icons, tooltips, saved, old cross-book preference), narrow windows (1280 / 900 / 700 one row, 560 / 480 ⋯ pop-ups, 420 / 360 two rows, ⋯ pop-ups right above on hover, rate panel inside ⋯), rate / volume panels (hover, gap, focus, one at a time, wheel, arrow keys, Esc, click to reset / mute), playback speed for all media incl. later ones, synced and remembered preferences, Space and own play buttons drive auto-scroll, no edge pop-out over a control, running follows playback, book loop in media mode, next media after the view, previous / next media (page order, wrapping), comic mode plays one file, panel states (selected not dimmed and no outline, unselected dimmed, playing accent progress, equaliser, reduced motion), subtitle containers, last path segment as the file name, blank panel areas drag-scroll',
   );
 } finally {
   if (ws?.readyState === 1) {

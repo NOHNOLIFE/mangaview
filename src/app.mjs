@@ -73,16 +73,19 @@ import { install as pbfImport } from './marks/pbf.mjs';
 
 // 边缘触发区（像素），见下方 atEdge：顶、左、右三边同为 EDGE；底缘（总控栏）为 EDGE_BOTTOM，宽一些，容易唤出。
 // inset：顶缘从窗口控件覆盖区（--top）以下算起。box：按这个矩形（如画中画面板）而不是主窗口的四边算。
-const EDGE = 32,
-  EDGE_BOTTOM = 48;
+// 指针在按钮、输入框、进度条等控件上时不算（靠边的控件如音频卡片的播放键、工具栏两端的按钮不被弹出的栏盖住）。
+const EDGE = 48,
+  EDGE_BOTTOM = 72,
+  CONTROLS = 'button, a[href], input, select, textarea, [role="slider"], .mv-tbox';
 const atEdge = (side, e, inset = 0, box = null) =>
-  side === 'left'
+  !e.target?.closest?.(CONTROLS) &&
+  (side === 'left'
     ? e.clientX - (box?.left ?? 0) < EDGE
     : side === 'right'
       ? (box?.right ?? innerWidth) - e.clientX <= EDGE
       : side === 'top'
         ? e.clientY - (box?.top ?? 0) - inset < EDGE
-        : (box?.bottom ?? innerHeight) - e.clientY <= EDGE_BOTTOM;
+        : (box?.bottom ?? innerHeight) - e.clientY <= EDGE_BOTTOM);
 localize();
 const ring = holdRing();
 createView();

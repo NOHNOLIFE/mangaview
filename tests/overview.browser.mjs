@@ -156,7 +156,7 @@ try {
     );
   const pos = () => js('document.querySelector(".ov-pos").textContent');
   const panelHidden = () => js('document.getElementById("panel").hidden');
-  // 鼠标从阅读区移入右上角不再打开全屏缩略图：右缘照常弹出缩略图栏。右缘热区 32px：距右缘 40px 不触发，30px 触发。
+  // 鼠标从阅读区移入右上角不再打开全屏缩略图：右缘照常弹出缩略图栏。右缘热区 48px：距右缘 56px 不触发，40px 触发。
   await move(400);
   await move(W - 2);
   await delay(500);
@@ -164,10 +164,10 @@ try {
   await wait(async () => !(await panelHidden()));
   await move(400, 500);
   await wait(panelHidden);
-  await move(W - 40, 500);
+  await move(W - 56, 500);
   await delay(400);
-  assert.equal(await panelHidden(), true, '40px from the edge does not trigger');
-  await move(W - 30, 500);
+  assert.equal(await panelHidden(), true, '56px from the edge does not trigger');
+  await move(W - 40, 500);
   await delay(60);
   assert.equal(await panelHidden(), true, 'Edge needs a short dwell');
   await wait(async () => !(await panelHidden()));

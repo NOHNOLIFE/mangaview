@@ -9,11 +9,11 @@ import { vgrid } from '../ui/vgrid.mjs';
 const DWELL = 150,
   MIN_W = 160,
   BROWSE = 1500; // DWELL / MIN_W：与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge。BROWSE：手动滚动书架书签列表后这段时间内不自动定位
-// 分组的排布，与 bookmarks.css 的 .sm-book 一致：组的内边距、格子的最小宽度与间距、组间距。
-const PAD = 6,
+// 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度，组间距。
+const PAD = 0,
   CELL = 68,
-  GAP = 6,
-  SPACE = 8,
+  GAP = 0,
+  SPACE = 6,
   NARROW = 110; // 格子不宽于它时用窄格子的样式（bookmarks.css 的 .bm-narrow）
 export function install(ctx, S) {
   const { main, t, fmt, notice, make } = ctx;
