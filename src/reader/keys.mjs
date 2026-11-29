@@ -1,4 +1,7 @@
-// 按键：全局快捷键的分派（功能模块的按键经 ctx.keys 接入），按住 W / S 持续滚动，长按翻页键（交给 ctx.pageHold）。
+// 按键：全局快捷键的分派（功能模块的按键经 ctx.keys 接入），W / S 的逐个媒体推进，长按翻页键（交给 ctx.pageHold）。
+// W / S、↑ / ↓（长条）：按视窗位置走、经过全部页（规则在 core/engine.mjs 的 walk / parked / chained）：中线在图片上匀速滚动
+// （stepSpeed：650 px/s × 总控的滚动速率），进入视频、音频页即跳到它居中处、落焦（ctx.media.land）并停住；按住时停留 DWELL 后接着走
+// （紧挨的媒体直接跳过去，图片从居中处滚出去）；按下时已停在媒体上则不停留、直接接着走。位置用书坐标（ctx.view，超长的书窗口化）。
 import { $, main, shelf, safe, showing } from '../ui/dom.mjs';
 import { books } from '../core/books.mjs';
 import { current, step, flush, view } from './session.mjs';
@@ -8,13 +11,14 @@ import { bar, showBar } from './toolbar.mjs';
 import { screenStep, screenSpan, toStart, toEnd } from './tap.mjs';
 import { flip } from './single.mjs';
 import { remove } from '../shelf/remove.mjs';
-import { cruise } from './autoscroll.mjs';
+import { Glide } from './autoscroll.mjs';
+import { travel, stepSpeed, stopsOf, walk, parked, chained, leaving, DWELL } from '../core/engine.mjs';
+import { pageKind } from '../core/model.mjs';
 import { stop as stopFling } from '../ui/dragscroll.mjs';
 let ctx;
 let hold = null,
   halt = null;
-// 按住 W / S 持续滚动的速度（像素 / 秒），推进逻辑与总控的自动滚动共用（autoscroll.mjs）。
-const HOLD_SPEED = 650;
+let landed = null; // W / S 上次落到的 {book, i}：书首、书尾几个媒体夹在同一处时用来分辨停在哪一个
 function stop() {
   hold = null;
   halt?.();
@@ -41,7 +45,86 @@ function startHold(code, d) {
   if (hold === code) return;
   stop();
   hold = code;
-  halt = cruise(view, () => HOLD_SPEED * d);
+  halt = stepper(d);
+}
+// 这一帧的几何（书坐标的中线）：中线范围 lo..hi 与全部视频、音频页的停靠点；版面还没排好时为 null。
+function geometry() {
+  const book = current,
+    starts = view.panes[0].starts,
+    H = main.clientHeight;
+  if (!book || !H || starts.length !== book.pages.length + 1) return null;
+  const lo = H / 2,
+    hi = Math.max(lo, view.height - H / 2),
+    pages = [];
+  book.pages.forEach((p, i) => {
+    if (pageKind(p) !== 'image') pages.push({ i, top: starts[i], bottom: starts[i + 1] });
+  });
+  return { book, H, lo, hi, stops: stopsOf(pages, lo, hi) };
+}
+// 按住 W / S（dir：1 向下、-1 向上）：逐帧推进，返回停止函数。
+function stepper(dir) {
+  const g = new Glide(view);
+  let prev = performance.now(),
+    frame = 0,
+    until = 0, // 停在媒体上停留到这个时刻
+    on = null, // 停留中的媒体页序号
+    shifted = false, // 停留中被别人挪过位置
+    leave = null; // 正在离开的媒体页序号
+  const last = (geo) => (landed?.book === geo.book ? landed.i : null);
+  const land = (geo, r) => {
+    stopFling();
+    g.set(r.to - geo.H / 2);
+    landed = { book: geo.book, i: r.i };
+    ctx.media?.land?.(r.i);
+    on = r.i;
+    until = performance.now() + DWELL;
+    shifted = false;
+    leave = null;
+  };
+  // 停在第 i 页的媒体上接着走：紧挨的也是媒体就跳过去（再停留），否则从这里滚出去。
+  const depart = (geo, i) => {
+    const r = chained(geo.stops, i, undefined, dir);
+    if (r) return land(geo, r);
+    on = null;
+    leave = i;
+  };
+  const tick = (now) => {
+    frame = requestAnimationFrame(tick);
+    const dt = now - prev;
+    prev = now;
+    const geo = geometry();
+    if (!geo) return;
+    const { y, moved } = g.here(),
+      c = y + geo.H / 2;
+    if (on != null) {
+      if (moved) shifted = true;
+      if (now < until) return;
+      // 停留完：没被挪过就从停着的媒体接着走，被挪过（滚轮、拖动、正文重排）则按新位置判断
+      const i = shifted ? parked(geo.stops, c, last(geo)) : on;
+      on = null;
+      if (i != null) return depart(geo, i);
+    }
+    if (leave != null && !leaving(geo.stops, leave, c)) leave = null;
+    const r = walk({
+      c,
+      d: travel(stepSpeed(ctx.transport?.scrollRate), dt),
+      dir,
+      lo: geo.lo,
+      hi: geo.hi,
+      stops: geo.stops,
+      leave,
+    });
+    if (r.type === 'land') land(geo, r);
+    else if (r.type === 'scroll') g.set(r.to - geo.H / 2);
+  };
+  // 按下时已停在媒体上：不停留，直接接着走。
+  const geo = geometry();
+  if (geo) {
+    const i = parked(geo.stops, g.here().y + geo.H / 2, last(geo));
+    if (i != null) depart(geo, i);
+  }
+  frame = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(frame);
 }
 export function install(c) {
   ctx = c;
@@ -99,7 +182,7 @@ export function install(c) {
       if (!e.repeat) step(['w', 'arrowup'].includes(k) ? -1 : 1);
       return;
     }
-    // S / ↓ 向下、W / ↑ 向上：按住持续滚动；单文件模式下是下一个 / 上一个文件，按住按间隔连续翻页。空格（含 Shift）是总控栏的「自动滚动」（media/keys.mjs），任何书里都有效，不滚动。
+    // S / ↓ 向下、W / ↑ 向上：逐个媒体推进（stepper）；单文件模式下是下一个 / 上一个文件，按住按间隔连续翻页。空格（含 Shift）是总控栏的「自动滚动」（media/keys.mjs），任何书里都有效，不滚动。
     if (['s', 'arrowdown', 'w', 'arrowup'].includes(k)) {
       e.preventDefault();
       const d = ['w', 'arrowup'].includes(k) ? -1 : 1;

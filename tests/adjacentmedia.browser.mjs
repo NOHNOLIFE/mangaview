@@ -1,5 +1,5 @@
 // 混合模式的相邻媒体（core/engine.mjs 的 chained、reader/engine.mjs）：播完的媒体后面紧挨着也是媒体时直接定位到它居中播放，不匀速滚动；
-// 图片与媒体之间照常滚动。独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
+// 图片与媒体之间照常滚动，中线到达媒体页的上沿即跳到它居中处（core/engine.mjs 的 entering）。独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
@@ -97,12 +97,12 @@ try {
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   await js(MEDIA_FIXTURES);
-  // 书 Pair：图、音频、视频（紧挨着）、高图、音频。
+  // 书 Pair：图、音频、视频（紧挨着）、高图、音频、图（音频之后还有图，它能居中）。
   await js(`(async()=>{const root=await navigator.storage.getDirectory(),d=await root.getDirectoryHandle('Pair',{create:true});
     const svg=(w,h,c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});
     await mvMedia.write(d,'01.svg',svg(600,300,'teal'));await mvMedia.write(d,'02 a.wav',mvMedia.wav({seconds:1}));
     await mvMedia.write(d,'03 v.webm',await mvMedia.webm({seconds:1,width:320,height:180}));
-    await mvMedia.write(d,'04.svg',svg(600,1400,'#534'));await mvMedia.write(d,'05 c.wav',mvMedia.wav({seconds:1}));
+    await mvMedia.write(d,'04.svg',svg(600,1400,'#534'));await mvMedia.write(d,'05 c.wav',mvMedia.wav({seconds:1}));await mvMedia.write(d,'06.svg',svg(600,600,'#345'));
     window.showDirectoryPicker=async()=>d;document.querySelector('#empty [data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Pair'`), 'imported');
@@ -126,7 +126,7 @@ try {
   await wait(async () => (await playing()).join() === '03 v.webm', 'then the video right after it');
   const [a, v] = await js(`[mid('02 a.wav'),mid('03 v.webm')]`);
   await wait(async () => (await playing()).join() === '05 c.wav', 'then the audio after the image');
-  const c = await js(`mid('05 c.wav')`);
+  const [c, cTop] = await js(`[mid('05 c.wav'),node('05 c.wav').offsetTop]`);
   await wait(async () => (await playing()).join() === '02 a.wav', 'book loop: back to the first audio');
   await key(' ', 'Space', 32); // 运行中空格即停止
   await wait(async () => !(await running()), 'stopped by hand');
@@ -143,9 +143,22 @@ try {
     'Lands with the video centred',
   );
   // 视频 → 图片 → 音频：照常匀速滚动过去。
-  assert.ok(between(v, c).length > 5, 'Scrolls past the image as usual');
+  assert.ok(between(v, cTop).length > 5, 'Scrolls past the image as usual');
+  // 图片 → 音频：中线到达音频页的上沿即跳到它居中处，上沿与居中处之间没有经过的位置。
+  assert.ok(clamp(c) - cTop > 20, 'The audio centre is below its top edge: ' + [cTop, c]);
+  assert.ok(
+    centres.some((x) => x > cTop - 40 && x <= cTop + 2),
+    'Scrolls up to the top edge of the audio',
+  );
+  assert.deepEqual(
+    centres.filter((x) => x > cTop + 2 && x < clamp(c) - 2),
+    [],
+    'Jumps from the top edge straight to the centre',
+  );
   assert.deepEqual(errors, []);
-  console.log('PASS: mixed mode jumps straight between adjacent media, scrolls between images and media');
+  console.log(
+    'PASS: mixed mode jumps straight between adjacent media, scrolls between images and media, jumps from the top edge of a media to its centre',
+  );
 } finally {
   if (ws?.readyState === 1) {
     ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));

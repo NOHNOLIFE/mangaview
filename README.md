@@ -94,8 +94,8 @@ After you let go it keeps gliding at your speed: slow drags feel like a touch sc
 
 | Keys | Result |
 | --- | --- |
-| `S` / `↓` | Scroll down (hold to keep scrolling) |
-| `W` / `↑` | Scroll up (hold to keep scrolling) |
+| `S` / `↓` | Down: over images it scrolls at a steady speed (650 pixels a second × the scroll speed on the control bar); when the middle of the view enters a video or audio page it jumps to centre it (at the very start or end of the book, as far as it goes) and stops there, with the reading focus on it. Held down, it stays about 0.4 s and goes on: straight to the next page if that is a video or audio too, otherwise scrolling out from the centre. Pressed while already stopped on a media, it goes on at once without the pause. It follows the view, through every page, whatever the play mode or sections only |
+| `W` / `↑` | Up, the same way as `S` / `↓` |
 | `Space` | Stops auto-scroll while it runs; otherwise plays / pauses the video or audio shown in the file bar (background play), or starts **Auto-scroll** when the file bar shows an image |
 | `Shift+Space` | Same as **Auto-scroll** on the control bar: start / stop (works in any book) |
 | `Shift+S` / `Shift+↓` | Next book (one per press; holding doesn't repeat) |
@@ -144,8 +144,8 @@ When they pop out from an edge, both fade out once the mouse leaves. The bottom 
 **Play modes**: **Auto-scroll** (or `Shift+Space`) starts. Each window runs on its own and running isn't remembered; the mode, speeds, sections only and loop are remembered and synced across windows. Only auto-scroll scrolls or jumps the view; background play (see Video and audio) is separate and doesn't depend on the play mode.
 
 - **Comic**: scrolls only images, down at a steady speed; videos and audio never come into view. Consecutive images form a run: when the end of a run reaches the bottom of the view, it jumps straight to the start of the next run of images; a run shorter than the view stays put at its start for as long as scrolling past its height would take. It doesn't play or pause any media; background play carries on. **Auto-scroll** is disabled in a book without images.
-- **Mixed** (the default): scrolls the same way; when the middle of a video or audio reaches the centre of the view it stops there and plays it (sections only and play position memory apply), then scrolls on. When the very next page is a video or audio too, it goes straight to it (centred) and plays it instead of scrolling there. It always goes in page order. At the start it begins with the current track if it is in view (carrying on if it is playing), otherwise with the media nearest the centre of the view, or simply scrolls when there is none; it doesn't interrupt background play until it reaches a media.
-- **Media**: doesn't scroll; starts with a media in view (picked as in Mixed mode; with none in view, the nearest one after the view, scrolled to the centre first), and when it ends moves on to the next one in page order, scrolling it to the centre. **Auto-scroll** is disabled in a book without media.
+- **Mixed** (the default): scrolls the same way; when the middle of the view reaches the top of a video or audio page it jumps straight to centre it (at the very start or end of the book, as far as it goes), stops there and plays it (sections only and play position memory apply), with the reading focus on it, then scrolls on. When the very next page is a video or audio too, it goes straight to it (centred) and plays it instead of scrolling there. It always goes in page order. At the start it begins with the reading focus if that is a video or audio that can play (carrying on if it is playing), otherwise it simply scrolls; it doesn't interrupt background play until it reaches a media.
+- **Media**: doesn't scroll; starts with the reading focus if that is a video or audio that can play, otherwise with the nearest one after the view, scrolled to the centre first, and when it ends it moves on to the next one in page order, scrolling it to the centre. **Auto-scroll** is disabled in a book without media.
 
 A media played by auto-scroll becomes the current track (replacing the previous one, shown in the page) but doesn't read or change the play list; when it ends, auto-scroll decides what comes next. Playing or pausing any media by hand while auto-scroll runs: if it is the one auto-scroll is playing, it pauses and auto-scroll stops; if it is another media, auto-scroll stops and that media plays in the background; a background track unrelated to auto-scroll (in Comic mode, or in Mixed mode before a media is reached) can be paused or move on without affecting auto-scroll.
 
@@ -358,7 +358,7 @@ Opening `index.html` straight from disk does not work, because installing, offli
 | `index.html`, `src/style.css` | Markup, icons and styles |
 | `src/app.mjs` | Start-up: builds the context the modules share, installs the feature modules in order, loads the books and opens the last one read |
 | `src/core/control.mjs` | Control bar play modes, speed ranges and steps, button layout of the three zones, which buttons each mode disables |
-| `src/core/engine.mjs` | Auto-scroll rules: scroll speed, the next step (scroll / stop and play / jump / hold / end of book), Comic mode's runs of images, page by page in single file mode, the next book for the cross-book loop, screen turns landing on a video |
+| `src/core/engine.mjs` | Auto-scroll and `W` / `S` rules: scroll speed, the next step (scroll / stop and play / jump / hold / end of book), the next step of `W` / `S` (landing on media), Comic mode's runs of images, page by page in single file mode, the next book for the cross-book loop, screen turns landing on a video |
 | `src/core/lang.mjs` | Built-in translations |
 | `src/core/match.mjs` | Matching missing books (volume by volume) to folders, tag colours |
 | `src/core/merge.mjs` | Field-by-field / entry-by-entry merging when several windows save the same book |
