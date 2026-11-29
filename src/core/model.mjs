@@ -170,9 +170,9 @@ export function cellRatio(pages) {
 export const stem = (name) => name.replace(/\.[^./\s]{1,8}$/, '');
 // 只为可见项创建元素；累计高度同时用于虚拟窗口、长图内跳转和续读。
 // 媒体页：视频的宽度规则与图片相同、高度按帧比例（尺寸未知时按 16:9），高于 cap（阅读视窗高度）时等比缩小到正好一屏；
-// 音频在正文里是固定高度的卡片（AUDIO_H：文件名、3 行字幕区、控件）。
+// 音频在正文里是固定高度的卡片（AUDIO_H：上下各 24px 的空白、文件名、4 行字幕区、控件，样式在 media/shell.css）。
 // nav：缩略图栏的排版（宽度一律铺满），视频、音频是与全屏缩略图格子同样比例的小块（cellRatio；nav 为数字时即用它作比例）。
-export const AUDIO_H = 188;
+export const AUDIO_H = 246;
 export function offsets(pages, width, fit, cap = Infinity, nav = false) {
   const starts = [0],
     cell = nav ? width * (typeof nav === 'number' ? nav : cellRatio(pages)) : 0;

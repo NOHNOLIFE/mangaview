@@ -1,7 +1,8 @@
-// 总控栏上悬停弹出的小面板：速率、音量（dial）。悬停 / 聚焦弹出、定位与收起见 ui/hoverpop.mjs（播放模式、「⋯」同样用它）。
+// 总控栏上悬停弹出的小面板：速率、音量（dial）。悬停 / 聚焦弹出、定位与收起见 ui/hoverpop.mjs（「⋯」同样用它）。
 // dial：按钮显示数字或图标，面板是滑杆 + 常用档位（音量另有静音）；在按钮上滚轮、按方向键直接逐档调整；点击按钮由调用方决定（速率回到 1.0，音量静音）。
 // volumeDial：音量按钮与它的小面板（统一音量 ctx.media，media/volume.mjs），总控栏与画中画面板标题行（media/pipview.mjs）是同一个组件：
-// 图标随音量与静音，点击静音 / 取消，滚轮、方向键逐档 5%，面板里是静音、滑杆与 25 / 50 / 75 / 100% 档位。按钮与面板建好后可以放进
+// 图标随音量与静音，点击静音 / 取消，滚轮、方向键逐档 5%，面板里是静音（图标表示当前状态：静音时带 ×，有声音时不带；按下 = 静音中）、
+// 滑杆与 25 / 50 / 75 / 100% 档位。按钮与面板建好后可以放进
 // 别的文档（弹出层须与按钮在同一个文档里，hoverpop 按按钮所在的文档工作）；hud 为提示浮层（hud.mjs 的实例）时调音量的提示显示在那里。
 // volumeDial(ctx, {cls, hud}) → {button, pop, sync()（音量、静音或语言变了时调用）, hide(), nudge(d)（逐档，d 为 ±1）}。
 import { extend } from '../core/lang.mjs';
@@ -125,7 +126,7 @@ export function volumeDial(ctx, { cls = '', hud = null } = {}) {
   function sync() {
     d.sync();
     const m = M()?.muted;
-    setIcon(mute, m ? 'volume' : 'volume-x');
+    setIcon(mute, m ? 'volume-x' : 'volume'); // 图标表示当前状态：静音时带 ×；提示写点击后的动作
     setLabel(mute, t(m ? 'cbUnmute' : 'cbMute'));
     mute.setAttribute('aria-pressed', String(!!m));
   }

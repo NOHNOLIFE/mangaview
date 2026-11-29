@@ -346,13 +346,16 @@ try {
   assert.equal(await js('controlbar.hidden'), true, 'Bottom edge needs a short dwell');
   await wait(() => js('!controlbar.hidden'));
   await settle('#controlbar');
-  // 只有一本书：上一本 / 下一本变灰。
-  assert.deepEqual(await labels(), [
-    ['prev', prev, prev, true],
-    ['toStart', toTop, toTop, false],
-    ['toEnd', toEnd, toEnd, false],
-    ['next', next, next, true],
-  ]);
+  // 只有一本书：上一本 / 下一本变灰（窄时书首 / 书尾在「⋯」里，按名称比）。
+  assert.deepEqual(
+    (await labels()).sort((a, b) => a[0].localeCompare(b[0])),
+    [
+      ['next', next, next, true],
+      ['prev', prev, prev, true],
+      ['toEnd', toEnd, toEnd, false],
+      ['toStart', toTop, toTop, false],
+    ],
+  );
   // 位置（当前页 / 总页数 · 进度）在顶部名称区。
   const posText = () => js('bookMeta.textContent');
   assert.match(await posText(), /^\d+ \/ 12 · \d+%$/, 'Position: read / total · progress');

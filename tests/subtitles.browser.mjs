@@ -298,26 +298,26 @@ try {
     `(()=>{const n=node('02 song.wav'),k=n.querySelector('.mv-card').getBoundingClientRect(),c=n.querySelector('.mv-cue').getBoundingClientRect();return [c.left>=k.left,c.right<=k.right,c.top>=k.top,c.bottom<=k.bottom,c.height>0];})()`,
   );
   assert.deepEqual(card, [true, true, true, true, true], 'Inside the audio card');
-  // 音频卡片的字幕区固定 3 行高：超过 3 行的省略，字幕不超出字幕区，卡片高度不变。
+  // 音频卡片的字幕区固定 4 行高：超过 4 行的省略，字幕不超出字幕区，卡片高度不变。
   const audioBox = () =>
     js(
       `(()=>{const n=node('02 song.wav'),s=n.querySelector('.mv-card>.mv-subs').getBoundingClientRect(),c=n.querySelector('.mv-cue'),r=c.getBoundingClientRect();return {card:n.querySelector('.mv-card').getBoundingClientRect().height,inside:r.top>=s.top-.5&&r.bottom<=s.bottom+.5,lines:Math.round(r.height/parseFloat(getComputedStyle(c).lineHeight)),own:c.parentNode.classList.contains('mv-subs')};})()`,
     );
   const oneLine = await audioBox();
   assert.deepEqual([oneLine.inside, oneLine.lines, oneLine.own], [true, 1, true], JSON.stringify(oneLine));
-  // 音频卡片的字幕：20px 字、26px 行高，3 行正好放满字幕区。
+  // 音频卡片的字幕：20px 字（卡片宽时）、26px 行高，4 行正好放满字幕区。
   assert.deepEqual(
     await js(
       `(()=>{const n=node('02 song.wav'),s=getComputedStyle(n.querySelector('.mv-cue'));return [parseFloat(s.fontSize),parseFloat(s.lineHeight),n.querySelector('.mv-card>.mv-subs').getBoundingClientRect().height];})()`,
     ),
-    [20, 26, 78],
+    [20, 26, 104],
   );
   await js(`node('02 song.wav').querySelector('.mv-cue').textContent='L1\\nL2\\nL3\\nL4\\nL5'`);
   const fiveLines = await audioBox();
   assert.deepEqual(
     [fiveLines.card, fiveLines.inside, fiveLines.lines],
-    [oneLine.card, true, 3],
-    'At most 3 lines in the audio card',
+    [oneLine.card, true, 4],
+    'At most 4 lines in the audio card',
   );
   await js(`seekTo('02 song.wav',2.5)`);
   assert.equal(await js(`cue('02 song.wav')`), 'Lyric two');

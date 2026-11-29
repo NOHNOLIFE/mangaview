@@ -1,13 +1,18 @@
 // 总控栏：取代原来的底部操作栏。鼠标贴近底缘稍作停留即弹出、移开后收起（设置里可关闭底缘弹出），按 T 与顶部工具栏一起显示 / 收起。
 // 默认一行，分三区（排布见 core/control.mjs 的 ZONES，左右对称，大按钮在正中）：
 // - 左（阅读）：上一本、书首、书尾、下一本（书架有筛选时带小圆点，只在筛选结果内切换）│ 滚动速率。
-// - 中（运行）：播放模式（二级按钮：图标是当前模式，悬停 / 聚焦在上方弹出三种模式，点击轮换）、只播区段、
-//   「自动滚动」（唯一的主按钮，= 空格；运行中显示暂停图标，再按停止；漫画模式下书里没有图片、影音模式下没有媒体时禁用，提示里写明原因）、
+// - 中（运行）：滚动模式（三段式：漫画、混合、影音三段常显，当前段按下，点一段切换，方向键逐段切换）、只播区段、
+//   「自动滚动」（唯一的主按钮，= 空格；运行中显示暂停图标，再按停止；任何书里都可用）、退出折叠（有折叠生效时可用，否则变暗；
+//   点击 ctx.fold.exit()，ctx.fold 不存在时按「模式不是混合或开着只播区段」判断、自己停止自动滚动并切回混合、关闭只播区段）、
 //   单文件模式、循环（三态：单文件 / 本书 / 跨书，图标与提示随当前态，点击轮换，ctx.transport.loop）。
-// - 右（媒体）：上一个媒体、下一个媒体（有当前曲目时在播放列表里切换，见 media/driver.mjs step）│ 播放速率、音量、字幕（作用于文件栏显示的那个媒体：开 / 关，
-//   多个字幕时弹出选择菜单，菜单与开关在 media/subtitles.mjs；没有字幕或不是媒体时变灰）。本书没有媒体且没有当前曲目时除字幕外变灰。
+//   中区以大按钮为界分成等宽的两半（.cb-half），大按钮在总控栏正中；分两行时不再等宽。
+// - 右（媒体）：上一个媒体、下一个媒体（有当前曲目时在播放列表里切换，见 media/driver.mjs step）│ 播放速率、字幕（作用于文件栏显示的那个媒体：开 / 关，
+//   多个字幕时弹出选择菜单，菜单与开关在 media/subtitles.mjs；没有字幕或不是媒体时变灰）、音量。本书没有媒体且没有当前曲目时除字幕外变灰。
 // 速率按钮只显示一位小数的数字（不带「×」，与其他图标按钮同宽），提示与小面板里带「×」。
-// 二级按钮（播放模式、速率、音量、「⋯」）悬停或键盘聚焦即在按钮正上方弹出，移开收起（ui/hoverpop.mjs）。
+// 二级按钮（速率、音量、「⋯」）悬停或键盘聚焦即在按钮正上方弹出，移开收起（ui/hoverpop.mjs）。
+// 固定（布局类偏好 'cbPin'，开关在文件栏标题行最右端，filebar.mjs）：总控栏（含文件栏）停靠在阅读区底部常显（.docked，占满阅读区宽度），
+// 阅读区让出它的高度（根元素的 --cbpin，style.css；视窗中心的内容不动由正文的尺寸变化处理）；底缘呼出、移开收起、Esc 与 T 都不再收起它
+// （T 只开关顶部工具栏）。视频全屏时不停靠，照常由底缘弹出。
 // 书名与阅读进度在顶部工具栏下方的名称区（toolbar.mjs）。三区那一行的上方是文件栏的行容器（#filebar，内容由文件栏模块放入；
 // 空时 hidden、不占高度），与总控栏一起显示 / 收起、同宽：经 ctx.controlBar.fileRow 取得，显示 / 收起时派发 'controlbar'（是否显示）。
 // 状态在 ctx.transport（transport.mjs）与 ctx.media（media/driver.mjs）；禁用规则在 core/control.mjs（变暗禁用，不隐藏、不移动）。
@@ -26,12 +31,17 @@ import {
   arrange,
   nextMode,
   nextLoop,
+  folding,
 } from '../core/control.mjs';
 import { make, icon } from '../ui/dom.mjs';
-import { hasImages } from './transport.mjs';
+import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
-import { hoverPop, morePop } from '../ui/hoverpop.mjs';
-import { dial, arrows, volumeDial } from './controlbar-dial.mjs';
+import { morePop } from '../ui/hoverpop.mjs';
+import { dial, volumeDial } from './controlbar-dial.mjs';
+
+addIcons({
+  'fold-exit': '<path d="M12 22v-6M12 8V2M4 12h16M15 19l-3 3-3-3M15 5l-3-3-3 3"/>',
+});
 
 extend({
   tbEdgeBottom: [
@@ -49,7 +59,7 @@ extend({
   cbScrollRate: ['Scroll speed', '滚动速率', 'スクロール速度', '스크롤 속도'],
   cbPlayRate: ['Playback speed', '播放速率', '再生速度', '재생 속도'],
   cbSingle: ['Single file', '单文件模式', '1 ファイルずつ表示', '한 파일씩 보기'],
-  cbMode: ['Play mode', '播放模式', '再生モード', '재생 모드'],
+  cbMode: ['Scroll mode', '滚动模式', 'スクロールモード', '스크롤 모드'],
   cbComic: ['Comic', '漫画', '漫画', '만화'],
   cbMixed: ['Mixed', '混合', 'ミックス', '혼합'],
   cbMedia: ['Media', '影音', 'メディア', '미디어'],
@@ -58,13 +68,7 @@ extend({
   cbMore: ['More', '更多', 'その他', '더 보기'],
   cbAutoScroll: ['Auto-scroll', '自动滚动', '自動スクロール', '자동 스크롤'],
   cbAutoScrollStop: ['Stop auto-scroll', '停止自动滚动', '自動スクロールを停止', '자동 스크롤 중지'],
-  cbNoImages: ['no images in this book', '本书没有图片', 'この本に画像がありません', '이 책에 이미지 없음'],
-  cbNoMedia: [
-    'no videos or audio in this book',
-    '本书没有视频、音频',
-    'この本に動画・音声がありません',
-    '이 책에 동영상·오디오 없음',
-  ],
+  cbFoldExit: ['Exit folding', '退出折叠', '折りたたみを解除', '접기 해제'],
   cbLoopFile: ['Loop: single file', '循环：单文件', 'ループ：1 ファイル', '반복: 파일 하나'],
   cbLoopBook: ['Loop: this book', '循环：本书', 'ループ：この本', '반복: 이 책'],
   cbLoopBooks: ['Loop: across books', '循环：跨书', 'ループ：本をまたぐ', '반복: 책 넘어'],
@@ -164,24 +168,42 @@ export function install(ctx) {
   });
   btns.scrollRate = scrollDial.button;
 
-  // 中区：播放模式是二级按钮（图标为当前模式；悬停 / 聚焦弹出三种模式，与速率小面板的交互一致；点击轮换，方向键逐个切换）。
-  const modeBtn = btn(
-      'mode',
-      MODE_ICON.mixed,
-      () => t('cbMode') + ' · ' + t(MODE_LABEL[T()?.mode ?? 'mixed']),
-      () => T().setMode(nextMode(T().mode)),
-    ),
-    modePop = make('div', 'cb-pop mode-pop');
-  modePop.dataset.for = 'mode';
-  modePop.setAttribute('role', 'radiogroup');
+  // 中区：滚动模式是三段式按钮（三段常显，当前段按下；点一段切换；方向键逐段切换，两端相接，键盘焦点跟到新的当前段）。
+  const modeSeg = make('div', 'cb-seg');
+  modeSeg.dataset.id = 'mode';
+  modeSeg.setAttribute('role', 'radiogroup');
+  btns.mode = modeSeg;
+  const segs = {};
   for (const m of MODES) {
-    const b = btn('mode-' + m, MODE_ICON[m], MODE_LABEL[m], () => T().setMode(m), 'cb-mode');
+    const b = btn(
+      'mode-' + m,
+      MODE_ICON[m],
+      () => t('cbMode') + ' · ' + t(MODE_LABEL[m]),
+      () => T().setMode(m),
+      'cb-mode',
+    );
     b.setAttribute('role', 'radio');
     b.dataset.mode = m;
-    modePop.append(b);
+    b.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (d == null) return;
+      e.preventDefault();
+      e.stopPropagation(); // 不翻屏
+      T().setMode(nextMode(T().mode, d));
+      segs[T().mode].focus();
+    });
+    segs[m] = b;
+    modeSeg.append(b);
   }
-  const modeHover = hoverPop(modeBtn, modePop);
-  arrows(modeBtn, (d) => T().setMode(nextMode(T().mode, d)));
+  // 退出折叠：ctx.fold（reader/fold.mjs）提供时用它；不存在时按滚动模式与只播区段判断，自己停止自动滚动、切回混合、关闭只播区段。
+  const folded = () => (ctx.fold ? !!ctx.fold.on : folding(T()));
+  function exitFold() {
+    if (ctx.fold?.exit) return ctx.fold.exit();
+    if (T().running) T().stop();
+    T().setMode('mixed');
+    T().setSectionsOnly(false);
+  }
+  const foldExit = btn('foldExit', 'fold-exit', 'cbFoldExit', () => exitFold());
   const sections = btn('sections', 'sections', 'mvSections', () => T().setSectionsOnly(!T().sectionsOnly), 'cb-toggle'),
     play = btn('play', 'autoscroll', 'cbAutoScroll', () => T().toggle(), 'cb-play'),
     single = btn('single', 'single-file', 'cbSingle', () => T().setSingle(!T().single), 'cb-toggle'),
@@ -230,16 +252,18 @@ export function install(ctx) {
   document.body.append(bar);
 
   // ---- 排布：按 core/control.mjs 的 arrange 把按钮（连同它的小面板）、分隔线、「⋯」放进各区与「⋯」弹出层。
-  const popOf = { scrollRate: scrollDial.pop, playRate: playDial.pop, volume: volDial.pop, mode: modePop };
+  const popOf = { scrollRate: scrollDial.pop, playRate: playDial.pop, volume: volDial.pop };
   const parts = {
     left: { row: left, sep: sep(), more: moreL },
     mid: { row: mid },
     right: { row: right, sep: sep(), more: moreR },
   };
+  // 中区的两半：大按钮之前、之后（等宽，大按钮正中）。
+  const halfA = make('div', 'cb-half cb-half-a'),
+    halfB = make('div', 'cb-half cb-half-b');
   let compacted = null;
   function hidePops() {
     for (const d of dials) d.hide();
-    modeHover.hide();
     closeMore(moreL);
     closeMore(moreR);
   }
@@ -251,7 +275,12 @@ export function install(ctx) {
       const nodes = (id) =>
         id === '|' ? [p.sep] : id === 'more' ? [p.more.b, p.more.pop] : [btns[id], ...(popOf[id] ? [popOf[id]] : [])];
       const { row, more: inMore } = arrange(name, compact);
-      p.row.replaceChildren(...row.flatMap(nodes));
+      if (name === 'mid') {
+        const k = row.indexOf('play');
+        halfA.replaceChildren(...row.slice(0, k).flatMap(nodes));
+        halfB.replaceChildren(...row.slice(k + 1).flatMap(nodes));
+        p.row.replaceChildren(halfA, ...nodes('play'), halfB);
+      } else p.row.replaceChildren(...row.flatMap(nodes));
       p.more?.pop.replaceChildren(...inMore.flatMap(nodes));
     }
     bar.classList.toggle('compact', compact);
@@ -261,11 +290,10 @@ export function install(ctx) {
   // ---- 状态显示
   const showing = () => ctx.showing(bar);
   const others = () => !!ctx.current && ctx.readingList(ctx.current).some((b) => b !== ctx.current);
-  let hasMedia = false,
-    images = true;
+  let hasMedia = false;
   function texts() {
     bar.setAttribute('aria-label', t('controlBar'));
-    modePop.setAttribute('aria-label', t('cbMode'));
+    modeSeg.setAttribute('aria-label', t('cbMode'));
     for (const b of Object.values(btns)) if (b.label) setLabel(b, labelOf(b));
   }
   function syncBooks() {
@@ -284,7 +312,7 @@ export function install(ctx) {
   }
   function syncSteps() {
     if (!showing()) return; // 要逐页查找，只在显示时计算
-    const off = disabledControls({ mode: T().mode, hasMedia, hasTrack: !!M()?.hasTrack?.(), hasImages: images });
+    const off = disabledControls({ mode: T().mode, hasMedia, hasTrack: !!M()?.hasTrack?.() });
     mediaPrev.disabled = off.has('mediaPrev') || !M()?.canStep(-1);
     mediaNext.disabled = off.has('mediaNext') || !M()?.canStep(1);
     syncSubs();
@@ -301,21 +329,21 @@ export function install(ctx) {
   }
   function syncTransport() {
     hasMedia = !!M()?.hasMedia(ctx.current);
-    images = !ctx.current || hasImages(ctx.current);
     const tr = T(),
-      off = disabledControls({ mode: tr.mode, hasMedia, hasTrack: !!M()?.hasTrack?.(), hasImages: images });
+      off = disabledControls({ mode: tr.mode, hasMedia, hasTrack: !!M()?.hasTrack?.(), folded: folded() });
     pressed(sections, tr.sectionsOnly);
     pressed(single, tr.single);
-    // 自动滚动：运行中是暂停图标（再按停止）；禁用时提示里写明原因。
+    // 自动滚动：运行中是暂停图标（再按停止）。
     setIcon(play, tr.running ? 'pause' : 'autoscroll');
     play.label = tr.running ? 'cbAutoScrollStop' : 'cbAutoScroll';
-    play.disabled = off.has('play');
-    setLabel(play, t(play.label) + (play.disabled ? ' · ' + t(tr.mode === 'comic' ? 'cbNoImages' : 'cbNoMedia') : ''));
+    setLabel(play, t(play.label));
     pressed(play, tr.running);
-    setIcon(modeBtn, MODE_ICON[tr.mode]);
-    setLabel(modeBtn, labelOf(modeBtn));
-    for (const b of modePop.children) b.setAttribute('aria-checked', String(b.dataset.mode === tr.mode));
-    for (const id of ['scrollRate', 'playRate', 'volume']) btns[id].disabled = off.has(id);
+    // 滚动模式：当前段按下，只有它在 Tab 顺序里。
+    for (const [m, b] of Object.entries(segs)) {
+      b.setAttribute('aria-checked', String(m === tr.mode));
+      b.tabIndex = m === tr.mode ? 0 : -1;
+    }
+    for (const id of ['scrollRate', 'playRate', 'volume', 'foldExit']) btns[id].disabled = off.has(id);
     // 循环：三态各一个图标，提示写明当前态。
     setIcon(loop, LOOP_ICON[tr.loop]);
     loop.label = LOOP_LABEL[tr.loop];
@@ -337,10 +365,12 @@ export function install(ctx) {
   }
 
   // ---- 窄窗口：一行放不下时先收次要按钮（仍一行），仍放不下再分两行（中区一行，左、右区并排一行）。
+  // 中区的两半被挤得不等宽（大按钮不在正中）也算放不下。
   const overflows = () =>
     bar.scrollWidth > bar.clientWidth + 1 ||
     zones.scrollWidth > zones.clientWidth + 1 ||
-    [...zones.children].some((z) => z.scrollWidth > z.clientWidth + 1);
+    [...zones.children].some((z) => z.scrollWidth > z.clientWidth + 1) ||
+    Math.abs(halfA.offsetWidth - halfB.offsetWidth) > 1;
   function fit() {
     if (bar.hidden) return;
     bar.classList.remove('stacked');
@@ -365,9 +395,10 @@ export function install(ctx) {
     };
   function show(on, edge = false) {
     stay();
-    if (on) auto = edge;
+    if (!on && docked()) return; // 固定时常显
+    if (on) auto = edge && !docked();
     ctx.fade(bar, on);
-    document.body.classList.toggle('controlbar-open', on);
+    document.body.classList.toggle('controlbar-open', on && !docked()); // 固定时页码提示让到总控栏上方，不隐藏（style.css）
     if (on) {
       syncAll();
       fit();
@@ -408,6 +439,7 @@ export function install(ctx) {
     main.focus();
   });
   ctx.on('select', () => {
+    dock();
     if (!ctx.current) show(false);
     else setTimeout(() => (showing() ? syncAll() : syncTransport()));
   });
@@ -415,15 +447,17 @@ export function install(ctx) {
   ctx.on('synced', (book) => book === ctx.current && syncTransport());
   // 开关与模式的状态随时更新（不显示时也保持最新，开销很小）；逐页查找只在显示时更新。
   ctx.on('transport', syncTransport);
+  ctx.on('fold', syncTransport); // 折叠规则变了（reader/fold.mjs）：「退出折叠」的可用状态
   ctx.on('media', (key) => {
     if (key === 'time' || key === 'display') return;
+    if (key === 'full') dock(); // 视频全屏时不停靠
     if (key === 'track') syncTransport();
     else if (key === 'current' || key === 'state') syncSteps();
     else syncMedia();
   });
   ctx.on('lang', () => showing() && (syncAll(), fit()));
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && showing()) show(false);
+    if (e.key === 'Escape' && showing() && !docked()) show(false);
   });
   document.addEventListener('pointermove', (e) => {
     const mouse = e.pointerType === 'mouse' && !e.buttons;
@@ -434,7 +468,7 @@ export function install(ctx) {
         showTimer = 0;
         if (ctx.current && !dialog()) show(true, true);
       }, DWELL);
-    if (showing() && e.pointerType === 'mouse') {
+    if (showing() && e.pointerType === 'mouse' && !docked()) {
       if (bar.contains(e.target)) auto = true;
       if (!auto) return;
       if (bar.contains(e.target) || nearBottom(e)) stay();
@@ -448,6 +482,41 @@ export function install(ctx) {
   document.addEventListener('pointerout', (e) => {
     if (!e.relatedTarget) cancel();
   });
+  // ---- 固定：停靠在阅读区底部常显，阅读区让出它的高度（--cbpin）。
+  const PIN = 'cbPin';
+  ctx.prefs?.add(PIN);
+  let pinned = ctx.get(PIN, false) === true,
+    isDocked = false;
+  const docked = () => isDocked;
+  function dock() {
+    const want = pinned && !!ctx.current && !document.body.classList.contains('mv-fullvideo');
+    if (want === isDocked) return;
+    isDocked = want;
+    bar.classList.toggle('docked', want);
+    if (want) {
+      show(true);
+      room();
+    } else {
+      document.documentElement.style.removeProperty('--cbpin');
+      show(false);
+    }
+  }
+  // 阅读区让出的高度：总控栏的高度（文件栏固定时播放行始终占位，切换文件类型高度不变，filebar.mjs）。
+  function room() {
+    if (!isDocked) return;
+    const h = Math.ceil(bar.offsetHeight) + 'px',
+      root = document.documentElement.style;
+    if (root.getPropertyValue('--cbpin') !== h) root.setProperty('--cbpin', h);
+  }
+  new ResizeObserver(room).observe(bar);
+  function pin(on) {
+    on = !!on;
+    if (on === pinned) return;
+    pinned = on;
+    ctx.put(PIN, on);
+    ctx.emit('controlbar', showing(), 'pin'); // 先让文件栏按固定排好（播放行占位），阅读区只让出一次最终的高度
+    dock();
+  }
   // 书首 / 书尾只滚动（已在首尾时变灰），切书交给两端的上一本 / 下一本；Home / End 在首尾再按一次切书的键盘行为不变（keys.mjs）。
   ctx.actions.toStart = () => {
     if (!ctx.atStart()) ctx.toStart();
@@ -465,6 +534,7 @@ export function install(ctx) {
     get: () => ctx.get('edgeBottom', true),
     set: (v) => ctx.put('edgeBottom', !!v),
   });
-  // show(是否显示)：按 T 时与工具栏一起开关（keys.mjs）；fileRow：文件栏的行容器；showing()：总控栏是否显示。
-  ctx.controlBar = { show: (on) => show(!!on), fit, fileRow, showing };
+  // show(是否显示)：按 T 时与工具栏一起开关（keys.mjs；固定时不收起）；fileRow：文件栏的行容器；showing()：总控栏是否显示；
+  // pinned()：是否开着「固定」；pin(开关)：固定 / 取消（派发 'controlbar'（是否显示, 'pin')）；docked()：是否正停靠在底部（固定且不在视频全屏）。
+  ctx.controlBar = { show: (on) => show(!!on), fit, fileRow, showing, pinned: () => pinned, pin, docked };
 }
