@@ -1,18 +1,39 @@
 // 统一的测试入口（无依赖）：
 //   node tests/run.mjs                                  只跑核心测试（tests/core/*.test.mjs）
-//   node tests/run.mjs "<浏览器路径>" [名称…] [--jobs=N]  先跑核心测试，再并行跑浏览器测试（tests/browser.mjs 与 tests/*.browser.mjs），
+//   node tests/run.mjs "<浏览器路径>" [名称…] [选项]      先跑核心测试，再并行跑浏览器测试（tests/browser.mjs 与 tests/*.browser.mjs），
 //                                                       给了名称时只跑文件名包含其中任一名称的浏览器测试
-// 并行：同时最多 N 个浏览器测试（默认 4，也可用环境变量 MV_JOBS；--jobs=1 即串行）。每个测试用自己的临时配置、端口，互不相干；
-// 各文件的输出攒到它结束时一次打印，不互相穿插。量性能的测试（SOLO）在其余都跑完之后单独跑；失败的最后逐个单独重跑一次
-// （排除并行时偶发的时序超时）。
-// 最后列出通过 / 失败清单、最慢的几个文件和总用时，有失败时退出码为 1。测试里的浏览器一律静音启动（tests/chrome.mjs）。
+// 选项：
+//   --jobs=N   同时最多 N 个浏览器测试（默认 4，也可用环境变量 MV_JOBS；--jobs=1 即串行）。
+//   --failed   只重跑至今还没通过的文件（失败记录在 tests/.last/results.json，跑通一个去掉一个；没有记录时只跑核心测试）。
+//              改完失败的测试用它复查，不必再跑全量。
+//   --soft     断言失败不中止（tests/soft.mjs）：一次运行列出一个文件里全部失败的断言（「SOFT FAIL n: …」），有失败时该文件仍算失败。
+//              排查「一处改动让很多断言一起失败」时用；最终确认不带它。
+//   --verbose  把每个文件的完整输出打印到终端（默认只打印结果行与失败的片段）。
+// 输出（默认精简，几十行以内，不必重定向）：每个文件结束时一行「ok / FAILED 名称 用时」，失败的另附它输出的结尾（断言信息与堆栈）；
+// 完整输出一律写进 tests/.last/log.txt（含各文件的 PASS 说明），结果写进 tests/.last/results.json（通过 / 失败 / 重试 / 用时）。
+// 并行：每个测试用自己的临时配置、端口，互不相干。按上次记录的用时从长到短开跑（tests/.last/times.json，没有记录的排最前），
+// 慢文件不会落在最后单独拖长总用时。量性能的测试（SOLO）在其余都跑完之后单独跑；失败的最后逐个单独重跑一次（排除并行时偶发的时序超时）。
+// 最后列出失败清单、重试过的文件、最慢的几个文件和总用时，有失败时退出码为 1。测试里的浏览器一律静音启动（tests/chrome.mjs）。
 import { spawn } from 'node:child_process';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, stat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../', import.meta.url)),
+  lastDir = new URL('./.last/', import.meta.url);
 const argv = process.argv.slice(2),
   flags = argv.filter((a) => a.startsWith('--')),
-  [browser, ...filters] = argv.filter((a) => !a.startsWith('--'));
+  [browser, ...names] = argv.filter((a) => !a.startsWith('--'));
+const has = (f) => flags.includes(f),
+  VERBOSE = has('--verbose'),
+  SOFT = has('--soft'),
+  ONLY_FAILED = has('--failed');
+const known = ['--verbose', '--soft', '--failed'],
+  unknown = flags.filter((f) => !known.includes(f) && !f.startsWith('--jobs='));
+const USAGE =
+  'Usage: node tests/run.mjs ["<chrome-or-edge-executable>" [name...] [--jobs=N] [--failed] [--soft] [--verbose]]';
+if (unknown.length) {
+  console.error('Unknown option: ' + unknown.join(' ') + '\n' + USAGE);
+  process.exit(2);
+}
 const jobsArg = flags.find((a) => a.startsWith('--jobs='))?.slice(7) ?? process.env.MV_JOBS,
   JOBS = Math.max(1, Math.floor(Number(jobsArg)) || 4);
 if (
@@ -22,24 +43,35 @@ if (
     () => false,
   ))
 ) {
-  console.error(
-    'Browser not found: ' +
-      browser +
-      '\nUsage: node tests/run.mjs ["<chrome-or-edge-executable>" [name...] [--jobs=N]]',
-  );
+  console.error('Browser not found: ' + browser + '\n' + USAGE);
   process.exit(2);
 }
 const LIMIT = 10 * 60 * 1000; // 单个测试文件的时限
-// 最慢的几个文件排在最前面开跑（否则按字母序排在末尾的慢文件会单独拖长总用时）；按结尾「Slowest」一行的结果维护。
-const SLOW = ['transport', 'dragscroll', 'help', 'sections'];
 const SOLO = ['readinglist'];
-const rank = (f) => {
-  const i = SLOW.indexOf(f.replace('.browser.mjs', ''));
-  return i < 0 ? SLOW.length : i;
-};
+const TAIL_LINES = 40,
+  TAIL_CHARS = 4000; // 失败时附在结果行后面的输出片段的上限
 const secs = (ms) => (ms / 1000).toFixed(1) + ' s';
-// 跑一个测试进程：输出攒起来，结束时连同用时一次打印。→ {ok, ms}
-function run(args, label, brief = false) {
+const short = (f) => f.replace('.browser.mjs', '');
+const readJson = (name, fallback) =>
+  readFile(new URL(name, lastDir), 'utf8').then(
+    (s) => JSON.parse(s),
+    () => fallback,
+  );
+await mkdir(lastDir, { recursive: true });
+const before = await readJson('results.json', null),
+  durations = await readJson('times.json', {}),
+  log = [];
+// 失败的片段：从第一处报错（断言、异常、超时）起到结尾，过长时只留结尾。
+function excerpt(text) {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim()),
+    at = lines.findIndex((l) => /SOFT FAIL|AssertionError|Error[:\s[]|Timed out|timed out|✖/.test(l));
+  let part = lines.slice(at < 0 ? -TAIL_LINES : at);
+  if (part.length > TAIL_LINES) part = [...part.slice(0, 12), '  …', ...part.slice(12 - TAIL_LINES)];
+  const out = part.join('\n');
+  return out.length > TAIL_CHARS ? out.slice(0, 1200) + '\n  …\n' + out.slice(1200 - TAIL_CHARS) : out;
+}
+// 跑一个测试进程：输出攒起来，结束时写进完整日志，终端只打印结果行（失败时附片段）。→ {ok, ms}
+function run(args, label, { core = false, brief = false } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now(),
       out = [];
@@ -52,16 +84,26 @@ function run(args, label, brief = false) {
       done = true;
       clearTimeout(timer);
       const ms = Date.now() - t0;
-      console.log('\n=== ' + label + ' — ' + (ok ? 'ok' : 'FAILED') + ', ' + secs(ms) + ' ===');
-      let text = Buffer.concat(out).toString().trimEnd();
-      // 核心测试通过时只留统计行（逐条的 ✔ 很长）；失败时原样打印。
-      if (brief && ok)
-        text = text
-          .split('\n')
-          .filter((l) => /^ℹ (tests|pass|fail) /.test(l))
-          .join('\n');
-      if (text) console.log(text);
-      if (note) console.error(note);
+      const text = (Buffer.concat(out).toString().trimEnd() + (note ? '\n' + note : '')).trimEnd();
+      log.push('=== ' + label + ' — ' + (ok ? 'ok' : 'FAILED') + ', ' + secs(ms) + ' ===\n' + text + '\n');
+      let line = (ok ? 'ok      ' : 'FAILED  ') + label + '  ' + secs(ms);
+      // 核心测试通过时附统计行。
+      if (core && ok)
+        line +=
+          '  (' +
+          text
+            .split('\n')
+            .filter((l) => /^ℹ (tests|pass|fail) /.test(l))
+            .map((l) => l.slice(2))
+            .join(', ') +
+          ')';
+      console.log(line);
+      if (VERBOSE && text) console.log(text + '\n');
+      else if (!ok && text) {
+        // 之后还要单独重跑的（brief）先只给第一行原因，重跑仍失败再给完整片段。
+        const part = excerpt(text);
+        console.log((brief ? part.split('\n')[0] + '  (will retry alone)' : part).replace(/^/gm, '    '));
+      }
       resolve({ ok, ms });
     };
     const timer = setTimeout(() => {
@@ -75,24 +117,35 @@ function run(args, label, brief = false) {
 const started = Date.now(),
   passed = [],
   failed = [],
+  retried = [],
   times = [];
-((await run(['--test', 'tests/core/*.test.mjs'], 'core', true)).ok ? passed : failed).push('core');
+((await run(['--test', 'tests/core/*.test.mjs'], 'core', { core: true })).ok ? passed : failed).push('core');
 if (browser) {
-  const files = (await readdir(new URL('./', import.meta.url)))
+  const wanted = ONLY_FAILED ? (before?.failed ?? []).filter((f) => f !== 'core') : null;
+  const all = (await readdir(new URL('./', import.meta.url)))
     .filter((f) => f === 'browser.mjs' || f.endsWith('.browser.mjs'))
-    .sort()
-    .filter((f) => !filters.length || filters.some((n) => f.includes(n)))
-    .sort((a, b) => rank(a) - rank(b));
-  console.log('\nBrowser tests: ' + files.length + ' file(s), ' + Math.min(JOBS, files.length || 1) + ' at a time');
+    .sort();
+  const files = all
+    .filter((f) => (wanted ? wanted.includes(f) : true))
+    .filter((f) => !names.length || names.some((n) => f.includes(n)))
+    .sort((a, b) => (durations[b] ?? Infinity) - (durations[a] ?? Infinity) || a.localeCompare(b));
+  if (ONLY_FAILED)
+    console.log(
+      before ? 'Re-running the ' + files.length + ' file(s) that failed last time' : 'No previous run recorded',
+    );
+  console.log('Browser tests: ' + files.length + ' file(s), ' + Math.min(JOBS, files.length || 1) + ' at a time');
+  const pre = SOFT ? ['--import', './tests/soft.mjs'] : [];
   // SOLO 里的文件量的是性能（帧时间），并行时会被别的浏览器拖慢：其余都跑完之后单独跑。
-  const queue = files.filter((f) => !SOLO.includes(f.replace('.browser.mjs', ''))),
+  const queue = files.filter((f) => !SOLO.includes(short(f))),
     alone = files.filter((f) => !queue.includes(f)),
     again = [];
   const one = async (f) => {
-    const r = await run(['tests/' + f, browser], f);
+    const r = await run([...pre, 'tests/' + f, browser], f, { brief: files.length > 1 });
     times.push([f, r.ms]);
-    if (r.ok) passed.push(f);
-    else again.push(f);
+    if (r.ok) {
+      passed.push(f);
+      durations[f] = r.ms;
+    } else again.push(f);
   };
   await Promise.all(
     Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
@@ -100,24 +153,55 @@ if (browser) {
     }),
   );
   for (const f of alone) await one(f);
+  // 只跑一个文件时它本来就是单独跑的，不再重跑。
   for (const f of again) {
-    const r = await run(['tests/' + f, browser], f + ' (retry, alone)');
+    if (files.length === 1) {
+      failed.push(f);
+      continue;
+    }
+    retried.push(f);
+    const r = await run([...pre, 'tests/' + f, browser], f + ' (retry, alone)');
     (r.ok ? passed : failed).push(f);
+    if (r.ok) durations[f] = r.ms;
   }
-  if (again.length) console.log('\nRetried: ' + again.join(', '));
 }
-console.log('\nPassed (' + passed.length + '): ' + (passed.sort().join(', ') || '-'));
+const total = Date.now() - started;
+// 这次没跑到的文件保留上次的失败记录（--failed 重跑的是「至今还没通过的」，中间单跑别的文件不会把清单冲掉）。
+const ran = new Set([...passed, ...failed]),
+  carried = (before?.failed ?? []).filter((f) => !ran.has(f));
+console.log('\nPassed: ' + passed.length + (passed.length <= 12 ? ' (' + (passed.sort().join(', ') || '-') + ')' : ''));
 console.log('Failed (' + failed.length + '): ' + (failed.sort().join(', ') || '-'));
+if (retried.length) console.log('Retried alone: ' + retried.join(', '));
+if (carried.length) console.log('Not run now, failed earlier (--failed re-runs them): ' + carried.join(', '));
 if (times.length > 1)
   console.log(
     'Slowest: ' +
       times
         .sort((a, b) => b[1] - a[1])
         .slice(0, 8)
-        .map(([f, ms]) => f.replace('.browser.mjs', '') + ' ' + secs(ms))
+        .map(([f, ms]) => short(f) + ' ' + secs(ms))
         .join(', '),
   );
-console.log('Total: ' + secs(Date.now() - started));
-if (!browser)
-  console.log('Browser tests skipped: node tests/run.mjs "<chrome-or-edge-executable>" [name...] [--jobs=N]');
+console.log('Total: ' + secs(total));
+console.log('Full log: tests/.last/log.txt');
+if (!browser) console.log('Browser tests skipped: ' + USAGE.slice(7));
+await writeFile(new URL('log.txt', lastDir), log.join('\n'));
+await writeFile(new URL('times.json', lastDir), JSON.stringify(durations, null, 1));
+await writeFile(
+  new URL('results.json', lastDir),
+  JSON.stringify(
+    {
+      at: new Date().toISOString(),
+      args: argv.slice(1),
+      jobs: JOBS,
+      totalMs: total,
+      passed,
+      failed: [...failed, ...carried],
+      now: failed,
+      retried,
+    },
+    null,
+    1,
+  ),
+);
 process.exit(failed.length ? 1 : 0);

@@ -424,8 +424,11 @@ Opening `index.html` straight from disk does not work, because installing, offli
 Tests need Node 22.12+ and run from `tests/run.mjs`:
 
 ```sh
-# Everything (3–4 minutes): core tests first, then the headless Chrome / Edge end-to-end tests in parallel (4 at a time by default, --jobs=N to change; the browser is muted); failed ones are rerun once on their own at the end, then passes, failures and the slowest files are listed
+# Everything (about 5 minutes): core tests first, then the headless Chrome / Edge end-to-end tests in parallel (4 at a time by default, --jobs=N to change; the browser is muted); failed ones are rerun once on their own at the end.
+# The terminal shows one result line per file, the failing excerpts, the failures and the slowest files; the full output is in tests/.last/log.txt (--verbose prints it all)
 node tests/run.mjs "<path to chrome.exe or msedge.exe>"
+# Only the files that have not passed yet; --soft: failed assertions don't stop a file, so one run lists them all
+node tests/run.mjs "<path>" --failed
 # Only the end-to-end tests whose file name contains one of the given names (core tests still run first)
 node tests/run.mjs "<path>" shelf media
 # Core tests only (pure logic, tests/core/*.test.mjs)

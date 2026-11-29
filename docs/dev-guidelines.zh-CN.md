@@ -329,12 +329,12 @@
 - 代码格式由 prettier 统一，配置在 `.prettierrc.json`：提交前运行 `npx prettier@3 --write "src/**/*.{mjs,css}" "tests/**/*.mjs" sw.js`。prettier 只在开发时经 `npx` 运行，不进仓库依赖；`index.html` 和文档不格式化。
 - 新增的界面文案放在使用它的模块自己的 `extend()` 里，四种语言一起写；`lang.mjs` 放 `index.html` 静态标签和多个模块共用的文案，不往里堆。
 - 新增、移动或删除 `src/` 下的文件要同步 `sw.js` 的 `shell` 列表；`tests/core/sw.test.mjs` 检查该列表正好是根目录的壳文件加 `src/` 下全部 `.mjs` / `.css`，漏登记会失败。
-- 测试：纯逻辑按被测模块放 `tests/core/<模块>.test.mjs`，界面行为放 `tests/<功能>.browser.mjs`（按此命名即被测试入口收入，不用另外登记）。统一入口是 `node tests/run.mjs "<浏览器路径>" [名称…] [--jobs=N]`：先跑核心测试，再并行跑浏览器测试（默认同时 4 个，各文件的输出在它结束时一次打印），失败的最后逐个单独重跑一次，结尾列出通过 / 失败清单、最慢的文件和总用时；名称用来只跑文件名包含它的浏览器测试；不带浏览器路径时只跑核心测试（也可直接 `node --test "tests/core/*.test.mjs"`）。新的浏览器测试用 `tests/harness.mjs` 的 `browserTest`（启动、CDP、常用工具与清理，例子见 `tests/smoke.browser.mjs`），不复制启动代码；浏览器的启动参数只在 `tests/chrome.mjs`（一律静音，测试不出声）。
+- 测试：纯逻辑按被测模块放 `tests/core/<模块>.test.mjs`，界面行为放 `tests/<功能>.browser.mjs`（按此命名即被测试入口收入，不用另外登记）。统一入口是 `node tests/run.mjs "<浏览器路径>" [名称…] [--jobs=N] [--failed] [--soft] [--verbose]`：先跑核心测试，再并行跑浏览器测试（默认同时 4 个），失败的最后逐个单独重跑一次；终端只打印每个文件一行结果、失败的断言片段、失败清单、最慢的文件和总用时，完整输出在 `tests/.last/log.txt`；名称用来只跑文件名包含它的浏览器测试，`--failed` 只重跑至今还没通过的文件，`--soft` 让断言失败不中止（一次列出一个文件里全部失败的断言，`tests/soft.mjs`）；不带浏览器路径时只跑核心测试（也可直接 `node --test "tests/core/*.test.mjs"`）。新的浏览器测试用 `tests/harness.mjs` 的 `browserTest`（启动、CDP、常用工具与清理，例子见 `tests/smoke.browser.mjs`），不复制启动代码；浏览器的启动参数只在 `tests/chrome.mjs`（一律静音，测试不出声）。
 
 ## 8. 开发流程
 
 - 每个行为改动都要有测试：纯逻辑放 `tests/core/<模块>.test.mjs`，界面行为放 `tests/*.browser.mjs`。布局类要求用 `getBoundingClientRect` 断言（位置稳定要连 left / top / width 一起比），并截图自查观感。
-- 测试分三档（详见 `docs/agent-workflow.zh-CN.md`）：改动后跑冒烟（`node tests/run.mjs "<浏览器路径>" smoke`，几秒），开发中按名称跑相关测试，提交前（多代理开发时为全部合并之后）跑一次全量（约 3–4 分钟）。同一时间只跑一份全量，并行度不超过默认的 4，否则会因时序抖动超时。
+- 测试分三档（详见 `docs/agent-workflow.zh-CN.md`）：改动后跑冒烟（`node tests/run.mjs "<浏览器路径>" smoke`，几秒），开发中按名称跑相关测试，提交前（多代理开发时为全部合并之后）跑一次全量（约 5 分钟）。同一时间只跑一份全量，并行度不超过默认的 4，否则会因时序抖动超时。全量有失败时改完用 `--failed` 复查，不反复跑全量。
 - 多代理协作（任务怎么拆、子代理须知、统筹的步骤）按 `docs/agent-workflow.zh-CN.md`：按文件归属拆分、各组同时开工，子代理只跑冒烟和相关测试，全量由统筹在合并后统一跑。
 - 版本号 `主.次.补丁`：每次发版默认只把补丁号加 1（不论改动大小）；主、次版本号只在用户明确指定时才改，不自行判断。
 - 发版同时修改 `index.html` 的 `<title>` 和 `sw.js` 的 `cacheName`；新增源文件要按字母序加进 `sw.js` 的 `shell` 列表（有测试把关）。

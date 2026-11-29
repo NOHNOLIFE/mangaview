@@ -81,12 +81,15 @@ export async function browserTest(
     throw Error('Timed out: ' + what + ' ' + check + '; last: ' + last);
   }
   try {
-    const port = await wait(
-      async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0],
-      'browser start',
-    );
-    const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
-      (t) => t.type === 'page',
+    // 浏览器先建出 DevToolsActivePort 再写内容：读到的端口不是数字（文件还没写完）就接着等，页面列表同样等到有页面为止。
+    const port = await wait(async () => {
+      const p = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0].trim();
+      return /^\d+$/.test(p) && p;
+    }, 'browser start');
+    const target = await wait(
+      async () =>
+        (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page'),
+      'the first page',
     );
     ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((r) => ws.addEventListener('open', r, { once: true }));
