@@ -1,19 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  FOLD_H,
-  foldOn,
-  folded,
-  runsOf,
-  fits,
-  runAt,
-  unfolded,
-  collapse,
-  secLength,
-  toSec,
-  fromSec,
-  secSnap,
-} from '../../src/core/fold.mjs';
+import { FOLD_H, foldOn, folded, runsOf, fits, runAt, unfolded, collapse } from '../../src/core/fold.mjs';
 
 const K = { i: 'image', v: 'video', a: 'audio' },
   kinds = (s) => [...s].map((c) => K[c]),
@@ -90,39 +77,6 @@ test('collapse: a folded run takes one row on its first page, the rest are zero 
     ]),
     [0, FOLD_H, FOLD_H + 100, FOLD_H + 200, FOLD_H + 300, 2 * FOLD_H + 300],
   );
-});
-
-test('the section timeline: sections end to end, gaps fall on the boundary', () => {
-  const rs = [
-    { a: 10, b: 20 },
-    { a: 50, b: 55 },
-  ];
-  assert.equal(secLength(rs), 15);
-  assert.deepEqual(
-    [0, 10, 15, 20, 30, 50, 52, 55, 99].map((t) => toSec(rs, t)),
-    [0, 0, 5, 10, 10, 10, 12, 15, 15],
-  );
-  assert.deepEqual(
-    [0, 5, 10, 12, 15, 20, -1].map((u) => fromSec(rs, u)),
-    [10, 15, 50, 52, 55, 55, 10],
-  );
-});
-
-test('seeking outside the sections lands inside them', () => {
-  const rs = [
-    { a: 10, b: 20 },
-    { a: 50, b: 55 },
-  ];
-  assert.equal(secSnap([], 0, 33), 33, 'no sections: unchanged');
-  assert.equal(secSnap(rs, 12, 15), 15, 'inside: unchanged');
-  assert.equal(secSnap(rs, 12, 20), 20);
-  assert.equal(secSnap(rs, 18, 23), 50, 'forward into a gap: the next section start');
-  assert.equal(secSnap(rs, 0, 5), 10, 'forward before the first section');
-  assert.equal(secSnap(rs, 52, 70), 55, 'forward past the last section: its end');
-  assert.equal(secSnap(rs, 51, 47), 17, 'backward into a gap: carries on from the previous section end');
-  assert.equal(secSnap(rs, 50, 49.99), 19.9, 'at least 2 × EPS back, not within EPS of the end');
-  assert.equal(secSnap(rs, 51, 2), 10, 'backward before the first section: its start');
-  assert.equal(secSnap(rs, 99, 70), 55, 'backward but still after the last section');
 });
 
 test('the reading focus never rests on a folded page: the nearest unfolded one after the row, else before, else the row itself', () => {

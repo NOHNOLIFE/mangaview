@@ -13,6 +13,7 @@ import {
   files,
   sig,
   slot,
+  snap,
 } from '../../src/core/timeline.mjs';
 
 const B = { id: 'b' },
@@ -103,4 +104,23 @@ test('preview slots: at most about 100 per axis, at least one second wide', () =
   const ks = new Set();
   for (let u = 0; u < 3600; u += 7) ks.add(slot(long, u).k);
   assert.ok(ks.size <= 100);
+});
+
+test('seeking outside the spans of a file lands inside them (sections)', () => {
+  const tl = ofRanges(B, p1, [
+      { a: 10, b: 20 },
+      { a: 50, b: 55 },
+    ]),
+    s = (from, to) => snap(tl, B, p1, from, to);
+  assert.equal(snap(EMPTY, B, p1, 0, 33), 33, 'no spans: unchanged');
+  assert.equal(snap(tl, B, p2, 0, 33), 33, 'another file: unchanged');
+  assert.equal(s(12, 15), 15, 'inside: unchanged');
+  assert.equal(s(12, 20), 20);
+  assert.equal(s(18, 23), 50, 'forward into a gap: the next span start');
+  assert.equal(s(0, 5), 10, 'forward before the first span');
+  assert.equal(s(52, 70), 55, 'forward past the last span: its end');
+  assert.equal(s(51, 47), 17, 'backward into a gap: carries on from the previous span end');
+  assert.equal(s(50, 49.99), 19.9, 'at least 2 × EPS back, not within EPS of the end');
+  assert.equal(s(51, 2), 10, 'backward before the first span: its start');
+  assert.equal(s(99, 70), 55, 'backward but still after the last span');
 });

@@ -1,29 +1,22 @@
-// 只播区段（音视频一侧）：开关状态 S.only（即 ctx.transport.sectionsMedia「音视频区段」，偏好由 reader/transport.mjs 登记、跨窗口同步）、
-// 一个媒体内只播放它的区段、全书各媒体的区段（sectionMap）。图片区段（sectionsImage）只管图片（折叠，reader/fold.mjs），不影响这里；
+// 影音折叠模式（媒体一侧）：开关状态 S.only（即 ctx.transport.sectionsMedia「影音折叠模式」，偏好由 reader/transport.mjs 登记、跨窗口同步）、
+// 一个媒体内只播放它的区段、全书各媒体的区段（sectionMap）。图片折叠模式（sectionsImage）只管图片（折叠，reader/fold.mjs），不影响这里；
 // 「整个处在图片区段之内的媒体整段播放」的规则已取消。
-// 本窗口打开某个开关而本书没有那一类区段时提示「本书没有书签区段」（两个开关共用这条文案）。
+// 本窗口打开某个开关而本书没有那一类区段时提示「本书没有区段书签」（两个开关共用这条文案）。
 // 区段规则在 playlist.mjs（sectionStart / sectionStep），区段来自 bookmarks.mjs（ctx.marks.ranges / mediaRanges）。
-// 区段内的进度条（core/fold.mjs）：开着音视频区段且该媒体有自己的区段时，进度条只显示区段的并集（secOf 给出这些区段，没有为空数组），
-// 定位（点击、拖动、快进 / 快退、跳字幕、书签）落在区段之外时取到区段内（secAim）。
+// 只显示区段书签范围的进度条（core/timeline.mjs）：开着影音折叠模式且该媒体有自己的区段时，进度条只显示区段的并集（secOf 给出这些区段，没有为空数组），
+// 定位（点击、拖动、快进 / 快退、跳字幕、书签）落在区段书签范围外时取到范围内（secAim，timeline.mjs 的 snap）。
 import { extend } from '../core/lang.mjs';
 import { sectionStep, sectionStart, EPS } from '../core/playlist.mjs';
 import { imageSpans } from '../core/engine.mjs';
 import { union } from '../core/sections.mjs';
-import { secSnap } from '../core/fold.mjs';
+import { ofRanges, snap } from '../core/timeline.mjs';
 
 extend({
-  // 画中画功能栏的按钮：直接开关音视频区段（media/pipview.mjs）。
-  mvSections: [
-    'Audio & video sections only',
-    '只播音视频区段',
-    '音声・動画の区間だけ再生',
-    '오디오·비디오 구간만 재생',
-  ],
   mvNoSections: [
-    'This book has no bookmark sections',
-    '本书没有书签区段',
-    'この本にはしおり区間がありません',
-    '이 책에는 책갈피 구간이 없습니다',
+    'This book has no section bookmarks',
+    '本书没有区段书签',
+    'この本には区間しおりがありません',
+    '이 책에는 구간 책갈피가 없습니다',
   ],
 });
 export function install(ctx, S) {
@@ -50,7 +43,7 @@ export function install(ctx, S) {
     intoSections();
     if (local && S.only && book && !sectionMap(book)) ctx.notice(null, t('mvNoSections'));
   });
-  // 开启音视频区段、区段书签变化（本窗口或别的窗口）时：当前曲目有自己的区段而当前时间在区段之外（播放中或暂停），
+  // 开启影音折叠模式、区段书签变化（本窗口或别的窗口）时：当前曲目有自己的区段而当前时间在区段书签范围外（播放中或暂停），
   // 定位到当前时间之后最近的区段起点，后面没有则回到第一个区段（sectionStart）；不算播完、不触发接续。
   function intoSections() {
     const p = S.track;
@@ -71,7 +64,7 @@ export function install(ctx, S) {
   const touched = (book) => book === S.track?.book && intoSections();
   ctx.on('marks', touched);
   ctx.on('synced', (book, keys) => keys?.includes?.('bookmarks') && touched(book));
-  // 新成为当前曲目的媒体（'track'）：开着音视频区段且有自己的区段时从第一个区段的起点开始播放，不读播放位置记忆（player.mjs start 经 secFresh 取一次）；
+  // 新成为当前曲目的媒体（'track'）：开着影音折叠模式且有自己的区段时从第一个区段的起点开始播放，不读播放位置记忆（player.mjs start 经 secFresh 取一次）；
   // 暂停后继续播放同一个当前曲目从原处接着。
   let fresh = null;
   ctx.on('media', (k) => {
@@ -91,7 +84,7 @@ export function install(ctx, S) {
     p.wantPlay = false;
     S.release(p);
   });
-  // ---- 音视频区段：一个媒体内只播放它的区段（ctx.marks.ranges，秒）的并集（嵌套、交叉的合并成一段，不重复播放），
+  // ---- 影音折叠模式：一个媒体内只播放它的区段（ctx.marks.ranges，秒）的并集（嵌套、交叉的合并成一段，不重复播放），
   // 区段末尾跳到下一个区段，最后一个播完视为该媒体播完。
   const rangesOf = (p) => (p.ranges ??= union(ctx.marks?.ranges?.(p.book, p.page) ?? []));
   function sectionTick(p) {
@@ -114,20 +107,20 @@ export function install(ctx, S) {
       finished(p);
     }
   }
-  // 音视频区段开着时全书各媒体的区段（页名 → 区段的 Map）；开关关闭或本书没有任何媒体区段时为 null。
+  // 影音折叠模式开着时全书各媒体的区段（页名 → 区段的 Map）；开关关闭或本书没有任何媒体区段时为 null。
   const sectionMap = (book) => {
     if (!S.only || !ctx.marks) return null;
     const m = ctx.marks.mediaRanges?.(book) ?? new Map();
     return [...m.values()].some((r) => r.length) ? m : null;
   };
-  // 进度条按区段折叠时用的区段（shell.mjs paintBar、makeBar；p 可以只是 {book, page}）：不折叠时为空数组。
+  // 进度条只显示区段书签范围时用的区段（shell.mjs paintBar、makeBar；p 可以只是 {book, page}）：不是这种进度条时为空数组。
   const secOf = (p) => (S.only && p?.book && p.page ? rangesOf(p) : []);
-  // 从 from 定位到 to：折叠时返回 {t: 区段内的目标（core/fold.mjs secSnap）, k: 它所在的区段序号}，不折叠时为 null。
+  // 从 from 定位到 to：进度条只显示区段书签范围时返回 {t: 范围内的目标（core/timeline.mjs snap）, k: 它所在的区段序号}，否则为 null。
   // 调用方写入时间前把 p.sec 设为 k、标为自己的定位（selfSeek），落在区段末尾时 sectionTick 照常接到下一段或播完。
   function secAim(p, from, to) {
     const rs = secOf(p);
     if (!rs.length) return null;
-    const t = secSnap(rs, from, to),
+    const t = snap(ofRanges(p.book, p.page, rs), p.book, p.page, from, to),
       k = rs.findIndex((r) => r.a <= t && t <= r.b);
     return { t, k: k < 0 ? null : k };
   }
