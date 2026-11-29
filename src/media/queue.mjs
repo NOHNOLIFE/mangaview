@@ -20,7 +20,8 @@
 //   播完接续、上一个 / 下一个（含 canStep）、循环、跨书都跳过它们；正在播放的当前曲目不被打断，播完接着下一个没被折叠的项。
 //   折叠只是显示与路线，不改列表本身：保存 / 更新收藏、「已修改」、整理顺序、置顶 / 置底、移除都按完整的列表。
 //   开着音视频区段且有自己区段的媒体，新成为当前曲目（play）时从第一个区段的起点开始，不读播放位置记忆。
-// - 接续（proceed，order.mjs finished 对后台播放的当前曲目调用）：按循环范围（afterEnd）：单文件重播；列表播完末项回到第一项；
+// - 接续（proceed，order.mjs finished 对后台播放的当前曲目调用）：按循环范围（afterEnd）：单文件重播（合并进度条开着且它在某个合并段里时
+//   改为循环当前合并段：接着段内的下一项，段尾回到段首，merge.mjs S.mergeNext）；列表播完末项回到第一项；
 //   跨书在列表播完后取阅读列表（ctx.readingList，与上一本 / 下一本一致）里末项所在书的下一本有可接续媒体的书（最后一本之后回到第一本）：
 //   它的项已在列表里时跳到列表里它的第一个可接续项，列表不变；否则列表换成那本书。开着音视频区段且书里有媒体区段时
 //   跳过没有区段的媒体（跨书时跳过没有媒体区段的书）。下一项从头（或第一个区段）播放，
@@ -40,7 +41,9 @@
 // 接口 ctx.media.queue（列表界面只调用它）：
 // - items() → [{book, page, kind, current, filtered, marks, count}]：列表的项，按列表顺序（播不了的不在其中）。book 所在的书、page 文件（页对象）、
 //   kind 'video' | 'audio'、current 是当前曲目、filtered 被过滤、marks 书签情况：'none' 没有 | 'mark' 有书签 | 'section' 有区段书签，
-//   count 书签数（区段书签不另计，与缩略图的书签角标相同）。
+//   count 书签数（区段书签不另计，与缩略图的书签角标相同），join 与生效列表里前 / 后一项在同一个合并段里（'up' | 'down' | 'both'，合并关着为 null，merge.mjs join）。
+// 合并进度条（ctx.media.merge，merge.mjs，由这里装配）：给它生效的列表 S.routeItems() → [{book, page}]（路线：播得了、没被过滤、没被折叠）
+// 与 S.playItem(书, 页, {time, play, hop})（播放某一项，不在列表里时替换列表）；playAt 优先用它预备好的播放器（S.takeWarm）。
 // - track() → 当前曲目 {book, page, kind, playing, by}（by：'user' 后台播放 | 'scroll' 自动滚动 | 'auto' 自动播放）或 null；playing() → 是否在播放（含等着播放）。
 // - play(item, {time?}?)：后台播放该项（item 为 {book, page}，可以是别的书里的；不跳转、不滚动；不在列表里时替换列表）。从 time 秒开始，
 //   省略时从记住的位置开始；成为当前曲目，画面留在原来的显示位置。toggle()：当前曲目的播放 / 暂停。
@@ -88,6 +91,7 @@ import {
 } from '../core/playlist.mjs';
 import { nextBook } from '../core/engine.mjs';
 import { readMissingTimes } from '../core/sources.mjs';
+import { install as merge } from './merge.mjs';
 
 extend({
   qFavBooks: ['{s} and more ({n} books)', '{s} 等 {n} 本', '{s} ほか（{n} 冊）', '{s} 외 ({n}권)'],
@@ -226,12 +230,13 @@ export function install(ctx, S) {
     if (!book || !page) return null;
     const kind = pageKind(page);
     if (kind !== 'video' && kind !== 'audio') return null;
-    const p = S.find(book, page) ?? S.build(null, book, page, kind);
+    // 合并进度条预备好的播放器（merge.mjs）：已挂源、定位到起点，直接用。
+    const p = S.find(book, page) ?? S.takeWarm?.(book, page) ?? S.build(null, book, page, kind);
     if (p.state === 'failed') return null;
     if (time != null) {
       times.set(page, time);
-      if (p.state === 'ready') selfSeek(p, time);
-      else p.time = time;
+      if (p.state !== 'ready') p.time = time;
+      else if (Math.abs(p.el.currentTime - time) > 0.01) selfSeek(p, time);
     }
     p.by = 'user';
     p.hop = hop;
@@ -251,14 +256,17 @@ export function install(ctx, S) {
   function proceed(p) {
     if (p !== S.track) return;
     if (at(p) < 0) replace(p.book);
+    // 合并进度条开着、循环范围为单文件：循环当前合并段（段内的下一项，段尾回到段首；merge.mjs）。
+    const m = pref.scope === 'file' ? S.mergeNext?.(p) : null;
+    if (m) return m.same ? restart(p, m.time) : playAt(m.book, m.page, { time: m.time, play: true, hop: true });
     const r = afterEnd({ scope: pref.scope, ok: oks(Q.items, true), cur: place(p) });
     if (r.type === 'replay') return restart(p);
     if (r.type === 'next') return go(r.next, true);
     if (r.type === 'onward') return cross(1, true, true);
   }
-  function restart(p) {
+  function restart(p, from = null) {
     const rs = S.only ? rangesOf(p) : [],
-      s = rs.length ? rs[0].a : 0;
+      s = from ?? (rs.length ? rs[0].a : 0);
     if (p.state === 'ready') selfSeek(p, s);
     else p.time = s;
     p.hop = true;
@@ -573,6 +581,7 @@ export function install(ctx, S) {
         F = filter(),
         marks = new Map(),
         fold = folder(),
+        merging = !!ctx.media.merge?.on,
         out = [];
       for (const e of Q.items) {
         const i = indexOf(e.book, e.name),
@@ -588,6 +597,7 @@ export function install(ctx, S) {
           current,
           filtered: !passes(F, kind, m?.n ?? 0),
           folded: !current && fold(e.book, e.name, i),
+          join: merging ? ctx.media.merge.join(e.book, page) : null,
           marks: markKind(m),
           count: m?.n ?? 0,
         });
@@ -642,5 +652,21 @@ export function install(ctx, S) {
     setMarked: (b) => setPref('marked', !!b),
     favorites,
   };
-  Object.assign(S, { proceed, ensure });
+  // 合并进度条（merge.mjs）用：生效的列表（路线：播得了、没被过滤、没被折叠，按列表顺序）[{book, page}]；
+  // 播放某一项（不跳转；不在列表里时替换列表）。
+  function routeItems() {
+    const ok = oks(Q.items, true),
+      out = [];
+    Q.items.forEach((e, k) => {
+      if (ok[k]) out.push({ book: e.book, page: pageOf(e) });
+    });
+    return out;
+  }
+  function playItem(book, page, { time = null, play = true, hop = false } = {}) {
+    const p = playAt(book, page, { time, play, hop });
+    if (p) ensure(p);
+    return p;
+  }
+  Object.assign(S, { proceed, ensure, routeItems, playItem });
+  merge(ctx, S);
 }

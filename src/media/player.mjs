@@ -71,6 +71,7 @@ export function install(ctx, S) {
       if (d != null && page.d !== d) {
         page.d = d;
         changed = true;
+        S.onDuration?.(p); // 合并进度条按时长重算（merge.mjs）
       }
       if (page.bad) {
         delete page.bad;
