@@ -1,9 +1,12 @@
 // 画中画面板按钮行最右的「收藏列表」按钮与菜单（pipview.mjs 装配；数据是 ctx.media.queue.favorites，见 queue.mjs）。
 // - 按钮点击打开 / 关闭菜单（popover，建在面板所在的文档里；点菜单外、Esc 收起）。菜单贴着按钮弹出（上方放得下放上方，否则下方），
 //   右沿与按钮对齐、夹在窗口内，列表长时在菜单里滚动。
-// - 第一行「保存当前列表」：点击后就地变成名称输入框（默认名 favorites.defaultName()），回车保存、Esc 取消；当前列表没有可保存的项时不可用。
-//   它右侧是「退出收藏列表」（图标 exit，开发约定「预设行为一致」的「退出预设」）：有当前收藏时可用、没有时置灰；点击后脱离当前收藏
-//   （favorites.leave()：按钮不再高亮、菜单里没有打勾项），播放列表与播放状态原样不动，菜单保持打开并重画。
+// - 第一行三个纯图标按钮（文字在 tooltip 与 aria-label；始终占位，不可用时置灰；开发约定「预设行为一致」），从左到右：
+//   「保存当前列表」（plus，主要操作的样式、占满剩余宽度）：点击后这一行就地变成名称输入框（默认名 favorites.defaultName()），回车保存、Esc 取消；
+//   当前列表没有可保存的项时不可用。
+//   「空白列表」（blank，「空白预设」）：清空播放列表（queue.clear()：停止后台播放、取消当前曲目、脱离当前收藏），不确认（不删除任何书）；列表为空时置灰。
+//   「退出收藏列表」（exit，「退出预设」）：有当前收藏时可用；点击后脱离当前收藏（favorites.leave()：按钮不再高亮、菜单里没有打勾项），
+//   播放列表与播放状态原样不动。这两个点击后菜单保持打开并重画。
 // - 其下是已收藏的列表（名称、项数，按保存顺序）：点击即载入并播放（载入后菜单收起；一项都找不到时在菜单里说明，列表不变），
 //   每个有「改名」（就地编辑，回车保存、Esc 取消）和「删除」。没有收藏时是一句说明。
 // - 与书架预设、搜索预设同一种交互（开发约定「预设行为一致」，当前收藏的规则在 queue.mjs）：载入或保存后停留在它上面——按钮为强调色、
@@ -12,6 +15,7 @@
 // - 收藏或列表变了（'queue' 的 'favorites' / 'list'）时重画按钮的状态，菜单开着且没有在编辑名称就重画菜单。
 // favorites(ctx, {root, button, onClose}) → {menu, refresh(), open(), close()}；onClose 在菜单收起时调用（功能栏据此决定是否淡出）。
 import { extend } from '../core/lang.mjs';
+import { addIcons } from '../ui/icons.mjs';
 
 extend({
   pipFavSave: ['Save the current list', '保存当前列表', '現在のリストを保存', '현재 목록 저장'],
@@ -23,6 +27,12 @@ extend({
   pipFavNow: ['Saved list: {s}', '收藏列表：{s}', '保存したリスト：{s}', '저장된 목록: {s}'],
   pipFavModified: ['modified', '已修改', '変更あり', '수정됨'],
   pipFavUpdate: ['Update with the current list', '用当前列表更新', '現在のリストで更新', '현재 목록으로 업데이트'],
+  pipFavBlank: [
+    'Blank list (empty the play list)',
+    '空白列表（清空播放列表）',
+    '空のリスト（再生リストを空にする）',
+    '빈 목록 (재생 목록 비우기)',
+  ],
   pipFavLeave: [
     'Leave the saved list (keep the current play list)',
     '退出收藏列表（保留当前播放列表）',
@@ -30,8 +40,11 @@ extend({
     '저장된 목록에서 나가기 (현재 재생 목록 유지)',
   ],
 });
+// 「空白预设」的图标（书架预设、搜索预设共用同一个 id）。
+addIcons({ blank: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>' });
 const GAP = 6,
   EDGE = 6;
+const FIRST = 'button:not(:disabled)'; // 菜单重画后焦点落到的第一个可用按钮
 
 export function favorites(ctx, { root, button, onClose = () => {} }) {
   const { t, fmt, make, icon } = ctx;
@@ -80,27 +93,46 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
         }),
       );
     else {
-      const add = item('pip-menu-add', null, () => {
-        editing = 'new';
-        note = '';
-        draw();
-      });
-      add.append(icon('plus'), make('span', '', t('pipFavSave')));
+      // 头部一行三个纯图标按钮（开发约定「预设行为一致」）：保存当前列表（主要操作，占满剩余宽度）、空白列表、退出收藏列表；
+      // 始终占位，不可用时置灰。
+      const add = ctx.iconButton(
+        'plus',
+        t('pipFavSave'),
+        () => {
+          editing = 'new';
+          note = '';
+          draw();
+        },
+        'pip-menu-add primary',
+      );
+      add.setAttribute('role', 'menuitem');
       add.disabled = !F().defaultName();
-      const leave = small(
+      const blank = small(
+          'blank',
+          t('pipFavBlank'),
+          () => {
+            ctx.media.queue.clear();
+            note = '';
+            draw();
+            menu.querySelector(FIRST)?.focus();
+          },
+          'pip-menu-blank',
+        ),
+        leave = small(
           'exit',
           t('pipFavLeave'),
           () => {
             F().leave();
             note = '';
             draw();
-            menu.querySelector('.pip-menu-item:not(:disabled)')?.focus();
+            menu.querySelector(FIRST)?.focus();
           },
           'pip-menu-leave',
         ),
         head = make('div', 'pip-menu-head');
+      blank.disabled = !ctx.media.queue.items().length;
       leave.disabled = !F().current();
-      head.append(add, leave);
+      head.append(add, blank, leave);
       out.push(head);
     }
     if (note) out.push(make('p', 'pip-menu-note', note));
@@ -156,7 +188,7 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
           () => {
             F().remove(f.id);
             draw();
-            menu.querySelector('.pip-menu-item:not(:disabled)')?.focus();
+            menu.querySelector(FIRST)?.focus();
           },
           'danger',
         ),
@@ -184,7 +216,7 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
       done(v);
       editing = null;
       draw();
-      menu.querySelector('.pip-menu-item:not(:disabled)')?.focus();
+      menu.querySelector(FIRST)?.focus();
     });
     input.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -192,7 +224,7 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
       e.stopPropagation();
       editing = null;
       draw();
-      menu.querySelector('.pip-menu-item:not(:disabled)')?.focus();
+      menu.querySelector(FIRST)?.focus();
     });
     f.append(input, ok);
     queueMicrotask(() => {
@@ -230,7 +262,7 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
     button.setAttribute('aria-expanded', String(open));
     if (open) {
       place();
-      if (button.matches(':focus-visible')) menu.querySelector('.pip-menu-item:not(:disabled)')?.focus();
+      if (button.matches(':focus-visible')) menu.querySelector(FIRST)?.focus();
     } else {
       editing = null;
       onClose();

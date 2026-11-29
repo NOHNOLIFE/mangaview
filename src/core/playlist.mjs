@@ -1,4 +1,4 @@
-// 媒体的接续、播放列表与只播放书签区段的纯逻辑，不碰界面和存储（media/ 调用，tests/core/playlist.test.mjs 覆盖）。
+// 媒体的接续、播放列表（含整理顺序、置顶 / 置底）与只播放书签区段的纯逻辑，不碰界面和存储（media/ 调用，tests/core/playlist.test.mjs 覆盖）。
 // ---- 影音模式的自动滚动（media/order.mjs）：一个媒体播完之后播哪个。list 为可播放的媒体的页序号（按页序），cur 为刚播完的页序号。
 // 按页序取下一个；loop 为真时到列表末尾从头接着，否则为 null（由调用方决定：停下，或跨书循环进入下一本）。
 // 单文件循环不经过这里（调用方直接重播当前媒体）。返回 {next}：next 为下一个的页序号（等于 cur 即只有它自己）。
@@ -87,6 +87,90 @@ export function stepTo({ scope = 'list', ok = [], cur, d }) {
 }
 // 移除当前曲目之后播哪一项：ok 为移除之后的列表，at 为被移除的项原来的序号。取它后面最近的可接续项，后面没有时从头找；都没有为 null。
 export const afterRemove = (ok, at) => nearestOk(ok, at - 1, 1) ?? nearestOk(ok, -1, 1);
+// ---- 整理顺序与置顶 / 置底（一次性：只排这一次，之后顺序保持；media/queue.mjs）。bookOf(项) 取它所在的书；
+// 「一段」是列表里连续的同一本书的项（列表跨多本书时每段前有一行书名小标题，core/pip.mjs listRows）。都返回新数组，没有变化时返回原数组。
+// 第 k 项所在的一段 [from, to)；k 不在列表里为 null。
+export function runOf(items, k, bookOf = (x) => x.book) {
+  if (!(k >= 0 && k < items.length)) return null;
+  const b = bookOf(items[k]);
+  let from = k,
+    to = k + 1;
+  while (from > 0 && bookOf(items[from - 1]) === b) from--;
+  while (to < items.length && bookOf(items[to]) === b) to++;
+  return [from, to];
+}
+// 各段 [[from, to), …]，按列表顺序。
+export function runsOf(items, bookOf = (x) => x.book) {
+  const out = [];
+  items.forEach((x, k) => {
+    if (k && bookOf(x) === bookOf(items[k - 1])) out.at(-1)[1] = k + 1;
+    else out.push([k, k + 1]);
+  });
+  return out;
+}
+// 置顶 / 置底：第 k 项移到它所在的一段的最前（edge 'top'）/ 最后（'bottom'），不离开这一段。
+export function moveItem(items, k, edge, bookOf = (x) => x.book) {
+  const r = runOf(items, k, bookOf);
+  if (!r) return items;
+  const to = edge === 'top' ? r[0] : r[1] - 1;
+  if (to === k) return items;
+  const out = [...items],
+    [x] = out.splice(k, 1);
+  out.splice(to, 0, x);
+  return out;
+}
+// 整本书置顶 / 置底：第 k 项所在的一段整个移到列表的最前 / 最后（段内的先后不变）。
+export function moveRun(items, k, edge, bookOf = (x) => x.book) {
+  const r = runOf(items, k, bookOf);
+  if (!r || (edge === 'top' ? r[0] === 0 : r[1] === items.length)) return items;
+  const run = items.slice(r[0], r[1]),
+    rest = [...items.slice(0, r[0]), ...items.slice(r[1])];
+  return edge === 'top' ? [...run, ...rest] : [...rest, ...run];
+}
+// 整理书籍顺序：同一本书的项归并成连续的一段（段内保持原来的先后），各段按 cmp(书a, 书b) 排列，相同时按在列表里第一次出现的先后。
+export function groupBooks(items, cmp, bookOf = (x) => x.book) {
+  const groups = new Map();
+  for (const x of items) {
+    const b = bookOf(x);
+    if (!groups.has(b)) groups.set(b, []);
+    groups.get(b).push(x);
+  }
+  const out = [...groups.keys()].sort(cmp).flatMap((b) => groups.get(b)); // sort 是稳定的：相同的保持第一次出现的先后
+  return sameOrder(out, items) ? items : out;
+}
+// 整理文件顺序：每本书的项只在它们原来占的位置之间重排（按 cmp(项a, 项b)，相同时保持原来的先后），各书占的位置不变。
+export function sortWithin(items, cmp, bookOf = (x) => x.book) {
+  const slots = new Map();
+  items.forEach((x, k) => {
+    const b = bookOf(x);
+    if (!slots.has(b)) slots.set(b, []);
+    slots.get(b).push(k);
+  });
+  const out = [...items];
+  for (const ks of slots.values()) {
+    const sorted = ks.map((k) => items[k]).sort(cmp);
+    ks.forEach((k, j) => (out[k] = sorted[j]));
+  }
+  return sameOrder(out, items) ? items : out;
+}
+// 只重排显示出来的项（shown 为真；播不了的项留在列表里但不显示）：f(显示的项) → 重排后的数组；
+// 不显示的项跟在原来它前面最近的那个显示的项之后（前面没有的留在最前）。f 没有改动时返回原数组。
+export function reorderShown(items, shown, f) {
+  const vis = [],
+    lead = [],
+    after = new Map();
+  for (const x of items) {
+    if (shown(x)) {
+      vis.push(x);
+      after.set(x, []);
+    } else if (vis.length) after.get(vis.at(-1)).push(x);
+    else lead.push(x);
+  }
+  const next = f(vis);
+  if (next === vis || sameOrder(next, vis)) return items;
+  return [...lead, ...next.flatMap((x) => [x, ...after.get(x)])];
+}
+export const sameOrder = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 // ---- 收藏列表（media/queue.mjs，存在 localStorage 的 'playlists'，属于用户数据，随备份导出）：
 // [{id, name, items: [{book: 书的 id, page: 页名}]}]。读入时只留格式正确的，坏数据跳过。
 export function favoritesOf(v) {

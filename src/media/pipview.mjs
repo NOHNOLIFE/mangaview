@@ -6,15 +6,20 @@
 //   右端是「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停 + 进度条（书签与区段标记，可点击拖动）
 //   + 时间（悬停换成快退 / 快进，与文件栏同一份控件））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态轮换，图标随状态）、
 //   只播放书签区段（与总控栏的开关是同一个偏好，图标、说明相同）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
-//   有任何过滤生效时显示为按下）、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。
+//   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、书架顺序；列表里只有一本书时禁用）、整理文件顺序（二级按钮：
+//   文件名正序 / 反序、书内顺序；不到两项时禁用）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
+//   点一次排一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。
+//   「全部隐藏」段（功能栏与列表都不固定）时右组搬到播放列表这一栏的底部一行（piplist.mjs .pip-side-foot，随列表浮出；根元素的 .end-in-side），
+//   其余两段在按钮行右端；切换时先收起右组的弹出层。右组的弹出层开着时它所在的那一栏（功能栏或列表）不收起。
 // - 音量：与总控栏的音量按钮是同一个组件（reader/controlbar-dial.mjs volumeDial：悬停 / 聚焦弹出滑杆、档位与静音，滚轮逐档，点击静音），
 //   弹出层放在这个文档里；在内容区上转滚轮也调音量（每格 5%，与按钮上的滚轮相同）。调音量的提示显示在这个面板的提示浮层里。
 //   按钮只有图标，文字在 tooltip 与 aria-label；状态随 'media' / 'queue' / 'transport' 事件同步（偏好在别的窗口改了也一样）。
 // - 「固定」（布局类偏好 'pipPin'，三段与旧值的读法见 core/pip.mjs PINS / pinMode）：标题行右端一个按钮循环切换（同总控栏的循环按钮：
 //   三段各一个图标，提示与 aria-label 写当前段，不显示为按下）。功能栏固定（'bar'、'all'，根元素的 .pinned）时常显在窗口底部（占满宽度）；
 //   不固定（'none'）时收起、内容区占满：鼠标移到面板下部（功能栏所在的高度）稍停即浮在内容区上淡入，移开稍等淡出
-//   （键盘聚焦其中、过滤或收藏菜单开着时不淡出）。播放列表只在 'all'（.list-pinned）时停靠在功能栏上方的右侧，其余两段靠近右缘浮出
-//   （piplist.mjs，功能栏的高度范围内不触发）。
+//   （键盘聚焦其中、音量或右组的弹出层开着时不淡出）。播放列表只在 'all'（.list-pinned）时停靠在功能栏上方的右侧，其余两段靠近右缘浮出
+//   （piplist.mjs，功能栏的高度范围内不触发：功能栏最右的「固定」、时间点得到）；'none' 段里列表浮出时盖在功能栏之上、占满面板的高度，
+//   指针在已浮出的列表上（如它底部一行的右组）时功能栏不浮出，两者不同时争指针。
 // - 真实的画中画窗口（mount 的 resize 选项）里切换「固定」时保持内容区的大小：在点击的手势里同步调用窗口的 resizeBy
 //   （需要用户激活并消耗它，每次手势只能调整一次，所以不做逐帧动画），等窗口的 'resize' 再切换布局（设超时兜底），两者落在同一帧；
 //   目标尺寸见 core/pip.mjs pinResize（任意两段之间）。浏览器拒绝、或被屏幕与尺寸上限截断时照常切换布局，由内容区让出空间。普通容器里不调整窗口。
@@ -43,6 +48,7 @@ import { nextScope, toggleType } from '../core/playlist.mjs';
 import { pinResize, pinMode, nextPin, pinParts, STAGE_MIN } from '../core/pip.mjs';
 import { install as dragScroll } from '../ui/dragscroll.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
+import { addIcons } from '../ui/icons.mjs';
 import { fileName } from '../reader/view.mjs';
 import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
@@ -75,7 +81,32 @@ extend({
   pipAudio: ['Type: audio', '类型：音频', '種類：音声', '유형: 오디오'],
   pipVideo: ['Type: video', '类型：视频', '種類：動画', '유형: 동영상'],
   pipMarked: ['Only files with bookmarks', '只含书签', 'しおりのあるファイルだけ', '책갈피가 있는 파일만'],
+  pipSortBooks: ['Arrange the books', '整理书籍顺序', '本の順序を整理', '책 순서 정리'],
+  pipSortFiles: ['Arrange the files', '整理文件顺序', 'ファイルの順序を整理', '파일 순서 정리'],
+  pipTitleAsc: ['Title · ascending', '书名 · 正序', '書名 · 昇順', '책 이름 · 오름차순'],
+  pipTitleDesc: ['Title · descending', '书名 · 反序', '書名 · 降順', '책 이름 · 내림차순'],
+  pipShelfOrder: ['Shelf order', '书架顺序', '本棚の順序', '책장 순서'],
+  pipNameAsc: ['File name · ascending', '文件名 · 正序', 'ファイル名 · 昇順', '파일 이름 · 오름차순'],
+  pipNameDesc: ['File name · descending', '文件名 · 反序', 'ファイル名 · 降順', '파일 이름 · 내림차순'],
+  pipPageOrder: ['Order in the book', '书内顺序', '本の中の順序', '책 안의 순서'],
 });
+// 两个整理按钮的图标：书脊 / 文件行 + 上下箭头。
+addIcons({
+  'sort-books':
+    '<rect x="3" y="4" width="4" height="16" rx="1"/><rect x="9" y="4" width="4" height="16" rx="1"/><path d="m15.5 7.5 3-3.5 3 3.5M18.5 4v16M15.5 16.5l3 3.5 3-3.5"/>',
+  'sort-files': '<path d="M3 6h9M3 12h9M3 18h9"/><path d="m15.5 7.5 3-3.5 3 3.5M18.5 4v16M15.5 16.5l3 3.5 3-3.5"/>',
+});
+// 整理顺序的二级按钮（一次性，queue.mjs arrangeBooks / arrangeFiles）：[种类, 文案]。
+const SORT_BOOKS = [
+    ['nameAsc', 'pipTitleAsc'],
+    ['nameDesc', 'pipTitleDesc'],
+    ['shelf', 'pipShelfOrder'],
+  ],
+  SORT_FILES = [
+    ['nameAsc', 'pipNameAsc'],
+    ['nameDesc', 'pipNameDesc'],
+    ['pages', 'pipPageOrder'],
+  ];
 // 面板需要的样式表（相对本文件；主文档里链接，别的文档里注入文本，见 styles）：全局样式与深色主题变量、总控栏（音量按钮与它的小面板）、播放器（进度条、时间、字幕容器）、
 // 书签标记、书签角标（.mk，播放列表的书签标记位）、音频的图、字幕、文件详情框、本面板。
 const STYLES = [
@@ -250,10 +281,12 @@ export function install(ctx) {
         ctx.transport.setSectionsOnly(!ctx.transport.sectionsOnly),
       ),
       filter: btn('filter', 'filter', 'pipFilter', () => {}),
+      books: btn('sortBooks', 'sort-books', 'pipSortBooks', () => {}),
+      files: btn('sortFiles', 'sort-files', 'pipSortFiles', () => {}),
       fav: btn('fav', 'star', 'pipFav', () => {}),
     };
     toolsMid.append(B.prev, B.next, B.scope, B.sections, vol.button);
-    toolsEnd.append(B.filter, B.fav);
+    toolsEnd.append(B.filter, B.books, B.files, B.fav);
     tools.append(toolsMid, toolsEnd);
     // 过滤的二级按钮：弹出层里的开关，点了不收起（keep-pop）。
     const pop = make('div', 'pip-pop'),
@@ -263,6 +296,22 @@ export function install(ctx) {
         marked: btn('marked', 'bookmark', 'pipMarked', () => Q().setMarked(!Q().marked), 'keep-pop'),
       };
     pop.append(...Object.values(F));
+    // 整理顺序的二级按钮：文字按钮，点了即整理一次并收起。
+    function sortPop(list, run) {
+      const p = make('div', 'pip-pop pip-sort');
+      for (const [kind, label] of list) {
+        const b = make('button', 'pip-sort-item', t(label));
+        b.type = 'button';
+        b.dataset.sort = kind;
+        b.dataset.text = label;
+        b.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && e.preventDefault());
+        b.addEventListener('click', () => run(kind));
+        p.append(b);
+      }
+      return p;
+    }
+    const booksPop = sortPop(SORT_BOOKS, (k) => Q().arrangeBooks(k)),
+      filesPop = sortPop(SORT_FILES, (k) => Q().arrangeFiles(k));
     dock.append(head, line, tools);
     body.append(stage);
     root.append(body, dock);
@@ -272,8 +321,9 @@ export function install(ctx) {
       root.style.visibility = 'hidden';
       ready.then(() => (root.style.visibility = ''));
     }
-    root.append(pop, vol.pop); // 弹出层与按钮在同一个文档里（hoverpop 按按钮所在的文档定位）
-    const filterPop = morePop(B.filter, pop);
+    root.append(pop, booksPop, filesPop, vol.pop); // 弹出层与按钮在同一个文档里（hoverpop 按按钮所在的文档定位）
+    const filterPop = morePop(B.filter, pop),
+      sortPops = [morePop(B.books, booksPop), morePop(B.files, filesPop)];
 
     // ---- 浮出：功能栏（不固定时）与播放列表（不固定或太窄时）。want(是否显示, 延迟)；busy() 为真时不收起（check() 在它变化后补收起）；
     // changed(是否显示) 在类切换之后调用。
@@ -307,16 +357,35 @@ export function install(ctx) {
       };
     }
     const dockPinned = () => pinParts(mode).dock;
+    // 右组（过滤、两个整理按钮、收藏列表）在哪里：「全部隐藏」时在播放列表这一栏的底部一行（随列表浮出），其余两段在按钮行右端。
+    const endInSide = () => mode === 'none';
     const volOpen = () => vol.pop.matches(':popover-open');
+    // 右组的弹出层开着：它所在的那一栏（功能栏或列表）不收起。
+    const endBusy = () => filterPop.open() || sortPops.some((p) => p.open()) || fav.open();
     const dockBusy = () =>
-      dock.matches(':hover') || dock.matches(':focus-within') || filterPop.open() || fav.open() || volOpen();
+      dock.matches(':hover') || dock.matches(':focus-within') || (!endInSide() && endBusy()) || volOpen();
     const dockPeek = peeker('dock-peek', dockBusy);
-    const fav = favorites(ctx, { root, button: B.fav, onClose: () => dockPeek.check() });
-    for (const p of [pop, vol.pop]) p.addEventListener('toggle', () => queueMicrotask(() => dockPeek.check()));
+    const checkAll = () => {
+      dockPeek.check();
+      L.check();
+    };
+    const fav = favorites(ctx, { root, button: B.fav, onClose: () => checkAll() });
+    for (const p of [pop, booksPop, filesPop, vol.pop])
+      p.addEventListener('toggle', () => queueMicrotask(() => checkAll()));
     dock.addEventListener('focusin', () => dockPinned() || dockPeek.want(true, 0));
     dock.addEventListener('focusout', () => queueMicrotask(() => dockPeek.check()));
-    const L = playlist(ctx, { win, root, peeker });
+    const L = playlist(ctx, { win, root, peeker, busy: () => endInSide() && endBusy() });
     body.append(L.side);
+    // 把右组放到当前段该在的地方；切换时先收起它的弹出层（按钮换了位置，弹出层按新的位置再弹）。
+    function placeEnd() {
+      const host = endInSide() ? L.foot : tools;
+      root.classList.toggle('end-in-side', endInSide());
+      if (toolsEnd.parentNode === host) return;
+      filterPop.hide();
+      for (const p of sortPops) p.hide();
+      fav.close();
+      host.append(toolsEnd);
+    }
     // 「固定」：按段切换功能栏（.pinned）与列表（.list-pinned）的布局；按钮的图标与提示写当前段。
     function paintPin() {
       setIcon(pinBtn, PIN_ICON[mode]);
@@ -327,6 +396,7 @@ export function install(ctx) {
       const p = pinParts(m);
       root.classList.toggle('pinned', p.dock);
       root.classList.toggle('list-pinned', p.list);
+      placeEnd();
       // 功能栏改为浮出时指针就在它上面：保持浮出，移开再淡出。
       dockPeek.want(!p.dock, 0);
       L.pin();
@@ -370,13 +440,15 @@ export function install(ctx) {
     }
     root.classList.toggle('pinned', pinParts(mode).dock);
     root.classList.toggle('list-pinned', pinParts(mode).list);
+    placeEnd();
     paintPin();
     // 指针在面板上移动：下部（功能栏所在的高度）浮出功能栏；右缘浮出播放列表（piplist.mjs），功能栏的高度范围内右缘不触发。
     root.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
       const b = root.getBoundingClientRect(),
         band = e.clientY >= b.bottom - dock.offsetHeight && e.clientY <= b.bottom;
-      if (!dockPinned()) dockPeek.want(e.clientX >= b.left && e.clientX <= b.right && band);
+      // 指针在已浮出的列表上（如列表底部一行的按钮）时功能栏不浮出：列表盖在功能栏之上，两者不同时争指针。
+      if (!dockPinned()) dockPeek.want(e.clientX >= b.left && e.clientX <= b.right && band && !L.over(e));
       L.hover(e, band);
     });
     root.addEventListener('pointerleave', () => {
@@ -454,6 +526,10 @@ export function install(ctx) {
       press(F.video, q.types.includes('video'));
       press(F.marked, q.marked);
       press(B.sections, ctx.transport.sectionsOnly);
+      // 整理：书籍顺序要有两本以上的书，文件顺序要有两项以上。
+      const n = L.info();
+      B.books.disabled = n.books < 2;
+      B.files.disabled = n.n < 2;
     }
     function progress() {
       const p = tp(),
@@ -560,6 +636,7 @@ export function install(ctx) {
     }
     function labels() {
       for (const b of root.querySelectorAll('button[data-label]')) setLabel(b, b.dataset.label);
+      for (const b of root.querySelectorAll('button[data-text]')) b.textContent = t(b.dataset.text);
       root.setAttribute('aria-label', t('pipPanel'));
       seek.bar.setAttribute('aria-label', t('mvSeek'));
       time.labels();
@@ -616,6 +693,7 @@ export function install(ctx) {
         stopHold();
         L.destroy();
         filterPop.hide();
+        for (const p of sortPops) p.hide();
         vol.hide();
         fav.close();
         unsurface();

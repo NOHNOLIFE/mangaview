@@ -4,6 +4,7 @@
    （参与布局，内容区相应变窄），否则也按浮出的方式显示。
    .revealed（已完全显示）由 piplist.mjs 维护。
    行固定高度（piplist.mjs ROW），只渲染可视范围的行（绝对定位）；书名小标题（.pip-group）也占一行。
+   底部一行 .pip-side-foot 只在「全部隐藏」（根元素的 .end-in-side）时显示，放按钮行的右组。
    行的底色按层叠出：列表底 --list-bg（不透明）+ 行的状态色 --row（选中、当前曲目）；叠在行右端的按钮用同样的两层，看起来与行一体。 */
 .pip-side {
   --list-bg: rgb(20, 21, 25);
@@ -100,8 +101,9 @@
   align-items: center;
   height: 32px;
 }
-/* 书名小标题：小字、弱化，单行末尾省略（作品名省略末尾），可选中。 */
+/* 书名小标题：小字、弱化，单行末尾省略（作品名省略末尾），可选中；行尾的「整本书置顶」「整本书置底」同项的按钮（悬停 / 聚焦时显示）。 */
 .pip-group {
+  --row: transparent;
   padding: 10px 10px 0;
   color: var(--faint);
   font-size: 11.5px;
@@ -192,6 +194,30 @@
   height: 15px;
 }
 .pip-item.sel .pip-acts,
-.pip-item:focus-within .pip-acts {
+.pip-item:focus-within .pip-acts,
+.pip-group:hover .pip-acts,
+.pip-group:focus-within .pip-acts {
   visibility: visible;
+}
+.pip-group > .pip-acts {
+  top: 6px;
+}
+/* 底部一行：「全部隐藏」时（根元素的 .end-in-side）放按钮行的右组（pipview.mjs），右沿与功能栏的按钮对齐；平时不显示。 */
+.pip-side-foot {
+  display: none;
+}
+.pip.end-in-side .pip-side-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 6px var(--pip-pad) var(--pip-pad);
+  border-top: 1px solid var(--line);
+}
+.pip-side-foot > .pip-tools-end {
+  min-width: 0;
+}
+.pip-side-foot .icon-btn {
+  flex: 0 1 32px;
+  min-width: 0;
 }

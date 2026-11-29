@@ -22,6 +22,13 @@ import {
   afterRemove,
   favoritesOf,
   defaultName,
+  runOf,
+  runsOf,
+  moveItem,
+  moveRun,
+  groupBooks,
+  sortWithin,
+  reorderShown,
 } from '../../src/core/playlist.mjs';
 import * as playlist from '../../src/core/playlist.mjs';
 import { union } from '../../src/core/sections.mjs';
@@ -40,15 +47,23 @@ test('影音模式的接续：按页序，循环与否', () => {
       'favoritesOf',
       'filtering',
       'following',
+      'groupBooks',
       'markKind',
       'markedOf',
       'mediaOf',
+      'moveItem',
+      'moveRun',
       'nearestOk',
       'nextScope',
       'passes',
+      'reorderShown',
+      'runOf',
+      'runsOf',
+      'sameOrder',
       'scopeOf',
       'sectionStart',
       'sectionStep',
+      'sortWithin',
       'stepIn',
       'stepTo',
       'toggleType',
@@ -269,4 +284,59 @@ test('画中画窗口的循环范围按钮轮换（单文件 → 列表 → 跨�
   assert.deepEqual(toggleType(['audio', 'video'], 'audio'), ['video']);
   assert.deepEqual(toggleType(['video'], 'video'), [], 'Neither: no limit');
   assert.deepEqual(toggleType(null, 'audio'), ['audio']);
+});
+
+// 项写成「书+序号」的字符串，书是首字母。
+const B = (x) => x[0];
+const L = (s) => s.split(' ');
+const J = (a) => a.join(' ');
+test('整理顺序：一段的范围，置顶 / 置底只在它所在的一段之内，整本书的一段移到列表两端', () => {
+  const list = L('a1 a2 a3 b1 b2 a4');
+  assert.deepEqual(runOf(list, 1, B), [0, 3]);
+  assert.deepEqual(runOf(list, 5, B), [5, 6]);
+  assert.equal(runOf(list, 6, B), null);
+  assert.deepEqual(runsOf(list, B), [
+    [0, 3],
+    [3, 5],
+    [5, 6],
+  ]);
+  assert.deepEqual(runsOf([], B), []);
+  assert.equal(J(moveItem(list, 2, 'top', B)), 'a3 a1 a2 b1 b2 a4');
+  assert.equal(J(moveItem(list, 0, 'bottom', B)), 'a2 a3 a1 b1 b2 a4');
+  assert.equal(J(moveItem(list, 3, 'bottom', B)), 'a1 a2 a3 b2 b1 a4');
+  assert.equal(moveItem(list, 0, 'top', B), list, 'Already at the top: unchanged');
+  assert.equal(moveItem(list, 5, 'bottom', B), list, 'A one-item run cannot move');
+  assert.equal(J(moveRun(list, 4, 'top', B)), 'b1 b2 a1 a2 a3 a4');
+  assert.equal(J(moveRun(list, 1, 'bottom', B)), 'b1 b2 a4 a1 a2 a3');
+  assert.equal(moveRun(list, 2, 'top', B), list);
+  assert.equal(moveRun(list, 5, 'bottom', B), list);
+});
+test('整理书籍顺序：同一本书的项归并成连续的一段，段内先后不变；整理文件顺序：只在每本书原来占的位置之间重排', () => {
+  const list = L('b2 a3 b1 c1 a1'),
+    byBook = (x, y) => (x < y ? -1 : x > y ? 1 : 0),
+    byItem = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  assert.equal(J(groupBooks(list, byBook, B)), 'a3 a1 b2 b1 c1');
+  assert.equal(J(groupBooks(list, (x, y) => byBook(y, x), B)), 'c1 b2 b1 a3 a1');
+  assert.equal(J(groupBooks(list, () => 0, B)), 'b2 b1 a3 a1 c1', 'Ties keep the first appearance');
+  const grouped = L('a1 a2 b1');
+  assert.equal(groupBooks(grouped, byBook, B), grouped, 'Unchanged: the same array');
+  assert.equal(J(sortWithin(list, byItem, B)), 'b1 a1 b2 c1 a3', 'Each book keeps its places');
+  assert.equal(J(sortWithin(list, (x, y) => byItem(y, x), B)), 'b2 a3 b1 c1 a1');
+  assert.equal(sortWithin(grouped, byItem, B), grouped);
+});
+test('只重排显示出来的项：不显示的跟在原来它前面的项之后', () => {
+  const list = L('x0 a1 x1 a2 b1 x2'),
+    shown = (x) => x[0] !== 'x',
+    rev = (vis) => [...vis].reverse();
+  assert.equal(J(reorderShown(list, shown, rev)), 'x0 b1 x2 a2 a1 x1');
+  assert.equal(
+    reorderShown(list, shown, (v) => v),
+    list,
+  );
+  assert.equal(
+    reorderShown(list, shown, (v) => [...v]),
+    list,
+    'The same order counts as unchanged',
+  );
+  assert.equal(J(reorderShown(L('a1 a2'), shown, rev)), 'a2 a1');
 });

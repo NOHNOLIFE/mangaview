@@ -6,6 +6,11 @@
 // - 追加：addBook(书) 把这本书可播放的视频、音频按页序接到列表末尾，已在列表里的不重复；不播放、不改变当前曲目。
 // - 移除：remove(项) 从列表删掉它；移除的是当前曲目时切到它后面最近的可接续项（后面没有时从头找；保持播放或暂停），
 //   没有可接续项时停止播放并取消当前曲目（文件栏回到阅读焦点所在的页）。
+// - 整理顺序（一次性，同书架的「整理顺序」；之后顺序保持）：整理书籍顺序（书名正序 / 反序、书架顺序 ctx.orderBooks；同一本书的项归并成连续的一段）、
+//   整理文件顺序（每本书只在它原来占的位置之间重排：文件名正序 / 反序 core/model.mjs nameOrder、书内顺序即页序）；
+//   置顶 / 置底：一项只在它所在的那一段（连续的同一本书的项）之内移到最前 / 最后，整本书的一段移到列表最前 / 最后。
+//   都只改顺序：当前曲目与播放状态不变，算作在列表基础上的改动（当前收藏标「已修改」）。
+// - 空白列表（clear）：清空列表、脱离当前收藏；后台播放的当前曲目停止并取消（文件栏回到阅读焦点所在的页）。
 // - 过滤：类型（音频、视频，可多选，全不选即不限）与「只含书签」（文件上至少有一个书签）。被过滤的项留在列表里、标记为已过滤：
 //   接续、上一个 / 下一个跳过它们，仍然可以直接点它播放、移除、定位。
 // - 接续（proceed，order.mjs finished 对后台播放的当前曲目调用）：按循环范围（afterEnd）：单文件重播；列表播完末项回到第一项；
@@ -22,7 +27,8 @@
 // - 收藏列表：存在 localStorage 的 'playlists'（用户数据：不随「还原默认设置」清除，随备份导出、导入时按 id 合并，见 panels/backup.mjs），
 //   别的窗口改了经 'storage' 事件同步。每个收藏是 {id, name, items: [{book: 书的 id, page: 页名}]}，保存后不随临时列表变化，可以改名、删除、
 //   用当前列表更新。与书架预设、搜索预设是同一种交互（开发约定「预设行为一致」）：载入或保存后停留在它上面（当前收藏，只在本窗口内存里）；
-//   之后列表被改动（追加、移除、书被删除）即「已修改」；列表被整体替换（换成某本书、跨书换书、载入另一个收藏）时脱离当前收藏。
+//   之后列表被改动（追加、移除、整理顺序、置顶 / 置底、书被删除）即「已修改」；列表被整体替换（换成某本书、跨书换书、载入另一个收藏）
+//   或清空（空白列表）时脱离当前收藏。
 //
 // 接口 ctx.media.queue（列表界面只调用它）：
 // - items() → [{book, page, kind, current, filtered, marks, count}]：列表的项，按列表顺序（播不了的不在其中）。book 所在的书、page 文件（页对象）、
@@ -33,6 +39,9 @@
 //   省略时从记住的位置开始；成为当前曲目，画面留在原来的显示位置。toggle()：当前曲目的播放 / 暂停。
 // - step(d) / prev() / next()：上一个 / 下一个（见上）；canStep(d) 有没有可切换的项（跨书范围在列表一端时，阅读列表里有别的书即为真，不逐本查找）。
 // - remove(item)：从列表移除（见上）。addBook(book) → 追加的项数（见上；都已在列表里时为 0）。
+// - toEdge(item, 'top' | 'bottom')：置顶 / 置底（在它所在的一段之内）；bookToEdge(item, 'top' | 'bottom')：item 所在的一段整个移到列表最前 / 最后。
+// - arrangeBooks('nameAsc' | 'nameDesc' | 'shelf')、arrangeFiles('nameAsc' | 'nameDesc' | 'pages')：整理顺序（见上）。以上都返回是否改了顺序。
+// - clear()：空白列表（见上），返回是否有变化。
 // - locate(item?)：主窗口跳到该项（默认当前曲目）所在的页并居中、落焦，必要时切书；不播放、不改变当前曲目。
 // - scope / setScope(v)、types / setTypes(数组)、marked / setMarked(b)：读写偏好；filtering() 有没有过滤生效（类型或只含书签）。
 // - favorites：收藏列表。list() → [{id, name, count}]（按保存顺序；count 为保存的项数）；defaultName() → 保存当前列表时的默认名
@@ -42,11 +51,11 @@
 //   rename(id, name)（name 为空时不改）、remove(id)：返回是否改了；update(id = 当前收藏) 用当前列表里没有被过滤的项替换它的内容，返回是否改了；
 //   current() → 当前收藏 {id, name, modified（列表相对它已修改）}，没有为 null（载入、保存、更新后停留在它上面，见上）；
 //   leave() 退出当前收藏（「退出预设」：之后没有当前收藏，列表与播放状态原样不动），返回是否脱离了（没有当前收藏时为 false）。
-// 事件：ctx.emit('queue', key)：'list' 列表的内容或项的状态变了（替换、追加、移除、过滤变化、列表里的书的书签或页变化、书被删除）；
+// 事件：ctx.emit('queue', key)：'list' 列表的内容、顺序或项的状态变了（替换、追加、移除、整理顺序、清空、过滤变化、列表里的书的书签或页变化、书被删除）；
 // 'scope' / 'types' / 'marked' 偏好变了（本窗口或别的窗口）；'favorites' 收藏列表或当前收藏变了（本窗口或别的窗口）。
 // 当前曲目变了是 ctx.emit('media', 'track')，播放 / 暂停 'state'，当前曲目的时间 'time'（当前曲目不一定是文件栏显示的文件，见 core/selection.mjs fileTarget），画面的显示位置 'display'。
 import { extend } from '../core/lang.mjs';
-import { pageKind } from '../core/model.mjs';
+import { pageKind, natural, nameOrder } from '../core/model.mjs';
 import {
   scopeOf,
   typesOf,
@@ -61,6 +70,11 @@ import {
   afterRemove,
   favoritesOf,
   defaultName,
+  moveItem,
+  moveRun,
+  groupBooks,
+  sortWithin,
+  reorderShown,
 } from '../core/playlist.mjs';
 import { nextBook } from '../core/engine.mjs';
 
@@ -325,6 +339,56 @@ export function install(ctx, S) {
     if (!jump()) requestAnimationFrame(jump);
   }
 
+  // ---- 整理顺序、置顶 / 置底（一次性；core/playlist.mjs）：只重排显示出来的项（播得了的；播不了的跟在原来它前面的项之后），
+  // 当前曲目、播放状态不变；是在列表基础上的改动（当前收藏随之「已修改」）。都返回是否改了顺序。
+  const bookOf = (e) => e.book;
+  function reorder(f) {
+    const next = reorderShown(Q.items, (e) => playable(pageOf(e)), f);
+    if (next === Q.items) return false;
+    setItems(next);
+    return true;
+  }
+  const spot = (item, list) => list.findIndex((e) => e.book === item?.book && e.name === item?.page?.name);
+  const toEdge = (item, edge, whole) =>
+    reorder((vis) => {
+      const k = spot(item, vis);
+      return k < 0 ? vis : (whole ? moveRun : moveItem)(vis, k, edge, bookOf);
+    });
+  const byTitle = (a, b) => natural(ctx.title(a), ctx.title(b));
+  function arrangeBooks(kind) {
+    return reorder((vis) => {
+      let cmp = kind === 'nameDesc' ? (a, b) => byTitle(b, a) : byTitle;
+      if (kind === 'shelf') {
+        const rank = new Map(ctx.orderBooks([...new Set(vis.map(bookOf))]).map((b, i) => [b, i]));
+        cmp = (a, b) => rank.get(a) - rank.get(b);
+      }
+      return groupBooks(vis, cmp, bookOf);
+    });
+  }
+  const byName = nameOrder();
+  function arrangeFiles(kind) {
+    return reorder((vis) => {
+      const cmp =
+        kind === 'pages'
+          ? (a, b) => indexOf(a.book, a.name) - indexOf(b.book, b.name)
+          : kind === 'nameDesc'
+            ? (a, b) => byName(pageOf(b), pageOf(a))
+            : (a, b) => byName(pageOf(a), pageOf(b));
+      return sortWithin(vis, cmp, bookOf);
+    });
+  }
+  // 空白列表：清空列表并脱离当前收藏；后台播放的当前曲目随之停止、取消（自动滚动、自动播放的媒体不读写列表，不受影响）。返回是否有变化。
+  function clear() {
+    const p = S.track,
+      had = Q.items.length > 0 || !!curFav;
+    if (had) setItems([], true);
+    if (p && (p.by ?? 'user') === 'user') {
+      end(p);
+      return true;
+    }
+    return had;
+  }
+
   // ---- 列表里的书变了：被删除的书的项移除；书签、页变了时各项的状态随之变化。
   const touches = (book) => Q.items.some((e) => e.book === book);
   ctx.on('books', () => {
@@ -501,6 +565,11 @@ export function install(ctx, S) {
     remove,
     addBook,
     locate,
+    toEdge: (item, edge) => toEdge(item, edge, false),
+    bookToEdge: (item, edge) => toEdge(item, edge, true),
+    arrangeBooks,
+    arrangeFiles,
+    clear,
     get scope() {
       return pref.scope;
     },

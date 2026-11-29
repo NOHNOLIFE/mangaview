@@ -795,9 +795,28 @@ try {
   await wait(() => js(menuOpen), 'favorites menu');
   assert.deepEqual(
     await js(
-      `(()=>{const m=pq('.pip-menu'),r=m.getBoundingClientRect();return [pq('.pip-menu-add').textContent,pq('.pip-menu-add').disabled,pq('.pip-menu-empty')?.textContent,r.left>=0&&r.top>=0&&r.right<=W().innerWidth&&r.bottom<=W().innerHeight];})()`,
+      `(()=>{const m=pq('.pip-menu'),r=m.getBoundingClientRect();return [pq('.pip-menu-add').getAttribute('aria-label'),pq('.pip-menu-add').textContent,pq('.pip-menu-add').disabled,pq('.pip-menu-empty')?.textContent,r.left>=0&&r.top>=0&&r.right<=W().innerWidth&&r.bottom<=W().innerHeight];})()`,
     ),
-    ['Save the current list', false, 'No saved lists yet', true],
+    ['Save the current list', '', false, 'No saved lists yet', true],
+  );
+  // 头部一行三个纯图标按钮：保存（占满剩余宽度、高 36px、主要操作的样式）、空白列表、退出收藏列表（32px 方形）。
+  assert.deepEqual(
+    await js(
+      `[...pq('.pip-menu-head').children].map(b=>{const r=b.getBoundingClientRect();return [b.querySelector('use').getAttribute('href'),b.textContent,Math.round(r.height),b.title===b.getAttribute('aria-label'),b.disabled];})`,
+    ),
+    [
+      ['#i-plus', '', 36, true, false],
+      ['#i-blank', '', 32, true, false],
+      ['#i-exit', '', 32, true, true],
+    ],
+    'Three icon buttons in the menu head',
+  );
+  assert.deepEqual(
+    await js(
+      `(()=>{const [a,b,l]=[...pq('.pip-menu-head').children].map(x=>x.getBoundingClientRect()),h=pq('.pip-menu-head').getBoundingClientRect();return [Math.round(b.width),Math.round(l.width),Math.round(l.right)===Math.round(h.right),a.width>b.width*3,W().getComputedStyle(pq('.pip-menu-add')).backgroundColor!=='rgba(0, 0, 0, 0)'];})()`,
+    ),
+    [32, 32, true, true, true],
+    'Save fills the rest of the row in the primary style',
   );
   await js(`pq('.pip-menu-add').click()`);
   await wait(() => js(`D().activeElement===pq('.pip-menu-name input')`), 'name input');
@@ -868,10 +887,10 @@ try {
   await wait(() => js(`!!${leaveBtn}&&!${leaveBtn}.disabled`), 'leave enabled');
   assert.deepEqual(
     await js(
-      `[${leaveBtn}.getAttribute('aria-label'),${leaveBtn}.querySelector('use').getAttribute('href'),(()=>{const a=pq('.pip-menu-add').getBoundingClientRect(),l=${leaveBtn}.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(l.top+l.bottom)/2)<1&&l.left>=a.right-0.5;})()]`,
+      `[${leaveBtn}.getAttribute('aria-label'),${leaveBtn}.querySelector('use').getAttribute('href'),(()=>{const a=pq('.pip-menu-add').getBoundingClientRect(),b=pq('.pip-menu-blank').getBoundingClientRect(),l=${leaveBtn}.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(l.top+l.bottom)/2)<1&&b.left>=a.right-0.5&&l.left>=b.right-0.5;})()]`,
     ),
     ['Leave the saved list (keep the current play list)', '#i-exit', true],
-    'To the right of "Save the current list"',
+    'Right of "Save the current list" and "Blank list"',
   );
   await shotPip('pip-window-menu-leave');
   const listBefore = await js(listNow);
@@ -983,6 +1002,8 @@ try {
     'sections',
     'volume',
     'filter',
+    'sortBooks',
+    'sortFiles',
     'fav',
   ]);
   assert.equal(
@@ -993,10 +1014,10 @@ try {
   // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组（含音量）在行内居中；
   // 「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距；音量与按钮行的按钮同一规格，紧挨在「只播放书签区段」右边。
   const align = () =>
-    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.pip-dock'),h=R('.pip-head'),n=R('.pip-name .name-btn'),p=R('.pip-pin'),pl=R('.pip-play'),pv=R('.pip-tools [data-id="prev"]'),fv=R('.pip-tools [data-id="fav"]'),fl=R('.pip-tools [data-id="filter"]'),tm=R('.pip-time'),sc=R('.pip-tools [data-id="sections"]');
+    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.pip-dock'),h=R('.pip-head'),n=R('.pip-name .name-btn'),p=R('.pip-pin'),pl=R('.pip-play'),pv=R('.pip-tools [data-id="prev"]'),fv=R('.pip-tools [data-id="fav"]'),fl=R('.pip-tools [data-id="filter"]'),sf=R('.pip-tools [data-id="sortFiles"]'),tm=R('.pip-time'),sc=R('.pip-tools [data-id="sections"]');
       const vb=R('.pip-vol');
       const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-p.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
-        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-fl.right),groups:fl.left-vb.right>40,bottom:r(d.bottom-fv.bottom),
+        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-sf.right),groups:fl.left-vb.right>8,bottom:r(d.bottom-fv.bottom),
         midCentred:Math.abs((pv.left+vb.right)/2-(d.left+d.right)/2)<1.5,vol:[r(vb.width),r(vb.height),r(vb.left-sc.right),r(vb.top-sc.top)]};})()`);
   let a = await align();
   assert.deepEqual(
