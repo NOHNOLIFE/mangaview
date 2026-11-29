@@ -157,6 +157,8 @@ const shell = [
     'src/ui/dragscroll.mjs',
     'src/ui/hoverpop.mjs',
     'src/ui/icons.mjs',
+    'src/ui/sortmenu.css',
+    'src/ui/sortmenu.mjs',
     'src/ui/vgrid.mjs',
     'src/ui/viewmode.mjs',
   ].map((p) => new URL(p, self.registration.scope).href),

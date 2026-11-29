@@ -1,4 +1,6 @@
 // 页面排序：按书自己的排序或全局默认排序重排页面（arrange），工具栏「排序」的选择对话框。
+// 对话框的选项（跟随默认排序、文件名正序 / 反序、修改时间正序 / 反序、打乱顺序）由 ui/sortmenu.mjs 的 sortItem 建出（图标 + 短描述，
+// 与书架、播放列表的整理顺序同一组件），当前的排序按下（aria-pressed）；它是持续生效的排序（书的 sortMode），不是一次性的整理。
 import { byTime, sortedPages, folderSort, needsSort } from '../core/model.mjs';
 import { readMissingTimes, dirOf } from '../core/sources.mjs';
 import { t } from '../core/locale.mjs';
@@ -6,6 +8,8 @@ import { get, put, prefs } from '../core/prefs.mjs';
 import { books, persist } from '../core/books.mjs';
 import { $, notice, safe } from '../ui/dom.mjs';
 import { current, here, reloadView, savePos } from './session.mjs';
+import { sortItem } from '../ui/sortmenu.mjs';
+const MODES = ['nameAsc', 'nameDesc', 'timeAsc', 'timeDesc', 'shuffle'];
 export let defaultSort;
 export const sortRequests = new WeakMap();
 export async function arrange(book, manual = false, anchor) {
@@ -56,6 +60,11 @@ export function showSortChoices() {
   }
 }
 export function install() {
+  $('sortList').replaceChildren(
+    sortItem('default', 'followSort', { sub: { id: 'defaultSortName' }, check: true }),
+    ...MODES.map((m) => sortItem(m, m, { check: true })),
+  );
+  for (const b of $('sortList').children) b.dataset.mode = b.dataset.sort;
   prefs.sync('defaultSort', (value) => {
     if (!value?.mode) return;
     defaultSort = value;

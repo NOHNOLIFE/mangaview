@@ -46,6 +46,7 @@ test('影音模式的接续：按页序，循环与否', () => {
       'defaultName',
       'favoritesOf',
       'filtering',
+      'folded',
       'following',
       'groupBooks',
       'markKind',
@@ -66,6 +67,7 @@ test('影音模式的接续：按页序，循环与否', () => {
       'sortWithin',
       'stepIn',
       'stepTo',
+      'timeOrder',
       'toggleType',
       'typeOk',
       'typesOf',
@@ -339,4 +341,37 @@ test('只重排显示出来的项：不显示的跟在原来它前面的项之�
     'The same order counts as unchanged',
   );
   assert.equal(J(reorderShown(L('a1 a2'), shown, rev)), 'a2 a1');
+});
+
+test('按时间整理：时间未知的排在最后，正序从旧到新、反序从新到旧，相同或都未知时按 tie', () => {
+  const xs = [
+    { n: 'b', t: 2 },
+    { n: 'a', t: NaN },
+    { n: 'c', t: 1 },
+    { n: 'd', t: 2 },
+    { n: 'e' },
+  ];
+  const tie = (a, b) => a.n.localeCompare(b.n);
+  assert.deepEqual(
+    [...xs].sort(playlist.timeOrder((x) => x.t, false, tie)).map((x) => x.n),
+    ['c', 'b', 'd', 'a', 'e'],
+  );
+  assert.deepEqual(
+    [...xs].sort(playlist.timeOrder((x) => x.t, true, tie)).map((x) => x.n),
+    ['b', 'd', 'c', 'a', 'e'],
+  );
+});
+
+test('播放列表的折叠：只播区段开着时，书没有区段、或媒体没有自己的区段也不在图片区段内即折叠；关着时都不折叠', () => {
+  const map = new Map([
+    ['own.wav', [{ a: 1, b: 2 }]],
+    ['empty.wav', []],
+  ]);
+  map.covered = new Set([3]);
+  assert.equal(playlist.folded(false, null, 'x.wav', 0), false, 'Off: nothing folds');
+  assert.equal(playlist.folded(true, null, 'x.wav', 0), true, 'A book without sections folds whole');
+  assert.equal(playlist.folded(true, map, 'own.wav', 0), false, 'Own section');
+  assert.equal(playlist.folded(true, map, 'empty.wav', 3), false, 'Inside an image section');
+  assert.equal(playlist.folded(true, map, 'empty.wav', 2), true);
+  assert.equal(playlist.folded(true, map, 'other.wav', 5), true);
 });

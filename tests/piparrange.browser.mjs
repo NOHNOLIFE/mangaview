@@ -1,5 +1,5 @@
 // 画中画播放列表的整理（端到端，独立临时配置 + OPFS 里现场生成的音频，不读用户的书库或浏览器配置）：面板装进主文档里的普通容器。
-// 整理书籍顺序（书名正序 / 反序、书架顺序；同一本书归并成一段；只有一本书时禁用）、整理文件顺序（文件名正序 / 反序、书内顺序，只在每本书的位置之间），
+// 整理书籍顺序（书名正序 / 反序、文件夹时间、书架顺序；同一本书归并成一段；只有一本书时禁用）、整理文件顺序（文件名正序 / 反序、修改时间、书内顺序，只在每本书的位置之间），
 // 行上与书名小标题上的置顶 / 置底（段内 / 整段，已在一端的置灰；行元素复用、滚动位置不变），都不改当前曲目与播放状态，当前收藏标「已修改」；
 // 收藏菜单的「空白列表」（不确认：清空列表、停止并取消当前曲目、脱离当前收藏）；「全部隐藏」时右组在列表底部一行，功能栏与列表不争指针。
 import assert from 'node:assert/strict';
@@ -60,8 +60,19 @@ await browserTest(
       await js(
         `(()=>{const p=box.querySelector('.pip-sort:popover-open'),r=p.getBoundingClientRect(),b=bq('[data-id="sortBooks"]').getBoundingClientRect();return [[...p.children].map(c=>c.textContent),r.bottom<=b.top,r.left>=0&&r.right<=innerWidth];})()`,
       ),
-      [['Title · ascending', 'Title · descending', 'Shelf order'], true, true],
-      'Three choices above the button',
+      [
+        ['Title · ascending', 'Title · descending', 'Folder time · ascending', 'Folder time · descending', 'Shelf order'],
+        true,
+        true,
+      ],
+      'Five choices above the button',
+    );
+    // 与书架、阅读区的排序同一组件：图标 + 短描述（↑A-Z / ↓A-Z、顺时针 / 逆时针的弯箭头）。
+    assert.deepEqual(
+      await js(
+        `[...box.querySelector('.pip-sort:popover-open').children].map(c=>c.classList.contains('sort-item')&&c.querySelector('svg.i use').getAttribute('href'))`,
+      ),
+      ['#i-sort-name-asc', '#i-sort-name-desc', '#i-sort-time-asc', '#i-sort-time-desc', '#i-library'],
     );
     await shot('piparrange-books-pop');
     const pick = (what, kind) =>
@@ -98,6 +109,36 @@ await browserTest(
     await pick('files', 'pages');
     await wait(() => js(`names()==='a1.wav a2.wav m1.wav z10.wav z2.wav z1.wav'`), 'order in the book');
     assert.deepEqual(await js('state()'), playing, 'The track plays on');
+    // 按时间：文件按修改时间（未知的先读，只读元数据），书按文件夹时间（没有的先读，记在书上）；正序从旧到新。
+    await js(`(()=>{const z=bookOf('Zed'),t={'z1.wav':3e12,'z2.wav':1e12,'z10.wav':2e12};for(const p of z.pages)p.lastModified=t[p.name];
+      delete bookOf('Alpha').pages.find(p=>p.name==='a2.wav').lastModified;})()`);
+    await pick('files', 'timeAsc');
+    await wait(() => js(`names()==='a1.wav a2.wav m1.wav z2.wav z10.wav z1.wav'`), 'modified ascending');
+    assert.equal(
+      await js(`Number.isFinite(bookOf('Alpha').pages.find(p=>p.name==='a2.wav').lastModified)`),
+      true,
+      'Missing time read',
+    );
+    await pick('files', 'timeDesc');
+    await wait(
+      () => js(`names().split(' ').filter(n=>n[0]==='z').join(' ')==='z1.wav z10.wav z2.wav'`),
+      'modified descending',
+    );
+    await js(`bookOf('Zed').folderTime=1;bookOf('Alpha').folderTime=4e12;delete bookOf('Mid').folderTime`);
+    await pick('books', 'timeAsc');
+    await wait(
+      () => js(`[...new Set(Q().items().map(x=>x.book.title))].join()==='Zed,Mid,Alpha'`),
+      'folder time ascending',
+    );
+    assert.equal(await js(`Number.isFinite(bookOf('Mid').folderTime)`), true, 'Missing folder time read');
+    await pick('books', 'timeDesc');
+    await wait(
+      () => js(`[...new Set(Q().items().map(x=>x.book.title))].join()==='Alpha,Mid,Zed'`),
+      'folder time descending',
+    );
+    assert.deepEqual(await js('state()'), playing, 'The track plays on');
+    await js(`Q().arrangeBooks('nameAsc').then(()=>Q().arrangeFiles('pages'))`);
+    await wait(() => js(`names()==='a1.wav a2.wav m1.wav z10.wav z2.wav z1.wav'`), 'back to the order in the book');
 
     // ---- 置顶 / 置底：行上的按钮（悬停时显示，叠在行右端），只在本书这一段之内；已在一端的置灰。行元素复用，滚动位置不变。
     await js(`rowOf('z2.wav').dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))`);
@@ -266,6 +307,6 @@ await browserTest(
       'Back in the button row',
     );
     await js('view.destroy();box.remove()');
-    return 'picture-in-picture list: arrange the books (title ascending / descending, shelf order; one run per book; disabled for one book) and the files (within each book: names, order in the book) from hover pops, top / bottom on rows (within the book) and on book headings (the whole run), greyed at the ends, rows reused and no scroll jump, the track plays on, a saved list turns modified; blank list without confirming; with all hidden the right group sits at the bottom of the list and the controls and the list do not fight for the pointer';
+    return 'picture-in-picture list: arrange the books (title ascending / descending, folder time read first, shelf order; one run per book; disabled for one book) and the files (within each book: names, modified time read first, order in the book) from hover pops with icons, top / bottom on rows (within the book) and on book headings (the whole run), greyed at the ends, rows reused and no scroll jump, the track plays on, a saved list turns modified; blank list without confirming; with all hidden the right group sits at the bottom of the list and the controls and the list do not fight for the pointer';
   },
 );

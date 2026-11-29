@@ -182,35 +182,32 @@
   align-items: center;
   gap: 8px;
 }
-/* 页数、评分的数字输入框：前面一个不可点击的图标（悬停与输入框同一说明），不写 placeholder；宽度按位数（页数约五位、评分约三位，含微调按钮）。 */
-.num-field {
-  position: relative;
-  display: flex;
+/* 页数、评分：「图标 [最小]–[最大]」，图标在输入框外、不可点击（悬停显示「页数」/「评分」），输入框不写 placeholder；
+   宽度按位数（页数约五位、评分约三位，含微调按钮）。图标与其他工具按钮的图标同样大小。 */
+.fp-row .range {
   flex: none;
+  gap: 5px;
 }
-.num-field .nf-icon {
-  position: absolute;
-  z-index: 1;
-  left: 1px;
-  top: 1px;
-  bottom: 1px;
+.fp-row .nf-icon {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 30px;
+  width: 24px;
+  height: 30px;
   color: var(--muted);
   cursor: default;
 }
-.num-field .nf-icon .i {
+.fp-row .nf-icon .i {
   width: 20px;
   height: 20px;
 }
 .fp-row .range input {
-  width: calc(5ch + 54px);
-  padding: 0 4px 0 30px;
+  width: calc(5ch + 34px);
+  padding: 0 4px 0 8px;
   font-variant-numeric: tabular-nums;
 }
 .fp-row .rate-range input {
-  width: calc(3ch + 54px);
+  width: calc(3ch + 34px);
 }
 .fp-tags {
   display: flex;

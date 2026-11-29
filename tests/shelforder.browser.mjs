@@ -48,7 +48,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   await wait(() => js(`sortPop.matches(':popover-open')`), 'sort menu');
   assert.deepEqual(
     await js(
-      `[sortPop.querySelector('.bulk-head p').textContent,...[...sortPop.querySelectorAll('.sp-item')].map(b=>b.textContent+(b.disabled?'!':'')),sortPop.querySelector('.sp-note').textContent,sortPop.querySelectorAll('[aria-checked]').length]`,
+      `[sortPop.querySelector('.bulk-head p').textContent,...[...sortPop.querySelectorAll('.sort-item')].map(b=>b.textContent+(b.disabled?'!':'')),sortPop.querySelector('.sp-note').textContent,sortPop.querySelectorAll('[aria-checked]').length]`,
     ),
     [
       'All books: 4',
@@ -60,6 +60,18 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
       'Name · descending',
       'Sorts once. The order then stays as it is; books you add or move go first.',
       0,
+    ],
+  );
+  // 选项与阅读区的排序对话框、播放列表的整理按钮同一组件：图标 + 短描述；名称是 ↑A-Z / ↓A-Z，时间是顺时针 / 逆时针的弯箭头（添加时间带加号）。
+  assert.deepEqual(
+    await js(`[...sortPop.querySelectorAll('.sort-item')].map(b=>b.querySelector('svg.i use').getAttribute('href'))`),
+    [
+      '#i-sort-added-desc',
+      '#i-sort-added-asc',
+      '#i-sort-time-desc',
+      '#i-sort-time-asc',
+      '#i-sort-name-asc',
+      '#i-sort-name-desc',
     ],
   );
   await shot('shelf-arrange-menu');
@@ -198,7 +210,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   await js(`query.value='A';query.dispatchEvent(new Event('input',{bubbles:true}))`);
   await wait(async () => (await order()) === 'A', 'filtered');
   await js('sortBtn.click()');
-  assert.equal(await js(`[...sortPop.querySelectorAll('.sp-item')].every(b=>b.disabled)`), true);
+  assert.equal(await js(`[...sortPop.querySelectorAll('.sort-item')].every(b=>b.disabled)`), true);
   await js('sortPop.hidePopover();filters.reset()');
   await wait(async () => (await order()) === 'DBCA', 'unfiltered');
 

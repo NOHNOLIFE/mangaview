@@ -1,6 +1,6 @@
 // 书的评分（shelf/rating.mjs、criteria.mjs）与评分筛选：卡片上的「评分」按钮弹出一串五角星（半星、悬停预览、点击保存、键盘、清除、Esc），
 // 评分保存进书目、封面上的评分角标（位置不与类型角标、「正在阅读」重叠，按分数配色），筛选面板的评分条件（摘要、计数、持久化），
-// 数字输入框前的图标与说明、宽度，窄窗口不溢出；过期且没有封面图的书显示文字封面。
+// 数字输入框前的图标与说明、宽度，窄窗口不溢出；数字键长按评分（书架里的选中卡片、阅读时的当前书）；过期且没有封面图的书显示文字封面。
 // 独立临时配置 + OPFS 测试数据，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -155,17 +155,19 @@ await browserTest(
     await wait(async () => !('rating' in (await rec('A'))), 'cleared');
     await wait(async () => (await flag('A')) === null, 'flag gone');
 
-    // 5. 评分筛选：数字输入框前是不可点击的图标，悬停图标和输入框都显示说明，不写 placeholder；宽度按位数。
+    // 5. 评分筛选：「图标 [框]–[框]」，图标在输入框外、不可点击、悬停显示「页数」/「评分」；输入框悬停显示各自的说明，不写 placeholder；宽度按位数。
     await js('filterToggle.click()');
     await wait(() => js('!filterPanel.hidden'), 'filter panel');
     assert.deepEqual(
-      await js(`['min','max','rmin','rmax'].map(id=>{const i=document.getElementById(id),ic=i.parentElement.querySelector('.nf-icon');
-      return [i.placeholder,i.title,i.getAttribute('aria-label'),ic.title,ic.matches('button,[tabindex]'),ic.querySelector('use').getAttribute('href')].join('|');})`),
+      await js(`['min','max','rmin','rmax'].map(id=>{const i=document.getElementById(id),g=i.closest('.range'),ic=g.querySelector('.nf-icon');
+      const r=ic.getBoundingClientRect(),a=g.querySelector('input').getBoundingClientRect(),b=g.querySelectorAll('input')[1].getBoundingClientRect();
+      return [i.placeholder,i.title,i.getAttribute('aria-label'),ic.title,ic.matches('button,[tabindex]'),ic.querySelector('use').getAttribute('href'),
+        r.right<=a.left&&a.right<b.left&&Math.abs(r.top+r.height/2-(a.top+a.height/2))<1.5,!/[≥≤<>]/.test(g.textContent),Math.round(ic.querySelector('svg').getBoundingClientRect().width)].join('|');})`),
       [
-        '|Min pages|Min pages|Min pages|false|#i-pages-min',
-        '|Max pages|Max pages|Max pages|false|#i-pages-max',
-        '|Min rating|Min rating|Min rating|false|#i-rate-min',
-        '|Max rating|Max rating|Max rating|false|#i-rate-max',
+        '|Min pages|Min pages|Pages|false|#i-pages|true|true|20',
+        '|Max pages|Max pages|Pages|false|#i-pages|true|true|20',
+        '|Min rating|Min rating|Rating|false|#i-star|true|true|20',
+        '|Max rating|Max rating|Rating|false|#i-star|true|true|20',
       ],
     );
     const widths = await js(`['min','rmin'].map(id=>document.getElementById(id).getBoundingClientRect().width)`);
@@ -234,6 +236,60 @@ await browserTest(
     await key('Escape');
     await cdp('Emulation.clearDeviceMetricsOverride');
 
+    // 6b. 评分快捷键：主键盘数字键长按约 0.5 秒评分（0 为 10 分），进度环提示；书架里作用于选中的卡片，阅读时作用于当前书。
+    // 提前松开、带 Shift、在输入框里都不评分；进度环在书架对话框里（顶层），完成后亮色提示「评分 N」。
+    const digit = async (d, type, extra = {}) =>
+      cdp('Input.dispatchKeyEvent', {
+        type,
+        key: String(d),
+        code: 'Digit' + d,
+        windowsVirtualKeyCode: 48 + d,
+        ...(type === 'keyDown' && !extra.modifiers ? { text: String(d) } : {}),
+        ...extra,
+      });
+    const ring = (where) =>
+      js(
+        `(()=>{const r=[...document.querySelectorAll('.hold')].find(e=>${where}.contains(e));return r&&!r.hidden?[r.classList.contains('done'),r.textContent]:null;})()`,
+      );
+    await hover('A');
+    await digit(0, 'keyDown');
+    await wait(async () => (await ring('shelf'))?.[1] === 'Keep holding to rate 10', 'ring in the shelf');
+    await wait(async () => (await rec('A')).rating === 10, 'A rated 10 by holding 0');
+    assert.deepEqual(await ring('shelf'), [true, 'Rating 10']);
+    await shot('rating-key-shelf');
+    await digit(0, 'keyUp');
+    await wait(async () => (await flag('A')) === '10', 'flag 10');
+    // 提前松开：取消。
+    await hover('B');
+    await digit(3, 'keyDown');
+    await delay(250);
+    await digit(3, 'keyUp');
+    await delay(500);
+    assert.equal((await rec('B')).rating, 9.5, 'Released early: no change');
+    // 带 Shift：不响应。
+    await digit(5, 'keyDown', { modifiers: 8 });
+    await delay(700);
+    await digit(5, 'keyUp', { modifiers: 8 });
+    assert.equal((await rec('B')).rating, 9.5, 'Shift+digit: no change');
+    // 输入框里：不响应。
+    await js('query.focus()');
+    await digit(4, 'keyDown');
+    await delay(700);
+    await digit(4, 'keyUp');
+    assert.equal((await rec('B')).rating, 9.5, 'Typing in the search box: no change');
+    await js(`query.value='';query.dispatchEvent(new Event('input',{bubbles:true}));query.blur()`);
+    // 阅读时：当前书；进度环在主窗口。
+    await js('shelf.close()');
+    await wait(() => js('!shelf.open'), 'shelf closed');
+    const cur = await js('bookTitle.textContent');
+    await js('reader.focus()');
+    await digit(8, 'keyDown');
+    await wait(async () => (await rec(cur)).rating === 8, 'current book rated 8');
+    assert.deepEqual(await ring(`({contains:(e)=>!shelf.contains(e)})`), [true, 'Rating 8'], 'The main ring shows it');
+    assert.equal(await js(`document.querySelectorAll('.hold').length`), 1, 'One ring, back in the main window');
+    await digit(8, 'keyUp');
+    await shot('rating-key');
+
     // 7. 过期且没有封面图的书：文字封面（作品名），不留空白。
     const xid = (await rec('X')).id;
     await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('zz');await d.removeEntry('X',{recursive:true});
@@ -252,6 +308,6 @@ await browserTest(
     await wait(() => js(`${card('X')}?.querySelector('.cover .text-cover')?.textContent==='X'`), 'text cover');
     assert.equal(await js(`${card('X')}.querySelector('.cover img')`), null);
     await shot('rating-expired-text-cover');
-    return 'rating: stars above the button (half stars, hover preview, at least 1, click saves and closes, keys, Esc cancels, clear), saved in the record, a flag on the cover in the colour of the score without overlapping other flags, rating filter (only rated books, range, count, saved, summary chip), icons before the number inputs with the same tips, narrow widths, no overflow in a narrow window; an expired book without a cover picture shows a text cover';
+    return 'rating: stars above the button (half stars, hover preview, at least 1, click saves and closes, keys, Esc cancels, clear), saved in the record, a flag on the cover in the colour of the score without overlapping other flags, rating filter (only rated books, range, count, saved, summary chip), holding a digit key rates the selected card / the current book (ring, early release, Shift, inputs), icons before the number inputs with the same tips, narrow widths, no overflow in a narrow window; an expired book without a cover picture shows a text cover';
   },
 );

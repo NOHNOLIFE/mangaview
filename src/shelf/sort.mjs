@@ -3,12 +3,14 @@
 // - 整理顺序（工具条的排序按钮）：按添加时间、文件夹时间或名称把对象排好一次——多选时是已选的书，否则是当前列表里筛选出的全部书；
 //   只在这些书原有的位置之间重排。按文件夹时间整理时先读完还没有文件夹时间的书（只读文件元数据，串行，显示进度），读完后一次排好，
 //   其间列表不动；再次整理即放弃上一次未完成的。
+//   读文件夹时间的 readTimes 也给播放列表的「整理书籍顺序 · 文件夹时间」用（ctx.readFolderTimes(书, active)）。
 // - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）；移入书架 / 书库、重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
 // 旧版的排序设置 shelfSort（持续生效的排序）：首次载入时按它整理一次，之后删掉这个键。
 import { natural } from '../core/model.mjs';
 import { readMissingTimes } from '../core/sources.mjs';
 import { extend } from '../core/lang.mjs';
 import { $, anchor } from './util.mjs';
+import { sortItem } from '../ui/sortmenu.mjs';
 import { SORTS, byRank, arrange, lift, sorter } from './order.mjs';
 
 extend({
@@ -75,6 +77,8 @@ export function install(ctx, S) {
       });
     }
   }
+  // 播放列表按文件夹时间整理书籍（media/queue.mjs）用同一份读取。
+  ctx.readFolderTimes = readTimes;
   const target = () => (S.picking() ? S.pickedBooks() : [...S.shown]);
   let job = 0;
   async function arrangeBy(kind) {
@@ -90,6 +94,7 @@ export function install(ctx, S) {
     ctx.emit('books');
   }
   // 菜单：与预设菜单同样的弹出层；顶部一行说明对象（同批量操作菜单），各项点一次整理一次，没有“当前排序”。
+  // 各项是 ui/sortmenu.mjs 的 sortItem（图标 + 短描述，与阅读区的排序对话框、播放列表的整理按钮同一组件）。
   const sortLabel = {
       addedNew: 'bsAddedNew',
       addedOld: 'bsAddedOld',
@@ -112,9 +117,7 @@ export function install(ctx, S) {
     sortPop.replaceChildren(
       head,
       ...SORTS.map((v) => {
-        const b = make('button', 'sp-item', t(sortLabel[v]));
-        b.type = 'button';
-        b.dataset.sort = v;
+        const b = sortItem(v, sortLabel[v]);
         b.setAttribute('role', 'menuitem');
         b.disabled = n < 2;
         b.onclick = ctx.safe(() => {

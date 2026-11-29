@@ -6,8 +6,8 @@
 //   右端是「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停 + 进度条（书签与区段标记，可点击拖动）
 //   + 时间（悬停换成快退 / 快进，与文件栏同一份控件））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态轮换，图标随状态）、
 //   只播放书签区段（与总控栏的开关是同一个偏好，图标、说明相同）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
-//   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、书架顺序；列表里只有一本书时禁用）、整理文件顺序（二级按钮：
-//   文件名正序 / 反序、书内顺序；不到两项时禁用）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
+//   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
+//   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
 //   点一次排一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。
 //   「全部隐藏」段（功能栏与列表都不固定）时右组搬到播放列表这一栏的底部一行（piplist.mjs .pip-side-foot，随列表浮出；根元素的 .end-in-side），
 //   其余两段在按钮行右端；切换时先收起右组的弹出层。右组的弹出层开着时它所在的那一栏（功能栏或列表）不收起。
@@ -52,6 +52,7 @@ import { addIcons } from '../ui/icons.mjs';
 import { fileName } from '../reader/view.mjs';
 import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
+import { sortItem, relabel } from '../ui/sortmenu.mjs';
 import { playlist, SIDE_KEY } from './piplist.mjs';
 import { favorites } from './pipfav.mjs';
 
@@ -96,15 +97,19 @@ addIcons({
     '<rect x="3" y="4" width="4" height="16" rx="1"/><rect x="9" y="4" width="4" height="16" rx="1"/><path d="m15.5 7.5 3-3.5 3 3.5M18.5 4v16M15.5 16.5l3 3.5 3-3.5"/>',
   'sort-files': '<path d="M3 6h9M3 12h9M3 18h9"/><path d="m15.5 7.5 3-3.5 3 3.5M18.5 4v16M15.5 16.5l3 3.5 3-3.5"/>',
 });
-// 整理顺序的二级按钮（一次性，queue.mjs arrangeBooks / arrangeFiles）：[种类, 文案]。
+// 整理顺序的二级按钮（一次性，queue.mjs arrangeBooks / arrangeFiles）：[种类, 文案]。时间：书按文件夹时间、文件按修改时间（与书架、阅读区的排序同名）。
 const SORT_BOOKS = [
     ['nameAsc', 'pipTitleAsc'],
     ['nameDesc', 'pipTitleDesc'],
+    ['timeAsc', 'bsFolderOld'],
+    ['timeDesc', 'bsFolderNew'],
     ['shelf', 'pipShelfOrder'],
   ],
   SORT_FILES = [
     ['nameAsc', 'pipNameAsc'],
     ['nameDesc', 'pipNameDesc'],
+    ['timeAsc', 'timeAsc'],
+    ['timeDesc', 'timeDesc'],
     ['pages', 'pipPageOrder'],
   ];
 // 面板需要的样式表（相对本文件；主文档里链接，别的文档里注入文本，见 styles）：全局样式与深色主题变量、总控栏（音量按钮与它的小面板）、播放器（进度条、时间、字幕容器）、
@@ -122,6 +127,7 @@ const STYLES = [
   './pipview.css',
   './piplist.css',
   './pipfav.css',
+  '../ui/sortmenu.css',
 ];
 const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
   SCOPE_LABEL = { file: 'cbLoopFile', list: 'pipLoopList', books: 'cbLoopBooks' },
@@ -296,14 +302,11 @@ export function install(ctx) {
         marked: btn('marked', 'bookmark', 'pipMarked', () => Q().setMarked(!Q().marked), 'keep-pop'),
       };
     pop.append(...Object.values(F));
-    // 整理顺序的二级按钮：文字按钮，点了即整理一次并收起。
+    // 整理顺序的二级按钮：图标 + 短描述（ui/sortmenu.mjs，与书架、阅读区的排序同一组件），点了即整理一次。
     function sortPop(list, run) {
       const p = make('div', 'pip-pop pip-sort');
       for (const [kind, label] of list) {
-        const b = make('button', 'pip-sort-item', t(label));
-        b.type = 'button';
-        b.dataset.sort = kind;
-        b.dataset.text = label;
+        const b = sortItem(kind, label);
         b.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && e.preventDefault());
         b.addEventListener('click', () => run(kind));
         p.append(b);
@@ -637,6 +640,7 @@ export function install(ctx) {
     function labels() {
       for (const b of root.querySelectorAll('button[data-label]')) setLabel(b, b.dataset.label);
       for (const b of root.querySelectorAll('button[data-text]')) b.textContent = t(b.dataset.text);
+      relabel(root);
       root.setAttribute('aria-label', t('pipPanel'));
       seek.bar.setAttribute('aria-label', t('mvSeek'));
       time.labels();

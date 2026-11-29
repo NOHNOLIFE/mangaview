@@ -699,7 +699,7 @@ try {
   await press('Escape');
   await wait(closed);
   assert.equal(await js('document.body.classList.contains("docked")'), true, 'Docked strip stays');
-  // 两个侧栏的最小宽度一致（160px）：保存的过小宽度在读取时也被夹住。
+  // 两个侧栏的最小宽度一致（marks/dock.mjs 的 SIDE_MIN）：保存的过小宽度在读取时也被夹住。
   // 同时：旧版共用的 ovLayout 为瀑布流时，还没有自己的值的界面沿用瀑布流，之后删掉旧键。
   await js(
     `localStorage.setItem('mv2:width','60');localStorage.setItem('mv2:shelfmarksWidth','60');localStorage.setItem('mv2:ovLayout','"masonry"');localStorage.removeItem('mv2:ovMarksView')`,
@@ -712,8 +712,10 @@ try {
     'Old shared layout carried over once',
   );
   assert.deepEqual(
-    await js('[document.getElementById("panel").offsetWidth,document.getElementById("shelfmarks").offsetWidth]'),
-    [160, 160],
+    await js(
+      'import("./src/marks/dock.mjs").then(m=>[document.getElementById("panel").offsetWidth,document.getElementById("shelfmarks").offsetWidth,m.SIDE_MIN,m.SIDE_MIN])',
+    ).then((a) => [a[0] - a[2], a[1] - a[3]]),
+    [0, 0],
   );
   // 旧版的两个开关已不存在。
   assert.equal(await js(`localStorage.getItem('mv2:overview')??localStorage.getItem('mv2:smOverview')`), null);
