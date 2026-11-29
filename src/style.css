@@ -638,6 +638,7 @@ body.docked #panel {
 }
 #access .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 /* 存储结构已在其他窗口升级（windows.mjs）：常驻提示，popover 放在顶层，对话框打开时也看得见。 */
@@ -1050,7 +1051,7 @@ h2 {
 @keyframes drop {
   from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translate(-50%, -6px);
   }
 }
 @keyframes pop {

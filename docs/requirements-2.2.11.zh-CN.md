@@ -4,6 +4,8 @@
 
 ## A 组：书签列表跟随阅读位置（分支 feat/marks-follow）
 
+「最近书签」的规则不变（阅读位置之前、含正好在这里最近的一项，core/recent.mjs），本组只做跟随与醒目。
+
 文件：src/marks/（dock.mjs、panel.mjs、actions.mjs、bookmarks.css 等）、src/core/recent.mjs、src/reader/overview-marks.mjs 及对应测试。
 
 1. 当前标记（最近书签，规则见 core/recent.mjs）随阅读位置更新：正文滚动时（已有），以及阅读位置所在的视频、音频的播放时间变化时（播放、定位）。
@@ -16,7 +18,7 @@
 ## B 组：字幕跳转改为右键拖动、提示浮层亮色（分支 feat/cue-drag）
 
 文件：src/media/surface.mjs、hud.mjs、media.css，src/ui/dragscroll.mjs，src/core/subtitles.mjs、scrub.mjs，src/panels/help.mjs（键鼠图示），
-src/reader/actions.mjs、src/marks/panel.mjs 里只动右键菜单（contextmenu）相关的几行，及对应测试。不改 src/media/pip*.（需要时在报告里说明，由统筹接线）。
+src/reader/actions.mjs、src/marks/panel.mjs 里只动右键菜单（contextmenu）相关的几行，src/style.css 里只动长按进度环（.hold 一段）的配色，及对应测试。不改 src/media/pip*.（需要时在报告里说明，由统筹接线）。
 
 1. 字幕的上一条 / 下一条改为**按住鼠标右键横向拖动**：命中范围与左键横向拖动快进 / 快退完全相同（页内视频、音频卡片的字幕区、全屏、画中画内容区，
    经 ctx.media.surface 的同一套登记），只对当前曲目生效；方向规则不变（core/subtitles.mjs cueDir / cueStep：向左拖下一条、向右拖上一条，一次只跳一条，松手才跳，Esc 取消）。
@@ -26,6 +28,8 @@ src/reader/actions.mjs、src/marks/panel.mjs 里只动右键菜单（contextmenu
    拖动滚动（左键）本身的行为不变。
 5. 提示浮层（.mv-hud：音量、快进 / 快退、字幕跳转，主窗口与画中画同一个组件）改成亮色配色：浅色底、深色字与图标，在深色界面和深色画面上一眼能看到；
    文字对比度至少 4.5:1，音量条在浅色底上同样清晰。只改 media.css 里这一个组件的配色，尺寸与位置不变。
+   长按进度环（ui/dom.mjs holdRing，添加书签等长按时出现在画面中部的提示）用同一套亮色配色（区段书签的区段配色仍能分辨）；
+   底部的页码提示（#hud）与通知条（#notice）保持深色。开发约定第 5 节补一条：操作当下出现在画面中部的提示用亮色。
 6. 同步 README 的鼠标操作说明、help.mjs 的图示、surface.mjs / hud.mjs 开头的注释。
 
 ## C 组：画中画窗口（分支 feat/pip-window）
@@ -49,4 +53,5 @@ src/reader/actions.mjs、src/marks/panel.mjs 里只动右键菜单（contextmenu
 文件：index.html（#access）、src/reader/shell.mjs、src/style.css（#access 一段）、src/app.mjs、src/core/lang.mjs、sw.js。
 
 1. 句柄失效 / 找不到文件夹的提示条（#access）上加「打开书架」按钮。
-2. 检测到新版本（Service Worker 更新就绪）时主动提示。
+2. 检测到新版本（Service Worker 更新就绪）时主动弹出常驻提示「新版本已就绪」，带「立即刷新」按钮：点了即切换到新版并重新载入所有已打开的窗口；
+   不点则保持旧版，全部窗口关闭后重新打开也生效。

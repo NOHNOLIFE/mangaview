@@ -78,6 +78,7 @@ const strings = {
   reading: ['Reading area', '阅读区', '閲覧エリア', '읽기 영역'],
   tools: ['Reading tools', '阅读工具', '閲覧ツール', '읽기 도구'],
   shelf: ['Bookshelf', '书架', '本棚', '책장'],
+  openShelf: ['Open bookshelf', '打开书架', '本棚を開く', '책장 열기'],
   prev: ['Previous book', '上一本', '前の本', '이전 책'],
   next: ['Next book', '下一本', '次の本', '다음 책'],
   shuffle: ['Shuffle', '打乱顺序', 'シャッフル', '순서 섞기'],
