@@ -5,6 +5,8 @@
 //   不经 createMediaElementSource、不连到输出，不改变播放与出声，任何一步失败都只退回随机波形）。取不到（不支持、抛错、没有音轨）
 //   或连续 QUIET 毫秒读不到声音（静音、变速、媒体元素被搬动后失效等）时用随机波形：各柱随机的目标与节奏、整体随机起伏、
 //   随机漂移的频谱轮廓，不是几种固定节奏；之后又读到声音即回到真实音频。
+//   AudioContext 不接输出设备（sinkId none，不支持时照常创建），第一次要取真实音频时排到空闲时创建（requestIdleCallback，
+//   带超时，没有时 setTimeout；每轮播放只排一次），不在动画帧里同步创建（打开输出设备要几十毫秒），在那之前用随机波形。
 // - 只在显示中（选中、没有字幕、在卡片里——画面在画中画里时不算）、在视窗内（IntersectionObserver）、正在播放且窗口可见时
 //   取数据、逐帧绘制；停下即断开旁路。暂停时停在最后一帧（从没画过时是静止的形状），系统设了减少动态效果时是静止的形状。
 // - 当前的方式写在 .mv-bars 的 data-wave：'live' 真实音频、'random' 随机波形、'still' 静止。
@@ -16,7 +18,7 @@ export const BAR = 6,
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const shown = new Set(); // 正在显示的（随减少动态效果、窗口可见性的变化重新判断）
 const owner = new WeakMap(); // .mv-bars → 控制器
-let audio = null; // 共用的 AudioContext（第一次取真实音频时创建）
+let audio = null; // 共用的 AudioContext（第一次要取真实音频时在空闲时创建，create）
 const io = new IntersectionObserver((es) => {
   for (const e of es) owner.get(e.target)?.seen(e.isIntersecting);
 });
@@ -29,13 +31,21 @@ const again = () => {
 reduce.addEventListener?.('change', again);
 document.addEventListener('visibilitychange', again);
 
-// 真实音频的旁路：返回 {read(out) → 是否读到声音, close()}，取不到为 null。
+// 创建共用的 AudioContext（只做分析，不接输出设备）；失败时 audio 仍为 null，下一轮播放再试。
+function create() {
+  for (const o of [{ sinkId: { type: 'none' } }, undefined])
+    try {
+      return (audio ??= new AudioContext(o));
+    } catch {}
+  return null;
+}
+
+// 真实音频的旁路（audio 已创建）：返回 {read(out) → 是否读到声音, close()}，取不到为 null。
 function tap(el) {
   let stream = null;
   try {
     stream = (el.captureStream ?? el.mozCaptureStream)?.call(el) ?? null;
     if (!stream) return null;
-    audio ??= new AudioContext();
     if (audio.state === 'suspended') audio.resume().catch(() => {});
     const an = audio.createAnalyser();
     an.fftSize = 2048;
@@ -150,6 +160,7 @@ export function wave(p, bars) {
     drawn = false,
     loudAt = -Infinity,
     last = 0,
+    pending = null, // 排队中的创建 AudioContext 的回调（取消函数）
     watched = null;
   const mo = new MutationObserver(() => kick());
   const setMode = (m) => {
@@ -195,7 +206,15 @@ export function wave(p, bars) {
     frame = win.requestAnimationFrame(tick);
     const dt = Math.min(100, last ? now - last : 16);
     last = now;
-    if (source === undefined) source = tap(p.el);
+    if (source === undefined) {
+      if (audio) source = tap(p.el);
+      else if (!(p.el.captureStream ?? p.el.mozCaptureStream)) source = null;
+      else
+        pending ??= later(() => {
+          pending = null;
+          if (!create()) source = null;
+        });
+    }
     let live = false;
     if (source) {
       const got = levels.slice();
@@ -210,6 +229,15 @@ export function wave(p, bars) {
     setMode(live ? 'live' : 'random');
     paint();
   }
+  // 排到空闲时（带超时；没有 requestIdleCallback 时 setTimeout），返回取消函数。用柱子所在窗口的，随它一起停。
+  function later(fn) {
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(fn, { timeout: 500 });
+      return () => win.cancelIdleCallback(id);
+    }
+    const id = win.setTimeout(fn, 50);
+    return () => win.clearTimeout(id);
+  }
   function start() {
     if (frame) return;
     source = undefined;
@@ -221,6 +249,8 @@ export function wave(p, bars) {
     if (!frame) return;
     win.cancelAnimationFrame(frame);
     frame = 0;
+    pending?.();
+    pending = null;
     source?.close();
     source = undefined;
   }
