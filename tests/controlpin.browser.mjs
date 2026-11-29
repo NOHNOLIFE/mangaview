@@ -1,8 +1,8 @@
-// 总控栏的「固定」与「退出折叠」、音频卡片的版式（2.2.13）：
+// 总控栏的「固定」与折叠模式的退出、音频卡片的版式：
 // - 固定（文件栏标题行最右端的开关）：总控栏连同文件栏停靠在阅读区底部常显、阅读区让出高度且视窗中心的内容不动；移开指针、Esc 不收起，
 //   T 只开关顶部工具栏；切换文件类型高度不变；布局类偏好、重新载入后仍固定；视频全屏时不停靠，退出后恢复。
-// - 退出折叠：没有折叠生效（ctx.fold.on 为假：混合且两个区段开关都关）时变灰；漫画 / 影音模式或开着任一区段开关时可用，
-//   点击 ctx.fold.exit()：停止自动滚动、切回混合、关闭两个区段开关。
+// - 折叠模式的退出：中区没有单独的「退出折叠」按钮；任一区段开关开着时「折叠模式」按钮变成退出按钮，点击关闭两个开关、滚动模式不变
+//   （漫画 / 影音模式的折叠由滚动模式的轮换按钮切回混合退出，正文折叠行上的「退出折叠」见 fold.browser.mjs）。
 // - 音频卡片：上下各 24px 的空白（点空白不播放）、4 行字幕区，卡片窄时字幕字号与小图随之缩小。
 // 独立临时配置 + OPFS 测试数据，视频、音频由 tests/media-fixtures.mjs 现场生成。
 import assert from 'node:assert/strict';
@@ -148,32 +148,24 @@ await browserTest(
     await wait(async () => !(await geo()).shown, 'hides again once unpinned');
     assert.equal(await js(`localStorage.getItem('mv2:cbPin')`), 'false');
 
-    // ---- 退出折叠（ctx.fold）。
+    // ---- 折叠模式的退出（中区没有单独的「退出折叠」）。
     await openBar();
-    const foldOff = () => js(`${B('foldExit')}.disabled`);
     const T = (k) => js(`mvCtx.transport.${k}`);
     const secs = async () => [await T('sectionsImage'), await T('sectionsMedia')];
-    assert.equal(await foldOff(), true, 'Mixed: nothing folded');
-    assert.equal(await js(`${B('foldExit')}.title`), 'Exit folding');
+    const exitLook = () => js(`[${B('sections')}.classList.contains('exit'),${B('sections')}.title]`);
+    assert.equal(await js(`!!${B('foldExit')}`), false, 'No separate exit folding button');
+    assert.deepEqual(await exitLook(), [false, 'Fold mode']);
     await js(`${B('secImage')}.click()`);
-    assert.equal(await foldOff(), false, 'Image sections: folded');
     await js(`${B('secMedia')}.click()`);
-    await js(`${B('foldExit')}.click()`);
-    assert.deepEqual([await T('mode'), await secs(), await foldOff()], ['mixed', [false, false], true]);
+    assert.deepEqual(await exitLook(), [true, 'Exit fold mode']);
     await js(`${B('mode-comic')}.click()`);
-    assert.equal(await foldOff(), false, 'Comic: folded');
-    await js(`mvCtx.transport.start()`);
-    await wait(() => T('running'), 'auto-scroll runs in comic mode');
-    await js(`${B('foldExit')}.click()`);
+    await js(`${B('sections')}.click()`);
     assert.deepEqual(
-      [await T('running'), await T('mode'), await secs()],
-      [false, 'mixed', [false, false]],
-      'Exit folding: stops auto-scroll, back to mixed, both section switches off',
+      [await T('mode'), await secs(), await exitLook()],
+      ['comic', [false, false], [false, 'Fold mode']],
+      'Exit: both section switches off, the scroll mode stays',
     );
-    await js(`${B('mode-media')}.click()`);
-    assert.equal(await foldOff(), false, 'Media: folded');
     await js(`mvCtx.transport.setMode('mixed')`);
-    assert.equal(await foldOff(), true, 'Mixed again: nothing folded');
     await shot('controlpin-foldexit');
     await move(400, 300);
     await wait(async () => !(await geo()).shown, 'bar hidden');
@@ -225,6 +217,6 @@ await browserTest(
       'Narrow: smaller subtitle text and picture, same height: ' + JSON.stringify(c2),
     );
     await shot('controlpin-audio-narrow');
-    return 'pin (far right of the file bar, docked across the reading area which gives up its height with the centre kept, not hidden by leaving / Esc / T, constant height across file types, layout preference kept after reload, not docked in video full screen), exit folding (greyed out in mixed mode, available in comic / media / sections only, stops auto-scroll and goes back to mixed without sections only, follows ctx.fold when present), audio card (24px blank above and below that does not play, four subtitle lines, smaller text and picture when narrow)';
+    return 'pin (far right of the file bar, docked across the reading area which gives up its height with the centre kept, not hidden by leaving / Esc / T, constant height across file types, layout preference kept after reload, not docked in video full screen), fold mode exit (no separate exit folding button; the fold mode button turns into the exit while a switch is on and turns both off keeping the scroll mode), audio card (24px blank above and below that does not play, four subtitle lines, smaller text and picture when narrow)';
   },
 );

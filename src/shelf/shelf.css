@@ -930,11 +930,24 @@ button.tag[aria-pressed='true'] {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 /* 卡片上的角标、按钮不用 backdrop-filter：列表里每张卡片几个，滚动时每帧都要各做一次背景模糊（合成与主线程都慢），底色略深即可。 */
-.bm-flag {
+/* 封面左下角一行角标（card.mjs）：书签数，紧挨着它右侧是评分（没有书签时评分在最左）；选中时让位（选中的卡片在说明文字里显示书签数）。 */
+.book .flags {
   position: absolute;
   z-index: 1;
   left: 8px;
+  right: 8px;
   bottom: 10px;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+.book.active .flags {
+  opacity: 0;
+}
+.bm-flag {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -946,16 +959,13 @@ button.tag[aria-pressed='true'] {
   font-size: 11.5px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-  transition: opacity 0.15s;
+  pointer-events: auto;
 }
 .bm-flag .i {
   width: 13px;
   height: 13px;
   color: var(--accent);
   fill: currentColor;
-}
-.book.active .bm-flag {
-  opacity: 0;
 }
 .book.expired .cover img {
   filter: grayscale(1);
@@ -1571,12 +1581,9 @@ label.match .why {
 .book.active .kind-flag {
   opacity: 0;
 }
-/* 评分角标：评过分的书在封面右上角常显五角星（按分数配色）与分数，有类型角标时排在它下方；选中时同样让位给操作按钮 */
+/* 评分角标：五角星（按分数配色）与分数，在左下角那一行里书签数的右侧（.flags，选中时一起让位） */
 .book .rate-flag {
-  position: absolute;
-  z-index: 1;
-  right: 8px;
-  top: 8px;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1588,18 +1595,12 @@ label.match .why {
   font-size: 11.5px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-  transition: opacity 0.15s;
-}
-.book .kind-flag ~ .rate-flag {
-  top: 36px;
+  pointer-events: auto;
 }
 .book .rate-flag .i {
   width: 13px;
   height: 13px;
   fill: currentColor;
-}
-.book.active .rate-flag {
-  opacity: 0;
 }
 /* 只有音频的书：用作品名生成的文字封面（长名称换行，超出末尾省略） */
 .text-cover {

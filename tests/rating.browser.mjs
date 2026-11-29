@@ -1,5 +1,5 @@
 // 书的评分（shelf/rating.mjs、criteria.mjs）与评分筛选：卡片上的「评分」按钮弹出一串五角星（半星、悬停预览、点击保存、键盘、清除、Esc），
-// 评分保存进书目、封面上的评分角标（位置不与类型角标、「正在阅读」重叠，按分数配色），筛选面板的评分条件（摘要、计数、持久化），
+// 评分保存进书目、封面上的评分角标（左下角，紧挨在书签数角标右侧、没有书签时在它的位置，不与其他角标重叠，按分数配色），筛选面板的评分条件（摘要、计数、持久化），
 // 数字输入框前的图标与说明、宽度，窄窗口不溢出；数字键长按评分（书架里的选中卡片、阅读时的当前书）；过期且没有封面图的书显示文字封面。
 // 独立临时配置 + OPFS 测试数据，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
@@ -119,7 +119,7 @@ await browserTest(
     assert.equal((await rec('B')).rating, 9.5, 'Esc keeps the rating');
     assert.equal(await js(`document.activeElement===${card('B')}.querySelector('.actions .rate')`), true);
 
-    // 3. 角标的位置：有类型角标的书排在它下方；不与「正在阅读」、类型角标重叠。
+    // 3. 角标的位置：在封面左下角，书签数角标的右侧紧挨着（同一行），没有书签角标时在它的位置；不与其他角标重叠。
     await js(`${card('C')}.querySelector('.actions .rate').click()`);
     await wait(open, 'C');
     await key('ArrowRight');
@@ -131,12 +131,22 @@ await browserTest(
       const r=el.getBoundingClientRect();for(const o of el.parentElement.querySelectorAll('.badge,.part,.kind-flag,.bm-flag')){const q=o.getBoundingClientRect();
       if(r.left<q.right&&q.left<r.right&&r.top<q.bottom&&q.top<r.bottom)out.push(o.className);}}return out;})()`);
     assert.deepEqual(overlaps, [], 'The rating flag overlaps no other flag');
-    assert.ok(await js(`!!${card('C')}.querySelector('.kind-flag')`), 'C has a kind flag');
+    // 没有书签：在封面左下角（原书签角标的位置）。
+    const place = (n) =>
+      js(`(()=>{const c=${card(n)}.querySelector('.cover')??${card(n)},cr=c.getBoundingClientRect(),f=${card(n)}.querySelector('.rate-flag').getBoundingClientRect(),m=${card(n)}.querySelector('.bm-flag')?.getBoundingClientRect();
+        return {left:Math.round(f.left-cr.left),bottom:Math.round(cr.bottom-f.bottom),mark:m?{gap:Math.round(f.left-m.right),row:Math.abs(f.top-m.top)<1}:null};})()`);
+    const pc = await place('C');
+    assert.equal(pc.mark, null, 'C has no bookmarks');
+    assert.ok(pc.left <= 12 && pc.bottom <= 16, 'Bottom left without bookmarks: ' + JSON.stringify(pc));
+    // 有书签：紧挨在书签角标右侧、同一行。
+    await js(
+      `(()=>{const b=mvCtx.books.get(${card('C')}.dataset.id);b.bookmarks=[{id:'x1',page:'a.svg',y:0.1,at:Date.now()}];mvCtx.drawShelf();})()`,
+    );
+    await wait(() => js(`!!${card('C')}.querySelector('.flags .bm-flag + .rate-flag')`), 'C gets a bookmark flag');
+    const pm = await place('C');
     assert.ok(
-      await js(
-        `${card('C')}.querySelector('.rate-flag').getBoundingClientRect().top>=${card('C')}.querySelector('.kind-flag').getBoundingClientRect().bottom`,
-      ),
-      'Below the kind flag',
+      pm.mark.row && pm.mark.gap >= 2 && pm.mark.gap <= 6,
+      'Right next to the bookmark flag: ' + JSON.stringify(pm),
     );
     assert.equal(
       await js(`getComputedStyle(${card('A')}.querySelector('.rate-flag')).backdropFilter`),
@@ -308,6 +318,6 @@ await browserTest(
     await wait(() => js(`${card('X')}?.querySelector('.cover .text-cover')?.textContent==='X'`), 'text cover');
     assert.equal(await js(`${card('X')}.querySelector('.cover img')`), null);
     await shot('rating-expired-text-cover');
-    return 'rating: stars above the button (half stars, hover preview, at least 1, click saves and closes, keys, Esc cancels, clear), saved in the record, a flag on the cover in the colour of the score without overlapping other flags, rating filter (only rated books, range, count, saved, summary chip), holding a digit key rates the selected card / the current book (ring, early release, Shift, inputs), icons before the number inputs with the same tips, narrow widths, no overflow in a narrow window; an expired book without a cover picture shows a text cover';
+    return 'rating: stars above the button (half stars, hover preview, at least 1, click saves and closes, keys, Esc cancels, clear), saved in the record, a flag at the bottom left of the cover right next to the bookmark count (or in its place) in the colour of the score without overlapping other flags, rating filter (only rated books, range, count, saved, summary chip), holding a digit key rates the selected card / the current book (ring, early release, Shift, inputs), icons before the number inputs with the same tips, narrow widths, no overflow in a narrow window; an expired book without a cover picture shows a text cover';
   },
 );

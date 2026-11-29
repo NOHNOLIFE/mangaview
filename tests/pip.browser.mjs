@@ -513,14 +513,14 @@ try {
   assert.equal(await js(`${filterBtn}.getAttribute('aria-pressed')`), 'false');
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await wait(() => js(`!D().querySelector('.pip-pop:popover-open')`), 'the pop closes when the pointer leaves');
-  // 只播音视频区段：直接开关音视频区段（总控栏「只播区段」弹出层里的同一个偏好），两边同步。
+  // 只播音视频区段：直接开关音视频区段（总控栏「折叠模式」弹出层里的同一个偏好），两边同步。
   const cbSections = `document.querySelector('#controlbar [data-id="sections"]')`;
   const pipSections = `pq('.pip-tools [data-id="sections"]')`;
   assert.deepEqual(
     await js(
       `[${pipSections}.querySelector('use').getAttribute('href')===${cbSections}.querySelector('use').getAttribute('href'),${pipSections}.getAttribute('aria-label'),${cbSections}.getAttribute('aria-label'),${pipSections}.getAttribute('aria-pressed')]`,
     ),
-    [true, 'Audio & video sections only', 'Sections only · off', 'false'],
+    [true, 'Audio & video sections only', 'Fold mode', 'false'],
   );
   await js(`${pipSections}.click()`);
   await wait(
@@ -534,7 +534,7 @@ try {
   await wait(
     () =>
       js(
-        `${cbSections}.getAttribute('aria-pressed')==='true'&&document.querySelector('#controlbar [data-id="secMedia"]').getAttribute('aria-pressed')==='true'`,
+        `${cbSections}.classList.contains('exit')&&document.querySelector('#controlbar [data-id="secMedia"]').getAttribute('aria-pressed')==='true'`,
       ),
     'the control bar follows',
   );

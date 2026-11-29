@@ -2,7 +2,8 @@
    空时 hidden、不占高度）和三区那一行（.cb-zones：左阅读、中运行、右媒体）。
    只有「自动滚动」大按钮是主按钮（强调色实心）；其余为普通图标按钮，组之间是细分隔线。禁用的控件只变暗，不隐藏、不移动。
    窄窗口：.compact 时左、右区的次要按钮收进本区末尾的「⋯」弹出层（仍一行）；.stacked 时中区一行、左右两区并排一行（最多两行）。
-   中区以大按钮为界分成等宽的两半（.cb-half），大按钮在正中；滚动模式是三段式按钮（.cb-seg，当前段按下）。
+   中区以大按钮为界分成等宽的两半（.cb-half），大按钮在正中；滚动模式、循环是轮换按钮（ui/cycle.css：图标始终强调色）。
+   折叠模式（.cb-secs）：任一开关开着时是强调色的退出按钮（.exit）；弹出层里两个纯图标开关（选中时按下并在角上带勾 .pick-check）与退出。
    固定（.docked，controlbar.mjs）：停靠在阅读区底部、占满阅读区宽度（内容仍限 1040px 居中），不浮动、没有圆角与弹出动画；
    阅读区让出它的高度（--cbpin，style.css）。 */
 #controlbar {
@@ -210,83 +211,48 @@
   display: flex;
   gap: 2px;
 }
-/* 只播区段的二级按钮：竖排的两个开关（图标 + 文字，开着时强调色淡底、强调色图标与对勾）。 */
-.cb-sec-pop:popover-open {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
-}
-button.cb-sec-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
-  text-align: start;
-  white-space: nowrap;
-}
-button.cb-sec-item:hover,
-button.cb-sec-item:focus-visible {
-  outline: none;
-  background: rgba(255, 255, 255, 0.07);
-}
-.cb-sec-item .i {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  color: var(--muted);
-}
-.cb-sec-text {
-  flex: 1;
-  min-width: 0;
-}
-.cb-sec-item .cb-sec-check {
-  width: 16px;
-  height: 16px;
-  color: var(--accent);
-  opacity: 0;
-}
-button.cb-sec-item[aria-pressed='true'],
-button.cb-sec-item[aria-pressed='true']:hover {
-  background: var(--accent-soft);
-}
-.cb-sec-item[aria-pressed='true'] .i {
-  color: var(--accent);
-}
-.cb-sec-item[aria-pressed='true'] .cb-sec-check {
-  opacity: 1;
-}
-/* 滚动模式：三段式按钮，三段在一个细边框的槽里，当前段为浅强调色底（同按下的开关）。 */
-.cb-seg {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 1px;
-  height: 36px;
-  padding: 2px;
-  border: 1px solid var(--line2);
-  border-radius: 10px;
-}
-.cb-seg .cb-mode {
-  width: 28px;
-  height: 30px;
-  border-radius: 8px;
-}
-.cb-mode[aria-checked='true'] {
+/* 折叠模式（.cb-secs）：任一开关开着时变成强调色的退出按钮（退出图标）。 */
+.cb-btn.cb-secs.exit {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.cb-mode[aria-checked='true']:not(:disabled):hover {
+.cb-btn.cb-secs.exit:not(:disabled):hover {
   background: rgba(255, 122, 89, 0.22);
   color: var(--accent-hi);
+}
+/* 折叠模式的二级按钮：一排纯图标开关（可多选），之后是「退出折叠模式」（任一开着时才有，前面一道分隔线）。 */
+.cb-sec-pop:popover-open {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cb-sec-pop .cb-sep {
+  margin: 0 3px;
+}
+/* 因排序不可用的图片开关（aria-disabled，不用 disabled：悬停提示与点击的说明照常）：变暗，开着的保持按下的样子。 */
+.cb-btn[aria-disabled='true'] {
+  opacity: 0.35;
+}
+.cb-sec-exit {
+  color: var(--accent);
+}
+/* 可多选的图标按钮选中时：按下（强调色淡底、强调色图标）并在图标右上角带一个小勾（实心强调色圆底、深色勾），未选中时没有。 */
+.cb-btn .i.pick-check {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  stroke-width: 4;
+  box-shadow: 0 0 0 1.5px var(--solid);
+  visibility: hidden;
+}
+.cb-btn[aria-pressed='true'] > .i.pick-check {
+  visibility: visible;
 }
 .dial-pop:popover-open {
   display: grid;

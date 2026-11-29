@@ -1,15 +1,19 @@
 // 总控栏：取代原来的底部操作栏。鼠标贴近底缘稍作停留即弹出、移开后收起（设置里可关闭底缘弹出），按 T 与顶部工具栏一起显示 / 收起。
 // 默认一行，分三区（排布见 core/control.mjs 的 ZONES，左右对称，大按钮在正中）：
 // - 左（阅读）：上一本、书首、书尾、下一本（书架有筛选时带小圆点，只在筛选结果内切换）│ 滚动速率。
-// - 中（运行）：滚动模式（三段式：漫画、混合、影音三段常显，当前段按下，点一段切换，方向键逐段切换）、只播区段（二级按钮，
-//   弹出层里图片区段、音视频区段两个开关，任一开着时按下）、「自动滚动」（唯一的主按钮，= 空格；运行中显示暂停图标，再按停止；
-//   任何书里都可用）、退出折叠（有折叠生效时可用，否则变暗；点击 ctx.fold.exit()）、
-//   单文件模式、循环（三态：单文件 / 本书 / 跨书，图标与提示随当前态，点击轮换，ctx.transport.loop）。
+// - 中（运行）：滚动模式（轮换按钮 ui/cycle.mjs：漫画、混合、影音，图标为当前模式、始终强调色，点击轮换，悬停 / 聚焦弹出三个并列的图标直接选，
+//   方向键左右逐个切换）、折叠模式（二级按钮，见下）、「自动滚动」（唯一的主按钮，= 空格；运行中显示暂停图标，再按停止；任何书里都可用）、
+//   单文件模式、循环（轮换按钮：单文件 / 本书 / 跨书，ctx.transport.loop）。
+//   折叠模式：两个开关都关时显示区段图标，悬停 / 聚焦 / 点击弹出二级按钮；任一开着时变成强调色的退出按钮（退出图标），点击即两个开关都关
+//   （滚动模式不变），悬停仍弹出二级按钮。二级按钮是两个纯图标的开关（图片折叠模式、影音折叠模式：折叠隐藏区段书签范围外的图片 / 音视频，ctx.transport.sectionsImage /
+//   sectionsMedia，可多选，选中的按下并在图标角上带勾 .pick-check），任一选中时后面多一个「退出折叠模式」。图片开关在当前书的图片区段
+//   无效（ctx.marks.sectionable 为假：不是文件名正序）时变暗（aria-disabled，不用原生 disabled；开着的保持按下），提示写原因
+//   （ctx.marks.sectionHint），点击弹出同一句提示、不切换。
 //   中区以大按钮为界分成等宽的两半（.cb-half），大按钮在总控栏正中；分两行时不再等宽。
 // - 右（媒体）：上一个媒体、下一个媒体（有当前曲目时在播放列表里切换，见 media/driver.mjs step）│ 播放速率、字幕（作用于文件栏显示的那个媒体：开 / 关，
 //   多个字幕时弹出选择菜单，菜单与开关在 media/subtitles.mjs；没有字幕或不是媒体时变灰）、音量。本书没有媒体且没有当前曲目时除字幕外变灰。
 // 速率按钮只显示一位小数的数字（不带「×」，与其他图标按钮同宽），提示与小面板里带「×」。
-// 二级按钮（速率、音量、只播区段、「⋯」）悬停或键盘聚焦即在按钮正上方弹出（只播区段与「⋯」点击也弹出），移开收起（ui/hoverpop.mjs）。
+// 二级按钮（速率、音量、折叠模式、「⋯」）与轮换按钮的选项悬停或键盘聚焦即在按钮正上方弹出（折叠模式未开时与「⋯」点击也弹出），移开收起（ui/hoverpop.mjs）。
 // 固定（布局类偏好 'cbPin'，开关在文件栏标题行最右端，filebar.mjs）：总控栏（含文件栏）停靠在阅读区底部常显（.docked，占满阅读区宽度），
 // 阅读区让出它的高度（根元素的 --cbpin，style.css；视窗中心的内容不动由正文的尺寸变化处理）；底缘呼出、移开收起、Esc 与 T 都不再收起它
 // （T 只开关顶部工具栏）。视频全屏时不停靠，照常由底缘弹出。
@@ -29,13 +33,13 @@ import {
   disabledControls,
   MODES,
   arrange,
-  nextMode,
-  nextLoop,
+  LOOPS,
 } from '../core/control.mjs';
 import { make, icon } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
-import { morePop } from '../ui/hoverpop.mjs';
+import { morePop, hoverPop } from '../ui/hoverpop.mjs';
+import { cycle } from '../ui/cycle.mjs';
 import { dial, volumeDial } from './controlbar-dial.mjs';
 
 addIcons({
@@ -61,7 +65,7 @@ extend({
   cbScrollRate: ['Scroll speed', '滚动速率', 'スクロール速度', '스크롤 속도'],
   cbPlayRate: ['Playback speed', '播放速率', '再生速度', '재생 속도'],
   cbSingle: ['Single file', '单文件模式', '1 ファイルずつ表示', '한 파일씩 보기'],
-  cbMode: ['Scroll mode', '滚动模式', 'スクロールモード', '스크롤 모드'],
+  cbModeOf: ['Scroll mode: {m}', '滚动模式：{m}', 'スクロールモード：{m}', '스크롤 모드: {m}'],
   cbComic: ['Comic', '漫画', '漫画', '만화'],
   cbMixed: ['Mixed', '混合', 'ミックス', '혼합'],
   cbMedia: ['Media', '影音', 'メディア', '미디어'],
@@ -70,11 +74,29 @@ extend({
   cbMore: ['More', '更多', 'その他', '더 보기'],
   cbAutoScroll: ['Auto-scroll', '自动滚动', '自動スクロール', '자동 스크롤'],
   cbAutoScrollStop: ['Stop auto-scroll', '停止自动滚动', '自動スクロールを停止', '자동 스크롤 중지'],
-  cbFoldExit: ['Exit folding', '退出折叠', '折りたたみを解除', '접기 해제'],
-  cbSections: ['Sections only', '只播区段', '区間のみ', '구간만'],
-  cbSecImage: ['Image sections', '图片区段', '画像の区間', '이미지 구간'],
-  cbSecMedia: ['Audio & video sections', '音视频区段', '音声・動画の区間', '오디오·비디오 구간'],
-  cbSecOff: ['off', '关', 'オフ', '끔'],
+  cbSections: ['Fold mode', '折叠模式', '折りたたみモード', '접기 모드'],
+  cbSecImage: ['Image fold mode', '图片折叠模式', '画像の折りたたみモード', '이미지 접기 모드'],
+  cbSecMedia: ['Audio & video fold mode', '影音折叠模式', '音声・動画の折りたたみモード', '오디오·비디오 접기 모드'],
+  cbSecImageTip: [
+    'fold away images outside the section bookmark ranges',
+    '折叠隐藏区段书签范围外的图片',
+    '区間しおりの範囲外の画像を折りたたむ',
+    '구간 책갈피 범위 밖의 이미지 접기',
+  ],
+  cbSecMediaTip: [
+    'fold away audio & video outside the section bookmark ranges',
+    '折叠隐藏区段书签范围外的音视频',
+    '区間しおりの範囲外の音声・動画を折りたたむ',
+    '구간 책갈피 범위 밖의 오디오·비디오 접기',
+  ],
+  cbNamed: ['{name}: {text}', '{name}：{text}', '{name}：{text}', '{name}: {text}'],
+  cbSecExit: ['Exit fold mode', '退出折叠模式', '折りたたみモードを解除', '접기 모드 해제'],
+  cbNameOnly: [
+    'Image section bookmarks and image fold mode only work with file name order (ascending)',
+    '图片的区段书签与图片折叠模式只在「文件名正序」下可用',
+    '画像の区間しおりと画像の折りたたみモードは「ファイル名の昇順」でのみ使えます',
+    '이미지 구간 책갈피와 이미지 접기 모드는 「파일 이름 오름차순」에서만 쓸 수 있습니다',
+  ],
   cbLoopFile: ['Loop: single file', '循环：单文件', 'ループ：1 ファイル', '반복: 파일 하나'],
   cbLoopBook: ['Loop: this book', '循环：本书', 'ループ：この本', '반복: 이 책'],
   cbLoopBooks: ['Loop: across books', '循环：跨书', 'ループ：本をまたぐ', '반복: 책 넘어'],
@@ -86,7 +108,7 @@ const MODE_ICON = { comic: 'mode-comic', mixed: 'mode-mixed', media: 'mode-media
   LOOP_LABEL = { file: 'cbLoopFile', book: 'cbLoopBook', books: 'cbLoopBooks' };
 
 export function install(ctx) {
-  const { main, t } = ctx;
+  const { main, t, fmt } = ctx;
   const T = () => ctx.transport,
     M = () => ctx.media;
   const dialog = () => document.querySelector('dialog[open]');
@@ -174,74 +196,94 @@ export function install(ctx) {
   });
   btns.scrollRate = scrollDial.button;
 
-  // 中区：滚动模式是三段式按钮（三段常显，当前段按下；点一段切换；方向键逐段切换，两端相接，键盘焦点跟到新的当前段）。
-  const modeSeg = make('div', 'cb-seg');
-  modeSeg.dataset.id = 'mode';
-  modeSeg.setAttribute('role', 'radiogroup');
-  btns.mode = modeSeg;
-  const segs = {};
-  for (const m of MODES) {
-    const b = btn(
-      'mode-' + m,
-      MODE_ICON[m],
-      () => t('cbMode') + ' · ' + t(MODE_LABEL[m]),
-      () => T().setMode(m),
-      'cb-mode',
-    );
-    b.setAttribute('role', 'radio');
-    b.dataset.mode = m;
-    b.addEventListener('keydown', (e) => {
-      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-      if (d == null) return;
-      e.preventDefault();
-      e.stopPropagation(); // 不翻屏
-      T().setMode(nextMode(T().mode, d));
-      segs[T().mode].focus();
-    });
-    segs[m] = b;
-    modeSeg.append(b);
-  }
-  // 退出折叠（reader/fold.mjs 的 ctx.fold）：有折叠生效时可用。
-  const foldExit = btn('foldExit', 'fold-exit', 'cbFoldExit', () => ctx.fold.exit());
-  // 只播区段：二级按钮（同画中画的「过滤」，ui/hoverpop.mjs 的 morePop：悬停、键盘聚焦或点击即在按钮正上方弹出），
-  // 弹出层里两个开关：图片区段、音视频区段（ctx.transport.sectionsImage / sectionsMedia，各自独立，点了不收起）；
-  // 任一开着时按钮显示为按下，提示文字带当前状态。
+  // 中区：滚动模式、循环是轮换按钮（ui/cycle.mjs：一个按钮显示当前状态，点击轮换，悬停 / 聚焦弹出全部状态直接选，方向键左右逐个切换）。
+  const cycles = [];
+  const modeCycle = cycle({
+    id: 'mode',
+    states: MODES.map((m) => ({ value: m, icon: MODE_ICON[m] })),
+    get: () => T().mode,
+    set: (m) => T().setMode(m),
+    label: (m) => fmt('cbModeOf', { m: t(MODE_LABEL[m]) }),
+    cls: 'cb-btn',
+    popCls: 'cb-pop',
+  });
+  const loopCycle = cycle({
+    id: 'loop',
+    states: LOOPS.map((v) => ({ value: v, icon: LOOP_ICON[v] })),
+    get: () => T().loop,
+    set: (v) => T().setLoop(v),
+    label: (v) => t(LOOP_LABEL[v]),
+    cls: 'cb-btn',
+    popCls: 'cb-pop',
+  });
+  cycles.push(modeCycle, loopCycle);
+  btns.mode = modeCycle.button;
+  btns.loop = loopCycle.button;
+  const loop = loopCycle.button;
+  // 折叠模式：二级按钮（ui/hoverpop.mjs 的 hoverPop：悬停、键盘聚焦即在按钮正上方弹出）。两个开关都关时点击也弹出；
+  // 任一开着时按钮是强调色的退出按钮，点击 = 两个开关都关（滚动模式不变）。弹出层：两个纯图标的开关（可多选，选中的按下并带勾，点了不收起），
+  // 任一开着时后面多一个「退出折叠模式」。
+  // 提示 = 名称 + 说明（如「图片折叠模式：折叠隐藏区段书签范围外的图片」）。
   const SECS = [
-    ['secImage', 'sec-image', 'cbSecImage', 'sectionsImage', 'setSectionsImage'],
-    ['secMedia', 'sec-media', 'cbSecMedia', 'sectionsMedia', 'setSectionsMedia'],
+    ['secImage', 'sec-image', 'cbSecImage', 'sectionsImage', 'setSectionsImage', 'cbSecImageTip'],
+    ['secMedia', 'sec-media', 'cbSecMedia', 'sectionsMedia', 'setSectionsMedia', 'cbSecMediaTip'],
   ];
-  const sections = btn(
-      'sections',
-      'sections',
-      () => {
-        const on = SECS.filter((s) => T()[s[3]]).map((s) => t(s[2]));
-        return t('cbSections') + ' · ' + (on.length ? on.join(' + ') : t('cbSecOff'));
-      },
-      null,
-      'cb-toggle',
-    ),
+  const anySec = () => T().sectionsImage || T().sectionsMedia;
+  const exitSecs = () => {
+    T().setSectionsImage(false);
+    T().setSectionsMedia(false);
+  };
+  // 图片区段只在文件名正序下有效（ctx.marks.sectionable，marks/ 提供；没有时按有效处理）。无效时图片开关不用原生 disabled
+  // （它吞掉悬停与点击）：aria-disabled + 变暗，提示写原因（ctx.marks.sectionHint，没有时用 cbNameOnly），点击弹出同一句提示、不切换。
+  const sectionable = () => !ctx.current || (ctx.marks?.sectionable?.(ctx.current) ?? true);
+  const nameOnlyHint = () => ctx.marks?.sectionHint?.(ctx.current) || t('cbNameOnly');
+  const sections = btn('sections', 'sections', () => t(anySec() ? 'cbSecExit' : 'cbSections'), null, 'cb-secs'),
     secPop = make('div', 'cb-pop cb-sec-pop'),
-    secItems = SECS.map(([id, name, label, get, set]) => {
-      const b = make('button', 'cb-sec-item keep-pop'),
-        text = make('span', 'cb-sec-text'),
+    secItems = SECS.map(([id, name, label, get, set, tip]) => {
+      const b = make('button', 'cb-btn cb-sec-item'),
         check = icon('check');
       b.type = 'button';
       b.dataset.id = id;
-      check.classList.add('cb-sec-check');
-      b.append(icon(name), text, check);
-      b.addEventListener('click', () => T()[set](!T()[get]));
+      check.classList.add('pick-check');
+      b.append(icon(name), check);
+      b.addEventListener('click', () => {
+        if (b.getAttribute('aria-disabled') === 'true') ctx.notice(null, nameOnlyHint());
+        else T()[set](!T()[get]);
+      });
       secPop.append(b);
-      return {
-        sync() {
-          pressed(b, T()[get]);
-          text.textContent = t(label);
-        },
-      };
+      return { b, id, label, get, tip };
     }),
-    secMenu = morePop(sections, secPop);
+    secSep = sep(),
+    secExit = make('button', 'cb-btn cb-sec-exit');
+  secExit.type = 'button';
+  secExit.dataset.id = 'secExit';
+  secExit.append(icon('fold-exit'));
+  secExit.addEventListener('click', exitSecs);
+  secPop.setAttribute('role', 'group');
+  secPop.append(secSep, secExit);
+  const secMenu = hoverPop(sections, secPop);
+  sections.setAttribute('aria-haspopup', 'true');
+  sections.setAttribute('aria-expanded', 'false');
+  secPop.addEventListener('toggle', (e) => sections.setAttribute('aria-expanded', String(e.newState === 'open')));
+  sections.addEventListener('click', () => (anySec() ? exitSecs() : secMenu.show()));
+  function syncSections() {
+    const on = anySec(),
+      ok = sectionable();
+    setIcon(sections, on ? 'fold-exit' : 'sections');
+    sections.classList.toggle('exit', on);
+    setLabel(sections, labelOf(sections));
+    for (const s of secItems) {
+      const nameOnly = s.id === 'secImage' && !ok;
+      pressed(s.b, T()[s.get]);
+      if (nameOnly) s.b.setAttribute('aria-disabled', 'true');
+      else s.b.removeAttribute('aria-disabled');
+      setLabel(s.b, fmt('cbNamed', { name: t(s.label), text: nameOnly ? nameOnlyHint() : t(s.tip) }));
+    }
+    secSep.hidden = secExit.hidden = !on;
+    setLabel(secExit, t('cbSecExit'));
+  }
   const play = btn('play', 'autoscroll', 'cbAutoScroll', () => T().toggle(), 'cb-play'),
-    single = btn('single', 'single-file', 'cbSingle', () => T().setSingle(!T().single), 'cb-toggle'),
-    loop = btn('loop', 'loop-book', 'cbLoopBook', () => T().setLoop(nextLoop(T().loop)), 'cb-loop');
+    single = btn('single', 'single-file', 'cbSingle', () => T().setSingle(!T().single), 'cb-toggle');
 
   // 右区
   const mediaPrev = btn('mediaPrev', 'skip-back', 'cbMediaPrev', () => M()?.step(-1)),
@@ -286,7 +328,14 @@ export function install(ctx) {
   document.body.append(bar);
 
   // ---- 排布：按 core/control.mjs 的 arrange 把按钮（连同它的小面板）、分隔线、「⋯」放进各区与「⋯」弹出层。
-  const popOf = { scrollRate: scrollDial.pop, playRate: playDial.pop, volume: volDial.pop, sections: secPop };
+  const popOf = {
+    scrollRate: scrollDial.pop,
+    playRate: playDial.pop,
+    volume: volDial.pop,
+    sections: secPop,
+    mode: modeCycle.pop,
+    loop: loopCycle.pop,
+  };
   const parts = {
     left: { row: left, sep: sep(), more: moreL },
     mid: { row: mid },
@@ -301,6 +350,7 @@ export function install(ctx) {
     closeMore(moreL);
     closeMore(moreR);
     secMenu.hide();
+    for (const x of cycles) x.hide();
   }
   function arrangeAll(compact) {
     if (compacted === compact) return;
@@ -328,7 +378,6 @@ export function install(ctx) {
   let hasMedia = false;
   function texts() {
     bar.setAttribute('aria-label', t('controlBar'));
-    modeSeg.setAttribute('aria-label', t('cbMode'));
     for (const b of Object.values(btns)) if (b.label) setLabel(b, labelOf(b));
   }
   function syncBooks() {
@@ -365,27 +414,18 @@ export function install(ctx) {
   function syncTransport() {
     hasMedia = !!M()?.hasMedia(ctx.current);
     const tr = T(),
-      off = disabledControls({ mode: tr.mode, hasMedia, hasTrack: !!M()?.hasTrack?.(), folded: ctx.fold.on });
-    pressed(sections, tr.sectionsImage || tr.sectionsMedia);
-    setLabel(sections, labelOf(sections));
-    for (const s of secItems) s.sync();
+      off = disabledControls({ mode: tr.mode, hasMedia, hasTrack: !!M()?.hasTrack?.() });
+    syncSections();
     pressed(single, tr.single);
     // 自动滚动：运行中是暂停图标（再按停止）。
     setIcon(play, tr.running ? 'pause' : 'autoscroll');
     play.label = tr.running ? 'cbAutoScrollStop' : 'cbAutoScroll';
     setLabel(play, t(play.label));
     pressed(play, tr.running);
-    // 滚动模式：当前段按下，只有它在 Tab 顺序里。
-    for (const [m, b] of Object.entries(segs)) {
-      b.setAttribute('aria-checked', String(m === tr.mode));
-      b.tabIndex = m === tr.mode ? 0 : -1;
-    }
-    for (const id of ['scrollRate', 'playRate', 'volume', 'foldExit']) btns[id].disabled = off.has(id);
-    // 循环：三态各一个图标，提示写明当前态。
-    setIcon(loop, LOOP_ICON[tr.loop]);
-    loop.label = LOOP_LABEL[tr.loop];
+    for (const id of ['scrollRate', 'playRate', 'volume']) btns[id].disabled = off.has(id);
+    // 滚动模式、循环：图标与提示随当前状态（轮换按钮自己重画）。
+    for (const x of cycles) x.sync();
     loop.dataset.loop = tr.loop;
-    setLabel(loop, t(loop.label));
     for (const d of dials) d.sync();
     bar.dataset.mode = tr.mode;
     syncMedia();
@@ -484,7 +524,10 @@ export function install(ctx) {
   ctx.on('synced', (book) => book === ctx.current && syncTransport());
   // 开关与模式的状态随时更新（不显示时也保持最新，开销很小）；逐页查找只在显示时更新。
   ctx.on('transport', syncTransport);
-  ctx.on('fold', syncTransport); // 折叠规则变了（reader/fold.mjs）：「退出折叠」的可用状态
+  // 图片开关是否可用（ctx.marks.sectionable）随当前书的排序变化：折叠、书签的更新途径与本书的同步都重新核对。
+  ctx.on('fold', syncTransport);
+  ctx.on('marks', (book) => book === ctx.current && syncSections());
+  ctx.on('layout', syncSections);
   ctx.on('media', (key) => {
     if (key === 'time' || key === 'display') return;
     if (key === 'full') dock(); // 视频全屏时不停靠
