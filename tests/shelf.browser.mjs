@@ -238,7 +238,7 @@ try {
   );
   await wait(() => js('renameBook.open'));
   await js(
-    `window.confirm=()=>true;[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta').querySelector('[aria-label="删除记录"]').click()`,
+    `window.confirm=()=>true;[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta').querySelector('.more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='删除记录').click()`,
   );
   await wait(async () => (await js('records()')).length === 2);
   await js(`renameInput.value='Zeta again';renameForm.requestSubmit()`);

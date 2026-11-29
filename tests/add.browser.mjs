@@ -92,6 +92,7 @@ try {
     end: ['End', 35],
     esc: ['Escape', 27],
     enter: ['Enter', 13],
+    tab: ['Tab', 9],
   };
   const press = async (k) => {
     const [key, code] = keys[k];
@@ -329,7 +330,8 @@ try {
   await wait(async () => (await js(`byTitle('FB')`))?.pages?.length === 2);
   await wait(async () => (await js('loose()')).pages.some((p) => p.name === 'solo.svg'));
 
-  // 10. 卡片上的操作按钮：固定四个位置；「更多」菜单可用方向键、回车、Esc，关闭后焦点回到「更多」。
+  // 10. 卡片上的操作按钮：固定五个位置（置顶、编辑标签、移到书库、评分、更多）；「更多」菜单悬停即弹出（在按钮上方，放不下时在下方），
+  // 可用方向键、回车、Esc，关闭后焦点回到「更多」；删除在菜单最后（危险色），菜单里没有「移动到顶部」。
   await js(`document.querySelector('[data-view="all"]').click()`);
   const card = (t) =>
     `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${t}')`;
@@ -352,8 +354,8 @@ try {
     js(
       `(()=>{const c=${card(t)}.getBoundingClientRect(),l=[...${card(t)}.querySelectorAll('.actions>*')].map(x=>x.getBoundingClientRect());return l.every(r=>r.left>=c.left-.5&&r.right<=c.right+.5&&r.top===l[0].top);})()`,
     );
-  assert.deepEqual(await icons('A'), ['#i-tag', '#i-archive', '#i-trash', '#i-more']);
-  assert.ok(await inside('A'), 'Four buttons in one row inside the card');
+  assert.deepEqual(await icons('A'), ['#i-to-top', '#i-tag', '#i-archive', '#i-star', '#i-more']);
+  assert.ok(await inside('A'), 'Five buttons in one row inside the card');
   const normal = await slots('A');
   assert.equal(await js(`${card('A')}.querySelector('.more').getAttribute('aria-haspopup')`), 'menu');
   const menuIcons = () =>
@@ -361,23 +363,28 @@ try {
   await js(`${card('A')}.querySelector('.more').focus()`);
   await press('enter');
   await wait(() => js(`cardMenu.matches(':popover-open')`));
-  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-copy', '#i-to-top']);
+  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-copy', '#i-trash']);
   assert.deepEqual(await js(`[...cardMenu.querySelectorAll('[role=menuitem]')].map(x=>x.textContent)`), [
     '编辑书名',
     '设置封面',
     '复制书名',
-    '移动到顶部',
+    '删除记录',
   ]);
+  assert.equal(
+    await js(`[...cardMenu.querySelectorAll('[role=menuitem]')].at(-1).matches('.danger')`),
+    true,
+    'Delete is the last item, in the danger colour',
+  );
   assert.equal(
     await js(`document.activeElement===cardMenu.querySelector('[role=menuitem]')`),
     true,
     'Focus moves into the menu',
   );
   assert.equal(await js(`${card('A')}.querySelector('.more').getAttribute('aria-expanded')`), 'true');
-  // 菜单在「更多」按钮下方（放不下时在上方）、右对齐，不超出窗口。
+  // 菜单在「更多」按钮正上方（放不下时在正下方）、水平居中（夹在窗口内），不超出窗口。
   assert.ok(
     await js(
-      `(()=>{const m=cardMenu.getBoundingClientRect(),b=${card('A')}.querySelector('.more').getBoundingClientRect();return (m.top>=b.bottom||m.bottom<=b.top)&&Math.abs(m.right-b.right)<1&&m.left>=0&&m.top>=0&&m.bottom<=innerHeight;})()`,
+      `(()=>{const m=cardMenu.getBoundingClientRect(),b=${card('A')}.querySelector('.more').getBoundingClientRect(),c=Math.abs((m.left+m.right)/2-(b.left+b.right)/2)<1||m.left<=5||m.right>=innerWidth-5;return (m.top>=b.bottom||m.bottom<=b.top)&&c&&m.left>=0&&m.top>=0&&m.bottom<=innerHeight;})()`,
     ),
   );
   await shot('card-menu');
@@ -386,16 +393,24 @@ try {
   assert.equal(await focused(), '设置封面');
   await press('up');
   await press('up');
-  assert.equal(await focused(), '移动到顶部', 'Arrow keys wrap');
+  assert.equal(await focused(), '删除记录', 'Arrow keys wrap');
   await press('home');
   assert.equal(await focused(), '编辑书名');
   await press('end');
-  assert.equal(await focused(), '移动到顶部');
+  assert.equal(await focused(), '删除记录');
   await press('esc');
   await wait(() => js(`!cardMenu.matches(':popover-open')`));
   assert.equal(await js('shelf.open'), true, 'Esc closes only the menu');
   assert.equal(await js(`document.activeElement===${card('A')}.querySelector('.more')`), true, 'Focus returns to More');
   assert.equal(await js(`${card('A')}.querySelector('.more').getAttribute('aria-expanded')`), 'false');
+  await delay(300);
+  assert.equal(await js(`cardMenu.matches(':popover-open')`), false, 'Focus coming back does not open it again');
+  // ↓ 也打开菜单并进入第一项。
+  await press('down');
+  await wait(() => js(`cardMenu.matches(':popover-open')`));
+  assert.equal(await focused(), '编辑书名');
+  await press('esc');
+  await wait(() => js(`!cardMenu.matches(':popover-open')`));
   // 回车选菜单项：打开编辑书名；关闭后焦点回到「更多」。
   await press('enter');
   await wait(() => js(`cardMenu.matches(':popover-open')`));
@@ -406,12 +421,29 @@ try {
   await wait(() => js('!renameBook.open'));
   assert.equal(await js('shelf.open'), true);
   assert.equal(await js(`document.activeElement===${card('A')}.querySelector('.more')`), true);
-  // 鼠标：再点一次「更多」即关闭。
-  await click(`${card('A')}.querySelector('.more')`);
+  await js(`cardMenu.hidePopover()`); // 焦点回到「更多」时菜单可能随键盘焦点弹出
+  await js(`document.activeElement.blur()`);
+  // 鼠标：悬停「更多」即弹出，点击不收起；移开稍等收起。
+  const center = (expr) =>
+    js(`(()=>{const r=(${expr}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
+  const [mx, my] = await center(`${card('A')}.querySelector('.more')`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mx - 60, y: my + 60 });
+  await delay(60);
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mx, y: my });
   await wait(() => js(`cardMenu.matches(':popover-open')`));
+  assert.equal(await js(`${card('A')}.querySelector('.more').getAttribute('aria-expanded')`), 'true');
   await click(`${card('A')}.querySelector('.more')`);
   await delay(150);
-  assert.equal(await js(`cardMenu.matches(':popover-open')`), false, 'Clicking More again closes the menu');
+  assert.equal(await js(`cardMenu.matches(':popover-open')`), true, 'Clicking does not close it');
+  assert.notEqual(await js(`document.activeElement.getAttribute('role')`), 'menuitem', 'A mouse click keeps the focus');
+  // 指针移进菜单不收起；移到远处稍等收起。
+  const [ix, iy] = await center(`cardMenu.querySelector('[role=menuitem]')`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (mx + ix) / 2, y: (my + iy) / 2 });
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ix, y: iy });
+  await delay(400);
+  assert.equal(await js(`cardMenu.matches(':popover-open')`), true, 'Stays open with the pointer on it');
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 880 });
+  await wait(() => js(`!cardMenu.matches(':popover-open')`));
   // 卡片增量更新（内容变了、按钮状态没变）时菜单不闪：按钮不重建，菜单保持打开。
   await click(`${card('A')}.querySelector('.more')`);
   await wait(() => js(`cardMenu.matches(':popover-open')`));
@@ -440,27 +472,27 @@ try {
     `${card('S2')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:3,screenY:4}))`,
   );
   await wait(() => js(`${card('S2')}.classList.contains('active')`));
-  assert.deepEqual(await icons('S2'), ['#i-link', '#i-archive', '#i-trash', '#i-more']);
+  assert.deepEqual(await icons('S2'), ['#i-to-top', '#i-link', '#i-archive', '#i-star', '#i-more']);
   assert.deepEqual(await slots('S2'), normal, 'Same positions as a normal book');
   await js(`${card('S2')}.querySelector('.more').click()`);
-  assert.deepEqual(await menuIcons(), ['#i-tag', '#i-pencil', '#i-cover', '#i-copy', '#i-to-top']);
+  assert.deepEqual(await menuIcons(), ['#i-tag', '#i-pencil', '#i-cover', '#i-copy', '#i-trash']);
   await shot('card-lost');
   await js(`cardMenu.querySelector('[role=menuitem]').click()`);
   await wait(() => js('tagEditor.open'));
   await js('tagEditor.close()');
-  // 12. 已失效的书：恢复、（空位）、删除、更多（编辑书名、设置封面、移动到顶部）；位置与其他状态相同。
+  // 12. 已失效的书：置顶、恢复、（空位）、评分、更多（编辑书名、设置封面、删除）；位置与其他状态相同。
   await js(`document.querySelector('[data-view="expired"]').click()`);
   await wait(() => js(`!!${card('A')}`));
   await js(
     `${card('A')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:5,screenY:6}))`,
   );
   await wait(() => js(`${card('A')}.classList.contains('active')`));
-  assert.deepEqual(await icons('A'), ['#i-link', 'slot', '#i-trash', '#i-more']);
+  assert.deepEqual(await icons('A'), ['#i-to-top', '#i-link', 'slot', '#i-star', '#i-more']);
   assert.deepEqual(await slots('A'), normal, 'Same positions as a normal book');
   await js(`${card('A')}.querySelector('.more').click()`);
-  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-to-top']);
+  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-trash']);
   await press('esc');
-  // 13. 瀑布流与紧凑布局（约 360px 宽）：四个按钮仍在卡片内一行排开。
+  // 13. 瀑布流与紧凑布局（约 360px 宽）：五个按钮仍在卡片内一行排开。
   await js(`document.querySelector('[data-view="all"]').click()`);
   await js('layoutBtn.click()');
   await wait(() => js(`layoutBtn.dataset.mode==='masonry'`));
@@ -503,7 +535,7 @@ try {
   await press('esc');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: add dialog (folder / file pickers, cancel, de-duplication, removal, drop, separate books, one book, loose images, fallback inputs, subtitles accepted), card buttons in fixed positions for normal / missing-volume / expired books, More menu (keyboard, Esc, click again, survives incremental updates), grid / masonry / compact',
+    'PASS: add dialog (folder / file pickers, cancel, de-duplication, removal, drop, separate books, one book, loose images, fallback inputs, subtitles accepted), card buttons in fixed positions for normal / missing-volume / expired books, More menu (hover, keyboard, Esc, delete inside, survives incremental updates), grid / masonry / compact',
   );
 } finally {
   if (ws?.readyState === 1) {

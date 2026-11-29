@@ -107,6 +107,8 @@ const strings = {
   search: ['Title, path or #tag', '书名、路径或 #标签', '書名・パス・#タグ', '제목, 경로 또는 #태그'],
   min: ['Min pages', '最少页数', '最少ページ数', '최소 쪽수'],
   max: ['Max pages', '最多页数', '最大ページ数', '최대 쪽수'],
+  rateMin: ['Min rating', '最低评分', '最低評価', '최저 평점'],
+  rateMax: ['Max rating', '最高评分', '最高評価', '최고 평점'],
   reset: ['Reset', '重置', 'リセット', '초기화'],
   copy: ['Copy listed titles', '复制列表中的书名', '一覧の書名をコピー', '목록의 제목 복사'],
   titleCopy: ['Copy title', '复制书名', '書名をコピー', '제목 복사'],

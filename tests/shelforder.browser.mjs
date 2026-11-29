@@ -120,17 +120,27 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   await openShelf();
   await wait(async () => (await order()) === 'ABCD', 'order kept across a reload');
 
-  // 4. 移动到顶部：卡片「更多」菜单的最后一项。
-  await js(`${card('C')}.querySelector('.actions .more').click()`);
-  await wait(() => js(`cardMenu.matches(':popover-open')`), 'card menu');
+  // 4. 移动到顶部：卡片上最左的「置顶」按钮（「更多」菜单里不再有这一项）。
+  // 重新载入后书架打开时会滚到当前书，滚动会收起菜单：点到它开着为止。
+  await wait(
+    () => js(`(${card('C')}.querySelector('.actions .more').click(),cardMenu.matches(':popover-open'))`),
+    'card menu',
+  );
   assert.deepEqual(
     await js(
       `[...cardMenu.querySelectorAll('[role=menuitem]')].map(x=>x.textContent+' '+x.querySelector('use').getAttribute('href'))`,
     ),
-    ['Edit title #i-pencil', 'Set cover #i-cover', 'Copy title #i-copy', 'Move to top #i-to-top'],
+    ['Edit title #i-pencil', 'Set cover #i-cover', 'Copy title #i-copy', 'Delete record #i-trash'],
   );
-  await shot('shelf-card-menu-top');
-  await js(`[...cardMenu.querySelectorAll('[role=menuitem]')].at(-1).click()`);
+  await js(`cardMenu.hidePopover()`);
+  assert.deepEqual(
+    await js(
+      `(()=>{const b=${card('C')}.querySelector('.actions>.to-top');return [b===${card('C')}.querySelector('.actions>*'),b.getAttribute('aria-label')];})()`,
+    ),
+    [true, 'Move to top'],
+  );
+  await shot('shelf-card-top');
+  await js(`${card('C')}.querySelector('.actions .to-top').click()`);
   await wait(async () => (await order()) === 'CABD', 'C first');
   await said('1 moved to the top');
   // 上一本 / 下一本按同一顺序。
@@ -292,9 +302,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
     'an unordered preset only moves books; the one moved in goes first',
   );
   assert.equal(await setState(), 'Shelf preset: Old|false');
-  await js(
-    `${card('B')}.querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].at(-1).click()`,
-  );
+  await js(`${card('B')}.querySelector('.actions .to-top').click()`);
   await wait(async () => (await order()) === 'BCD', 'B to the top');
   assert.equal(await setState(), 'Shelf preset: Old|false', 'Order does not count for a preset without one');
   await openSets();
@@ -321,5 +329,5 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
     'order written to the records',
   );
   await tab('shelf');
-  return 'arrange once (added / folder time / name) for all or the selected books, the list stays put afterwards, order kept across reloads, move to top (card menu, batch), moved and re-added books go first, shelf presets keep the order, prev / next follow it, legacy sort setting migrated once';
+  return 'arrange once (added / folder time / name) for all or the selected books, the list stays put afterwards, order kept across reloads, move to top (card button, batch), moved and re-added books go first, shelf presets keep the order, prev / next follow it, legacy sort setting migrated once';
 });
