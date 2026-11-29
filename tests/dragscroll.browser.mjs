@@ -299,6 +299,8 @@ try {
   assert.deepEqual(await clicks(), []);
   await click(px, py);
   await wait(() => js('reader.scrollTop>0'));
+  // 单书内的跳转经 ctx.motion 滑过去（不瞬移）：等滑完再取位置。
+  await still('reader');
   assert.equal((await clicks()).length, 1);
   // 4. 书架书签栏：拖动书签缩略图滚动列表，不跳转。
   const dockList = `document.querySelector('#shelfmarks .sm-list')`;
@@ -327,7 +329,7 @@ try {
   assert.deepEqual(await clicks(), []);
   await click(...(await at(`${grid}.querySelectorAll('.bm-item')[10]`)));
   await wait(() => js(`document.querySelector('.bm-panel').hidden`));
-  assert.notEqual(await js('reader.scrollTop'), top0, 'A click on a bookmark still jumps');
+  assert.notEqual((await still('reader'))[1], top0, 'A click on a bookmark still jumps');
   await clicks();
   // 拖动过正文之后打开书签面板：点正文这一下只关闭面板，不翻屏（不沿用拖动留下的按下记录）。
   await drag(mx, my, 0, -100, { pause: 120 });
@@ -371,7 +373,7 @@ try {
   );
   await click(ox, oy);
   await wait(() => js('!overview.open'));
-  assert.notEqual(await js('reader.scrollTop'), topBefore, 'A click on a thumbnail still jumps');
+  assert.notEqual((await still('reader'))[1], topBefore, 'A click on a thumbnail still jumps');
   await clicks();
   // 7. 书架：按在封面（按钮）上拖动照常滚动、不打开书；虚拟列表照常挂载；搜索框不参与。
   await key('b', 'KeyB', 66);

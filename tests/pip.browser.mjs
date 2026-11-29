@@ -513,23 +513,34 @@ try {
   assert.equal(await js(`${filterBtn}.getAttribute('aria-pressed')`), 'false');
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await wait(() => js(`!D().querySelector('.pip-pop:popover-open')`), 'the pop closes when the pointer leaves');
-  // 只播放书签区段：与总控栏的开关是同一个偏好，图标、说明一致，两边同步。
+  // 只播音视频区段：直接开关音视频区段（总控栏「只播区段」弹出层里的同一个偏好），两边同步。
   const cbSections = `document.querySelector('#controlbar [data-id="sections"]')`;
   const pipSections = `pq('.pip-tools [data-id="sections"]')`;
   assert.deepEqual(
     await js(
       `[${pipSections}.querySelector('use').getAttribute('href')===${cbSections}.querySelector('use').getAttribute('href'),${pipSections}.getAttribute('aria-label'),${cbSections}.getAttribute('aria-label'),${pipSections}.getAttribute('aria-pressed')]`,
     ),
-    [true, 'Play bookmark sections only', 'Play bookmark sections only', 'false'],
+    [true, 'Audio & video sections only', 'Sections only · off', 'false'],
   );
   await js(`${pipSections}.click()`);
   await wait(
-    () => js(`mvCtx.transport.sectionsOnly&&${pipSections}.getAttribute('aria-pressed')==='true'`),
-    'sections only from the window',
+    () =>
+      js(
+        `mvCtx.transport.sectionsMedia&&!mvCtx.transport.sectionsImage&&${pipSections}.getAttribute('aria-pressed')==='true'`,
+      ),
+    'media sections from the window',
   );
   await showBar();
-  await wait(() => js(`${cbSections}.getAttribute('aria-pressed')==='true'`), 'the control bar follows');
-  await js(`mvCtx.transport.setSectionsOnly(false)`);
+  await wait(
+    () =>
+      js(
+        `${cbSections}.getAttribute('aria-pressed')==='true'&&document.querySelector('#controlbar [data-id="secMedia"]').getAttribute('aria-pressed')==='true'`,
+      ),
+    'the control bar follows',
+  );
+  await js(`mvCtx.transport.setSectionsImage(true)`);
+  assert.equal(await js(`${pipSections}.getAttribute('aria-pressed')`), 'true', 'Image sections do not change it');
+  await js(`mvCtx.transport.setSectionsImage(false);mvCtx.transport.setSectionsMedia(false)`);
   await wait(() => js(`${pipSections}.getAttribute('aria-pressed')==='false'`), 'the window follows the control bar');
 
   // ---- 窗口里的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；不作用到主窗口。

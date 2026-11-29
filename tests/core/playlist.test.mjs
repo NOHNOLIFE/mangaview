@@ -356,16 +356,14 @@ test('按时间整理：时间未知的排在最后，正序从旧到新、反�
   );
 });
 
-test('播放列表的折叠：只播区段开着时，书没有区段、或媒体没有自己的区段也不在图片区段内即折叠；关着时都不折叠', () => {
+test('播放列表的折叠：音视频区段开着时，书没有媒体区段、或媒体没有自己的区段即折叠；关着时都不折叠', () => {
   const map = new Map([
     ['own.wav', [{ a: 1, b: 2 }]],
     ['empty.wav', []],
   ]);
-  map.covered = new Set([3]);
-  assert.equal(playlist.folded(false, null, 'x.wav', 0), false, 'Off: nothing folds');
-  assert.equal(playlist.folded(true, null, 'x.wav', 0), true, 'A book without sections folds whole');
-  assert.equal(playlist.folded(true, map, 'own.wav', 0), false, 'Own section');
-  assert.equal(playlist.folded(true, map, 'empty.wav', 3), false, 'Inside an image section');
-  assert.equal(playlist.folded(true, map, 'empty.wav', 2), true);
-  assert.equal(playlist.folded(true, map, 'other.wav', 5), true);
+  assert.equal(playlist.folded(false, null, 'x.wav'), false, 'Off: nothing folds');
+  assert.equal(playlist.folded(true, null, 'x.wav'), true, 'A book without media sections folds whole');
+  assert.equal(playlist.folded(true, map, 'own.wav'), false, 'Own section');
+  assert.equal(playlist.folded(true, map, 'empty.wav'), true, 'No own section (image sections do not count)');
+  assert.equal(playlist.folded(true, map, 'other.wav'), true);
 });

@@ -27,7 +27,8 @@
 //   （铺满窗口显示），unlift(p) 取下（媒体元素先回停放处）；该页回到正文时 host 一并接手。playerOf(页节点) 找节点对应的播放器（含这种情况）。
 // - 阅读焦点（规则见 core/selection.mjs focusAt）：当前书里的一页，没有书时为空。落焦动作调用 land(i)（ctx.media.land，调用前已滚到位）
 //   记下这一页与当时的滚动位置；视窗没有再动（正文重排的校正不算动，view.mjs correctedTop）就保持，否则是视窗中线所在的页（centerIndex，
-//   单文件模式下是显示的那一页）。focusFile() / ctx.media.focus() → {book, page, i, kind, player}（媒体页带上它的播放器）或 null。
+//   单文件模式下是显示的那一页）；不落在被折叠的页上（视窗中线在折叠行上时取该行之后最近的未折叠页，没有则取之前的，
+//   规则同在 focusAt，按 view.folded 的段二分查找），文件栏、空格因此不作用到被折叠的文件。focusFile() / ctx.media.focus() → {book, page, i, kind, player}（媒体页带上它的播放器）或 null。
 //   不随鼠标悬停改变。滚动、重画、切书后每帧至多核对一次（focusSoon），只按页的累计高度二分查找，不遍历页、不读布局；
 //   变化时派发 ctx.emit('media', 'focus')，并让当前文件随之更新（S.mark）。
 //   显示：焦点是视频、音频时它的页节点带 .mv-focus（未选中时大播放键是强调色，视频恢复到普通的压暗程度，shell.css；
@@ -289,19 +290,21 @@ export function install(ctx, S) {
   // ---- 阅读焦点
   // landed：最近一次落焦 {book, page, i, top, fix}（见文件开头），视窗动过、切书、页序变了即作废。
   let landed = null;
+  // 当前的折叠（视窗中线在折叠行上、落焦的页被折叠时阅读焦点取哪一页，core/selection.mjs focusAt）；没有折叠为 null。
+  const folds = (book) => (ctx.view.folded ? { runs: ctx.view.folded.runs, n: book.pages.length } : null);
   function focusIndex() {
     const book = ctx.current;
     if (!book?.pages.length) return -1;
     if (landed && landed.book === book && book.pages[landed.i] === landed.page) {
       const view = ctx.view,
-        r = focusAt(landed, { top: view.top, fixed: view.correctedTop, now: performance.now() }, -1);
+        r = focusAt(landed, { top: view.top, fixed: view.correctedTop, now: performance.now() }, -1, folds(book));
       if (r.land) {
         landed = r.land;
         return r.i;
       }
     }
     landed = null;
-    return centerIndex();
+    return focusAt(null, {}, centerIndex(), folds(book)).i;
   }
   // 落焦：当前书第 i 页（调用前已滚到位）。正要滑过去的先落焦：land(i, to)，to 是滑到位时的滚动位置（书坐标），
   // 滑动期间（至多 LAND_SLIDE 毫秒）焦点就在它上面；到位后再调用 land(i)，被打断则 land(-1) 取消落焦（焦点回到视窗中线所在的页）。

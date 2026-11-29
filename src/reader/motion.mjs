@@ -1,5 +1,6 @@
 // 正文的运动器（ctx.motion，tap.mjs 安装）：单书内的一切跳转与推进都经它写正文的位置（书坐标的 ctx.view.top），同一时间只有一个运动。
-// - 滑动 to(位置, {focus, far, instant, owner, done, cancel, now})：位置是页内位置 {i, f}（该点到视窗中线）或书坐标的视窗顶部（数字）。返回目标的视窗顶部（书坐标），
+// - 滑动 to(位置, {focus, far, instant, owner, done, cancel, now})：位置是页内位置 {i, f}（该点到视窗中线；被折叠的页落在它的折叠行中央，
+//   view.onRow）或书坐标的视窗顶部（数字）。返回目标的视窗顶部（书坐标），
 //   没有打开的书为 null。曲线在 core/engine.mjs（glidePlan / slideStep / approach）：近处整段滑过去；远处（超过 SLIDE_FAR 屏，far 为 false 时不限，翻屏）
 //   不滚过中间的内容（途经的页都要读盘），先直接定位到目标前半屏（按运动方向）再减速滑入。
 //   focus（页序号）：先落焦（ctx.media.land(i, 目标)）再运动，到位 land(i)，被用户打断 land(-1)。done() 到位时、cancel(原因) 没有到位时调用
@@ -151,7 +152,7 @@ export function motion(ctx) {
       if (typeof target === 'number') {
         const y = clampTop(target);
         s = { goal: at(starts, y + h / 2), end: y >= view.max - 0.5 && view.max > 0 };
-      } else s = { goal: target, end: false };
+      } else s = { goal: view.onRow(target), end: false }; // 被折叠的页：落在它的折叠行上
       s.y = yOf(s);
       Object.assign(s, { focus, owner, done, cancel });
       const was = slide;

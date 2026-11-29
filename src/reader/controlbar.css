@@ -210,6 +210,60 @@
   display: flex;
   gap: 2px;
 }
+/* 只播区段的二级按钮：竖排的两个开关（图标 + 文字，开着时强调色淡底、强调色图标与对勾）。 */
+.cb-sec-pop:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+}
+button.cb-sec-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+}
+button.cb-sec-item:hover,
+button.cb-sec-item:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.07);
+}
+.cb-sec-item .i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.cb-sec-text {
+  flex: 1;
+  min-width: 0;
+}
+.cb-sec-item .cb-sec-check {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  opacity: 0;
+}
+button.cb-sec-item[aria-pressed='true'],
+button.cb-sec-item[aria-pressed='true']:hover {
+  background: var(--accent-soft);
+}
+.cb-sec-item[aria-pressed='true'] .i {
+  color: var(--accent);
+}
+.cb-sec-item[aria-pressed='true'] .cb-sec-check {
+  opacity: 1;
+}
 /* 滚动模式：三段式按钮，三段在一个细边框的槽里，当前段为浅强调色底（同按下的开关）。 */
 .cb-seg {
   display: flex;

@@ -1,8 +1,8 @@
 // 总控栏的「固定」与「退出折叠」、音频卡片的版式（2.2.13）：
 // - 固定（文件栏标题行最右端的开关）：总控栏连同文件栏停靠在阅读区底部常显、阅读区让出高度且视窗中心的内容不动；移开指针、Esc 不收起，
 //   T 只开关顶部工具栏；切换文件类型高度不变；布局类偏好、重新载入后仍固定；视频全屏时不停靠，退出后恢复。
-// - 退出折叠：混合且不只播区段时变灰；漫画 / 影音模式或开着只播区段时可用，点击停止自动滚动、切回混合、关闭只播区段（ctx.fold 不存在时的退路）；
-//   有 ctx.fold 时按它的 on 判断、点击调用它的 exit()。
+// - 退出折叠：没有折叠生效（ctx.fold.on 为假：混合且两个区段开关都关）时变灰；漫画 / 影音模式或开着任一区段开关时可用，
+//   点击 ctx.fold.exit()：停止自动滚动、切回混合、关闭两个区段开关。
 // - 音频卡片：上下各 24px 的空白（点空白不播放）、4 行字幕区，卡片窄时字幕字号与小图随之缩小。
 // 独立临时配置 + OPFS 测试数据，视频、音频由 tests/media-fixtures.mjs 现场生成。
 import assert from 'node:assert/strict';
@@ -58,6 +58,8 @@ await browserTest(
       const g = await geo();
       return g.docked && g.readerBottom === g.h;
     }, 'docked, the reading area above it');
+    // 正文在 ResizeObserver 的回调里按锚点重排：读位置之前等它处理完这次尺寸变化（样式已变、回调还没到的那一刻正文还没动）。
+    await wait(() => js('mvCtx.view.viewH===reader.clientHeight'), 'the reading area re-laid for its new height');
     const g1 = await geo();
     assert.ok(
       g1.shown &&
@@ -146,37 +148,32 @@ await browserTest(
     await wait(async () => !(await geo()).shown, 'hides again once unpinned');
     assert.equal(await js(`localStorage.getItem('mv2:cbPin')`), 'false');
 
-    // ---- 退出折叠（ctx.fold 不存在时的退路）。
+    // ---- 退出折叠（ctx.fold）。
     await openBar();
     const foldOff = () => js(`${B('foldExit')}.disabled`);
     const T = (k) => js(`mvCtx.transport.${k}`);
-    assert.equal(await js('!!mvCtx.fold'), false, 'No ctx.fold on this branch');
+    const secs = async () => [await T('sectionsImage'), await T('sectionsMedia')];
     assert.equal(await foldOff(), true, 'Mixed: nothing folded');
     assert.equal(await js(`${B('foldExit')}.title`), 'Exit folding');
-    await js(`${B('sections')}.click()`);
-    assert.equal(await foldOff(), false, 'Sections only: folded');
+    await js(`${B('secImage')}.click()`);
+    assert.equal(await foldOff(), false, 'Image sections: folded');
+    await js(`${B('secMedia')}.click()`);
     await js(`${B('foldExit')}.click()`);
-    assert.deepEqual([await T('mode'), await T('sectionsOnly'), await foldOff()], ['mixed', false, true]);
+    assert.deepEqual([await T('mode'), await secs(), await foldOff()], ['mixed', [false, false], true]);
     await js(`${B('mode-comic')}.click()`);
     assert.equal(await foldOff(), false, 'Comic: folded');
     await js(`mvCtx.transport.start()`);
     await wait(() => T('running'), 'auto-scroll runs in comic mode');
     await js(`${B('foldExit')}.click()`);
     assert.deepEqual(
-      [await T('running'), await T('mode'), await T('sectionsOnly')],
-      [false, 'mixed', false],
-      'Exit folding: stops auto-scroll, back to mixed, sections only off',
+      [await T('running'), await T('mode'), await secs()],
+      [false, 'mixed', [false, false]],
+      'Exit folding: stops auto-scroll, back to mixed, both section switches off',
     );
     await js(`${B('mode-media')}.click()`);
     assert.equal(await foldOff(), false, 'Media: folded');
-    // 有 ctx.fold 时按它判断（'fold' 事件时更新）、点击调用 exit()。
-    await js(`window.exits=0;mvCtx.fold={on:false,exit(){exits++;}};mvCtx.emit('fold')`);
-    assert.equal(await foldOff(), true, 'ctx.fold.on decides');
-    await js(`mvCtx.fold.on=true;mvCtx.emit('fold')`);
-    assert.equal(await foldOff(), false);
-    await js(`${B('foldExit')}.click()`);
-    assert.deepEqual([await js('exits'), await T('mode')], [1, 'media'], 'Clicking calls ctx.fold.exit()');
-    await js(`delete mvCtx.fold;mvCtx.transport.setMode('mixed')`);
+    await js(`mvCtx.transport.setMode('mixed')`);
+    assert.equal(await foldOff(), true, 'Mixed again: nothing folded');
     await shot('controlpin-foldexit');
     await move(400, 300);
     await wait(async () => !(await geo()).shown, 'bar hidden');

@@ -10,8 +10,6 @@ import {
   cruise,
   seek,
   imageSpans,
-  covered,
-  hasSections,
   nextBook,
   turnTo,
   chained,
@@ -256,7 +254,7 @@ test('W / S: steady scroll over images, land on media, step to an adjacent media
   assert.deepEqual(walk({ lo, hi, stops: head, c: 400, d: 10, dir: 1, leave: 0 }), { type: 'scroll', to: 410 });
 });
 
-test('image sections from the bookmark list, media covered by them', () => {
+test('image sections from the bookmark list', () => {
   const items = [
     { bm: { f: 0.5, end: { f: 0.2 } }, i: 1, e: 4, live: true },
     { bm: { f: 0.1 }, i: 6, e: -1, live: false },
@@ -269,14 +267,6 @@ test('image sections from the bookmark list, media covered by them', () => {
     { a: { i: 0, f: 0.5 }, b: { i: 0, f: 0.5 } },
     { a: { i: 1, f: 0.5 }, b: { i: 4, f: 0.2 } },
   ]);
-  assert.equal(covered(spans, 2), true);
-  assert.equal(covered(spans, 3), true);
-  assert.equal(covered(spans, 1), false, 'Starts in the middle of the page');
-  assert.equal(covered(spans, 4), false, 'Ends in the middle of the page');
-  assert.equal(covered([{ a: { i: 2, f: 0 }, b: { i: 3, f: 0 } }], 2), true, 'Exactly the page');
-  assert.equal(hasSections(items), true);
-  assert.equal(hasSections([items[1]]), false);
-  assert.equal(hasSections([]), false);
 });
 
 test('image sections nest and cross: running goes through their union once', () => {
@@ -287,7 +277,6 @@ test('image sections nest and cross: running goes through their union once', () 
     { a: { i: 1, f: 0.5 }, b: { i: 9, f: 0.2 } },
     { a: { i: 11, f: 0 }, b: { i: 12, f: 0 } },
   ]);
-  assert.equal(covered(spans, 7), true, 'A page covered only by the union of two crossing sections');
   // 单文件模式：与并集有重叠的页都经过，各页只出现一次。
   assert.deepEqual(
     pagePlan({ n: 13, spans })

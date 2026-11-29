@@ -109,7 +109,7 @@ try {
   await js(`window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
     window.mid=name=>{const n=node(name);return n.offsetTop+n.offsetHeight/2;};
-    window.record=()=>{window.rec=[];window.recOn=true;const f=()=>{rec.push(reader.scrollTop+reader.clientHeight/2);if(recOn)requestAnimationFrame(f);};requestAnimationFrame(f);};`);
+    window.record=()=>{window.rec=[];window.recT=[];window.recOn=true;const f=t=>{rec.push(reader.scrollTop+reader.clientHeight/2);recT.push(t);if(recOn)requestAnimationFrame(f);};requestAnimationFrame(f);};`);
   const B = (id) => `document.querySelector('#controlbar [data-id="${id}"]')`;
   const running = async () => (await js(`${B('play')}.getAttribute('aria-pressed')`)) === 'true';
   const playing = () =>
@@ -131,24 +131,33 @@ try {
   await key(' ', 'Space', 32); // 运行中空格即停止
   await wait(async () => !(await running()), 'stopped by hand');
   const centres = await js('recOn=false,rec'),
+    times = await js('recT'),
     lo = await js('reader.clientHeight/2'),
     hi = await js('reader.scrollHeight-reader.clientHeight/2'),
     clamp = (x) => Math.min(hi, Math.max(lo, x));
   // 音频 → 紧挨着的视频：不匀速滚过去、也不瞬移，滑过去（先快后慢，几十帧之内到位）。
   const between = (p, q) => centres.filter((x) => x > clamp(p) + 2 && x < clamp(q) - 2);
-  // 从 p 滑到 q：中间有连续的几帧、一直向前、开头的一步比末尾的大（匀速滚动每步相等）、很快到位。
+  // 从 p 滑到 q：中间有连续的几帧、一直向前、很快到位；曲线起步平缓（core/engine.mjs：先加速、再减速停在目标上，从匀速滚动转入时
+  // 带着原来的速度接着加速），所以最快的一段在中途，开头与末尾都比它慢（匀速滚动速度不变）。按每帧的时间算速度：偶尔一帧来得晚（主线程卡了一下）时那一步大，速度并不大。
   const slid = (p, q, what) => {
     const k0 = centres.findLastIndex((x, k) => x <= p + 2 && centres.slice(k + 1).some((y) => y >= q - 2)),
       k1 = centres.findIndex((x, k) => k > k0 && x >= q - 2),
       seq = centres.slice(k0, k1 + 1),
-      steps = seq.slice(1).map((x, k) => x - seq[k]);
+      steps = seq.slice(1).map((x, k) => x - seq[k]),
+      gap = (j) => (j > 0 ? times[j] - times[j - 1] : 0),
+      // 记录在动画帧里、可能先于运动器的那次写入，看到的是上一帧的位置：一步的时长取它与前一帧间隔中较长的（主线程卡了一下的那一帧不算成快）。
+      speeds = steps.map((d, k) => d / Math.max(1, gap(k0 + k + 1), gap(k0 + k)));
     assert.ok(k0 >= 0 && k1 > k0, what + ': reaches the target');
     assert.ok(steps.length >= 4 && steps.length < 45, what + ': a short slide, not a jump: ' + steps.length);
     assert.ok(
       steps.every((d) => d >= -0.5),
       what + ': always forward',
     );
-    assert.ok(Math.max(...steps.slice(0, 3)) > 2 * steps.at(-1), what + ': fast first, slow at the end: ' + steps);
+    const peak = Math.max(...speeds);
+    assert.ok(
+      speeds[0] < peak && speeds.at(-1) < peak / 2,
+      what + ': eases in, slows down at the end: ' + speeds.map((v) => v.toFixed(2)) + ' (steps ' + steps + ')',
+    );
   };
   assert.ok(clamp(v) - clamp(a) > 20, 'The two media are apart: ' + [a, v]);
   slid(clamp(a), clamp(v), 'To the next media');

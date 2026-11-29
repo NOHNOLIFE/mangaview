@@ -26,17 +26,17 @@ export function installSteps(ctx) {
   for (const type of ['marks', 'synced', 'select', 'transport']) ctx.on(type, () => (cache = null));
 }
 // 第 i 页（媒体）是不是停靠媒体（见文件开头）；mode 为漫画时没有停靠媒体。fold：看不看折叠（只有当前书有折叠结果）。
-export function docks(ctx, book, mode = ctx.transport?.mode, fold = book === ctx.current) {
+export function docks(ctx, book, mode = ctx.transport.mode, fold = book === ctx.current) {
   if (mode === 'comic') return () => false;
   const ok = allowed(ctx, book),
     run = ctx.media?.run;
   return (i) => {
     const pg = book.pages[i];
-    return !!run?.playable(pg) && ok(pg) && !(fold && ctx.fold?.hidden?.(i));
+    return !!run?.playable(pg) && ok(pg) && !(fold && ctx.fold.hidden(i));
   };
 }
 // 这一帧的几何（书坐标的中线）：中线范围 lo..hi 与停靠媒体的停靠点；版面还没排好时为 null。
-export function geometry(ctx, book = ctx.current, mode = ctx.transport?.mode) {
+export function geometry(ctx, book = ctx.current, mode = ctx.transport.mode) {
   const starts = ctx.view.panes[0].starts,
     H = ctx.main.clientHeight;
   if (!book || !H || starts.length !== book.pages.length + 1) return null;
@@ -48,7 +48,8 @@ export function geometry(ctx, book = ctx.current, mode = ctx.transport?.mode) {
   return { book, H, lo, hi, mode, stops: stopsOf(pages, lo, hi) };
 }
 
-// W / S 上次落到的 {book, i}（书首、书尾几个媒体夹在同一处时分辨停在哪一个）与正在滑向的媒体 {book, i, dir}，跨越先后两次按键。
+// W / S 上次落到的 {book, i}（书首、书尾几个媒体夹在同一处时分辨停在哪一个；阅读焦点仍在它上面才算，视窗动过即不算，
+// 否则离开后再回到书首、书尾会被当作仍停在它上面而跳过它）与正在滑向的媒体 {book, i, dir}，跨越先后两次按键。
 let landed = null,
   going = null;
 
@@ -68,7 +69,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     arriving = null, // 正在滑向的媒体页序号
     eager = false, // W / S 滑动中按下的：到位后不停留
     shifted = false; // W / S 停留中被别人挪过位置
-  const last = (geo) => (landed?.book === geo.book ? landed.i : null);
+  const last = (geo) => (landed?.book === geo.book && ctx.media?.focus()?.i === landed.i ? landed.i : null);
   // 落到第 r.i 页的媒体：先落焦再滑到它居中处（运动器；不需要滑时直接到位）。
   function reach(geo, r, now = performance.now()) {
     const book = geo.book,
@@ -102,7 +103,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     }
     if (book !== ctx.current) return;
     const page = book.pages[i],
-      play = ctx.transport?.mode !== 'comic' && (auto || !run()?.busy?.());
+      play = ctx.transport.mode !== 'comic' && (auto || !run()?.busy?.());
     on = { book, i, page, since: now, until: auto || eager ? now : now + DWELL, play: auto && play };
     eager = false;
     shifted = false;
@@ -129,7 +130,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     after(s, now, book);
   }
   function after(s, now, book) {
-    if (s === 'done' && ctx.transport?.loop === 'file') {
+    if (s === 'done' && ctx.transport.loop === 'file') {
       on.since = now;
       return run()?.play(on.page, by);
     }

@@ -1,4 +1,4 @@
-// 媒体书签、区段书签与「只播放书签区段」、播放顺序与循环、播放位置记忆的端到端测试。
+// 媒体书签、区段书签与只播区段（音视频区段）、播放顺序与循环、播放位置记忆的端到端测试。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -248,16 +248,16 @@ try {
   assert.equal(await js(`${bar('loop')}.dataset.loop`), 'file', 'Synced from another window');
   await storage('loopMode', null);
   assert.equal(await js(`${bar('loop')}.dataset.loop`), 'book');
-  // 书里一个区段都没有：开关可以开，提示「本书没有书签区段」。
-  await js(`${bar('sections')}.click()`);
+  // 书里一个区段都没有：开关可以开，提示「本书没有书签区段」。「只播区段」是二级按钮，弹出层里的两个开关各自独立。
+  await js(`${bar('secMedia')}.click()`);
   await said('This book has no bookmark sections');
-  assert.equal(await js(`${bar('sections')}.getAttribute('aria-pressed')`), 'true');
-  // 过渡期：按钮经 setSectionsOnly 把两个区段开关一起设（reader/transport.mjs）。
-  assert.deepEqual(await js(`['sectionsImage','sectionsMedia'].map(k=>localStorage.getItem('mv2:'+k))`), [
-    'true',
+  assert.equal(await js(`${bar('sections')}.getAttribute('aria-pressed')`), 'true', 'Either switch on: pressed');
+  assert.deepEqual(await js(`[mvCtx.transport.sectionsImage,localStorage.getItem('mv2:sectionsMedia')]`), [
+    false,
     'true',
   ]);
-  await js(`${bar('sections')}.click()`);
+  await js(`${bar('secMedia')}.click()`);
+  assert.equal(await js(`${bar('sections')}.getAttribute('aria-pressed')`), 'false');
 
   // ---- 播放位置记忆。暂停时记入书目记录（book.mediaPos），重新打开从该处继续；剩余不足 5 秒清除。
   await playAt('03 long.wav', 7);
@@ -554,7 +554,7 @@ try {
   await confirmStart();
   await said('Section bookmark added');
   await toPageReady('03 long.wav');
-  await js(`${bar('sections')}.click()`);
+  await js(`${bar('secMedia')}.click()`);
   assert.equal(await js(`node('03 long.wav').classList.contains('sec-only')`), true);
   // 进度条按区段折叠（core/fold.mjs）：5–10、12–14 首尾相接（共 7 秒），段间一道分隔，没有变暗的部分。
   await wait(() => js(`node('03 long.wav').querySelectorAll('.mv-sep').length===1`), 'the bar folds to the sections');
@@ -590,11 +590,11 @@ try {
   await stopAll();
   await shot('mediamarks-only');
   const onColor = await js(`getComputedStyle(${bar('sections')}).color`);
-  await js(`${bar('sections')}.click()`);
+  await js(`${bar('secMedia')}.click()`);
   await delay(250);
-  assert.notEqual(await js(`getComputedStyle(${bar('sections')}).color`), onColor, 'The toggle shows its state');
-  assert.deepEqual(await js(`['sectionsImage','sectionsMedia'].map(k=>localStorage.getItem('mv2:'+k))`), [
-    'false',
+  assert.notEqual(await js(`getComputedStyle(${bar('sections')}).color`), onColor, 'The button shows its state');
+  assert.deepEqual(await js(`[mvCtx.transport.sectionsImage,localStorage.getItem('mv2:sectionsMedia')]`), [
+    false,
     'false',
   ]);
   await shot('mediamarks');

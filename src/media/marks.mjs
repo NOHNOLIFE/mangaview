@@ -10,7 +10,7 @@ export function install(ctx, S) {
   // ---- 进度条上的书签：按时间位置画出该文件的全部书签。普通书签是轨道上的圆点；起点与区段书签是一对方括号，各在自己的时间点上（不连线、不分层）。
   // 指针指向某个标记（标记挤在一起时取离指针最近的）：只高亮它这一对（区段的两个方括号，两者之间的一段在轨道上以区段配色显示），
   // 提示两端的时间与名称；点击跳到该标记的时间。键盘聚焦标记同样。
-  // 开启「只播放书签区段」时（.sec-only，shell.mjs），各区段常显（即所有区段的并集），并集以外变暗。
+  // 开着音视频区段时（.sec-only，shell.mjs），各区段常显（即所有区段的并集），并集以外变暗。
   // 开着音视频区段（ctx.transport.sectionsMedia）且这个文件有区段时，进度条按区段折叠（shell.mjs makeBar）：标记按同一映射画在区段时间轴上，段与段之间画一道分隔（.mv-sep），不再有变暗的部分。
   function drawBar(bar, book, page, d, seek) {
     let layer = bar.querySelector(':scope>.mv-marks');

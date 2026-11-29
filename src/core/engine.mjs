@@ -118,10 +118,6 @@ export const imageSpans = (items) =>
       .map((x) => ({ a: { i: x.i, f: x.bm.f }, b: { i: x.e, f: x.bm.end.f } })),
     (p) => p.i + p.f,
   );
-// 第 i 页是否整个处在某个图片区段之内（自动滚动已不用它；media/sections.mjs 的 sectionMap 仍在用，拆开关时随之去掉）。
-export const covered = (spans, i) => spans.some((s) => s.a.i + s.a.f <= i + 1e-9 && s.b.i + s.b.f >= i + 1 - 1e-9);
-// 本书有没有任何生效的区段（图片或媒体）。
-export const hasSections = (items) => items.some((x) => x.live);
 
 // ---- 跨书循环：阅读列表 list 里 cur 之后第一本 ok 的书；到列表末尾时 loop 为真则从头接着找（可能回到 cur 自己），否则为 null。
 export function nextBook(list, cur, loop, ok = () => true) {

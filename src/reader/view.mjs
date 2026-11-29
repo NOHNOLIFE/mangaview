@@ -763,6 +763,11 @@ export class Reader {
       max = this.height - this.main.clientHeight;
     return { i, n, ratio: max > 0 ? Math.min(1, Math.max(0, top / max)) : 1 };
   }
+  // 跳到页内位置 pos 时实际的落点：被折叠的页落在它所在的折叠行中央（运动器 reader/motion.mjs 的 to 也经它），其余原样。
+  onRow(pos) {
+    const run = !this.single && this.folded ? runAt(this.folded.runs, pos.i) : null;
+    return run && run[0] !== pos.i ? { i: run[0], f: 0.5 } : pos;
+  }
   // 跳到页内位置（书签、媒体、缩略图栏）：先停住拖动后的惯性。
   jump(pos) {
     stopFling();
@@ -771,8 +776,7 @@ export class Reader {
   // 只定位、不打断惯性：补齐尺寸后的重排保持锚点也走这里，惯性在新位置上继续。
   // 单文件模式下页内位置 f 只决定落在哪一页（停在该页的上沿），带 f 的位置记为 keep，退出单文件模式时回到它。
   place(pos) {
-    const run = !this.single && this.folded ? runAt(this.folded.runs, pos.i) : null;
-    if (run && run[0] !== pos.i) pos = { i: run[0], f: 0.5 }; // 被折叠的页：落在它所在的折叠行上
+    pos = this.onRow(pos);
     if (this.single) {
       const page = this.book?.pages[pos.i];
       if (page && pos.f != null) this.keep = { name: page.name, f: pos.f };

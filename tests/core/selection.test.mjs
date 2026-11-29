@@ -111,3 +111,29 @@ test('a landing made before the slide holds until the slide is over', () => {
     'Never arrived in time: the centre page',
   );
 });
+
+test('the reading focus skips folded pages: on a fold row it is the nearest unfolded page after it (else before it)', () => {
+  // 第 1–2 页、第 4–5 页各折成一行（共 6 页）。
+  const fold = {
+    runs: [
+      [1, 3],
+      [4, 6],
+    ],
+    n: 6,
+  };
+  assert.deepEqual(focusAt(null, { top: 0 }, 1, fold), { i: 3, land: null }, 'The centre on a row: the page after it');
+  assert.deepEqual(focusAt(null, { top: 0 }, 4, fold), { i: 3, land: null }, 'A row at the end: the page before it');
+  assert.deepEqual(focusAt(null, { top: 0 }, 0, fold), { i: 0, land: null }, 'An unfolded page stays');
+  const land = { i: 2, top: 300, fix: 0 };
+  assert.deepEqual(
+    focusAt(land, { top: 300, fixed: 0 }, 1, fold),
+    { i: 3, land },
+    'A landing on a folded page: its row too',
+  );
+  assert.deepEqual(
+    focusAt(null, { top: 0 }, 0, { runs: [[0, 3]], n: 3 }),
+    { i: 0, land: null },
+    'Everything folded: the first page of the row',
+  );
+  assert.deepEqual(focusAt(null, { top: 0 }, 2, null), { i: 2, land: null }, 'No folding');
+});

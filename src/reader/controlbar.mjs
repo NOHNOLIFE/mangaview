@@ -1,15 +1,15 @@
 // 总控栏：取代原来的底部操作栏。鼠标贴近底缘稍作停留即弹出、移开后收起（设置里可关闭底缘弹出），按 T 与顶部工具栏一起显示 / 收起。
 // 默认一行，分三区（排布见 core/control.mjs 的 ZONES，左右对称，大按钮在正中）：
 // - 左（阅读）：上一本、书首、书尾、下一本（书架有筛选时带小圆点，只在筛选结果内切换）│ 滚动速率。
-// - 中（运行）：滚动模式（三段式：漫画、混合、影音三段常显，当前段按下，点一段切换，方向键逐段切换）、只播区段、
-//   「自动滚动」（唯一的主按钮，= 空格；运行中显示暂停图标，再按停止；任何书里都可用）、退出折叠（有折叠生效时可用，否则变暗；
-//   点击 ctx.fold.exit()，ctx.fold 不存在时按「模式不是混合或开着只播区段」判断、自己停止自动滚动并切回混合、关闭只播区段）、
+// - 中（运行）：滚动模式（三段式：漫画、混合、影音三段常显，当前段按下，点一段切换，方向键逐段切换）、只播区段（二级按钮，
+//   弹出层里图片区段、音视频区段两个开关，任一开着时按下）、「自动滚动」（唯一的主按钮，= 空格；运行中显示暂停图标，再按停止；
+//   任何书里都可用）、退出折叠（有折叠生效时可用，否则变暗；点击 ctx.fold.exit()）、
 //   单文件模式、循环（三态：单文件 / 本书 / 跨书，图标与提示随当前态，点击轮换，ctx.transport.loop）。
 //   中区以大按钮为界分成等宽的两半（.cb-half），大按钮在总控栏正中；分两行时不再等宽。
 // - 右（媒体）：上一个媒体、下一个媒体（有当前曲目时在播放列表里切换，见 media/driver.mjs step）│ 播放速率、字幕（作用于文件栏显示的那个媒体：开 / 关，
 //   多个字幕时弹出选择菜单，菜单与开关在 media/subtitles.mjs；没有字幕或不是媒体时变灰）、音量。本书没有媒体且没有当前曲目时除字幕外变灰。
 // 速率按钮只显示一位小数的数字（不带「×」，与其他图标按钮同宽），提示与小面板里带「×」。
-// 二级按钮（速率、音量、「⋯」）悬停或键盘聚焦即在按钮正上方弹出，移开收起（ui/hoverpop.mjs）。
+// 二级按钮（速率、音量、只播区段、「⋯」）悬停或键盘聚焦即在按钮正上方弹出（只播区段与「⋯」点击也弹出），移开收起（ui/hoverpop.mjs）。
 // 固定（布局类偏好 'cbPin'，开关在文件栏标题行最右端，filebar.mjs）：总控栏（含文件栏）停靠在阅读区底部常显（.docked，占满阅读区宽度），
 // 阅读区让出它的高度（根元素的 --cbpin，style.css；视窗中心的内容不动由正文的尺寸变化处理）；底缘呼出、移开收起、Esc 与 T 都不再收起它
 // （T 只开关顶部工具栏）。视频全屏时不停靠，照常由底缘弹出。
@@ -31,7 +31,6 @@ import {
   arrange,
   nextMode,
   nextLoop,
-  folding,
 } from '../core/control.mjs';
 import { make, icon } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
@@ -41,6 +40,9 @@ import { dial, volumeDial } from './controlbar-dial.mjs';
 
 addIcons({
   'fold-exit': '<path d="M12 22v-6M12 8V2M4 12h16M15 19l-3 3-3-3M15 5l-3-3-3 3"/>',
+  'sec-image':
+    '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  'sec-media': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9v6l5-3z" fill="currentColor"/>',
 });
 
 extend({
@@ -69,6 +71,10 @@ extend({
   cbAutoScroll: ['Auto-scroll', '自动滚动', '自動スクロール', '자동 스크롤'],
   cbAutoScrollStop: ['Stop auto-scroll', '停止自动滚动', '自動スクロールを停止', '자동 스크롤 중지'],
   cbFoldExit: ['Exit folding', '退出折叠', '折りたたみを解除', '접기 해제'],
+  cbSections: ['Sections only', '只播区段', '区間のみ', '구간만'],
+  cbSecImage: ['Image sections', '图片区段', '画像の区間', '이미지 구간'],
+  cbSecMedia: ['Audio & video sections', '音视频区段', '音声・動画の区間', '오디오·비디오 구간'],
+  cbSecOff: ['off', '关', 'オフ', '끔'],
   cbLoopFile: ['Loop: single file', '循环：单文件', 'ループ：1 ファイル', '반복: 파일 하나'],
   cbLoopBook: ['Loop: this book', '循环：本书', 'ループ：この本', '반복: 이 책'],
   cbLoopBooks: ['Loop: across books', '循环：跨书', 'ループ：本をまたぐ', '반복: 책 넘어'],
@@ -195,17 +201,45 @@ export function install(ctx) {
     segs[m] = b;
     modeSeg.append(b);
   }
-  // 退出折叠：ctx.fold（reader/fold.mjs）提供时用它；不存在时按滚动模式与只播区段判断，自己停止自动滚动、切回混合、关闭只播区段。
-  const folded = () => (ctx.fold ? !!ctx.fold.on : folding(T()));
-  function exitFold() {
-    if (ctx.fold?.exit) return ctx.fold.exit();
-    if (T().running) T().stop();
-    T().setMode('mixed');
-    T().setSectionsOnly(false);
-  }
-  const foldExit = btn('foldExit', 'fold-exit', 'cbFoldExit', () => exitFold());
-  const sections = btn('sections', 'sections', 'mvSections', () => T().setSectionsOnly(!T().sectionsOnly), 'cb-toggle'),
-    play = btn('play', 'autoscroll', 'cbAutoScroll', () => T().toggle(), 'cb-play'),
+  // 退出折叠（reader/fold.mjs 的 ctx.fold）：有折叠生效时可用。
+  const foldExit = btn('foldExit', 'fold-exit', 'cbFoldExit', () => ctx.fold.exit());
+  // 只播区段：二级按钮（同画中画的「过滤」，ui/hoverpop.mjs 的 morePop：悬停、键盘聚焦或点击即在按钮正上方弹出），
+  // 弹出层里两个开关：图片区段、音视频区段（ctx.transport.sectionsImage / sectionsMedia，各自独立，点了不收起）；
+  // 任一开着时按钮显示为按下，提示文字带当前状态。
+  const SECS = [
+    ['secImage', 'sec-image', 'cbSecImage', 'sectionsImage', 'setSectionsImage'],
+    ['secMedia', 'sec-media', 'cbSecMedia', 'sectionsMedia', 'setSectionsMedia'],
+  ];
+  const sections = btn(
+      'sections',
+      'sections',
+      () => {
+        const on = SECS.filter((s) => T()[s[3]]).map((s) => t(s[2]));
+        return t('cbSections') + ' · ' + (on.length ? on.join(' + ') : t('cbSecOff'));
+      },
+      null,
+      'cb-toggle',
+    ),
+    secPop = make('div', 'cb-pop cb-sec-pop'),
+    secItems = SECS.map(([id, name, label, get, set]) => {
+      const b = make('button', 'cb-sec-item keep-pop'),
+        text = make('span', 'cb-sec-text'),
+        check = icon('check');
+      b.type = 'button';
+      b.dataset.id = id;
+      check.classList.add('cb-sec-check');
+      b.append(icon(name), text, check);
+      b.addEventListener('click', () => T()[set](!T()[get]));
+      secPop.append(b);
+      return {
+        sync() {
+          pressed(b, T()[get]);
+          text.textContent = t(label);
+        },
+      };
+    }),
+    secMenu = morePop(sections, secPop);
+  const play = btn('play', 'autoscroll', 'cbAutoScroll', () => T().toggle(), 'cb-play'),
     single = btn('single', 'single-file', 'cbSingle', () => T().setSingle(!T().single), 'cb-toggle'),
     loop = btn('loop', 'loop-book', 'cbLoopBook', () => T().setLoop(nextLoop(T().loop)), 'cb-loop');
 
@@ -252,7 +286,7 @@ export function install(ctx) {
   document.body.append(bar);
 
   // ---- 排布：按 core/control.mjs 的 arrange 把按钮（连同它的小面板）、分隔线、「⋯」放进各区与「⋯」弹出层。
-  const popOf = { scrollRate: scrollDial.pop, playRate: playDial.pop, volume: volDial.pop };
+  const popOf = { scrollRate: scrollDial.pop, playRate: playDial.pop, volume: volDial.pop, sections: secPop };
   const parts = {
     left: { row: left, sep: sep(), more: moreL },
     mid: { row: mid },
@@ -266,6 +300,7 @@ export function install(ctx) {
     for (const d of dials) d.hide();
     closeMore(moreL);
     closeMore(moreR);
+    secMenu.hide();
   }
   function arrangeAll(compact) {
     if (compacted === compact) return;
@@ -330,8 +365,10 @@ export function install(ctx) {
   function syncTransport() {
     hasMedia = !!M()?.hasMedia(ctx.current);
     const tr = T(),
-      off = disabledControls({ mode: tr.mode, hasMedia, hasTrack: !!M()?.hasTrack?.(), folded: folded() });
-    pressed(sections, tr.sectionsOnly);
+      off = disabledControls({ mode: tr.mode, hasMedia, hasTrack: !!M()?.hasTrack?.(), folded: ctx.fold.on });
+    pressed(sections, tr.sectionsImage || tr.sectionsMedia);
+    setLabel(sections, labelOf(sections));
+    for (const s of secItems) s.sync();
     pressed(single, tr.single);
     // 自动滚动：运行中是暂停图标（再按停止）。
     setIcon(play, tr.running ? 'pause' : 'autoscroll');

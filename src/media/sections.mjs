@@ -12,7 +12,13 @@ import { union } from '../core/sections.mjs';
 import { secSnap } from '../core/fold.mjs';
 
 extend({
-  mvSections: ['Play bookmark sections only', '只播放书签区段', 'しおり区間だけ再生', '책갈피 구간만 재생'],
+  // 画中画功能栏的按钮：直接开关音视频区段（media/pipview.mjs）。
+  mvSections: [
+    'Audio & video sections only',
+    '只播音视频区段',
+    '音声・動画の区間だけ再生',
+    '오디오·비디오 구간만 재생',
+  ],
   mvNoSections: [
     'This book has no bookmark sections',
     '本书没有书签区段',
@@ -80,12 +86,12 @@ export function install(ctx, S) {
   // 其余（自动滚动、W / S、自动播放开始的）暂停并取消。
   ctx.on('fold', () => {
     const p = S.track;
-    if (!p || p.by === 'user' || p.book !== ctx.current || !ctx.fold?.hidden(p.book.pages.indexOf(p.page))) return;
+    if (!p || p.by === 'user' || p.book !== ctx.current || !ctx.fold.hidden(p.book.pages.indexOf(p.page))) return;
     if (p.state === 'ready' && !p.el.paused) p.el.pause();
     p.wantPlay = false;
     S.release(p);
   });
-  // ---- 只播放书签区段：一个媒体内只播放它的区段（ctx.marks.ranges，秒）的并集（嵌套、交叉的合并成一段，不重复播放），
+  // ---- 音视频区段：一个媒体内只播放它的区段（ctx.marks.ranges，秒）的并集（嵌套、交叉的合并成一段，不重复播放），
   // 区段末尾跳到下一个区段，最后一个播完视为该媒体播完。
   const rangesOf = (p) => (p.ranges ??= union(ctx.marks?.ranges?.(p.book, p.page) ?? []));
   function sectionTick(p) {
@@ -108,14 +114,11 @@ export function install(ctx, S) {
       finished(p);
     }
   }
-  // 音视频区段开着时全书各媒体的区段（页名 → 区段的 Map）；另带一个空的 covered 集合（兼容现有调用，整段播放的规则已取消）。
-  // 开关关闭或本书没有任何媒体区段时为 null。
+  // 音视频区段开着时全书各媒体的区段（页名 → 区段的 Map）；开关关闭或本书没有任何媒体区段时为 null。
   const sectionMap = (book) => {
     if (!S.only || !ctx.marks) return null;
     const m = ctx.marks.mediaRanges?.(book) ?? new Map();
-    if (![...m.values()].some((r) => r.length)) return null;
-    m.covered = new Set();
-    return m;
+    return [...m.values()].some((r) => r.length) ? m : null;
   };
   // 进度条按区段折叠时用的区段（shell.mjs paintBar、makeBar；p 可以只是 {book, page}）：不折叠时为空数组。
   const secOf = (p) => (S.only && p?.book && p.page ? rangesOf(p) : []);

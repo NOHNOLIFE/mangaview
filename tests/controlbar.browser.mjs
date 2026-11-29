@@ -166,8 +166,8 @@ try {
   const pressed = (id) => js(`${B(id)}.getAttribute('aria-pressed')`);
   const disabled = (ids) =>
     js(`${JSON.stringify(ids)}.filter(id=>document.querySelector('#controlbar [data-id="'+id+'"]').disabled)`);
-  // 右区除字幕外只对媒体有意义（书里没有媒体时禁用，不随播放模式禁用；字幕按文件栏显示的文件变灰，见下）；
-  // 中区的播放模式、只播区段、单文件、循环任何模式、有无媒体都可用。
+  // 右区除字幕外只对媒体有意义（书里没有媒体时禁用，不随滚动模式禁用；字幕按文件栏显示的文件变灰，见下）；
+  // 中区的滚动模式、只播区段、单文件、循环任何模式、有无媒体都可用。
   const RIGHT = ['mediaPrev', 'mediaNext', 'playRate', 'volume'],
     MEDIA_ONLY = RIGHT;
   const label = (id) => js(`${B(id)}.title`);
@@ -305,7 +305,9 @@ try {
     assert.equal(await label('mode-media'), 'Scroll mode · Media', 'The tooltip names the scroll mode');
     await js(`${B('mode-mixed')}.click()`);
     await js(`${B('mode-mixed')}.focus()`);
+    await js('frame()');
     const top0 = await js('reader.scrollTop');
+    await js(`window.leaked=0;window.addEventListener('keydown',e=>e.key.startsWith('Arrow')&&leaked++)`);
     await key('ArrowLeft', 'ArrowLeft', 37);
     assert.equal(await js(`${B('mode-comic')}.getAttribute('aria-checked')`), 'true', 'Arrow left: previous mode');
     assert.equal(await js(`document.activeElement===${B('mode-comic')}`), true, 'Focus follows');
@@ -314,19 +316,93 @@ try {
     await key('ArrowRight', 'ArrowRight', 39);
     await key('ArrowRight', 'ArrowRight', 39);
     assert.equal(await js(`${B('mode-mixed')}.getAttribute('aria-checked')`), 'true');
-    assert.equal(await js('reader.scrollTop'), top0, 'Arrow keys on the segments do not scroll');
+    // 切换模式会折叠 / 展开正文（阅读位置所在的页被折叠时落到别的页）：正文的位置只随模式变化而变，与从同一处直接切换同样的模式一致；
+    // 方向键本身不传到全局按键（不翻屏、不触发 W / S 的步进）。
+    await js('frame()');
+    const viaKeys = await js('reader.scrollTop');
+    assert.equal(await js('leaked'), 0, 'Arrow keys on the segments stay there');
+    await js(`reader.scrollTop=${top0}`);
+    await js('frame()');
+    for (const m of ['comic', 'media', 'comic', 'mixed']) {
+      await js(`mvCtx.transport.setMode('${m}')`);
+      await js('frame()');
+    }
+    assert.equal(await js('reader.scrollTop'), viaKeys, 'Arrow keys on the segments do not scroll');
     await js('reader.focus()');
   }
   await openBar();
+
+  // ---- 只播区段：二级按钮（同画中画的「过滤」，ui/hoverpop.mjs）：悬停、点击（或键盘聚焦）即在按钮正上方弹出两个开关
+  // （图片区段、音视频区段，图标 + 文字），点了不收起、各自独立；任一开着时按钮按下；提示写「只播区段」并带当前状态；按钮的位置、大小不变。
+  {
+    const sec = B('sections'),
+      sp = `document.querySelector('#controlbar .cb-sec-pop')`,
+      open = () => js(`${sp}.matches(':popover-open')`),
+      state = () => js('[mvCtx.transport.sectionsImage,mvCtx.transport.sectionsMedia]'),
+      box = () =>
+        js(
+          `(()=>{const r=${sec}.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join();})()`,
+        );
+    const r0 = await box();
+    assert.equal(await label('sections'), 'Sections only · off');
+    assert.equal(await pressed('sections'), 'false');
+    const [x, y] = await center('#controlbar [data-id="sections"]');
+    await move(x, y);
+    await wait(open, 'pops up on hover');
+    assert.deepEqual(
+      await js(
+        `(()=>{const b=${sec}.getBoundingClientRect(),p=${sp}.getBoundingClientRect();return {above:p.bottom<=b.top,centred:Math.abs(p.left+p.width/2-(b.left+b.width/2))<2,
+        items:[...${sp}.querySelectorAll('button')].map(i=>[i.dataset.id,i.textContent,!!i.querySelector('svg'),i.getAttribute('aria-pressed')])};})()`,
+      ),
+      {
+        above: true,
+        centred: true,
+        items: [
+          ['secImage', 'Image sections', true, 'false'],
+          ['secMedia', 'Audio & video sections', true, 'false'],
+        ],
+      },
+      'Right above the button: two switches with icon and text',
+    );
+    await shot('controlbar-sections');
+    await tap('#controlbar [data-id="secImage"]');
+    assert.deepEqual(await state(), [true, false], 'Image sections only');
+    assert.equal(await open(), true, 'A switch does not close the pop-up');
+    assert.deepEqual([await pressed('sections'), await label('sections')], ['true', 'Sections only · Image sections']);
+    await tap('#controlbar [data-id="secMedia"]');
+    assert.deepEqual(await state(), [true, true], 'Both');
+    assert.equal(await label('sections'), 'Sections only · Image sections + Audio & video sections');
+    await tap('#controlbar [data-id="secImage"]');
+    assert.deepEqual(await state(), [false, true], 'Each switch on its own');
+    assert.deepEqual(
+      [await pressed('sections'), await js(`${B('secMedia')}.getAttribute('aria-pressed')`)],
+      ['true', 'true'],
+      'Either one on: pressed',
+    );
+    await tap('#controlbar [data-id="secMedia"]');
+    assert.deepEqual(await state(), [false, false]);
+    assert.equal(await pressed('sections'), 'false');
+    assert.equal(await box(), r0, 'The button keeps its place and size');
+    const away = await center('#controlbar [data-id="play"]'); // 指针仍在总控栏上（总控栏不收起）
+    await move(...away);
+    await wait(async () => !(await open()), 'closes when the pointer leaves');
+    await js(`${sec}.click()`);
+    assert.equal(await open(), true, 'A click opens it too');
+    await move(x, y);
+    await move(...away);
+    await wait(async () => !(await open()), 'closed again');
+  }
 
   // ---- 位置稳定。切换模式、数字位数变化、按钮禁用，所有控件的位置和尺寸不变；右区不随模式禁用，影音模式下滚动速率禁用。
   const base = await rects();
   assert.deepEqual(await disabled(['foldExit']), ['foldExit'], 'Mixed: nothing folded, exit folding greyed out');
   await js(`${B('mode-comic')}.click()`);
+  // 上一个 / 下一个媒体跳过被折叠的页（media/driver.mjs）：漫画模式下媒体都被折叠、又没有当前曲目，没有可去的媒体而变灰；
+  // 右区其余照常可用（不按模式禁用）。
   assert.deepEqual(
     await disabled([...RIGHT, 'scrollRate', 'sections', 'play', 'foldExit', 'single', 'loop']),
-    [],
-    'Comic: the right zone stays available; folding can be left',
+    ['mediaPrev', 'mediaNext'],
+    'Comic: only the media steps grey out (every media is folded); folding can be left',
   );
   assert.equal(await rects(), base, 'Comic mode moves nothing');
   await js(`${B('mode-media')}.click()`);
@@ -733,7 +809,7 @@ try {
   assert.equal(await js('reader.scrollTop'), top2, 'Switching within the play list does not scroll');
   await stopTrack();
 
-  // ---- 任何模式下单个媒体的播放键都是后台播放：播完按播放列表接续（本书循环），与播放模式无关
+  // ---- 任何模式下单个媒体的播放键都是后台播放：播完按播放列表接续（本书循环），与滚动模式无关
   // （漫画模式下视频、音频被折叠，没有播放键，这里用影音模式）。
   await js(`${B('mode-media')}.click()`);
   assert.ok(await js(`toPage('04 c.wav')`));
@@ -794,7 +870,7 @@ try {
     );
     await shot('controlbar-' + w);
     if (tier === 'row') continue;
-    // 「⋯」悬停即展开（不用点），紧贴在按钮正上方（与播放模式、速率的小面板同一种定位），移开收起。
+    // 「⋯」悬停即展开（不用点），紧贴在按钮正上方（与只播区段、速率的小面板同一种定位），移开收起。
     const more = `document.querySelector('#controlbar [data-id="moreRight"]').popoverTargetElement`;
     const [mx, my] = await center('#controlbar [data-id="moreRight"]');
     await move(mx, my);

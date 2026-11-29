@@ -6,12 +6,14 @@
 //   例外：由自动播放开始、用户尚未接手的（auto）中线离开视窗（全屏中的除外）或切书时取消。
 // - 阅读焦点（focusAt）：落焦动作（W / S 与自动滚动落到媒体、书签跳转、上一个 / 下一个媒体的定位、点击媒体、点文件名定位、
 //   全屏缩略图跳到媒体）把它设到目标页（滑过去的先落焦、再滑动）；落焦后视窗没有再动（位置与落焦时相同，正文重排的校正不算动）就保持，
-//   否则是视窗中线所在的页（单文件模式下是显示的那一页）。不随鼠标悬停改变。
+//   否则是视窗中线所在的页（单文件模式下是显示的那一页）。不随鼠标悬停改变。不落在被折叠的页上（视窗中线在折叠行上、
+//   落焦的页被折叠）：取该行之后最近的未折叠页，没有则取之前最近的，整本书都被折叠时才是折叠行的第一页（core/fold.mjs unfolded）。
 // - 空格（spaceAction）：自动滚动运行中（或 Shift）切换自动滚动；阅读焦点是能播放的视频、音频就后台播放 / 暂停它；
 //   否则有当前曲目就播放 / 暂停它，没有则开始自动滚动。
 // - 当前文件（文件栏显示的文件，长按 A / D 作用的对象）：有当前曲目时就是它（播放或暂停、在不在视窗里、在不在本书都一样，
 //   滚动、切书、暂停都不换），没有当前曲目时是阅读焦点所在的页。空格与文件栏的播放键作用的对象可以不同。
 // - 书签作用的对象（书签快捷键、右键书签面板）：当前曲目在本书且中线在视窗内时是它，否则是阅读焦点所在的页。
+import { unfolded } from './fold.mjs';
 export const PICKS = new Set(['press', 'play', 'switch']);
 // 事件之后的当前曲目：e = {type, player?, auto?, inView?, full?}；auto：当前曲目由自动播放开始、用户尚未接手。
 // 'view' 是滚动、重排后的检查（inView：中线在视窗内，full：正在全屏），'book' 是切书。
@@ -28,15 +30,17 @@ export function selectAfter(sel, e) {
 // view = {top, fixed}：现在的滚动位置与最近一次正文重排校正到的位置（reader/view.mjs correctedTop）；center：视窗中线所在的页。
 // 正在滑向落焦处的（先落焦、再滑动）：land.until 是这次滑动最晚结束的时刻，view.now 还没到它时焦点就在 land.i，不看视窗位置；
 // 到位后调用方重新落焦（不带 until），被打断则取消落焦。
-// 返回 {i, land}：land 是仍然有效的落焦（经重排校正的换成校正后的位置），视窗动过即为 null、i 取 center。
-export function focusAt(land, view, center) {
+// fold = {runs, n}：当前的折叠（core/fold.mjs runsOf 的段、页数），没有折叠为 null。
+// 返回 {i, land}：land 是仍然有效的落焦（经重排校正的换成校正后的位置），视窗动过即为 null、i 取 center；i 不是被折叠的页。
+export function focusAt(land, view, center, fold = null) {
+  const shown = (r) => (fold?.runs.length ? { ...r, i: unfolded(fold.runs, fold.n, r.i) } : r);
   if (land) {
-    if (land.until != null && view.now < land.until) return { i: land.i, land };
-    if (Math.abs(view.top - land.top) < 1) return { i: land.i, land };
+    if (land.until != null && view.now < land.until) return shown({ i: land.i, land });
+    if (Math.abs(view.top - land.top) < 1) return shown({ i: land.i, land });
     if (view.fixed !== land.fix && Math.abs(view.top - view.fixed) < 1)
-      return { i: land.i, land: { ...land, top: view.top, fix: view.fixed } };
+      return shown({ i: land.i, land: { ...land, top: view.top, fix: view.fixed } });
   }
-  return { i: center, land: null };
+  return shown({ i: center, land: null });
 }
 // 空格：'toggle' 切换自动滚动、'focus' 播放 / 暂停阅读焦点（playable：它是能播放的视频、音频）、'track' 播放 / 暂停当前曲目、'start' 开始自动滚动。
 export function spaceAction({ shift = false, running = false, playable = false, track = false } = {}) {

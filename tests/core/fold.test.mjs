@@ -7,6 +7,7 @@ import {
   runsOf,
   fits,
   runAt,
+  unfolded,
   collapse,
   secLength,
   toSec,
@@ -122,4 +123,17 @@ test('seeking outside the sections lands inside them', () => {
   assert.equal(secSnap(rs, 50, 49.99), 19.9, 'at least 2 × EPS back, not within EPS of the end');
   assert.equal(secSnap(rs, 51, 2), 10, 'backward before the first section: its start');
   assert.equal(secSnap(rs, 99, 70), 55, 'backward but still after the last section');
+});
+
+test('the reading focus never rests on a folded page: the nearest unfolded one after the row, else before, else the row itself', () => {
+  const hide = Uint8Array.from([0, 1, 1, 0, 1, 1]),
+    runs = runsOf(hide);
+  assert.equal(unfolded(runs, 6, 0), 0, 'Not folded: as it is');
+  assert.equal(unfolded(runs, 6, 1), 3, 'The first page after the row');
+  assert.equal(unfolded(runs, 6, 2), 3);
+  assert.equal(unfolded(runs, 6, 4), 3, 'A row at the end: the nearest page before it');
+  assert.equal(unfolded(runs, 6, 5), 3);
+  const all = runsOf(Uint8Array.from([1, 1, 1]));
+  assert.equal(unfolded(all, 3, 2), 0, 'Everything folded: the first page of the row');
+  assert.equal(unfolded([], 3, 1), 1, 'Nothing folded');
 });

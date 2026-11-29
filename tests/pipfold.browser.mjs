@@ -1,5 +1,5 @@
-// 播放列表的折叠（只播放书签区段开着时，media/queue.mjs、core/playlist.mjs folded、media/piplist.mjs、core/pip.mjs listRows）：
-// 没有区段的书、没有自己区段也不在图片区段内的媒体被折叠——连续的几项（可以跨书）合成一行「已折叠 N 项」（只有文字、不可操作），当前曲目照常显示；
+// 播放列表的折叠（音视频区段开着时，media/queue.mjs、core/playlist.mjs folded、media/piplist.mjs、core/pip.mjs listRows）：
+// 没有媒体区段的书、没有自己区段的媒体被折叠——连续的几项（可以跨书）合成一行「已折叠 N 项」（只有文字、不可操作），当前曲目照常显示；
 // 上一个 / 下一个、播完接续都跳过被折叠的项；新成为当前曲目的有区段的媒体从第一个区段起播；折叠不改列表本身（收藏照旧保存完整的列表）；关掉即恢复。
 // 独立临时配置 + OPFS 里现场生成的音频，不读用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
@@ -50,8 +50,8 @@ await browserTest(
       'm1.wav',
     ]);
 
-    // 打开只播区段：z10、a1 连成一行（跨书），m1 一行；当前曲目 z1 照常显示；折叠行只有文字。
-    await js('mvCtx.transport.setSectionsOnly(true)');
+    // 打开音视频区段：z10、a1 连成一行（跨书），m1 一行；当前曲目 z1 照常显示；折叠行只有文字。
+    await js('mvCtx.transport.setSectionsMedia(true)');
     await wait(async () => (await js('rows()')).some((r) => r.startsWith('[')), 'folded rows');
     await js('frame()');
     assert.deepEqual(await js('rows()'), [
@@ -114,10 +114,11 @@ await browserTest(
       return t >= 0.19 && t < 0.85;
     }, 'z2 starts at its section, not at the remembered time');
 
-    // 关掉只播区段：折叠消失。
-    await js('mvCtx.transport.setSectionsOnly(false)');
+    // 关掉音视频区段：折叠消失（图片区段不影响播放列表）。
+    await js('mvCtx.transport.setSectionsImage(true);mvCtx.transport.setSectionsMedia(false)');
     await wait(async () => !(await js('rows()')).some((r) => r.startsWith('[')), 'no folds');
     assert.deepEqual(await js(`Q().items().every(x=>!x.folded)`), true);
+    await js('mvCtx.transport.setSectionsImage(false)');
     return 'play list folding with sections only: folded runs (across books) in one text-only row, the current track always shown, next / prev / proceed skip folded items, a new track with sections starts at the first section, favorites keep the whole list, all back when turned off';
   },
 );

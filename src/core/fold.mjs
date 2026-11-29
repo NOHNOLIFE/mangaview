@@ -6,7 +6,8 @@
 //   音视频区段只管视频、音频：折叠没有自己区段的媒体，本书没有媒体区段时媒体全部折叠。
 //   单文件模式不折叠（由调用方决定，这里不管）。
 // - 连续被折叠的页是一段（runsOf，[[首页, 尾页 + 1), …]），正文里共用一行折叠行（FOLD_H 像素）：collapse 把排版的累计高度改成
-//   段首占一行、段内其余页高度为 0，页序号、书签、阅读位置的坐标体系不变；runAt 二分查找某页所在的段。
+//   段首占一行、段内其余页高度为 0，页序号、书签、阅读位置的坐标体系不变；runAt 二分查找某页所在的段；
+//   阅读焦点落在折叠行上时取哪一页（unfolded）。
 // - 区段内的进度条：音视频区段开着且媒体有自己的区段时，进度条只显示区段的并集 ranges（[{a, b}]，秒，按起点排序、互不重叠，
 //   core/sections.mjs 的 union）：各段首尾相接成一条「区段时间轴」（secLength 总长、toSec 实际时间 → 区段时间、fromSec 反过来），
 //   落在区段之外的定位目标按 secSnap 取到区段内。
@@ -76,6 +77,14 @@ export function runAt(runs, i) {
     else return r;
   }
   return null;
+}
+// 阅读焦点不落在被折叠的页上（core/selection.mjs focusAt）：第 i 页被折叠时取它所在段之后最近的未折叠页，没有则取之前最近的，
+// 整本书（n 页）都被折叠时才是该段的第一页（折叠行）；没被折叠的原样返回。段是极大的，段尾之后、段首之前的页一定没被折叠。
+export function unfolded(runs, n, i) {
+  const r = runAt(runs, i);
+  if (!r) return i;
+  if (r[1] < n) return r[1];
+  return r[0] > 0 ? r[0] - 1 : r[0];
 }
 // 排版：starts（offsets 的结果，长度 n + 1）里被折叠的段改成段首一行 h、其余页高度为 0。没有折叠时原样返回。
 export function collapse(starts, runs, h = FOLD_H) {

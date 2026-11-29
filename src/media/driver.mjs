@@ -12,7 +12,7 @@
 // - 当前文件（track.mjs target）变化时派发 ctx.emit('media', 'current')；当前曲目变了另派发 'track'（track.mjs），播放 / 暂停派发 'state'，
 //   当前文件或当前曲目的时间变化派发 'time'（媒体元素自己的事件经 S.notify 转来，元素停放或在外部容器里时照样派发）。
 // - 上一个 / 下一个媒体（总控栏）：自动滚动运行中由自动滚动切换（ctx.engine.goto：滑到居中播放）；否则有当前曲目时在播放列表里切换（不跳转，保持播放或暂停，queue.mjs）；
-//   都不是时在本书里按页序滑到上一个 / 下一个媒体居中、落焦（ctx.motion，两端相接），不播放、不选中。
+//   都不是时在本书里按页序滑到上一个 / 下一个媒体居中、落焦（ctx.motion，两端相接，被折叠的跳过），不播放、不选中。
 // - 播放速率 ctx.transport.playRate 作用于所有媒体元素（含之后加载的），变速不变调（preservesPitch 保持默认）。
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）与当前媒体的名称与时间（now）；变化时派发 ctx.emit('media', 字段名)。
 import { pageKind, shownName } from '../core/model.mjs';
@@ -32,13 +32,13 @@ export function install(ctx, S) {
     savedPos = (...a) => S.savedPos(...a),
     inView = (...a) => S.inView(...a),
     align = (...a) => S.align(...a);
-  // 有折叠规则生效（reader/fold.mjs 的 ctx.fold.on；没有时：滚动模式不是混合，或开着只播区段）。
-  const folding = () => (ctx.fold ? !!ctx.fold.on : ctx.transport.mode !== 'mixed' || !!S.only);
-  // 媒体一侧的区段规则（只播区段的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
-  // allowed(书) → (页) => 是否过筛选：开着只播区段且本书有区段时要有自己的区段；head(页) 有自己区段时第一个区段的起点（秒），否则 0。
+  // 媒体一侧的区段规则（音视频区段的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
+  // allowed(书) → (页) => 是否过筛选：开着音视频区段时要有自己的区段（与折叠的规则一致，本书没有媒体区段时都不过）；
+  // head(页) 有自己区段时第一个区段的起点（秒），否则 0。
   const allowed = (book) => {
+    if (!S.only) return () => true;
     const m = sectionMap(book);
-    return m ? (page) => !!m.get(page.name)?.length : () => true;
+    return (page) => !!m?.get(page.name)?.length;
   };
   const head = (page) => sectionMap(ctx.current)?.get(page.name)?.[0]?.a ?? 0;
   const on = (p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay;
@@ -98,7 +98,7 @@ export function install(ctx, S) {
     // fresh：滚动路线新落到这一页（不是暂停后继续同一个媒体）：有折叠规则生效时一律从头开始（有自己的区段则从第一个区段的起点），
     // 不读播放位置记忆；混合模式且没开只播区段时沿用记忆。
     play(page, by = 'scroll', fresh = false) {
-      const from = fresh && folding() ? head(page) : null;
+      const from = fresh && ctx.fold.on ? head(page) : null;
       const p = playerAt(page);
       if (p && (on(p) || (p.state === 'ready' && inView(p)))) {
         p.by = by;
@@ -182,7 +182,7 @@ export function install(ctx, S) {
   function target(d) {
     const book = ctx.current;
     if (!book) return null;
-    const list = candidates(book, sectionMap(book)),
+    const list = candidates(book, sectionMap(book)).filter((i) => !ctx.fold.hidden(i)), // 被折叠的跳过
       p = current(),
       cur = p && p.book === book ? book.pages.indexOf(p.page) : (S.focusFile()?.i ?? ctx.view.position()?.i ?? 0); // 滑动中是正在滑向的那一页
     return stepIn(list, cur, d);

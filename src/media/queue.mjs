@@ -15,15 +15,15 @@
 // - 空白列表（clear）：清空列表、脱离当前收藏；后台播放的当前曲目停止并取消（文件栏回到阅读焦点所在的页）。
 // - 过滤：类型（音频、视频，可多选，全不选即不限）与「只含书签」（文件上至少有一个书签）。被过滤的项留在列表里、标记为已过滤：
 //   接续、上一个 / 下一个跳过它们，仍然可以直接点它播放、移除、定位。
-// - 折叠（只播放书签区段开着时，规则 core/playlist.mjs folded，区段 sections.mjs sectionMap）：所在的书没有任何区段，或这个媒体没有自己的区段
-//   也不整个处在图片区段之内的项被折叠——列表里连续的几项收成一行「已折叠 N 项」（piplist.mjs，当前曲目所在的项照常显示），
+// - 折叠（音视频区段开着时，规则 core/playlist.mjs folded，区段 sections.mjs sectionMap）：所在的书没有媒体区段，或这个媒体没有自己的区段的项被折叠
+//   （图片区段不影响播放列表）——列表里连续的几项收成一行「已折叠 N 项」（piplist.mjs，当前曲目所在的项照常显示），
 //   播完接续、上一个 / 下一个（含 canStep）、循环、跨书都跳过它们；正在播放的当前曲目不被打断，播完接着下一个没被折叠的项。
 //   折叠只是显示与路线，不改列表本身：保存 / 更新收藏、「已修改」、整理顺序、置顶 / 置底、移除都按完整的列表。
-//   开着只播区段且有自己区段的媒体，新成为当前曲目（play）时从第一个区段的起点开始，不读播放位置记忆。
+//   开着音视频区段且有自己区段的媒体，新成为当前曲目（play）时从第一个区段的起点开始，不读播放位置记忆。
 // - 接续（proceed，order.mjs finished 对后台播放的当前曲目调用）：按循环范围（afterEnd）：单文件重播；列表播完末项回到第一项；
 //   跨书在列表播完后取阅读列表（ctx.readingList，与上一本 / 下一本一致）里末项所在书的下一本有可接续媒体的书（最后一本之后回到第一本）：
-//   它的项已在列表里时跳到列表里它的第一个可接续项，列表不变；否则列表换成那本书。开着「只播放书签区段」且书里有区段时
-//   跳过没有区段的媒体（整个处在图片区段之内的除外；跨书时跳过没有区段的书，与自动滚动相同）。下一项从头（或第一个区段）播放，
+//   它的项已在列表里时跳到列表里它的第一个可接续项，列表不变；否则列表换成那本书。开着音视频区段且书里有媒体区段时
+//   跳过没有区段的媒体（跨书时跳过没有媒体区段的书）。下一项从头（或第一个区段）播放，
 //   画面留在原来的显示位置，主窗口不滚动、不跳转；下一项不在正文里时播放器不经正文建出、停放（track.mjs）。窗口转入后台时照常接续。
 // - 上一个 / 下一个（step）：在列表里按顺序移动、跳过被过滤的项，保持播放或暂停，从头（或第一个区段）开始。在列表两端：单文件、列表范围首尾相接；
 //   跨书范围进入阅读列表里首项所在书的上一本（它的最后一个可接续项）/ 末项所在书的下一本（第一个），已在列表里就不替换（同接续）。
@@ -176,17 +176,17 @@ export function install(ctx, S) {
         page = i < 0 ? null : e.book.pages[i];
       if (!playable(page)) return false;
       if (!passes(F, pageKind(page), F.marked ? (marksOf(e.book, marks).get(i)?.n ?? 0) : 0)) return false;
-      return !fold?.(e.book, page.name, i);
+      return !fold?.(e.book, page.name);
     });
   }
-  // 折叠的判定（一次调用里每本书的区段只算一次）：folder()(书, 页名, 页序号) → 是否折叠。只播区段关着时总是假。
+  // 折叠的判定（一次调用里每本书的区段只算一次）：folder()(书, 页名) → 是否折叠。音视频区段关着时总是假。
   function folder() {
     const only = !!S.only,
       secs = new Map();
-    return (book, name, i) => {
+    return (book, name) => {
       if (!only) return false;
       if (!secs.has(book)) secs.set(book, sectionMap(book));
-      return folded(only, secs.get(book), name, i);
+      return folded(only, secs.get(book), name);
     };
   }
   // 当前曲目在 items 里的位置；不在其中（播不了的不列入）时按页序放在它所在书的项之间（如 1.5：第 1、2 项之间）。
@@ -447,8 +447,8 @@ export function install(ctx, S) {
     setItems(keep);
   });
   ctx.on('marks', (book) => touches(book) && emit('list'));
-  // 只播区段开关变了：折叠随之变化（media/sections.mjs 在同一事件里更新 S.only，等它之后再通知）。
-  ctx.on('transport', (key) => key === 'sectionsOnly' && queueMicrotask(() => emit('list')));
+  // 音视频区段开关变了：折叠随之变化（media/sections.mjs 在同一事件里更新 S.only，等它之后再通知）。
+  ctx.on('transport', (key) => key === 'sectionsMedia' && queueMicrotask(() => emit('list')));
   ctx.on('synced', (book, keys) => {
     if (touches(book) && keys.some((k) => k === 'bookmarks' || k === 'pages')) emit('list');
   });

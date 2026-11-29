@@ -52,7 +52,7 @@ export const coords = (items, page = -1) =>
       at: page < 0 ? coord(x.i, x.bm) : x.bm.t,
       end: x.bm.end ? (x.live ? (page < 0 ? coord(x.e, x.bm.end) : x.bm.end.t) : null) : undefined,
     }));
-// 一个媒体内生效的区段 [{id,a,b}]（秒，按起点排序）；mediaRanges：全书各媒体的区段（页名 → 区段），供只播放书签区段（media.mjs）使用。
+// 一个媒体内生效的区段 [{id,a,b}]（秒，按起点排序）；mediaRanges：全书各媒体的区段（页名 → 区段），供只播区段的音视频一侧（media/sections.mjs）使用。
 export function mediaRanges(book) {
   const out = new Map();
   for (const x of list(book))

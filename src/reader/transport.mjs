@@ -4,8 +4,6 @@
 //   core/control.mjs loopOf；没有"不循环"）、只播区段的两个开关：图片区段 sectionsImage、音视频区段 sectionsMedia（可只开一个或都开，规则见 core/fold.mjs）。
 //   各有 setXxx(值)。旧偏好「跨书」crossBook（开着读作跨书循环）、「循环」playLoop、「播放顺序」playOrder 读入后删除，不再使用；
 //   旧偏好「只播放书签区段」sectionsOnly 为真时读作两个开关都开，读入后删除。
-//   过渡期兼容（别组的代码还在用，接线后删除）：sectionsOnly 取值为任一开关开着，setSectionsOnly(b) 两个一起设；
-//   改动任一开关时另外派发一次字段名为 'sectionsOnly' 的 'transport' 事件。
 // - running：是否在自动滚动（总控栏的大按钮「自动滚动」处于运行状态），每个窗口独立、不记忆。
 // - 运行由各模式的驱动器完成：drive(模式, {start(), stop()}) 登记（漫画、混合在 reader/engine.mjs，影音在 media/driver.mjs）；
 //   start() / stop() / toggle() 调当前模式的驱动器，尚未登记驱动器的模式退回使用 'media' 驱动器。start() 返回 false 表示没有可运行的内容（running 保持 false）。
@@ -61,7 +59,6 @@ export function install(ctx) {
     state[field] = v;
     if (local) put(key, v);
     ctx.emit('transport', field, local);
-    if (SECTIONS.includes(field)) ctx.emit('transport', 'sectionsOnly', local); // 过渡期兼容（见文件开头）
     if (field === 'mode' && state.running && active && active !== effective()) {
       drivers.get(active)?.stop();
       running(false);
@@ -74,7 +71,7 @@ export function install(ctx) {
       d = drivers.get(name),
       book = ctx.current;
     if (!d) return false;
-    if (book && ctx.fold?.on && !ctx.fold.fits(book)) {
+    if (book && ctx.fold.on && !ctx.fold.fits(book)) {
       const to = ctx.fold.next(1, book);
       if (!to) {
         ctx.notice(null, ctx.t('foldNone'));
@@ -116,10 +113,6 @@ export function install(ctx) {
     get sectionsMedia() {
       return state.sectionsMedia;
     },
-    // 过渡期兼容：任一开关开着。
-    get sectionsOnly() {
-      return state.sectionsImage || state.sectionsMedia;
-    },
     get running() {
       return state.running;
     },
@@ -134,11 +127,6 @@ export function install(ctx) {
     setLoop: (v) => set('loop', v),
     setSectionsImage: (b) => set('sectionsImage', !!b),
     setSectionsMedia: (b) => set('sectionsMedia', !!b),
-    // 过渡期兼容：两个开关一起设。
-    setSectionsOnly(b) {
-      set('sectionsImage', !!b);
-      set('sectionsMedia', !!b);
-    },
     start,
     stop,
     toggle() {

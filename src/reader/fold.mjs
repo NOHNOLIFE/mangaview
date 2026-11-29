@@ -2,13 +2,13 @@
 // - 折叠没有独立的状态：模式、区段开关、区段书签（本窗口或别的窗口）变化后重算，结果变了即重排（view.refold，变化发生在视野内时有位移加淡入的过渡），
 //   之后派发 ctx.emit('fold')。单文件模式不折叠。重排时（plan）：
 //   阅读位置（阅读焦点所在的页，没有时为视窗中线处的页）没被折叠的，保持它在画面上的位置不动（取消折叠时同样）；
-//   被折叠了的，定位到其后最近的未折叠的页（没有则取其前最近的；都没有才停在折叠行上）：媒体居中、图片上沿对齐视窗顶，并落焦（ctx.media.land）。
-//   TODO(合并)：落到新位置改经 ctx.motion.to。
+//   被折叠了的，定位到其后最近的未折叠的页（没有则取其前最近的；都没有才停在折叠行上）：媒体居中、图片上沿对齐视窗顶，
+//   经 ctx.motion.to（带 focus，直接到位：重排自己有过渡）定位并落焦。
 //   每本书的结果按页序、规则缓存（页表换了、规则或书签变了即作废），排版时不重算。
 // - 折叠行：一行紧凑的小图，不换行，放不下的显示「+N」。图片用缩略图缓存（小图的读取队列，view.mjs imageJob），视频用 ctx.frames 的可见档，
 //   音频用它的图（ctx.mediaTile）；只为可见的行、且只为一行放得下的数量读图，宽度变了才重建。
 //   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示「退出折叠」按钮，点击即 exit()。
-// - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.place），不改模式。缩略图栏照常显示全部页，被折叠的变暗。
+// - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.onRow：view.place 与 ctx.motion.to 都经它），不改模式。缩略图栏照常显示全部页，被折叠的变暗。
 // 接口 ctx.fold：
 // - on：当前是否有折叠规则生效（滚动模式不是混合，或任一区段开关开着）。
 // - hidden(i)：当前书第 i 页是否被折叠（单文件模式下恒为假）。
@@ -47,9 +47,9 @@ export function install(ctx) {
   let version = 0;
   const cache = new WeakMap();
   const rules = () => ({
-    mode: ctx.transport?.mode ?? 'mixed',
-    sectionsImage: !!ctx.transport?.sectionsImage,
-    sectionsMedia: !!ctx.transport?.sectionsMedia,
+    mode: ctx.transport.mode,
+    sectionsImage: ctx.transport.sectionsImage,
+    sectionsMedia: ctx.transport.sectionsMedia,
   });
   const ruling = (r) => foldOn(r.mode, r.sectionsImage, r.sectionsMedia),
     marking = (r) => r.sectionsImage || r.sectionsMedia;
@@ -166,8 +166,18 @@ export function install(ctx) {
       queued = false;
       const p = plan(),
         j = p.land;
-      const done = view.refold(p.anchor, p.image ? () => (view.top = view.panes[0].starts[j]) : null);
-      if (done && j != null) ctx.media?.land?.(j);
+      // 落到新位置经运动器（直接到位：重排自己有位移加淡入的过渡），带 focus 即落焦。
+      view.refold(
+        p.anchor,
+        j == null
+          ? null
+          : () =>
+              ctx.motion.to(p.image ? view.panes[0].starts[j] : { i: j, f: 0.5 }, {
+                focus: j,
+                instant: true,
+                owner: 'fold',
+              }),
+      );
       ctx.emit('fold');
     });
   }

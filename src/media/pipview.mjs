@@ -5,7 +5,7 @@
 //   标题行（文件名居中，与文件栏的标题行同一表现（reader/view.mjs fileName）：点击 / Enter 让主窗口定位到当前曲目，完整路径在悬停提示里；
 //   右端是「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停 + 进度条（书签与区段标记，可点击拖动）
 //   + 时间（悬停换成快退 / 快进，与文件栏同一份控件））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态轮换，图标随状态）、
-//   只播放书签区段（与总控栏的开关是同一个偏好，图标、说明相同）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
+//   只播音视频区段（直接开关 ctx.transport.sectionsMedia，与总控栏「只播区段」弹出层里的「音视频区段」是同一个偏好）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
 //   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
 //   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
 //   点一次排一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。
@@ -205,7 +205,7 @@ export function install(ctx) {
   };
   ctx.on('media', (key) => each((v) => v.media(key)));
   ctx.on('queue', (key) => each((v) => v.queue(key)));
-  ctx.on('transport', (field) => field === 'sectionsOnly' && each((v) => v.states()));
+  ctx.on('transport', (field) => field === 'sectionsMedia' && each((v) => v.states()));
   ctx.on('marks', (book) => each((v) => v.marks(book)));
   ctx.on('synced', (book, keys) => keys.includes('bookmarks') && each((v) => v.marks(book)));
   ctx.on('lang', () => each((v) => v.lang()));
@@ -271,20 +271,20 @@ export function install(ctx) {
     line.append(play, seek.bar, time.box);
     let mode = pinMode(ctx.get(PIN, null));
     const pinBtn = btn('pin', PIN_ICON[mode], PIN_LABEL[mode], () => pin(nextPin(mode)), 'pip-pin');
-    // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「只播放书签区段」。
+    // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「只播音视频区段」。
     const vol = volumeDial(ctx, { cls: 'pip-vol', hud });
     vol.button.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') e.preventDefault();
     });
     pinBox.append(pinBtn);
     head.append(name, pinBox);
-    // 按钮行：中组（上一个、下一个、循环范围、只播放书签区段、音量）居中，右组（过滤、收藏列表）在右端。
+    // 按钮行：中组（上一个、下一个、循环范围、只播音视频区段、音量）居中，右组（过滤、收藏列表）在右端。
     const B = {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
       next: btn('next', 'skip-forward', 'cbMediaNext', () => Q().next()),
       scope: btn('scope', 'loop-book', 'pipLoopList', () => Q().setScope(nextScope(Q().scope))),
       sections: btn('sections', 'sections', 'mvSections', () =>
-        ctx.transport.setSectionsOnly(!ctx.transport.sectionsOnly),
+        ctx.transport.setSectionsMedia(!ctx.transport.sectionsMedia),
       ),
       filter: btn('filter', 'filter', 'pipFilter', () => {}),
       books: btn('sortBooks', 'sort-books', 'pipSortBooks', () => {}),
@@ -528,7 +528,7 @@ export function install(ctx) {
       press(F.audio, q.types.includes('audio'));
       press(F.video, q.types.includes('video'));
       press(F.marked, q.marked);
-      press(B.sections, ctx.transport.sectionsOnly);
+      press(B.sections, ctx.transport.sectionsMedia);
       // 整理：书籍顺序要有两本以上的书，文件顺序要有两项以上。
       const n = L.info();
       B.books.disabled = n.books < 2;

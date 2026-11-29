@@ -1,4 +1,4 @@
-// 媒体的接续、播放列表（含整理顺序、置顶 / 置底）与只播放书签区段的纯逻辑，不碰界面和存储（media/ 调用，tests/core/playlist.test.mjs 覆盖）。
+// 媒体的接续、播放列表（含整理顺序、置顶 / 置底）与只播区段（音视频一侧）的纯逻辑，不碰界面和存储（media/ 调用，tests/core/playlist.test.mjs 覆盖）。
 // ---- 影音模式的自动滚动（media/order.mjs）：一个媒体播完之后播哪个。list 为可播放的媒体的页序号（按页序），cur 为刚播完的页序号。
 // 按页序取下一个；loop 为真时到列表末尾从头接着，否则为 null（由调用方决定：停下，或跨书循环进入下一本）。
 // 单文件循环不经过这里（调用方直接重播当前媒体）。返回 {next}：next 为下一个的页序号（等于 cur 即只有它自己）。
@@ -203,12 +203,12 @@ export function defaultName(base, taken = []) {
   if (!names.has(base)) return base;
   for (let n = 2; ; n++) if (!names.has(base + ' (' + n + ')')) return base + ' (' + n + ')';
 }
-// ---- 播放列表的折叠（只播放书签区段开着时）：only 为开关；map 为该书的区段（media/sections.mjs sectionMap：页名 → 区段，covered 为
-// 整个处在图片区段之内的媒体页序号；本书一个区段都没有时为 null）；name、i 为该项的页名与页序号。
-// 本书没有区段，或这个媒体没有自己的区段也不整个处在图片区段之内，即折叠：列表里收成一行「已折叠 N 项」，播完接续、上一个 / 下一个、循环都跳过它；
+// ---- 播放列表的折叠（音视频区段开着时）：only 为开关；map 为该书各媒体的区段（media/sections.mjs sectionMap：页名 → 区段；
+// 本书没有任何媒体区段时为 null）；name 为该项的页名。
+// 本书没有媒体区段，或这个媒体没有自己的区段，即折叠：列表里收成一行「已折叠 N 项」，播完接续、上一个 / 下一个、循环都跳过它；
 // 只是显示与路线，不改列表本身（保存收藏、整理顺序等照旧按完整的列表）。
-export const folded = (only, map, name, i) => !!only && (!map || (!map.get(name)?.length && !map.covered?.has(i)));
-// ---- 只播放书签区段：ranges 为一个媒体内生效的区段的并集 [{a,b}]（秒，按起点排序，互不重叠）：区段可以嵌套、交叉，
+export const folded = (only, map, name) => !!only && !map?.get(name)?.length;
+// ---- 只播区段（音视频区段）：ranges 为一个媒体内生效的区段的并集 [{a,b}]（秒，按起点排序，互不重叠）：区段可以嵌套、交叉，
 // 调用方先用 core/sections.mjs 的 union 合并（media/sections.mjs 的 rangesOf），重叠的部分只播一次。
 // 开始播放（或自动切到该媒体）时从哪里播：在某个区段内就从当前时间继续；否则从当前时间之后的第一个区段起点开始，之后没有区段时从第一个区段开始。
 export function sectionStart(ranges, t) {

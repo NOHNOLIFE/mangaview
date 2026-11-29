@@ -12,7 +12,7 @@ export function install(ctx, S) {
   const seek = (...a) => S.seek(...a),
     start = (...a) => S.start(...a),
     inView = (...a) => S.inView(...a);
-  // ---- 候选媒体：当前书里可播放的媒体（图片、播不了的跳过），按当前页序；开启「只播放书签区段」且书里有区段时，
+  // ---- 候选媒体：当前书里可播放的媒体（图片、播不了的跳过），按当前页序；开着音视频区段且书里有媒体区段时，
   // 没有自己区段的媒体也跳过（withSec：S.sectionMap 的结果）。
   function candidates(book, withSec) {
     const out = [];

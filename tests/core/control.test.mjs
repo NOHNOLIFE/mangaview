@@ -11,7 +11,6 @@ import {
   rateLabel,
   RATE_STEP,
   disabledControls,
-  folding,
   RIGHT,
   MEDIA_ONLY,
   ZONES,
@@ -113,14 +112,6 @@ test('禁用规则：右区不随模式禁用，书里没有媒体时右区（�
     for (const hasMedia of [true, false])
       for (const id of ['mode', 'sections', 'play', 'single', 'loop'])
         assert.ok(!disabledControls({ mode, hasMedia }).has(id), mode + ' ' + id);
-});
-
-test('折叠是否生效（ctx.fold 不存在时的退路）：模式不是混合，或开着只播区段', () => {
-  assert.equal(folding({ mode: 'mixed', sectionsOnly: false }), false);
-  assert.equal(folding({ mode: 'comic', sectionsOnly: false }), true);
-  assert.equal(folding({ mode: 'media', sectionsOnly: false }), true);
-  assert.equal(folding({ mode: 'mixed', sectionsOnly: true }), true);
-  assert.equal(folding({ mode: 'bogus' }), false, 'A bad mode reads as mixed');
 });
 
 test('循环：单文件 / 本书（默认）/ 跨书三态轮换；旧偏好「跨书」开着读作跨书循环，其余为本书循环', () => {

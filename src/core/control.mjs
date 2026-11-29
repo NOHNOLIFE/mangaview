@@ -1,6 +1,5 @@
 // 总控栏的纯逻辑，不碰界面和存储（reader/transport.mjs、reader/controlbar.mjs 调用，tests/core/control.test.mjs 覆盖）：
-// 模式的归一化与轮换、滚动 / 播放速率的范围与档位、速率的显示文字、三区的按钮排布、循环的三态、各模式下哪些控件禁用、
-// 折叠是否生效（folding，ctx.fold 不存在时的退路）。
+// 模式的归一化与轮换、滚动 / 播放速率的范围与档位、速率的显示文字、三区的按钮排布、循环的三态、各模式下哪些控件禁用。
 export const MODES = ['comic', 'mixed', 'media'];
 export const modeOf = (v) => (MODES.includes(v) ? v : 'mixed');
 // 速率：滚动速率 0.2–4.0（1.0 = 每秒滚过视窗高度的 10%），播放速率 0.5–3.0（作用于所有媒体，变速不变调）。
@@ -62,5 +61,3 @@ export function disabledControls({ mode, hasMedia, hasTrack = false, folded = fa
   if (!folded) off.add('foldExit');
   return off;
 }
-// 折叠是否生效（同 ctx.fold.on 的规则）：滚动模式不是混合，或开着只播放书签区段。ctx.fold 不存在时总控栏按它判断。
-export const folding = ({ mode, sectionsOnly }) => modeOf(mode) !== 'mixed' || sectionsOnly === true;

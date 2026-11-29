@@ -57,7 +57,9 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
     await js('lands.length=0;window.shifted=0;window.R=rec()');
     await down('s');
     await wait(() => js("lands.includes('early 4')"), 'starts sliding to the audio');
-    await js('(()=>{const b=mvCtx.current,t0=mvCtx.view.top;b.pages[2].h+=300;mvCtx.view.layout();window.shifted=mvCtx.view.top-t0;})()');
+    await js(
+      '(()=>{const b=mvCtx.current,t0=mvCtx.view.top;b.pages[2].h+=300;mvCtx.view.layout();window.shifted=mvCtx.view.top-t0;})()',
+    );
     await wait(() => js('lands.includes(4)'), 'arrives');
     await up('s');
     const frames = await js('R.stop()');
@@ -126,6 +128,7 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
   }
 
   // ---- 影音模式的 W / S：不匀速滚动，直接滑到下一个停靠媒体、落焦并播放（'walk'）；按住时停留后接着走，不等播完。
+  // 图片在影音模式下被折叠，音频 04 夹在书首（停靠点就是书首的中线）；上一次 W / S 落到的正是它，但视窗之后离开过：仍要落到它、播放。
   {
     await js("mvCtx.transport.setMode('media')");
     await place((await G(1)).at);
