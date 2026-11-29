@@ -93,17 +93,23 @@ await browserTest(
     assert.ok(run.shown.includes(N), 'The last page is reached: ' + JSON.stringify(run.last));
 
     // ---- Home / End：直接落到包含目标的窗口。
+    // 书首 / 书尾是滑过去的（远处先定位到目标前半屏再滑入，ctx.motion）：等到位
     await key('Home', { code: 'Home' });
+    await wait(async () => (await js('frame().then(probe)')).top === 0, 'Home arrives');
     let p = await js('frame().then(probe)');
     assert.deepEqual([p.n, p.top, p.base], [1, 0, 0], 'Home: the first page at the top');
     await key('End', { code: 'End' });
+    await wait(async () => {
+      const q = await js('frame().then(probe)');
+      return Math.abs(q.top - q.max) <= 1;
+    }, 'End arrives');
     p = await js('frame().then(probe)');
     assert.ok(Math.abs(p.top - p.max) <= 1 && p.base > 0, 'End: at the end of the book ' + JSON.stringify(p));
     assert.ok((await js('shown()')).includes(N), 'End shows the last page');
     assert.equal(await js('coherent()'), true);
     await shot('stripwindow-end');
     await key('Home', { code: 'Home' });
-    await js('frame()');
+    await wait(async () => (await js('frame().then(probe)')).top === 0, 'Home arrives');
 
     // ---- 书签跳转（F）：跳到书中、书尾附近的书签，落在书签处（视窗中心 = 书签的页与页内位置）。
     await js(
@@ -114,7 +120,10 @@ await browserTest(
       [71, 0.3],
     ]) {
       await key('f');
-      await wait(async () => (await js('frame().then(probe)'))?.n === n, 'bookmark on page ' + n);
+      await wait(async () => {
+        const q = await js('frame().then(probe)');
+        return q?.n === n && Math.abs(q.f - f) * q.h <= 1;
+      }, 'bookmark on page ' + n);
       p = await js('probe()');
       assert.ok(Math.abs(p.f - f) * p.h <= 1, 'F lands on the bookmark ' + JSON.stringify([n, f, p]));
       assert.equal(await js('coherent()'), true);

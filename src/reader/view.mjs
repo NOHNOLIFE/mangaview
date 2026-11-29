@@ -380,6 +380,8 @@ export class Reader {
     this.fit = true;
     this.panes = [main, preview].map((el) => ({ el, strip: el.firstElementChild, slots: new Map(), starts: [0] }));
     this.base = 0; // 窗口起点（书坐标，整数像素）
+    this.goal = null; // 运动器正在滑向的视窗顶部（reader/motion.mjs；缩略图栏直接对准它）
+    this.go = null; // 运动器的跳转（reader/motion.mjs 接上，fromPreview 用）
     this.span = 0; // 正文长条在 DOM 里的高度
     main.addEventListener(
       'scroll',
@@ -690,20 +692,23 @@ export class Reader {
     }
     this.top = point(this.panes[0].starts, pos) - this.main.clientHeight / 2;
   }
-  // 点击缩略图栏：图片按点击处在缩略图里的位置定位；视频、音频直接把该文件放到阅读区中央（不选中、不播放）。
+  // 点击缩略图栏：图片按点击处在缩略图里的位置定位；视频、音频把该文件放到阅读区中央并落焦（不选中、不播放）。
+  // 有运动器（go，reader/motion.mjs 接上：go(位置, 落焦的页序号或 null)）时经它滑过去，否则直接定位。
   fromPreview(y) {
     if (!this.book) return;
     this.browsing = false;
     const pos = at(this.panes[1].starts, this.preview.scrollTop + y),
-      page = this.book.pages[pos.i];
-    this.jump(page && pageKind(page) !== 'image' ? { i: pos.i, f: 0.5 } : pos);
+      page = this.book.pages[pos.i],
+      media = !!page && pageKind(page) !== 'image';
+    if (this.go) return this.go(media ? { i: pos.i, f: 0.5 } : pos, media ? pos.i : null);
+    this.jump(media ? { i: pos.i, f: 0.5 } : pos);
     this.follow();
   }
   // 缩略图栏跟随阅读位置：视窗中心对应的位置滚到缩略图栏中央（读者正在独立浏览缩略图栏时不动）。不画视窗对应的区域。
   follow() {
     if (!this.book?.pages.length || !this.preview.clientWidth || this.browsing) return;
     const [body, nav] = this.panes,
-      mid = this.top + this.main.clientHeight / 2;
+      mid = (this.goal ?? this.top) + this.main.clientHeight / 2; // 正文在滑动时直接对准目标（goal），运动期间不逐帧跟随
     this.preview.scrollTop = point(nav.starts, at(body.starts, mid)) - this.preview.clientHeight / 2;
   }
   schedule() {

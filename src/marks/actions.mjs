@@ -55,7 +55,7 @@ export function install(ctx, S) {
   function cursor() {
     const s = starts();
     if (!s) return null;
-    const y = view.top + main.clientHeight / 2,
+    const y = (ctx.motion?.goal ?? view.top) + main.clientHeight / 2, // 正在滑向书签时按目标算
       m = mediaNow(),
       page = at(s, y).i;
     return (x) => {
@@ -67,15 +67,16 @@ export function install(ctx, S) {
   }
   S.last = null; // 最近一次跳到的书签：滚动位置被夹住（书首 / 书尾）时仍能接着跳下一个。
   // 跳到书签并落焦到那一页。媒体书签：把该媒体滚到视窗中央，定位到书签时间，不改变播放状态（见 media/media.mjs goto）。
+  // 经运动器滑过去（ctx.motion，先落焦再滑动；跨书时直接到位），返回目标的视窗顶部。
   function seat(i, m) {
-    const book = ctx.current;
-    view.jump(isMedia(m) ? { i, f: 0.5 } : { i, f: m.f });
-    ctx.media?.land?.(i);
+    const book = ctx.current,
+      y = ctx.motion.to(isMedia(m) ? { i, f: 0.5 } : { i, f: m.f }, { focus: i, owner: 'mark' }) ?? view.top;
     if (isMedia(m)) ctx.media?.goto(book, book.pages[i], m.t);
+    return y;
   }
   function go(x) {
-    seat(x.i, x.bm);
-    S.last = { id: x.bm.id, top: view.top, book: ctx.current, t: isMedia(x.bm) ? x.bm.t : null };
+    const y = seat(x.i, x.bm);
+    S.last = { id: x.bm.id, top: y, book: ctx.current, t: isMedia(x.bm) ? x.bm.t : null };
     S.markDock();
     S.reveal();
   }
@@ -83,7 +84,7 @@ export function install(ctx, S) {
   const repeat = (book) =>
     S.last &&
     S.last.book === book &&
-    Math.abs(view.top - S.last.top) < 2 &&
+    Math.abs((ctx.motion?.goal ?? view.top) - S.last.top) < 2 &&
     (S.last.t == null || Math.abs((mediaNow()?.t ?? S.last.t) - S.last.t) < 1.5);
   // d=1：下一个书签，到末尾回到第一个；d=-1（Shift）：上一个，到开头回到最后一个。
   function next(d = 1) {

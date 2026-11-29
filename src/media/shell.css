@@ -65,7 +65,13 @@ body.mv-fullvideo #controlbar {
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
   pointer-events: none;
-  transition: opacity 0.2s;
+  /* 阅读焦点离开：淡出约 100 ms（进入见 .mv-focus） */
+  transition:
+    opacity 0.2s,
+    background-color 0.1s,
+    border-color 0.1s,
+    box-shadow 0.1s,
+    color 0.1s;
 }
 .mv-big .i {
   width: 32px;
@@ -85,7 +91,8 @@ body.mv-fullvideo #controlbar {
 .media.selected .mv-big {
   opacity: 0;
 }
-/* 阅读焦点所在的未选中媒体：大播放键反向填充（强调色实底、深色三角），白色细圈与阴影把它和画面分开，明、暗画面上都一眼可辨。 */
+/* 阅读焦点所在的未选中媒体：大播放键反向填充（强调色实底、深色三角），白色细圈与阴影把它和画面分开，明、暗画面上都一眼可辨。
+   显示有过渡：延迟约 80 ms 再淡入约 120 ms（离开时淡出约 100 ms，见 .mv-big），快速划过的页不闪；减少动态效果时没有过渡。 */
 .media.mv-focus:not(.selected) .mv-big {
   border: 2px solid rgba(255, 255, 255, 0.92);
   background: var(--accent);
@@ -93,6 +100,22 @@ body.mv-fullvideo #controlbar {
     0 0 0 1px rgba(0, 0, 0, 0.35),
     0 4px 16px rgba(0, 0, 0, 0.5);
   color: #17181c;
+  transition:
+    opacity 0.2s,
+    background-color 0.12s 0.08s,
+    border-color 0.12s 0.08s,
+    box-shadow 0.12s 0.08s,
+    color 0.12s 0.08s;
+}
+.page.media.video.mv-focus:not(.selected) video {
+  transition: filter 0.12s 0.08s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv-big,
+  .media.mv-focus:not(.selected) .mv-big,
+  .page.media.video.mv-focus:not(.selected) video {
+    transition: none;
+  }
 }
 .media.mv-failed .mv-big {
   display: none;

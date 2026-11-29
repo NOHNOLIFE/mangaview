@@ -25,7 +25,9 @@ await browserTest(
       window.node=n=>document.querySelector('#reader .page[data-name="'+n+'"]');
       window.focusName=()=>mvCtx.media.focus()?.page.name??null;
       window.marked=()=>[...document.querySelectorAll('#reader .mv-focus')].map(n=>n.dataset.name);
-      window.big=n=>getComputedStyle(node(n).querySelector('.mv-big')).backgroundColor;
+      // 大播放键的颜色有过渡（淡入延迟约 80 ms）：读过渡的终点
+      window.big=n=>{const e=node(n).querySelector('.mv-big');e.getAnimations().forEach(a=>a.finish());return getComputedStyle(e).backgroundColor;};
+      window.fade=n=>{const s=getComputedStyle(node(n).querySelector('.mv-big'));return [s.transitionDelay.split(',').some(x=>parseFloat(x)>=0.05),s.transitionDuration.split(',').some(x=>Math.abs(parseFloat(x)-0.12)<0.01)];};
       window.el=n=>mvCtx.player.list().find(p=>p.page.name===n)?.el;
       window.toPage=(n,f=0.5)=>{const b=mvCtx.current,i=b.pages.findIndex(p=>p.name===n),s=mvCtx.view.panes[0].starts;mvCtx.view.top=s[i]+(s[i+1]-s[i])*f-reader.clientHeight/2;return i>=0;};`);
     const ACCENT = 'rgb(255, 122, 89)';
@@ -48,6 +50,11 @@ await browserTest(
       'Landed on the head audio that cannot be centred',
     );
     assert.ok((await js('focusEvents')) > ev0, "'focus' event dispatched");
+    assert.deepEqual(
+      await js(`fade('01 head.wav')`),
+      [true, true],
+      'Fades in after a short delay (not a one-frame flash)',
+    );
     assert.equal(await js('mvCtx.media.run.first()?.name'), '01 head.wav', 'Auto-scroll would start with it');
     assert.equal(await js(`mvCtx.media.target()?.page.name`), '01 head.wav', 'No track: the current file is the focus');
     await shot('readingfocus-head');

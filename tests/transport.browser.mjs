@@ -1,4 +1,4 @@
-// 自动滚动：漫画模式只滚图片、混合模式的滚动与停下播放、暂停与继续、书末的循环（本书 / 跨书 / 单文件）、
+// 自动滚动：漫画模式只匀速滚动、混合模式的滚动与停下播放、暂停与继续、书末的循环（本书 / 跨书 / 单文件）、
 // 只播区段、手动操作不打断运行、低速不卡住、未运行时的自动播放规则与翻屏对齐视频、影音模式的跨书。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MEDIA_FIXTURES, CTX_HOOK } from './media-fixtures.mjs';
-import { imageRuns } from '../src/core/engine.mjs';
 const binary = process.argv[2];
 if (!binary) throw Error('Usage: node tests/transport.browser.mjs <chrome-or-edge-executable>');
 const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-transport-'));
@@ -332,57 +331,34 @@ try {
   assert.deepEqual([await running(), await top()], [false, t1], 'Media mode without media: nothing');
   await mode('mixed');
 
-  // ---- 漫画模式只滚图片：视频、音频页不进入画面。连续的图片是一段，段尾到达视窗底即跳到下一段的开头；比视窗还短的段（Mix 的 01.svg）
-  // 在原处停留相应的时间；不碰任何媒体。到书末按本书循环回到第一段。
+  // ---- 漫画模式只匀速滚动：不停靠、不播放媒体，也不在图片段之间跳段（视频、音频由折叠收起，reader/fold.mjs）；到书末按本书循环回到书首。
   await open('Mix');
   await mode('comic');
   await storage('scrollRate', 4);
   await js('reader.scrollTop=0');
   await delay(200);
   {
-    // 先把整本排好（图片尺寸读到后会重排），再按最终的版面算出图片段。
     for (const n of ['05.svg', '01.svg']) assert.ok(await js(`toPage('${n}')`));
     await js('reader.scrollTop=0');
     await delay(200);
-    const [starts, h, sh] = await js(
-      `session().then(s=>[s.view.panes[0].starts,reader.clientHeight,reader.scrollHeight])`,
-    );
-    const media = [1, 3]; // 02 a.wav、04 v.webm
-    const runs = imageRuns({
-      starts,
-      image: (i) => !media.includes(i),
-      H: h,
-      lo: h / 2,
-      hi: Math.max(h / 2, sh - h / 2),
-    });
-    assert.equal(runs.length, 3, 'Three runs of images: ' + JSON.stringify(runs));
-    assert.ok(runs[0].hold > 0, 'The short first image is a hold: ' + JSON.stringify(runs[0]));
+    const m = await maxTop();
     await js('record()');
     await space();
     await wait(async () => {
       const r = await js('rec');
-      const i = r.findIndex((t) => t + h / 2 > runs[2].b - 3);
+      const i = r.findIndex((t) => t >= m - 1);
       return i >= 0 && r.slice(i).some((t) => t < 5);
-    }, 'comic: through the runs to the end, then back to the start');
+    }, 'comic: steadily to the end, then back to the start');
     await stopped();
-    const centres = await js('recOn=false,rec.map(t=>t+reader.clientHeight/2)');
-    assert.equal(
-      JSON.stringify(await js(`session().then(s=>s.view.panes[0].starts)`)),
-      JSON.stringify(starts),
-      'Layout unchanged while running',
-    );
-    const on = (c) => runs.some((s) => c >= s.a - 2 && c <= s.b + 2);
-    assert.deepEqual(
-      centres.filter((c) => !on(c)),
-      [],
-      'Only positions inside runs of images (media never scrolled into view): ' + JSON.stringify(runs),
-    );
-    assert.ok(centres.filter((c) => Math.abs(c - runs[0].a) <= 2).length > 10, 'Holds on the short image for a while');
-    assert.ok(centres.some((c) => Math.abs(c - runs[1].a) <= 2) && centres.some((c) => Math.abs(c - runs[1].b) <= 6));
+    const r = await js('recOn=false,rec'),
+      end = r.findIndex((t) => t >= m - 1),
+      run = r.slice(0, end + 1),
+      steps = run.slice(1).map((t, k) => t - run[k]);
     assert.ok(
-      centres.some((c) => Math.abs(c - runs[2].b) <= 6),
-      'The last image to its end',
+      steps.every((d) => d >= 0 && d < 40), // 4×：每帧约 6 像素，帧间隔上限 MAX_DT 时 36 像素；跳段是几百像素
+      'One steady scroll over images and media alike, no jumps: ' + Math.max(...steps),
     );
+    assert.ok(run.filter((t, k) => k && t === run[k - 1]).length < run.length / 4, 'No holds');
     assert.deepEqual(await playing(), [], 'Comic mode plays nothing');
     assert.equal(
       await js(`[...reader.querySelectorAll('video,audio')].every(m=>m.currentTime===0)`),
@@ -462,10 +438,10 @@ try {
   await js(`mvClearQueue()`);
   await wait(() => js(`![...document.querySelectorAll('video,audio')].some(m=>!m.paused)`), 'stopped');
 
-  // ---- 只播区段：滚动只经过图片区段，到区段终点直接跳到下一个区段起点；整个处在图片区段之内的媒体整段播放，其余没有区段的媒体跳过。
-  // 区段：01.svg 中部 → 03.svg 30%（盖住 02 a.wav），05.svg 20% → 80%；视频 04 没有区段，也不在图片区段内。
+  // ---- 只播区段：图片照常连续滚动（不跳段、不停留）；有自己区段的媒体停靠并播放区段，没有自己区段的媒体不停靠、不播放
+  // （整个处在图片区段之内也一样）。区段：01.svg 中部 → 03.svg 30%，05.svg 20% → 80%，音频 02 自己的 0.1–1.9 秒；视频 04 没有区段。
   await js(
-    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
+    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   await storage('sectionsOnly', true);
   await js('reader.scrollTop=0');
@@ -477,7 +453,7 @@ try {
   );
   await js('record()');
   await space();
-  await wait(async () => (await playing()).join() === '02 a.wav', 'covered audio plays');
+  await wait(async () => (await playing()).join() === '02 a.wav', 'the audio with its own section plays');
   await wait(
     async () => (await js('rec.map(t=>t+reader.clientHeight/2)')).some((c) => Math.abs(c - gap[1]) < 3),
     'reaches the next section',
@@ -485,18 +461,19 @@ try {
   await delay(300);
   await stopped();
   const centres = await js('recOn=false,rec.map(t=>t+reader.clientHeight/2)');
+  const passed = centres.filter((c) => c > gap[0] + 3 && c < gap[1] - 3);
+  assert.ok(passed.length > 3, 'Scrolls through the gap between sections, no jump: ' + gap);
   assert.ok(
-    centres.some((c) => Math.abs(c - gap[1]) < 3),
-    'Lands on the start of the next section: ' + gap,
+    passed.every((c, k) => !k || (c >= passed[k - 1] && c - passed[k - 1] < 40)),
+    'Steadily',
   );
-  assert.ok(!centres.some((c) => c > gap[0] + 3 && c < gap[1] - 3), 'Jumps over the gap between sections: ' + gap);
-  assert.equal(await js('vplayed'), false, 'The video without a section is skipped');
-  // 影音模式同样：整个在图片区段内的音频整段播放，没有区段的视频跳过。
+  assert.equal(await js('vplayed'), false, 'The video without a section is not stopped at');
+  // 影音模式同样：有区段的音频播放，没有区段的视频跳过。
   await mode('media');
   await js('reader.scrollTop=0;vplayed=false');
   await delay(200);
   await space();
-  await wait(async () => (await playing()).join() === '02 a.wav', 'media mode: covered audio');
+  await wait(async () => (await playing()).join() === '02 a.wav', 'media mode: the audio with its own section');
   await js(`el('02 a.wav').currentTime=el('02 a.wav').duration-0.2`);
   await wait(
     async () => (await playing()).join() === '02 a.wav' && (await js(`el('02 a.wav').currentTime`)) < 1,
@@ -707,15 +684,15 @@ try {
     [0, 1, 2, 3, 4, 0],
     'Every page in order, then the first',
   );
-  // 只播区段：只经过图片区段内的页（第 1–3 页的区段盖住音频，第 5 页的区段），没有区段的视频页不经过。
+  // 只播区段：只经过图片区段内的页（第 1–3 页、第 5 页的区段）与有自己区段的媒体（音频），没有区段的视频页不经过。
   await js(
-    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
+    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   await storage('sectionsOnly', true);
   await goPage(0);
   await js('trackPages()');
   await space();
-  await wait(async () => (await playing()).join() === '02 a.wav', 'sections: the covered audio plays');
+  await wait(async () => (await playing()).join() === '02 a.wav', 'sections: the audio with its own section plays');
   await js(`el('02 a.wav').currentTime=el('02 a.wav').duration-0.2`);
   await wait(async () => (await js('seenPages')).length >= 5, 'sections: after the last section, back to the first');
   await stopped();
@@ -777,7 +754,7 @@ try {
   await mode('mixed');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: comic mode scrolls at 10% of the view per second at 1.0× (low speed keeps moving in whole pixels), pause / resume in place, wheel / turning / holding W / resizing keep the run going, book loop wraps at the end, cross-book loop moves to the next book and from the last to the first (comic mode skips books without images), switching books keeps running, Space in a book of images, comic mode scrolls only images (jumps over media, holds on a short image, touches no media), mixed mode stops and plays media at the centre and moves on, pause resumes the same media, book loop back to the first media, file loop replays the media, a media scrolled away lets the run continue, own play button, sections only (jump between image sections, covered media play, others skipped, no sections: hint), media mode book loop and across books, autoplay only for videos and not in comic mode, screen turns land on a video, single file mode runs page by page (interval, manual turns, pause, loop, across books, comic skips media pages / mixed / media, sections only, toggling while running)',
+    'PASS: comic mode scrolls at 10% of the view per second at 1.0× (low speed keeps moving in whole pixels), pause / resume in place, wheel / turning / holding W / resizing keep the run going, book loop wraps at the end, cross-book loop moves to the next book and from the last to the first (comic mode skips books without images), switching books keeps running, Space in a book of images, comic mode only scrolls steadily (no stops, no jumps between image runs, touches no media), mixed mode stops and plays media at the centre and moves on, pause resumes the same media, book loop back to the first media, file loop replays the media, a media scrolled away lets the run continue, own play button, sections only (images scroll on through the gaps, media with their own sections play, others not stopped at, no sections: hint), media mode book loop and across books, autoplay only for videos and not in comic mode, screen turns land on a video, single file mode runs page by page (interval, manual turns, pause, loop, across books, comic skips media pages / mixed / media, sections only, toggling while running)',
   );
 } finally {
   if (ws?.readyState === 1) {

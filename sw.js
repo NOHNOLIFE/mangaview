@@ -98,6 +98,7 @@ const shell = [
     'src/reader/focus.css',
     'src/reader/focus.mjs',
     'src/reader/keys.mjs',
+    'src/reader/motion.mjs',
     'src/reader/overview-marks.mjs',
     'src/reader/overview-pages.mjs',
     'src/reader/overview-sheet.mjs',
