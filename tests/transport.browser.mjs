@@ -324,11 +324,15 @@ try {
   await space();
   await wait(async () => (await running()) && (await top()) > 5, 'mixed mode scrolls a book of images');
   await stopped();
+  // 影音模式下没有媒体的书：先切到之后第一本有视频、音频的书再开始（reader/fold.mjs 的 fits / next）。
   await mode('media');
-  t1 = await top();
   await space();
-  await delay(400);
-  assert.deepEqual([await running(), await top()], [false, t1], 'Media mode without media: nothing');
+  await wait(
+    async () => (await js('bookTitle.textContent')) !== 'Strip' && (await running()),
+    'media mode moves to a book with media',
+  );
+  assert.ok(await js('mvCtx.fold.fits(mvCtx.current)'), 'The new book has media');
+  await stopped();
   await mode('mixed');
 
   // ---- 漫画模式只匀速滚动：不停靠、不播放媒体，也不在图片段之间跳段（视频、音频由折叠收起，reader/fold.mjs）；到书末按本书循环回到书首。
@@ -443,13 +447,11 @@ try {
   await js(
     `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
-  await storage('sectionsOnly', true);
+  await storage('sectionsImage', true);
   await js('reader.scrollTop=0');
+  await delay(300); // 折叠的过渡
   const gap = await js(
     `session().then(m=>{const s=m.view.panes[0].starts;return [s[2]+(s[3]-s[2])*0.3,s[4]+(s[5]-s[4])*0.2];})`,
-  );
-  await js(
-    `window.vplayed=false;reader.addEventListener('play',e=>{if(e.target.closest('.page')?.dataset.name==='04 v.webm')vplayed=true;},true)`,
   );
   await js('record()');
   await space();
@@ -482,12 +484,27 @@ try {
   assert.equal(await js('vplayed'), false, 'Media mode: the video without a section is skipped');
   await stopped();
   await mode('mixed');
-  // 整本书没有任何区段：提示并不启动。
+  // 整本书没有图片区段、也没有别的可看：先切到之后第一本符合的书再开始（reader/fold.mjs 的 fits / next）。
+  // 切过去之后能不能运行由滚动引擎决定（reader/engine.mjs 现在仍按「本书有区段」判断，统筹接线后改用 ctx.fold.fits），这里只看切书。
   await open('Tail');
   await space();
-  await wait(async () => (await text()) === 'This book has no bookmark sections', 'no sections: hint');
+  await wait(
+    async () => (await js('bookTitle.textContent')) !== 'Tail' && (await js('mvCtx.fold.fits(mvCtx.current)')),
+    'no sections: moves to a book that fits',
+  );
+  if (await running()) await stopped();
+  // 两个都开、影音模式：没有一本书有媒体区段，媒体全部折叠，图片也折叠，开始时提示没有符合的书。
+  await storage('sectionsMedia', true);
+  await mode('media');
+  await space();
+  await wait(
+    () => js(`document.getElementById('notice').textContent==='No books match the current scroll mode'`),
+    'nothing fits',
+  );
   assert.equal(await running(), false);
-  await storage('sectionsOnly', false);
+  await mode('mixed');
+  await storage('sectionsMedia', false);
+  await storage('sectionsImage', false);
   await open('Mix');
   await js(
     `(async()=>{const s=await session(),b=s.current;b.bookmarks=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
@@ -533,13 +550,18 @@ try {
   await wheel(4);
   await wait(async () => (await playing()).join() === '04 v.webm', 'video autoplays');
   await js(`el('04 v.webm').pause()`);
+  // 漫画模式：视频、音频被折叠（reader/fold.mjs），没有播放器，不会自动播放，翻屏也就没有视频可对齐。
   await mode('comic');
   await js('reader.scrollTop=0');
   await delay(300);
-  assert.ok(await js(`toPage('04 v.webm')`));
+  assert.equal(
+    await js(`!node('04 v.webm')&&mvCtx.fold.hidden(mvCtx.current.pages.findIndex(p=>p.name==='04 v.webm'))`),
+    true,
+  );
   await wheel(4);
   await delay(900);
   assert.deepEqual(await playing(), [], 'Comic mode: no autoplay');
+  await mode('mixed');
   // 翻屏对齐：翻过去之后有视频进入播放范围，这一次直接落在视频居中处（一次滑动到位，不越过再校正）；漫画模式、自动播放关闭时照常翻一屏。
   const turn = async () => {
     const [vm, h] = await js(`[mid('04 v.webm'),reader.clientHeight]`);
@@ -552,11 +574,6 @@ try {
     const seen = await js('recOn=false,rec');
     return { from, plain: from + h - 64, centre: Math.round(vm - h / 2), seen, now: await top() };
   };
-  {
-    const r = await turn();
-    assert.equal(r.now, r.plain, 'Comic mode: a plain screen turn');
-  }
-  await mode('mixed');
   {
     const r = await turn();
     assert.ok(Math.abs(r.now - r.centre) <= 1, 'Lands with the video centred: ' + JSON.stringify([r.now, r.centre]));
@@ -688,7 +705,7 @@ try {
   await js(
     `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
-  await storage('sectionsOnly', true);
+  await storage('sectionsImage', true);
   await goPage(0);
   await js('trackPages()');
   await space();
@@ -702,7 +719,7 @@ try {
     true,
     'The video without a section is skipped',
   );
-  await storage('sectionsOnly', false);
+  await storage('sectionsImage', false);
   await js(
     `(async()=>{const s=await session(),b=s.current;b.bookmarks=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );

@@ -6,6 +6,7 @@
 // 显示在操作发生处的浮层里（hud 参数，hud.mjs；默认主窗口的）：画中画面板里的按键、时间处的按钮传入面板自己的浮层。
 import { clock, seekStep, nudge } from '../core/model.mjs';
 import { spaceAction } from '../core/selection.mjs';
+import { toSec } from '../core/fold.mjs';
 
 export function install(ctx, S) {
   const { api } = S;
@@ -25,12 +26,21 @@ export function install(ctx, S) {
       from = el.currentTime;
     let to = Math.max(0, from + d * seekStep(performance.now() - t0));
     if (end) to = Math.min(end, to);
+    // 开着音视频区段且该媒体有区段：目标落在区段之外的取到区段内，偏移与目标按区段时间轴显示（与进度条一致，core/fold.mjs）。
+    const aim = S.secAim(p, from, to),
+      rs = aim ? S.secOf(p) : null,
+      on = (s) => (rs ? toSec(rs, s) : s);
+    if (aim) {
+      to = aim.t;
+      p.sec = aim.k;
+      p.selfSeek = true;
+    }
     el.currentTime = to;
-    held.moved += to - from;
+    held.moved += on(to) - on(from);
     progress(p, to);
     hud.show(
       d > 0 ? 'fast-forward' : 'rewind',
-      (held.moved < 0 ? '−' : '+') + clock(Math.abs(held.moved)) + ' → ' + clock(to),
+      (held.moved < 0 ? '−' : '+') + clock(Math.abs(held.moved)) + ' → ' + clock(on(to)),
       null,
       0,
     );

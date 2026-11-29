@@ -197,7 +197,8 @@ try {
   const anyPlaying = () => js(`[...reader.querySelectorAll('video,audio')].some(e=>!e.paused)`);
   const centred = (name) =>
     js(
-      `(()=>{const n=node(${JSON.stringify(name)});return Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
+      // 居中，或已到书首 / 书尾无法再居中（影音模式下图片被折叠，内容变短，见 reader/fold.mjs）。
+      `(()=>{const n=node(${JSON.stringify(name)}),d=n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2;return Math.abs(d)<2||(d<0&&reader.scrollTop<1)||(d>0&&reader.scrollTop>=reader.scrollHeight-reader.clientHeight-1);})()`,
     );
   const storage = (k, v) =>
     js(
@@ -251,7 +252,11 @@ try {
   await js(`${bar('sections')}.click()`);
   await said('This book has no bookmark sections');
   assert.equal(await js(`${bar('sections')}.getAttribute('aria-pressed')`), 'true');
-  assert.equal(await js(`localStorage.getItem('mv2:sectionsOnly')`), 'true');
+  // 过渡期：按钮经 setSectionsOnly 把两个区段开关一起设（reader/transport.mjs）。
+  assert.deepEqual(await js(`['sectionsImage','sectionsMedia'].map(k=>localStorage.getItem('mv2:'+k))`), [
+    'true',
+    'true',
+  ]);
   await js(`${bar('sections')}.click()`);
 
   // ---- 播放位置记忆。暂停时记入书目记录（book.mediaPos），重新打开从该处继续；剩余不足 5 秒清除。
@@ -551,16 +556,14 @@ try {
   await toPageReady('03 long.wav');
   await js(`${bar('sections')}.click()`);
   assert.equal(await js(`node('03 long.wav').classList.contains('sec-only')`), true);
+  // 进度条按区段折叠（core/fold.mjs）：5–10、12–14 首尾相接（共 7 秒），段间一道分隔，没有变暗的部分。
+  await wait(() => js(`node('03 long.wav').querySelectorAll('.mv-sep').length===1`), 'the bar folds to the sections');
   assert.deepEqual(
     await js(
-      `[...node('03 long.wav').querySelectorAll('.mv-dim')].map(d=>[Math.round(parseFloat(d.style.left)),Math.round(parseFloat(d.style.width))])`,
+      `[node('03 long.wav').querySelectorAll('.mv-dim').length,...[...node('03 long.wav').querySelectorAll('.mv-sep')].map(d=>Math.round(parseFloat(d.style.left)))]`,
     ),
-    [
-      [0, 25],
-      [50, 10],
-      [70, 30],
-    ],
-    'Outside the sections is dimmed',
+    [0, 71],
+    'Only the sections, end to end',
   );
   await at('03 long.wav', 0);
   await key(' ', 'Space', 32, { modifiers: 8 }); // 影音模式的自动滚动从视窗里的 03 开始
@@ -590,10 +593,14 @@ try {
   await js(`${bar('sections')}.click()`);
   await delay(250);
   assert.notEqual(await js(`getComputedStyle(${bar('sections')}).color`), onColor, 'The toggle shows its state');
-  assert.equal(await js(`localStorage.getItem('mv2:sectionsOnly')`), 'false');
+  assert.deepEqual(await js(`['sectionsImage','sectionsMedia'].map(k=>localStorage.getItem('mv2:'+k))`), [
+    'false',
+    'false',
+  ]);
   await shot('mediamarks');
 
   // ---- 视频书签的缩略图截不到（文件打不开）时，连同文件的大小和修改时间记入页记录（page.vfail），重新打开后文件没变就不再尝试。
+  await storage('playMode', 'mixed'); // 混合模式：图片不折叠，视频在视窗之外
   await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Broken',{create:true});
     await mvMedia.write(dir,'01.svg',new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="teal"/></svg>'],{type:'image/svg+xml'}));
     await mvMedia.write(dir,'02 bad.mp4',new Blob([new Uint8Array(4096).fill(7)]));

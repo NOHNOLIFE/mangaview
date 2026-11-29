@@ -27,3 +27,21 @@ export function successor(list, book, order = (l) => l, gone = new Set([book])) 
   for (let j = i - 1; j >= 0; j--) if (!gone.has(all[j]) && all[j] !== book) return all[j];
   return null;
 }
+// 只在符合条件的书之间切换（折叠规则生效时的上一本 / 下一本、开始自动滚动时找下一本，ctx.fold.next）：从 cur 往 d 方向（首尾循环）
+// 逐本找第一本 ok 的书，不含 cur 自己；cur 不在列表里时从它按顺序应在的位置开始，没有 cur 时从列表的头 / 尾开始。没有为 null。
+// 逐本判断、找到即停（ok 可能要按页计算，不对整个列表求值）。
+export function stepWhere(list, cur, d, ok, order = (l) => l) {
+  let all = list,
+    i = cur ? list.indexOf(cur) : -1;
+  if (cur && i < 0) {
+    all = order([...list, cur]);
+    i = all.indexOf(cur);
+  }
+  const n = all.length;
+  if (!cur) i = d > 0 ? -1 : n;
+  for (let k = 1; k <= n; k++) {
+    const b = all[(((i + d * k) % n) + n) % n];
+    if (b !== cur && ok(b)) return b;
+  }
+  return null;
+}

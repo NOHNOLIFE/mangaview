@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listOf, inList, stepBook, successor } from '../../src/core/reading.mjs';
+import { listOf, inList, stepBook, stepWhere, successor } from '../../src/core/reading.mjs';
 
 const book = (n, place = 'shelf') => ({ n, place });
 const byN = (l) => l.sort((a, b) => a.n - b.n);
@@ -57,4 +57,41 @@ test('deleting the current book moves to the next one in the list, else the prev
   // 当前书不在列表里（被筛选掉、在别的页签）：按它应在的位置取后一本，没有则前一本
   assert.equal(successor([a, c, d], book(2), byN), c);
   assert.equal(successor([a, b], book(9), byN), b);
+});
+
+test('previous / next book among the ones that fit: skips the others, wraps, never returns the current one', () => {
+  const [a, b, c, d] = [book(1), book(2), book(3), book(4)],
+    list = [a, b, c, d],
+    ok = (x) => x !== b && x !== c;
+  assert.equal(stepWhere(list, a, 1, ok), d);
+  assert.equal(stepWhere(list, d, 1, ok), a, 'wraps to the front');
+  assert.equal(stepWhere(list, a, -1, ok), d, 'wraps to the back');
+  assert.equal(stepWhere(list, b, 1, ok), d, 'a current book that does not fit starts from its place');
+  assert.equal(stepWhere(list, b, -1, ok), a);
+  assert.equal(
+    stepWhere(list, a, 1, (x) => x === a),
+    null,
+    'only the current one fits',
+  );
+  assert.equal(
+    stepWhere(list, a, 1, () => false),
+    null,
+  );
+  assert.equal(stepWhere([], a, 1, ok), null);
+  assert.equal(stepWhere(list, null, 1, ok), a, 'no current book: from the head');
+  assert.equal(stepWhere(list, null, -1, ok), d, 'no current book: from the tail');
+  // 不在列表里的当前书：按顺序应在的位置。
+  const e = book(2.5);
+  assert.equal(
+    stepWhere(list, e, 1, () => true, byN),
+    c,
+  );
+  assert.equal(
+    stepWhere(list, e, -1, () => true, byN),
+    b,
+  );
+  // 逐本判断，找到即停。
+  const asked = [];
+  stepWhere(list, a, 1, (x) => (asked.push(x.n), true));
+  assert.deepEqual(asked, [2]);
 });

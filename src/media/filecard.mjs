@@ -2,7 +2,7 @@
 // 全屏书签、选择起点（以及播放列表）。
 // 内容：文件名（不带路径，类型图标在首行开头，最多两行，放不下时省略中间、保留结尾：view.mjs 的 midLines / fitLines）、
 // 一条进度条，滑块在上次播放的位置（正在播放时为强调色、实时更新），条上画出该文件的全部书签与区段（进度条是 ctx.player.seekBar / paintBar，
-// 标记是 ctx.marks.drawBar，与播放器同一画法）；不读文件，时长未知时不画进度条。宽度固定（filecard.css），不随名称长短变化。
+// 标记是 ctx.marks.drawBar，与播放器同一画法，开着音视频区段时同样按区段折叠）；不读文件，时长未知时不画进度条。宽度固定（filecard.css），不随名称长短变化。
 // 书签上弹出的（mark）：同一文件的各书签内容相同，只是进度条上方另有一个朝下的三角（.fc-pin）指着这个书签的时间（区段书签那一端则指在它的时间上），
 // 它这一对标记高亮，并在最下一行显示它的时间和名称。
 // 不可交互（inert、不接收指针）、不挡住所指的格子（优先放在右侧，其次左侧、下方、上方），夹在窗口内；popover（top layer），在 <dialog> 之上；
@@ -27,6 +27,8 @@
 import { shownName, pageKind, clock } from '../core/model.mjs';
 import { midLines, fitLines } from '../reader/view.mjs';
 import { audioArt } from './art.mjs';
+import { union } from '../core/sections.mjs';
+import { secLength, toSec } from '../core/fold.mjs';
 
 const GAP = 8,
   EDGE = 4,
@@ -143,7 +145,7 @@ export function install(ctx) {
       if (parts) {
         parts.bar.hidden = !d;
         if (d) {
-          ctx.player.paintBar(parts, { el: { duration: d }, page }, Math.min(d, now));
+          ctx.player.paintBar(parts, { el: { duration: d }, book, page }, Math.min(d, now));
           if (full || !parts.bar.querySelector('.mv-marks')?._sig) ctx.marks?.drawBar(parts.bar, book, page, d, null);
         }
       }
@@ -153,7 +155,12 @@ export function install(ctx) {
         at = Number.isFinite(m?.t) ? m.t : null;
       if (pin) {
         pin.hidden = at == null || !d;
-        if (at != null && d) pin.style.left = Math.min(100, Math.max(0, (at / d) * 100)) + '%';
+        if (at != null && d) {
+          // 按区段折叠的进度条（音视频区段，core/fold.mjs）：指针按同一映射。
+          const rs = ctx.transport?.sectionsMedia ? union(ctx.marks?.ranges?.(book, page) ?? []) : [],
+            L = secLength(rs);
+          pin.style.left = Math.min(100, Math.max(0, (L ? toSec(rs, at) / L : at / d) * 100)) + '%';
+        }
         const layer = parts.bar.querySelector('.mv-marks');
         for (const el of layer?.children ?? [])
           el.classList.toggle(
