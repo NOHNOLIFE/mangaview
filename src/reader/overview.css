@@ -177,6 +177,10 @@
 .ov-item.failed {
   background: rgba(255, 102, 114, 0.12);
 }
+/* 折叠块（reader/fold.css 的 .fold-tile 铺满格子）：格子本身不衬底。 */
+.ov-item.fold {
+  background: none;
+}
 /* 全屏书架书签：按书分组，组头下方 10px 起是格子（不窄于 150px、间距 4px，同 auto-fill；瀑布流同样的列宽），组的下边距 10px。
    overview-marks.mjs 按这些数值排布（core/tilegrid.mjs），只为可见范围建分组和格子，都绝对定位。 */
 .ov-marks {

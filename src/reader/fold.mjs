@@ -5,13 +5,23 @@
 //   被折叠了的，定位到其后最近的未折叠的页（没有则取其前最近的；都没有才停在折叠行上）：媒体居中、图片上沿对齐视窗顶，
 //   经 ctx.motion.to（带 focus，直接到位：重排自己有过渡）定位并落焦。
 //   每本书的结果按页序、规则缓存（页表换了、规则或书签变了即作废），排版时不重算。
-// - 折叠行：一行紧凑的小图，不换行，放不下的显示「+N」。图片用缩略图缓存（小图的读取队列，view.mjs imageJob），视频用 ctx.frames 的可见档，
-//   音频用它的图（ctx.mediaTile）；只为可见的行、且只为一行放得下的数量读图，宽度变了才重建。
-//   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示「退出折叠」按钮，点击即 exit()。
-// - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.onRow：view.place 与 ctx.motion.to 都经它），不改模式。缩略图栏照常显示全部页，被折叠的变暗。
+// - 折叠行：上下各留 FOLD_PAD 的外边距（core/fold.mjs，经 --fold-pad 交给 fold.css），没有背景与边线；一行紧凑的小图，不换行，放不下的显示「+N」。
+//   图片用缩略图缓存（小图的读取队列，view.mjs imageJob），视频用 ctx.frames 的可见档，音频用它的图（ctx.mediaTile）；
+//   只为可见的行、且只为一行放得下的数量读图，宽度变了才重建。
+//   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示强调色的「退出折叠」胶囊按钮（图标 + 文字），点击即 exit()。
+// - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.onRow：view.place 与 ctx.motion.to 都经它），不改模式。
+// - 折叠块（tile）：缩略图栏（view.mjs 的 .fold-slot）、全屏缩略图（overview-pages.mjs）、书签列表里代表「一段连续被折叠的内容」的一格：
+//   一叠错开的小图（最多 3 张）+ 右下角的「×N」，带说明（caption）时下方另有「已折叠」字样；提示为「已折叠 N 个文件」。
+// - 滚动模式或任一区段开关变化（本窗口或别的窗口同步过来的，即任何进入、退出、切换折叠的操作）时停止正在进行的自动滚动；W / S 不受影响。
+// - 当前书整本被折叠（从书架打开、书签跨书跳转等强行进入）时，阅读区中央显示说明「内容已被折叠……」与醒目的「退出折叠」按钮（#foldNote），
+//   折叠行照常在；折叠退出或换到别的书后消失。上一本 / 下一本找不到别的书时（其余的书都被整本折叠）：手动的弹确认框是否退出折叠
+//   （reader/session.mjs step，文案 foldOthers），自动的（开始自动滚动）只提示 foldNone 并停止。
 // 接口 ctx.fold：
 // - on：当前是否有折叠规则生效（滚动模式不是混合，或任一区段开关开着）。
-// - hidden(i)：当前书第 i 页是否被折叠（单文件模式下恒为假）。
+// - hidden(i, 书 = 当前书)：该书第 i 页在当前规则下是否被折叠（单文件模式下恒为假；每本书的结果带缓存）。
+// - tile(书, 页序号数组, {n, caption, label}) → 元素（.fold-tile，样式在 fold.css）：建一个折叠块，页序号数组为要显示小图的页（取前 3 个），
+//   n 为角标数量（默认为数组长度），caption 为真时带「已折叠」字样，label 替换提示文字（默认「已折叠 N 个文件」）。
+//   元素不再使用时调用它的 release()（停止小图的读取）。
 // - fits(书)：这本书在当前规则下至少有一页没被折叠（规则不生效时：有页即可）。
 // - next(d, 书?)：阅读列表里该书（默认当前书）之后（d = 1）/ 之前（-1）第一本 fits 的书，首尾循环，不含它自己；没有为 null。
 //   上一本 / 下一本（session.mjs step）与开始自动滚动（transport.mjs start）用它。
@@ -20,7 +30,7 @@ import { extend } from '../core/lang.mjs';
 import { pageKind, at } from '../core/model.mjs';
 import { imageSpans } from '../core/engine.mjs';
 import { stepWhere } from '../core/reading.mjs';
-import { foldOn, keeps, folded, runsOf, fits as anyKept } from '../core/fold.mjs';
+import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../core/fold.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { imageJob, release } from './view.mjs';
 import { pageKey } from './thumbs.mjs';
@@ -28,22 +38,39 @@ import { pageKey } from './thumbs.mjs';
 extend({
   foldExit: ['Exit folding', '退出折叠', '折りたたみを解除', '접기 해제'],
   foldRow: ['{n} files folded', '已折叠 {n} 个文件', '{n} 件を折りたたみ', '{n}개 파일 접힘'],
+  foldTile: ['Folded', '已折叠', '折りたたみ', '접힘'],
+  // 自动的切书（开始自动滚动时当前书不符合、又没有别的书）找不到书时的提示（reader/transport.mjs）。
   foldNone: [
-    'No books match the current scroll mode',
-    '没有符合要求的书籍',
-    '条件に合う本がありません',
-    '조건에 맞는 책이 없습니다',
+    'All other books are folded. Exit folding first',
+    '其他书籍均被折叠，请先退出折叠模式',
+    '他の本はすべて折りたたまれています。先に折りたたみを解除してください',
+    '다른 책은 모두 접혀 있습니다. 먼저 접기를 해제하세요',
+  ],
+  // 手动切书（上一本 / 下一本）找不到别的书时的确认框（reader/session.mjs step）。
+  foldOthers: [
+    'The other books are all folded. Exit folding?',
+    '其他书籍的内容均被折叠。是否退出折叠模式？',
+    '他の本の内容はすべて折りたたまれています。折りたたみを解除しますか？',
+    '다른 책의 내용이 모두 접혀 있습니다. 접기를 해제할까요?',
+  ],
+  // 当前书整本被折叠时正文中央的说明。
+  foldAll: [
+    'Everything here is folded. Exit folding or switch books',
+    '内容已被折叠，请退出折叠模式或者切换书籍',
+    '内容はすべて折りたたまれています。折りたたみを解除するか、本を切り替えてください',
+    '내용이 모두 접혔습니다. 접기를 해제하거나 책을 바꾸세요',
   ],
 });
-// 折叠行里的小图（与 fold.css 一致）：宽、间距、左右内边距；右端留给「+N」与「退出折叠」按钮。
+// 折叠行里的小图（与 fold.css 一致）：宽、间距、左右内边距；右端留给「+N」与「退出折叠」按钮（图标 + 文字的胶囊，按最长的语言留宽）。
 const CELL = 34,
   GAP = 4,
   PAD = 12,
-  TAIL = 40 + 36;
+  TAIL = 40 + 8 + 150;
 
 export function install(ctx) {
   addIcons({ unfold: '<path d="M12 3v6M9 6l3 3 3-3M12 21v-6M9 18l3-3 3 3M4 12h16"/>' });
   const view = ctx.view;
+  view.main.style.setProperty('--fold-pad', FOLD_PAD + 'px');
   let version = 0;
   const cache = new WeakMap();
   const rules = () => ({
@@ -94,11 +121,44 @@ export function install(ctx) {
       strip = ctx.make('div', 'fold-cells');
     for (let j = a; j < a + shown; j++) strip.append(cell(book, book.pages[j]));
     const more = ctx.make('span', 'fold-more', n > shown ? '+' + (n - shown) : '');
-    const exit = ctx.iconButton('unfold', ctx.t('foldExit'), () => ctx.fold.exit(), 'fold-exit');
+    const exit = ctx.make('button', 'fold-exit');
+    exit.type = 'button';
     exit.dataset.nodrag = '';
+    exit.append(ctx.icon('unfold'), ctx.make('span', null, ctx.t('foldExit')));
+    exit.onclick = () => ctx.fold.exit();
     row.setAttribute('aria-label', ctx.fmt('foldRow', { n }));
     row.replaceChildren(strip, more, exit);
   };
+  // ---- 缩略图栏里的折叠块（view.mjs 的 .fold-slot）：书或段变了才重建。
+  view.hooks.tile = (slot, book, a, b) => {
+    if (slot.mvBook === book && slot.firstChild) return;
+    slot.firstChild?.release?.();
+    slot.mvBook = book;
+    const pages = [];
+    for (let j = a; j < b && pages.length < 3; j++) pages.push(j);
+    slot.replaceChildren(tile(book, pages, { n: b - a }));
+  };
+  // 折叠块（见文件开头）：小图与折叠行同一套（cell），叠放的次序由 --k 决定（0 在最上面）。
+  function tile(book, pages, { n = pages.length, caption = false, label } = {}) {
+    const el = ctx.make('div', 'fold-tile' + (caption ? ' caption' : '')),
+      stack = ctx.make('div', 'fold-stack'),
+      shown = pages.slice(0, 3).filter((j) => book?.pages[j]),
+      text = label ?? ctx.fmt('foldRow', { n });
+    stack.style.setProperty('--m', shown.length);
+    for (const [k, j] of shown.entries()) {
+      const c = cell(book, book.pages[j]);
+      c.style.setProperty('--k', k);
+      stack.append(c);
+    }
+    el.append(stack, ctx.make('span', 'fold-count', '×' + n));
+    if (caption) el.append(ctx.make('span', 'fold-caption', ctx.t('foldTile')));
+    el.title = text;
+    el.setAttribute('aria-label', text);
+    el.release = () => {
+      for (const c of el.querySelectorAll('.fold-cell')) release(c);
+    };
+    return el;
+  }
   function cell(book, page) {
     const c = ctx.make('div', 'fold-cell'),
       kind = pageKind(page);
@@ -182,7 +242,11 @@ export function install(ctx) {
     });
   }
   ctx.on('transport', (field) => {
-    if (field === 'mode' || field === 'sectionsImage' || field === 'sectionsMedia' || field === 'single') refresh();
+    if (field === 'mode' || field === 'sectionsImage' || field === 'sectionsMedia') {
+      // 进入、退出、切换折叠即停止自动滚动（W / S 不在 running 里，不受影响）。
+      if (ctx.transport.running) ctx.transport.stop();
+      refresh();
+    } else if (field === 'single') refresh();
   });
   const marked = (book) => {
     if (!marking(rules())) return void version++;
@@ -190,14 +254,37 @@ export function install(ctx) {
     else version++;
   };
   ctx.on('marks', marked);
+  // ---- 整本被折叠时的说明（见文件开头）：挂在 body 上、位于阅读区中央，不随正文滚动。
+  const note = ctx.make('div', 'fold-note'),
+    noteText = ctx.make('p', 'fold-note-text'),
+    noteExit = ctx.make('button', 'fold-note-exit');
+  noteExit.type = 'button';
+  noteExit.onclick = () => ctx.fold.exit();
+  note.id = 'foldNote';
+  note.hidden = true;
+  note.setAttribute('role', 'status');
+  note.append(noteText, noteExit);
+  document.body.append(note);
+  function noted() {
+    const book = ctx.current,
+      on = !!book?.pages.length && !view.single && ruling(rules()) && !fits(book);
+    if (on) {
+      noteText.textContent = ctx.t('foldAll');
+      noteExit.replaceChildren(ctx.icon('unfold'), ctx.make('span', null, ctx.t('foldExit')));
+    }
+    note.hidden = !on;
+  }
+  for (const type of ['fold', 'select', 'books', 'lang']) ctx.on(type, () => queueMicrotask(noted));
+  ctx.on('transport', (field) => field === 'single' && queueMicrotask(noted));
   ctx.on('synced', (book, keys) => keys?.includes?.('bookmarks') && marked(book));
   ctx.fold = {
     get on() {
       return ruling(rules());
     },
-    hidden: (i) => !view.single && !!result(ctx.current)?.hide[i],
+    hidden: (i, book = ctx.current) => !view.single && !!result(book)?.hide[i],
     fits,
     next,
+    tile,
     exit() {
       const tr = ctx.transport;
       if (tr.running) tr.stop();

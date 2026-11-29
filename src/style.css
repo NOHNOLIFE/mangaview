@@ -284,6 +284,58 @@ body.docked {
   color: var(--faint);
   background: #131417;
 }
+/* 保险区（view.mjs 的「保险区」，高 ZONE_H = 96px）：正文首页之前、末页之后，随正文滚动，没有背景。
+   中间是书名（顶部，单行省略中间）或「已看完」（底部），两端是上一本 / 下一本的小封面按钮（session.mjs）；没有可切的书时那一端隐藏但仍占位。 */
+.edge-zone {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  color: var(--faint);
+}
+.zone-text {
+  min-width: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.edge-zone.top .zone-text {
+  color: var(--muted);
+}
+.zone-book {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 72px;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: #1b1c21 center / cover no-repeat;
+  color: var(--faint);
+  opacity: 0.75;
+  transition:
+    opacity 0.15s,
+    border-color 0.15s;
+}
+.zone-book.none {
+  visibility: hidden;
+}
+.zone-book.has-cover {
+  background-image: var(--cover);
+}
+.zone-book.has-cover .i {
+  display: none;
+}
+.zone-book:hover,
+.zone-book:focus-visible {
+  border-color: var(--accent);
+  opacity: 1;
+}
 .page canvas,
 .page img {
   display: block;
@@ -575,14 +627,16 @@ body.docked #panel {
   box-shadow: none;
   animation: none;
 }
+/* 缩略图的宽度 = 栏宽 − 左边框 1px − 左侧 5px − 细滚动条约 11px：与书架书签栏相同（SIDE_MIN 按这些数值算，marks/dock.mjs），
+   栏拖到最窄时缩略图与书签格子一样宽。调宽手柄一半压在阅读区上（同书架书签栏的 .sm-grip）。 */
 #preview {
   position: absolute;
-  inset: 0 0 0 10px;
+  inset: 0 0 0 5px;
 }
 #grip {
   position: absolute;
   z-index: 2;
-  inset: 0 auto 0 0;
+  inset: 0 auto 0 -5px;
   width: 10px;
   cursor: col-resize;
   touch-action: none;

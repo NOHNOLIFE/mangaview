@@ -127,7 +127,7 @@ try {
   const ph = () => js('reader.clientWidth*1.4'),
     H = () => js('reader.clientHeight');
   const goto = async (n, f) => {
-    await js(`reader.scrollTop=${(n + f) * (await ph()) - (await H()) / 2}`);
+    await js(`reader.scrollTop=${96 + (n + f) * (await ph()) - (await H()) / 2}`); // 96：首页之前的保险区（view.mjs ZONE_H）
     await delay(250); // 当前标记节流 200ms 更新
   };
   const text = () => js(`document.getElementById('notice').textContent`);
@@ -260,7 +260,7 @@ try {
       shown:(()=>{const a=g.getBoundingClientRect(),b=s.getBoundingClientRect();return b.top>=a.top-1&&b.bottom<=a.bottom+1;})(),
       painted:g.querySelectorAll('.stp-item .bm-thumb.empty,.stp-item .bm-thumb img[src]').length};})()`);
   // 书尾滚不到 9.99：按实际的视窗中线算出它之前的书签数。
-  const c = (await js('(reader.scrollTop+reader.clientHeight/2)/(reader.clientWidth*1.4)')) - 9,
+  const c = (await js('(reader.scrollTop-96+reader.clientHeight/2)/(reader.clientWidth*1.4)')) - 9,
     want = 270 + Array.from({ length: 30 }, (_, k) => (k + 0.5) / 30).filter((f) => f < c).length;
   let st = await state();
   assert.equal(st.n, want, 'Every bookmark before the reading position');

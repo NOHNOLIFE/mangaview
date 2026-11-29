@@ -128,18 +128,21 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
   }
 
   // ---- 影音模式的 W / S：不匀速滚动，直接滑到下一个停靠媒体、落焦并播放（'walk'）；按住时停留后接着走，不等播完。
-  // 图片在影音模式下被折叠，音频 04 夹在书首（停靠点就是书首的中线）；上一次 W / S 落到的正是它，但视窗之后离开过：仍要落到它、播放。
+  // 图片在影音模式下被折叠，音频 04 夹在书首（停靠点就是书首的中线，首页之前有保险区，中线落在它里面）；
+  // 上一次 W / S 落到的正是它，但视窗之后离开过：从后面的视频往回按 W 仍要落到它、播放；之后按 S 离开它去下一个。
   {
     await js("mvCtx.transport.setMode('media')");
-    await place((await G(1)).at);
+    await place((await G(5)).at);
     await js('lands.length=0');
-    await down('s');
+    await down('w');
     await wait(
       () => js("lands.includes(4)&&!!el('04 a.wav')&&!el('04 a.wav').paused"),
       'lands on the audio and plays it',
     );
+    await up('w');
     assert.equal(await js('mvCtx.media.track()?.by'), 'walk', "Played by W / S ('walk')");
-    await wait(() => js('lands.includes(5)'), 'after the dwell, on to the next media');
+    await down('s');
+    await wait(() => js('lands.includes(5)'), 'on to the next media');
     await up('s');
     assert.deepEqual(await js('lands.filter(x=>typeof x==="number")'), [4, 5]);
     await stopAll();

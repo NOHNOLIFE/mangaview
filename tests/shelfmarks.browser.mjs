@@ -112,18 +112,22 @@ try {
   }
   const ph = () => js('reader.clientWidth*1.4'),
     H = () => js('reader.clientHeight');
-  const goto = async (n, f) => js(`reader.scrollTop=${(n + f) * (await ph()) - (await H()) / 2}`);
+  const Z = 96; // 首页之前、末页之后的保险区（reader/view.mjs 的 ZONE_H）
+  const goto = async (n, f) => js(`reader.scrollTop=${Z + (n + f) * (await ph()) - (await H()) / 2}`);
   // 正文变宽 / 变窄后，ResizeObserver 才按新宽度重排（保持屏幕中央的页）；在那之前按新宽度换算的滚动位置会落到旧布局的别的页上。
   // 等 n 页正文的总高度与当前宽度一致，再按像素滚动。
   const laid = (n) =>
-    wait(async () => Math.abs((await js('parseFloat(reader.firstElementChild.style.height)')) - n * (await ph())) < 1);
+    wait(
+      async () =>
+        Math.abs((await js('parseFloat(reader.firstElementChild.style.height)')) - n * (await ph()) - 2 * Z) < 1,
+    );
   const center = async () => {
     await js(
       'new Promise(r=>{let last=-1,n=0,k=0;const f=()=>{const t=reader.scrollTop;if(t===last){if(++n>=3)return r();}else n=0;last=t;if(++k>90)return r();requestAnimationFrame(f);};f();})',
     ); // 跳转是滑过去的（ctx.motion）：等停稳
     const p = await ph();
     return js(
-      `(()=>{const c=Math.round((reader.scrollTop+reader.clientHeight/2)/${p}*100)/100;return [bookTitle.textContent,Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
+      `(()=>{const c=Math.round((reader.scrollTop-${Z}+reader.clientHeight/2)/${p}*100)/100;return [bookTitle.textContent,Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
     );
   };
   const text = () => js(`document.getElementById('notice').textContent`);

@@ -243,8 +243,8 @@ try {
     name:box(t.querySelector('.mid-name')),nameText:t.querySelector('.mid-name').textContent}))(${stripTile})`);
   assert.match(strip.look.image, /^url\("blob:/, 'Strip tile shows the cover: ' + strip.look.image);
   assert.deepEqual(
-    [strip.look.icons, strip.look.note, strip.badgeIcon, strip.nameText],
-    [0, 'none', '#i-music', '03 b.wav'],
+    [strip.look.icons, strip.look.note, strip.badgeIcon, strip.nameText], // 缩略图上的文件名不带扩展名
+    [0, 'none', '#i-music', '03 b'],
   );
   assert.ok(
     near(strip.badge.right, strip.tile.right - 4) && near(strip.badge.bottom, strip.name.top - 4),
