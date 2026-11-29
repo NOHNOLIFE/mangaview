@@ -377,9 +377,15 @@ export function install(ctx) {
       ctx.emit('controlbar', on);
     }
   }
+  // 指针在浮出的侧栏（缩略图栏、书架书签栏）上时不算：否则总控栏盖住侧栏底部的格子（同工具栏的 overSide）。
   const nearBottom = (e) => {
     const r = main.getBoundingClientRect();
-    return ctx.atEdge('bottom', e) && e.clientX >= r.left && e.clientX <= r.right;
+    return (
+      ctx.atEdge('bottom', e) &&
+      e.clientX >= r.left &&
+      e.clientX <= r.right &&
+      !e.target?.closest?.('#panel, #shelfmarks')
+    );
   };
   let scrollFrame = 0;
   main.addEventListener(

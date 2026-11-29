@@ -305,8 +305,8 @@ try {
   // 左上角不再有常驻的菜单按钮：平时透明且不接收鼠标，悬停该处不弹出。
   assert.deepEqual(await js(`[getComputedStyle(tab).opacity,getComputedStyle(tab).pointerEvents]`), ['0', 'none']);
   const tabBox = await box('#tab');
-  await move(tabBox.x, tabBox.y + 30);
-  await move(tabBox.x, tabBox.y + 20);
+  await move(tabBox.x, tabBox.y + 46); // 顶缘触发区（48px）以下
+  await move(tabBox.x, tabBox.y + 36);
   await delay(300);
   assert.equal(await js('bar.hidden'), true, 'No hover target in the top-left corner');
   // 关闭 edgeTop 后顶缘不再弹出；键盘仍可用：Tab 聚焦到菜单按钮时显示，回车打开工具栏并把焦点移到第一个按钮。
@@ -439,7 +439,7 @@ try {
   await move(400, 300);
   await wait(() => js('controlbar.hidden'));
 
-  // 边缘触发区（app.mjs 的 ctx.atEdge）：顶、左、右三边 32px（距边缘 31px 内触发，32px 外不触发），底缘 48px。
+  // 边缘触发区（app.mjs 的 ctx.atEdge）：顶、左、右三边 48px（距边缘 47px 内触发，48px 外不触发），底缘 72px。
   await key('Escape', 'Escape');
   await wait(() => js('bar.hidden&&controlbar.hidden'));
   const zone = async (x, y, shown, yes) => {
@@ -459,16 +459,35 @@ try {
     }
   };
   for (const [x, y, shown, yes] of [
-    [400, 32, '!bar.hidden', false],
-    [400, 31, '!bar.hidden', true],
-    [400, height - 49, '!controlbar.hidden', false],
-    [400, height - 48, '!controlbar.hidden', true],
-    [32, 400, '!document.getElementById("shelfmarks").hidden', false],
-    [31, 400, '!document.getElementById("shelfmarks").hidden', true],
-    [width - 33, 400, '!document.getElementById("panel").hidden', false],
-    [width - 32, 400, '!document.getElementById("panel").hidden', true],
+    [400, 48, '!bar.hidden', false],
+    [400, 47, '!bar.hidden', true],
+    [400, height - 73, '!controlbar.hidden', false],
+    [400, height - 72, '!controlbar.hidden', true],
+    [48, 400, '!document.getElementById("shelfmarks").hidden', false],
+    [47, 400, '!document.getElementById("shelfmarks").hidden', true],
+    [width - 49, 400, '!document.getElementById("panel").hidden', false],
+    [width - 48, 400, '!document.getElementById("panel").hidden', true],
   ])
     await zone(x, y, shown, yes);
+  // 浮出的侧栏底部在底缘触发区内：指针在侧栏上时不弹出总控栏（否则它盖住侧栏底部的格子）。
+  for (const [side, x] of [
+    ['panel', width - 60],
+    ['shelfmarks', 60],
+  ]) {
+    await move(width / 2, height / 2);
+    await move(side === 'panel' ? width - 10 : 10, height / 2);
+    await wait(() => js(`!document.getElementById('${side}').hidden`), side + ' floats out');
+    await move(x, height / 2);
+    await move(x, height - 20);
+    await delay(500);
+    assert.deepEqual(
+      await js(`[document.getElementById('${side}').hidden,controlbar.hidden]`),
+      [false, true],
+      'No control bar over the floating ' + side,
+    );
+    await move(width / 2, height / 2);
+    await wait(() => js(`document.getElementById('${side}').hidden`));
+  }
   // 键位：S / ↓ 向下、W / ↑ 向上按住滚动；D / → 后一屏、A / ← 前一屏；G 不再绑定；F 跳书签（没有书签时提示）。
   await key('Escape', 'Escape');
   await wait(() => js('bar.hidden'));
@@ -614,7 +633,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: system context menu blocked except in text boxes (bubbling kept, bookmark panel still opens), name area icon highlighted on hover / keyboard focus without moving, 32px edge zone on the top, left and right, 48px at the bottom, T shows / hides the toolbar and the control bar together, name area (one line, 320px, opens the shelf by click or Enter), position shows read / total with stable button positions, no text selection in buttons, top edge popup, centred icon row with tooltips, title row, leave to fade out, no corner menu button, keyboard access, edgeTop off, bottom control bar, click pages only, WCO-safe top, wrapping in narrow windows, Esc / T, WASD / arrow keys',
+    'PASS: system context menu blocked except in text boxes (bubbling kept, bookmark panel still opens), name area icon highlighted on hover / keyboard focus without moving, 48px edge zone on the top, left and right, 72px at the bottom, T shows / hides the toolbar and the control bar together, name area (one line, 320px, opens the shelf by click or Enter), position shows read / total with stable button positions, no text selection in buttons, top edge popup, centred icon row with tooltips, title row, leave to fade out, no corner menu button, keyboard access, edgeTop off, bottom control bar, click pages only, WCO-safe top, wrapping in narrow windows, Esc / T, WASD / arrow keys',
   );
 } finally {
   if (ws?.readyState === 1) {

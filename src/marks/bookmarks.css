@@ -442,13 +442,14 @@ body.shelfmarks {
   position: relative;
   flex: 1;
   min-height: 0;
-  padding: 0 10px 16px;
+  padding: 0 5px 16px 0; /* 右边留出调宽手柄（.sm-grip）压在列表上的一半，格子不被它挡住 */
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-/* 每本书一组缩略图，不显示书名；组间留空 8px，当前书的一组淡色高亮。组内边距 6px，格子不窄于 68px、间距 6px（同 auto-fill）。
-   dock.mjs 按这些数值排布，只为可见范围建分组和格子（绝对定位在 .sm-space 里，总高与真实一致）。 */
+/* 每本书一组缩略图，不显示书名；格子默认无缝拼接（同缩略图栏）：组占满列表宽度、没有内边距，格子不窄于 68px（同 auto-fill）、之间没有间距、
+   没有圆角，组间留空 6px。dock.mjs 按这些数值排布，只为可见范围建分组和格子（绝对定位在 .sm-space 里，总高与真实一致）。
+   当前书的一组：叠在格子上的一圈淡强调色细框（::after，不接收指针），末行空出的位置淡色衬底。 */
 .sm-space {
   position: relative;
 }
@@ -456,12 +457,44 @@ body.shelfmarks {
   position: absolute;
   left: 0;
   right: 0;
-  border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
 }
 .sm-book.current {
   background: rgba(255, 122, 89, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.22);
+}
+.sm-book.current::after {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.5);
+  pointer-events: none;
+}
+/* 书架书签栏的格子：直角、不描边，相邻格子之间一道暗色细线（同缩略图栏）。悬停、键盘选中与成对高亮（.mate）用叠加在格子上的一层
+   （::before：内描边 + 淡色提亮），不改变格子的尺寸与位置，也不压到相邻的格子；铅笔 / 删除按钮在它之上。
+   当前标记（.active）仍是缩小 + 双色描边（缩小让出的边正好容下外圈描边），不叠这一层，与悬停区分开。 */
+.sm-book > .bm-item > .bm-thumb {
+  border-radius: 0;
+}
+.sm-book > .bm-item:not(.active) > .bm-thumb {
+  box-shadow: none;
+}
+.sm-book > .bm-item::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  box-shadow:
+    inset -1px 0 rgba(0, 0, 0, 0.55),
+    inset 0 -1px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.sm-book > .bm-item:is(.mate, :not(.gone):hover, :focus-within):not(.active)::before {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+.sm-book > .bm-item.active::before {
+  content: none;
 }
 .sm-grip {
   position: absolute;

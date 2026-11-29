@@ -260,10 +260,10 @@ try {
   assert.deepEqual([v.selected, v.big, v.after], [false, '1', 'none']);
   assert.deepEqual(
     await js(
-      `[node(${JSON.stringify(LONG)}).classList.contains('mv-focus'),getComputedStyle(node(${JSON.stringify(LONG)}).querySelector('.mv-big')).color]`,
+      `(s=>[node(${JSON.stringify(LONG)}).classList.contains('mv-focus'),s.backgroundColor,s.color])(getComputedStyle(node(${JSON.stringify(LONG)}).querySelector('.mv-big')))`,
     ),
-    [true, 'rgb(255, 122, 89)'],
-    'Marked as the reading focus: accent triangle',
+    [true, 'rgb(255, 122, 89)', 'rgb(23, 24, 28)'],
+    'Marked as the reading focus: big play button filled in (accent disc, dark triangle)',
   );
   await shot('filebar-video');
 
@@ -756,7 +756,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: file bar above the control bar zones (title without extension, full path in tooltip, a locate button for media; the file's buttons packed at the right end of the title row with picture-in-picture: image bookmark / section / cover, video also fullscreen, audio bookmark / section; registered buttons by order; a playback row only for video and audio, the zones row stays put), section button in the normal colour, subtitles button in the control bar for the shown media, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the file bar and hold D on the selected media, dimming (videos off the reading focus darker, the focused one as before with an accent triangle, hovering changes nothing, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump lands without selecting (Space plays it), video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px (the name shrinks first, then cover and fullscreen go into ⋯ on hover), no updates while hidden",
+    "PASS: file bar above the control bar zones (title without extension, full path in tooltip, a locate button for media; the file's buttons packed at the right end of the title row with picture-in-picture: image bookmark / section / cover, video also fullscreen, audio bookmark / section; registered buttons by order; a playback row only for video and audio, the zones row stays put), section button in the normal colour, subtitles button in the control bar for the shown media, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the file bar and hold D on the selected media, dimming (videos off the reading focus darker, the focused one as before with its big play button filled in (accent disc, dark triangle), hovering changes nothing, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump lands without selecting (Space plays it), video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, no overflow at 1280–360px (the name shrinks first, then cover and fullscreen go into ⋯ on hover), no updates while hidden",
   );
 } finally {
   if (errors.length) console.error('Page errors:', errors);
