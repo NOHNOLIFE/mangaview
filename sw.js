@@ -137,6 +137,7 @@ const shell = [
     'src/shelf/picks.mjs',
     'src/shelf/presetmenu.mjs',
     'src/shelf/presets.mjs',
+    'src/shelf/rating.mjs',
     'src/shelf/refresh.mjs',
     'src/shelf/relink.mjs',
     'src/shelf/remove.mjs',

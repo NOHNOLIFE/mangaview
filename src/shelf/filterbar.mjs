@@ -1,9 +1,19 @@
-// 书架的筛选界面：一行主工具条（搜索框、筛选面板开关、清除）、可折叠的筛选面板（页数、书签、类型、标签）、
+// 书架的筛选界面：一行主工具条（搜索框、筛选面板开关、清除）、可折叠的筛选面板（页数、评分、书签、类型、标签）、
 // 面板收起时的生效条件摘要，以及书架内的搜索快捷键与弹出层的 Esc。筛选状态见 filter.mjs。
+// 页数、评分的数字输入框不写 placeholder：每个前面一个不可点击的图标（index.html 的 .nf-icon），图标与输入框悬停时显示说明
+// （最少页数 / 最多页数 / 最低评分 / 最高评分，data-label，aria-label 同）；图标在这里登记。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
 import { EMPTY } from './criteria.mjs';
+import { addIcons } from '../ui/icons.mjs';
 import { $ } from './util.mjs';
+
+// 数字条件前的图标：左边是页 / 五角星，右边是 ≥ / ≤。
+const PAGE = '<path d="M3 4.5A1.5 1.5 0 0 1 4.5 3H9l3.5 3.5v13a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 19.5z"/>',
+  STAR = '<path d="m7.5 6 1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8L2 10l3.8-.5z"/>',
+  GE = '<path d="m16 7 6 3-6 3M16 17h6"/>',
+  LE = '<path d="m22 7-6 3 6 3M16 17h6"/>';
+addIcons({ 'pages-min': PAGE + GE, 'pages-max': PAGE + LE, 'rate-min': STAR + GE, 'rate-max': STAR + LE });
 
 extend({
   moreTags: ['Show all ({n} more)', '展开全部（还有 {n} 个）', 'すべて表示（あと {n} 個）', '모두 보기 ({n}개 더)'],
@@ -19,9 +29,10 @@ export function install(ctx, S) {
   const inView = (...a) => S.inView(...a);
   const chip = (...a) => S.chip(...a);
   const rangeText = (...a) => S.rangeText(...a);
+  const rateRangeText = (...a) => S.rateRangeText(...a);
   const kindText = (...a) => S.kindText(...a);
   const setActive = (...a) => S.setActive(...a);
-  // ---- 筛选界面：一行主工具条；页数、书签、标签在可折叠的筛选面板里；面板收起且有筛选时，下方一行显示生效的条件（各条可单独移除）。
+  // ---- 筛选界面：一行主工具条；页数、评分、书签、类型、标签在可折叠的筛选面板里；面板收起且有筛选时，下方一行显示生效的条件（各条可单独移除）。
   const panel = $('filterPanel'),
     toggle = $('filterToggle');
   let tagsOpen = false;
@@ -95,6 +106,7 @@ export function install(ctx, S) {
         make('span', 'flabel', t('filterOn')),
         ...S.F.tags.map((tag) => chip(tag, { remove: () => toggleTag(tag) })),
         ...(S.F.min || S.F.max ? [x(rangeText(S.F), () => setFilter({ ...S.F, min: '', max: '' }))] : []),
+        ...(S.F.rmin || S.F.rmax ? [x(rateRangeText(S.F), () => setFilter({ ...S.F, rmin: '', rmax: '' }))] : []),
         ...(S.F.marked ? [x(t('hasBookmarks'), () => setFilter({ ...S.F, marked: false }))] : []),
         ...(S.F.kinds.length ? [x(kindText(S.F), () => setFilter({ ...S.F, kinds: [] }))] : []),
       );
@@ -124,8 +136,12 @@ export function install(ctx, S) {
       drawFilterUI();
       return;
     }
-    if (!['query', 'min', 'max'].includes(e.target.id)) return;
-    setFilter({ ...S.F, q: $('query').value, min: $('min').value, max: $('max').value }, { inputs: false });
+    if (!['query', 'min', 'max', 'rmin', 'rmax'].includes(e.target.id)) return;
+    const v = (id) => $(id).value;
+    setFilter(
+      { ...S.F, q: v('query'), min: v('min'), max: v('max'), rmin: v('rmin'), rmax: v('rmax') },
+      { inputs: false },
+    );
   };
   form.onreset = () => queueMicrotask(clearFilters);
   form.onsubmit = (e) => e.preventDefault();

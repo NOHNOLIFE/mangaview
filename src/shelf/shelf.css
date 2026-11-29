@@ -182,8 +182,35 @@
   align-items: center;
   gap: 8px;
 }
+/* 页数、评分的数字输入框：前面一个不可点击的图标（悬停与输入框同一说明），不写 placeholder；宽度按位数（页数约五位、评分约三位，含微调按钮）。 */
+.num-field {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.num-field .nf-icon {
+  position: absolute;
+  z-index: 1;
+  left: 1px;
+  top: 1px;
+  bottom: 1px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  color: var(--muted);
+  cursor: default;
+}
+.num-field .nf-icon .i {
+  width: 20px;
+  height: 20px;
+}
 .fp-row .range input {
-  width: 7.5em;
+  width: calc(5ch + 54px);
+  padding: 0 4px 0 30px;
+  font-variant-numeric: tabular-nums;
+}
+.fp-row .rate-range input {
+  width: calc(3ch + 54px);
 }
 .fp-tags {
   display: flex;
@@ -508,6 +535,9 @@ button.tag[aria-pressed='true'] {
 /* 卡片的「更多」菜单（actions.mjs）：悬停与键盘焦点同一高亮。 */
 .card-menu {
   min-width: 11rem;
+  /* 悬停弹出（ui/hoverpop.mjs）：朝按钮一侧的透明延伸区不能撑出滚动条；菜单项只有几个，不限高。 */
+  max-height: none;
+  overflow: visible;
 }
 .card-menu .cm-item {
   gap: 10px;
@@ -520,6 +550,66 @@ button.tag[aria-pressed='true'] {
   width: 16px;
   height: 16px;
   color: var(--muted);
+}
+.cm-item.danger .i {
+  color: inherit;
+}
+/* 评分的弹出层（rating.mjs）：一串 10 颗五角星（每颗左右两半各 0.5 分）、分数、清除评分。 */
+.rate-pop {
+  display: none;
+  min-width: 0;
+  padding: 6px 6px 6px 10px;
+  overflow: visible;
+}
+.rate-pop:popover-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rp-stars {
+  display: flex;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.rp-stars:focus-visible {
+  outline-offset: 3px;
+}
+.rp-star {
+  position: relative;
+  display: block;
+  width: 22px;
+  height: 22px;
+  padding: 0 1px;
+}
+.rp-star .i {
+  position: absolute;
+  inset: 0 1px;
+  width: 20px;
+  height: 22px;
+  color: rgba(255, 255, 255, 0.32);
+  stroke-width: 1.6;
+}
+.rp-star .i.fg {
+  color: var(--rc);
+  fill: currentColor;
+  clip-path: inset(0 calc(100% - var(--f, 0) * 100%) 0 0);
+}
+.rp-num {
+  min-width: 3ch;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.menu-pop .rp-clear {
+  width: 30px;
+  height: 30px;
+  color: var(--muted);
+}
+.menu-pop .rp-clear .i {
+  width: 16px;
+  height: 16px;
 }
 .sort-pop .sp-item {
   gap: 10px;
@@ -891,11 +981,20 @@ button.tag[aria-pressed='true'] {
 .book .badge ~ .part {
   top: 36px;
 }
+/* 选中时左上角的「正在阅读」与缺卷提示让位给操作按钮（五个按钮从右排到左侧附近）；正在阅读仍有强调色描边。 */
+.book .badge,
+.book .part {
+  transition: opacity 0.15s;
+}
+.book.active .badge,
+.book.active .part {
+  opacity: 0;
+}
 .book .part .i {
   width: 13px;
   height: 13px;
 }
-/* 卡片上固定四个按钮（actions.mjs），不换行；过期书的空位（.slot）与按钮同宽，其余按钮位置不随状态移动。 */
+/* 卡片上固定五个按钮（actions.mjs），不换行；过期书的空位（.slot）与按钮同宽，其余按钮位置不随状态移动；卡片窄时一起等量收窄。 */
 .book .actions {
   position: absolute;
   z-index: 1;
@@ -975,14 +1074,17 @@ button.tag[aria-pressed='true'] {
   opacity: 0;
 }
 .book .actions .slot {
-  flex: none;
-  width: 30px;
+  flex: 0 1 30px;
+  min-width: 0;
   height: 30px;
   pointer-events: none;
 }
 .book .actions .icon-btn {
+  flex: 0 1 30px;
+  min-width: 0;
   width: 30px;
   height: 30px;
+  padding: 0;
   border-radius: 8px;
   background: rgba(10, 10, 12, 0.8);
   color: #fff;
@@ -997,7 +1099,8 @@ button.tag[aria-pressed='true'] {
 .book .actions .danger:hover {
   color: var(--danger);
 }
-.book .actions .more[aria-expanded='true'] {
+.book .actions .more[aria-expanded='true'],
+.book .actions .rate[aria-expanded='true'] {
   background: rgba(10, 10, 12, 0.92);
 }
 .book .actions .i {
@@ -1009,6 +1112,7 @@ button.tag[aria-pressed='true'] {
   position: absolute;
   top: 34px;
   right: 0;
+  width: 30px;
 }
 .shelf-empty {
   display: grid;
@@ -1468,6 +1572,36 @@ label.match .why {
   height: 13px;
 }
 .book.active .kind-flag {
+  opacity: 0;
+}
+/* 评分角标：评过分的书在封面右上角常显五角星（按分数配色）与分数，有类型角标时排在它下方；选中时同样让位给操作按钮 */
+.book .rate-flag {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px 0 5px;
+  border-radius: 999px;
+  background: rgba(10, 10, 12, 0.8);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.15s;
+}
+.book .kind-flag ~ .rate-flag {
+  top: 36px;
+}
+.book .rate-flag .i {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+.book.active .rate-flag {
   opacity: 0;
 }
 /* 只有音频的书：用作品名生成的文字封面（长名称换行，超出末尾省略） */

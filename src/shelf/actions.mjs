@@ -1,12 +1,16 @@
-// 书卡片上的操作按钮。卡片上固定四个位置：编辑标签（源文件夹找不到时为「恢复」）、移到书库 / 书架、删除、更多（⋯）；
-// 已失效的书：恢复、（空位）、删除、更多。按钮位置不随状态移动。
-// 含视频、音频的书（未失效、浏览器支持画中画时）另有「影音文件添加到画中画播放列表」：在这一行按钮下方、靠右（不挤占四个固定位置），
+// 书卡片上的操作按钮。卡片上固定五个位置：置顶（sort.mjs 的 S.toTop）、编辑标签（源文件夹找不到时为「恢复」）、移到书库 / 书架、
+// 评分（rating.mjs）、更多（⋯）；已失效的书：置顶、恢复、（空位）、评分、更多。按钮位置不随状态移动；卡片窄时五个按钮一起等量收窄。
+// 含视频、音频的书（未失效、浏览器支持画中画时）另有「影音文件添加到画中画播放列表」：在这一行按钮下方、靠右（不挤占固定位置），
 // 点击把整本书的视频、音频追加到播放列表（ctx.media.queue.addBook：不替换、不播放），提示追加了几项（都已在列表里时也提示）。
-// 「更多」弹出菜单（书架里共用一个弹出层 #cardMenu，打开时按书生成菜单项）：重命名、设置封面、复制书名、移动到顶部（sort.mjs 的 S.toTop）；
-// 源找不到时编辑标签也在菜单里；已失效的书只有重命名、设置封面、移动到顶部。菜单可用方向键、Home / End、回车操作，Esc 关闭后焦点回到「更多」。
+// 「更多」菜单（书架里共用一个弹出层 #cardMenu，经 ui/hoverpop.mjs 的 sharedPop：悬停、键盘聚焦或点击即在按钮上方弹出，移开稍等收起；
+// 弹出时按书生成菜单项）：重命名、设置封面、复制书名、删除（危险色，排最后，ctx.remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
+// 已失效的书只有重命名、设置封面、删除。在「更多」上按回车 / 空格 / ↓ 时焦点进入菜单；菜单里方向键、Home / End、回车操作，
+// Esc 关闭后焦点回到「更多」（不因此再弹出）。
 import { extend } from '../core/lang.mjs';
 import { $ } from './util.mjs';
 import { kindsOf } from './criteria.mjs';
+import { sharedPop } from '../ui/hoverpop.mjs';
+import { install as rating } from './rating.mjs';
 
 extend({
   cardMore: ['More', '更多', 'その他', '더 보기'],
@@ -41,30 +45,25 @@ export function install(ctx, S) {
   let menuFor = null; // 菜单所属的书 id
   // 按钮闭包里的书按 id 现取：别的窗口同步过来的记录可能换了对象。
   const live = (b) => books.get(b.id) ?? b;
-  const moreOf = (id) => S.nodes.get(id)?.querySelector(':scope>.actions .more');
+  const bookOf = (btn) => books.get(btn.closest('.book')?.dataset.id);
   function items(b, ex, lost) {
     const list = [];
-    const add = (name, label, fn) => list.push({ name, label, fn });
+    const add = (name, label, fn, danger) => list.push({ name, label, fn, danger });
     if (lost && !ex) add('tag', t('editTags'), () => S.editTags(live(b)));
     add('pencil', t('rename'), () => S.editName(live(b)));
     add('cover', t('coverSet'), () => ctx.pickCover?.(live(b)));
     if (!ex) add('copy', t('titleCopy'), () => ctx.copy(ctx.title(live(b))));
-    add('to-top', t('moveTop'), () => S.toTop([live(b)]));
+    add('trash', t('remove'), () => ctx.remove(live(b)), true);
     return list;
   }
-  function place(btn) {
-    const r = btn.getBoundingClientRect(),
-      w = menu.offsetWidth,
-      h = menu.offsetHeight,
-      below = r.bottom + 6 + h <= innerHeight - 8;
-    menu.style.top = Math.max(8, below ? r.bottom + 6 : r.top - 6 - h) + 'px';
-    menu.style.left = Math.max(8, Math.min(r.right - w, document.documentElement.clientWidth - w - 8)) + 'px';
-  }
-  function fillMenu(b, ex, lost) {
+  function fillMenu(b) {
+    const ex = ctx.expired(b),
+      lost = ex ? 0 : ctx.lostSources(b);
     menuFor = b.id;
+    menu.setAttribute('aria-label', t('cardMore'));
     menu.replaceChildren(
-      ...items(b, ex, lost).map(({ name, label, fn }) => {
-        const it = make('button', 'cm-item');
+      ...items(b, ex, lost).map(({ name, label, fn, danger }) => {
+        const it = make('button', 'cm-item' + (danger ? ' danger' : ''));
         it.type = 'button';
         it.setAttribute('role', 'menuitem');
         it.tabIndex = -1;
@@ -77,24 +76,19 @@ export function install(ctx, S) {
       }),
     );
   }
-  function close(refocus) {
-    if (!menu.matches(':popover-open')) return;
-    const btn = moreOf(menuFor);
-    menu.hidePopover();
-    if (refocus) btn?.focus({ preventScroll: true });
-  }
-  function open(b, ex, lost, btn) {
-    const was = menu.matches(':popover-open');
-    if (was && menuFor === b.id) return close(true); // 再点一次即关闭
-    if (was) menu.hidePopover();
-    fillMenu(b, ex, lost);
-    menu.setAttribute('aria-label', t('cardMore'));
-    menu.showPopover();
-    place(btn);
-    for (const el of S.nodes.values()) el.classList.toggle('menu-open', el.dataset.id === b.id);
-    btn.setAttribute('aria-expanded', 'true');
-    menu.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
-  }
+  const pop = sharedPop(menu, {
+    fill(btn) {
+      const b = bookOf(btn);
+      if (b) fillMenu(b);
+    },
+    after(btn) {
+      S.closeRate?.();
+      for (const el of S.nodes.values()) el.classList.toggle('menu-open', el.dataset.id === menuFor);
+      btn.setAttribute('aria-expanded', 'true');
+    },
+  });
+  const close = (refocus) => pop.hide(refocus);
+  const intoMenu = () => menu.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
   menu.addEventListener('beforetoggle', (e) => {
     if (e.newState === 'open') return;
     for (const el of S.nodes.values()) el.classList.remove('menu-open');
@@ -104,8 +98,7 @@ export function install(ctx, S) {
   // 焦点留在已关闭的菜单里（或落到页面上）时回到「更多」。
   menu.addEventListener('toggle', () => {
     if (menu.matches(':popover-open')) return;
-    if (menu.contains(document.activeElement) || document.activeElement === document.body)
-      moreOf(menuFor)?.focus({ preventScroll: true });
+    if (menu.contains(document.activeElement) || document.activeElement === document.body) close(true);
   });
   menu.addEventListener('keydown', (e) => {
     const list = [...menu.querySelectorAll('[role=menuitem]')],
@@ -127,7 +120,7 @@ export function install(ctx, S) {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.key !== 'Escape' || !shelf.open || !menu.matches(':popover-open')) return;
+      if (e.key !== 'Escape' || !shelf.open || !pop.open()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       close(true);
@@ -137,6 +130,7 @@ export function install(ctx, S) {
   // 卡片滚动、书架关闭时菜单随之关闭（菜单固定定位，不跟着卡片移动）。
   $('books').addEventListener('scroll', () => close(false), { passive: true });
   shelf.addEventListener('close', () => close(false));
+  rating(ctx, S);
   // 「添加到播放列表」：含视频、音频、未失效，且浏览器支持画中画（播放列表在画中画窗口里）。
   const queueable = (b, ex) => !ex && !!ctx.pip?.supported && ['video', 'audio'].some((k) => kindsOf(b).has(k));
   // 卡片上的按钮与批量操作菜单（bulk.mjs）共用：按给出的顺序逐本追加，提示一共追加了几项。
@@ -162,25 +156,24 @@ export function install(ctx, S) {
           ? iconButton('library', t('toShelf'), () => S.move([live(b)], 'shelf'))
           : iconButton('archive', t('toLibrary'), () => S.move([live(b)], 'library'));
     const more = iconButton('more', t('cardMore'), () => {}, 'more');
+    pop.attach(more);
     more.setAttribute('aria-haspopup', 'menu');
-    more.setAttribute('aria-expanded', String(menuFor === b.id && menu.matches(':popover-open')));
     more.setAttribute('aria-controls', 'cardMenu');
-    // 菜单开着时再点「更多」：弹出层在按下鼠标后会自动关闭，click 时已经关了，按“再点一次即关闭”处理，不重新打开。
-    let wasOpen = false;
-    more.addEventListener('pointerdown', () => {
-      wasOpen = S.menuFor() === b.id;
+    // 键盘打开（回车 / 空格的 click 没有指针位置，detail 为 0）或 ↓：焦点进入菜单；鼠标点击只弹出。
+    more.addEventListener('click', (e) => {
+      if (e.detail === 0 && pop.owner() === more) intoMenu();
     });
-    more.onclick = () => {
-      if (wasOpen) {
-        wasOpen = false;
-        return close(true);
-      }
-      open(b, ex, lost, more);
-    };
+    more.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      pop.show(more);
+      intoMenu();
+    });
     tools.append(
+      iconButton('to-top', t('moveTop'), () => S.toTop([live(b)]), 'to-top'),
       first,
       second,
-      iconButton('trash', t('remove'), () => ctx.remove(live(b)), 'danger'),
+      S.rateButton(b),
       more,
     );
     if (queueable(b, ex)) tools.append(iconButton('list-plus', t('qAddBook'), () => addToQueue([b]), 'queue-add'));
@@ -189,6 +182,7 @@ export function install(ctx, S) {
   // 按钮的状态：变了才重建卡片上的按钮（card.mjs），其余增量更新不动按钮，打开的菜单不受影响。
   S.queueable = queueable;
   S.addToQueue = addToQueue;
-  S.menuFor = () => (menu.matches(':popover-open') ? menuFor : null);
+  S.menuFor = () => (pop.open() ? menuFor : null);
+  S.closeMenu = () => close(false);
   S.actionKey = (b, ex, lost) => [ex ? 'x' : lost ? 'l' : 'ok', b.place, ctx.lang, queueable(b, ex)].join('|');
 }

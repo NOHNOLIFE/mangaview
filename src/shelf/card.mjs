@@ -1,11 +1,13 @@
-// 书卡片：卡片的内容（书名、进度、标签、书签数、类型角标、多选的选中样式）、按内容摘要增量更新，以及封面的显示（进入视窗时加载，文字封面）。
+// 书卡片：卡片的内容（书名、进度、标签、书签数、类型角标、评分角标、多选的选中样式）、按内容摘要增量更新，以及封面的显示
+// （进入视窗时加载；取不到缩略图时一律退回作品名文字封面，如过期且没有封面图的书）。
 // 卡片的位置与挂载见 layout.mjs，卡片上的操作按钮与「更多」菜单见 actions.mjs，封面的后台生成见 covercache.mjs。
 import { extend } from '../core/lang.mjs';
-import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf } from './criteria.mjs';
+import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
 import { $ } from './util.mjs';
 
 extend({
   bmCount: ['{n} bookmarks', '{n} 个书签', 'しおり {n} 件', '책갈피 {n}개'],
+  rated: ['Rating {n}', '评分 {n}', '評価 {n}', '평점 {n}'],
 });
 export function install(ctx, S) {
   const { books, t, fmt, make, icon, safe, shelf } = ctx,
@@ -59,10 +61,7 @@ export function install(ctx, S) {
     if (!b.customCover && !ctx.expired(b) && needs(b, true)) await queue(() => ensureCover(b, true));
     if (b.fp?.text && !b.customCover) return textCover(slot, b);
     const th = (await ctx.getThumb(coverKey(b))) ?? (b.customCover ? await ctx.getThumb(b.id + ':cover') : null);
-    if (!th) {
-      if (b.fp?.media && !b.customCover) textCover(slot, b);
-      return;
-    } // 旧记录（媒体封面还没有画面、书已过期）
+    if (!th) return textCover(slot, b); // 取不到缩略图（过期且没有封面图、媒体封面还没有画面、旧记录）：作品名文字封面，不留空白
     if (slot.querySelector('img')) return;
     const img = new Image();
     img.alt = '';
@@ -93,6 +92,7 @@ export function install(ctx, S) {
       b.place,
       b === ctx.current,
       marksOf(b),
+      ratingOf(b),
       coverSig(b),
       ctx.lang,
     ].join('|');
@@ -196,6 +196,17 @@ export function install(ctx, S) {
       k.setAttribute('aria-label', k.title);
       for (const x of media) k.append(icon(x === 'video' ? 'film' : 'music'));
       pick.append(k);
+    }
+    // 评分角标：评过分的书在封面右上角常显五角星与分数（有类型角标时排在它下方；未评分不显示），星的颜色按分数（criteria.mjs 的 rateColor）。
+    const r = ratingOf(b);
+    if (r != null) {
+      const f = make('span', 'rate-flag'),
+        star = icon('star');
+      f.title = fmt('rated', { n: rateText(r) });
+      f.setAttribute('aria-label', f.title);
+      star.style.color = rateColor(r);
+      f.append(star, make('span', '', rateText(r)));
+      pick.append(f);
     }
     // 操作按钮只在状态（过期、缺卷、书架 / 书库、语言）变化时重建，其余更新不动按钮和打开着的「更多」菜单（actions.mjs）。
     const act = S.actionKey(b, ex, lost);

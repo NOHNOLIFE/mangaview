@@ -1,4 +1,5 @@
-// 悬停 / 聚焦弹出的浮层：总控栏的速率、音量、播放模式小面板与「⋯」，文件栏与音频卡片的「⋯」，画中画窗口与全屏界面的「过滤」共用。
+// 悬停 / 聚焦弹出的浮层：总控栏的速率、音量、播放模式小面板与「⋯」，文件栏与音频卡片的「⋯」，画中画窗口与全屏界面的「过滤」、
+// 书架卡片的「⋯」共用。
 // 按钮可以在别的文档里（画中画窗口）：焦点、窗口尺寸、Esc 都取按钮所在的文档与窗口（浮层须与按钮在同一个文档里）。
 // - 指针悬停或键盘聚焦按钮时在按钮正上方弹出（水平居中、夹在窗口内，placeAbove；上方放不下时（如窗口顶部标题行里的按钮）改在正下方，
 //   浮层带 .below），移开（或焦点离开）后稍等收起。
@@ -9,6 +10,10 @@
 // 接口：hoverPop(按钮, 浮层, onShow?) → {show, hide, open}（onShow 在弹出后调用，重画内容）；
 //   morePop(按钮, 浮层) → 同上，另外点击按钮也弹出（不收起：悬停已弹出时点击不会把它关掉），点了浮层里的按钮即收起
 //   （带 .keep-pop 的除外，如速率按钮：它的小面板接着用）；按钮带 aria-haspopup / aria-expanded。
+//   sharedPop(浮层, {fill?, after?}) → {attach(按钮), show(按钮), hide(refocus?), open, owner}：一个浮层由许多按钮共用（书架卡片的「⋯」：
+//   卡片随虚拟列表增删，浮层只有一个）；浮层上的监听只挂一次，按钮的监听挂在按钮自己身上、随按钮回收。行为同 morePop（悬停、键盘聚焦、
+//   点击即弹出，点击不收起）；换到另一个按钮时先收起再按新按钮弹出，fill(按钮) 在弹出前按按钮重画内容（尺寸随之确定再定位），after(按钮) 在弹出后调用。
+//   hide(true) 收起并把焦点还给按钮，这次聚焦不再弹出（Esc、选了浮层里的项之后）。
 // Esc 的监听每个窗口只挂一个（模块级，不随实例增加）：主窗口里收起全部打开着的浮层，别的窗口里收起按钮在那个窗口的；
 // 实例只在打开期间登记在 open 里，收起后不再被任何长期存在的对象引用（随卡片等宿主一起回收）。
 const CLOSE = 220; // 指针离开后多久收起（毫秒）
@@ -35,37 +40,51 @@ export function placeAbove(btn, pop) {
   pop.style.top = Math.round(below ? r.bottom + 8 : Math.max(4, r.top - h - 8)) + 'px';
 }
 
-export function hoverPop(btn, pop, onShow) {
+// 浮层的状态与收起规则；me.btn 是当前的按钮（共用浮层时随弹出换）。
+function popCore(pop, { fill, after } = {}) {
   pop.popover = 'manual';
   pop.classList.add('hover-pop');
-  let timer = 0;
+  let timer = 0,
+    muted = null; // hide(true) 还焦点的那个按钮：这次聚焦不弹出
   const isOpen = () => pop.matches(':popover-open'),
-    active = () => btn.ownerDocument.activeElement;
-  const me = { btn, pop, hide, check };
+    active = () => pop.ownerDocument.activeElement;
+  const me = { btn: null, pop, hide, check };
   // 里层：按钮在这个浮层里的、打开着的浮层。
   const inner = () => open.filter((o) => o !== me && pop.contains(o.btn));
-  const hovered = (o) => o.btn.matches(':hover') || o.pop.matches(':hover');
+  const hovered = (o) => !!o.btn?.matches(':hover') || o.pop.matches(':hover');
   const within = () => {
     const a = active();
-    return (a === btn && btn.matches(':focus-visible')) || pop.contains(a);
+    return (!!me.btn && a === me.btn && me.btn.matches(':focus-visible')) || pop.contains(a);
   };
   const busy = () => hovered(me) || within() || inner().some((o) => hovered(o) || o.pop.contains(active()));
-  function show() {
+  function show(btn = me.btn) {
     clearTimeout(timer);
-    if (btn.disabled || isOpen() || !btn.isConnected) return;
+    if (!btn || btn.disabled || !btn.isConnected) return;
+    if (isOpen()) {
+      if (btn === me.btn) return;
+      hide();
+    }
+    me.btn = btn;
     for (const o of [...open].reverse()) if (!o.pop.contains(btn)) o.hide();
     open.push(me);
     escOn(btn.ownerDocument.defaultView);
+    fill?.(btn);
     pop.showPopover();
     placeAbove(btn, pop);
-    onShow?.();
+    after?.(btn);
   }
-  function hide() {
+  function hide(refocus = false) {
     clearTimeout(timer);
     for (const o of inner().reverse()) o.hide();
     const i = open.indexOf(me);
     if (i >= 0) open.splice(i, 1);
     if (isOpen()) pop.hidePopover();
+    const btn = me.btn;
+    if (refocus && btn?.isConnected) {
+      muted = btn;
+      btn.focus({ preventScroll: true });
+      muted = null;
+    }
   }
   // 里层收起后：外层按指针与焦点的位置决定是否也收起。
   function check() {
@@ -75,34 +94,49 @@ export function hoverPop(btn, pop, onShow) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (busy()) return;
-      const outer = open.filter((o) => o !== me && o.pop.contains(btn));
+      const outer = open.filter((o) => o !== me && o.pop.contains(me.btn));
       hide();
       for (const o of outer.reverse()) o.check();
     }, CLOSE);
   }
-  for (const el of [btn, pop]) {
-    el.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse') show();
+  // 指针离开当前按钮或浮层时稍等收起；别的（共用浮层的）按钮的离开不算。
+  const leave = (el) => (e) => {
+    if (e.pointerType === 'mouse' && (el === pop || el === me.btn)) leaveSoon();
+  };
+  const blur = (el) => () => queueMicrotask(() => (el === pop || el === me.btn) && !within() && leaveSoon());
+  function bind(btn) {
+    btn.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') show(btn);
     });
-    el.addEventListener('pointerleave', (e) => {
-      if (e.pointerType === 'mouse') leaveSoon();
+    btn.addEventListener('pointerleave', leave(btn));
+    btn.addEventListener('focusout', blur(btn));
+    btn.addEventListener('focus', () => {
+      if (muted !== btn && btn.matches(':focus-visible')) show(btn);
     });
-    el.addEventListener('focusout', () => queueMicrotask(() => !within() && leaveSoon()));
   }
-  btn.addEventListener('focus', () => {
-    if (btn.matches(':focus-visible')) show();
+  pop.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse') clearTimeout(timer);
   });
+  pop.addEventListener('pointerleave', leave(pop));
+  pop.addEventListener('focusout', blur(pop));
   pop.addEventListener('focusin', () => clearTimeout(timer));
   // 浏览器自己收起（如另一个 popover 打开）时同步记录；不经 show 打开的（按钮的 popovertarget）也登记，Esc 能收起它。
   pop.addEventListener('toggle', (e) => {
     if (e.newState === 'closed' && open.includes(me)) hide();
-    else if (e.newState === 'open' && !open.includes(me)) {
+    else if (e.newState === 'open' && !open.includes(me) && me.btn) {
       open.push(me);
-      escOn(btn.ownerDocument.defaultView);
+      escOn(me.btn.ownerDocument.defaultView);
     }
   });
   escOn(window);
-  return { show, hide, open: isOpen };
+  return { me, show, hide, bind, open: isOpen };
+}
+
+export function hoverPop(btn, pop, onShow) {
+  const c = popCore(pop, { after: onShow && (() => onShow()) });
+  c.me.btn = btn;
+  c.bind(btn);
+  return { show: () => c.show(btn), hide: () => c.hide(), open: c.open };
 }
 
 export function morePop(btn, pop) {
@@ -118,4 +152,24 @@ export function morePop(btn, pop) {
     if (hit?.parentElement === pop && !hit.matches('.keep-pop')) h.hide();
   });
   return h;
+}
+
+export function sharedPop(pop, opts) {
+  const c = popCore(pop, opts);
+  pop.addEventListener('click', (e) => {
+    const hit = e.target.closest('button');
+    if (hit?.parentElement === pop && !hit.matches('.keep-pop')) c.hide();
+  });
+  return {
+    attach(btn) {
+      btn.setAttribute('aria-haspopup', 'true');
+      btn.setAttribute('aria-expanded', String(c.open() && c.me.btn === btn));
+      c.bind(btn);
+      btn.addEventListener('click', () => c.show(btn));
+    },
+    show: (btn) => c.show(btn),
+    hide: (refocus) => c.hide(refocus),
+    open: c.open,
+    owner: () => (c.open() ? c.me.btn : null),
+  };
 }
