@@ -1,5 +1,5 @@
 // 字幕上的操作与音频卡片的音柱：字幕样式（无底色、白字黑描边）、单击字幕打开字幕列表（高亮、搜索、键盘与点击跳转、随播放更新、Esc / 点外面关闭、
-// 上千条的虚拟列表、画中画窗口里在它自己的文档中打开）、字幕上横向拖动跳到上一条 / 下一条、不是当前曲目时照旧；音频卡片的字幕纵向居中；
+// 上千条的虚拟列表、画中画窗口里在它自己的文档中打开）、右键横向拖动跳到上一条 / 下一条（没有字幕时提示缺少字幕）、左键在字幕上横向拖动快进 / 快退、不是当前曲目时照旧；音频卡片的字幕纵向居中；
 // 没有字幕的音频的音柱（铺满字幕区、播放中跳动、暂停与减少动态效果时静止、不可见或在画中画里时停止、取不到真实音频时退回随机波形且照常播放）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 现场生成，字幕在测试页里现场构造，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -152,54 +152,135 @@ await browserTest(
       'Nothing under the backdrop reacts',
     );
 
-    // ---- 字幕上横向拖动（像滑动屏幕）：向左拖松手时跳到下一条、向右拖跳到上一条的开始时间（一次一条），提示在主窗口的浮层里；
-    // 不算单击（不打开列表、不播放）；Esc 取消。
-    const mouse = (type, x, y) =>
+    // ---- 右键横向拖动（像滑动屏幕）：命中范围与左键的快进 / 快退相同（画面上任何地方，字幕文字上也一样）；
+    // 向左拖松手时跳到下一条、向右拖跳到上一条的开始时间（一次一条），提示在主窗口的浮层里；不算单击（不打开列表、不播放），
+    // 不弹书签面板；Esc 取消。左键在字幕文字上横向拖动是快进 / 快退。
+    const mouse = (type, x, y, button = 'left') =>
       cdp('Input.dispatchMouseEvent', {
         type,
         x,
         y,
-        button: 'left',
-        buttons: type === 'mouseReleased' ? 0 : 1,
+        button,
+        buttons: type === 'mouseReleased' ? 0 : button === 'right' ? 2 : 1,
         clickCount: 1,
       });
-    const cueDrag = async (dx, { release = true, cancel = false } = {}) => {
-      await wait(() => js(`!!cueEl(${N(CLIP)})&&hudText()===null`), 'a cue to drag, no hint left');
-      const [x, y] = await center(`cueEl(${N(CLIP)})`);
-      await mouse('mousePressed', x, y);
+    const panelOpen = () => js(`!!document.querySelector('.bm-panel:not([hidden])')`);
+    // where：'cue' 按在字幕文字上，'picture' 按在画面上半部（离字幕远）。
+    const drag = async (
+      dx,
+      { release = true, cancel = false, button = 'right', where = 'cue', name = CLIP, dy = 1, snap = null } = {},
+    ) => {
+      await wait(
+        () => js((where === 'cue' ? `!!cueEl(${N(name)})&&` : '') + 'hudText()===null'),
+        'a place to drag, no hint left',
+      );
+      const [x, y] =
+        where === 'cue'
+          ? await center(`cueEl(${N(name)})`)
+          : where === 'card'
+            ? await center(`node(${N(name)}).querySelector('.mv-card>.mv-subs')`)
+            : await js(
+                `(()=>{const r=node(${N(name)}).querySelector('video').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/4];})()`,
+              );
+      await mouse('mousePressed', x, y, button);
       const texts = [];
       for (let i = 1; i <= 8; i++) {
-        await mouse('mouseMoved', x + (dx * i) / 8, y + 1);
+        await mouse('mouseMoved', x + (dx * i) / 8, y + (dy * i) / 8, button);
         await js('frame()');
         texts.push(await js('hudText()'));
       }
+      if (snap) await shot(snap); // 拖动中的提示浮层（亮色）
       if (cancel) await esc();
-      if (release) await mouse('mouseReleased', x + dx, y + 1);
+      if (release) await mouse('mouseReleased', x + dx, y + dy, button);
+      await js('frame()');
       return texts.filter(Boolean);
     };
     await at(CLIP, 1.6);
-    let texts = await cueDrag(-60);
+    let texts = await drag(-60, { snap: 'sublist-cue-hint' });
     assert.deepEqual(
       [...new Set(texts)],
       ['Next subtitle → 0:03'],
-      'Dragged left: one step forward: ' + JSON.stringify(texts),
+      'Right-dragged left: one step forward: ' + JSON.stringify(texts),
     );
     await at(CLIP, 3);
     await delay(250);
-    assert.deepEqual([await paused(CLIP), await js('state()')], [true, null], 'A drag is not a click');
-    texts = await cueDrag(60);
-    assert.deepEqual([...new Set(texts)], ['Previous subtitle → 0:01'], 'Dragged right: one step back');
+    assert.deepEqual(
+      [await paused(CLIP), await js('state()'), await panelOpen()],
+      [true, null, false],
+      'A drag is not a click, no bookmark panel',
+    );
+    texts = await drag(60, { where: 'picture' });
+    assert.deepEqual(
+      [...new Set(texts)],
+      ['Previous subtitle → 0:01'],
+      'Right-dragged right on the picture: one step back',
+    );
     await at(CLIP, 1.5);
-    await cueDrag(200); // 拖得再远也只跳一条
+    await delay(250);
+    assert.equal(await panelOpen(), false, 'No bookmark panel after a right drag on the picture');
+    await drag(200); // 拖得再远也只跳一条
     await at(CLIP, 0);
-    texts = await cueDrag(60);
+    texts = await drag(60);
     assert.deepEqual([...new Set(texts)], ['No previous subtitle']);
     await delay(250);
     assert.equal(await js(`el(${N(CLIP)}).currentTime`), 0, 'Nothing before the first');
     await wait(() => js(`document.querySelector('.mv-hud').hidden`), 'hint hides');
-    await cueDrag(-60, { cancel: true });
+    await drag(-60, { cancel: true });
     await delay(250);
-    assert.deepEqual([await js(`el(${N(CLIP)}).currentTime`), await js('hudText()')], [0, null], 'Esc cancels');
+    assert.deepEqual(
+      [await js(`el(${N(CLIP)}).currentTime`), await js('hudText()'), await panelOpen()],
+      [0, null, false],
+      'Esc cancels',
+    );
+    // 左键在字幕文字上横向拖动：快进 / 快退（不跳字幕、不打开列表）。
+    texts = await drag(40, { button: 'left' });
+    assert.deepEqual([...new Set(texts)], ['+0:02 → 0:02'], 'Left drag on the cue seeks: ' + JSON.stringify(texts));
+    await at(CLIP, 2);
+    await delay(250);
+    assert.deepEqual([await paused(CLIP), await js('state()')], [true, null], 'Seeking is not a click');
+    // 右键竖向拖动：不滚动正文；没有横向拖动，松手照常是右键（打开书签面板）。
+    const top0 = await js('reader.scrollTop');
+    texts = await drag(0, { dy: 80 });
+    assert.deepEqual(texts, [], 'No hint for an upright drag');
+    assert.equal(await js('reader.scrollTop'), top0, 'A right drag never scrolls');
+    await wait(panelOpen, 'the right click still opens the bookmark panel');
+    await esc();
+    await wait(async () => !(await panelOpen()), 'panel closed');
+    // 按下时就触发右键菜单事件的系统（macOS、Linux）：手势中的 contextmenu 先扣下，横向拖动过的不再打开面板，竖向的松手时补发、打开面板。
+    const early = async (dx, dy) => {
+      const [x, y] = await center(`cueEl(${N(CLIP)})`);
+      await mouse('mousePressed', x, y, 'right');
+      await js(
+        `cueEl(${N(CLIP)}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:${x},clientY:${y}}))`,
+      );
+      const held = await panelOpen();
+      for (let i = 1; i <= 8; i++) {
+        await mouse('mouseMoved', x + (dx * i) / 8, y + (dy * i) / 8, 'right');
+        await js('frame()');
+      }
+      await mouse('mouseReleased', x + dx, y + dy, 'right');
+      await delay(250);
+      return [held, await panelOpen()];
+    };
+    assert.deepEqual(
+      await early(-60, 1),
+      [false, false],
+      'Early context menu event: held, dropped after a sideways drag',
+    );
+    await at(CLIP, 3);
+    await wait(() => js('hudText()===null'), 'hint hides');
+    assert.deepEqual(await early(0, 80), [false, true], 'Early context menu event: replayed after an upright drag');
+    await esc();
+    await wait(async () => !(await panelOpen()), 'panel closed');
+    // 右键没有拖动：照常打开书签面板。
+    const [cx, cy] = await center(`cueEl(${N(CLIP)})`);
+    await mouse('mousePressed', cx, cy, 'right');
+    await mouse('mouseReleased', cx, cy, 'right');
+    await wait(panelOpen, 'a plain right click opens the bookmark panel');
+    await esc();
+    await wait(async () => !(await panelOpen()), 'panel closed');
+    await js(`el(${N(CLIP)}).currentTime=0`);
+    await at(CLIP, 0);
     await shot('sublist-drag');
 
     // ---- 上千条：虚拟列表只画看得到的行，滚到底看得到最后一条；搜索也照常。
@@ -302,6 +383,26 @@ await browserTest(
     await wait(() => js(`el(${N(BARE)}).currentTime>${t0}+0.3&&!el(${N(BARE)}).paused`), 'playback unaffected');
     await js(`el(${N(BARE)}).pause()`);
 
+    // ---- 当前曲目没有字幕：右键横向拖动只提示缺少字幕（按方向），不定位、不弹书签面板。
+    const bareAt = await js(`el(${N(BARE)}).currentTime`);
+    assert.deepEqual(
+      [...new Set(await drag(-60, { where: 'card', name: BARE }))],
+      ["No subtitles: can't go to the next subtitle"],
+      'No subtitles, dragged left',
+    );
+    await wait(() => js('hudText()===null'), 'hint hides');
+    assert.deepEqual(
+      [...new Set(await drag(60, { where: 'card', name: BARE }))],
+      ["No subtitles: can't go to the previous subtitle"],
+      'No subtitles, dragged right',
+    );
+    await delay(250);
+    assert.deepEqual(
+      [await js(`el(${N(BARE)}).currentTime`), await panelOpen()],
+      [bareAt, false],
+      'Nothing jumps, no bookmark panel',
+    );
+
     // ---- 画中画窗口：字幕在那个窗口里，列表也在那个窗口里打开（不在主窗口），大小随窗口。
     await tap(`#reader .page[data-name="${SONG}"] .mv-card [data-control="pip"]`);
     await wait(
@@ -330,7 +431,7 @@ await browserTest(
       'subtitle style (no background, outlined white text); a click on the cue of the current track opens the subtitle list ' +
       '(modal, highlight and selection on the current cue, search, arrows / Enter / click jump without playing, follows playback, Esc / outside click close, ' +
       '1500 cues virtualised, opens in the picture-in-picture window of the subtitle); other media: a click on the cue plays as before; ' +
-      'sideways drag on the cue jumps one cue like swiping a screen (left: next, right: previous) with the hint (none before the first, Esc cancels, not a click); audio card cue centred; ' +
+      'right-button sideways drag anywhere on the picture jumps one cue like swiping a screen (left: next, right: previous) with the hint (none before the first, a missing-subtitles hint without subtitles, Esc cancels, not a click, no bookmark panel; an upright right drag does not scroll, a plain right click still opens the panel); a left drag on the cue seeks; audio card cue centred; ' +
       'bars across the subtitle area moving while playing (' +
       mode +
       ' in this browser), still when paused / reduced motion, stopped out of view and in picture-in-picture, random without capture and playback unaffected'

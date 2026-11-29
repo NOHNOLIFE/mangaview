@@ -177,8 +177,9 @@
   height: 11px;
 }
 
-/* 提示浮层（hud.mjs）：调音量、快进 / 快退。主窗口在阅读区中部；画中画面板里的是同一个组件、同一套样式，只按内容区缩小字号
-   （pipview.css），所以内部尺寸都按 em 写（字号 14px 时即 10px 间距、16px 边距、20px 图标、96px 音量条）。 */
+/* 提示浮层（hud.mjs）：调音量、快进 / 快退、跳字幕。主窗口在阅读区中部；画中画面板里的是同一个组件、同一套样式，只按内容区缩小字号
+   （pipview.css），所以内部尺寸都按 em 写（字号 14px 时即 10px 间距、16px 边距、20px 图标、96px 音量条）。
+   亮色配色（浅色底、深色字与图标，在深色界面与画面上都显眼），与长按进度环同一套，变量在 style.css（--hint-*）。 */
 .mv-hud {
   position: fixed;
   z-index: 8;
@@ -188,14 +189,14 @@
   align-items: center;
   gap: 0.715em;
   padding: 0.715em 1.143em;
-  border: 1px solid var(--line2);
+  border: 1px solid var(--hint-line);
   border-radius: 1em;
-  background: rgba(24, 25, 29, 0.96);
-  box-shadow: var(--shadow);
+  background: var(--hint-bg);
+  box-shadow: var(--hint-shadow);
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
+  color: var(--hint-ink);
   transform: translateX(-50%);
   pointer-events: none;
   white-space: nowrap;
@@ -206,12 +207,12 @@
 .mv-hud .i {
   width: 1.43em;
   height: 1.43em;
-  color: var(--accent);
+  color: var(--hint-accent);
 }
 .mv-hud-bar {
   flex: none;
   width: 6.86em;
   height: 0.286em;
   border-radius: 0.143em;
-  background: linear-gradient(90deg, var(--accent) calc(var(--v, 0) * 100%), rgba(255, 255, 255, 0.2) 0);
+  background: linear-gradient(90deg, var(--hint-accent) calc(var(--v, 0) * 100%), var(--hint-track) 0);
 }

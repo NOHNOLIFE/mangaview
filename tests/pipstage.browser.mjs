@@ -1,5 +1,5 @@
 // 画中画面板的内容区与主窗口的画面是同一套交互（src/media/surface.mjs）、同一个提示浮层（src/media/hud.mjs）：
-// 单击播放 / 暂停（按钮、占位的「在画中画显示」除外，拖动之后不算），横向拖动定位，字幕上横向拖动与主窗口同一方向（向左下一条），竖向拖动什么也不做；
+// 单击播放 / 暂停（按钮、占位的「在画中画显示」除外，拖动之后不算），横向拖动定位（字幕上也是），右键横向拖动跳字幕与主窗口同一方向（向左下一条），竖向拖动什么也不做；
 // 面板里的操作（内容区拖动、窗口里的按键、时间处的快退 / 快进）提示都显示在面板里，样式与主窗口的相同、随内容区缩放；
 // 音频没有字幕时画中画里不显示音柱（页内音频卡片的不变）；字幕加大、离底部 max(20px, 8%)，浮出的功能栏盖住时让到它上面；
 // 内容区上转滚轮调音量（每格 5%），提示在面板里。
@@ -140,13 +140,13 @@ try {
     window.pkey=(key,code,type='keydown')=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true}));
     window.mainHud=()=>document.querySelector('body>.mv-hud');
     window.hudOf=root=>{const h=root.querySelector('.pip-stage>.mv-hud');return h&&!h.hidden?h.querySelector('.mv-hud-text').textContent:null;};`);
-  const mouse = (type, x, y) =>
+  const mouse = (type, x, y, button = 'left') =>
     cdp('Input.dispatchMouseEvent', {
       type,
       x,
       y,
-      button: 'left',
-      buttons: type === 'mouseReleased' ? 0 : 1,
+      button,
+      buttons: type === 'mouseReleased' ? 0 : button === 'right' ? 2 : 1,
       clickCount: 1,
     });
   const at = (name, t) => wait(() => js(`Math.abs(elOf('${name}').currentTime-${t})<0.05`), name + ' at ' + t);
@@ -186,30 +186,42 @@ try {
   await mouse('mouseMoved', ...B(100, 100));
   await wait(async () => !(await dockShown()), 'controls fade out');
 
-  // ---- 字幕上横向拖动与主窗口同一方向（像滑动屏幕）：向左拖是下一条、向右拖是上一条，提示在面板里（只有一条字幕：两边都没有）。
-  const cueDrag = async (dx) => {
+  // ---- 右键横向拖动跳字幕，与主窗口同一方向（像滑动屏幕）：向左拖是下一条、向右拖是上一条，提示在面板里（只有一条字幕：两边都没有）；
+  // 命中范围与左键的快进 / 快退相同（内容区上任何地方）。左键在字幕上横向拖动是快进 / 快退。
+  const cueDrag = async (dx, { button = 'right', where = 'cue' } = {}) => {
     const [x, y] = await js(
-      `(()=>{const r=box.querySelector('.mv-screen .mv-cue').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+      where === 'cue'
+        ? `(()=>{const r=box.querySelector('.mv-screen .mv-cue').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`
+        : `(()=>{const r=box.querySelector('.pip-stage').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/3];})()`,
     );
-    await mouse('mousePressed', x, y);
+    await mouse('mousePressed', x, y, button);
     const texts = new Set();
     for (let i = 1; i <= 6; i++) {
-      await mouse('mouseMoved', x + (dx * i) / 6, y + 1);
+      await mouse('mouseMoved', x + (dx * i) / 6, y + 1, button);
       await js('frame()');
       const s = await js('hudOf(box)');
       if (s) texts.add(s);
     }
-    await mouse('mouseReleased', x + dx, y + 1);
+    await mouse('mouseReleased', x + dx, y + 1, button);
     await wait(() => js('hudOf(box)===null'), 'the cue hint hides');
     return [...texts];
   };
-  assert.deepEqual(await cueDrag(-60), ['No next subtitle'], 'Dragged left on the subtitle: the next one');
-  assert.deepEqual(await cueDrag(60), ['No previous subtitle'], 'Dragged right on the subtitle: the previous one');
+  assert.deepEqual(await cueDrag(-60), ['No next subtitle'], 'Right-dragged left on the subtitle: the next one');
+  assert.deepEqual(
+    await cueDrag(60, { where: 'picture' }),
+    ['No previous subtitle'],
+    'Right-dragged right on the picture: the previous one',
+  );
   assert.deepEqual(
     [await js(`elOf('${CLIP}').currentTime`), await paused(CLIP)],
     [1, true],
     'Nothing to jump to, not a click',
   );
+  assert.deepEqual(await cueDrag(40, { button: 'left' }), ['+0:02 → 0:03'], 'Left drag on the subtitle seeks');
+  await at(CLIP, 3);
+  assert.equal(await paused(CLIP), true, 'Seeking is not a click');
+  await js(`elOf('${CLIP}').currentTime=1`);
+  await at(CLIP, 1);
 
   // ---- 单击内容区：播放 / 暂停当前曲目（与主窗口点画面一样），主窗口不滚动、不翻屏。
   await click(...B(240, 200));

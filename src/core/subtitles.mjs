@@ -1,6 +1,6 @@
 // 外挂字幕（.srt .vtt .ass .ssa .lrc）的解码与解析（纯逻辑）。只取文字和时间：样式标签、特效、定位、绘图指令一律去掉；
 // 输出统一的 cue 列表 [{start,end,text}]（秒，按开始时间排序），坏数据跳过、不报错。与媒体的配对只看文件名，见 model.mjs pairSubs。
-// 另有字幕列表与字幕上的拖动（media/sublist.mjs、media/surface.mjs）用的规则：某一时刻对应哪一条（cueIndex）、拖动的方向（cueDir：向左拖为下一条，
+// 另有字幕列表与媒体画面上右键横向拖动跳字幕（media/sublist.mjs、media/surface.mjs）用的规则：某一时刻对应哪一条（cueIndex）、拖动的方向（cueDir：向左拖为下一条，
 // 像滑动屏幕）、上一条 / 下一条（cueStep）、搜索（findCues）。
 import { extOf } from './model.mjs';
 
@@ -244,11 +244,11 @@ export function cueIndex(cues, t) {
   return Math.max(0, lastStarted(cues, t));
 }
 
-// ---- 拖动的方向（像滑动屏幕：内容随手指移动，向左拖带出下一条，向右拖回到上一条）：横向位移 dx 对应的 dir（下一条 1、上一条 -1），
+// ---- 右键拖动的方向（像滑动屏幕：内容随手指移动，向左拖带出下一条，向右拖回到上一条）：横向位移 dx 对应的 dir（下一条 1、上一条 -1），
 // dx 为 0 时沿用 prev（没有时为下一条）。画面上的快进 / 快退不同：向右为快进（core/scrub.mjs）。
 export const cueDir = (dx, prev = 0) => (dx < 0 ? 1 : dx > 0 ? -1 : prev || 1);
 
-// ---- 上一条 / 下一条（字幕上横向拖动，dir 为 -1 / 1，由 cueDir 得出）：返回要跳到的那一条的序号，没有为 -1。t 带 EPS 的容差
+// ---- 上一条 / 下一条（媒体画面上右键横向拖动，dir 为 -1 / 1，由 cueDir 得出）：返回要跳到的那一条的序号，没有为 -1。t 带 EPS 的容差
 // （跳到某条的开始时间后，播放位置可能比它略早一点）。
 // 下一条：开始时间晚于 t 的第一条。上一条：正在显示某条时是它之前开始的最近一条（同一时间开始的几条算一条），
 // 没有正在显示的时是 t 之前开始的最近一条（回到刚刚显示过的那一句）。

@@ -1106,6 +1106,18 @@ h2 {
   --leave-x: 16px;
 }
 
+/* 操作当下出现在画面中部的提示用亮色（深色界面、深色画面上一眼能看到）：长按进度环（.hold）与提示浮层（media/media.css 的 .mv-hud，
+   主窗口与画中画共用）同一套配色。浅色底、深色字与图标，文字对比度 16:1，强调色与区段配色取深一档（对比度 4.5:1 以上）。
+   底部的页码提示（#hud）与通知条（#notice）仍是深色。 */
+:root {
+  --hint-bg: #f5f5f7;
+  --hint-ink: #17181c;
+  --hint-line: rgba(0, 0, 0, 0.12);
+  --hint-track: rgba(0, 0, 0, 0.14);
+  --hint-accent: #c8431f;
+  --hint-sec: #1d6fc2;
+  --hint-shadow: 0 10px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
 /* 长按进度环：长按 G / Enter 添加书签、长按翻页键切书共用（ui/dom.mjs 的 holdRing，即 ctx.ring）。 */
 .hold {
   position: fixed;
@@ -1116,11 +1128,11 @@ h2 {
   justify-items: center;
   gap: 10px;
   padding: 18px 22px 14px;
-  border: 1px solid var(--line2);
+  border: 1px solid var(--hint-line);
   border-radius: 18px;
-  background: var(--glass);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--shadow);
+  background: var(--hint-bg);
+  box-shadow: var(--hint-shadow);
+  color: var(--hint-ink);
   font-size: 13.5px;
   font-weight: 600;
   transform: translate(-50%, -50%);
@@ -1146,10 +1158,10 @@ h2 {
   stroke-width: 3;
 }
 .hold-ring .track {
-  stroke: rgba(255, 255, 255, 0.12);
+  stroke: var(--hint-track);
 }
 .hold-ring .fill {
-  stroke: var(--accent);
+  stroke: var(--hint-accent);
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
   stroke-linecap: round;
@@ -1158,14 +1170,14 @@ h2 {
 .hold-dial .i {
   width: 22px;
   height: 22px;
-  color: var(--accent);
+  color: var(--hint-accent);
 }
 /* 长按添加区段书签（.sec）：进度环与图标用区段配色。 */
 .hold.sec .hold-ring .fill {
-  stroke: var(--sec);
+  stroke: var(--hint-sec);
 }
 .hold.sec .hold-dial .i {
-  color: var(--sec);
+  color: var(--hint-sec);
 }
 .hold.done .fill {
   stroke-dashoffset: 0;
