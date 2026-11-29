@@ -140,7 +140,7 @@ await browserTest(
       );
     }
 
-    // ==== 1. 书架书签栏（格子不窄于 210px，与全屏书签同样的边距）====
+    // ==== 1. 书架书签栏（格子不窄于 106px，与全屏书签同样的边距）====
     await delay(300);
     await shot('marktiles-dock');
     await checkList('#shelfmarks .bm-item', `e.querySelector(':scope>.bm-thumb')`, 'dock');
@@ -150,7 +150,7 @@ await browserTest(
         `getComputedStyle(document.querySelector('#shelfmarks .bm-item[data-id="s1"] .bm-row>.bm-type>.i')).display`,
       ),
       'block',
-      'Dock cells (at least 210px) keep the type icon',
+      'Dock cells (at least 106px) keep the type icon',
     );
 
     // ==== 2. 书签面板 + 就地改名 ====

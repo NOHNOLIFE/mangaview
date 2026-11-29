@@ -11,13 +11,14 @@ import { vgrid } from '../ui/vgrid.mjs';
 const DWELL = 150,
   BROWSE = 1500; // DWELL：与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge。BROWSE：手动滚动书架书签列表后这段时间内不自动定位
 // 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度
-// （210px：栏窄于两列所需的宽度时是一列，格子不会窄到要收紧文字的程度），组间距。
+// （106px：栏窄于两列所需的宽度时是一列），组间距。NARROW：格子不宽于它时用窄格子的样式（bookmarks.css 的 .bm-narrow）。
 const PAD = 0,
-  CELL = 210,
+  CELL = 106,
   GAP = 0,
-  SPACE = 6;
+  SPACE = 6,
+  NARROW = 110;
 // 左右两侧栏（这里与右侧缩略图栏 reader/panel.mjs）拖宽度的共同下限，只在这里定义：书架书签栏刚好放下一列最窄的格子——
-// 格子 CELL + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px（共 227px）。
+// 格子 CELL + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px（共 123px）。
 // 已保存的更小的宽度读入时夹到它（width）。
 export const SIDE_MIN = CELL + 5 + 11 + 1;
 export function install(ctx, S) {
@@ -206,6 +207,7 @@ export function install(ctx, S) {
         },
       ),
     );
+    dockList.classList.toggle('bm-narrow', vg.layout?.w <= NARROW);
     markNear(false);
   }
   // 列表显示、改变宽度时重排；变高只补齐可见范围。

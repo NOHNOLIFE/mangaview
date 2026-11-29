@@ -86,7 +86,7 @@ await browserTest(
     );
     assert.deepEqual(
       await js(
-        `[filebar.querySelectorAll('.fb-line .mv-sep.file').length,Math.round(parseFloat(filebar.querySelector('.fb-line .mv-mk.mark').style.left)*10)/10,filebar.querySelector('.fb-time .mv-clock').textContent]`,
+        `[+(filebar.querySelector('.fb-line .mv-track')?.dataset.gaps||0),Math.round(parseFloat(filebar.querySelector('.fb-line .mv-mk.mark').style.left)*10)/10,filebar.querySelector('.fb-time .mv-clock').textContent]`,
       ),
       [1, 28.6, '0:02 / 0:07'],
       'One file separator; the mark at 2 s of 7 s; position / axis length',
@@ -119,7 +119,7 @@ await browserTest(
     );
     assert.deepEqual(
       await js(
-        `[[...box.querySelectorAll('.pip-head.tb-head .pip-head-end > [data-id]')].map(b=>b.dataset.id),box.querySelectorAll('.pip-line.tb-line .mv-sep.file').length,box.querySelectorAll('.pip-line .mv-mk.mark').length]`,
+        `[[...box.querySelectorAll('.pip-head.tb-head .pip-head-end > [data-id]')].map(b=>b.dataset.id),+(box.querySelector('.pip-line.tb-line .mv-track')?.dataset.gaps||0),box.querySelectorAll('.pip-line .mv-mk.mark').length]`,
       ),
       [['bookmark', 'section', 'pin'], 1, 1],
       'PiP: the same rows; the merged axis with the mark',

@@ -208,7 +208,7 @@ try {
   await wait(() => js("document.body.classList.contains('docked')&&!!rail('02 clip.webm')"), 'strip pinned');
   await delay(300);
   assert.equal(await js("!!preview.querySelector('.viewport-marker')"), false, 'No viewport area in the strip');
-  // 缩略图栏只为可见范围建格子：逐个滚到那一格再量（格子按 210px 宽排，一屏只放得下三四格）。
+  // 缩略图栏只为可见范围建格子：逐个滚到那一格再量（格子按 106px 宽排，一屏只放得下三四格）。
   const ratios = await js(
     "(async()=>{const [m,s]=await Promise.all([import('./src/core/model.mjs'),import('./src/reader/session.mjs')]);const r=m.cellRatio(s.current.pages),media=[];" +
       "for(const n of ['02 clip.webm','03 song.wav','05 tail.wav']){preview.dispatchEvent(new WheelEvent('wheel'));preview.scrollTop=s.view.panes[1].starts[s.current.pages.findIndex(p=>p.name===n)];" +
@@ -301,7 +301,7 @@ try {
   await shot('filecard-strip-card');
   await move(300, 450);
   await wait(() => js('!card()'), 'gone when the pointer leaves');
-  // 05 tail.wav 在缩略图栏的下方（格子按 210px 宽排）：先把缩略图栏滚到它的下沿贴着栏底。
+  // 05 tail.wav 在缩略图栏的下方（格子按 106px 宽排）：先把缩略图栏滚到它的下沿贴着栏底。
   await js(
     "import('./src/reader/session.mjs').then(s=>{preview.dispatchEvent(new WheelEvent('wheel'));const st=s.view.panes[1].starts,i=s.current.pages.findIndex(p=>p.name==='05 tail.wav');preview.scrollTop=st[i+1]-preview.clientHeight;})",
   );

@@ -97,7 +97,7 @@ await browserTest(
       () => js(`box.querySelector('.pip-line .mv-clock').textContent.endsWith('/ 0:05')`),
       'the panel bar on the merged axis',
     );
-    assert.equal(await js(`box.querySelectorAll('.pip-line .mv-sep.file').length`), 2, 'Two file separators');
+    assert.equal(await js(`+(box.querySelector('.pip-line .mv-track')?.dataset.gaps||0)`), 2, 'Two file separators');
     await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); // 收起选项（它盖在进度条上方）
     await wait(() => js('!mb.open()'), 'options closed');
     await click(

@@ -229,7 +229,7 @@ try {
   // 悬停不跳转，点击才跳转（跨书）。
   const item = (b, n) => box(`#shelfmarks .sm-book:nth-child(${b}) .bm-item:nth-child(${n}) .bm-thumb`);
   await laid(10); // 打开列表后正文变窄重排，等位置稳定再比较
-  // 格子无缝拼接（同缩略图栏）：组占满列表宽度（到调宽手柄或滚动条），格子之间没有间距、没有圆角；组之间留空。260px 宽时是一列（格子不窄于 210px）。
+  // 格子无缝拼接（同缩略图栏）：组占满列表宽度（到调宽手柄或滚动条），格子之间没有间距、没有圆角；组之间留空。260px 宽时是一列（格子不窄于 106px）。
   {
     const g = await js(`(()=>{const R=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];},
       s=[...document.querySelectorAll('#shelfmarks .sm-book')],l=document.querySelector('#shelfmarks .sm-list'),a=[...s[0].querySelectorAll('.bm-item')],
@@ -248,7 +248,7 @@ try {
     assert.ok(Math.abs(i2[1] - i1[3]) <= 0.5 && i2[0] === i1[0], 'No gap between tiles: ' + JSON.stringify(g));
     assert.ok(Math.abs(g.groups[1][1] - g.groups[0][3] - 6) <= 0.5, 'Space between books: ' + JSON.stringify(g));
   }
-  // 最小宽度（与缩略图栏共用的 SIDE_MIN，227px）：拖到最窄正好是一列 210px 的格子（不被调宽手柄、滚动条挡住），再拖回 260px。
+  // 最小宽度（与缩略图栏共用的 SIDE_MIN，123px）：拖到最窄正好是一列 106px 的格子（不被调宽手柄、滚动条挡住），再拖回 260px。
   {
     const grip = await box('#shelfmarks .sm-grip');
     await mouse('mouseMoved', grip.x, grip.y);
@@ -269,7 +269,7 @@ try {
         room:l.clientWidth-parseFloat(getComputedStyle(l).paddingRight)};})`);
     assert.equal(n.w, n.min, 'Dragged to the minimum: ' + JSON.stringify(n));
     assert.ok(
-      n.cols === 1 && n.tile >= 210 && n.tile <= 222 && n.fits,
+      n.cols === 1 && n.tile >= 106 && n.tile <= 118 && n.fits,
       'One column of the narrowest tiles: ' + JSON.stringify(n),
     );
     await shot('shelfmarks-min');
@@ -476,7 +476,7 @@ try {
   await mouse('mouseMoved', 600, 400);
   await goto(4, 0.75);
   await wait(async () => /^(hidden )?Alpha · Page 5$/.test(await marked()));
-  // 格子高（不窄于 210px）：先让当前标记贴着列表顶部，下一格也完整可见；读到下一个书签时标记跟过去，列表不动。
+  // 格子高（不窄于 106px）：先让当前标记贴着列表顶部，下一格也完整可见；读到下一个书签时标记跟过去，列表不动。
   await js(
     `(()=>{const l=${smList},a=l.querySelector('.bm-item.active');l.scrollTop+=Math.floor(a.getBoundingClientRect().top-l.getBoundingClientRect().top)-4;})()`,
   );

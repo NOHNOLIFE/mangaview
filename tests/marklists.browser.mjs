@@ -85,7 +85,7 @@ await browserTest(
     assert.ok(dock.nodes < 3000, 'Dock nodes are bounded: ' + dock.nodes);
     assert.ok(dock.calls < 300, 'Thumbnails read only for built items: ' + dock.calls);
     assert.deepEqual([dock.active, dock.current, dock.seen], ['m9_49', true, true], 'Located on the nearest bookmark');
-    // 阅读滚动：高亮跟随，不重建也不滚动列表（新的当前标记本来就完整可见时）。格子高（不窄于 210px），先让前一格完整可见。
+    // 阅读滚动：高亮跟随，不重建也不滚动列表（新的当前标记本来就完整可见时）。格子高（不窄于 106px），先让前一格完整可见。
     await js(
       `(()=>{const l=${list},p=l.querySelector('.bm-item.active').previousElementSibling;l.scrollTop+=Math.floor(p.getBoundingClientRect().top-l.getBoundingClientRect().top)-4;})()`,
     );

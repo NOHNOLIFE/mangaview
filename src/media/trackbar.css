@@ -1,7 +1,7 @@
 /* 标题行 + 播放行（trackbar.mjs，文件栏与画中画功能栏共用）的共同样式；各处的尺寸、间距在宿主的样式表里（filebar.css、pipview.css）。
    标题行（.tb-head）：三列网格，两侧列等分剩余宽度（右列至少放得下按钮），文件名（.tb-name）在正中，长到放不下居中时向左让出、不压住按钮；
    右端的按钮区（.tb-tools）靠右排列。播放行（.tb-line）：播放键（.tb-play，圆形描边）、进度条（占满剩余宽度，播放中为强调色）、时间。
-   另有进度条上的分隔（marks.mjs：同一文件的 span 之间 .mv-sep 是细的暗色分隔，不同文件之间 .mv-sep.file 是更高、更亮的分隔）
+   另有进度条上的分隔（marks.mjs：同一文件的 span 之间 .mv-sep 是细的暗色分隔；不同文件之间不画线，轨道在交界处留一道小缝，由 marks.mjs 给 .mv-track 加遮罩）
    与悬停预览的浮层（peek.mjs .mv-peek：画面 / 音频的图、字幕、时间；popover，不拦指针）。 */
 .tb-head {
   display: grid;
@@ -71,13 +71,6 @@
   border-radius: 1px;
   background: rgba(0, 0, 0, 0.85);
   pointer-events: none;
-}
-.mv-sep.file {
-  width: 3px;
-  height: 16px;
-  margin: -8px 0 0 -1.5px;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
 }
 /* ---- 悬停预览（peek.mjs）：指针上方的小浮层，宽度固定（画面 240px），内容自上而下：画面或音频的图、字幕（至多 3 行）、时间。 */
 .mv-peek {

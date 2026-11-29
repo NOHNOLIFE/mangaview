@@ -5,6 +5,8 @@ import { list, isMedia } from '../marks/list.mjs';
 // 播放器上的书签：进度条上的书签标记与区段、「添加书签」「添加区段书签」按钮（音频卡片与文件栏）。由 marks/bookmarks.mjs 安装（S 为书签模块的共享对象）。
 // 进度条标记只依赖进度条元素本身（drawBar / wireBar：给一个进度条和它的书、页、时长、定位函数（以及可选的时间轴，core/timeline.mjs）就能画、能交互），
 // 不依赖它所在的面板；标记的提示建在进度条所在的文档里。
+const GAP = 3, // 合并进度条上不同文件之间的缝（像素）
+  GAP_MIN = 0.012; // 缝两侧的段至少占轴长的这个比例
 const NEAR = 9; // 指针离标记这么多像素以内算指向它（挤在一起时取最近的）
 export function install(ctx, S) {
   const { t, make } = ctx;
@@ -13,7 +15,7 @@ export function install(ctx, S) {
   // 提示两端的时间与名称；点击跳到该标记的时间。键盘聚焦标记同样。
   // 进度条按时间轴画（core/timeline.mjs）：tl 省略时是这个文件自己的——开着影音折叠模式（ctx.transport.sectionsMedia）且它有区段时为区段并集
   // （与 shell.mjs makeBar 同一映射），否则整个文件；宿主可传入别的时间轴（合并进度条，trackbar.mjs），这时画出轴上所有文件的标记。
-  // 落在 span 之外的标记不画；相邻 span 之间画分隔（.mv-sep），前后是不同的文件时是更明显的分隔（.mv-sep.file，样式在 trackbar.css）。
+  // 落在 span 之外的标记不画；同一文件相邻的 span 之间画分隔（.mv-sep，样式在 trackbar.css），不同文件之间不画线、轨道留一道小缝（虚线的样子）。
   // 整个文件的轴上，区段的并集以外变暗（.mv-dim，开着影音折叠模式时才显示，见 media.css）。
   // seek(t, {book, page})：点击标记时定位（第二个参数是标记所在的文件）。
   function drawBar(bar, book, page, d, seek, tl = null) {
@@ -53,10 +55,36 @@ export function install(ctx, S) {
     const pct = (u) => Math.min(100, Math.max(0, (u / L) * 100)) + '%',
       out = [],
       marks = [];
-    for (const s of seps(tl)) {
-      const sep = make('i', s.file ? 'mv-sep file' : 'mv-sep');
-      sep.style.left = pct(s.u);
-      out.push(sep);
+    // 分隔：同一文件的 span 之间画一道细线（.mv-sep）；不同文件之间不画线，轨道在交界处留一道 GAP 像素的缝（遮罩），整条轨道像一段段的虚线。
+    // 两侧的段都不短于轴长的 GAP_MIN 才留缝：大量很短的文件挤在一起时不留，轨道不至于被缝占满。
+    const cuts = seps(tl),
+      edges = [0, ...cuts.map((s) => s.u), L],
+      gaps = [];
+    cuts.forEach((s, k) => {
+      if (!s.file) {
+        const sep = make('i', 'mv-sep');
+        sep.style.left = pct(s.u);
+        out.push(sep);
+      } else if (s.u - edges[k] >= L * GAP_MIN && edges[k + 2] - s.u >= L * GAP_MIN) gaps.push((s.u / L) * 100);
+    });
+    const track = bar.querySelector('.mv-track');
+    if (track) {
+      const h = GAP / 2 + 'px',
+        mask = gaps.length
+          ? 'linear-gradient(to right,#000 0,' +
+            gaps
+              .map(
+                (p) =>
+                  `#000 calc(${p}% - ${h}),transparent calc(${p}% - ${h}),transparent calc(${p}% + ${h}),#000 calc(${p}% + ${h})`,
+              )
+              .join(',') +
+            ',#000 100%)'
+          : '';
+      track.style.maskImage = mask;
+      track.style.webkitMaskImage = mask;
+      if (gaps.length)
+        track.dataset.gaps = gaps.length; // 缝的数量（测试用）
+      else delete track.dataset.gaps;
     }
     // 变暗：整个文件的轴上，所有区段的并集以外的部分（没有区段时不画）。
     if (own && !folded && L) {

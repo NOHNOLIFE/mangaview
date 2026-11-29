@@ -118,7 +118,7 @@ try {
   await js('reader.scrollTop=0');
   await delay(300);
   await js(`document.querySelector('#bar [data-act="preview"]').click()`);
-  // 缩略图栏的格子按 210px 宽排，可见的几页可能都已在会话缓存里（直接是 <img>），所以等任一张小图画出来。
+  // 缩略图栏的格子按 106px 宽排，可见的几页可能都已在会话缓存里（直接是 <img>），所以等任一张小图画出来。
   await wait(() => js(`document.body.classList.contains('docked')&&!!preview.querySelector('.page canvas,.page img')`));
   // 1. 缩略图在 Worker 里解码：Worker 脚本已载入。
   assert.ok(
