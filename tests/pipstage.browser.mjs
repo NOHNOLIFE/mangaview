@@ -162,6 +162,12 @@ try {
     `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:480px;z-index:50';document.body.append(box);window.view=mvCtx.pip.mount(box);mvCtx.media.stage.take(view.screen);`,
   );
   await js('view.ready.then(frame).then(frame)');
+  // 「全部隐藏」：功能栏浮出时盖在内容区上（字幕让到它上面），下面按这一段断言（默认的「底部固定」见 pip.browser.mjs）。
+  await js(
+    `(async()=>{const b=box.querySelector('.pip-pin');for(let i=0;i<3&&b.dataset.pin!=='none';i++){b.click();await new Promise(r=>setTimeout(r));}})()`,
+  );
+  await mouse('mouseMoved', 8 + 100, 8 + 100);
+  await wait(() => js(`getComputedStyle(box.querySelector('.pip-dock')).visibility==='hidden'`), 'all hidden');
   await js(`elOf('${CLIP}').currentTime=1`);
   await at(CLIP, 1);
   const top = await js('reader.scrollTop');
