@@ -1,7 +1,7 @@
 // 画中画面板里的播放列表（pipview.mjs 装配；数据与操作都是 ctx.media.queue 的同一份）：窗口右侧的一栏。
 // - 显示：不固定时收起，鼠标靠近面板右缘（ctx.atEdge 的 EDGE，按面板的矩形算）停留片刻即浮在内容上淡入（占满面板的高度），移开稍等淡出；
 //   键盘聚焦列表或按 ↑ ↓ 时也浮出。指针在功能栏所在的高度范围内（面板下部，不论功能栏是否已浮出）时靠近右缘不触发（保证功能栏最右的按钮点得到）；
-//   列表已浮出、指针在列表上时不受此限。标题行的「固定」在「底部和播放列表固定」段（pipview.mjs，根元素的 .list-pinned）时停靠在右侧、只占功能栏以上的高度
+//   列表已浮出、指针在列表上时不受此限（「全部隐藏」时列表底部一行的按钮就在这个高度范围内：从右缘上部浮出后沿列表移下去即可点到）。标题行的「固定」在「底部和播放列表固定」段（pipview.mjs，根元素的 .list-pinned）时停靠在右侧、只占功能栏以上的高度
 //   （根元素的 .side-docked，内容区在它左边、相应变窄；功能栏占满宽度在其下方）；面板太窄（内容区留不出 core/pip.mjs STAGE_MIN，docks）时
 //   固定也不停靠，按收起时的方式浮出。
 // - 宽度：拖动左边缘的调宽手柄（.pip-grip，role="separator"，与主窗口缩略图栏的手柄同一手感；聚焦后 ← → 每次 16px）调节，停靠与浮出共用一个宽度，
@@ -11,20 +11,32 @@
 //   文件详情框据此判断列表里的项能不能弹详情框（淡入完成之前不弹）。
 // - 行：固定行高（ROW）的虚拟列表，只渲染可视范围（core/pip.mjs span）；列表跨多本书时每段同一本书的项前有一行书名小标题（listRows），也占一行。
 //   每项：标记位（有书签时是书签图标——与缩略图的书签角标同一画法 ctx.marks.badge，只有图标、不带数量，有区段书签时区段配色；
-//   没有书签时是音频 / 视频的类型图标；同一个位置、固定宽度，各行的文件名对齐）、文件名（最末一段、不带扩展名，占满到行尾）；「定位」「移除」叠在行的右端（不占文件名的宽度），只在悬停 / 选中 / 聚焦的项上显示，
-//   带与该行底色一致的底（左侧渐变过渡）。当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
+//   没有书签时是音频 / 视频的类型图标；同一个位置、固定宽度，各行的文件名对齐）、文件名（最末一段、不带扩展名，占满到行尾）；
+//   「置顶」「置底」「定位」「移除」叠在行的右端（不占文件名的宽度），只在悬停 / 选中 / 聚焦的项上显示，带与该行底色一致的底（左侧渐变过渡）。
+//   置顶 / 置底只在这一项所在的一段（连续的同一本书的项）之内移动；书名小标题行尾有「整本书置顶」「整本书置底」（悬停 / 聚焦时显示），
+//   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
+//   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
+// - 底部一行（.pip-side-foot）：「全部隐藏」时 pipview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
+//   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
 // - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.within(窗口, {thumb})，放不下时退回 title）。
-// playlist(ctx, {win, root, peeker}) → {side, relist(), paint(), reveal(center), track(), move(d), enter(), hover(e, band), hide(), pin(), width(), lang(), destroy()}；
-// peeker(类名, busy, changed) 为 pipview.mjs 的浮出控制；pin() 在「固定」切换后调用；hover 的 band 为指针在功能栏的高度范围内；width() 为列表的当前宽度。
+// playlist(ctx, {win, root, peeker, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band), hide(), pin(), width(), lang(), destroy()}；
+// peeker(类名, busy, changed) 为 pipview.mjs 的浮出控制，busy() 为真时列表不收起（底部一行的弹出层开着），check() 在它变化后补收起；
+// pin() 在「固定」切换后调用；hover 的 band 为指针在功能栏的高度范围内；over(e) 为指针在已显示的列表上；info() → {n 项数, books 书的本数}；
+// width() 为列表的当前宽度。
 import { extend } from '../core/lang.mjs';
 import { shownName, stem } from '../core/model.mjs';
 import { span, centerTop, revealTop, listRows, sideWidth, docks, sideRoom, SIDE } from '../core/pip.mjs';
+import { runsOf } from '../core/playlist.mjs';
 import { midName } from '../reader/view.mjs';
 
 extend({
   pipLocate: ['Locate', '定位', '場所へ移動', '위치로 이동'],
   pipRemove: ['Remove from the list', '从列表移除', 'リストから外す', '목록에서 제거'],
+  pipToTop: ['Move to top', '置顶', '先頭へ移動', '맨 위로 이동'],
+  pipToBottom: ['Move to bottom', '置底', '末尾へ移動', '맨 아래로 이동'],
+  pipBookTop: ['Move the book to the top', '整本书置顶', '本ごと先頭へ移動', '책 전체를 맨 위로 이동'],
+  pipBookBottom: ['Move the book to the bottom', '整本书置底', '本ごと末尾へ移動', '책 전체를 맨 아래로 이동'],
   pipListWidth: ['Play list width', '播放列表宽度', '再生リストの幅', '재생 목록 너비'],
 });
 export const SIDE_KEY = 'pipSide';
@@ -33,7 +45,7 @@ const ROW = 32, // 行高（与 piplist.css 一致）
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 piplist.css 的淡入长）
   KEY_STEP = 16; // 调宽手柄聚焦时 ← → 每次调整的宽度
 
-export function playlist(ctx, { win, root, peeker }) {
+export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   const { t, make, icon } = ctx;
   const Q = () => ctx.media.queue;
   const side = make('div', 'pip-side'),
@@ -42,17 +54,23 @@ export function playlist(ctx, { win, root, peeker }) {
   list.tabIndex = 0;
   list.setAttribute('role', 'listbox');
   list.append(rows);
+  // 底部一行（.pip-side-foot）：「全部隐藏」时按钮行的右组搬到这里（pipview.mjs），平时是空的、不显示。
+  const foot = make('div', 'pip-side-foot');
   const grip = make('div', 'pip-grip');
   grip.setAttribute('role', 'separator');
   grip.setAttribute('aria-orientation', 'vertical');
   grip.tabIndex = 0;
-  side.append(grip, list);
+  side.append(grip, list, foot);
 
   // ---- 停靠 / 浮出
   let width = sideWidth(ctx.get(SIDE_KEY, SIDE)),
     resizing = false;
   const docked = () => root.classList.contains('side-docked');
-  const peek = peeker('list-peek', () => resizing || side.matches(':hover') || side.matches(':focus-within'), settle);
+  const peek = peeker(
+    'list-peek',
+    () => resizing || side.matches(':hover') || side.matches(':focus-within') || busy(),
+    settle,
+  );
   // 是否停靠：固定、且面板放得下（内容区留出 STAGE_MIN）。在 ResizeObserver 里调用时同一帧内重排，不闪。
   function dock() {
     const on = root.classList.contains('list-pinned') && docks(root.clientWidth, width);
@@ -133,11 +151,15 @@ export function playlist(ctx, { win, root, peeker }) {
     win.requestAnimationFrame(() => paintRows());
   }
   // 指针移动（pipview.mjs 在面板上转发）：靠近右缘或停在浮出的列表上时浮出，否则收起；band（指针在功能栏的高度范围内）时右缘不触发。
+  // over(e)：列表已浮出（或停靠）且指针在它上面。
+  function over(e) {
+    if (!docked() && !peek.shown()) return false;
+    const s = side.getBoundingClientRect();
+    return e.clientX >= s.left && e.clientX <= s.right && e.clientY >= s.top && e.clientY <= s.bottom;
+  }
   function hover(e, band = false) {
     if (docked() || resizing) return;
-    const s = side.getBoundingClientRect(),
-      over = peek.shown() && e.clientX >= s.left && e.clientY >= s.top && e.clientY <= s.bottom;
-    peek.want(over || (!band && ctx.atEdge('right', e, 0, root.getBoundingClientRect())));
+    peek.want(over(e) || (!band && ctx.atEdge('right', e, 0, root.getBoundingClientRect())));
   }
   side.addEventListener('focusin', () => docked() || peek.want(true, 0));
   side.addEventListener('focusout', () => queueMicrotask(() => peek.check()));
@@ -160,18 +182,14 @@ export function playlist(ctx, { win, root, peeker }) {
     r.setAttribute('role', 'option');
     mk.setAttribute('aria-hidden', 'true');
     r.append(mk, n);
-    const locate = ctx.iconButton('locate', t('pipLocate'), () => Q().locate(r.item), 'pip-ib'),
-      remove = ctx.iconButton('close', t('pipRemove'), () => Q().remove(r.item), 'pip-ib');
-    for (const [b, id, label] of [
-      [locate, 'locate', 'pipLocate'],
-      [remove, 'remove', 'pipRemove'],
-    ]) {
-      b.dataset.id = id;
-      b.dataset.label = label;
-      b.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && e.preventDefault());
-    }
-    acts.append(locate, remove);
+    const top = rowButton('to-top', 'top', 'pipToTop', () => Q().toEdge(r.item, 'top')),
+      bottom = rowButton('to-end', 'bottom', 'pipToBottom', () => Q().toEdge(r.item, 'bottom')),
+      locate = rowButton('locate', 'locate', 'pipLocate', () => Q().locate(r.item)),
+      remove = rowButton('close', 'remove', 'pipRemove', () => Q().remove(r.item));
+    acts.append(top, bottom, locate, remove);
     r.append(acts);
+    r._top = top;
+    r._bottom = bottom;
     r.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
       Q().play(r.item);
@@ -190,20 +208,46 @@ export function playlist(ctx, { win, root, peeker }) {
       mark ? ctx.marks.badge({ n: 1, start: it.marks === 'section' }) : icon(it.kind === 'audio' ? 'music' : 'film'),
     );
   }
+  // 行上的按钮（叠在行的右端）：鼠标点击不夺焦点；文字随 pipview.mjs 的 labels()（data-label）更新。
+  function rowButton(name, id, label, action) {
+    const b = ctx.iconButton(name, t(label), action, 'pip-ib');
+    b.dataset.id = id;
+    b.dataset.label = label;
+    b.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && e.preventDefault());
+    return b;
+  }
+  // 书名小标题（列表跨多本书时）：行尾的「整本书置顶」「整本书置底」作用于这一段（r.item 为这一段的第一项）。
   function headRow(book) {
     const r = make('div', 'pip-group'),
-      s = make('span', '', ctx.title(book));
+      s = make('span', '', ctx.title(book)),
+      acts = make('span', 'pip-acts');
     r.setAttribute('role', 'presentation');
     s.title = ctx.title(book);
-    r.append(s);
+    r._top = rowButton('to-top', 'top', 'pipBookTop', () => Q().bookToEdge(r.item, 'top'));
+    r._bottom = rowButton('to-end', 'bottom', 'pipBookBottom', () => Q().bookToEdge(r.item, 'bottom'));
+    acts.append(r._top, r._bottom);
+    r.append(s, acts);
     return r;
   }
+  // 已在一端的置灰（占位）：first / last 为这一项（或这一段）已在最前 / 最后。
+  function edges(r, first, last) {
+    if (r._top.disabled !== first) r._top.disabled = first;
+    if (r._bottom.disabled !== last) r._bottom.disabled = last;
+  }
+  // 每项所在的一段（连续的同一本书的项）[from, to)：置顶 / 置底只在段内，小标题的按钮作用于整段。
+  let runAt = [],
+    books = 0;
+  const headKey = (it) => 'h:' + it.book.id + '\n' + it.page.name; // 小标题按它那一段的第一项指称（重排后同一段的小标题保留）
   function relist() {
     items = Q().items();
     ({ rows: flat, at } = listRows(items));
-    const keep = new Set(items.map((it) => it.page));
+    runAt = [];
+    for (const r of runsOf(items)) for (let i = r[0]; i < r[1]; i++) runAt[i] = r;
+    books = new Set(items.map((it) => it.book)).size;
+    const keep = new Set(items.map((it) => it.page)),
+      heads = new Set(flat.flatMap((row, k) => (row.head ? [headKey(flat[k + 1].item)] : [])));
     for (const [k, r] of shown)
-      if (typeof k === 'string' || !keep.has(k)) {
+      if (typeof k === 'string' ? !heads.has(k) : !keep.has(k)) {
         r.remove();
         shown.delete(k);
       }
@@ -218,9 +262,13 @@ export function playlist(ctx, { win, root, peeker }) {
       const row = flat[k];
       let r;
       if (row.head) {
-        const key = 'h' + k + ':' + row.head.id;
+        const first = flat[k + 1].item,
+          key = headKey(first),
+          run = runAt[flat[k + 1].i];
         r = shown.get(key);
         if (!r) shown.set(key, (r = headRow(row.head)));
+        r.item = first;
+        edges(r, run[0] === 0, run[1] === items.length);
       } else {
         const it = row.item;
         r = shown.get(it.page);
@@ -232,6 +280,8 @@ export function playlist(ctx, { win, root, peeker }) {
         r.classList.toggle('filtered', it.filtered);
         r.classList.toggle('sel', row.i === sel);
         r.setAttribute('aria-selected', String(it.current));
+        const run = runAt[row.i];
+        edges(r, row.i === run[0], row.i === run[1] - 1);
       }
       r.style.transform = 'translateY(' + k * ROW + 'px)';
       used.add(r);
@@ -331,7 +381,12 @@ export function playlist(ctx, { win, root, peeker }) {
   settle();
   return {
     side,
+    foot,
     relist,
+    // 列表的概况（整理按钮的可用状态）：项数、书的本数。
+    info: () => ({ n: items.length, books }),
+    over,
+    check: () => peek.check(),
     paint: paintRows,
     reveal,
     track,
