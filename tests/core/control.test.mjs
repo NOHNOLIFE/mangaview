@@ -16,10 +16,8 @@ import {
   ZONES,
   KEEP,
   arrange,
-  nextMode,
   LOOPS,
   loopOf,
-  nextLoop,
 } from '../../src/core/control.mjs';
 
 test('模式：三种，默认（及读到坏值时）为混合', () => {
@@ -85,8 +83,8 @@ test('速率的显示：一位小数、不带单位；提示与面板里带「×
       assert.equal(rateText(v).length, 3, k + ' ' + v + ': the same width for every value');
 });
 
-test('禁用规则：右区不随模式禁用，书里没有媒体时右区（字幕除外）全部；影音模式滚动速率；没有折叠时退出折叠；大按钮始终可用', () => {
-  const off = (mode, hasMedia, folded = true) => [...disabledControls({ mode, hasMedia, folded })].sort();
+test('禁用规则：右区不随模式禁用，书里没有媒体时右区（字幕除外）全部；影音模式滚动速率；大按钮始终可用', () => {
+  const off = (mode, hasMedia) => [...disabledControls({ mode, hasMedia })].sort();
   assert.deepEqual(MEDIA_ONLY, ['mediaPrev', 'mediaNext', 'playRate', 'volume']);
   assert.deepEqual(RIGHT, ['mediaPrev', 'mediaNext', 'playRate', 'subs', 'volume']);
   assert.deepEqual(off('comic', true), []);
@@ -99,22 +97,17 @@ test('禁用规则：右区不随模式禁用，书里没有媒体时右区（�
     'No media in media mode: auto-scroll stays',
   );
   assert.deepEqual(off('comic', false), [...MEDIA_ONLY].sort());
-  assert.deepEqual(off('mixed', true, false), ['foldExit'], 'Nothing folded: exit folding is greyed out');
-  assert.deepEqual([...disabledControls({ mode: 'mixed', hasMedia: true })], ['foldExit'], 'folded defaults to false');
   // 本书没有媒体但有当前曲目（后台播放的文件在别的书里）：右区照常可用。
-  assert.deepEqual([...disabledControls({ mode: 'comic', hasMedia: false, hasTrack: true, folded: true })], []);
-  assert.deepEqual(
-    [...disabledControls({ mode: 'media', hasMedia: false, hasTrack: true, folded: true })],
-    ['scrollRate'],
-  );
-  // 中区的开关（滚动模式、只播区段、自动滚动、单文件、循环）任何模式、有无媒体都可用
+  assert.deepEqual([...disabledControls({ mode: 'comic', hasMedia: false, hasTrack: true })], []);
+  assert.deepEqual([...disabledControls({ mode: 'media', hasMedia: false, hasTrack: true })], ['scrollRate']);
+  // 中区的开关（滚动模式、区段折叠、自动滚动、单文件、循环）任何模式、有无媒体都可用
   for (const mode of ['comic', 'mixed', 'media'])
     for (const hasMedia of [true, false])
       for (const id of ['mode', 'sections', 'play', 'single', 'loop'])
         assert.ok(!disabledControls({ mode, hasMedia }).has(id), mode + ' ' + id);
 });
 
-test('循环：单文件 / 本书（默认）/ 跨书三态轮换；旧偏好「跨书」开着读作跨书循环，其余为本书循环', () => {
+test('循环：单文件 / 本书（默认）/ 跨书三态（按这个顺序轮换）；旧偏好「跨书」开着读作跨书循环，其余为本书循环', () => {
   assert.deepEqual(LOOPS, ['file', 'book', 'books']);
   for (const v of LOOPS) assert.equal(loopOf(v), v);
   for (const v of [null, undefined, '', 'none', true, 3]) assert.equal(loopOf(v), 'book');
@@ -122,24 +115,21 @@ test('循环：单文件 / 本书（默认）/ 跨书三态轮换；旧偏好「
   assert.equal(loopOf(null, false), 'book');
   assert.equal(loopOf(undefined, 'yes'), 'book');
   assert.equal(loopOf('file', true), 'file', 'A saved loop mode wins over the old key');
-  assert.equal(nextLoop('file'), 'book');
-  assert.equal(nextLoop('book'), 'books');
-  assert.equal(nextLoop('books'), 'file');
-  assert.equal(nextLoop('bogus'), 'books', 'A bad value counts as the book loop');
 });
 
-test('三区排布：左 5、中 6、右 5（音量在右区末尾、字幕右边），左右对称；中区有退出折叠与循环', () => {
+test('三区排布：左 5、中 5、右 5（音量在右区末尾、字幕右边），左右对称；中区没有单独的退出折叠', () => {
   const ids = (z) => ZONES[z].filter((id) => id !== '|');
   assert.deepEqual(ids('left'), ['prevBook', 'toStart', 'toEnd', 'nextBook', 'scrollRate']);
-  assert.deepEqual(ZONES.mid, ['mode', 'sections', 'play', 'foldExit', 'single', 'loop']);
+  assert.deepEqual(ZONES.mid, ['mode', 'sections', 'play', 'single', 'loop']);
+  assert.equal(ZONES.mid.indexOf('play'), 2, 'The big button in the middle: two on each side');
   assert.deepEqual(ids('right'), ['mediaPrev', 'mediaNext', 'playRate', 'subs', 'volume']);
   assert.equal(ZONES.left.indexOf('|'), 4);
   assert.equal(ZONES.right.indexOf('|'), 2);
   assert.equal(ids('left').length, ids('right').length, 'Symmetric');
-  assert.equal(ids('left').length + ZONES.mid.length + ids('right').length, 16);
+  assert.equal(ids('left').length + ZONES.mid.length + ids('right').length, 15);
   const every = [...ids('left'), ...ZONES.mid, ...ids('right')];
   assert.equal(new Set(every).size, every.length, 'Each control appears once');
-  for (const gone of ['crossBook', 'order', 'popout']) assert.ok(!every.includes(gone), gone + ' removed');
+  for (const gone of ['crossBook', 'order', 'popout', 'foldExit']) assert.ok(!every.includes(gone), gone + ' removed');
 });
 
 test('窄窗口：左区留上一本 / 下一本，右区留上一个 / 下一个媒体，其余收进本区的「⋯」；中区不收', () => {
@@ -162,13 +152,4 @@ test('窄窗口：左区留上一本 / 下一本，右区留上一个 / 下一�
       ZONES[z].filter((id) => id !== '|').sort(),
     );
   }
-});
-
-test('滚动模式：按漫画 → 混合 → 影音 → 漫画逐个切换，方向键反向也相接；坏值按混合', () => {
-  assert.equal(nextMode('comic'), 'mixed');
-  assert.equal(nextMode('mixed'), 'media');
-  assert.equal(nextMode('media'), 'comic');
-  assert.equal(nextMode('comic', -1), 'media');
-  assert.equal(nextMode('mixed', -1), 'comic');
-  assert.equal(nextMode('bogus'), 'media');
 });

@@ -1,0 +1,50 @@
+/* 轮换按钮（cycle.mjs）：栏上的按钮图标始终是强调色（悬停时稍亮），尺寸沿用宿主的按钮样式（如总控栏的 .cb-btn）；
+   弹出层是一排并列的图标按钮，当前状态按下（强调色淡底、强调色图标）。弹出层在 top layer（popover），定位见 ui/hoverpop.mjs。 */
+button.cycle-btn,
+button.cycle-btn[aria-expanded='true'] {
+  color: var(--accent);
+}
+button.cycle-btn:not(:disabled):hover {
+  color: var(--accent-hi);
+}
+.cycle-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  overflow: visible;
+}
+.cycle-pop:popover-open {
+  display: flex;
+  gap: 2px;
+}
+button.cycle-item {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+}
+.cycle-item .i {
+  width: 20px;
+  height: 20px;
+}
+button.cycle-item:hover,
+button.cycle-item:focus-visible {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+button.cycle-item[aria-pressed='true'],
+button.cycle-item[aria-pressed='true']:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

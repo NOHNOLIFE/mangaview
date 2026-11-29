@@ -133,12 +133,16 @@ extend({
 });
 export function install(ctx) {
   const mark = 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z';
-  // 成对标记：起点是书签标记里一个向后的箭头，区段书签是向前的箭头，一头一尾互相呼应（缩略图栏的页内细标记是一对方括号，见 bookmarks.css）。
+  // 添加书签（bookmark-plus）是空心书签，与 bookmark 同形、里面没有「+」（书架封面上的实心书签是 bookmark 加填充，见 shelf.css）。
+  // 区段书签的图标是方括号，造型同进度条上的区段标记（media/media.css：方角、较粗的线）：起点「[」（bm-start）、区段书签「]」（bm-end），
+  // 区段书签这一功能（添加区段书签等）是一对靠得很近、上下错开嵌合的「[ ]」（bm-section）。
+  const BRACKET = 'stroke-width="2.25" stroke-linejoin="miter" stroke-linecap="butt"';
   addIcons({
     bookmark: `<path d="${mark}"/>`,
-    'bookmark-plus': `<path d="${mark}"/><path d="M12 7v6M9 10h6"/>`,
-    'bm-start': `<path d="${mark}"/><path d="M10 7.5l4.5 3-4.5 3z" fill="currentColor"/>`,
-    'bm-end': `<path d="${mark}"/><path d="M14 7.5l-4.5 3 4.5 3z" fill="currentColor"/>`,
+    'bookmark-plus': `<path d="${mark}"/>`,
+    'bm-start': `<path d="M15 4H9v16h6" ${BRACKET}/>`,
+    'bm-end': `<path d="M9 4h6v16H9" ${BRACKET}/>`,
+    'bm-section': `<path d="M11.5 4H6v14h5.5M12.5 6H18v14h-5.5" ${BRACKET}/>`,
   });
   const S = {}; // 子模块之间共享的函数与状态，各子模块在安装时登记自己的成员（S.last：最近一次跳到的书签，见 actions.mjs）
   // 图片区段因排序不可用时的原因与解决办法（悬停提示、点击 / 快捷键的提示共用一句）；可用时为空串。

@@ -180,13 +180,14 @@ export function install(ctx, S) {
       w.append(icon('alert'));
       pick.append(w);
     }
-    // 书签数：有书签时在封面左下角常显（没有书签不显示）。
+    // 封面左下角一行角标（.flags）：书签数（有书签时，实心书签图标），紧挨着它右侧是评分（评过分时；没有书签时评分在最左）。
+    const flags = make('span', 'flags');
     if (marks) {
       const m = make('span', 'bm-flag');
       m.title = fmt('bmCount', { n: marks });
       m.setAttribute('aria-label', m.title);
       m.append(icon('bookmark'), make('span', '', String(marks)));
-      pick.append(m);
+      flags.append(m);
     }
     // 类型角标：含视频 / 音频的书在封面右上角常显对应图标（只有图片的书不显示）。
     const media = ['video', 'audio'].filter((k) => kindsOf(b).has(k));
@@ -197,7 +198,7 @@ export function install(ctx, S) {
       for (const x of media) k.append(icon(x === 'video' ? 'film' : 'music'));
       pick.append(k);
     }
-    // 评分角标：评过分的书在封面右上角常显五角星与分数（有类型角标时排在它下方；未评分不显示），星的颜色按分数（criteria.mjs 的 rateColor）。
+    // 评分角标：五角星与分数（未评分不显示），星的颜色按分数（criteria.mjs 的 rateColor）；在左下角那一行里书签数的右侧。
     const r = ratingOf(b);
     if (r != null) {
       const f = make('span', 'rate-flag'),
@@ -206,8 +207,9 @@ export function install(ctx, S) {
       f.setAttribute('aria-label', f.title);
       star.style.color = rateColor(r);
       f.append(star, make('span', '', rateText(r)));
-      pick.append(f);
+      flags.append(f);
     }
+    if (flags.firstChild) pick.append(flags);
     // 操作按钮只在状态（过期、缺卷、书架 / 书库、语言）变化时重建，其余更新不动按钮和打开着的「更多」菜单（actions.mjs）。
     const act = S.actionKey(b, ex, lost);
     if (el._act !== act) {
