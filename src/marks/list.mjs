@@ -2,14 +2,19 @@
 // 每页的标记汇总（含区段的嵌套层级）、缩略图键。
 // 书签的数据格式见 bookmarks.mjs 开头的说明。
 import { layers } from '../core/sections.mjs';
+import { sortMode } from '../core/model.mjs';
 export const isMedia = (m) => Number.isFinite(m?.t),
   spot = (m) => (isMedia(m) ? m.t : m?.f);
 export const key = (book, bm) => book.id + ':bm:' + bm.id,
   endKey = (book, bm) => key(book, bm) + ':end';
+// 图片的区段只在文件名正序（book.sortMode 为 'nameAsc'）下生效：起点到区段书签是「按页序数过去的一段」，换了排序中间的内容就完全不同，
+// 所以不为每种排序各存一套，别的排序下一律暂不生效（数据保留，换回文件名正序原样恢复）；视频、音频的区段按文件内时间，不受排序影响。
+export const sectionable = (book) => !!book && sortMode(book) === 'nameAsc';
 // 按当前页序排列；文件名已不存在的排在最后，i 为 -1。e：区段书签所在的页（没有或已不存在为 -1）；
-// live：区段生效（两头都在、区段书签在起点之后）；页序改变使区段书签排到前面时暂不生效，数据保留。
+// live：区段生效（两头都在、区段书签在起点之后，图片区段另要求 sectionable）；页序改变使区段书签排到前面、或不是文件名正序时暂不生效，数据保留。
 export function list(book) {
-  const pos = new Map(book.pages.map((p, i) => [p.name, i]));
+  const pos = new Map(book.pages.map((p, i) => [p.name, i])),
+    images = sectionable(book);
   return (book.bookmarks || [])
     .map((bm) => {
       const i = pos.get(bm.name) ?? -1,
@@ -23,7 +28,7 @@ export function list(book) {
           e >= 0 &&
           (isMedia(bm)
             ? e === i && isMedia(bm.end) && bm.end.t > bm.t
-            : !isMedia(bm.end) && coord(e, bm.end) > coord(i, bm)),
+            : images && !isMedia(bm.end) && coord(e, bm.end) > coord(i, bm)),
       };
     })
     .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || spot(a.bm) - spot(b.bm) || a.bm.at - b.bm.at);
@@ -41,6 +46,22 @@ export function entries(items) {
     .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || a.v - b.v || a.at - b.at || a.end - b.end)
     .map(({ x, end }) => ({ x, end }));
 }
+// 折叠块（书签面板、书架书签栏、全屏书架书签）：entries 的结果里所在页被折叠的项（hidden(项) 为真），同一本书里连续的一串合成一项 {fold: [项…]}，
+// 其余原样。所在页已不存在的项不算被折叠（hidden 由调用方给出，见 tile.mjs 的 hides）。
+export function folds(ents, hidden) {
+  const out = [];
+  for (const e of ents) {
+    if (!hidden(e)) out.push(e);
+    else if (out.at(-1)?.fold) out.at(-1).fold.push(e);
+    else out.push({ fold: [e] });
+  }
+  return out;
+}
+// 折叠块在列表里的高度（独占一行的横条，core/tilegrid.mjs 的 band）：书签面板、书架书签栏；全屏书架书签（多一行「已折叠」字样）。
+export const FOLD_TILE = 64,
+  FOLD_TILE_FULL = 92;
+// 列表里的一项所在的页序（区段书签那一项是区段书签所在的页）。
+export const pageOf = (e) => (e.end ? e.x.e : e.x.i);
 // 配对用的一维坐标（sections.mjs）：图片为页序 + 页内位置，全书一个坐标系（page 为 -1）；媒体按所在文件分组（page 为它的页序），以时间为坐标。
 // 图片书签与媒体书签互不配对。
 export const coord = (i, m) => i + m.f;

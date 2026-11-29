@@ -109,7 +109,7 @@ try {
   const goto = (n, f) => js(`reader.scrollTop=${n * ph + f * ph - H / 2}`);
   const center = () =>
     js(
-      `(()=>{const c=(reader.scrollTop+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(3)];})()`,
+      `(()=>{const c=(reader.scrollTop+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
     );
   const store = `import('./src/core/store.mjs')`;
   const record = (title = 'Sections') =>
@@ -118,8 +118,8 @@ try {
   const marks = async () =>
     (await record()).bookmarks.map((b) => [
       b.name,
-      +b.f.toFixed(3),
-      ...(b.end ? [[b.end.name, +b.end.f.toFixed(3)]] : []),
+      +b.f.toFixed(2), // 两位：滚动位置取整带来的千分之一误差随阅读区宽度变化
+      ...(b.end ? [[b.end.name, +b.end.f.toFixed(2)]] : []),
     ]);
   const text = () => js(`document.getElementById('notice').textContent`);
   const said = async (msg) => {

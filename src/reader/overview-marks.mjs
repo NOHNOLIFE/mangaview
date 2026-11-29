@@ -3,9 +3,12 @@ import { norm } from '../core/match.mjs';
 import { artRatio, knownRatio } from '../media/art.mjs';
 import { layout, cell, range, near as nearest } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
+import { FOLD_TILE_FULL } from '../marks/list.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
+// 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：同一本书里连续的一串（搜索、过滤之后）合成一个带「已折叠」字样的折叠块
+// （ctx.marks.foldItem，独占一行的矮横条），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，它没有铅笔按钮与文件详情框。
 const MIN = 150,
   GAP = 4,
   SEC = 10, // 与 overview.css 一致：格子的最小宽度与间距；组头与格子之间、组的下边距
@@ -18,7 +21,7 @@ export function install(ctx, { sheet, sheets }) {
   // 音频书签按音频的图的比例（书的封面图，没有封面时占位图的正方形，media/art.mjs artRatio）。
   // 按书分组并显示书名，当前书高亮。上下按排布找最近的一格。
   // all：打开时的全部书签 [{book, items, ents}]（按书分组，ents 为列表里的项）；搜索只在其中过滤后重排，不重新读取书架。
-  // marks：当前结果里的项 [{book, x, end, n, key}]（n：位置文字里的序号）；gl：当前结果的分组 [{book, n}]。
+  // marks：当前结果里的项 [{book, x, end, n, key}]（n：位置文字里的序号；折叠块为 {book, fold: [项…], n, key}）；gl：当前结果的分组 [{book, n}]。
   let all = [],
     marks = [],
     gl = [],
@@ -133,7 +136,8 @@ export function install(ctx, { sheet, sheets }) {
     return h;
   }
   // 第 k 项是哪一项：{book, id, end}（end：区段书签那一项），重建后据此找回选中项。
-  const at = (k) => (marks[k] ? { book: marks[k].book, id: marks[k].x.bm.id, end: marks[k].end } : null);
+  const first = (m) => (m.fold ? m.fold[0] : m),
+    at = (k) => (marks[k] ? { book: marks[k].book, id: first(marks[k]).x.bm.id, end: !!first(marks[k]).end } : null);
   // 按当前搜索词重建结果（只是数据，排布与格子在 relayout / 重画时），start 为要选中的项 {book, id, end}（打开时为最近书签，见 dock.mjs 的 start）。
   // 与书签列表相同，区段的起点和区段书签各是一项，按位置排序（ctx.marks.entries）；键盘导航把区段书签当作单独的一项，
   // 选中其中一项时两项一起高亮（.mate，区段配色），Enter / 空格或点击跳到选中的那一项。位置文字只数书签（区段书签显示它起点的序号）。
@@ -153,14 +157,29 @@ export function install(ctx, { sheet, sheets }) {
       if (pass && !pass.size) continue;
       const own = new Map(); // 本组里各书签的序号（区段书签那一项沿用它起点的）
       for (const x of items) if (!pass || pass.has(x)) own.set(x.bm.id, ++count);
-      const list = pass ? ents.filter((e) => pass.has(e.x)) : ents;
-      gl.push({ book, n: list.length });
-      for (const { x, end } of list)
+      const list = pass ? ents.filter((e) => pass.has(e.x)) : ents,
+        hide = ctx.marks?.hides?.(book),
+        tiles = hide && list.some(hide) ? ctx.marks.folds(list, hide) : list;
+      gl.push({ book, n: tiles.length });
+      for (const e of tiles) {
+        if (e.fold) {
+          const f = e.fold[0];
+          marks.push({
+            book,
+            fold: e.fold,
+            n: own.get(f.x.bm.id),
+            key: book.id + '/fold/' + f.x.bm.id + (f.end ? '/end' : ''),
+          });
+          continue;
+        }
+        const { x, end } = e;
         marks.push({ book, x, end, n: own.get(x.bm.id), key: book.id + '/' + x.bm.id + (end ? '/end' : '') });
+      }
     }
+    const is = (e) => e.x.bm.id === start.id && !!e.end === !!start.end;
     msel = Math.max(
       0,
-      marks.findIndex((m) => !!start && m.x.bm.id === start.id && m.end === !!start.end && m.book === start.book),
+      marks.findIndex((m) => !!start && m.book === start.book && (m.fold ? m.fold.some(is) : is(m))),
     );
     shelfSheet.none(!marks.length);
   }
@@ -196,6 +215,8 @@ export function install(ctx, { sheet, sheets }) {
           pad: [0, 0, SEC, 0],
           head: headH + SEC,
           masonry: m ? (k) => ratioOf(marks[k]) : null,
+          band: marks.some((x) => x.fold) ? (k) => !!marks[k]?.fold : null,
+          bandH: FOLD_TILE_FULL,
         },
       ),
     );
@@ -231,12 +252,17 @@ export function install(ctx, { sheet, sheets }) {
         node.classList.toggle('sel', on);
         node.setAttribute('aria-selected', String(on));
       }
-      node.classList.toggle('mate', !!mateId && node.dataset.id === mateId);
+      node.classList.toggle('mate', !!mateId && !node.dataset.fold && node.dataset.id === mateId);
     },
     keep: () => [msel],
     drop: (node) => ctx.marks?.release?.(node),
   });
   function item(m) {
+    if (m.fold) {
+      const node = ctx.marks.foldItem(m.book, m.fold, 'ov-item ov-fold', true);
+      node.setAttribute('role', 'option');
+      return node;
+    }
     const { book, x, end } = m,
       node = make(
         'div',
@@ -281,7 +307,7 @@ export function install(ctx, { sheet, sheets }) {
   // 重命名选中的书签（F2 或铅笔按钮），改完后同一书签的两项都更新名称；焦点回到列表。改名期间这一格不回收（ui/vgrid.mjs）。
   function rename(node) {
     const m = marks[+node.dataset.k];
-    if (!m || !ctx.marks) return;
+    if (!m || m.fold || !ctx.marks) return;
     if (+node.dataset.k !== msel) mark(+node.dataset.k);
     ctx.marks.edit(node, m.book, m.x.bm, () => {
       vg.each((o) => {
@@ -296,7 +322,7 @@ export function install(ctx, { sheet, sheets }) {
     });
   }
   shelfSheet.dialog.addEventListener('keydown', (e) => {
-    if (e.key !== 'F2' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !marks[msel]) return;
+    if (e.key !== 'F2' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !marks[msel] || marks[msel].fold) return;
     e.preventDefault();
     e.stopPropagation();
     const node = vg.node(msel);
@@ -321,7 +347,7 @@ export function install(ctx, { sheet, sheets }) {
     }
     msel = Math.max(0, Math.min(marks.length - 1, i));
     const m = marks[msel];
-    mateId = m.x.live ? m.x.bm.id : null;
+    mateId = m.x?.live ? m.x.bm.id : null;
     if (paint) vg.paint();
     shelfSheet.pos.textContent = shelfSheet.pos.title = fmt('bmN', { n: m.n, m: count }) + ' · ' + ctx.title(m.book);
   }
@@ -411,16 +437,23 @@ export function install(ctx, { sheet, sheets }) {
     else ctx.fileCard?.hide();
   }
   body.addEventListener('pointerleave', () => ctx.fileCard?.hide());
-  // 区段书签那一项跳到区段书签。
+  // 区段书签那一项跳到区段书签；折叠块跳到这一串的第一个书签（正文落在对应的折叠行上）。
   function pick(i) {
-    const m = marks[i];
-    if (!m || (m.end ? m.x.e : m.x.i) < 0) return;
+    const m = marks[i],
+      e = m && first(m);
+    if (!e || (e.end ? e.x.e : e.x.i) < 0) return;
     shelfSheet.close();
-    sm()[m.end ? 'goEnd' : 'go'](m.book, m.x);
+    sm()[e.end ? 'goEnd' : 'go'](m.book, e.x);
   }
+  // 折叠规则变了：开着时按新的折叠结果重排，保留选中项（落进折叠块时选中折叠块）。
+  ctx.on('fold', () => {
+    if (!shelfSheet.live()) return;
+    prefer = at(msel);
+    shelfSheet.reload();
+  });
   body.addEventListener('click', (e) => {
     if (e.target.closest('.bm-ren,.bm-edit')) return;
-    const node = e.target.closest('.ov-mark');
+    const node = e.target.closest('.ov-mark,.ov-fold');
     if (node) pick(+node.dataset.k);
   });
   return shelfSheet;

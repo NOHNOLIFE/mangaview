@@ -47,6 +47,20 @@ button.sort-item .i {
   font-weight: 400;
   text-overflow: ellipsis;
 }
+/* 限制图标（limit）：描述右侧、对勾之前的小图标，淡色；悬停它显示原因（title）。 */
+button.sort-item .sort-limit {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+button.sort-item .sort-limit[hidden] {
+  display: none;
+}
+button.sort-item .sort-limit > .i {
+  width: 15px;
+  height: 15px;
+  color: var(--faint);
+}
 button.sort-item .sort-check {
   width: 16px;
   height: 16px;
@@ -62,4 +76,11 @@ button.sort-item[aria-pressed='true'] .i {
 }
 button.sort-item[aria-pressed='true'] .sort-check {
   opacity: 1;
+}
+/* 列表下方的小字说明（阅读区的排序对话框：图片区段只在文件名正序下可用）。 */
+.sort-note {
+  margin: 8px 10px 4px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.4;
 }

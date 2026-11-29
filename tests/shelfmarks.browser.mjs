@@ -225,12 +225,12 @@ try {
   // 悬停不跳转，点击才跳转（跨书）。
   const item = (b, n) => box(`#shelfmarks .sm-book:nth-child(${b}) .bm-item:nth-child(${n}) .bm-thumb`);
   await laid(10); // 打开列表后正文变窄重排，等位置稳定再比较
-  // 格子无缝拼接（同缩略图栏）：组占满列表宽度，格子之间没有间距、没有圆角；组之间留空。
+  // 格子无缝拼接（同缩略图栏）：组占满列表宽度（到调宽手柄或滚动条），格子之间没有间距、没有圆角；组之间留空。260px 宽时是一列（格子不窄于 210px）。
   {
     const g = await js(`(()=>{const R=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];},
       s=[...document.querySelectorAll('#shelfmarks .sm-book')],l=document.querySelector('#shelfmarks .sm-list'),a=[...s[0].querySelectorAll('.bm-item')],
       g=document.querySelector('#shelfmarks .sm-grip').getBoundingClientRect();
-      return {list:R(l),grip:g.left,groups:s.map(R),items:a.map(R),radius:getComputedStyle(a[0].querySelector('.bm-thumb')).borderTopLeftRadius};})()`);
+      return {list:R(l),grip:l.getBoundingClientRect().left+l.clientWidth-parseFloat(getComputedStyle(l).paddingRight),groups:s.map(R),items:a.map(R),radius:getComputedStyle(a[0].querySelector('.bm-thumb')).borderTopLeftRadius};})()`);
     const [i1, i2] = g.items;
     assert.equal(g.radius, '0px', 'Square tiles');
     assert.ok(
@@ -241,10 +241,10 @@ try {
       Math.abs(i1[0] - g.groups[0][0]) <= 0.5 && Math.abs(i1[1] - g.groups[0][1]) <= 0.5,
       'No padding: ' + JSON.stringify(g),
     );
-    assert.ok(Math.abs(i2[0] - i1[2]) <= 0.5 && i2[1] === i1[1], 'No gap between tiles: ' + JSON.stringify(g));
+    assert.ok(Math.abs(i2[1] - i1[3]) <= 0.5 && i2[0] === i1[0], 'No gap between tiles: ' + JSON.stringify(g));
     assert.ok(Math.abs(g.groups[1][1] - g.groups[0][3] - 6) <= 0.5, 'Space between books: ' + JSON.stringify(g));
   }
-  // 最小宽度（与缩略图栏共用的 SIDE_MIN）：拖到最窄正好是一列最窄的格子（不被调宽手柄、滚动条挡住；这里列表短、没有滚动条，格子宽出滚动条那一点），再拖回 260px。
+  // 最小宽度（与缩略图栏共用的 SIDE_MIN，227px）：拖到最窄正好是一列 210px 的格子（不被调宽手柄、滚动条挡住），再拖回 260px。
   {
     const grip = await box('#shelfmarks .sm-grip');
     await mouse('mouseMoved', grip.x, grip.y);
@@ -259,7 +259,7 @@ try {
         room:l.clientWidth-parseFloat(getComputedStyle(l).paddingRight)};})`);
     assert.equal(n.w, n.min, 'Dragged to the minimum: ' + JSON.stringify(n));
     assert.ok(
-      n.cols === 1 && n.tile >= 68 && n.tile <= 80 && n.fits,
+      n.cols === 1 && n.tile >= 210 && n.tile <= 222 && n.fits,
       'One column of the narrowest tiles: ' + JSON.stringify(n),
     );
     await shot('shelfmarks-min');
@@ -272,9 +272,9 @@ try {
     await wait(
       () =>
         js(
-          `(a=>a.length===2&&a[0].top===a[1].top)([...document.querySelectorAll('#shelfmarks .sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()))`,
+          `(a=>a.length===2&&a[0].width>230)([...document.querySelectorAll('#shelfmarks .sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()))`,
         ),
-      'tiles laid out again side by side',
+      'tiles laid out again at the wider width',
     );
     await laid(10);
   }
@@ -356,7 +356,11 @@ try {
   p = await item(2, 1);
   await click(p.x, p.y);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Beta', 3, 0.5]));
-  // 在列表里删除书签。
+  // 在列表里删除书签（格子高，先把它滚进列表的可见范围）。
+  await js(
+    `document.querySelector('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(1)').scrollIntoView({block:'center'})`,
+  );
+  await delay(100);
   p = await item(1, 1);
   await mouse('mouseMoved', p.x, p.y);
   const del = await box('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(1) .bm-del');
@@ -460,9 +464,16 @@ try {
   const listTop = () => js(`${smList}.scrollTop`),
     nav = (d) => js(`document.querySelector('#controlbar [data-act="${d}"]').click()`);
   await mouse('mouseMoved', 600, 400);
+  await goto(4, 0.75);
+  await wait(async () => /^(hidden )?Alpha · Page 5$/.test(await marked()));
+  // 格子高（不窄于 210px）：先让当前标记贴着列表顶部，下一格也完整可见；读到下一个书签时标记跟过去，列表不动。
+  await js(
+    `(()=>{const l=${smList},a=l.querySelector('.bm-item.active');l.scrollTop+=Math.floor(a.getBoundingClientRect().top-l.getBoundingClientRect().top)-4;})()`,
+  );
+  await delay(100);
   let top = await listTop();
-  await goto(4, 0.75); // 标记仍在列表的可见范围内（格子无缝拼接、较大，后面的会超出可见范围而让列表滚过去）
-  await wait(async () => (await marked()) === 'Alpha · Page 5');
+  await goto(5, 0.3);
+  await wait(async () => (await marked()) === 'Alpha · Page 6');
   assert.equal(await listTop(), top, 'Reading does not scroll the list');
   // 最近书签是阅读位置之前的一个（1.svg 的 0.25 处在后面，不算）。
   await goto(1, 0.2);
