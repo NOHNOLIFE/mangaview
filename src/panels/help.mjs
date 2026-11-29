@@ -125,7 +125,12 @@ extend({
     'スクロール、中クリックで自動スクロール',
     '스크롤, 가운데 클릭: 자동 스크롤',
   ],
-  hkMouseR: ['Bookmark panel', '书签面板', 'しおりパネル', '책갈피 패널'],
+  hkMouseR: [
+    'Bookmark panel, drag sideways: previous / next subtitle',
+    '书签面板，横向拖动跳到上 / 下一条字幕',
+    'しおりパネル、横ドラッグで前／次の字幕へ',
+    '책갈피 패널, 가로 드래그: 이전 / 다음 자막',
+  ],
   hkThumbBar: ['Thumbnails', '缩略图栏', 'サムネイル', '미리보기'],
   hkHalfL: ['Previous screen', '上一屏', '前の画面', '이전 화면'],
   hkHalfR: ['Next screen', '下一屏', '次の画面', '다음 화면'],

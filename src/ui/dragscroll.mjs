@@ -1,6 +1,6 @@
 // 全应用统一的鼠标拖动滚动与惯性：在 document 上委托，按下时分别找横向、纵向最近的可滚动祖先，新界面无需另接。
 // 另一个文档（画中画窗口）里的界面不经主文档的委托：对它的窗口调用 install(那个窗口) 接上同样的行为。
-// 只对鼠标主键；位移超过 SLOP 像素才算拖动，拖动后这一下不再触发点击（click 在捕获阶段被拦下，包括正文的点击翻屏和列表项的点击）；没有拖动的点击不受影响。
+// 只对鼠标主键（右键只用于横向定位手势，见下）；位移超过 SLOP 像素才算拖动，拖动后这一下不再触发点击（click 在捕获阶段被拦下，包括正文的点击翻屏和列表项的点击）；没有拖动的点击不受影响。
 // 不参与拖动（按下处，或从它到滚动容器之间的元素）：
 // - 需要自己按住拖动或输入的控件：输入框、下拉框、可编辑区、滑杆、进度条、分隔条（调宽手柄）及其他 resize 光标的元素、带 data-nodrag 的元素；
 // - 原生可拖放的元素（draggable，包括带 href 的链接和没有关掉 draggable 的图片）、滚动条本身；
@@ -14,6 +14,10 @@
 // 松手时还没写入的部分（画面落后指针的那一小段）在惯性的头几帧里补上，不在一帧里跳过去。
 // 横向定位手势（sideways，媒体画面的横向拖动快进 / 快退，media/surface.mjs）：按下处有接手者时，位移超过 core/scrub.mjs 的 DECIDE 后一次判定方向并锁定：
 // 明显横向交给接手者（不滚动、不触发点击、没有惯性，Esc 取消），否则与普通的拖动滚动完全一样；判定之前不滚动。
+// 右键也交给接手者（grab 收到的按下事件带 button，由接手者区分，如右键是跳字幕）：右键从不滚动（竖向什么也不做）；
+// 判定为横向后，松手时紧接着的右键菜单事件（contextmenu，Windows 上在右键松开时触发）在窗口的捕获阶段拦下，不再触发右键的其他动作
+// （主窗口不弹书签面板）；没有拖动、或判定为竖向的右键照常。在按下时就触发 contextmenu 的系统（macOS、Linux）上，右键手势进行中的
+// contextmenu 先扣下，松手时不是横向定位才在原处补发一次。
 import { SLOP, START, END, velocity, glide, stack, resample, steady } from '../core/fling.mjs';
 import { direction } from '../core/scrub.mjs';
 
@@ -39,7 +43,7 @@ const SCROLLS = /^(auto|scroll|overlay)$/;
 let gesture = null,
   flight = null,
   caught = null; // 被按住停下的滑行：{x, y, vx, vy, t}，供紧接着的同方向再甩叠加速度
-// 横向定位的接手者：grab(按下事件) → 会话 {el（捕获指针的元素）, fixed?（判定为竖向时不滚动）, move(dx, dy), end(), cancel()} 或 null。
+// 横向定位的接手者：grab(按下事件，左键或右键，看 e.button) → 会话 {el（捕获指针的元素）, fixed?（判定为竖向时不滚动）, move(dx, dy), end(), cancel()} 或 null。
 const sides = [];
 export function sideways(handler) {
   sides.push(handler);
@@ -126,8 +130,9 @@ function scroll(el, prop, d, carry, key) {
   carry[key] = Math.abs(want - got) < 1 ? want - got : 0;
   return got;
 }
-// 拖动之后的这次 click 不再派发（拖动、按下只为停住惯性）。win 为拖动所在的窗口。
-function swallowClick(win) {
+// 拖动之后的这次 click（右键横向拖动之后的 contextmenu）不再派发（拖动、按下只为停住惯性）。win 为拖动所在的窗口；
+// ms：等它多久（click 与松手在同一个任务里；contextmenu 在松手的输入事件之后，多等一会儿，下次按下时作废）。
+function swallowClick(win, type = 'click', ms = 0) {
   const kill = (e) => {
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -135,10 +140,12 @@ function swallowClick(win) {
     },
     off = () => {
       clearTimeout(timer);
-      win.removeEventListener('click', kill, true);
+      win.removeEventListener(type, kill, true);
+      win.removeEventListener('pointerdown', off, true);
     },
-    timer = setTimeout(off, 0);
-  win.addEventListener('click', kill, true);
+    timer = setTimeout(off, ms);
+  win.addEventListener(type, kill, true);
+  if (ms) win.addEventListener('pointerdown', off, true);
 }
 function fling(g, now) {
   stop();
@@ -206,9 +213,18 @@ function end(e, glideOn, commit = glideOn) {
   const g = gesture;
   gesture = null;
   if (!g.moved || !glideOn) caught = null; // 按住后没有再甩（点按、移出窗口松开）：不再叠加
-  if (!g.moved) return;
+  // 右键手势里扣下的 contextmenu（按下时就触发的系统）：不是横向定位就在原处补发。
+  const replay = () => g.menu && g.menu.target.dispatchEvent(new g.win.MouseEvent('contextmenu', g.menu.init));
+  if (!g.moved) return void replay();
   unpress(g);
   if (g.held?.hasPointerCapture(g.id)) g.held.releasePointerCapture(g.id);
+  if (g.mask === 2) {
+    if (g.mode === 'seek') {
+      swallowClick(g.win, 'contextmenu', 400);
+      if (!g.cancelled) commit ? g.side.end() : g.side.cancel();
+    } else replay();
+    return;
+  }
   swallowClick(g.win);
   if (g.mode === 'seek') {
     if (!g.cancelled) commit ? g.side.end() : g.side.cancel();
@@ -265,6 +281,35 @@ export function install(win = window) {
     true,
   );
   for (const type of ['wheel', 'keydown']) win.addEventListener(type, stop, { capture: true, passive: true });
+  // 右键手势进行中的 contextmenu（macOS、Linux 在按下时触发）：先扣下，松手时再定（见 end）。Windows 上它在松开之后才来，不经这里。
+  win.addEventListener(
+    'contextmenu',
+    (e) => {
+      const g = gesture;
+      if (g?.mask !== 2) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const { clientX, clientY, screenX, screenY, shiftKey, ctrlKey, altKey, metaKey } = e;
+      g.menu = {
+        target: e.target,
+        init: {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          button: 2,
+          clientX,
+          clientY,
+          screenX,
+          screenY,
+          shiftKey,
+          ctrlKey,
+          altKey,
+          metaKey,
+        },
+      };
+    },
+    true,
+  );
   // 横向定位中按 Esc：取消这次定位（本次手势余下的移动都不再生效，松手也不触发点击）。
   win.addEventListener(
     'keydown',
@@ -279,8 +324,11 @@ export function install(win = window) {
     true,
   );
   doc.addEventListener('pointerdown', (e) => {
-    if (gesture || e.pointerType !== 'mouse' || e.button !== 0 || !e.isPrimary || e.defaultPrevented) return;
-    const s = start(e);
+    const right = e.button === 2;
+    if (gesture || e.pointerType !== 'mouse' || (e.button !== 0 && !right) || !e.isPrimary || e.defaultPrevented)
+      return;
+    // 右键：只给横向定位的接手者，不滚动。
+    const s = right ? null : start(e);
     let side = null;
     if (e.target?.nodeType !== 1 || !e.target.closest(BLOCK)) for (const h of sides) if ((side = h.grab(e))) break;
     if (!s && !side) return;
@@ -290,6 +338,8 @@ export function install(win = window) {
       x: s?.x ?? null,
       y: s?.y ?? null,
       side,
+      mask: right ? 2 : 1, // 按着的键（buttons 的位）：主键 1、右键 2
+      menu: null, // 右键手势中扣下的 contextmenu：{target, init}
       target: e.target,
       btn: null, // 按下处所在的按钮（拖动期间带 .dragged）
       mode: null, // 有接手者时判定后的方向：'seek' 定位、'scroll' 滚动、'idle' 什么也不做（fixed）
@@ -341,7 +391,7 @@ export function install(win = window) {
     const g = gesture;
     if (!g || e.pointerId !== g.id) return;
     // 在窗口外松开、没收到 pointerup：按松开处理，不滑行（横向定位照常定位）。
-    if (!(e.buttons & 1)) return end(e, false, true);
+    if (!(e.buttons & g.mask)) return end(e, false, true);
     const dx = e.clientX - g.x0,
       dy = e.clientY - g.y0;
     if (!g.moved) {
@@ -358,7 +408,7 @@ export function install(win = window) {
     if (g.side && !g.mode) {
       const dir = direction(dx, dy);
       if (!dir) return; // 还没判定：不滚动
-      g.mode = dir === 'seek' ? 'seek' : g.side.fixed ? 'idle' : 'scroll';
+      g.mode = dir === 'seek' ? 'seek' : g.side.fixed || g.mask === 2 ? 'idle' : 'scroll';
       if (g.mode === 'scroll') {
         const el = scroller(g);
         if (!el) {

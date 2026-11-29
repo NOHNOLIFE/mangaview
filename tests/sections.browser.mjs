@@ -164,12 +164,12 @@ try {
       await js('document.querySelector(".hold .hold-text").textContent'),
       sec ? 'Keep holding to add a section bookmark' : 'Keep holding to add a bookmark',
     );
-    // 进度环与图标：区段书签用区段配色，普通书签用强调色。
+    // 进度环与图标：区段书签用区段配色，普通书签用强调色（亮色提示上各深一档：style.css 的 --hint-sec / --hint-accent）。
     assert.deepEqual(
       await js(
         'Array.from(document.querySelectorAll(".hold .hold-dial .i, .hold .hold-ring .fill"),e=>getComputedStyle(e)[e.matches(".i")?"color":"stroke"])',
       ),
-      sec ? ['rgb(90, 180, 255)', 'rgb(90, 180, 255)'] : ['rgb(255, 122, 89)', 'rgb(255, 122, 89)'],
+      sec ? ['rgb(29, 111, 194)', 'rgb(29, 111, 194)'] : ['rgb(200, 67, 31)', 'rgb(200, 67, 31)'],
     );
     await delay(380);
     await key(name, 'keyUp', mods);
