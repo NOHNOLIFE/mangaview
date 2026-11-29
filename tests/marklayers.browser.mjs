@@ -260,15 +260,13 @@ try {
   // ==== 3. 只播放书签区段：按所有区段的并集播放（5–55 一段），嵌套、交叉的终点不跳转 ====
   await js(`document.querySelector('#controlbar [data-id="sections"]').click()`);
   await wait(() => js(`node(${N}).classList.contains('sec-only')`));
+  // 进度条按区段折叠（core/fold.mjs）：只剩并集 5–55 这一段，没有变暗的部分，也没有段间分隔；标记都在条内。
   assert.deepEqual(
     await js(
-      `[...node(${N}).querySelectorAll('.mv-dim')].map(d=>[Math.round(parseFloat(d.style.left)),Math.round(parseFloat(d.style.width))])`,
+      `[node(${N}).querySelectorAll('.mv-dim').length,node(${N}).querySelectorAll('.mv-sep').length,[...node(${N}).querySelectorAll('.mv-mk')].every(m=>{const x=parseFloat(m.style.left);return x>=0&&x<=100;})]`,
     ),
-    [
-      [0, 8],
-      [92, 8],
-    ],
-    'Only outside the union is dimmed',
+    [0, 0, true],
+    'The bar shows only the union of the sections',
   );
   await wait(
     async () =>
@@ -294,6 +292,8 @@ try {
   await js(`el(${N}).pause()`);
   await js(`document.querySelector('#controlbar [data-id="sections"]').click()`);
   await wait(() => js(`!node(${N}).classList.contains('sec-only')`));
+  // 只播区段的开关会折叠、展开正文（reader/fold.mjs），音频回到视窗中央再接着测。
+  await js(`(()=>{const n=node(${N});reader.scrollTop=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;})()`);
 
   // ==== 4. 媒体的「选择起点」：只列这个文件里当前时间之前的书签；终点取触发那一刻，媒体不因对话框暂停 ====
   await seekTo(35);

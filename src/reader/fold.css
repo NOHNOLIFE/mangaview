@@ -1,0 +1,87 @@
+/* 折叠（reader/fold.mjs，排版在 view.mjs）：正文里连续被折叠的一段共用一行折叠行（高 FOLD_H = 56px，core/fold.mjs）：
+   一行紧凑的小图（宽 34px，间距 4px，左右内边距 12px，与 fold.mjs 的 CELL / GAP / PAD 一致），不换行，放不下的数量显示为「+N」；
+   行不可操作（点击照常翻屏），悬停该行或键盘聚焦到按钮时最右端显示「退出折叠」按钮。缩略图栏里被折叠的页变暗。 */
+.fold-row {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #16171b;
+  border-block: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+.fold-cells {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.fold-cell {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 44px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #23252b;
+  color: var(--faint);
+  opacity: 0.7;
+}
+.fold-cell > img,
+.fold-cell > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.fold-cell.failed {
+  background: repeating-linear-gradient(-45deg, #1d1e22 0 6px, #23252b 6px 12px);
+}
+/* 视频、音频的占位小块（ctx.mediaTile）：铺满格子，只留画面 / 音频的图与类型图标，文字与角标不显示。 */
+.fold-cell > .mv-tile {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+}
+.fold-cell > .mv-tile > .mv-frame {
+  object-fit: cover;
+}
+.fold-cell .mid-name,
+.fold-cell .mv-badge,
+.fold-cell .mv-strip {
+  display: none;
+}
+.fold-more {
+  flex: none;
+  min-width: 40px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.fold-exit {
+  flex: none;
+  margin-inline-start: auto;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.fold-row:hover .fold-exit,
+.fold-exit:focus-visible {
+  opacity: 1;
+}
+#preview .page.folded {
+  opacity: 0.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold-exit {
+    transition: none;
+  }
+}

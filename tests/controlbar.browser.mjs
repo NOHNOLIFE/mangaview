@@ -178,9 +178,10 @@ try {
     );
   const playing = () =>
     js(`[...reader.querySelectorAll('video,audio')].filter(m=>!m.paused).map(m=>m.closest('.page').dataset.name)`);
+  // 居中，或已到书首 / 书尾无法再居中（影音模式下图片被折叠，内容变短，见 reader/fold.mjs）。
   const centred = (name) =>
     js(
-      `(()=>{const n=node(${JSON.stringify(name)});return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
+      `(()=>{const n=node(${JSON.stringify(name)});if(!n)return false;const d=n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2;return Math.abs(d)<2||(d<0&&reader.scrollTop<1)||(d>0&&reader.scrollTop>=reader.scrollHeight-reader.clientHeight-1);})()`,
     );
   const text = (id) => js(`${B(id)}.textContent`);
 
@@ -456,7 +457,7 @@ try {
   // ---- 偏好：全部登记为设置类（「还原默认设置」重置），持久化，别的窗口改动即时生效。
   assert.equal(
     await js(
-      `import('./src/core/prefs.mjs').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','sectionsOnly'].every(k=>m.prefs.has(k))&&!m.prefs.has('crossBook'))`,
+      `import('./src/core/prefs.mjs').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','sectionsImage','sectionsMedia'].every(k=>m.prefs.has(k))&&!m.prefs.has('crossBook')&&!m.prefs.has('sectionsOnly'))`,
     ),
     true,
   );
@@ -468,7 +469,8 @@ try {
   await storage('scrollRate', 2);
   await storage('loopMode', 'file');
   await storage('singleFile', true);
-  await storage('sectionsOnly', true);
+  await storage('sectionsImage', true);
+  await storage('sectionsMedia', true);
   await storage('playRate', 0.75); // 旧版本的档位：读入时取整到 0.1
   const state = () =>
     js(
@@ -495,7 +497,7 @@ try {
     ['"books"', null, null, null],
     'Old keys replaced',
   );
-  for (const k of ['playMode', 'scrollRate', 'loopMode', 'singleFile', 'sectionsOnly', 'playRate'])
+  for (const k of ['playMode', 'scrollRate', 'loopMode', 'singleFile', 'sectionsImage', 'sectionsMedia', 'playRate'])
     await storage(k, null);
   assert.deepEqual(await state(), ['false', '1.0', 'book', 'false', 'false', '1.0', 1], 'Back to the defaults');
   await js('reader.focus()');
@@ -675,6 +677,8 @@ try {
   await js(`${B('mode-media')}.click()`);
   assert.ok(await js(`toPage('02 a.wav')`));
   await openBar();
+  // 影音模式下图片被折叠、内容不满一屏，02 停在书首而不在视窗中线上：落焦到它（与跳到它的操作一样）。
+  await js(`mvCtx.media.land(mvCtx.current.pages.findIndex(p=>p.name==='02 a.wav'))`);
   assert.deepEqual(await disabled(['mediaPrev', 'mediaNext']), [], 'Both ends wrap around');
   await js(`${B('mediaNext')}.click()`);
   await wait(() => centred('03 b.wav'), 'next media centred');
@@ -706,15 +710,16 @@ try {
   assert.equal(await js('reader.scrollTop'), top2, 'Switching within the play list does not scroll');
   await stopTrack();
 
-  // ---- 任何模式下单个媒体的播放键都是后台播放：播完按播放列表接续（本书循环），与播放模式无关。
-  await js(`${B('mode-comic')}.click()`);
+  // ---- 任何模式下单个媒体的播放键都是后台播放：播完按播放列表接续（本书循环），与播放模式无关
+  // （漫画模式下视频、音频被折叠，没有播放键，这里用影音模式）。
+  await js(`${B('mode-media')}.click()`);
   assert.ok(await js(`toPage('04 c.wav')`));
   await tap('#reader .page[data-name="04 c.wav"] .mv-play');
   await wait(async () => (await playing()).join() === '04 c.wav');
   await js(`el('04 c.wav').currentTime=5.7`);
   await wait(
     () => js(`el('04 c.wav').paused&&[...document.querySelectorAll('video,audio')].filter(m=>!m.paused).length===1`),
-    'comic mode: the play list goes on with the next file',
+    'media mode: the play list goes on with the next file',
   );
   assert.equal(await running(), 'false', 'Without auto-scroll');
   await stopTrack();
@@ -851,10 +856,19 @@ try {
   await js('reader.focus()');
   await key(' ', 'Space', 32);
   await delay(300);
-  assert.equal(await js('reader.scrollTop'), 300, 'Media mode: Space does nothing in a book of images');
-  assert.equal(await running(), 'false');
+  // 影音模式下这本书不符合（reader/fold.mjs）：开始自动滚动先切到之后第一本有视频、音频的书（transport.mjs start）。
+  await wait(
+    async () => (await js('bookTitle.textContent')) !== 'Pics',
+    'Media mode: Space moves to a book with media',
+  );
+  assert.equal(await js('mvCtx.fold.fits(mvCtx.current)'), true);
+  if ((await running()) === 'true') await key(' ', 'Space', 32);
+  await wait(async () => (await running()) === 'false');
+  await stopTrack(); // 没有当前曲目时空格才是自动滚动
+  await js(`mvCtx.select([...mvCtx.books.values()].find(b=>b.title==='Pics'))`);
   await js(`${B('mode-mixed')}.click()`);
-  await js('reader.focus()');
+  await js('frame()');
+  await js('reader.focus();reader.scrollTop=300');
   await key(' ', 'Space', 32);
   await wait(
     async () => (await running()) === 'true' && (await js('reader.scrollTop')) > 302,
@@ -877,11 +891,13 @@ try {
   assert.equal(await label('play'), 'Auto-scroll · no images in this book');
   await js('reader.focus()');
   await key(' ', 'Space', 32, { modifiers: 8 });
-  await wait(
-    () => js(`document.getElementById('notice').textContent==='This book has no images to scroll in Comic mode'`),
-    'Shift+Space: hint',
-  );
-  assert.equal(await running(), 'false');
+  // 漫画模式下这本书不符合（reader/fold.mjs）：先切到之后第一本有图片的书再开始（transport.mjs start）。
+  await wait(async () => (await js('bookTitle.textContent')) !== 'Tunes', 'Shift+Space moves to a book with images');
+  assert.equal(await js('mvCtx.fold.fits(mvCtx.current)'), true);
+  if ((await running()) === 'true') await key(' ', 'Space', 32, { modifiers: 8 });
+  await wait(async () => (await running()) === 'false');
+  await stopTrack();
+  await js(`mvCtx.select([...mvCtx.books.values()].find(b=>b.title==='Tunes'))`);
   await js(`${B('mode-mixed')}.click()`);
   assert.deepEqual(await disabled(['play']), [], 'Mixed mode: available');
   // 文件名只显示最末一段（不带路径和扩展名），完整路径在悬停提示：添加为单个作品时页名带卷的路径。

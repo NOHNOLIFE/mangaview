@@ -1,4 +1,5 @@
 import { at, point, offsets, shownName, stem, splitTail, pageKind, videoWidth } from '../core/model.mjs';
+import { collapse, runAt } from '../core/fold.mjs';
 import {
   pageKey,
   fileStamp,
@@ -27,6 +28,12 @@ const jobs = new Map(),
 export const limits = { read: 30000, strip: 6000000 };
 const SHARE_MAX = 48 * 1024 * 1024; // 读进内存与 Worker 共用的文件大小上限；更大的图不预先生成小图
 const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
+const FOLD_MS = 200; // 折叠变化时视野内的过渡（毫秒）
+// 移除一行折叠行：其中的小图停止读取（release）。
+function dropRow(row) {
+  for (const c of row.querySelectorAll('.fold-cell')) release(c);
+  row.remove();
+}
 let running = 0;
 
 // ---- 小图（缩略图栏、全屏缩略图）的加载时机：
@@ -372,13 +379,26 @@ export function fitLines(el) {
 //   滚动停下 SHIFT_IDLE 毫秒（且不在拖动）时离窗口边缘不到 1/4 窗口就换；滚动中离边缘不到 1/8 窗口立即换；
 //   写入 top 时目标落在窗口外或 1/8 的边缘带里，直接换到以目标为中心的窗口（跳转、书首 / 书尾、恢复阅读位置）。
 // - 缩略图栏（panes[1]）不窗口化。
+// 折叠（reader/fold.mjs，规则在 core/fold.mjs）：hooks.fold(书) 给出当前规则下的折叠结果 {hide, runs, sig}（没有折叠为 null，单文件模式不调用）。
+// - 正文里被折叠的页高度为 0，连续的一段共用一行折叠行（.fold-row，行高记在段首页上，collapse）；页序号、书签、阅读位置的坐标不变，
+//   at 落在折叠行上时即该段的第一页。跳到被折叠的页（place）落在它所在的折叠行上。
+// - 重画按段跳过被折叠的页（不逐页遍历），折叠行放在 panes[0].rows（段首页序号 → 节点，不在 slots 里：别处按页找节点时不会拿到它），
+//   内容由 hooks.row(行, 书, a, b) 填充。缩略图栏照常显示全部页，被折叠的标 .folded（变暗）。
+// - refold()：规则变了之后重排（锚点是阅读位置所在的页，它被折叠时取所在的折叠行），视野内的页与折叠行做位移加淡入的过渡。
 export class Reader {
   constructor(main, preview, hooks) {
     this.main = main;
     this.preview = preview;
     this.hooks = hooks;
     this.fit = true;
-    this.panes = [main, preview].map((el) => ({ el, strip: el.firstElementChild, slots: new Map(), starts: [0] }));
+    this.panes = [main, preview].map((el) => ({
+      el,
+      strip: el.firstElementChild,
+      slots: new Map(),
+      rows: new Map(),
+      starts: [0],
+    }));
+    this.folded = null; // 当前排版用的折叠结果（见类前的「折叠」）
     this.base = 0; // 窗口起点（书坐标，整数像素）
     this.span = 0; // 正文长条在 DOM 里的高度
     main.addEventListener(
@@ -539,7 +559,68 @@ export class Reader {
   clear(p) {
     for (const el of p.slots.values()) release(el);
     p.slots.clear();
+    for (const row of p.rows.values()) dropRow(row);
+    p.rows.clear();
     p.strip.replaceChildren();
+  }
+  // 换上新的折叠结果 next：新被折叠的页卸下节点（媒体页随之卸载、当前曲目停放），折叠行全部重建。
+  refit(next) {
+    const p = this.panes[0];
+    for (const [i, node] of p.slots)
+      if (next?.hide[i]) {
+        release(node);
+        node.remove();
+        p.slots.delete(i);
+      }
+    for (const row of p.rows.values()) dropRow(row);
+    p.rows.clear();
+  }
+  // 折叠规则变了（reader/fold.mjs）：按锚点 anchor（省略为当前的阅读位置）重排，fix() 在重排之后、重画之前再调整位置（如图片上沿对齐视窗顶），
+  // 视野内的页与折叠行做位移加淡入的过渡（约 200ms，减少动态效果时没有）。结果没变时返回 false。
+  refold(anchor, fix) {
+    if (!this.book) return false;
+    const next = (!this.single && this.hooks.fold?.(this.book)) || null;
+    if ((next?.sig ?? null) === (this.folded?.sig ?? null)) {
+      this.folded = next;
+      return false;
+    }
+    const p = this.panes[0],
+      main = this.main,
+      H = main.clientHeight,
+      moving = H > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      before = new Map();
+    if (moving) for (const n of [...p.slots.values(), ...p.rows.values()]) before.set(n, n.offsetTop - main.scrollTop);
+    this.layout(anchor ?? undefined);
+    if (fix) {
+      fix();
+      this.correctedTop = this.top; // 重排的一部分，不算用户滚动
+    }
+    this.paint();
+    if (moving)
+      for (const n of [...p.slots.values(), ...p.rows.values()]) {
+        const y = n.offsetTop - main.scrollTop;
+        if (y > H || y + n.offsetHeight < 0) continue;
+        if (!before.has(n)) {
+          n.animate(
+            [
+              { opacity: 0, transform: 'translateY(8px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            {
+              duration: FOLD_MS,
+              easing: 'ease-out',
+            },
+          );
+          continue;
+        }
+        const d = before.get(n) - y;
+        if (Math.abs(d) > 0.5)
+          n.animate([{ transform: 'translateY(' + d + 'px)' }, { transform: 'none' }], {
+            duration: FOLD_MS,
+            easing: 'cubic-bezier(.2,.7,.3,1)',
+          });
+      }
+    return true;
   }
   // 正文是否还有图在排队或读取：后台生成视频画面让位于阅读（thumbs.mjs installFrames）。
   busy() {
@@ -619,6 +700,9 @@ export class Reader {
     // 读者正在独立浏览缩略图时，补齐图片尺寸不能把导航拉回正文。
     const navPos = this.browsing && nav.starts.length > 1 ? at(nav.starts, this.preview.scrollTop + H / 2) : null;
     main.classList.toggle('natural-size', this.single && !this.fit);
+    const fold = (!this.single && this.book && this.hooks.fold?.(this.book)) || null;
+    if ((fold?.sig ?? null) !== (this.folded?.sig ?? null)) this.refit(fold);
+    this.folded = fold;
     for (const [k, p] of this.panes.entries()) {
       if (!k && this.single) {
         const vh = Math.max(1, main.clientHeight);
@@ -634,7 +718,10 @@ export class Reader {
         k === 1,
       );
       if (k) p.strip.style.height = p.starts.at(-1) + 'px';
-      else this.fitWindow(p);
+      else {
+        if (fold) p.starts = collapse(p.starts, fold.runs);
+        this.fitWindow(p);
+      }
     }
     const i = anchor ? this.book?.pages.findIndex((p) => p.name === anchor.name) : -1;
     if (i >= 0) this.place({ i, f: anchor.f });
@@ -682,6 +769,8 @@ export class Reader {
   // 只定位、不打断惯性：补齐尺寸后的重排保持锚点也走这里，惯性在新位置上继续。
   // 单文件模式下页内位置 f 只决定落在哪一页（停在该页的上沿），带 f 的位置记为 keep，退出单文件模式时回到它。
   place(pos) {
+    const run = !this.single && this.folded ? runAt(this.folded.runs, pos.i) : null;
+    if (run && run[0] !== pos.i) pos = { i: run[0], f: 0.5 }; // 被折叠的页：落在它所在的折叠行上
     if (this.single) {
       const page = this.book?.pages[pos.i];
       if (page && pos.f != null) this.keep = { name: page.name, f: pos.f };
@@ -713,6 +802,24 @@ export class Reader {
         this.paint();
       });
   }
+  // 正文里的一行折叠行（段 [a, b)）：位置与段首页相同，内容由 hooks.row 填充（reader/fold.mjs）。
+  row(p, [a, b], base, visible) {
+    let row = p.rows.get(a);
+    if (row && row.mvEnd !== b) {
+      dropRow(row);
+      row = null;
+    }
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'fold-row';
+      row.mvEnd = b;
+      p.strip.append(row);
+      p.rows.set(a, row);
+    }
+    row.style.top = p.starts[a] - base + 'px';
+    row.style.height = p.starts[a + 1] - p.starts[a] + 'px';
+    this.hooks.row?.(row, this.book, a, b, visible);
+  }
   paint() {
     for (const [k, p] of this.panes.entries()) {
       const { el, starts, slots } = p,
@@ -720,21 +827,37 @@ export class Reader {
         base = k ? 0 : this.base,
         top = base + el.scrollTop;
       if (!this.book?.pages.length || !H) {
-        if (slots.size) this.clear(p);
+        if (slots.size || p.rows.size) this.clear(p);
         continue;
       }
+      // 正文里被折叠的页按段跳过：可见范围、前后各一项都以「页或折叠行」为单位（unit：段内的页即段首）。
+      const fold = k ? null : this.folded,
+        hide = fold?.hide,
+        n = this.book.pages.length,
+        unit = (i) => (hide?.[i] ? runAt(fold.runs, i)[0] : i);
       // 单文件模式下停在整页上时，下一页的上沿正好在视窗下缘：不算可见（不为它挂媒体源）。
-      const first = at(starts, top).i,
-        last = at(starts, top + H - (!k && this.single ? 1 : 0)).i;
-      const lo = Math.max(0, first - 1),
-        hi = Math.min(this.book.pages.length - 1, last + 1);
+      const first = unit(at(starts, top).i),
+        last = unit(at(starts, top + H - (!k && this.single ? 1 : 0)).i);
+      const lo = first > 0 ? unit(first - 1) : 0,
+        hi = Math.min(n - 1, hide?.[last] ? runAt(fold.runs, last)[1] : last + 1);
       for (const [i, node] of slots)
-        if (i < lo || i > hi) {
+        if (i < lo || i > hi || hide?.[i]) {
           release(node);
           node.remove();
           slots.delete(i);
         }
+      for (const [a, row] of p.rows)
+        if (a < lo || a > hi || !hide?.[a] || runAt(fold.runs, a)[0] !== a) {
+          dropRow(row);
+          p.rows.delete(a);
+        }
       for (let i = lo; i <= hi; i++) {
+        if (hide?.[i]) {
+          const r = runAt(fold.runs, i);
+          this.row(p, r, base, i >= first && i <= last);
+          i = r[1] - 1;
+          continue;
+        }
         const page = this.book.pages[i];
         let node = slots.get(i);
         if (!node) {
@@ -749,6 +872,7 @@ export class Reader {
         }
         node.style.top = starts[i] - base + 'px';
         node.style.height = starts[i + 1] - starts[i] + 'px';
+        if (k) node.classList.toggle('folded', !!this.folded?.hide[i]); // 缩略图栏：被折叠的页变暗
         const kind = pageKind(page);
         // 视频、音频页交给 media.mjs（hooks.media）：正文里是播放器，缩略图栏里是固定样式的占位；视频的占位上再叠真实画面（hooks.frame，持久化，只为可见项生成）。
         // visible：与视窗相交；只有它们持有媒体源，相邻页不预加载。

@@ -20,6 +20,7 @@
 import { extend } from '../core/lang.mjs';
 import { shownName, stem, clock } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
+import { secLength, toSec, fromSec } from '../core/fold.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { audioArt } from './art.mjs';
 import { wave } from './wave.mjs';
@@ -217,8 +218,10 @@ export function install(ctx, S) {
       if (p) layoutControls(p);
     }
   });
-  // 进度条（音频卡片、文件栏共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
+  // 进度条（音频卡片、文件栏、文件详情框、画中画共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
   // 上面有一层 .mv-marks（书签标记，marks.mjs），进度由 paintBar 画。
+  // 开着音视频区段且该媒体有自己的区段时（S.secOf），进度条只显示区段的并集：各段首尾相接（core/fold.mjs 的区段时间轴），
+  // 点击与拖动只落在区段内，时间显示为「区段内已播 / 区段总长」；标记按同一映射画（marks.mjs）。
   function makeBar(get) {
     const bar = make('div', 'mv-bar'),
       track = make('div', 'mv-track'),
@@ -237,7 +240,9 @@ export function install(ctx, S) {
         r = bar.getBoundingClientRect(),
         d = p && api.duration(p);
       if (!d || !r.width) return;
-      seek(p, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * d);
+      const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+        rs = S.secOf(p);
+      seek(p, rs.length ? fromSec(rs, f * secLength(rs)) : f * d);
     };
     bar.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !get()) return;
@@ -276,14 +281,18 @@ export function install(ctx, S) {
     return { bar, fill, knob };
   }
   // 画进度：parts 为 makeBar 的结果（播放器自己的就是 p），p 为作用的播放器（null 为空），at 为指定的时间（拖动、定位时）。
+  // 按区段折叠时（见 makeBar）位置与时间都是区段时间轴上的。
   function paintBar(parts, p, at) {
     const d = p ? api.duration(p) : null,
-      now = p ? (at ?? api.time(p)) : 0,
-      f = d ? Math.min(1, Math.max(0, now / d)) : 0,
-      text = clock(now) + ' / ' + (d ? clock(d) : '-:--');
+      rs = d ? S.secOf(p) : [],
+      total = rs.length ? secLength(rs) : d,
+      t = p ? (at ?? api.time(p)) : 0,
+      now = rs.length ? toSec(rs, t) : t,
+      f = total ? Math.min(1, Math.max(0, now / total)) : 0,
+      text = clock(now) + ' / ' + (total ? clock(total) : '-:--');
     parts.fill.style.transform = 'scaleX(' + f + ')';
     parts.knob.style.left = f * 100 + '%';
-    parts.bar.setAttribute('aria-valuemax', String(Math.round(d || 0)));
+    parts.bar.setAttribute('aria-valuemax', String(Math.round(total || 0)));
     parts.bar.setAttribute('aria-valuenow', String(Math.round(now)));
     parts.bar.setAttribute('aria-valuetext', text);
     return text;
@@ -466,7 +475,7 @@ export function install(ctx, S) {
     if (wheelOff) ctx.main.addEventListener('wheel', noWheel, { passive: false });
     else ctx.main.removeEventListener('wheel', noWheel);
   }
-  // 进度条上的标记、区段常显 / 变暗（sec-only）随书签、设置变化重画。
+  // 进度条上的标记、区段常显 / 变暗（sec-only）随书签、设置变化重画；按区段折叠的进度随之重画。
   function decorate(p) {
     p.node.classList.toggle('sec-only', S.only && rangesOf(p).length > 0);
     for (const fn of decorators)
@@ -475,6 +484,7 @@ export function install(ctx, S) {
       } catch (e) {
         console.warn(e);
       }
+    progress(p);
   }
   // 登记的按钮的状态变了（字幕开关等）：音频卡片上的重画，文件栏随 'media' 事件（'controls'）重画。
   function refreshControls() {

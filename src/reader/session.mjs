@@ -108,8 +108,15 @@ export function readingList() {
   const list = ctx.listView?.() ?? listOf();
   return ctx.orderBooks([...books.values()].filter((b) => inList(b, list) && !expired(b) && ctx.matchFilter(b)));
 }
-// 上一本 / 下一本：当前书不在阅读列表里时，从它按排序应在的位置走到最近的一本。
+// 上一本 / 下一本（总控栏按钮、Shift+W / S、PageUp / PageDown、书首 / 书尾处再按）：当前书不在阅读列表里时，从它按排序应在的位置走到最近的一本。
+// 有折叠规则生效（ctx.fold.on，reader/fold.mjs）时只在符合的书（ctx.fold.fits）之间切换，到头回绕；没有别的符合的书时提示、不切换。
 export function step(d) {
+  if (ctx.fold?.on) {
+    const next = ctx.fold.next(d);
+    if (next) select(next);
+    else ctx.notice(null, t('foldNone'));
+    return;
+  }
   const next = stepBook(readingList(), current, d, ctx.orderBooks);
   if (next) select(next);
 }
