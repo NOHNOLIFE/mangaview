@@ -16,6 +16,7 @@
 //   置顶 / 置底只在这一项所在的一段（连续的同一本书的项）之内移动；书名小标题行尾有「整本书置顶」「整本书置底」（悬停 / 聚焦时显示），
 //   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
 //   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
+//   合并进度条开着时（merge.mjs），与前 / 后一项在同一个合并段里的项左侧有一条连续的细线（.join-up / .join-down），属于同一段的相邻项连成一条。
 //   开着只播区段时被折叠的项（queue.mjs，当前曲目除外）：连续的几项合成一行「已折叠 N 项」（.pip-fold，listRows 的 fold 行）：只有文字，
 //   不读图、不可点、没有悬停按钮，键盘 ↑ ↓ 跳过它们。
 // - 底部一行（.pip-side-foot）：「全部隐藏」时 pipview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
@@ -48,8 +49,16 @@ const ROW = 32, // 行高（与 piplist.css 一致）
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 piplist.css 的淡入长）
   KEY_STEP = 16; // 调宽手柄聚焦时 ← → 每次调整的宽度
 
+// 已装好的列表：合并进度条的分段变了（'media' 的 'merge'）时重排（每个 ctx 只登记一次监听，列表随面板销毁而注销）。
+const lists = new Set(),
+  hooked = new WeakSet();
+
 export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   const { t, make, icon } = ctx;
+  if (!hooked.has(ctx)) {
+    hooked.add(ctx);
+    ctx.on('media', (k) => k === 'merge' && lists.forEach((x) => x()));
+  }
   const Q = () => ctx.media.queue;
   const side = make('div', 'pip-side'),
     list = make('div', 'pip-list'),
@@ -298,6 +307,8 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
         marks(r._mk, it);
         r.classList.toggle('current', it.current);
         r.classList.toggle('filtered', it.filtered);
+        r.classList.toggle('join-up', it.join === 'up' || it.join === 'both');
+        r.classList.toggle('join-down', it.join === 'down' || it.join === 'both');
         r.classList.toggle('sel', row.i === sel);
         r.setAttribute('aria-selected', String(it.current));
         const run = runAt[row.i];
@@ -402,6 +413,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   lang();
   dock();
   settle();
+  lists.add(relist);
   return {
     side,
     foot,
@@ -421,6 +433,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     width: () => width,
     lang,
     destroy() {
+      lists.delete(relist);
       clearTimeout(shownTimer);
       card?.hide();
       sizes.disconnect();

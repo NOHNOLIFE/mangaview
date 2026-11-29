@@ -5,7 +5,9 @@
    .revealed（已完全显示）由 piplist.mjs 维护。
    行固定高度（piplist.mjs ROW），只渲染可视范围的行（绝对定位）；书名小标题（.pip-group）也占一行。
    底部一行 .pip-side-foot 只在「全部隐藏」（根元素的 .end-in-side）时显示，放按钮行的右组。
-   行的底色按层叠出：列表底 --list-bg（不透明）+ 行的状态色 --row（选中、当前曲目）；叠在行右端的按钮用同样的两层，看起来与行一体。 */
+   行的底色按层叠出：列表底 --list-bg（不透明）+ 行的状态色 --row（选中、当前曲目）；叠在行右端的按钮用同样的两层，看起来与行一体。
+   文件末尾另有合并进度条的样式：同一合并段的相邻项左侧的细线（.join-up / .join-down），以及按钮行的「合并进度条」按钮与选项（pipmerge.mjs，
+   与播放列表同属这个面板，样式表随 pipview.mjs 的 STYLES 注入）。 */
 .pip-side {
   --list-bg: rgb(20, 21, 25);
   position: absolute;
@@ -233,4 +235,94 @@
 .pip-side-foot .icon-btn {
   flex: 0 1 32px;
   min-width: 0;
+}
+
+/* 合并进度条（merge.mjs）：与前 / 后一项在同一个合并段里时，行的左侧一条细线连到上 / 下一行（当前曲目的强调色竖条盖在它上面）。 */
+.pip-item.join-up::before,
+.pip-item.join-down::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  width: 2px;
+  top: 6px;
+  bottom: 6px;
+  border-radius: 1px;
+  background: var(--line2);
+  pointer-events: none;
+}
+.pip-item.join-up::before {
+  top: 0;
+}
+.pip-item.join-down::before {
+  bottom: 0;
+}
+/* 按钮行的「合并进度条」（pipmerge.mjs）：读时长期间右上角一个小进度（已知 / 总数）；选项弹出层竖排：标题、时长预设一行、强制切分、读取进度。 */
+.pip-tools [data-id='merge'] {
+  position: relative;
+}
+.pip-tools [data-id='merge'][data-pending]::after {
+  content: attr(data-pending);
+  position: absolute;
+  right: -4px;
+  top: -6px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--solid);
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 13px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.pip-pop.pip-merge-pop:popover-open {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px;
+}
+.pip-merge-head,
+.pip-merge-note {
+  color: var(--muted);
+  font-size: 11.5px;
+  user-select: none;
+}
+.pip-merge-mins {
+  display: flex;
+  gap: 2px;
+}
+.pip-merge-min,
+.pip-merge-force {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  user-select: none;
+}
+.pip-merge-force {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pip-merge-force .i {
+  width: 16px;
+  height: 16px;
+}
+.pip-merge-min:hover,
+.pip-merge-force:hover,
+.pip-merge-min:focus-visible,
+.pip-merge-force:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+}
+.pip-merge-min[aria-pressed='true'],
+.pip-merge-force[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-hi);
+  font-weight: 600;
 }
