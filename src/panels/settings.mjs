@@ -184,8 +184,8 @@ export function install(ctx) {
     b.type = 'button';
     b.setAttribute('aria-describedby', hint.id);
     b.append(icon('history'), make('span', '', t('resetPrefs')));
-    b.onclick = () => {
-      if (confirm(t('confirmResetPrefs'))) ctx.resetPrefs();
+    b.onclick = async () => {
+      if (await ctx.confirm(t('confirmResetPrefs'), { ok: t('resetPrefs') })) ctx.resetPrefs();
     };
     el.append(hint, b);
     return el;

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
+import { answerConfirm } from './harness.mjs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -366,10 +367,10 @@ try {
   assert.match(await js(`settings.querySelector('.set-foot small').textContent`), /书籍、书签、标签和阅读进度不受影响/);
   await shot('settings-reset');
   const kept = await state();
-  await js(`window.confirm=()=>false;${resetBtn}.click()`);
+  await js(answerConfirm(false) + `;${resetBtn}.click()`);
   await delay(300);
   assert.deepEqual(await state(), kept, 'Cancel changes nothing');
-  await js(`window.before=1;window.confirm=m=>(window.asked=m,true);${resetBtn}.click()`);
+  await js(answerConfirm(true) + `;window.before=1;${resetBtn}.click()`);
   await wait(() => js('!window.before&&!!document.getElementById("settings")&&document.readyState==="complete"'));
   s = await state();
   assert.deepEqual(s.books, kept.books);

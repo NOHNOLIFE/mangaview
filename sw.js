@@ -151,6 +151,7 @@ const shell = [
     'src/shelf/tags.mjs',
     'src/shelf/util.mjs',
     'src/style.css',
+    'src/ui/confirm.mjs',
     'src/ui/dom.mjs',
     'src/ui/dragscroll.mjs',
     'src/ui/hoverpop.mjs',

@@ -415,23 +415,18 @@ button.tag[aria-pressed='true'] {
   background: var(--pick);
   vertical-align: 1px;
 }
+/* 「退出多选」：纯图标的小方按钮（文字在 tooltip 与 aria-label）。 */
 #bulkActions .bulk-exit {
   flex: none;
-  gap: 5px;
-  width: auto;
-  min-height: 28px;
-  height: 28px;
-  padding: 0 9px;
+  width: 30px;
+  height: 30px;
   border: 1px solid var(--line2);
   border-radius: 8px;
   color: var(--text);
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 #bulkActions .bulk-exit .i {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 /* 批量按钮上的选中数：多选的蓝色。 */
 #bulkBadge {
@@ -456,37 +451,46 @@ button.tag[aria-pressed='true'] {
 .menu-pop .danger {
   color: var(--danger);
 }
-.pp-add .i {
-  color: var(--accent);
-}
-/* 预设菜单略宽于其他菜单，第一行的两个按钮尽量各占一行。 */
+/* 预设菜单略宽于其他菜单。 */
 .preset-pop {
   max-width: min(30rem, calc(100vw - 16px));
 }
-/* 菜单第一行：「保存为预设」与其右侧的「退出预设」（没有当前预设时置灰，始终占位）。 */
+/* 菜单头部一行：三个纯图标按钮（始终占位，不可用时置灰）——「保存为预设」（主要操作，占满剩余宽度、高 36px）、
+   「空白预设」「退出预设」（32px 方形）。与画中画的收藏列表菜单头部同一观感。 */
 .pp-top {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 4px;
+  margin-bottom: 2px;
 }
-.menu-pop .pp-top button.pp-add {
+.pp-top .pp-add {
   flex: 1;
   width: auto;
   min-width: 0;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
-.menu-pop .pp-top button.pp-leave {
+.pp-top .pp-add:not(:disabled):hover {
+  background: var(--accent-hi);
+  color: var(--accent-ink);
+}
+.pp-top .pp-add .i {
+  width: 20px;
+  height: 20px;
+}
+.pp-top .pp-blank,
+.pp-top .pp-leave {
   flex: none;
-  gap: 6px;
-  width: auto;
-  color: var(--muted);
-  white-space: nowrap;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
 }
-.menu-pop .pp-top button.pp-leave:not(:disabled):hover {
-  color: var(--text);
-}
-.pp-leave .i {
-  width: 16px;
-  height: 16px;
+.pp-top .pp-blank .i,
+.pp-top .pp-leave .i {
+  width: 17px;
+  height: 17px;
 }
 .sort-pop {
   min-width: 13rem;

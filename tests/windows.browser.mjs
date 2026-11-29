@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
+import { answerConfirm } from './harness.mjs';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -97,7 +98,7 @@ async function connect(target, name) {
   await cdp('Page.enable');
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});window.confirm=()=>true;`,
+    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});` + answerConfirm(true),
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('!!document.querySelector("#bookTitle")&&document.readyState==="complete"'));

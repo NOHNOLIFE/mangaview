@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
+import { answerConfirm } from './harness.mjs';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -458,12 +459,12 @@ try {
   await js(`document.querySelector('#views [data-view="shelf"][aria-selected="false"]')?.click()`); // 再点已激活的页签会关闭书架
   const clear = `[...bulkActions.querySelectorAll('button')].find(b=>b.textContent.startsWith('Clear shelf'))`;
   assert.equal(await js(`${clear}?.textContent`), 'Clear shelf (2)');
-  await js(`window.confirm=()=>false;${clear}.click()`);
+  await js(answerConfirm(false) + `;${clear}.click()`);
   await delay(300);
   assert.equal(await total(), 2, 'Cancel keeps the books');
-  await js(`window.confirm=m=>(window.asked=m,true);${clear}.click()`);
+  await js(answerConfirm(true) + `;${clear}.click()`);
   await wait(async () => (await total()) === 0);
-  assert.match(await js('window.asked'), /^Clear the shelf\? .* all 2 books/);
+  assert.match(await js('window.asked[0]'), /^Clear the shelf\? .* all 2 books/);
   assert.equal(await js(`!!${clear}`), false);
   await js('shelf.close()');
   await wait(() =>

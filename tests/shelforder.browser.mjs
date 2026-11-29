@@ -2,7 +2,7 @@
 // 移入书架 / 书库、重复添加的书排在最前；书架预设保存并恢复顺序；旧版排序设置的一次性迁移。
 // 独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
-import { browserTest } from './harness.mjs';
+import { browserTest, answerConfirm } from './harness.mjs';
 
 await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ js, wait, cdp, delay, shot, move }) => {
   // 四本书：文件写入的先后是 C、A、B、D（文件夹时间 C < A < B < D）。
@@ -225,7 +225,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   await wait(async () => (await order()) === 'BCDA', 're-added book goes first');
 
   // 8. 书架预设保存顺序：顺序变了算「已修改」，可用当前书架更新；切换预设时书架按保存的顺序排好，移到书库的排在书库最前。
-  await js('window.confirm=()=>true');
+  await js(answerConfirm(true));
   const setState = () => js(`setBtn.title+'|'+setBtn.classList.contains('modified')`);
   const openSets = async () => {
     if (!(await js(`setPop.matches(':popover-open')`))) await js('setBtn.click()');

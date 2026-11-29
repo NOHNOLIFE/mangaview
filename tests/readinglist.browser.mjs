@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { launch } from './chrome.mjs';
+import { answerConfirm } from './harness.mjs';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -164,7 +165,7 @@ try {
   assert.equal(await list(), 'ABCDEF', 'The expired tab keeps the previous list');
   await tab('all');
   // 4. 删除当前书（Delete）：切到列表里原顺序的下一本；没有下一本则上一本。
-  await js('window.confirm=()=>true');
+  await js(answerConfirm(true));
   const del = async () => {
     await js('reader.focus()');
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 });

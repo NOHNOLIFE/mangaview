@@ -32,6 +32,14 @@ const MIME = {
   css: 'text/css',
 };
 
+// 自动回答自绘确认框（src/ui/confirm.mjs 的 ctx.confirm）：在页面里执行它返回的代码（js(answerConfirm(true))），之后弹出的确认框
+// 立即按 answer 确认 / 取消；不给 answer 时用页面里的 window.answer（可以随时改）。问过的文字依次记在 window.asked（每次调用清空）。
+// 也可放进 Page.addScriptToEvaluateOnNewDocument，在页面脚本之前装好。
+export const answerConfirm = (answer) =>
+  `(()=>{window.asked=[];${answer === undefined ? '' : 'window.answer=' + !!answer + ';'}if(window.__mvAnswer)return;window.__mvAnswer=1;` +
+  `const show=HTMLDialogElement.prototype.showModal;HTMLDialogElement.prototype.showModal=function(){show.call(this);if(this.id!=='confirmBox')return;` +
+  `window.asked.push(this.querySelector('.cf-text').textContent);const a=window.answer;setTimeout(()=>this.querySelector(a?'.cf-ok':'.cf-cancel').click());};})()`;
+
 export async function browserTest(
   { name = 'test', size = '800,900', autoplay = false, media = false, lang = 'zh-CN', open = true, serve = null } = {},
   body,

@@ -1,11 +1,12 @@
-// 书架的批量操作菜单（「批量操作」按钮，在显示模式按钮右侧）：顶部一行说明对象与数量——多选时（select.mjs）是已选的书，
-// 这一行右端另有「退出多选」；否则是当前列表里筛选出的全部书。各项作用于这个对象：复制书名 N、移动到顶部 N（保持它们之间的先后，sort.mjs 的 S.toTop）、
+// 书架的批量操作菜单（「批量操作」按钮，在显示模式按钮右侧；悬停、键盘聚焦或点击即展开，移开稍等收起，经 ui/hoverpop.mjs 的 morePop）：
+// 顶部一行说明对象与数量——多选时（select.mjs）是已选的书，这一行右端另有「退出多选」（纯图标按钮）；否则是当前列表里筛选出的全部书。各项作用于这个对象：复制书名 N、移动到顶部 N（保持它们之间的先后，sort.mjs 的 S.toTop）、
 // 移入书架 / 书库（数量为实际会移动的，移过去的排在最前）、
 // 添加到播放列表（含视频、音频的书按显示顺序追加，与卡片上的按钮同一个动作，浏览器不支持画中画时没有）；多选时另有
-// 「删除已选书籍 N」（先确认，只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选书籍 N」），
+// 「删除已选书籍 N」（先确认（ctx.confirm，危险操作），只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选书籍 N」），
 // 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。移动书籍（S.move）也在这里。
 import { extend } from '../core/lang.mjs';
-import { $, anchor } from './util.mjs';
+import { $ } from './util.mjs';
+import { morePop } from '../ui/hoverpop.mjs';
 import { discardAll } from './remove.mjs';
 
 extend({
@@ -48,7 +49,10 @@ export function install(ctx, S) {
     const list = [...books.values()].filter((b) => inView(b, place));
     if (
       !list.length ||
-      !confirm(fmt(place === 'shelf' ? 'confirmClearShelf' : 'confirmClearLibrary', { n: list.length }))
+      !(await ctx.confirm(fmt(place === 'shelf' ? 'confirmClearShelf' : 'confirmClearLibrary', { n: list.length }), {
+        ok: fmt(place === 'shelf' ? 'clearShelf' : 'clearLibrary', { n: list.length }),
+        danger: true,
+      }))
     )
       return;
     await discardAll(list);
@@ -57,14 +61,27 @@ export function install(ctx, S) {
     ctx.emit('books');
   }
   async function removeAll(list) {
-    if (!confirm(fmt('confirmRemoveAll', { n: list.length }))) return;
+    if (
+      !(await ctx.confirm(fmt('confirmRemoveAll', { n: list.length }), {
+        ok: fmt('removeAll', { n: list.length }),
+        danger: true,
+      }))
+    )
+      return;
     await discardAll(list);
     draw();
     ctx.emit('books');
   }
   // 删除已选的书：确认后只删除记录，之后退出多选。
   async function removePicked(list) {
-    if (!list.length || !confirm(fmt('confirmRemovePicked', { n: list.length }))) return;
+    if (
+      !list.length ||
+      !(await ctx.confirm(fmt('confirmRemovePicked', { n: list.length }), {
+        ok: fmt('bulkRemove', { n: list.length }),
+        danger: true,
+      }))
+    )
+      return;
     await discardAll(list);
     notice(null, fmt('clearedN', { n: list.length }));
     S.clearPicks();
@@ -82,15 +99,17 @@ export function install(ctx, S) {
     const head = make('div', 'bulk-head' + (picking ? ' picking' : ''));
     head.append(make('p', '', fmt(picking ? 'bulkPicked' : 'bulkAll', { n: list.length })));
     if (picking) {
-      // 「退出多选」：与 Esc 相同，取消全部选中；菜单随之收起，焦点回到批量按钮。
-      const quit = make('button', 'bulk-exit');
-      quit.type = 'button';
-      quit.append(icon('exit'), make('span', '', t('bulkExit')));
-      quit.onclick = () => {
-        $('bulkPop').hidePopover();
-        S.clearPicks();
-        bb.focus();
-      };
+      // 「退出多选」（纯图标按钮）：与 Esc 相同，取消全部选中；菜单随之收起，焦点回到批量按钮（不因此再弹出）。
+      const quit = ctx.iconButton(
+        'exit',
+        t('bulkExit'),
+        () => {
+          $('bulkPop').hidePopover();
+          S.clearPicks();
+          bb.focus();
+        },
+        'bulk-exit',
+      );
       head.append(quit);
     }
     acts.replaceChildren(head);
@@ -138,7 +157,16 @@ export function install(ctx, S) {
     bb.setAttribute('aria-label', bb.title + (picking ? ' · ' + fmt('bulkPicked', { n: list.length }) : ''));
     $('bulkBadge').textContent = picking ? list.length : '';
   }
-  anchor($('bulkPop'), $('bulkBtn'), true);
+  // 悬停 / 聚焦 / 点击即展开。菜单刚收起（Esc、点了菜单项、退出多选）时焦点回到按钮不再把它弹出来。
+  const bb = $('bulkBtn');
+  let quiet = false;
+  $('bulkPop').addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'closed') return;
+    quiet = true;
+    setTimeout(() => (quiet = false));
+  });
+  bb.addEventListener('focus', (e) => quiet && e.stopImmediatePropagation());
+  morePop(bb, $('bulkPop'));
   S.move = move;
   S.drawBulk = drawBulk;
 }

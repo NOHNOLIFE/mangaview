@@ -25,6 +25,7 @@ import {
   copy,
   holdRing,
 } from './ui/dom.mjs';
+import { confirm } from './ui/confirm.mjs';
 import { getThumb, saveThumb, makeThumb, dropThumbs, installFrames } from './reader/thumbs.mjs';
 import { current, view, createView, select, step, readingList, readRatio, flush } from './reader/session.mjs';
 import { localize, toolsState, updateProgress, accessState, setLang, markProbed } from './reader/shell.mjs';
@@ -145,6 +146,7 @@ const ctx = {
   iconButton,
   safe,
   copy,
+  confirm, // ui/confirm.mjs：自绘确认框，不用浏览器原生的 confirm
   ring,
   fade,
   showing,

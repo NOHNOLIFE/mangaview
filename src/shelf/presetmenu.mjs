@@ -1,16 +1,21 @@
 // 预设菜单：搜索预设（presets.mjs）与书架预设（shelfsets.mjs）共用的一套菜单与按钮状态，行为见开发约定第 4 节「预设行为一致」：
 // 点选即应用并停留在该预设上（按钮高亮、提示写预设名，菜单里当前项打勾）；之后内容被改动时按钮加圆点、菜单里标出「已修改」，
 // 并提供「用当前内容更新」；另有保存为新预设（就地命名）、改名、删除；预设多于 6 个时菜单顶部有搜索框。
-// 「保存为预设」右侧是「退出预设」：离开当前预设（不再高亮、没有打勾项），内容原样保留；没有当前预设时置灰。菜单保持打开并重画。
+// 菜单头部一行是三个纯图标按钮（文字在 tooltip 与 aria-label，始终占位，不可用时置灰），从左到右：
+// 「保存为预设」（主要操作，占满剩余宽度；点了这一行变成名称输入框）、「空白预设」（内容变空并脱离当前预设，不确认；内容本来就空时置灰）、
+// 「退出预设」（离开当前预设（不再高亮、没有打勾项），内容原样保留；没有当前预设时置灰）。后两个点了之后菜单保持打开并重画。
 // presetMenu(ctx, 按钮, 弹出层, 选项) → {draw 重画菜单（打开着时）, sync 按钮状态（打开着且没在命名时连同菜单）}。选项：
 //   items() 预设列表 [{id, name}]；current() 当前预设 id；modified(p) 当前预设是否已修改；sub(p) 名称下的一行说明；
 //   addLabel() / addDisabled() / defaultName() / create(名称) 保存为新预设；apply(p)；update(p)；rename(p, 名称)；remove(p)；
 //   leave() 退出当前预设（只把当前预设置空，不改内容）；leaveHint 「退出预设」按钮的提示（文案 key）；
+//   blank() 空白预设（让内容变空并把当前预设置空，可以是异步的）；blankDisabled() 是否置灰；blankHint 「空白预设」按钮的提示（文案 key）；
+//   icon 菜单里未选中的预设行的图标名；
 //   changed() 预设或当前项变了之后（重画相关界面）；empty 没有预设时的说明（文案 key）；updateLabel 更新按钮的文案 key；
 //   idle 没有当前预设时按钮的提示（文案 key）；now 有当前预设时的提示（文案 key，{s} 为名称）。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
 import { anchor } from './util.mjs';
+import { addIcons } from '../ui/icons.mjs';
 
 extend({
   presetName: ['Preset name', '预设名称', 'プリセット名', '프리셋 이름'],
@@ -21,7 +26,9 @@ extend({
   presetDelete: ['Delete preset', '删除预设', 'プリセットを削除', '프리셋 삭제'],
   presetSaved: ['Preset saved', '已保存预设', 'プリセットを保存しました', '프리셋을 저장했습니다'],
   presetLeave: ['Exit preset', '退出预设', 'プリセットを終了', '프리셋 종료'],
+  presetBlank: ['Blank preset', '空白预设', '空のプリセット', '빈 프리셋'],
 });
+addIcons({ blank: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>' });
 export function presetMenu(ctx, btn, pop, o) {
   const { t, fmt, notice, make, icon, iconButton } = ctx;
   let query = '',
@@ -40,31 +47,45 @@ export function presetMenu(ctx, btn, pop, o) {
         }),
       );
     else {
-      const add = make('button', 'pp-add');
-      add.type = 'button';
-      add.append(icon('plus'), make('span', '', o.addLabel()));
+      const add = iconButton(
+        'plus',
+        o.addLabel(),
+        () => {
+          editing = 'new';
+          draw();
+        },
+        'pp-add primary',
+      );
       add.disabled = o.addDisabled();
-      add.onclick = () => {
-        editing = 'new';
-        draw();
-      };
-      // 「退出预设」：同一行、保存按钮右侧；没有当前预设时置灰（始终占位）。
-      const leave = make('button', 'pp-leave'),
-        cur = o.items().some((p) => p.id === o.current());
-      leave.type = 'button';
-      leave.append(icon('exit'), make('span', '', t('presetLeave')));
-      leave.title = t(o.leaveHint);
-      leave.setAttribute('aria-label', t('presetLeave') + ' · ' + leave.title);
-      leave.disabled = !cur;
-      leave.onclick = () => {
-        o.leave();
+      // 「空白预设」与「退出预设」：之后菜单保持打开、重画，焦点留在头部这一行。
+      const after = () => {
         o.changed();
         sync();
         draw();
-        (pop.querySelector('.pp-add:not(:disabled)') || pop.querySelector('button:not(:disabled),input'))?.focus();
+        (
+          pop.querySelector('.pp-top button:not(:disabled)') || pop.querySelector('button:not(:disabled),input')
+        )?.focus();
       };
+      const side = (name, cls, label, hint, run) => {
+        const b = iconButton(
+          name,
+          label,
+          async () => {
+            await run();
+            after();
+          },
+          cls,
+        );
+        b.title = t(hint);
+        b.setAttribute('aria-label', label + ' · ' + b.title);
+        return b;
+      };
+      const blank = side('blank', 'pp-blank', t('presetBlank'), o.blankHint, () => o.blank()),
+        leave = side('exit', 'pp-leave', t('presetLeave'), o.leaveHint, () => o.leave());
+      blank.disabled = o.blankDisabled();
+      leave.disabled = !o.items().some((p) => p.id === o.current());
       const top = make('div', 'pp-top');
-      top.append(add, leave);
+      top.append(add, blank, leave);
       rows.push(top);
     }
     if (all.length > 6) {
@@ -100,7 +121,7 @@ export function presetMenu(ctx, btn, pop, o) {
       apply.setAttribute('aria-pressed', String(on));
       const txt = make('span', 'pp-txt');
       txt.append(make('strong', '', p.name), make('small', '', (mod ? t('presetModified') + ' · ' : '') + o.sub(p)));
-      apply.append(icon(on ? 'check' : 'star'), txt);
+      apply.append(icon(on ? 'check' : o.icon), txt);
       apply.onclick = async () => {
         pop.hidePopover();
         await o.apply(p);
