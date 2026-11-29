@@ -7,7 +7,7 @@ import { browserTest } from './harness.mjs';
 
 await browserTest(
   { name: 'merge', media: true, autoplay: true, lang: 'zh-CN', size: '1000,800' },
-  async ({ js, wait, delay, shot, tap }) => {
+  async ({ js, wait, delay, shot, tap, click }) => {
     await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:pipPin',JSON.stringify('all'))`);
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     // c1..c6：2、2、1、6、1.5、2.8 秒。
@@ -30,10 +30,7 @@ await browserTest(
       window.tl=(n,t)=>{const x=G().timelineOf({book,page:pg(n)},t);return x&&{i:x.index,n:x.count,s:x.spans.map(s=>s.page.name+':'+s.a+'-'+s.b)};};
       window.merges=0;mvCtx.on('media',k=>k==='merge'&&merges++);
       (await import('./src/media/merge.mjs')).unit.minute=0.5;
-      window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:560px;height:480px;z-index:50';
-      document.body.append(box);window.view=mvCtx.pip.mount(box);await view.ready;
 })()`);
-    await js('frame().then(frame)');
     await js(`Q().play({book,page:pg('c1.wav')});Q().toggle()`);
     await wait(() => js(`track()==='c1.wav'&&!Q().playing()&&Q().items().length===6`), 'c1 is the paused track');
     assert.equal(await js('G().on'), false);
@@ -47,9 +44,17 @@ await browserTest(
       'only the played c1 is known',
     );
     await js(`G().set({on:false})`);
-    await js(`(async()=>{window.mb=(await import('./src/media/pipmerge.mjs')).mergeButton(mvCtx,{root:box.querySelector('.pip')});
-      box.querySelector('.pip-tools-mid').append(mb.button);})()`);
-    await js('frame()');
+    // 画中画面板（装进普通容器）：按钮行里「影音折叠模式」旁就是合并按钮（pipmerge.mjs）。
+    await js(`(async()=>{window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:560px;height:480px;z-index:50';
+      document.body.append(box);window.view=mvCtx.pip.mount(box);await view.ready;
+      const b=box.querySelector('.pip-tools [data-id="merge"]'),p=box.querySelector('.pip-merge-pop');
+      window.mb={button:b,pop:p,open:()=>p.matches(':popover-open')};})()`);
+    await js('frame().then(frame)');
+    assert.equal(
+      await js(`box.querySelector('.pip-tools [data-id="sections"]').nextElementSibling===mb.button`),
+      true,
+      'The merge button beside the audio & video fold mode',
+    );
 
     // 打开：按钮按下并弹出选项；未知的时长逐个读取（按钮上有进度），读完重算。
     await tap('.pip-tools [data-id="merge"]');
@@ -86,8 +91,20 @@ await browserTest(
     );
     await shot('merge-list');
 
-    // 跨文件定位：切到那个文件并从 t 开始（保持暂停）。
-    await js(`G().seek(G().timelineOf({book,page:pg('c1.wav')}).spans[1],1.5)`);
+    // 面板的进度条变成合并轴（c1 + c2 + c3 = 5 秒，两处文件分隔）；点到另一个文件（3.5 秒处 = c2 的 1.5 秒）：
+    // 经 merge.seek 切到那个文件并从那里开始（保持暂停）。
+    await wait(
+      () => js(`box.querySelector('.pip-line .mv-clock').textContent.endsWith('/ 0:05')`),
+      'the panel bar on the merged axis',
+    );
+    assert.equal(await js(`box.querySelectorAll('.pip-line .mv-sep.file').length`), 2, 'Two file separators');
+    await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); // 收起选项（它盖在进度条上方）
+    await wait(() => js('!mb.open()'), 'options closed');
+    await click(
+      ...(await js(
+        `(()=>{const r=box.querySelector('.pip-line .mv-bar').getBoundingClientRect();return [r.left+r.width*0.7,r.top+r.height/2];})()`,
+      )),
+    );
     await wait(() => js(`track()==='c2.wav'`), 'seek into c2');
     await wait(async () => Math.abs((await js(`timeOf('c2.wav')`)) - 1.5) < 0.05, 'c2 at 1.5 s');
     assert.equal(await js('Q().playing()'), false, 'stays paused');
@@ -151,7 +168,7 @@ await browserTest(
     assert.equal(await js(`tl('c6.wav')`), null);
     assert.equal(await js(`mb.button.getAttribute('aria-pressed')`), 'false');
     assert.equal(await js(`JSON.parse(localStorage.getItem('mv2:playMerge')).on`), false);
-    await js('mb.destroy()');
+    await js('view.destroy();box.remove()');
     return (
       'merged progress bar: lengths read only while on with the panel open (progress on the button), segments without and with forced cuts, timelineOf / seek across files, the next file prepared (gap ' +
       gap +

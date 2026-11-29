@@ -59,7 +59,7 @@ export function install(ctx) {
   cards(ctx, S);
   cardActions(ctx, S);
   select(ctx, S);
-  // 显示模式按钮（ui/viewmode.mjs，与全屏缩略图、全屏书签同一套）：图标表示当前模式，提示说明点击后切换到哪种。
+  // 显示模式按钮（ui/viewmode.mjs 的轮换按钮，与全屏缩略图、全屏书签同一套）：图标表示当前模式，提示「显示模式：当前模式」。
   const viewBtn = viewButton(ctx, $('layoutBtn'), {
     mode: () => S.viewMode,
     change(m) {

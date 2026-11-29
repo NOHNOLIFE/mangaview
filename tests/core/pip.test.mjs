@@ -8,7 +8,6 @@ import {
   listRows,
   pinResize,
   pinMode,
-  nextPin,
   pinParts,
   PINS,
   winSize,
@@ -95,10 +94,6 @@ test('「固定」三段：底部固定（默认）→ 底部和播放列表固�
   for (const v of [null, undefined, 'x', 0, {}]) assert.equal(pinMode(v), 'bar', 'Default for ' + String(v));
   assert.equal(pinMode('none'), 'none');
   assert.equal(pinMode('all'), 'all');
-  assert.deepEqual(
-    [nextPin('bar'), nextPin('all'), nextPin('none'), nextPin(true), nextPin(null)],
-    ['all', 'none', 'bar', 'none', 'all'],
-  );
   assert.deepEqual(pinParts('bar'), { dock: true, list: false });
   assert.deepEqual(pinParts('all'), { dock: true, list: true });
   assert.deepEqual(pinParts('none'), { dock: false, list: false });

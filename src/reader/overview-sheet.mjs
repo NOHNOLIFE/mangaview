@@ -42,7 +42,8 @@ export function install(ctx) {
     name.id = id + 'Title';
     const shut = ctx.iconButton('close', t('close'), () => s.close()),
       shelfBtn = ctx.iconButton('library', t('ovShelf'), () => ctx.actions.shelf(), 'ov-shelf');
-    // 显示模式按钮：点击轮换（全图显示 → 填充 → 瀑布流）并重排，焦点回到列表，空格 / Enter 仍是“打开选中项”而不是再按一次按钮。
+    // 显示模式按钮（轮换按钮，ui/viewmode.mjs）：点击轮换（全图显示 → 填充 → 瀑布流）或在弹出层里直接选，重排后焦点回到列表，
+    // 空格 / Enter 仍是“打开选中项”而不是再按一次按钮。
     const mode = () => modeOf(ctx.get(hooks.view), 'fit'),
       lay = ctx.iconButton('view-fit', '', () => {}, 'ov-layout'),
       view = viewButton(ctx, lay, {

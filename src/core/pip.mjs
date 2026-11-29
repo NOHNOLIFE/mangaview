@@ -58,7 +58,7 @@ export function revealTop(i, row, top, height) {
   return top;
 }
 // 播放列表的行：列表跨多本书时，每段连续的同一本书的项前加一行书名小标题（与项同样的行高，虚拟列表按行计算）；只有一本书时不加。
-// 被折叠的项（foldOf(项) 为真，只播区段开着时，media/queue.mjs）：连续的几项（可以跨书）合成一行 {fold: 项数, i: 第一项的序号}；
+// 被折叠的项（foldOf(项) 为真，影音折叠模式开着时，media/queue.mjs）：连续的几项（可以跨书）合成一行 {fold: 项数, i: 第一项的序号}；
 // 折叠行从新的一本书开始时前面照常有小标题，并进去的别的书不另加；折叠行之后的项与最近的小标题不是同一本书时补一行小标题。
 // items 为列表的项，bookOf(项) 取它所在的书。返回 {rows, at}：rows 为 {head: 书}、{item: 项, i: 项的序号} 或 {fold, i}，
 // at[i] 为第 i 项所在的行号（被折叠的项为它所在的折叠行）。
@@ -93,12 +93,11 @@ export function listRows(items, bookOf = (it) => it.book, foldOf = (it) => !!it.
   });
   return { rows, at };
 }
-// 「固定」（布局类偏好 'pipPin'）有三段，一个按钮循环切换（PINS 的顺序）：'bar' 底部固定（功能栏常显在窗口底部、播放列表浮出，默认）→
+// 「固定」（布局类偏好 'pipPin'）有三段，一个轮换按钮（ui/cycle.mjs）按 PINS 的顺序切换：'bar' 底部固定（功能栏常显在窗口底部、播放列表浮出，默认）→
 // 'all' 底部和播放列表固定（列表停靠在功能栏以上的右侧）→ 'none' 全部隐藏（两者都浮出）。旧值 true（功能栏与列表一起固定）读作 'all'，
 // 其余不认识的值读作默认。pinParts：这一段固定了哪些（dock 功能栏、list 播放列表）。
 export const PINS = ['bar', 'all', 'none'];
 export const pinMode = (v) => (v === true || v === 'all' ? 'all' : v === 'none' ? 'none' : 'bar');
-export const nextPin = (v) => PINS[(PINS.indexOf(pinMode(v)) + 1) % PINS.length];
 export const pinParts = (v) => ({ dock: pinMode(v) !== 'none', list: pinMode(v) === 'all' });
 // 固定的播放列表停靠在右侧、只占功能栏以上的高度（内容区在它左边）。列表的宽度可以拖动左边缘调节
 // （布局类偏好 'pipSide'，停靠与浮出共用，夹在 [SIDE_MIN, SIDE_MAX]，默认 SIDE）；内容区至少留 STAGE_MIN 宽时才停靠（docks），

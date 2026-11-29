@@ -4,8 +4,9 @@
 //   字幕照常；没有字幕可显示的音频在这里不显示音柱；固定时右侧停靠播放列表 piplist.mjs）、功能栏（.pip-dock，占满窗口宽度）：
 //   标题行与播放行是与文件栏同一个组件（trackbar.mjs，作用于当前曲目）：标题行（文件名居中：点击 / Enter 让主窗口定位到当前曲目，
 //   完整路径在悬停提示里；右端是「添加书签」「添加区段书签」与「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
-//   + 进度条（书签与区段标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态轮换，图标随状态）、
-//   只播音视频区段（直接开关 ctx.transport.sectionsMedia，与总控栏「只播区段」弹出层里的「音视频区段」是同一个偏好）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
+//   + 进度条（书签与区段标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态的轮换按钮 ui/cycle.mjs）、
+//   影音折叠模式（直接开关 ctx.transport.sectionsMedia，与总控栏「折叠模式」弹出层里的「影音折叠模式」是同一个偏好，提示相同）、
+//   合并进度条（pipmerge.mjs mergeButton：开关与选项的弹出层）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
 //   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
 //   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
 //   点一次排一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。
@@ -14,8 +15,8 @@
 // - 音量：与总控栏的音量按钮是同一个组件（reader/controlbar-dial.mjs volumeDial：悬停 / 聚焦弹出滑杆、档位与静音，滚轮逐档，点击静音），
 //   弹出层放在这个文档里；在内容区上转滚轮也调音量（每格 5%，与按钮上的滚轮相同）。调音量的提示显示在这个面板的提示浮层里。
 //   按钮只有图标，文字在 tooltip 与 aria-label；状态随 'media' / 'queue' / 'transport' 事件同步（偏好在别的窗口改了也一样）。
-// - 「固定」（布局类偏好 'pipPin'，三段与旧值的读法见 core/pip.mjs PINS / pinMode）：标题行右端一个按钮循环切换（同总控栏的循环按钮：
-//   三段各一个图标，提示与 aria-label 写当前段，不显示为按下）。功能栏固定（'bar'、'all'，根元素的 .pinned）时常显在窗口底部（占满宽度）；
+// - 「固定」（布局类偏好 'pipPin'，三段与旧值的读法见 core/pip.mjs PINS / pinMode）：标题行右端一个轮换按钮（ui/cycle.mjs，同总控栏的循环：
+//   三段各一个图标，提示与 aria-label 写当前段，悬停 / 聚焦弹出三段直接选）。功能栏固定（'bar'、'all'，根元素的 .pinned）时常显在窗口底部（占满宽度）；
 //   不固定（'none'）时收起、内容区占满：鼠标移到面板下部（功能栏所在的高度）稍停即浮在内容区上淡入，移开稍等淡出
 //   （键盘聚焦其中、音量或右组的弹出层开着时不淡出）。播放列表只在 'all'（.list-pinned）时停靠在功能栏上方的右侧，其余两段靠近右缘浮出
 //   （piplist.mjs，功能栏的高度范围内不触发：功能栏最右的「固定」、时间点得到）；'none' 段里列表浮出时盖在功能栏之上、占满面板的高度，
@@ -44,8 +45,9 @@
 // 会调整容器所在窗口的大小（只给真实的画中画窗口）；destroy 时画面若在这里，先收回页内。
 import { extend } from '../core/lang.mjs';
 import { nudge } from '../core/model.mjs';
-import { nextScope, toggleType } from '../core/playlist.mjs';
-import { pinResize, pinMode, nextPin, pinParts, STAGE_MIN } from '../core/pip.mjs';
+import { SCOPES, toggleType } from '../core/playlist.mjs';
+import { pinResize, pinMode, pinParts, PINS, STAGE_MIN } from '../core/pip.mjs';
+import { cycle } from '../ui/cycle.mjs';
 import { install as dragScroll } from '../ui/dragscroll.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { addIcons } from '../ui/icons.mjs';
@@ -55,6 +57,7 @@ import { trackBar } from './trackbar.mjs';
 import { sortItem, relabel } from '../ui/sortmenu.mjs';
 import { playlist, SIDE_KEY } from './piplist.mjs';
 import { favorites } from './pipfav.mjs';
+import { mergeButton } from './pipmerge.mjs';
 
 extend({
   pipPanel: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
@@ -117,6 +120,7 @@ const SORT_BOOKS = [
 const STYLES = [
   '../style.css',
   '../reader/controlbar.css',
+  '../ui/cycle.css',
   './shell.css',
   './media.css',
   '../marks/bookmarks.css',
@@ -195,7 +199,7 @@ function styles(doc) {
 }
 
 export function install(ctx) {
-  const { t, make, icon } = ctx;
+  const { t, fmt, make, icon } = ctx;
   const Q = () => ctx.media.queue,
     M = () => ctx.media;
   ctx.prefs.add(PIN);
@@ -208,6 +212,8 @@ export function install(ctx) {
   ctx.on('queue', (key) => each((v) => v.queue(key)));
   ctx.on('transport', (field) => field === 'sectionsMedia' && each((v) => v.states()));
   ctx.on('marks', (book) => each((v) => v.marks(book)));
+  // 换书：书签按钮能不能用（只给当前书添加）随之变化。
+  ctx.on('select', () => each((v) => v.states()));
   ctx.on('synced', (book, keys) => keys.includes('bookmarks') && each((v) => v.marks(book)));
   ctx.on('lang', () => each((v) => v.lang()));
   const wired = new WeakSet(); // 已接上拖动滚动的窗口
@@ -285,19 +291,44 @@ export function install(ctx) {
     });
     const { head, line } = bar;
     let mode = pinMode(ctx.get(PIN, null));
-    const pinBtn = btn('pin', PIN_ICON[mode], PIN_LABEL[mode], () => pin(nextPin(mode)), 'pip-pin');
-    // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「只播音视频区段」。
+    // 轮换按钮（ui/cycle.mjs）：鼠标点击不夺焦点（同 btn）。
+    const noSteal = (b) =>
+      b.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') e.preventDefault();
+      });
+    // 「固定」：三段的轮换按钮（PINS 的顺序），在标题行右端。
+    const pinCycle = cycle({
+      id: 'pin',
+      states: PINS.map((m) => ({ value: m, icon: PIN_ICON[m] })),
+      get: () => mode,
+      set: (m) => pin(m),
+      label: (m) => t(PIN_LABEL[m]),
+      cls: 'icon-btn pip-hb pip-pin',
+    });
+    const pinBtn = pinCycle.button;
+    noSteal(pinBtn);
+    // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「合并进度条」。
     const vol = volumeDial(ctx, { cls: 'pip-vol', hud });
     vol.button.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') e.preventDefault();
     });
     bar.setTools([pinBtn]);
-    // 按钮行：中组（上一个、下一个、循环范围、只播音视频区段、音量）居中，右组（过滤、收藏列表）在右端。
+    // 循环范围：三段的轮换按钮（SCOPES 的顺序）。
+    const scopeCycle = cycle({
+      id: 'scope',
+      states: SCOPES.map((s) => ({ value: s, icon: SCOPE_ICON[s] })),
+      get: () => Q().scope,
+      set: (s) => Q().setScope(s),
+      label: (s) => t(SCOPE_LABEL[s]),
+      cls: 'icon-btn',
+    });
+    noSteal(scopeCycle.button);
+    // 按钮行：中组（上一个、下一个、循环范围、影音折叠模式、合并进度条、音量）居中，右组（过滤、整理、收藏列表）在右端。
     const B = {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
       next: btn('next', 'skip-forward', 'cbMediaNext', () => Q().next()),
-      scope: btn('scope', 'loop-book', 'pipLoopList', () => Q().setScope(nextScope(Q().scope))),
-      sections: btn('sections', 'sections', 'mvSections', () =>
+      scope: scopeCycle.button,
+      sections: btn('sections', 'sec-media', 'cbSecMedia', () =>
         ctx.transport.setSectionsMedia(!ctx.transport.sectionsMedia),
       ),
       filter: btn('filter', 'filter', 'pipFilter', () => {}),
@@ -305,7 +336,10 @@ export function install(ctx) {
       files: btn('sortFiles', 'sort-files', 'pipSortFiles', () => {}),
       fav: btn('fav', 'star', 'pipFav', () => {}),
     };
-    toolsMid.append(B.prev, B.next, B.scope, B.sections, vol.button);
+    // 合并进度条（pipmerge.mjs）：紧挨「影音折叠模式」，弹出层放在面板根元素里。
+    const mg = mergeButton(ctx, { root });
+    delete B.sections.dataset.label; // 提示是名称 + 说明，在 states 里写
+    toolsMid.append(B.prev, B.next, B.scope, B.sections, mg.button, vol.button);
     toolsEnd.append(B.filter, B.books, B.files, B.fav);
     tools.append(toolsMid, toolsEnd);
     // 过滤的二级按钮：弹出层里的开关，点了不收起（keep-pop）。
@@ -380,14 +414,14 @@ export function install(ctx) {
     // 右组的弹出层开着：它所在的那一栏（功能栏或列表）不收起。
     const endBusy = () => filterPop.open() || sortPops.some((p) => p.open()) || fav.open();
     const dockBusy = () =>
-      dock.matches(':hover') || dock.matches(':focus-within') || (!endInSide() && endBusy()) || volOpen();
+      dock.matches(':hover') || dock.matches(':focus-within') || (!endInSide() && endBusy()) || volOpen() || mg.open();
     const dockPeek = peeker('dock-peek', dockBusy);
     const checkAll = () => {
       dockPeek.check();
       L.check();
     };
     const fav = favorites(ctx, { root, button: B.fav, onClose: () => checkAll() });
-    for (const p of [pop, booksPop, filesPop, vol.pop])
+    for (const p of [pop, booksPop, filesPop, vol.pop, mg.pop])
       p.addEventListener('toggle', () => queueMicrotask(() => checkAll()));
     dock.addEventListener('focusin', () => dockPinned() || dockPeek.want(true, 0));
     dock.addEventListener('focusout', () => queueMicrotask(() => dockPeek.check()));
@@ -404,11 +438,7 @@ export function install(ctx) {
       host.append(toolsEnd);
     }
     // 「固定」：按段切换功能栏（.pinned）与列表（.list-pinned）的布局；按钮的图标与提示写当前段。
-    function paintPin() {
-      setIcon(pinBtn, PIN_ICON[mode]);
-      setLabel(pinBtn, PIN_LABEL[mode]);
-      pinBtn.dataset.pin = mode;
-    }
+    const paintPin = () => pinCycle.sync();
     function layout(m) {
       const p = pinParts(m);
       root.classList.toggle('pinned', p.dock);
@@ -523,14 +553,16 @@ export function install(ctx) {
       stage.classList.toggle('playing', on);
       B.prev.disabled = !q.canStep(-1);
       B.next.disabled = !q.canStep(1);
-      setIcon(B.scope, SCOPE_ICON[q.scope]);
-      setLabel(B.scope, SCOPE_LABEL[q.scope]);
-      B.scope.dataset.scope = q.scope;
+      scopeCycle.sync();
       press(B.filter, q.filtering());
       press(F.audio, q.types.includes('audio'));
       press(F.video, q.types.includes('video'));
       press(F.marked, q.marked);
       press(B.sections, ctx.transport.sectionsMedia);
+      // 影音折叠模式：提示 = 名称 + 说明（与总控栏折叠模式弹出层里的影音开关一致）。
+      const secText = fmt('cbNamed', { name: t('cbSecMedia'), text: t('cbSecMediaTip') });
+      if (B.sections.title !== secText) B.sections.title = secText;
+      if (B.sections.getAttribute('aria-label') !== secText) B.sections.setAttribute('aria-label', secText);
       // 整理：书籍顺序要有两本以上的书，文件顺序要有两项以上。
       const n = L.info();
       B.books.disabled = n.books < 2;
@@ -633,6 +665,8 @@ export function install(ctx) {
       for (const b of root.querySelectorAll('button[data-label]')) setLabel(b, b.dataset.label);
       for (const b of root.querySelectorAll('button[data-text]')) b.textContent = t(b.dataset.text);
       relabel(root);
+      pinCycle.sync();
+      scopeCycle.sync();
       root.setAttribute('aria-label', t('pipPanel'));
       bar.lang();
       L.lang();
@@ -665,6 +699,7 @@ export function install(ctx) {
       states,
       marks(book) {
         bar.marks(book);
+        bar.states(); // 图片区段是否可用（ctx.marks.sectionable）随书签 / 排序的更新途径变化
       },
       lang() {
         labels();
@@ -690,6 +725,9 @@ export function install(ctx) {
         for (const p of sortPops) p.hide();
         vol.hide();
         fav.close();
+        pinCycle.hide();
+        scopeCycle.hide();
+        mg.destroy();
         unsurface();
         hud.hide();
         dockSize.disconnect();

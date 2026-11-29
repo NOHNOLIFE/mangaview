@@ -164,7 +164,7 @@ try {
   await js('view.ready.then(frame).then(frame)');
   // 「全部隐藏」：功能栏浮出时盖在内容区上（字幕让到它上面），下面按这一段断言（默认的「底部固定」见 pip.browser.mjs）。
   await js(
-    `(async()=>{const b=box.querySelector('.pip-pin');for(let i=0;i<3&&b.dataset.pin!=='none';i++){b.click();await new Promise(r=>setTimeout(r));}})()`,
+    `(async()=>{const b=box.querySelector('.pip-pin');for(let i=0;i<3&&b.dataset.value!=='none';i++){b.click();await new Promise(r=>setTimeout(r));}})()`,
   );
   await mouse('mouseMoved', 8 + 100, 8 + 100);
   await wait(() => js(`getComputedStyle(box.querySelector('.pip-dock')).visibility==='hidden'`), 'all hidden');

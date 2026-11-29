@@ -243,11 +243,11 @@ await browserTest(
       `(()=>{const b=bookOf('Zed');Q().play({book:b,page:b.pages.find(p=>p.name==='z1.wav')});Q().addBook(bookOf('Alpha'));})()`,
     );
     await wait(() => js(`track()==='z1.wav'&&Q().items().length===5`), 'a list again');
-    for (let i = 0; i < 3 && (await js(`bq('.pip-pin').dataset.pin`)) !== 'none'; i++)
+    for (let i = 0; i < 3 && (await js(`bq('.pip-pin').dataset.value`)) !== 'none'; i++)
       await js(`bq('.pip-pin').click()`);
     assert.deepEqual(
       await js(
-        `[bq('.pip-pin').dataset.pin,!!bq('.pip-side-foot > .pip-tools-end'),!!bq('.pip-tools [data-id="filter"]'),bq('.pip').classList.contains('end-in-side')]`,
+        `[bq('.pip-pin').dataset.value,!!bq('.pip-side-foot > .pip-tools-end'),!!bq('.pip-tools [data-id="filter"]'),bq('.pip').classList.contains('end-in-side')]`,
       ),
       ['none', true, false, true],
       'The right group sits at the bottom of the list',
@@ -307,7 +307,7 @@ await browserTest(
     await js(`bq('.pip-pin').click()`);
     assert.deepEqual(
       await js(
-        `[bq('.pip-pin').dataset.pin,!!bq('.pip-tools > .pip-tools-end [data-id="filter"]'),getComputedStyle(bq('.pip-side-foot')).display,bq('.pip').classList.contains('end-in-side')]`,
+        `[bq('.pip-pin').dataset.value,!!bq('.pip-tools > .pip-tools-end [data-id="filter"]'),getComputedStyle(bq('.pip-side-foot')).display,bq('.pip').classList.contains('end-in-side')]`,
       ),
       ['bar', true, 'none', false],
       'Back in the button row',

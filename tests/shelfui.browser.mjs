@@ -226,7 +226,7 @@ try {
   await js('layoutBtn.click()');
   await wait(() => js(`layoutBtn.dataset.mode==='masonry'`));
   assert.equal(await js(`localStorage.getItem('mv2:shelfDisplay')`), '"masonry"');
-  assert.equal(await js('layoutBtn.getAttribute("aria-label")'), 'Display: Masonry — click for Whole image');
+  assert.equal(await js('layoutBtn.getAttribute("aria-label")'), 'Display: Masonry');
   await delay(450);
   assert.ok(
     await js(`new Set([...document.querySelectorAll('#books .book')].map(b=>b.style.height)).size>1`),

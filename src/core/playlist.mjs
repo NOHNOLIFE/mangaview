@@ -1,4 +1,4 @@
-// 媒体的接续、播放列表（含整理顺序、置顶 / 置底）与只播区段（音视频一侧）的纯逻辑，不碰界面和存储（media/ 调用，tests/core/playlist.test.mjs 覆盖）。
+// 媒体的接续、播放列表（含整理顺序、置顶 / 置底）与影音折叠模式（媒体一侧）的纯逻辑，不碰界面和存储（media/ 调用，tests/core/playlist.test.mjs 覆盖）。
 // ---- 影音模式的自动滚动（media/order.mjs）：一个媒体播完之后播哪个。list 为可播放的媒体的页序号（按页序），cur 为刚播完的页序号。
 // 按页序取下一个；loop 为真时到列表末尾从头接着，否则为 null（由调用方决定：停下，或跨书循环进入下一本）。
 // 单文件循环不经过这里（调用方直接重播当前媒体）。返回 {next}：next 为下一个的页序号（等于 cur 即只有它自己）。
@@ -20,8 +20,7 @@ export function stepIn(list, cur, d) {
 // 循环范围（设置类偏好 'playScope'）：'file' 单文件 | 'list' 列表（默认）| 'books' 跨书，都循环；旧值 'book'（本书）与不认识的值读作列表。
 export const SCOPES = ['file', 'list', 'books'];
 export const scopeOf = (v) => (SCOPES.includes(v) ? v : 'list');
-// 循环范围按钮（画中画窗口）：点击按 SCOPES 的顺序轮换。
-export const nextScope = (v) => SCOPES[(SCOPES.indexOf(scopeOf(v)) + 1) % SCOPES.length];
+// 画中画的循环范围按钮按 SCOPES 的顺序轮换（ui/cycle.mjs）。
 // 过滤（设置类偏好）：类型 'playTypes'（音频、视频，可多选，全不选即不限；读入时只留认识的值，按固定顺序）、
 // 「只含书签」'playMarked'（文件上至少有一个书签）。被过滤的项留在列表里，只是接续、上一个 / 下一个跳过它们。
 export const KINDS = ['audio', 'video'];
@@ -203,14 +202,14 @@ export function defaultName(base, taken = []) {
   if (!names.has(base)) return base;
   for (let n = 2; ; n++) if (!names.has(base + ' (' + n + ')')) return base + ' (' + n + ')';
 }
-// ---- 播放列表的折叠（音视频区段开着时）：only 为开关；map 为该书各媒体的区段（media/sections.mjs sectionMap：页名 → 区段；
+// ---- 播放列表的折叠（影音折叠模式开着时）：only 为开关；map 为该书各媒体的区段（media/sections.mjs sectionMap：页名 → 区段；
 // 本书没有任何媒体区段时为 null）；name 为该项的页名。
 // 本书没有媒体区段，或这个媒体没有自己的区段，即折叠：列表里收成一行「已折叠 N 项」，播完接续、上一个 / 下一个、循环都跳过它；
 // 只是显示与路线，不改列表本身（保存收藏、整理顺序等照旧按完整的列表）。
 export const folded = (only, map, name) => !!only && !map?.get(name)?.length;
-// ---- 只播区段（音视频区段）：ranges 为一个媒体内生效的区段的并集 [{a,b}]（秒，按起点排序，互不重叠）：区段可以嵌套、交叉，
+// ---- 影音折叠模式的区段播放：ranges 为一个媒体内生效的区段的并集 [{a,b}]（秒，按起点排序，互不重叠）：区段可以嵌套、交叉，
 // 调用方先用 core/sections.mjs 的 union 合并（media/sections.mjs 的 rangesOf），重叠的部分只播一次。
-// 开始播放（或自动切到该媒体）时从哪里播：在某个区段内就从当前时间继续；否则从当前时间之后的第一个区段起点开始，之后没有区段时从第一个区段开始。
+// 开始播放（或自动切到该媒体）时从哪里播：在某个区段书签范围内就从当前时间继续；否则从当前时间之后的第一个区段起点开始，之后没有区段时从第一个区段开始。
 export function sectionStart(ranges, t) {
   if (!ranges.length) return t;
   if (ranges.some((r) => r.a <= t && t < r.b)) return t;
@@ -218,7 +217,7 @@ export function sectionStart(ranges, t) {
 }
 // 播放中每次进度更新时调用：k 为正在播放的区段序号（不在区段里为 null）。
 // 返回 {k, seek?, done?}：播到区段末尾跳到下一个区段的起点（seek）；最后一个区段播完即 done（视为该媒体播完）。
-// 手动拖到区段之外（k 由调用方清为 null）时不强行跳回，进入后面的区段后恢复按区段跳转。
+// 手动拖到区段书签范围外（k 由调用方清为 null）时不强行跳回，进入后面的区段后恢复按区段跳转。
 export const EPS = 0.05;
 export function sectionStep(ranges, t, k) {
   const r = k == null ? null : ranges[k];

@@ -5,8 +5,9 @@
 // - 状态由调用方保存：get() 读当前值，set(值) 写入；状态变化（包括别处、别的窗口改的）后调用方调用 sync() 重画按钮与弹出层。
 // - 按按钮所在的文档工作：按钮可以放进别的文档（画中画窗口），弹出层在第一次弹出前自动移到按钮旁边（同一个文档）；
 //   那个文档要有 cycle.css 与图标 sprite（画中画按 media/pipview.mjs 的 STYLES 注入）。
-// cycle({id, states: [{value, icon}], get(), set(值), label(值) → 「功能：状态」, cls?, popCls?}) → {button, pop, sync(), hide()}
-//   id 为按钮的 data-id（弹出层里各项为 id + '-' + 值），按钮的 data-value 为当前值；cls / popCls 是按钮、弹出层另加的类名（沿用宿主的按钮样式）。
+// cycle({id, states: [{value, icon}], get(), set(值), label(值) → 「功能：状态」, cls?, popCls?, button?}) → {button, pop, sync(), hide()}
+//   id 为按钮的 data-id（弹出层里各项为 id + '-' + 值），按钮的 data-value 为当前值；cls / popCls 是按钮、弹出层另加的类名（沿用宿主的按钮样式）；
+//   button 给出时用这个已有的按钮（如 index.html 里带 id 的工具按钮），不另建。
 import { hoverPop } from './hoverpop.mjs';
 
 // 建元素、图标（同 ui/dom.mjs 的 make / icon；不引入 dom.mjs，这个模块在 node 里也能载入，纯函数 step 由 tests/core/cycle.test.mjs 覆盖）。
@@ -34,11 +35,14 @@ export function step(values, v, d = 1) {
   return values[(i + (d < 0 ? n - 1 : 1)) % n];
 }
 
-export function cycle({ id, states, get, set, label, cls = '', popCls = '' }) {
+export function cycle({ id, states, get, set, label, cls = '', popCls = '', button = null }) {
   const values = states.map((s) => s.value),
     iconOf = new Map(states.map((s) => [s.value, s.icon]));
-  const button = make('button', ('cycle-btn ' + cls).trim()),
-    pop = make('div', ('cycle-pop ' + popCls).trim());
+  const pop = make('div', ('cycle-pop ' + popCls).trim());
+  if (button) {
+    button.classList.add('cycle-btn', ...cls.split(' ').filter(Boolean));
+    button.replaceChildren();
+  } else button = make('button', ('cycle-btn ' + cls).trim());
   button.type = 'button';
   button.dataset.id = id;
   button.setAttribute('aria-haspopup', 'true');

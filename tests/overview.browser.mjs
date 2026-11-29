@@ -287,7 +287,7 @@ try {
     js(
       `(s=>s&&[s.objectFit,s.objectPosition])((n=>n&&getComputedStyle(n))(document.querySelector('.ov-item[data-i="${i}"] .ov-img>:is(img,canvas)')))`,
     );
-  const fitLabel = 'Display: Whole image — click for Fill';
+  const fitLabel = 'Display: Whole image';
   assert.deepEqual(await lay(), [fitLabel, fitLabel, 'fit', '#i-view-fit', 'fit']);
   assert.deepEqual(await fitOf(8), ['contain', '50% 50%'], 'Whole image: shown completely');
   assert.deepEqual(await fitOf(9), ['cover', '50% 0%'], 'Long strips: only the top');
@@ -299,7 +299,7 @@ try {
   const fitBoxes = await gridBoxes();
   const lb = await center('#overview .ov-layout');
   await click(lb.x, lb.y);
-  const fillLabel = 'Display: Fill — click for Masonry';
+  const fillLabel = 'Display: Fill';
   assert.deepEqual(await lay(), [fillLabel, fillLabel, 'fill', '#i-view-fill', 'fill']);
   assert.equal(await js('document.activeElement.classList.contains("ov-scroll")'), true, 'Focus returns to the list');
   assert.equal(await js(`localStorage.getItem('mv2:ovPagesView')`), '"fill"');
@@ -310,7 +310,7 @@ try {
   await delay(200);
   await shot('overview-fill');
   await click(lb.x, lb.y);
-  const masonryLabel = 'Display: Masonry — click for Whole image';
+  const masonryLabel = 'Display: Masonry';
   assert.deepEqual(await lay(), [masonryLabel, masonryLabel, 'masonry', '#i-view-masonry', 'masonry']);
   assert.equal(await js(`localStorage.getItem('mv2:ovPagesView')`), '"masonry"');
   await delay(200);

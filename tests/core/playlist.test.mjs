@@ -5,7 +5,7 @@ import {
   sectionStart,
   sectionStep,
   scopeOf,
-  nextScope,
+  SCOPES,
   toggleType,
   typesOf,
   typeOk,
@@ -55,7 +55,6 @@ test('影音模式的接续：按页序，循环与否', () => {
       'moveItem',
       'moveRun',
       'nearestOk',
-      'nextScope',
       'passes',
       'reorderShown',
       'runOf',
@@ -87,7 +86,7 @@ test('影音模式的接续：按页序，循环与否', () => {
   assert.equal(following({ list: [], cur: 2 }).next, null);
 });
 
-test('只播放书签区段：从哪里开始、何时跳到下一个区段', () => {
+test('影音折叠模式：从哪里开始、何时跳到下一个区段', () => {
   const rs = [
     { a: 5, b: 9 },
     { a: 12, b: 14 },
@@ -105,7 +104,7 @@ test('只播放书签区段：从哪里开始、何时跳到下一个区段', ()
   assert.deepEqual(sectionStep(rs, 12.5, null), { k: 1 }, 'Reaching a later section resumes section jumps');
 });
 
-test('只播放书签区段：嵌套、交叉的区段按并集播放，重叠的部分只播一次', () => {
+test('影音折叠模式：嵌套、交叉的区段按并集播放，重叠的部分只播一次', () => {
   // 5–9 包含 6–8，8.5–12 与 5–9 交叉，15–16 单独：并集为 5–12、15–16。
   const rs = union([
     { id: 'a', a: 5, b: 9 },
@@ -275,12 +274,10 @@ test('收藏列表：读入时只留格式正确的；默认名与已有的重�
   assert.equal(defaultName('Alpha', ['Alpha', 'Alpha (2)', 'Beta']), 'Alpha (3)');
 });
 
-test('画中画窗口的循环范围按钮轮换（单文件 → 列表 → 跨书 → 单文件），类型开关逐个切换、结果按固定顺序', () => {
-  assert.equal(nextScope('file'), 'list');
-  assert.equal(nextScope('list'), 'books');
-  assert.equal(nextScope('books'), 'file');
-  assert.equal(nextScope('book'), 'books', 'The old value reads as the list');
-  assert.equal(nextScope('junk'), 'books', 'An unknown value reads as the list');
+test('循环范围的读法（旧值与不认识的值读作列表），类型开关逐个切换、结果按固定顺序', () => {
+  assert.equal(scopeOf('book'), 'list', 'The old value reads as the list');
+  assert.equal(scopeOf('junk'), 'list', 'An unknown value reads as the list');
+  assert.deepEqual(SCOPES, ['file', 'list', 'books']);
   assert.deepEqual(toggleType([], 'video'), ['video']);
   assert.deepEqual(toggleType(['video'], 'audio'), ['audio', 'video']);
   assert.deepEqual(toggleType(['audio', 'video'], 'audio'), ['video']);

@@ -463,7 +463,7 @@ try {
   // 有任何过滤生效时「过滤」显示为按下。
   const look = () =>
     js(
-      `[(()=>{const b=pq('.pip-tools [data-id="scope"]');return b.dataset.scope+':'+b.querySelector('use').getAttribute('href')+':'+b.getAttribute('aria-label');})(),
+      `[(()=>{const b=pq('.pip-tools [data-id="scope"]');return b.dataset.value+':'+b.querySelector('use').getAttribute('href')+':'+b.getAttribute('aria-label');})(),
         ...['audio','video','marked'].map(id=>pq('.pip-pop [data-id="'+id+'"]').getAttribute('aria-pressed')),pq('.pip-tools [data-id="filter"]').getAttribute('aria-pressed')]`,
     );
   assert.deepEqual(await look(), ['list:#i-loop-book:Loop: play list', 'false', 'false', 'false', 'false']);
@@ -495,7 +495,7 @@ try {
   await wait(() => js(`!!D().querySelector('.pip-pop:popover-open')`), 'the filter pop opens on hover');
   assert.deepEqual(
     await js(
-      `(()=>{const p=pq('.pip-pop').getBoundingClientRect(),b=${filterBtn}.getBoundingClientRect();return [p.bottom<=b.top,[...pq('.pip-pop').children].map(x=>x.getAttribute('aria-label')+':'+x.querySelector('use').getAttribute('href'))];})()`,
+      `(()=>{const p=pq('.pip-pop:popover-open').getBoundingClientRect(),b=${filterBtn}.getBoundingClientRect();return [p.bottom<=b.top,[...pq('.pip-pop:popover-open').children].map(x=>x.getAttribute('aria-label')+':'+x.querySelector('use').getAttribute('href'))];})()`,
     ),
     [true, ['Type: audio:#i-music', 'Type: video:#i-film', 'Only files with bookmarks:#i-bookmark']],
     'Above the button: audio, video, only with bookmarks',
@@ -513,14 +513,19 @@ try {
   assert.equal(await js(`${filterBtn}.getAttribute('aria-pressed')`), 'false');
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await wait(() => js(`!D().querySelector('.pip-pop:popover-open')`), 'the pop closes when the pointer leaves');
-  // 只播音视频区段：直接开关音视频区段（总控栏「折叠模式」弹出层里的同一个偏好），两边同步。
+  // 影音折叠模式：直接开关（总控栏「折叠模式」弹出层里的影音开关是同一个偏好），两边同步；图标与提示同那个开关。
   const cbSections = `document.querySelector('#controlbar [data-id="sections"]')`;
   const pipSections = `pq('.pip-tools [data-id="sections"]')`;
   assert.deepEqual(
     await js(
-      `[${pipSections}.querySelector('use').getAttribute('href')===${cbSections}.querySelector('use').getAttribute('href'),${pipSections}.getAttribute('aria-label'),${cbSections}.getAttribute('aria-label'),${pipSections}.getAttribute('aria-pressed')]`,
+      `[${pipSections}.querySelector('use').getAttribute('href')===document.querySelector('.cb-sec-pop [data-id="secMedia"] use').getAttribute('href'),${pipSections}.getAttribute('aria-label'),${cbSections}.getAttribute('aria-label'),${pipSections}.getAttribute('aria-pressed')]`,
     ),
-    [true, 'Audio & video sections only', 'Fold mode', 'false'],
+    [
+      true,
+      'Audio & video fold mode: fold away audio & video outside the section bookmark ranges',
+      'Fold mode',
+      'false',
+    ],
   );
   await js(`${pipSections}.click()`);
   await wait(
@@ -639,15 +644,15 @@ try {
     [false, mainTop],
     'Keys in the window never reach the main window',
   );
-  // 按钮行的音量按钮（紧挨在「只播放书签区段」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
+  // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
   // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与总控栏的同步。标题行右端是「添加书签」「添加区段书签」「固定」（与文件栏同一个组件）。
   const volBtn = `pq('.pip-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
       `[[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
     ),
-    [['bookmark', 'section', 'pin'], 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'sections'],
-    'The volume right of sections-only; the title row: add bookmark, add section bookmark, pin',
+    [['bookmark', 'section', 'pin'], 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'merge'],
+    'The volume right of the merged bar button; the title row: add bookmark, add section bookmark, pin',
   );
   const v0 = await js('mvCtx.media.volume');
   await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`);
@@ -991,14 +996,14 @@ try {
         sideOn:st('.pip-side').visibility==='visible',dockOn:st('.pip-dock').visibility==='visible',sideDocked:st('.pip-side').position!=='absolute'};})()`);
   let g = await geo();
   // 「固定」三段（一个按钮循环切换，按钮写当前段）：默认「底部固定」——功能栏常显在底部（占满宽度），列表收起，内容区在功能栏以上。
-  const pinOf = () => js(`${bq('.pip-pin')}.dataset.pin`);
+  const pinOf = () => js(`${bq('.pip-pin')}.dataset.value`);
   const setPin = async (m) => {
     for (let i = 0; i < 3 && (await pinOf()) !== m; i++) await js(`${bq('.pip-pin')}.click()`);
     assert.equal(await pinOf(), m, 'Pin mode ' + m);
   };
   const pinLook = () =>
     js(
-      `[${bq('.pip-pin')}.dataset.pin,${bq('.pip-pin')}.getAttribute('aria-label'),${bq('.pip-pin')}.title,${bq('.pip-pin use')}.getAttribute('href'),localStorage.getItem('mv2:pipPin')]`,
+      `[${bq('.pip-pin')}.dataset.value,${bq('.pip-pin')}.getAttribute('aria-label'),${bq('.pip-pin')}.title,${bq('.pip-pin use')}.getAttribute('href'),localStorage.getItem('mv2:pipPin')]`,
     );
   assert.deepEqual(
     [g.dockOn, g.sideOn, g.sideDocked, g.dock[1] + g.dock[3], g.stage[3] === g.dock[1], g.stage[2], g.dock[2]],
@@ -1011,6 +1016,7 @@ try {
     'next',
     'scope',
     'sections',
+    'merge',
     'volume',
     'filter',
     'sortBooks',
@@ -1023,9 +1029,9 @@ try {
   );
   const move = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8 + x, y: 8 + y });
   // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组（含音量）在行内居中；
-  // 「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距；音量与按钮行的按钮同一规格，紧挨在「只播放书签区段」右边。
+  // 「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距；音量与按钮行的按钮同一规格，紧挨在合并进度条按钮右边。
   const align = () =>
-    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.pip-dock'),h=R('.pip-head'),n=R('.pip-name .name-btn'),p=R('.pip-pin'),pl=R('.pip-play'),pv=R('.pip-tools [data-id="prev"]'),fv=R('.pip-tools [data-id="fav"]'),fl=R('.pip-tools [data-id="filter"]'),sf=R('.pip-tools [data-id="sortFiles"]'),tm=R('.pip-time'),sc=R('.pip-tools [data-id="sections"]');
+    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.pip-dock'),h=R('.pip-head'),n=R('.pip-name .name-btn'),p=R('.pip-pin'),pl=R('.pip-play'),pv=R('.pip-tools [data-id="prev"]'),fv=R('.pip-tools [data-id="fav"]'),fl=R('.pip-tools [data-id="filter"]'),sf=R('.pip-tools [data-id="sortFiles"]'),tm=R('.pip-time'),sc=R('.pip-tools [data-id="merge"]');
       const vb=R('.pip-vol');
       const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-p.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
         nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-sf.right),groups:fl.left-vb.right>8,bottom:r(d.bottom-fv.bottom),
@@ -1043,7 +1049,7 @@ try {
       gapRight: 2,
       groups: true,
       bottom: 8,
-      midCentred: true,
+      midCentred: false, // 默认 480px 宽放不下居中的排法（中组 6 个、右组 4 个约 490px），改为从左排起
       vol: [32, 32, 2, 0],
     },
     'One padding for the three rows',
@@ -1111,9 +1117,14 @@ try {
   a = await align();
   assert.deepEqual(
     [a.left, a.right, a.pinTop, a.nameMid, a.midCentred],
-    [[8], [8, 8, 8], 8, true, true],
+    [[8], [8, 8, 8], 8, true, false],
     'Pinned rows line up too',
   );
+  // 放得下时（约 490px 以上）中组在行内居中。
+  await js(`box.style.width='560px'`);
+  await wait(async () => (await align()).midCentred, 'the middle group centred when wide enough');
+  await js(`box.style.width='480px'`);
+  await wait(async () => !(await align()).midCentred, 'back to 480px');
   await shot('pip-panel-pinned');
   // 「全部隐藏」：两者都收起，内容区占满；指针在功能栏上时功能栏保持浮出，移开淡出。
   await move(100, 100);
@@ -1203,9 +1214,10 @@ try {
   await js(`mvCtx.media.queue.toggle()`);
 
   // ---- 不溢出：各种尺寸（固定 / 不固定的列表）；很窄时固定的列表也不停靠，很矮时依次收起按钮行、标题行。
+  // 弹出层（popover，在 top layer、按窗口夹住位置，ui/hoverpop.mjs）不算在内。
   const fit = (w, h) =>
     js(`(async()=>{box.style.width='${w}px';box.style.height='${h}px';await frame();await frame();const b=box.getBoundingClientRect(),out=[];
-      for(const el of box.querySelectorAll('*')){const r=el.getBoundingClientRect();if(!r.width&&!r.height)continue;if(el.closest('.pip-rows')&&!el.closest('.pip-list'))continue;
+      for(const el of box.querySelectorAll('*')){const r=el.getBoundingClientRect();if(!r.width&&!r.height)continue;if(el.closest('.pip-rows')&&!el.closest('.pip-list'))continue;if(el.closest('[popover]'))continue;
         const clip=el.closest('.pip-list');const c=clip&&el!==clip?clip.getBoundingClientRect():b;
         if(r.left<c.left-0.5||r.right>c.right+0.5||(!clip||el===clip)&&(r.top<c.top-0.5||r.bottom>c.bottom+0.5))out.push(el.className.baseVal??el.className);}
       const st=s=>getComputedStyle(box.querySelector(s));
@@ -1509,7 +1521,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, sections-only shared with the control bar, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with the pin, the volume right of sections-only, centred buttons; three pin modes cycling: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), the window size (saved after resizing, the same request every time in a tab), a fixed window title, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
+    'PASS: picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, the audio & video fold mode shared with the control bar, the merge button beside it, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with the pin, the volume right of the merge button, centred buttons when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), the window size (saved after resizing, the same request every time in a tab), a fixed window title, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
   );
 } finally {
   if (ws?.readyState === 1) {
