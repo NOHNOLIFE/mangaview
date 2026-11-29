@@ -12,7 +12,6 @@ import { expired, looseLost, lostSources, probeAll } from './core/status.mjs';
 import { prefs, prefix, get, put, dropKey, resetPrefs } from './core/prefs.mjs';
 import { books, bases, persist, persistFields, pull, joinLoose } from './core/books.mjs';
 import {
-  $,
   main,
   shelf,
   make,
@@ -63,6 +62,7 @@ import { install as helpPanel } from './panels/help.mjs';
 import { install as coverPicker } from './shelf/cover.mjs';
 import { install as toolPanel } from './reader/toolbar.mjs';
 import { install as transport } from './reader/transport.mjs';
+import { install as appUpdate } from './reader/update.mjs';
 import { install as runEngine } from './reader/engine.mjs';
 import { install as singleFile } from './reader/single.mjs';
 import { install as controlBar } from './reader/controlbar.mjs';
@@ -297,14 +297,4 @@ if (new URLSearchParams(location.search).get('from') === 'v1') {
   history.replaceState(null, '', location.pathname);
   notice('upgraded', undefined, 10000);
 }
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker
-    .register('./sw.js', { updateViaCache: 'none' })
-    .then(async (reg) => {
-      if (reg.active) await reg.update();
-    })
-    .catch(() => {});
-  navigator.serviceWorker.ready.then(() => {
-    $('offline').hidden = false;
-  });
-}
+appUpdate(ctx);

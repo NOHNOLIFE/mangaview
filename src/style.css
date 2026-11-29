@@ -642,7 +642,8 @@ body.docked #panel {
   gap: 6px;
 }
 /* 存储结构已在其他窗口升级（windows.mjs）：常驻提示，popover 放在顶层，对话框打开时也看得见。 */
-#dbUpgraded {
+#dbUpgraded,
+#swUpdate {
   position: fixed;
   inset: calc(var(--top) + 72px) auto auto 50%;
   transform: translateX(-50%);
@@ -663,8 +664,24 @@ body.docked #panel {
 #dbUpgraded > .i {
   color: var(--warn);
 }
-#dbUpgraded > span {
+#dbUpgraded > span,
+#swUpdate > span {
   flex: 1 1 14rem;
+}
+/* 新版本已就绪（reader/update.mjs）：同样的常驻提示，中性的边框与底色、强调色图标。 */
+#swUpdate {
+  flex-wrap: nowrap;
+  border-color: var(--line2);
+  background: rgba(36, 37, 43, 0.97);
+}
+#swUpdate > span {
+  flex: 1 1 auto;
+}
+#swUpdate > button {
+  flex: none;
+}
+#swUpdate > .i {
+  color: var(--accent);
 }
 #notice {
   position: fixed;

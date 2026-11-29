@@ -250,6 +250,7 @@
     - `toolbar.css`：顶部工具栏的样式。
     - `toolbar.mjs`：顶部工具栏与其下方的名称区（块级按钮，点击打开书架）。
     - `transport.mjs`：总控状态与自动滚动（`ctx.transport`），不含界面。
+    - `update.mjs`：版本更新：注册 Service Worker、检查新版本，新版本就绪时的常驻提示与「立即刷新」（所有窗口一起换到新版）。
     - `view.mjs`：虚拟化的正文与缩略图栏（正文超过 `limits.strip` 时窗口化，读写位置用书坐标的 `top` / `height` / `max`）、图片读取与解码队列，文件名的显示（`midName` 中间省略、`fileName` 文件栏与画中画共用的可点击定位的文件名）。
   - `src/shelf/`：书架；子模块之间经 `shelf.mjs` 建立的共享对象 `S` 互相调用
     - `actions.mjs`：卡片上的操作按钮与「更多」菜单。

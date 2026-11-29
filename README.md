@@ -434,7 +434,7 @@ Things the automated tests can't cover:
 1. Change the version in **both** the `<title>` of `index.html` and `cacheName` in `sw.js` (a test checks they match).
 2. Push to `main`. GitHub Pages serves the repository root.
 
-Open windows keep the version they started with. The new version downloads in the background and takes over once every old window is closed. If the download fails or you are offline, the current version keeps running. Keep `dist/` for as long as v1 users may still be around.
+Open windows keep the version they started with. Once the new version has downloaded in the background, every open window shows a *new version is ready* notice: *Refresh now* reloads all open windows into the new version, *Later* keeps the old one until every old window is closed and the app is opened again. If the download fails or you are offline, the current version keeps running. Keep `dist/` for as long as v1 users may still be around.
 
 ## Keywords
 
