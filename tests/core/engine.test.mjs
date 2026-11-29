@@ -19,11 +19,12 @@ import {
   leaving,
   STEP_SPEED,
   stepSpeed,
-  SLIDE_MIN,
-  SLIDE_MAX,
+  SLIDE_UP,
+  SLIDE_DOWN,
   SLIDE_FAR,
-  slideMs,
-  slideAt,
+  slides,
+  slideStep,
+  slideDone,
   DWELL,
   PAGE_MS,
   pageInterval,
@@ -490,23 +491,90 @@ test('comic mode with sections only: intersect the image runs with the sections'
   ]);
 });
 
-test('landing on a media slides there: duration by distance, ease-out, far or tiny moves go straight', () => {
-  assert.equal(slideMs(0.5, 800), 0, 'Already there');
-  assert.equal(slideMs(SLIDE_FAR * 800 + 1, 800), 0, 'Too far: no slide through pages that would all be read');
-  assert.equal(slideMs(100, 0), 0, 'No view height yet');
-  assert.equal(slideMs(50, 800), SLIDE_MIN);
-  assert.equal(slideMs(1500, 800), SLIDE_MAX);
-  const a = slideMs(200, 800),
-    b = slideMs(600, 800);
-  assert.ok(a > SLIDE_MIN && b > a && b < SLIDE_MAX, 'Longer for longer distances: ' + a + ' / ' + b);
-  assert.equal(slideAt(100, 500, 0), 100);
-  assert.equal(slideAt(100, 500, 1), 500);
-  assert.equal(slideAt(100, 500, 2), 500, 'Clamped past the end');
-  assert.equal(slideAt(500, 100, 1), 100, 'Upwards too');
-  const pts = [0, 0.25, 0.5, 0.75, 1].map((p) => slideAt(0, 100, p));
+test('sliding to a nearby position: speed up, then brake onto the target; far or tiny moves go straight', () => {
+  assert.equal(slides(0.5, 800), false, 'Already there');
+  assert.equal(slides(SLIDE_FAR * 800 + 1, 800), false, 'Too far: no slide through pages that would all be read');
+  assert.equal(slides(SLIDE_FAR * 800 + 1, 800, false), true, 'Screen turns slide however far');
+  assert.equal(slides(100, 0), false, 'No view height yet');
+  assert.equal(slides(50, 800), true);
+  const F = 1000 / 60;
+  // 逐帧走到位：每帧的位置
+  const run = (y, v, to, max = 400) => {
+    const pts = [];
+    for (let k = 0; k < max && !slideDone(y, v, to); k++) {
+      ({ y, v } = slideStep(y, v, to, F));
+      pts.push(y);
+    }
+    return pts;
+  };
+  const steps = (pts, from = 0) => pts.map((p, k) => p - (k ? pts[k - 1] : from));
+  // 从静止起步：一直向前、不过冲，先加速后减速，正好停在目标上；一屏约 0.33 秒
+  const pts = run(0, 0, 900),
+    ds = steps(pts);
+  assert.equal(pts.at(-1), 900, 'Ends exactly on the target');
   assert.ok(
-    pts.every((v, k) => !k || v > pts[k - 1]),
-    'Always forward',
+    ds.every((d) => d > 0),
+    'Always forward, no overshoot',
   );
-  assert.ok(pts[1] - pts[0] > pts[2] - pts[1] && pts[2] - pts[1] > pts[4] - pts[3], 'Fast first, slow at the end');
+  assert.ok(pts.length >= 16 && pts.length <= 24, 'About a third of a second for a screen: ' + pts.length + ' frames');
+  const peak = ds.indexOf(Math.max(...ds));
+  assert.ok(peak >= 2 && peak <= 5, 'Speeds up over the first frames: peak at frame ' + peak);
+  assert.ok(
+    ds.slice(peak + 1).every((d, k, a) => !k || d < a[k - 1]),
+    'Then slows down all the way',
+  );
+  assert.ok(
+    Math.max(...ds.map((d, k) => Math.abs(d - (ds[k - 1] ?? 0)))) < SLIDE_UP * F * F * 1.01,
+    'No jump in speed between frames',
+  );
+  const far = run(0, 0, 3600).length;
+  assert.ok(far > pts.length * 1.7 && far < pts.length * 2.3, 'Four times as far takes about twice as long: ' + far);
+  assert.deepEqual(
+    run(900, 0, 0).map((p) => +(900 - p).toFixed(6)),
+    pts.map((p) => +p.toFixed(6)),
+    'Upwards is the mirror image',
+  );
+  // 与帧率无关：一步 100ms 与十步 10ms 到同一处
+  const a = slideStep(0, 0, 500, 100);
+  let b = { y: 0, v: 0 };
+  for (let k = 0; k < 10; k++) b = slideStep(b.y, b.v, 500, 10);
+  assert.ok(Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.v - b.v) < 1e-9, 'Frame-rate independent: ' + [a.y, b.y]);
+  assert.deepEqual(slideStep(120, 0.4, 500, 0), { y: 120, v: 0.4 }, 'No time, no change');
+  assert.deepEqual(slideStep(0, 0, 900, 5000), { y: 900, v: 0 }, 'A long frame lands on the target');
+  // 中途换目标：速度连续，接着加速，不重新起步也不停顿
+  let s = { y: 0, v: 0 };
+  for (let k = 0; k < 8; k++) s = slideStep(s.y, s.v, 900, F);
+  const before = slideStep(s.y, s.v, 900, F).y - s.y,
+    after = slideStep(s.y, s.v, 1800, F).y - s.y;
+  assert.ok(after > before && after - before < SLIDE_UP * F * F, 'Retargeting keeps the speed: ' + [before, after]);
+  // 连续翻屏（每 130ms 再加一屏）：速度没有突变，最后正好停在累计的目标上
+  let c = { y: 0, v: 0 },
+    to = 900,
+    t = 0,
+    last = 0,
+    worst = 0;
+  for (let k = 0; k < 600 && !(k > 60 && slideDone(c.y, c.v, to)); k++) {
+    t += F;
+    if (to < 900 * 8 && t >= (to / 900) * 130) to += 900;
+    const y = slideStep(c.y, c.v, to, F);
+    worst = Math.max(worst, Math.abs(y.y - c.y - last));
+    last = y.y - c.y;
+    c = y;
+  }
+  assert.equal(c.y, 900 * 8);
+  assert.ok(worst < SLIDE_UP * F * F * 1.01, 'Quick turns: the step changes smoothly between frames: ' + worst);
+  // 带着初速转入：第一帧就按原来的速度走
+  const first = slideStep(0, 0.65, 600, F).y;
+  assert.ok(first > 0.65 * F, 'Enters with the walking speed and speeds up: ' + first);
+  // 来得太快（目标很近）：刹得更急，正好停住、不冲过头
+  const hot = run(0, 3, 40);
+  assert.ok(
+    hot.every((p) => p <= 40) && hot.at(-1) === 40,
+    'Too fast for the distance: brakes harder, no overshoot: ' + hot,
+  );
+  // 正背离目标（反方向换目标）：先刹住再过去
+  const back = run(0, -2, 300),
+    low = Math.min(...back);
+  assert.ok(low < 0 && low > -40 && back.at(-1) === 300, 'Moving away: brakes, then goes there: ' + low);
+  assert.ok(SLIDE_UP > SLIDE_DOWN, 'Quick to start, gentle to stop');
 });

@@ -171,16 +171,17 @@ export function install(ctx) {
     held = 0;
     if (r.type === 'end') return ended(book);
     if (r.to > c + 0.01 || r.type !== 'scroll') idle = 0;
-    if (r.type === 'play') return reach(g, r, now, book);
+    if (r.type === 'play') return reach(g, r, now, book, scrollSpeed(ctx.transport.scrollRate, g.H) / 1000);
     if (r.type !== 'scroll' && Math.abs(r.to - c) > 0.5) stopFling();
     glide.set(r.to - g.H / 2);
   }
   // 停到第 r.i 页的媒体上：先落焦，再滑到它居中处（不瞬移；不需要滑时直接到位），到位后播放。
-  function reach(g, r, now, book) {
+  // v0：正在滚动时的速度（像素 / 毫秒），带着它转入滑动。
+  function reach(g, r, now, book, v0 = 0) {
     stopFling();
     arriving = { i: r.i };
     ctx.media?.land?.(r.i, r.to - g.H / 2); // 先落焦，再滑过去
-    if (!glide.slideTo(r.to - g.H / 2, g.H, now)) settle(now, book);
+    if (!glide.slideTo(r.to - g.H / 2, g.H, now, true, v0)) settle(now, book);
   }
   function settle(now, book) {
     const i = arriving.i;

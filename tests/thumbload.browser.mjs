@@ -103,6 +103,20 @@ try {
   await js(`window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.reads=[];window.hold=null;const gf=FileSystemFileHandle.prototype.getFile;FileSystemFileHandle.prototype.getFile=async function(){reads.push(this.name);if(hold)await hold.p;return gf.call(this)};
     window.slots=()=>[...preview.querySelectorAll('.page')].map(n=>[n.dataset.name,n.style.top,n.style.height,!!n.querySelector('canvas,img')]);`);
+  // 0. 正文读图时顺手生成的小图：在 Worker 里做（主线程不缩小、不回读画布），同一个文件只读一次。
+  const cached = () => js(`import('./src/reader/thumbs.mjs').then(m=>m.pageCacheSize().count)`);
+  await wait(async () => (await cached()) > 0, 'thumbnails of the first pages');
+  const pre = await cached();
+  await js(
+    `window.blobs=0;{const tb=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=function(...a){blobs++;return tb.apply(this,a)};}reads.length=0;reader.scrollTop+=reader.clientHeight*3;`,
+  );
+  await wait(async () => (await cached()) > pre && (await js('reads.length>0')), 'thumbnails from the pages just read');
+  await delay(300);
+  const made = await js(`[blobs,reads.length,new Set(reads).size]`);
+  assert.equal(made[0], 0, 'Page thumbnails are not shrunk on the main thread');
+  assert.equal(made[1], made[2], 'Each page file is read once: ' + made);
+  await js('reader.scrollTop=0');
+  await delay(300);
   await js(`document.querySelector('#bar [data-act="preview"]').click()`);
   await wait(() => js(`document.body.classList.contains('docked')&&!!preview.querySelector('.page canvas')`));
   // 1. 缩略图在 Worker 里解码：缩略图栏的图是画布，Worker 脚本已载入。

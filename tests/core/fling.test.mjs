@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { velocity, glide, stack, TAU, KNEE, REST, SPAN, START, MAX } from '../../src/core/fling.mjs';
+import { velocity, glide, stack, TAU, KNEE, REST, SPAN, START, MAX, resample, LAG_MAX } from '../../src/core/fling.mjs';
 
 test('velocity uses only the last moments before release', () => {
   // 先慢后快：只按最后 SPAN 毫秒算。
@@ -97,4 +97,60 @@ test('flinging again in the same direction while still gliding adds up, capped',
   assert.equal(stack(3, -4), -4);
   assert.equal(stack(0, 4), 4);
   assert.equal(stack(3, START / 2), START / 2);
+});
+
+test('resampling the pointer path to the frame time: even steps at any report rate, the last position once it stops', () => {
+  // 125Hz 的鼠标匀速移动（每 8ms 一个采样、每毫秒 0.3 像素），60Hz 的帧：每帧收到 2 或 3 个采样
+  const path = [];
+  for (let t = 0; t <= 400; t += 8) path.push({ t, x: 0, y: 500 - t * 0.3 });
+  const naive = [],
+    even = [];
+  let last = null,
+    prev = null;
+  for (let f = 1; f <= 20; f++) {
+    const time = f * (1000 / 60) + 3, // 帧开始时已收到的采样
+      seen = path.filter((s) => s.t <= time),
+      p = resample(seen, time),
+      raw = seen.at(-1);
+    if (prev) {
+      naive.push(+(last.y - raw.y).toFixed(3));
+      even.push(+(prev.y - p.y).toFixed(3));
+    }
+    last = raw;
+    prev = p;
+  }
+  assert.ok(new Set(naive).size > 1, 'Taking the latest sample gives uneven steps: ' + naive);
+  assert.ok(
+    even.every((d) => Math.abs(d - 5) < 1e-6),
+    'Resampled steps are even (5 px a frame): ' + even,
+  );
+  // 指针停下：追到最后的位置，总位移不变
+  const end = path.at(-1);
+  assert.deepEqual(resample(path, end.t + 8), end, 'One sample interval later: the last position');
+  assert.deepEqual(resample(path, end.t + 500), end);
+  // 滞后不超过 LAG_MAX：采样稀疏（慢慢拖）时也只往前看这么多
+  const slow = [
+    { t: 0, x: 0, y: 0 },
+    { t: 40, x: 0, y: 1 },
+    { t: 80, x: 0, y: 2 },
+  ];
+  assert.deepEqual(resample(slow, 80 + LAG_MAX), slow[2]);
+  const mid = resample(slow, 80);
+  assert.ok(mid.y > 1 && mid.y < 2, 'Between the last two samples: ' + mid.y);
+  // 回报率高的鼠标：几乎不滞后
+  const quick = [];
+  for (let t = 0; t <= 50; t++) quick.push({ t, x: t, y: 0 });
+  assert.ok(Math.abs(resample(quick, 50).x - 49) < 1e-9, 'One millisecond behind at 1000Hz');
+  // 只有一个采样、时间相同的采样
+  assert.deepEqual(resample([{ t: 5, x: 1, y: 2 }], 30), { t: 5, x: 1, y: 2 });
+  assert.deepEqual(
+    resample(
+      [
+        { t: 5, x: 1, y: 2 },
+        { t: 5, x: 3, y: 4 },
+      ],
+      5,
+    ),
+    { t: 5, x: 3, y: 4 },
+  );
 });

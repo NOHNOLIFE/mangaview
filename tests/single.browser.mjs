@@ -133,7 +133,7 @@ try {
     cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await size(800, 900);
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});localStorage.setItem('mv2:autoplay','true');`, // 自动播放默认关闭，这里测开启时的行为
+    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});localStorage.setItem('mv2:autoplay','true');window.wheelOn=0;{const a=EventTarget.prototype.addEventListener,r=EventTarget.prototype.removeEventListener;EventTarget.prototype.addEventListener=function(t,f,o){if(t==='wheel'&&o&&o.passive===false&&this.id==='reader')wheelOn++;return a.call(this,t,f,o)};EventTarget.prototype.removeEventListener=function(t,f,o){if(t==='wheel'&&this.id==='reader')wheelOn--;return r.call(this,t,f,o)};}`, // 自动播放默认关闭，这里测开启时的行为
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
@@ -225,6 +225,7 @@ try {
   await js(`${B('single')}.click()`);
   assert.equal(await js(`${B('single')}.getAttribute('aria-pressed')`), 'true');
   assert.ok(await js(`reader.classList.contains('single-file')`));
+  assert.equal(await js('wheelOn'), 1, 'The blocking wheel listener is on in single file mode');
   assert.equal(await aligned(), '01 tall.svg', 'Entering keeps the page at the centre');
   await wait(() => js(`node('01 tall.svg').querySelector('img')?.complete`));
   const tall = await fits('01 tall.svg', 'Tall strip page');
@@ -239,6 +240,11 @@ try {
   // 退出：回到原来的位置（页内位置不变）。
   await js(`${B('single')}.click()`);
   await wait(() => js(`!reader.classList.contains('single-file')`));
+  assert.equal(
+    await js('wheelOn'),
+    0,
+    'No blocking wheel listener on the page in strip mode (wheel scrolling stays off the main thread)',
+  );
   {
     const p = await js('frame().then(probe)');
     assert.equal(p.name, '01 tall.svg');

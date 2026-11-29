@@ -1,5 +1,5 @@
 // 总控运行引擎的纯逻辑，不碰界面和存储（reader/engine.mjs、reader/autoscroll.mjs、media/ 调用，tests/core/engine.test.mjs 覆盖）：
-// 滚动速率换算成每帧位移、落到媒体时的滑动（slideMs / slideAt）、自动滚动的下一步（滚动 / 停下播放 / 跳到下一段 / 停留 / 到书末）、W / S 的下一步（带方向，与自动滚动共用
+// 滚动速率换算成每帧位移、近距离定位的滑动（slides / slideStep）、自动滚动的下一步（滚动 / 停下播放 / 跳到下一段 / 停留 / 到书末）、W / S 的下一步（带方向，与自动滚动共用
 // 「中线进入媒体页即跳到居中」：entering）、单文件模式下按页推进、
 // 漫画模式只经过的图片段（imageRuns）、只播区段时的图片区段（imageSpans）与两者的交集（intersect）、跨书循环的下一本、翻屏时对齐视频。
 // 坐标都是正文内容里的像素；「中线」指视窗中线（scrollTop + 视窗高度 / 2），停靠点、区段都用中线坐标表示。
@@ -13,18 +13,46 @@ export const travel = (speed, dt) => (speed * Math.min(MAX_DT, Math.max(0, dt ||
 // W / S 在图片上的匀速滚动：STEP_SPEED 像素 / 秒 × 滚动速率（与自动滚动同一个 scrollRate，按 travel 推进）。
 export const STEP_SPEED = 650;
 export const stepSpeed = (rate) => STEP_SPEED * (rate > 0 ? rate : 1);
-// ---- 落到媒体时的滑动（W / S 与自动滚动跳到媒体居中处时用，不瞬移）：先快后慢（ease-out）滑过去，时长随距离增加、夹在 SLIDE_MIN..SLIDE_MAX。
-// slideMs：滑动的时长（毫秒）；不到 1 像素的为 0（直接到位）；超过 SLIDE_FAR 屏的（途经的页都要读盘）也为 0，
-// far 为 false 时不设这个上限（翻屏：连续按下累计的距离照样滑过去，时长封顶）。
-// slideAt：进度 p（0..1）时的位置。
-export const SLIDE_MIN = 220,
-  SLIDE_MAX = 480,
+// ---- 近距离定位的滑动（W / S 与自动滚动落到媒体居中处、翻屏，不瞬移）：状态是位置和速度，先加速（SLIDE_UP）、再匀减速停在目标上。
+// 速度始终连续：中途换目标（连续翻屏、滑动中再按）不重新起步，接着加速或减速滑过去；从匀速滚动转入滑动时带着原来的速度。
+// 时长随距离的平方根增长（一屏约 0.33 秒、两屏约 0.47 秒），不过冲、没有拖尾。
+// slides：要不要滑——不到 1 像素的直接到位；超过 SLIDE_FAR 屏的（途经的页都要读盘）也直接到位，far 为 false 时不设这个上限（翻屏）。
+// slideStep：位置 y、速度 v（像素 / 毫秒）朝 to 走 dt 毫秒之后的 {y, v}；到位时正好是 {y: to, v: 0}。按分段匀加速精确积分，与帧率无关：
+//   正背离目标时先刹住；离目标还远（按 SLIDE_DOWN 刹得住）就加速；之后按"正好停在目标上"的减速度减速（来得太快时刹得更急，不冲过头）。
+export const SLIDE_UP = 0.1, // 加速度（像素 / 毫秒²）
+  SLIDE_DOWN = 0.02, // 减速度
   SLIDE_FAR = 2;
-export const slideMs = (dist, viewH, far = true) =>
-  !(dist >= 1) || !(viewH > 0) || (far && dist > SLIDE_FAR * viewH)
-    ? 0
-    : Math.min(SLIDE_MAX, Math.max(SLIDE_MIN, 160 + dist * 0.35));
-export const slideAt = (from, to, p) => from + (to - from) * (1 - (1 - Math.min(1, Math.max(0, p))) ** 3);
+export const slides = (dist, viewH, far = true) => dist >= 1 && viewH > 0 && !(far && dist > SLIDE_FAR * viewH);
+export function slideStep(y, v, to, dt) {
+  let left = Math.max(0, dt || 0);
+  const s = to >= y ? 1 : -1,
+    out = (d, u) => ({ y: to - s * d, v: s * u });
+  let d = (to - y) * s, // 离目标的距离（≥ 0）
+    u = v * s; // 朝目标的速度
+  if (u < 0) {
+    const t = Math.min(left, -u / SLIDE_UP);
+    d -= u * t + (SLIDE_UP * t * t) / 2;
+    u += SLIDE_UP * t;
+    left -= t;
+    if (left <= 0) return out(d, u);
+    u = 0;
+  }
+  if (u * u < 2 * SLIDE_DOWN * d) {
+    // 加速到刹车线 u² = 2 × SLIDE_DOWN × 剩余距离
+    const A = SLIDE_UP * (SLIDE_UP + SLIDE_DOWN),
+      B = 2 * u * (SLIDE_UP + SLIDE_DOWN),
+      C = u * u - 2 * SLIDE_DOWN * d,
+      t = Math.min(left, (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A));
+    d -= u * t + (SLIDE_UP * t * t) / 2;
+    u += SLIDE_UP * t;
+    left -= t;
+    if (left <= 0) return out(d, u);
+  }
+  if (!(d > 0) || !(u > 0) || left >= (2 * d) / u) return { y: to, v: 0 };
+  const a = (u * u) / (2 * d);
+  return out(d - u * left + (a * left * left) / 2, u - a * left);
+}
+export const slideDone = (y, v, to) => y === to && v === 0;
 
 // ---- 下一步
 // 停靠点与区段端点离当前中线不到 EPS 像素即视为已到达。

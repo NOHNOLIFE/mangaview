@@ -9,7 +9,7 @@
 //   而且吸附点只能来自虚拟化后实际存在的槽，程序性跳到远处时会被吸回旧页。
 // - 对外接口 ctx.single = { active, index(), go(i), next(), prev() }（next / prev 返回是否翻了页），供运行中按间隔自动换页使用。
 import { main } from '../ui/dom.mjs';
-import { stop } from '../ui/dragscroll.mjs';
+import { stop, pressing } from '../ui/dragscroll.mjs';
 import { view } from './session.mjs';
 
 // SETTLE：滚动停下多久后吸附（毫秒）；GAP：两次翻页的最短间隔（滚轮连续转动、按住 W / S 时）；QUIET：触控板的一次滑动之间至少停顿这么久才算新的一次。
@@ -47,51 +47,55 @@ export function flip(d, repeat = false) {
 }
 
 export function install(ctx) {
-  const apply = () => view.setSingle(ctx.transport.single);
+  // 滚轮：一格翻一页（两次翻页至少间隔 GAP，转得再快也不会一下翻过多页）；触控板的一次滑动只翻一页。Ctrl+滚轮（缩放）和横向滚动不拦。
+  // 要拦默认滚动，只能是非被动监听；非被动的滚轮监听会让浏览器每次滚轮都先等主线程，所以只在单文件模式下挂上，长条模式的滚轮滚动不经主线程。
+  let lastWheel = -Infinity,
+    turned = -Infinity,
+    acc = 0,
+    armed = true,
+    wheeling = false;
+  const apply = () => {
+    view.setSingle(ctx.transport.single);
+    if (view.single === wheeling) return;
+    wheeling = view.single;
+    if (wheeling) main.addEventListener('wheel', wheel, { passive: false });
+    else main.removeEventListener('wheel', wheel);
+  };
+  const wheel = (e) => {
+    if (!view.single || !view.book || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
+    if (e.target.closest?.('[popover]')) return; // 播放面板的弹出层（字幕菜单等）照常滚动
+    e.preventDefault();
+    const now = e.timeStamp,
+      quiet = now - lastWheel > QUIET;
+    lastWheel = now;
+    if (quiet) {
+      acc = 0;
+      armed = true;
+    }
+    if (e.deltaMode || Math.abs(e.deltaY) >= NOTCH) {
+      if (now - turned < GAP) return;
+    } else {
+      acc += e.deltaY;
+      if (!armed || Math.abs(acc) < NOTCH) return;
+      armed = false;
+      acc = 0;
+    }
+    turned = now;
+    const i = index();
+    if (i >= 0) go(i + Math.sign(e.deltaY));
+  };
   apply();
   ctx.on('transport', (field) => {
     if (field === 'single') apply();
   });
-  // 滚轮：一格翻一页（两次翻页至少间隔 GAP，转得再快也不会一下翻过多页）；触控板的一次滑动只翻一页。Ctrl+滚轮（缩放）和横向滚动不拦。
-  let lastWheel = -Infinity,
-    turned = -Infinity,
-    acc = 0,
-    armed = true;
-  main.addEventListener(
-    'wheel',
-    (e) => {
-      if (!view.single || !view.book || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
-      if (e.target.closest?.('[popover]')) return; // 播放面板的弹出层（字幕菜单等）照常滚动
-      e.preventDefault();
-      const now = e.timeStamp,
-        quiet = now - lastWheel > QUIET;
-      lastWheel = now;
-      if (quiet) {
-        acc = 0;
-        armed = true;
-      }
-      if (e.deltaMode || Math.abs(e.deltaY) >= NOTCH) {
-        if (now - turned < GAP) return;
-      } else {
-        acc += e.deltaY;
-        if (!armed || Math.abs(acc) < NOTCH) return;
-        armed = false;
-        acc = 0;
-      }
-      turned = now;
-      const i = index();
-      if (i >= 0) go(i + Math.sign(e.deltaY));
-    },
-    { passive: false },
-  );
-  // 吸附：滚动停下 SETTLE 毫秒后不在整页上就滑到最近的整页；仍按着拖动时等松手（拖动期间 html 带 .dragscroll）。
+  // 吸附：滚动停下 SETTLE 毫秒后不在整页上就滑到最近的整页；仍按着拖动时等松手（dragscroll.mjs 的 pressing）。
   let timer = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   function settle() {
     timer = 0;
     const s = starts();
     if (!view.single || !s) return;
-    if (document.documentElement.classList.contains('dragscroll')) {
+    if (pressing()) {
       timer = setTimeout(settle, SETTLE);
       return;
     }

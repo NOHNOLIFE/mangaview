@@ -9,10 +9,11 @@
 // 松手后按松手前的速度带惯性（core/fling.mjs）；再次按下、滚轮、按键、程序性跳转（stop()）立即停止。
 // 滑行未停时在同一个列表里按住再同方向甩出（CHAIN 毫秒内松手），新速度叠加上被按住时剩下的速度（core/fling.mjs 的 stack）；反方向照常只按新速度。
 // 惯性滑行快时（START 以上）在滑行的列表里按下，这一下只用来停住，不触发点击。
-// 每帧至多写一次滚动位置：拖动的位移先累计，在下一帧写入；松手时还没写入的部分并进惯性的第一帧。
+// 每帧至多写一次滚动位置：拖动时每帧按指针轨迹重采样到这一帧的时间（core/fling.mjs 的 resample：鼠标回报率与刷新率不同步时每帧位移仍然均匀），
+// 指针停下后追到最后的位置；松手时还没写入的部分并进惯性的第一帧。
 // 横向定位手势（sideways，媒体画面的横向拖动快进 / 快退，media/surface.mjs）：按下处有接手者时，位移超过 core/scrub.mjs 的 DECIDE 后一次判定方向并锁定：
 // 明显横向交给接手者（不滚动、不触发点击、没有惯性，Esc 取消），否则与普通的拖动滚动完全一样；判定之前不滚动。
-import { SLOP, START, END, velocity, glide, stack } from '../core/fling.mjs';
+import { SLOP, START, END, velocity, glide, stack, resample } from '../core/fling.mjs';
 import { direction } from '../core/scrub.mjs';
 
 const CHAIN = 500;
@@ -50,8 +51,15 @@ export function stop() {
   flight = null;
 }
 const isMoving = () => !!flight && Math.hypot(flight.vx, flight.vy) >= START;
-// 正在拖动或惯性滑行（缩略图据此推迟补齐尺寸的重排，见 reader/view.mjs）。
+// 正在拖动或惯性滑行（缩略图据此推迟补齐尺寸的重排，见 reader/view.mjs）；pressing：正按着拖动（不含松手后的滑行）。
 export const dragging = () => !!flight || !!gesture?.moved;
+export const pressing = () => !!gesture?.moved;
+// 拖动期间不给文档加类（那会让整份文档重算样式，书架这样的大列表每次按下、松手各卡一帧）：
+// 不选中文字靠拦下 selectstart；按下的按钮不保持按压缩放，只给那一个按钮加 .dragged（style.css）。
+const unpress = (g) => {
+  g.btn?.classList.remove('dragged');
+  g.btn = null;
+};
 
 // 元素所在窗口的计算样式（元素可以在别的文档里，如画中画窗口）。
 const css = (el) => el.ownerDocument.defaultView.getComputedStyle(el);
@@ -148,11 +156,14 @@ function fling(g, now) {
     };
   caught = null;
   if (Math.hypot(f.vx, f.vy) < START) return false;
-  // 拖动还没写入的位移并进第一帧，这一帧只写一次。
+  // 拖动还没写入的位移（重采样落后于最后位置的部分）并进第一帧，这一帧只写一次。
   if (g.frame) {
     g.win.cancelAnimationFrame(g.frame);
     g.frame = 0;
-    f.pend = { x: g.dx, y: g.dy };
+    const last = g.samples.at(-1);
+    f.pend = { x: g.ax - last.x, y: g.ay - last.y };
+    g.ax = last.x;
+    g.ay = last.y;
   }
   const live = (el) => el && el.isConnected && el.clientHeight > 0;
   const tick = (time) => {
@@ -193,7 +204,7 @@ function end(e, glideOn, commit = glideOn) {
   gesture = null;
   if (!g.moved || !glideOn) caught = null; // 按住后没有再甩（点按、移出窗口松开）：不再叠加
   if (!g.moved) return;
-  g.win.document.documentElement.classList.remove('dragscroll');
+  unpress(g);
   if (g.held?.hasPointerCapture(g.id)) g.held.releasePointerCapture(g.id);
   swallowClick(g.win);
   if (g.mode === 'seek') {
@@ -276,36 +287,43 @@ export function install(win = window) {
       x: s?.x ?? null,
       y: s?.y ?? null,
       side,
+      target: e.target,
+      btn: null, // 按下处所在的按钮（拖动期间带 .dragged）
       mode: null, // 有接手者时判定后的方向：'seek' 定位、'scroll' 滚动、'idle' 什么也不做（fixed）
       cancelled: false,
       x0: e.clientX,
       y0: e.clientY,
-      lx: e.clientX,
-      ly: e.clientY,
+      ax: e.clientX, // 已经写进滚动位置的指针位置
+      ay: e.clientY,
       moved: false,
       held: null,
       carry: { x: 0, y: 0 },
-      dx: 0,
-      dy: 0,
       frame: 0,
       samples: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }],
     };
   });
-  // 跟随指针滚动（位移累计到下一帧一次写入），记下轨迹供松手时估算速度。
+  // 跟随指针滚动：记下轨迹（浏览器把一帧里的多次移动合并成一个事件，逐个取出），下一帧按重采样的位置一次写入；轨迹也供松手时估算速度。
   const follow = (g, e) => {
-    g.dx += g.lx - e.clientX;
-    g.dy += g.ly - e.clientY;
-    if (!g.frame)
-      g.frame = win.requestAnimationFrame(() => {
-        g.frame = 0;
-        scroll(g.x, 'scrollLeft', g.dx, g.carry, 'x');
-        scroll(g.y, 'scrollTop', g.dy, g.carry, 'y');
-        g.dx = g.dy = 0;
-      });
-    g.lx = e.clientX;
-    g.ly = e.clientY;
-    g.samples.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
-    if (g.samples.length > 64) g.samples.splice(0, 32);
+    const raw = e.getCoalescedEvents?.() ?? [];
+    for (const c of raw.length ? raw : [e]) {
+      const last = g.samples.at(-1),
+        s = { t: c.timeStamp, x: c.clientX, y: c.clientY };
+      if (s.t > last.t) g.samples.push(s);
+      else if (s.t === last.t) g.samples[g.samples.length - 1] = s;
+    }
+    if (g.samples.length > 512) g.samples.splice(0, 256);
+    if (!g.frame) g.frame = win.requestAnimationFrame((time) => step(g, time));
+  };
+  const step = (g, time) => {
+    g.frame = 0;
+    const p = resample(g.samples, time),
+      last = g.samples.at(-1);
+    scroll(g.x, 'scrollLeft', g.ax - p.x, g.carry, 'x');
+    scroll(g.y, 'scrollTop', g.ay - p.y, g.carry, 'y');
+    g.ax = p.x;
+    g.ay = p.y;
+    // 还落后于最后的位置（指针停下、松手后不带惯性）：下一帧接着追上
+    if (p.x !== last.x || p.y !== last.y) g.frame = win.requestAnimationFrame((t) => step(g, t));
   };
   const scroller = (g) => (g.x && g.y ? (g.x.contains(g.y) ? g.y : g.x) : g.x || g.y);
   const move = (e) => {
@@ -319,10 +337,11 @@ export function install(win = window) {
       if (Math.abs(dx) <= SLOP && Math.abs(dy) <= SLOP) return;
       g.moved = true;
       // 指针捕获到滚动容器上（有接手者时先捕获到它的元素，判定为滚动后再移到滚动容器）：移出容器、窗口也继续拖；
-      // 选中文字在拖动期间关掉（style.css 的 .dragscroll）。
+      // 拖动期间不选中文字（下面的 selectstart），按下的按钮不保持按压缩放（.dragged）。
       g.held = g.side ? g.side.el : scroller(g);
       g.held.setPointerCapture(g.id);
-      doc.documentElement.classList.add('dragscroll');
+      g.btn = g.target?.closest?.('button') ?? null;
+      g.btn?.classList.add('dragged');
       win.getSelection()?.removeAllRanges();
     }
     if (g.side && !g.mode) {
@@ -333,7 +352,7 @@ export function install(win = window) {
         const el = scroller(g);
         if (!el) {
           // 没有可滚动的容器：与没有接手者时一样，这次按下不是拖动。
-          doc.documentElement.classList.remove('dragscroll');
+          unpress(g);
           if (g.held.hasPointerCapture(g.id)) g.held.releasePointerCapture(g.id);
           gesture = null;
           return;
@@ -350,6 +369,14 @@ export function install(win = window) {
     follow(g, e);
   };
   win.addEventListener('pointermove', move, true);
+  // 这次按下可能成为拖动（按在可选文字上的不在此列，见 start）：不开始选中文字。
+  win.addEventListener(
+    'selectstart',
+    (e) => {
+      if (gesture) e.preventDefault();
+    },
+    true,
+  );
   win.addEventListener(
     'pointerup',
     (e) => {

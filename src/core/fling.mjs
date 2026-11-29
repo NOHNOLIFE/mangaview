@@ -12,6 +12,28 @@ export const SLOP = 4, // 位移超过这么多像素才算拖动，否则是点
   END = 0.02, // 速度低于它停下
   MAX = 20; // 起步速度上限
 const clamp = (v) => Math.max(-MAX, Math.min(MAX, v));
+// 拖动时把指针轨迹重采样到帧的时间：鼠标的回报率（常见 125Hz）与屏幕刷新率不成整数倍，每帧收到的采样数时多时少
+//（125Hz 对 60Hz：多数帧 2 个、每 12 帧有一帧 3 个），直接用"这一帧最后的位置"会让匀速拖动的每帧位移忽大忽小。
+// 做法与触屏系统的滚动相同：取帧时间往前一个采样间隔（不超过 LAG_MAX 毫秒）处的位置，在前后两个采样之间按时间插值；
+// 指针停下后（那个时刻已在最后一个采样之后）就是最后的位置，总位移不变。回报率高的鼠标滞后不到一两毫秒。
+// samples：按时间排列的 { t, x, y }；t：这一帧的时间（与采样同一时间轴）。返回 { x, y }。
+export const LAG_MAX = 12;
+export function resample(samples, t) {
+  const n = samples.length,
+    last = samples[n - 1];
+  if (n < 2) return last;
+  const k = Math.max(0, n - 5),
+    gap = (last.t - samples[k].t) / (n - 1 - k), // 最近几个采样的平均间隔
+    at = t - Math.min(LAG_MAX, gap);
+  if (!(gap > 0) || at >= last.t) return last;
+  let i = n - 2;
+  while (i > 0 && samples[i].t > at) i--;
+  const a = samples[i],
+    b = samples[i + 1];
+  if (at <= a.t || !(b.t > a.t)) return a;
+  const f = (at - a.t) / (b.t - a.t);
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+}
 // samples：按时间排列的 { t, x, y }（指针位置）；now：松手的时间。返回指针的速度 { x, y }。
 export function velocity(samples, now) {
   const last = samples.at(-1);

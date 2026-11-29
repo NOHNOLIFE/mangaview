@@ -8,12 +8,16 @@ import {
   pageChecked,
   keepPageThumb,
   dropPage,
+  shrinkOff,
+  offMain,
+  vector,
 } from './thumbs.mjs';
 import { stop as stopFling, dragging } from '../ui/dragscroll.mjs';
 
 // 正文、预读、预览与封面共用两个读取/解码名额。已脱离视口的排队任务不碰硬盘。
-// 小图（缩略图栏、全屏缩略图）走 thumbs.mjs 的会话内存缓存：命中即显示、不读原图；正文解码后也顺手生成小图，
-// 缩略图栏和全屏缩略图就不必为同一页再读一次硬盘。
+// 小图（缩略图栏、全屏缩略图）走 thumbs.mjs 的会话内存缓存：命中即显示、不读原图；正文读图时也顺手生成小图，
+// 缩略图栏和全屏缩略图就不必为同一页再读一次硬盘。顺手生成的小图不在主线程解码、缩小（一页约 20ms 以上，正落在滚动中，会掉帧）：
+// 还没有小图的正文图整个读进内存一次（SHARE_MAX 以内），显示用的 <img> 和 Worker 里的缩小共用这份数据，逐张排队。
 // 浏览器的文件读取偶尔会挂起不返回：丢弃的任务立即让出名额，超时的任务按失败处理，单个文件卡住不会拖住整个队列。
 const jobs = new Map(),
   SMALL_W = 256,
@@ -21,6 +25,7 @@ const jobs = new Map(),
 // read：单张图读取 + 解码的上限（毫秒），留足机械硬盘唤醒的时间。
 // strip：正文长条在 DOM 里的高度上限（像素，见 Reader 的「窗口化」）：Chrome 把元素高度夹在约 3355 万 px，页面缩放时按比例更小，500% 下仍安全。
 export const limits = { read: 30000, strip: 6000000 };
+const SHARE_MAX = 48 * 1024 * 1024; // 读进内存与 Worker 共用的文件大小上限；更大的图不预先生成小图
 const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
 let running = 0;
 
@@ -75,35 +80,18 @@ function report(j, w, h) {
     for (const [j, w, h] of waiting.splice(0)) if (!j.dead) j.ready(w, h);
   }, 100);
 }
-// Worker 解码：返回 {bitmap, blob, w, h}；Worker 不可用或解不了时为 null（调用方改用 <img>）。
-let worker = null,
-  asked = 0;
-const asks = new Map();
-function offThread(file) {
-  if (worker === false || file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) return null;
-  if (!worker)
-    try {
-      worker = new Worker(new URL('./thumbworker.mjs', import.meta.url), { type: 'module' });
-      worker.onmessage = ({ data }) => {
-        const ok = asks.get(data.id);
-        asks.delete(data.id);
-        if (ok) ok(data.error ? null : data);
-        else data.bitmap?.close();
-      };
-      worker.onerror = () => {
-        worker = false;
-        for (const ok of asks.values()) ok(null);
-        asks.clear();
-      };
-    } catch {
-      worker = false;
-      return null;
-    }
-  return new Promise((ok) => {
-    const id = ++asked;
-    asks.set(id, ok);
-    worker.postMessage({ id, file, maxW: SMALL_W, maxH: SMALL_H });
-  });
+// Worker 解码（thumbs.mjs 的 shrinkOff）：返回 {bitmap, blob, w, h}；Worker 不可用或解不了时为 null（调用方改用 <img>）。
+const offThread = (file, blobOnly = false) => shrinkOff(file, { maxW: SMALL_W, maxH: SMALL_H, blobOnly });
+// 正文图顺手生成小图：data 是已读进内存的那份数据，在 Worker 里解码、缩小，一次一张。
+let making = Promise.resolve();
+function thumbLater(key, data, stamp) {
+  making = making
+    .then(async () => {
+      if (hasPageThumb(key)) return;
+      const out = await offThread(data, true);
+      if (out?.blob) keepPageThumb(key, out.blob, out.w, out.h, stamp);
+    })
+    .catch(() => {});
 }
 function free(j) {
   if (j.held) {
@@ -273,7 +261,13 @@ async function read(j) {
   const img = new Image();
   img.alt = file.name;
   img.draggable = false;
-  j.url = URL.createObjectURL(file);
+  // 正文图还没有小图：读进内存一次，显示与生成小图共用（见文件头）。
+  let data = null;
+  if (!j.small && j.key && !hasPageThumb(j.key) && offMain() && !vector(file) && file.size <= SHARE_MAX) {
+    data = new Blob([await file.arrayBuffer()], { type: file.type });
+    if (j.dead) return;
+  }
+  j.url = URL.createObjectURL(data ?? file);
   img.src = j.url;
   await img.decode();
   if (j.dead) return;
@@ -288,15 +282,18 @@ async function read(j) {
     return report(j, w, h);
   } else {
     j.slot.replaceChildren(img);
-    // 正文的图已在内存里解码：空闲时缩成小图存进缓存（只占 CPU，不读硬盘）。
+    // 顺手生成小图存进缓存（不再读硬盘）：有内存里的数据就交给 Worker；没有 Worker 时退回空闲时在主线程缩小；
+    // 矢量图直接在主线程画（很轻）；超过 SHARE_MAX 的不预先生成。
     if (j.key && !hasPageThumb(j.key)) {
       const key = j.key;
-      idle(() => {
-        if (!hasPageThumb(key))
-          try {
-            keep(key, shrink(img, w, h), w, h, file);
-          } catch {}
-      });
+      if (data) thumbLater(key, data, fileStamp(file));
+      else if (!offMain() || vector(file))
+        idle(() => {
+          if (!hasPageThumb(key))
+            try {
+              keep(key, shrink(img, w, h), w, h, file);
+            } catch {}
+        });
     }
   }
   j.ready?.(w, h);

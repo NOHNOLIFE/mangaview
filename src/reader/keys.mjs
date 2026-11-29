@@ -1,6 +1,6 @@
 // 按键：全局快捷键的分派（功能模块的按键经 ctx.keys 接入），W / S 的逐个媒体推进，长按翻页键（交给 ctx.pageHold）。
 // W / S、↑ / ↓（长条）：按视窗位置走、经过全部页（规则在 core/engine.mjs 的 walk / parked / chained）：中线在图片上匀速滚动
-// （stepSpeed：650 px/s × 总控的滚动速率），进入视频、音频页即滑到它居中处（autoscroll.mjs slideTo，不瞬移）、落焦（ctx.media.land）并停住；
+// （stepSpeed：650 px/s × 总控的滚动速率），进入视频、音频页即带着当前速度滑到它居中处（autoscroll.mjs slideTo，不瞬移）、落焦（ctx.media.land）并停住；
 // 先落焦、再滑动；滑动中松开按键也滑完，滑动中再按则接着滑向下一个；按住时停留 DWELL 后接着走
 // （紧挨的媒体直接跳过去，图片从居中处滚出去）；按下时已停在媒体上则不停留、直接接着走。位置用书坐标（ctx.view，超长的书窗口化）。
 import { $, main, shelf, safe, showing } from '../ui/dom.mjs';
@@ -104,14 +104,14 @@ function stepper(dir) {
     g.reset();
     ctx.media?.land?.(-1);
   };
-  // 落到第 r.i 页的媒体：先落焦，再滑到它居中处（不需要滑时直接到位）。
-  const land = (geo, r, now = performance.now()) => {
+  // 落到第 r.i 页的媒体：先落焦，再滑到它居中处（不需要滑时直接到位）。v0：正在匀速滚动时的速度（像素 / 毫秒），带着它转入滑动。
+  const land = (geo, r, now = performance.now(), v0 = 0) => {
     stopFling();
     stopTurn();
     const y = r.to - geo.H / 2;
     going = { book: geo.book, i: r.i, dir };
     ctx.media?.land?.(r.i, y);
-    if (!g.slideTo(y, geo.H, now)) arrive(now);
+    if (!g.slideTo(y, geo.H, now, true, v0)) arrive(now);
   };
   // 停在第 i 页的媒体上接着走：紧挨的也是媒体就滑过去（再停留），否则从这里滚出去。
   const depart = (geo, i, now) => {
@@ -154,7 +154,7 @@ function stepper(dir) {
       stops: geo.stops,
       leave,
     });
-    if (r.type === 'land') land(geo, r, now);
+    if (r.type === 'land') land(geo, r, now, (dir * stepSpeed(ctx.transport?.scrollRate)) / 1000);
     else if (r.type === 'scroll') {
       stopTurn();
       g.set(r.to - geo.H / 2);

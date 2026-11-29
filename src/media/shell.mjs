@@ -425,6 +425,7 @@ export function install(ctx, S) {
     S.unlift(S.full);
     S.full = null;
     document.body.classList.remove('mv-fullvideo');
+    blockWheel();
   }
   // 窗口尺寸的变化由正文按视窗中心保持；全屏期间改变过的阅读位置在尺寸稳定后放回进入前的位置。
   function restore() {
@@ -444,6 +445,7 @@ export function install(ctx, S) {
     );
   }
   function changedFull() {
+    blockWheel();
     for (const p of S.all()) render(p);
     ctx.emit('media', 'full');
   }
@@ -454,14 +456,16 @@ export function install(ctx, S) {
       leaveFull();
     }
   });
-  // 全屏期间滚轮不滚动正文（画面铺满窗口，滚动只会改变背后的阅读位置）。
-  ctx.main.addEventListener(
-    'wheel',
-    (e) => {
-      if (S.full) e.preventDefault();
-    },
-    { passive: false },
-  );
+  // 全屏期间滚轮不滚动正文（画面铺满窗口，滚动只会改变背后的阅读位置）。要拦默认滚动只能是非被动监听，
+  // 而非被动的滚轮监听会让浏览器每次滚轮都先等主线程：只在全屏期间挂上，平时正文的滚轮滚动不经主线程。
+  const noWheel = (e) => e.preventDefault();
+  let wheelOff = false;
+  function blockWheel() {
+    if (!!S.full === wheelOff) return;
+    wheelOff = !!S.full;
+    if (wheelOff) ctx.main.addEventListener('wheel', noWheel, { passive: false });
+    else ctx.main.removeEventListener('wheel', noWheel);
+  }
   // 进度条上的标记、区段常显 / 变暗（sec-only）随书签、设置变化重画。
   function decorate(p) {
     p.node.classList.toggle('sec-only', S.only && rangesOf(p).length > 0);

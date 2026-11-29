@@ -131,13 +131,8 @@ textarea {
   -webkit-user-select: text;
   user-select: text;
 }
-/* 拖动滚动中（src/ui/dragscroll.mjs）：不选中文字，按下的按钮不保持按压缩放。 */
-.dragscroll,
-.dragscroll * {
-  -webkit-user-select: none !important;
-  user-select: none !important;
-}
-.dragscroll button:active {
+/* 拖动滚动中（src/ui/dragscroll.mjs）：按下的按钮不保持按压缩放。只标在那一个按钮上，不给文档加类（整份文档重算样式会卡一帧）。 */
+button.dragged:active {
   transform: none;
 }
 :focus-visible {
