@@ -148,7 +148,11 @@ try {
   await clicks();
   await drag(mx, my, 0, -240, { up: false });
   const held = (await pos('reader'))[1];
-  assert.ok(Math.abs(held - s0 - 240) <= 1, 'Dragging follows the pointer 1:1: ' + [s0, held]);
+  // 防抖滤波让画面略落后于指针（最多十几个像素，停下后追上）。
+  assert.ok(
+    held > s0 + 200 && held <= s0 + 241,
+    'Dragging follows the pointer (within the smoothing lag): ' + [s0, held],
+  );
   // 拖动中不给文档加类（整份文档重算样式会卡一帧），也不选中文字。
   assert.deepEqual(
     await js(

@@ -10,10 +10,11 @@
 // 滑行未停时在同一个列表里按住再同方向甩出（CHAIN 毫秒内松手），新速度叠加上被按住时剩下的速度（core/fling.mjs 的 stack）；反方向照常只按新速度。
 // 惯性滑行快时（START 以上）在滑行的列表里按下，这一下只用来停住，不触发点击。
 // 每帧至多写一次滚动位置：拖动时每帧按指针轨迹重采样到这一帧的时间（core/fling.mjs 的 resample：鼠标回报率与刷新率不同步时每帧位移仍然均匀），
-// 指针停下后追到最后的位置；松手时还没写入的部分并进惯性的第一帧。
+// 再经防抖滤波（core/fling.mjs 的 steady：慢拖时滤掉手的抖动，拖得快时几乎不滞后），指针停下后追到最后的位置；
+// 松手时还没写入的部分（画面落后指针的那一小段）在惯性的头几帧里补上，不在一帧里跳过去。
 // 横向定位手势（sideways，媒体画面的横向拖动快进 / 快退，media/surface.mjs）：按下处有接手者时，位移超过 core/scrub.mjs 的 DECIDE 后一次判定方向并锁定：
 // 明显横向交给接手者（不滚动、不触发点击、没有惯性，Esc 取消），否则与普通的拖动滚动完全一样；判定之前不滚动。
-import { SLOP, START, END, velocity, glide, stack, resample } from '../core/fling.mjs';
+import { SLOP, START, END, velocity, glide, stack, resample, steady } from '../core/fling.mjs';
 import { direction } from '../core/scrub.mjs';
 
 const CHAIN = 500;
@@ -156,7 +157,7 @@ function fling(g, now) {
     };
   caught = null;
   if (Math.hypot(f.vx, f.vy) < START) return false;
-  // 拖动还没写入的位移（重采样落后于最后位置的部分）并进第一帧，这一帧只写一次。
+  // 拖动还没写入的位移（重采样、防抖落后于最后位置的部分）交给惯性补上，每帧只写一次。
   if (g.frame) {
     g.win.cancelAnimationFrame(g.frame);
     g.frame = 0;
@@ -174,9 +175,11 @@ function fling(g, now) {
       ['x', 'scrollLeft'],
       ['y', 'scrollTop'],
     ]) {
+      // 拖动留下的没写入的位移：每帧补上剩下的四成，不到一像素时补完。
       const key = 'v' + axis,
-        pend = f.pend[axis];
-      f.pend[axis] = 0;
+        owed = f.pend[axis],
+        pend = Math.abs(owed) < 1 ? owed : owed * 0.4;
+      f.pend[axis] = owed - pend;
       if (!f[key]) {
         if (pend) scroll(f[axis], prop, pend, f.carry, axis);
         continue;
@@ -191,7 +194,7 @@ function fling(g, now) {
       f[key] = Math.abs(g.d) >= 1 && !got ? 0 : g.v;
       if (Math.abs(f[key]) < END) f[key] = 0;
     }
-    if (!f.vx && !f.vy) flight = null;
+    if (!f.vx && !f.vy && !f.pend.x && !f.pend.y) flight = null;
     else f.frame = f.win.requestAnimationFrame(tick);
   };
   flight = f;
@@ -295,6 +298,8 @@ export function install(win = window) {
       y0: e.clientY,
       ax: e.clientX, // 已经写进滚动位置的指针位置
       ay: e.clientY,
+      sx: steady(null, e.clientX, e.timeStamp), // 防抖滤波的状态
+      sy: steady(null, e.clientY, e.timeStamp),
       moved: false,
       held: null,
       carry: { x: 0, y: 0 },
@@ -318,12 +323,18 @@ export function install(win = window) {
     g.frame = 0;
     const p = resample(g.samples, time),
       last = g.samples.at(-1);
-    scroll(g.x, 'scrollLeft', g.ax - p.x, g.carry, 'x');
-    scroll(g.y, 'scrollTop', g.ay - p.y, g.carry, 'y');
-    g.ax = p.x;
-    g.ay = p.y;
+    g.sx = steady(g.sx, p.x, time);
+    g.sy = steady(g.sy, p.y, time);
+    // 指针停下、滤波后的位置离最后的位置不到半个像素：正好落在它上面，这次拖动的总位移与指针一致。
+    const done = p.x === last.x && p.y === last.y && Math.abs(g.sx.v - last.x) < 0.5 && Math.abs(g.sy.v - last.y) < 0.5;
+    const x = done ? last.x : g.sx.v,
+      y = done ? last.y : g.sy.v;
+    scroll(g.x, 'scrollLeft', g.ax - x, g.carry, 'x');
+    scroll(g.y, 'scrollTop', g.ay - y, g.carry, 'y');
+    g.ax = x;
+    g.ay = y;
     // 还落后于最后的位置（指针停下、松手后不带惯性）：下一帧接着追上
-    if (p.x !== last.x || p.y !== last.y) g.frame = win.requestAnimationFrame((t) => step(g, t));
+    if (!done) g.frame = win.requestAnimationFrame((t) => step(g, t));
   };
   const scroller = (g) => (g.x && g.y ? (g.x.contains(g.y) ? g.y : g.x) : g.x || g.y);
   const move = (e) => {

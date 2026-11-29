@@ -65,6 +65,22 @@ export function glide(v, dt) {
   const k = Math.exp(-left / TAU);
   return { d: s * (d + u * TAU * (1 - k)), v: s * u * k };
 }
+// 拖动的防抖（1€ 滤波）：手的轻微抖动会原样带到画面上，慢慢拖时尤其明显。对重采样后的位置做低通，截止频率随速度升高：
+// 慢拖时截止频率低（STEADY_MIN 赫兹，把每秒十来次的手抖滤掉），拖得快时截止频率高（每 1 像素 / 秒加 STEADY_BETA 赫兹），几乎不滞后；
+// 画面落后指针的距离最多约 1 / (2π × STEADY_BETA) 像素（16 像素左右），指针停下后追上，总位移不变。
+// steady(state, v, t)：state 为上一帧的状态（没有时传 null），v 为这一帧的位置，t 为这一帧的时间（毫秒）；返回新的状态，.v 是滤波后的位置。
+export const STEADY_MIN = 1.2,
+  STEADY_BETA = 0.01,
+  STEADY_RATE = 2; // 速度估计自身的截止频率（赫兹）
+const blend = (hz, dt) => 1 / (1 + 1000 / (2 * Math.PI * hz) / dt);
+export function steady(state, v, t) {
+  if (!state) return { v, raw: v, rate: 0, t };
+  const dt = t - state.t;
+  if (!(dt > 0)) return state;
+  const rate = state.rate + blend(STEADY_RATE, dt) * (((v - state.raw) / dt) * 1000 - state.rate), // 像素 / 秒
+    a = blend(STEADY_MIN + STEADY_BETA * Math.abs(rate), dt);
+  return { v: state.v + a * (v - state.v), raw: v, rate, t };
+}
 // 滑行未停时再甩一次：同方向的新速度叠加上滑行剩下的速度（不超过 MAX），超长列表可以越甩越快；
 // 反方向、没有滑行或新速度太低（不足 START，不滑行）时只按新速度。prev、v：同一个方向（轴）上的滚动速度。
 export function stack(prev, v) {
