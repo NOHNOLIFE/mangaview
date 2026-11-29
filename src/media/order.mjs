@@ -2,7 +2,7 @@
 // - 一个媒体播完（或播不了而跳过）之后（finished）看是谁开始播放它（p.by）：自动滚动的（'scroll'）交给自动滚动（ctx.engine.ended，reader/engine.mjs：
 //   三种模式都按它的步进与循环接着走，窗口在后台时也照样接续）；后台播放的（'user'）按播放列表接续（queue.mjs S.proceed），不滚动、不跳转。
 //   自动播放（'auto'）、W / S（'walk'）开始的播完即停。
-// - 候选媒体（candidates：上一个 / 下一个媒体用）：当前书里可播放的媒体，开着只播区段且书里有区段时没有自己区段的跳过。
+// - 候选媒体（candidates：上一个 / 下一个媒体用）：当前书里可播放的媒体，开着影音折叠模式且书里有区段时没有自己区段的跳过。
 // - 待接手的播放请求（S.queued：自动滚动要播放的页，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
 import { pageKind } from '../core/model.mjs';
 
@@ -12,7 +12,7 @@ export function install(ctx, S) {
   const seek = (...a) => S.seek(...a),
     start = (...a) => S.start(...a),
     inView = (...a) => S.inView(...a);
-  // ---- 候选媒体：当前书里可播放的媒体（图片、播不了的跳过），按当前页序；开着音视频区段且书里有媒体区段时，
+  // ---- 候选媒体：当前书里可播放的媒体（图片、播不了的跳过），按当前页序；开着影音折叠模式且书里有媒体区段时，
   // 没有自己区段的媒体也跳过（withSec：S.sectionMap 的结果）。
   function candidates(book, withSec) {
     const out = [];

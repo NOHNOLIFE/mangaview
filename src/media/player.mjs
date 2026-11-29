@@ -41,7 +41,7 @@ export function install(ctx, S) {
     finished = (...a) => S.finished(...a),
     sectionTick = (...a) => S.sectionTick(...a),
     rangesOf = (...a) => S.rangesOf(...a);
-  // 定位：开着音视频区段且该媒体有区段时，目标落在区段之外的取到区段内（sections.mjs secAim）。
+  // 定位：开着影音折叠模式且该媒体有区段时，目标落在区段书签范围外的取到范围内（sections.mjs secAim）。
   function seek(p, s) {
     if (!Number.isFinite(s)) return;
     const aim = S.secAim?.(p, S.api.time(p), s);
@@ -147,7 +147,7 @@ export function install(ctx, S) {
     el.addEventListener('seeking', () => {
       if (p.selfSeek) p.selfSeek = false;
       else p.sec = null;
-    }); // 手动定位到区段之外不强行跳回
+    }); // 手动定位到区段书签范围外不强行跳回
     el.addEventListener('seeked', () => {
       progress(p);
       S.notify?.(p, 'time');
@@ -267,8 +267,8 @@ export function install(ctx, S) {
     if (S.track === p && p.by !== 'scroll') S.release(p); // 后台播放的文件打不开：取消当前曲目（自动滚动的由它自己跳过）
   }
   // 开始播放：源还没挂上时先挂上，读到元数据后再播。浏览器拦截自动出声时不提示（等用户自己点）。
-  // 开着音视频区段（S.only）且这个媒体有区段时：新成为当前曲目的（sections.mjs secFresh）从第一个区段的起点开始、不读播放位置记忆；
-  // 其余（暂停后继续同一个当前曲目等）在区段内就从原处接着，否则从当前时间之后的第一个区段起点开始（playlist.mjs sectionStart）。
+  // 开着影音折叠模式（S.only）且这个媒体有区段时：新成为当前曲目的（sections.mjs secFresh）从第一个区段的起点开始、不读播放位置记忆；
+  // 其余（暂停后继续同一个当前曲目等）在区段书签范围内就从原处接着，否则从当前时间之后的第一个区段起点开始（playlist.mjs sectionStart）。
   // 同一时间只播一个：别的媒体等着挂上源再播的请求（wantPlay）一并取消，快速连续切换时先请求的那个不会在源挂上后又抢回来。
   function start(p) {
     p.userPaused = false;

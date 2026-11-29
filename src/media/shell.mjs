@@ -4,7 +4,7 @@
 // 视频画面内没有控件，只有字幕和未选中时的大播放键；它的文件名、播放键、进度条等按钮在文件栏（reader/filebar.mjs）。
 // 音频卡片的控件常显：播放 / 暂停、进度条（含书签标记）、时间、登记的按钮（添加书签、添加区段书签、画中画；登记时 card: false 的只在栏上，如字幕），
 // 与文件栏同时存在、状态同步；「⋯」悬停展开（ui/hoverpop.mjs）。卡片的标题只显示最末一段、不带扩展名。
-// 音量、循环、只播区段、字幕等在总控栏（reader/controlbar.mjs）。
+// 音量、循环、折叠模式、字幕等在总控栏（reader/controlbar.mjs）。
 // 外观：未选中（见 core/selection.mjs）压暗并在中央显示大播放键（点它等同点击画面）；视频压得更暗，阅读焦点所在的（.mv-focus，track.mjs）、
 // 键盘聚焦的视频恢复到音频的压暗程度；阅读焦点所在的未选中视频、音频的大播放键是强调色；选中不压暗、不描边；悬停不改变外观。
 // 播放与暂停只在播放键图标、进度条颜色和音频的跳动音柱上有区别。播放不了的不显示大播放键。
@@ -221,8 +221,8 @@ export function install(ctx, S) {
   });
   // 进度条（音频卡片、文件栏、文件详情框、画中画共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
   // 上面有一层 .mv-marks（书签标记，marks.mjs），进度由 paintBar 画；可交互的进度条接上悬停预览（peek.mjs）。
-  // 进度条按时间轴画（core/timeline.mjs）：默认是这个播放器自己的（lineOf：整个文件；开着音视频区段且它有自己的区段时（S.secOf）为区段并集，
-  // 点击与拖动只落在区段内，时间显示为「区段内已播 / 区段总长」）；宿主可以给 parts.line(播放器) 换成别的时间轴（trackbar.mjs：合并进度条），
+  // 进度条按时间轴画（core/timeline.mjs）：默认是这个播放器自己的（lineOf：整个文件；开着影音折叠模式且它有自己的区段时（S.secOf）为区段并集，
+  // 点击与拖动只落在区段书签范围内，时间显示为「范围内已播 / 范围总长」）；宿主可以给 parts.line(播放器) 换成别的时间轴（trackbar.mjs：合并进度条），
   // 目标落在别的文件上时交给 parts.jump(span, t)（没有时为 ctx.media.merge.seek）：拖动中只移动滑块，松开才切过去。
   // 返回 parts {bar, fill, knob, line, jump, hold, axis}；hold 为拖动中滑块所在的轴上位置（null 为跟随播放），axis 为上次画的时间轴。
   function makeBar(get) {
@@ -518,7 +518,7 @@ export function install(ctx, S) {
     if (wheelOff) ctx.main.addEventListener('wheel', noWheel, { passive: false });
     else ctx.main.removeEventListener('wheel', noWheel);
   }
-  // 进度条上的标记、区段常显 / 变暗（sec-only）随书签、设置变化重画；按区段折叠的进度随之重画。
+  // 进度条上的标记、区段常显 / 变暗（sec-only）随书签、设置变化重画；只显示区段书签范围的进度随之重画。
   function decorate(p) {
     p.node.classList.toggle('sec-only', S.only && rangesOf(p).length > 0);
     for (const fn of decorators)

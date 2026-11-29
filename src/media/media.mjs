@@ -8,7 +8,7 @@
 // - 只与该文件有关的按钮登记在 ctx.player.add（添加书签、添加区段书签、字幕等）：音频卡片上排成一行（默认是次要控件，宽度不够时收进弹出层；
 //   card: false 的不上卡片，如字幕），文件栏（reader/filebar.mjs）与总控栏的字幕按钮按 id 取用同一份登记（ctx.player.controls()），
 //   点击、状态都带上所在的按钮；视频画面内没有控件。
-//   列表级的控制（音量、只播区段、上一个 / 下一个媒体、播放速率）在总控栏（reader/controlbar.mjs），经 ctx.media 读写；自动滚动的循环在总控（ctx.transport.loop），
+//   列表级的控制（音量、折叠模式、上一个 / 下一个媒体、播放速率）在总控栏（reader/controlbar.mjs），经 ctx.media 读写；自动滚动的循环在总控（ctx.transport.loop），
 //   后台播放的循环范围、过滤与收藏列表在播放列表（ctx.media.queue，queue.mjs），它们的按钮和列表在画中画窗口（pip.mjs、pipview.mjs）；
 //   进度条上有一层 .mv-marks 容器，ctx.player.decorate(fn) 在每个播放器创建时（以及 ctx.player.refresh() 时）调用 fn(播放器) 画标记。
 // - 当前曲目、阅读焦点与当前文件（track.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；
@@ -19,11 +19,11 @@
 //   当前曲目的画面的显示位置（页内 / 外部容器）是 ctx.media.stage（track.mjs）。
 // - 后台播放与自动滚动的分工（driver.mjs）：点媒体本体、它自己的播放键、文件栏的播放键、空格只是后台播放它（不滚动、不跳转）；
 //   自动滚动播放的媒体（p.by === 'scroll'）播完由自动滚动决定下一步，后台播放的（'user'）按播放列表接续，自动播放开始的（'auto'）播完即停。
-// - 播完后的接续、播放列表、只播区段（音视频区段）的规则在 core/playlist.mjs；区段来自 bookmarks.mjs（ctx.marks.ranges）。
+// - 播完后的接续、播放列表、影音折叠模式（媒体一侧）的规则在 core/playlist.mjs；区段来自 bookmarks.mjs（ctx.marks.ranges）。
 // - 播放位置记忆：会话内存在 times，持久化在书目记录的 book.mediaPos=[{id:页名,t:秒}]（按条目合并，见 merge.mjs），
 //   只在暂停、离开视窗、切书、关闭窗口时保存，播放中至多每 POS_EVERY 毫秒保存一次；播到结尾（剩余不足 5 秒）清除。
 // 本文件是唯一入口：建立子模块共享的 S，按顺序装配子模块，对外提供 ctx.media、ctx.player（含 api）和正文的 ctx.view.hooks.media。
-// 子模块（安装顺序）：volume 统一音量；order 播完后的去向、自动滚动（影音模式）的切换、待接手的播放请求；sections 只播区段的音视频一侧；
+// 子模块（安装顺序）：volume 统一音量；order 播完后的去向、自动滚动（影音模式）的切换、待接手的播放请求；sections 影音折叠模式的媒体一侧；
 // position 播放位置记忆；hud 提示浮层；tile 缩略图里的占位；shell 壳的 DOM 与状态显示；player 播放器的状态（挂源、失败、播放 / 暂停）；
 // track 当前曲目、显示位置与当前文件；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接；
 // queue 播放列表；subtitles 外挂字幕。

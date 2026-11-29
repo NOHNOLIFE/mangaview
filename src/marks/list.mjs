@@ -34,7 +34,7 @@ export function list(book) {
     .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || spot(a.bm) - spot(b.bm) || a.bm.at - b.bm.at);
 }
 // 书签列表（书签面板、书架书签、全屏书架书签）里的项：每个书签一项，区段书签另占一项（end 为真），items 为 list 的结果。
-// 按位置排序：页序、页内位置（媒体按时间），区段内的其他书签夹在起点和区段书签之间；暂不生效的区段，区段书签按它自己的位置排（在起点之前）；
+// 按位置排序：页序、页内位置（媒体按时间），区段书签范围内的其他书签夹在起点和区段书签之间；暂不生效的区段，区段书签按它自己的位置排（在起点之前）；
 // 所在页已不存在的项排在最后。返回 [{x, end}]。
 export function entries(items) {
   const out = [];
@@ -73,7 +73,7 @@ export const coords = (items, page = -1) =>
       at: page < 0 ? coord(x.i, x.bm) : x.bm.t,
       end: x.bm.end ? (x.live ? (page < 0 ? coord(x.e, x.bm.end) : x.bm.end.t) : null) : undefined,
     }));
-// 一个媒体内生效的区段 [{id,a,b}]（秒，按起点排序）；mediaRanges：全书各媒体的区段（页名 → 区段），供只播区段的音视频一侧（media/sections.mjs）使用。
+// 一个媒体内生效的区段 [{id,a,b}]（秒，按起点排序）；mediaRanges：全书各媒体的区段（页名 → 区段），供影音折叠模式的媒体一侧（media/sections.mjs）使用。
 export function mediaRanges(book) {
   const out = new Map();
   for (const x of list(book))

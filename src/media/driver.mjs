@@ -32,8 +32,8 @@ export function install(ctx, S) {
     savedPos = (...a) => S.savedPos(...a),
     inView = (...a) => S.inView(...a),
     align = (...a) => S.align(...a);
-  // 媒体一侧的区段规则（音视频区段的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
-  // allowed(书) → (页) => 是否过筛选：开着音视频区段时要有自己的区段（与折叠的规则一致，本书没有媒体区段时都不过）；
+  // 媒体一侧的区段规则（影音折叠模式的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
+  // allowed(书) → (页) => 是否过筛选：开着影音折叠模式时要有自己的区段（与折叠的规则一致，本书没有媒体区段时都不过）；
   // head(页) 有自己区段时第一个区段的起点（秒），否则 0。
   const allowed = (book) => {
     if (!S.only) return () => true;
@@ -93,10 +93,10 @@ export function install(ctx, S) {
       const p = pick();
       return p && !(p === S.track && p.done) ? p.page : null;
     },
-    // 播放这一页的媒体（已滚到视窗中央）：正在播放的不动；否则从记住的位置播放（只播区段时从区段开始，见 player.mjs start）。
+    // 播放这一页的媒体（已滚到视窗中央）：正在播放的不动；否则从记住的位置播放（开着影音折叠模式时从区段开始，见 player.mjs start）。
     // by：'scroll' 自动滚动（播不了即跳过：hop）、'walk' W / S。窗口在后台时没有动画帧，立即接手（运动器已重画）。
     // fresh：滚动路线新落到这一页（不是暂停后继续同一个媒体）：有折叠规则生效时一律从头开始（有自己的区段则从第一个区段的起点），
-    // 不读播放位置记忆；混合模式且没开只播区段时沿用记忆。
+    // 不读播放位置记忆；混合模式且没开折叠模式时沿用记忆。
     play(page, by = 'scroll', fresh = false) {
       const from = fresh && ctx.fold.on ? head(page) : null;
       const p = playerAt(page);

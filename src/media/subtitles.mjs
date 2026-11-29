@@ -7,7 +7,7 @@
 // - 开关全局记住（偏好 'subs'，跨窗口同步）；选择按媒体记在书目记录的 book.subPick=[{id:页名,f:字幕文件名}]（按条目合并，见 merge.mjs），
 //   没选过的默认取与媒体完全同名的，其次按文件名顺序第一个（model.mjs defaultSub）。
 // - 显示在面板（shell.mjs）建好的字幕容器 p.subs（.mv-subs）里：视频叠在画面底部（全屏同样显示），音频在卡片里始终占位 4 行的字幕区。
-// 时间更新：timeupdate，视频播放中另用 requestVideoFrameCallback 逐帧；定位、变速、只播区段的跳转后立即刷新；卸载源时清空。
+// 时间更新：timeupdate，视频播放中另用 requestVideoFrameCallback 逐帧；定位、变速、影音折叠模式的区段跳转后立即刷新；卸载源时清空。
 // - 字幕文字可以操作（手势在 surface.mjs，只对当前曲目）：单击打开字幕列表（sublist.mjs，在字幕所在的窗口里），横向拖动跳到上一条 / 下一条。
 //   为此对外提供 ctx.media.subs：cues(播放器) 它正在用的字幕（没有、关着、还没读到为 null），open(播放器, 字幕元素) 打开字幕列表（打开了返回 true）。
 //   字幕换了、关了、源被卸载时开着的列表随之关闭。
