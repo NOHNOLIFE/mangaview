@@ -82,7 +82,7 @@ await browserTest(
       near(c.strip.b, c.h.b, where + ' strip at the bottom');
       near(c.strip.l, c.h.l, where + ' strip spans the cell');
       near(c.strip.r, c.h.r, where + ' strip spans the cell');
-      assert.equal(c.text.replace(/\s+/g, ' '), c.file, where + ' file name as in the thumbnail');
+      assert.equal(c.text.replace(/\s+/g, ' '), c.file, where + ' file name without the extension');
       assert.equal(c.font, thumb.font, where + ' strip font as in the thumbnail');
       assert.equal(c.bg, thumb.bg, where + ' strip background as in the thumbnail');
       assert.equal(c.strips, 1, where + ' only the file strip at the bottom');
@@ -106,7 +106,7 @@ await browserTest(
         for (const [k2, b] of parts.slice(i + 1))
           assert.ok(apart(a, b), where + ': ' + k1 + ' and ' + k2 + ' do not overlap ' + JSON.stringify([a, b]));
     }
-    const FILE = { s1: SONG, s2: SONG, c1: 'clip.webm' },
+    const FILE = { s1: SONG.slice(0, -4), s2: SONG.slice(0, -4), c1: 'clip' }, // 书签的文件名条不带扩展名
       LABEL = { s1: 'Bookmark1', s2: 'A rather long bookmark name here', c1: 'Bookmark1' };
     async function checkList(root, holderSel, where, inset) {
       const cells = await js(
@@ -136,17 +136,17 @@ await browserTest(
       );
     }
 
-    // ==== 1. 书架书签栏（窄格子：角标省去图标、收紧边距）====
+    // ==== 1. 书架书签栏（格子不窄于 210px，与全屏书签同样的边距）====
     await delay(300);
     await shot('marktiles-dock');
-    await checkList('#shelfmarks .bm-item', `e.querySelector(':scope>.bm-thumb')`, 'dock', 3);
+    await checkList('#shelfmarks .bm-item', `e.querySelector(':scope>.bm-thumb')`, 'dock');
     await images('#shelfmarks .bm-item', `e.querySelector(':scope>.bm-thumb')`, 'dock');
     assert.equal(
       await js(
         `getComputedStyle(document.querySelector('#shelfmarks .bm-item[data-id="s1"] .bm-row>.bm-type>.i')).display`,
       ),
-      'none',
-      'Narrow cells leave out the type icon',
+      'block',
+      'Dock cells (at least 210px) keep the type icon',
     );
 
     // ==== 2. 书签面板 + 就地改名 ====
@@ -224,7 +224,7 @@ await browserTest(
     await settle('.cover-pick');
     await shot('marktiles-coverpick');
     const cp = await js(`(e=>cell(e))(document.querySelector('.cover-pick .cp-item .bm-row').parentElement)`);
-    check({ ...cp, file: 'clip.webm' }, 'Bookmark1', 'cover pick', cp.h.w <= 110 ? 3 : 4);
+    check({ ...cp, file: 'clip' }, 'Bookmark1', 'cover pick', cp.h.w <= 110 ? 3 : 4);
     await js(`document.querySelector('.cover-pick').close()`);
     await js('shelf.close()');
     await wait(() => js('!shelf.open'), 'shelf closed');

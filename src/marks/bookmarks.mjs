@@ -1,5 +1,18 @@
 import { extend } from '../core/lang.mjs';
-import { list, entries, isMedia, key, endKey, mediaRanges, pageMarks, sig, spans } from './list.mjs';
+import {
+  list,
+  entries,
+  folds,
+  pageOf,
+  isMedia,
+  key,
+  endKey,
+  mediaRanges,
+  pageMarks,
+  sig,
+  spans,
+  sectionable,
+} from './list.mjs';
 import { install as names } from './names.mjs';
 import { install as tiles } from './tile.mjs';
 import { install as rename } from './rename.mjs';
@@ -11,6 +24,7 @@ import { install as dock } from './dock.mjs';
 import { install as playerMarks } from '../media/marks.mjs';
 import { install as pageMarkers } from './pagemarks.mjs';
 import { addIcons } from '../ui/icons.mjs';
+import { sortMode } from '../core/model.mjs';
 // 书签：book.bookmarks=[{id,name,f,at,end?}]，按页名定位，重新排序后仍有效。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
 // 媒体（视频、音频）书签记录时间点而不是页内位置：{id,name,t(秒，毫秒精度),at,label,bare,named?,pbfName?,from?,end?}。
 // 名称（names.mjs）：label 为完整的名称字符串，媒体书签都有，图片书签只在手动改名后有；bare：名称已是不带文件名前缀的格式；
@@ -73,6 +87,26 @@ extend({
     'この位置より前に組になるしおりがありません。先にしおりを追加してください',
     '앞쪽에 짝지을 책갈피가 없습니다. 먼저 책갈피를 추가하세요',
   ],
+  secHint: [
+    'Sorted by “{sort}”: image section bookmarks and image section folding only work when sorted by “Filename · ascending”',
+    '当前是「{sort}」排序：图片的区段书签与图片区段折叠只在「文件名 · 正序」下可用',
+    '現在の並び順は「{sort}」です：画像の区間しおりと画像区間の折りたたみは「ファイル名 · 昇順」でのみ使えます',
+    '현재 정렬은 「{sort}」입니다: 이미지 구간 책갈피와 이미지 구간 접기는 「파일명 · 오름차순」에서만 사용할 수 있습니다',
+  ],
+  secSorted: [
+    'Sorted by “{sort}”: image section bookmarks and image section folding are unavailable',
+    '「{sort}」排序下，图片的区段书签与图片区段折叠无法使用',
+    '「{sort}」の並び順では、画像の区間しおりと画像区間の折りたたみは使えません',
+    '「{sort}」 정렬에서는 이미지 구간 책갈피와 이미지 구간 접기를 사용할 수 없습니다',
+  ],
+  bmFolded: ['{n} bookmarks folded', '已折叠 {n} 个书签', '{n} 件のしおりを折りたたみ', '책갈피 {n}개 접힘'],
+  bmFoldedShort: ['Folded', '已折叠', '折りたたみ', '접힘'],
+  bmAllFolded: [
+    'The bookmarks are all in folded content',
+    '书签都在被折叠的内容里',
+    'しおりはすべて折りたたまれた部分にあります',
+    '책갈피가 모두 접힌 내용 안에 있습니다',
+  ],
   secDelete: ['Delete section bookmark', '删除区段书签', '区間しおりを削除', '구간 책갈피 삭제'],
   secStart: ['Section start', '区段起点', '区間の始点', '구간 시작'],
   secEnd: ['Section bookmark', '区段书签', '区間しおり', '구간 책갈피'],
@@ -107,6 +141,8 @@ export function install(ctx) {
     'bm-end': `<path d="${mark}"/><path d="M14 7.5l-4.5 3 4.5 3z" fill="currentColor"/>`,
   });
   const S = {}; // 子模块之间共享的函数与状态，各子模块在安装时登记自己的成员（S.last：最近一次跳到的书签，见 actions.mjs）
+  // 图片区段因排序不可用时的原因与解决办法（悬停提示、点击 / 快捷键的提示共用一句）；可用时为空串。
+  S.sectionHint = (book) => (!book || sectionable(book) ? '' : ctx.fmt('secHint', { sort: ctx.t(sortMode(book)) }));
   names(ctx, S);
   tiles(ctx, S);
   rename(ctx, S);
@@ -115,6 +151,10 @@ export function install(ctx) {
   actions(ctx, S);
   startPick(ctx, S);
   ctx.on('select', () => {
+    // 打开一本不是文件名正序、又有图片区段书签的书：提醒一次图片区段在这里无法使用（切换排序时的提醒在 reader/sort.mjs）。
+    const b = ctx.current;
+    if (b && !sectionable(b) && b.bookmarks?.some((m) => m.end && !isMedia(m)))
+      ctx.notice(null, ctx.fmt('secSorted', { sort: ctx.t(sortMode(b)) }));
     S.cancel();
     S.close();
     if (S.last?.book !== ctx.current) S.last = null;
@@ -150,6 +190,10 @@ export function install(ctx) {
   // edit(item,book,bm,after)：就地重命名（rename.mjs）；release(格子)：列表摘下格子时停止它的懒截图（snap.mjs）。
   // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签与区段（media/marks.mjs，文件详情框也用它）。
   // changed(book)：书签在别处（如 .pbf 导入，pbf.mjs）增改后，更新面板、书架书签列表和其他界面。
+  // sectionable(book)：这本书的图片区段当前是否有效（只在文件名正序下，list.mjs）；sectionHint(book)：不可用时的原因与办法（一句话，可用时为空串），
+  // 图片区段的各入口（添加区段书签、总控栏的图片区段开关）悬停提示与点击提示都用它；canSection(播放器?)：此刻能不能添加区段书签（对象是图片且不是文件名正序时不能）。
+  // 折叠块（全屏书架书签用）：hides(book) 这本书里所在页被折叠的项（判断函数，没有折叠为 null）、folds(项, hides) 合并、pageOf(项) 所在页、
+  // foldItem(book, 一串项, 类名, 带字样) 列表里的折叠块、foldSig 它的内容签名（tile.mjs）。
   ctx.marks = {
     list,
     entries,
@@ -172,5 +216,13 @@ export function install(ctx) {
     edit: S.edit,
     release: S.release,
     changed: S.changed,
+    sectionable,
+    sectionHint: S.sectionHint,
+    canSection: (player) => S.canSection(player),
+    hides: S.hides,
+    folds,
+    pageOf,
+    foldItem: S.foldItem,
+    foldSig: S.foldSig,
   };
 }

@@ -2,9 +2,11 @@ import { at, point, pageKind } from '../core/model.mjs';
 import { forget } from '../reader/thumbs.mjs';
 import { starts as startsBefore } from '../core/sections.mjs';
 import { line, recent } from '../core/recent.mjs';
-import { isMedia, key, endKey, list, coord, coords } from './list.mjs';
+import { isMedia, key, endKey, list, coord, coords, sectionable } from './list.mjs';
 // 书签的数据操作：按阅读位置添加书签与区段书签（先在「选择起点」里选起点，startpick.mjs；规则见 core/sections.mjs）、删除、
-// 跳转（F / Enter 短按、长按添加；总控栏的循环不是跨书循环时只在本书内；跳过去即落焦到那一页，ctx.media.land），以及最近书签（规则见 core/recent.mjs）。
+// 跳转（F / Enter 短按、长按添加；总控栏的循环不是跨书循环时只在本书内；跳过去即落焦到那一页，ctx.media.land；所在页被折叠的书签跳过），
+// 以及最近书签（规则见 core/recent.mjs）。图片的区段书签只在文件名正序下可加（list.mjs 的 sectionable）：别的排序下「添加区段书签」对图片
+// （按钮、长按 Shift+F / Shift+Enter）只提示原因与办法（S.sectionHint），不弹「选择起点」。
 const SHOW = 150,
   ADD = 550,
   NEAR = 2; // NEAR：同一媒体这么多秒内已有书签即视为已存在
@@ -43,6 +45,11 @@ export function install(ctx, S) {
       f = ctx.media?.focus?.();
     return h && pageKind(book.pages[h.i]) === 'image' && (!f || f.kind === 'image') ? h : null;
   }
+  // 能不能在这里添加区段书签：书签作用的对象是图片、而这本书不是文件名正序时不能（媒体不受排序影响；没有对象时由 addSection 自己判断）。
+  const canSection = (player) => {
+    const p = target(player);
+    return !p || !!p.player || sectionable(ctx.current);
+  };
   // 书签作用的媒体所在的页与播放时间（媒体书签按时间比较前后）。
   function mediaNow() {
     const p = ctx.media?.here?.(),
@@ -94,10 +101,12 @@ export function install(ctx, S) {
       notice(null, t('bmNone'));
       return;
     }
-    const valid = list(book).filter((x) => x.i >= 0),
+    const all = list(book).filter((x) => x.i >= 0),
+      hide = S.hides(book),
+      valid = hide ? all.filter((x) => !hide({ x, end: false })) : all,
       s = starts();
     if (!valid.length) {
-      notice('bmAllGone');
+      notice(all.length ? 'bmAllFolded' : 'bmAllGone');
       return;
     }
     if (!s) return;
@@ -145,6 +154,10 @@ export function install(ctx, S) {
     const book = ctx.current,
       p = target(player);
     if (!book || !p) return false;
+    if (!p.player && !sectionable(book)) {
+      notice(null, S.sectionHint(book));
+      return false;
+    }
     const opts = startsBefore(coords(list(book), p.player ? p.i : -1), p.player ? p.t : coord(p.i, p));
     if (!opts.length) {
       notice(null, t('secNone'));
@@ -188,12 +201,25 @@ export function install(ctx, S) {
     await ctx.thumbs('delete', endKey(book, bm));
     changed(book);
   }
-  // 书签增删改后：面板、书架书签列表、缩略图栏和全屏界面（ctx.on('marks')）只更新受影响的部分。
+  // 书签增删改后：面板、书架书签列表、缩略图栏和全屏界面（ctx.on('marks')）只更新受影响的部分。先派发（折叠等据此重算），再重画两个列表。
+  // 别处派发的 'marks'（如页面排序变了，reader/sort.mjs：图片区段是否生效随之改变）同样重画两个列表。
+  let own = false;
   function changed(book) {
+    own = true;
+    try {
+      ctx.emit('marks', book);
+    } finally {
+      own = false;
+    }
+    redraw(book);
+  }
+  function redraw(book) {
     if (book === ctx.current && !S.panel.hidden) S.render();
     S.renderDock();
-    ctx.emit('marks', book);
   }
+  ctx.on('marks', (book) => {
+    if (!own) redraw(book);
+  });
   function jumpTo(id, end = false) {
     const book = ctx.current,
       x = book && list(book).find((x) => x.bm.id === id);
@@ -261,7 +287,16 @@ export function install(ctx, S) {
       e.preventDefault();
       if (e.repeat || press) return true;
       const p = (press = { code: e.code, d: e.shiftKey ? -1 : 1, sec: e.shiftKey, done: false });
-      p.show = setTimeout(() => showHold('fill', p.sec), SHOW);
+      // 长按 Shift+F 而这里不能加区段书签（图片、不是文件名正序）：到出进度环的时候只提示原因，不再添加，松开也不跳转。
+      p.show = setTimeout(() => {
+        if (p.sec && !canSection()) {
+          p.done = true;
+          clearTimeout(p.add);
+          notice(null, S.sectionHint(ctx.current));
+          return;
+        }
+        showHold('fill', p.sec);
+      }, SHOW);
       p.add = setTimeout(() => {
         p.done = true;
         ctx.safe(async () => {
@@ -298,5 +333,6 @@ export function install(ctx, S) {
     jumpTo,
     nearest,
     cancel,
+    canSection,
   });
 }

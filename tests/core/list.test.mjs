@@ -12,6 +12,9 @@ import {
   pageMarks,
   sig,
   spans,
+  sectionable,
+  folds,
+  pageOf,
 } from '../../src/marks/list.mjs';
 
 const pages = ['a', 'b', 'c', 'v'].map((name) => ({ name }));
@@ -140,4 +143,50 @@ test('嵌套、交叉的区段：细标记和区段范围带嵌套层级，图�
 test('书签缩略图键带书的 id，区段书签另加 :end', () => {
   assert.equal(key({ id: 'B' }, { id: 'x' }), 'B:bm:x');
   assert.equal(endKey({ id: 'B' }, { id: 'x' }), 'B:bm:x:end');
+});
+
+test('图片区段只在文件名正序下生效，视频、音频的区段不受排序影响；数据不变', () => {
+  const marks = [
+    { id: 's', name: 'a', f: 0.5, at: 1, end: { name: 'c', f: 0.1, at: 2 } },
+    { id: 'm', name: 'v', t: 2, at: 3, end: { name: 'v', t: 8, at: 4 } },
+  ];
+  const live = (b) => Object.fromEntries(list(b).map((x) => [x.bm.id, x.live]));
+  assert.equal(sectionable({ pages }), true, 'No sort mode recorded means name order');
+  assert.equal(sectionable({ pages, sortMode: 'nameAsc' }), true);
+  for (const sortMode of ['nameDesc', 'timeAsc', 'timeDesc', 'shuffle']) {
+    const b = { ...book(marks), sortMode };
+    assert.equal(sectionable(b), false, sortMode);
+    assert.deepEqual(live(b), { s: false, m: true }, sortMode);
+    assert.deepEqual(coords(list(b)), [{ id: 's', at: 0.5, end: null }], 'Inactive like a reversed section');
+    assert.equal(pageMarks(b).get(0).start, false);
+    assert.equal(pageMarks(b).get(0).mark, true, 'The start shows as a plain bookmark');
+    assert.deepEqual(spans(b), [{ id: 'm', a: 3, b: 3, lv: 0 }]);
+  }
+  assert.equal(sectionable({ pages, random: true }), false, 'Old shuffled records');
+  assert.deepEqual(live({ ...book(marks), sortMode: 'nameAsc' }), { s: true, m: true });
+  assert.equal(marks[0].end.name, 'c', 'Nothing is rewritten');
+});
+test('折叠块：所在页被折叠的项，连续的一串合成一项；其余原样', () => {
+  const b = book([
+    { id: '1', name: 'a', f: 0.1, at: 1 },
+    { id: '2', name: 'b', f: 0.1, at: 2, end: { name: 'c', f: 0.5, at: 3 } },
+    { id: '3', name: 'c', f: 0.2, at: 4 },
+    { id: '4', name: 'v', t: 1, at: 5 },
+    { id: '5', name: 'gone', f: 0, at: 6 },
+  ]);
+  const ents = entries(list(b)),
+    hide = new Set([1, 2]),
+    out = folds(ents, (e) => hide.has(pageOf(e)));
+  assert.deepEqual(
+    out.map((e) => (e.fold ? 'fold:' + e.fold.map((f) => f.x.bm.id + (f.end ? '/end' : '')).join(',') : e.x.bm.id)),
+    ['1', 'fold:2,3,2/end', '4', '5'],
+  );
+  assert.deepEqual(
+    folds(ents, () => false).map((e) => e.x.bm.id),
+    ['1', '2', '3', '2', '4', '5'],
+  );
+  assert.deepEqual(
+    folds(ents, (e) => pageOf(e) !== 0 && pageOf(e) >= 0).map((e) => (e.fold ? e.fold.length : e.x.bm.id)),
+    ['1', 4, '5'],
+  );
 });

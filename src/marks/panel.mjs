@@ -1,9 +1,12 @@
-import { list, entries } from './list.mjs';
+import { list, entries, folds, FOLD_TILE } from './list.mjs';
 import { layout, cell } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
 // 书签面板（右键或快捷键呼出）：顶部是「添加书签」「添加区段书签」两个图标按钮和小的「设置为封面」按钮，下面是当前书的书签列表，点击跳转。
 // 列表每行 COLS 格，只为可见范围建格子（ui/vgrid.mjs，排布 core/tilegrid.mjs；书签再多节点数也有上限），关闭时释放。
 // 最近书签（当前标记）随阅读位置更新（节流与触发见 dock.mjs），打开时与它变化后不在可见范围时列表滚到它居中（用户正在浏览列表时不抢）。
+// 折叠生效时所在页被折叠的书签合成折叠块（独占一行的矮横条，tile.mjs 的 foldItem），随 'fold' 重排，点击跳到这一串的第一个书签。
+// 「添加区段书签」在书签作用的对象是图片、而这本书不是文件名正序时变暗（aria-disabled，图片区段只在文件名正序下有效，list.mjs 的 sectionable），
+// 悬停提示与点击的提示都是原因与办法（S.sectionHint）。
 const COLS = 4,
   GAP = 6, // 与 bookmarks.css 的 .bm-grid 一致
   NARROW = 110, // 格子不宽于它时用窄格子的样式（bookmarks.css 的 .bm-narrow）
@@ -30,7 +33,8 @@ export function install(ctx, S) {
   panel.append(topRow, head, grid);
   document.body.append(panel);
   const mate = S.cards(grid);
-  // 列表的数据：book 为面板显示的书，ents 为其中的项（list.mjs 的 entries），near 为最近书签那一项的序号（没有为 -1）。
+  // 列表的数据：book 为面板显示的书，ents 为其中的项（list.mjs 的 entries，折叠生效时连续被折叠的合成折叠块 {fold}），
+  // near 为最近书签那一项的序号（在折叠块里时是折叠块的序号；没有为 -1）。
   let book = null,
     ents = [],
     near = -1;
@@ -38,10 +42,22 @@ export function install(ctx, S) {
     scroller: grid,
     space: cells,
     flat: true,
-    ikey: (k) => (ents[k] ? book.id + '/' + ents[k].x.bm.id + (ents[k].end ? '/end' : '') : null),
-    isig: (k) => S.tileSig(book, ents[k].x, false, ents[k].end),
+    ikey(k) {
+      const e = ents[k],
+        f = e?.fold?.[0];
+      return e
+        ? book.id + (f ? '/fold/' + f.x.bm.id + (f.end ? '/end' : '') : '/' + e.x.bm.id + (e.end ? '/end' : ''))
+        : null;
+    },
+    isig: (k) => (ents[k].fold ? S.foldSig(book, ents[k].fold) : S.tileSig(book, ents[k].x, false, ents[k].end)),
     item(k) {
-      const el = S.tile(book, ents[k].x, false, ents[k].end);
+      const e = ents[k];
+      if (e.fold) {
+        const el = S.foldItem(book, e.fold, 'bm-fold');
+        el.style.height = FOLD_TILE + 'px';
+        return el;
+      }
+      const el = S.tile(book, e.x, false, e.end);
       mate.apply(el);
       return el;
     },
@@ -60,14 +76,22 @@ export function install(ctx, S) {
     if (S.editing(grid)) return S.later(render); // 正在就地改名：改完再重画
     panel.setAttribute('aria-label', t('bookmarks'));
     label(addBtn, t('bmAdd'), t('bmHold') + ' F / Enter');
+    // 这里不能加区段书签（图片、不是文件名正序）：不用原生 disabled（它吞掉悬停与点击），变暗（aria-disabled），提示写原因，点击照常走 addSection 给出同一句提示。
+    const noSec = !S.canSection();
     label(secBtn, t('secAdd'), t('bmHold') + ' Shift+F / Shift+Enter');
+    if (noSec) secBtn.title = S.sectionHint(b);
+    secBtn.setAttribute('aria-disabled', String(noSec));
+    if (noSec) secBtn.setAttribute('aria-description', secBtn.title);
+    else secBtn.removeAttribute('aria-description');
     label(coverBtn, t('coverHere'));
     coverBtn.disabled = !ctx.canSetCover?.(); // 视窗中心是音频时没有画面可取
     const items = list(b);
     head.replaceChildren(make('span', '', t('bookmarks')), make('span', 'count', items.length || ''));
     if (b !== book) vg.clear();
     book = b;
-    ents = entries(items);
+    const all = entries(items),
+      hide = S.hides(b);
+    ents = hide && all.some(hide) ? folds(all, hide) : all;
     if (!items.length) {
       vg.clear();
       grid.replaceChildren(make('p', 'bm-empty', t('bmEmpty')));
@@ -76,14 +100,25 @@ export function install(ctx, S) {
     if (!cells.isConnected) grid.replaceChildren(cells);
     if (panel.hidden) return; // 打开时再排布（要量宽度）
     const ar = 1 / (parseFloat(panel.style.getPropertyValue('--bm-ar')) || 0.75);
-    vg.lay((w) => layout([ents.length], { width: w, cols: COLS, gap: GAP, ratio: ar }));
+    const bands = new Set(ents.flatMap((e, k) => (e.fold ? [k] : [])));
+    vg.lay((w) =>
+      layout([ents.length], {
+        width: w,
+        cols: COLS,
+        gap: GAP,
+        ratio: ar,
+        band: bands.size ? (k) => bands.has(k) : null,
+        bandH: FOLD_TILE,
+      }),
+    );
     grid.classList.toggle('bm-narrow', vg.layout.w <= NARROW);
     markPanel(now);
   }
   // 面板里的最近书签（只看本书，core/recent.mjs；与书架书签列表的 .active 相同，只高亮最近的那一项）。
   const nearOf = () => {
-    const r = S.nearest();
-    return r ? ents.findIndex((e) => e.x.bm.id === r.id && e.end === !!r.end) : -1;
+    const r = S.nearest(),
+      is = (e) => e.x.bm.id === r.id && e.end === !!r.end;
+    return r ? ents.findIndex((e) => (e.fold ? e.fold.some(is) : is(e))) : -1;
   };
   // now=false：格子在下一帧建出，随后的列表定位（打开时的 reveal）先滚到位就只建那里的格子。
   function markPanel(now = true) {
@@ -198,8 +233,8 @@ export function install(ctx, S) {
       main.focus();
       return;
     }
-    // 点哪项跳到哪里：区段书签那一项跳到区段书签。
-    const item = e.target.closest('.bm-item');
+    // 点哪项跳到哪里：区段书签那一项跳到区段书签；折叠块跳到这一串的第一个书签。
+    const item = e.target.closest('.bm-item,.bm-fold');
     if (!item || item.classList.contains('gone')) return;
     S.jumpTo(item.dataset.id, 'end' in item.dataset);
     close();
@@ -226,6 +261,9 @@ export function install(ctx, S) {
     },
     true,
   );
+  ctx.on('fold', () => {
+    if (!panel.hidden) render();
+  });
   ctx.actions.bookmarks = () => {
     if (!panel.hidden) close();
     else open(null, null);

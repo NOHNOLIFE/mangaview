@@ -34,7 +34,7 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-.bm-add:not(:disabled):hover {
+.bm-add:not(:disabled, [aria-disabled='true']):hover {
   background: rgba(255, 122, 89, 0.24);
   border-color: transparent;
   color: var(--accent-hi);
@@ -47,7 +47,7 @@
   background: color-mix(in srgb, var(--sec) 15%, transparent);
   color: var(--sec);
 }
-.bm-sec:not(:disabled):hover {
+.bm-sec:not(:disabled, [aria-disabled='true']):hover {
   background: color-mix(in srgb, var(--sec) 26%, transparent);
   color: color-mix(in srgb, var(--sec) 70%, #fff);
 }
@@ -89,8 +89,66 @@
   transition: transform 0.12s var(--ease);
 }
 .bm-cells > .bm-item,
-.sm-book > .bm-item {
+.sm-book > .bm-item,
+.bm-cells > .bm-fold,
+.sm-book > .bm-fold {
   position: absolute;
+}
+/* 折叠块（tile.mjs foldItem）：所在页被折叠的一串书签合成的一项，独占一行的矮横条（高度由脚本按 list.mjs 的 FOLD_TILE 设定），
+   中间是 reader/fold.mjs 的折叠块（ctx.fold.tile：一叠小图 + 数量角标），没有额外的底色；悬停、聚焦一圈描边，当前标记（.active）略缩小 + 双色描边。 */
+.bm-fold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  transition:
+    transform 0.12s var(--ease),
+    box-shadow 0.12s;
+}
+.bm-fold:not(:disabled):hover,
+.bm-fold:focus-visible {
+  outline: none;
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.bm-fold.active,
+.bm-fold.active:not(:disabled):hover {
+  transform: scale(0.94);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow:
+    inset 0 0 0 1.5px #fff,
+    inset 0 0 0 4px var(--accent);
+}
+.ov-item.ov-fold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+}
+/* 没有 ctx.fold.tile 时的简单样子：折叠图标与「×N」（全屏另带「已折叠」）。 */
+.bm-fold-plain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.bm-fold-plain > .i {
+  width: 18px;
+  height: 18px;
+}
+.bm-fold-plain > b {
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+/* 不能用的「添加区段书签」（图片、不是文件名正序，panel.mjs）：变暗但仍可悬停、点击（点击提示原因）。 */
+.bm-add[aria-disabled='true'] {
+  opacity: 0.45;
 }
 .bm-thumb {
   position: relative;
@@ -221,8 +279,8 @@
   flex: none;
   margin-left: auto;
 }
-/* 窄格子（书签面板、书架书签栏常见的 70–90px，不宽于 110px）：这一行收紧边距，角标省去类型图标（文件名条带扩展名，类型仍看得出），把宽度让给书签名；
-   铅笔 / 删除按钮略小，不碰左上角的区段标记。书签面板、书架书签栏按排布算出的格子宽度给列表加 .bm-narrow（格子很多，不用逐格的容器查询），
+/* 窄格子（书签面板常见的 70–90px，不宽于 110px；书架书签栏的格子不窄于 210px，用不到）：这一行收紧边距，角标省去类型图标，把宽度让给书签名；
+   铅笔 / 删除按钮略小，不碰左上角的区段标记。书签面板按排布算出的格子宽度给列表加 .bm-narrow（格子很多，不用逐格的容器查询），
    设置封面的格子按容器查询。 */
 .cp-item.filed {
   container: bm-cell / inline-size;
@@ -447,7 +505,7 @@ body.shelfmarks {
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-/* 每本书一组缩略图，不显示书名；格子默认无缝拼接（同缩略图栏）：组占满列表宽度、没有内边距，格子不窄于 68px（同 auto-fill）、之间没有间距、
+/* 每本书一组缩略图，不显示书名；格子默认无缝拼接（同缩略图栏）：组占满列表宽度、没有内边距，格子不窄于 210px（同 auto-fill）、之间没有间距、
    没有圆角，组间留空 6px。dock.mjs 按这些数值排布，只为可见范围建分组和格子（绝对定位在 .sm-space 里，总高与真实一致）。
    当前书的一组：叠在格子上的一圈淡强调色细框（::after，不接收指针），末行空出的位置淡色衬底。 */
 .sm-space {

@@ -260,13 +260,13 @@ try {
     ['i1a', true, 'Section bookmark · Page 3', null, null],
     ['i2b', false, 'Page 3', null, null],
   ]);
-  // 媒体书签：名称不带文件名；文件名（与缩略图一样带扩展名）在最底下的文件名条上，读屏说明里是不带扩展名的文件名；图片书签没有文件名条。
+  // 媒体书签：名称不带文件名；文件名（不带扩展名）在最底下的文件名条上，读屏说明里同样是不带扩展名的文件名；图片书签没有文件名条。
   assert.deepEqual(list1.slice(25), [
-    ['c1', false, 'Page 13 · clip · 0:01 · Bookmark1', 'Bookmark1', 'clip.webm'],
-    ['s2', false, 'Page 14 · song · 0:02 · Bookmark1', 'Bookmark1', 'song.wav'],
-    ['s3', false, 'Page 14 · song · 0:03 · Verse', 'Verse', 'song.wav'],
-    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2 · Section start', 'Bookmark2', 'song.wav'],
-    ['s5', true, 'Section bookmark · Page 14 · song · 0:08', 'Bookmark2', 'song.wav'],
+    ['c1', false, 'Page 13 · clip · 0:01 · Bookmark1', 'Bookmark1', 'clip'],
+    ['s2', false, 'Page 14 · song · 0:02 · Bookmark1', 'Bookmark1', 'song'],
+    ['s3', false, 'Page 14 · song · 0:03 · Verse', 'Verse', 'song'],
+    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2 · Section start', 'Bookmark2', 'song'],
+    ['s5', true, 'Section bookmark · Page 14 · song · 0:08', 'Bookmark2', 'song'],
   ]);
   const nth = (n, sel = '') => '.bm-panel .bm-item:nth-child(' + n + ')' + sel;
   // 按版面尺寸比（最近书签那一格画得小一圈，marks/bookmarks.css .active 的缩放不改变版面）。

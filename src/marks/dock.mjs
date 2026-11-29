@@ -1,21 +1,24 @@
 import { clipEnd } from '../core/model.mjs';
-import { list, entries, key, endKey } from './list.mjs';
+import { list, entries, folds, key, endKey, FOLD_TILE } from './list.mjs';
 import { layout, cell, groupOf } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
 // 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书的顺序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
 // 列表只为可见范围建分组与格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）：书签再多，节点数、读缩略图也只与可见范围成正比；
 // 切书只改高亮（当前书、最近书签）并定位；阅读位置变化（正文滚动、媒体的播放时间）时当前标记跟随，只改前后两个格子，它不在可见范围时列表滚过去（follow）；
 // 增删改书签与 'books' 只重算排布、更新可见范围；各书整理好的书签按书缓存。
+// 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：同一本书里连续的一串合成一个折叠块（tile.mjs 的 foldItem，独占一行的矮横条），
+// 随 'fold' 重排；点击它跳到这一串的第一个书签；当前标记落在折叠块里时高亮折叠块；F / Enter 跨书跳转时跳过被折叠的书签。
 const DWELL = 150,
   BROWSE = 1500; // DWELL：与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge。BROWSE：手动滚动书架书签列表后这段时间内不自动定位
-// 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度，组间距。
+// 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度
+// （210px：栏窄于两列所需的宽度时是一列，格子不会窄到要收紧文字的程度），组间距。
 const PAD = 0,
-  CELL = 68,
+  CELL = 210,
   GAP = 0,
-  SPACE = 6,
-  NARROW = 110; // 格子不宽于它时用窄格子的样式（bookmarks.css 的 .bm-narrow）
+  SPACE = 6;
 // 左右两侧栏（这里与右侧缩略图栏 reader/panel.mjs）拖宽度的共同下限，只在这里定义：书架书签栏刚好放下一列最窄的格子——
-// 格子 CELL + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px。
+// 格子 CELL + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px（共 227px）。
+// 已保存的更小的宽度读入时夹到它（width）。
 export const SIDE_MIN = CELL + 5 + 11 + 1;
 export function install(ctx, S) {
   const { main, t, fmt, notice, make } = ctx;
@@ -64,6 +67,7 @@ export function install(ctx, S) {
     return p;
   }
   // 每本书整理好的书签（list.mjs 的 list 与 entries）按书缓存：页表与书签（含区段书签、位置）没变就沿用，重画不重新整理全部书的书签。
+  // tiles：列表里的项（折叠生效时连续被折叠的合成折叠块，list.mjs 的 folds），各项是否被折叠也算进签名（fsig），变了才重新合并。
   const cache = new WeakMap();
   const sigOf = (bms) =>
     JSON.stringify(bms.map((b) => [b.id, b.name, b.t ?? b.f, b.end ? [b.end.name, b.end.t ?? b.end.f] : 0]));
@@ -75,12 +79,20 @@ export function install(ctx, S) {
       const items = list(book);
       cache.set(book, (c = { pages: book.pages, n: book.pages.length, sig, items, ents: entries(items) }));
     }
+    const hide = S.hides(book),
+      fsig = hide ? c.ents.map((e) => (hide(e) ? 1 : 0)).join('') : '';
+    if (c.fsig !== fsig || !c.tiles) {
+      c.fsig = fsig;
+      c.tiles = fsig.includes('1') ? folds(c.ents, hide) : c.ents;
+    }
     return c;
   }
-  // 列表的数据：groups 为有书签的书 [{book, n 项数, ents 这次重画取到的项}]，排布只要各组的项数（书签数 + 区段书签数），
-  // 项的内容到它进入可见范围时才取。nearRef / near：最近书签 {book, id, end} 与它的序号（没有为 -1）。
+  // 列表的数据：groups 为有书签的书 [{book, n 项数, ents 这次重画取到的项（含折叠块）}]，排布只要各组的项数（书签数 + 区段书签数；
+  // 折叠生效时先合并折叠块），项的内容到它进入可见范围时才取。bands：折叠块的序号（排布里的横条）。
+  // nearRef / near：最近书签 {book, id, end} 与它的序号（在折叠块里时是折叠块的序号；没有为 -1）。
   let groups = [],
     index = new Map(), // 书 id → 组序号
+    bands = new Set(),
     nearRef = null,
     near = -1;
   const count = (book) => book.bookmarks.reduce((n, b) => n + (b.end ? 2 : 1), 0);
@@ -88,9 +100,10 @@ export function install(ctx, S) {
     const L = vg.layout,
       g = groupOf(L, k),
       G = groups[g],
-      ents = (G.ents ??= marksOf(G.book).ents);
+      ents = (G.ents ??= marksOf(G.book).tiles);
     return { book: G.book, e: ents[k - L.groups[g].start] };
   };
+  const match = (r) => (e) => e.x.bm.id === r.id && e.end === !!r.end;
   const vg = vgrid({
     scroller: dockList,
     space: dockSpace,
@@ -106,16 +119,24 @@ export function install(ctx, S) {
       section.classList.toggle('current', groups[g].book === ctx.current);
     },
     ikey(k) {
-      const { book, e } = at(k);
-      return e ? book.id + '/' + e.x.bm.id + (e.end ? '/end' : '') : null;
+      const { book, e } = at(k),
+        f = e?.fold?.[0];
+      return e
+        ? book.id + (f ? '/fold/' + f.x.bm.id + (f.end ? '/end' : '') : '/' + e.x.bm.id + (e.end ? '/end' : ''))
+        : null;
     },
     isig(k) {
       const { book, e } = at(k);
-      return S.tileSig(book, e.x, true, e.end);
+      return e.fold ? S.foldSig(book, e.fold) : S.tileSig(book, e.x, true, e.end);
     },
     item(k) {
-      const { book, e } = at(k),
-        el = S.tile(book, e.x, true, e.end);
+      const { book, e } = at(k);
+      if (e.fold) {
+        const el = S.foldItem(book, e.fold, 'bm-fold');
+        el.style.height = FOLD_TILE + 'px';
+        return el;
+      }
+      const el = S.tile(book, e.x, true, e.end);
       mate.apply(el);
       return el;
     },
@@ -129,15 +150,25 @@ export function install(ctx, S) {
       L = vg.layout;
     if (g == null || !L) return -1;
     const G = groups[g],
-      j = (G.ents ??= marksOf(G.book).ents).findIndex((e) => e.x.bm.id === r.id && e.end === !!r.end);
+      is = match(r),
+      j = (G.ents ??= marksOf(G.book).tiles).findIndex((e) => (e.fold ? e.fold.some(is) : is(e)));
     return j < 0 ? -1 : L.groups[g].start + j;
   }
   // 重画：按阅读列表重建数据、重算排布（等大的格子，列数按宽度，同 CSS 的 auto-fill），只为可见范围建格子；已建的格子内容没变就原样保留。
   function renderDock() {
     if (dock.hidden) return;
     if (S.editing(dockList)) return S.later(renderDock); // 正在就地改名：改完再重画
-    const books = shelfBooks().filter((b) => b.bookmarks?.length);
-    groups = books.map((book) => ({ book, n: count(book), ents: null }));
+    const books = shelfBooks().filter((b) => b.bookmarks?.length),
+      folding = !!ctx.fold?.on;
+    bands = new Set();
+    let k = 0;
+    groups = books.map((book) => {
+      const ents = folding ? marksOf(book).tiles : null,
+        n = ents ? ents.length : count(book);
+      if (ents && ents !== marksOf(book).ents) ents.forEach((e, j) => e.fold && bands.add(k + j));
+      k += n;
+      return { book, n, ents };
+    });
     index = new Map(books.map((b, g) => [b.id, g]));
     dock.setAttribute('aria-label', t('shelfmarks'));
     dockGrip.title = t('smWidth');
@@ -163,10 +194,18 @@ export function install(ctx, S) {
     vg.lay((w) =>
       layout(
         groups.map((g) => g.n),
-        { width: w, min: CELL, gap: GAP, ratio, pad: [PAD, PAD, PAD, PAD], space: SPACE },
+        {
+          width: w,
+          min: CELL,
+          gap: GAP,
+          ratio,
+          pad: [PAD, PAD, PAD, PAD],
+          space: SPACE,
+          band: bands.size ? (k) => bands.has(k) : null,
+          bandH: FOLD_TILE,
+        },
       ),
     );
-    dockList.classList.toggle('bm-narrow', vg.layout.w <= NARROW);
     markNear(false);
   }
   // 列表显示、改变宽度时重排；变高只补齐可见范围。
@@ -259,16 +298,21 @@ export function install(ctx, S) {
   }
   // 短按 F / Enter：当前书里位于屏幕中心之后的书签，没有则依次是后面各书的书签，最后回到列表开头。
   // d=-1（Shift）反向：屏幕中心之前的书签，没有则是前面各书的书签，最后回到列表末尾。
-  // 当前书不在阅读列表里（被筛选掉、在别的页签里）时仍按本书内的书签循环。
+  // 当前书不在阅读列表里（被筛选掉、在别的页签里）时仍按本书内的书签循环。所在页被折叠的书签跳过（同 actions.mjs 的 next）。
   function nextShelf(d = 1) {
     const book = ctx.current,
       order = shelfBooks(),
       rank = new Map(order.map((b, i) => [b, i]));
     if (!rank.has(book)) return S.next(d);
     const all = order.flatMap((b) => list(b).map((x) => ({ ...x, book: b }))),
-      flat = all.filter((x) => x.i >= 0);
+      valid = all.filter((x) => x.i >= 0),
+      hides = new Map(),
+      flat = valid.filter((x) => {
+        if (!hides.has(x.book)) hides.set(x.book, S.hides(x.book));
+        return !hides.get(x.book)?.({ x, end: false });
+      });
     if (!flat.length) {
-      notice(null, t(all.length ? 'bmAllGone' : emptyKey()));
+      notice(null, t(valid.length ? 'bmAllFolded' : all.length ? 'bmAllGone' : emptyKey()));
       return;
     }
     const s = S.starts();
@@ -307,8 +351,8 @@ export function install(ctx, S) {
     const section = e.target.closest('.sm-book'),
       book = section && ctx.books.get(section.dataset.book);
     if (!book) return;
-    // 点哪项跳到哪里：区段书签那一项跳到区段书签。
-    const item = e.target.closest('.bm-item'),
+    // 点哪项跳到哪里：区段书签那一项跳到区段书签；折叠块跳到这一串的第一个书签（data-id / data-end）。
+    const item = e.target.closest('.bm-item,.bm-fold'),
       end = !!item && 'end' in item.dataset;
     if (!item || item.classList.contains('gone')) return;
     const x = list(book).find((x) => x.bm.id === item.dataset.id);
@@ -392,6 +436,7 @@ export function install(ctx, S) {
     if (e.key === 'Escape' && !pinned && !S.editing(dock)) float(false);
   });
   ctx.on('books', renderDock);
+  ctx.on('fold', renderDock); // 折叠规则变了：折叠块重新合并
   ctx.shelf.addEventListener('close', renderDock); // 在书架页移动、删除书目后同步
   // 拖动右缘或用左右方向键调整宽度，与右侧缩略图栏的拖动条一致。
   const width = (v) => {
