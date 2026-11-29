@@ -283,16 +283,16 @@ try {
   await mouse('mouseMoved', p.x, p.y);
   await delay(300);
   assert.deepEqual(await center(), start, 'Hover does not jump');
-  // 离阅读视窗最近的书签与悬停同一高亮（书架书签列表共用 .bm-item.active 样式）。
+  // 离阅读视窗最近的书签（当前标记，书架书签列表共用 .bm-item.active 样式）与悬停的高亮区分开。
   assert.equal(
     await js(`[...document.querySelectorAll('.bm-panel .bm-item.active')].map(e=>e.getAttribute('aria-label')).join()`),
     'Page 4',
     'Nearest bookmark is marked',
   );
-  assert.equal(
+  assert.notEqual(
     await js("getComputedStyle(document.querySelector('.bm-item:nth-child(1) .bm-thumb')).boxShadow"),
     await js("getComputedStyle(document.querySelector('.bm-item:nth-child(3) .bm-thumb')).boxShadow"),
-    'Nearest bookmark looks like the hovered one',
+    'The nearest bookmark looks unlike the hovered one',
   );
   await shot('panel');
   await key('Escape', 'keyDown');

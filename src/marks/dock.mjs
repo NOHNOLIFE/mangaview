@@ -4,7 +4,8 @@ import { layout, cell, groupOf } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
 // 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书的顺序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
 // 列表只为可见范围建分组与格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）：书签再多，节点数、读缩略图也只与可见范围成正比；
-// 切书、阅读滚动只改高亮（当前书、最近书签），增删改书签与 'books' 只重算排布、更新可见范围；各书整理好的书签按书缓存。
+// 切书只改高亮（当前书、最近书签）并定位；阅读位置变化（正文滚动、媒体的播放时间）时当前标记跟随，只改前后两个格子，它不在可见范围时列表滚过去（follow）；
+// 增删改书签与 'books' 只重算排布、更新可见范围；各书整理好的书签按书缓存。
 const DWELL = 150,
   MIN_W = 160,
   BROWSE = 1500; // DWELL / MIN_W：与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge。BROWSE：手动滚动书架书签列表后这段时间内不自动定位
@@ -184,24 +185,47 @@ export function install(ctx, S) {
     if (now) vg.paint();
     else vg.soon();
   }
+  // 阅读位置变了（正文滚动、媒体的播放时间）：当前标记没变就什么都不做；变了只改前后两个格子，
+  // 新的一项不在列表的可见范围内时把它滚到居中（reveal：用户正在浏览列表时不抢，只建出那一格）。
+  function follow() {
+    if (dock.hidden || !vg.layout) return;
+    const r = (ctx.current && S.nearest(shelfBooks())) || null,
+      k = locate(r);
+    nearRef = r;
+    if (k === near) return;
+    vg.node(near)?.classList.remove('active');
+    near = k;
+    const el = vg.node(k);
+    el?.classList.add('active');
+    if (k >= 0 && (!el || !seen(k))) reveal();
+  }
+  // 第 k 项是否完整地在列表的可见范围内（按排布数据算）。
+  function seen(k) {
+    const { top, h } = cell(vg.layout, k),
+      y = top + vg.offset;
+    return y >= dockList.scrollTop && y + h <= dockList.scrollTop + dockList.clientHeight;
+  }
   S.dockThumbs = (keys) => {
     if (!dock.hidden) vg.refresh((el) => keys.has(el._tk));
   };
-  // 阅读滚动时当前标记跟随更新：节流到每 200ms 至多一次，只改前后两个格子，不滚动列表。
+  // 当前标记跟随阅读位置（书架书签栏与书签面板）：正文滚动，以及阅读位置所在的视频、音频的播放时间变化（播放、定位：
+  // ctx.on('media', 'time')，由媒体元素的 timeupdate / seeked 经 media/driver.mjs 转来，这里不另挂监听；换了当前曲目 'track'）时，
+  // 节流到每 200ms 至多一次；两个列表都没显示时什么都不做。
   let nearTimer = 0;
-  main.addEventListener(
-    'scroll',
-    () => {
-      if (!nearTimer && (!dock.hidden || !S.panel.hidden))
-        nearTimer = setTimeout(() => {
-          nearTimer = 0;
-          if (!dock.hidden) markNear();
-          if (!S.panel.hidden) S.markPanel();
-        }, 200);
-    },
-    { passive: true },
-  );
-  // 列表定位：切书、跳转书签、列表弹出 / 显示时，把当前标记（可能在前面某本书的一组里；没有时为当前书那一组）滚入可见范围；都没有则不动。
+  function moved() {
+    if (!nearTimer && (!dock.hidden || !S.panel.hidden))
+      nearTimer = setTimeout(() => {
+        nearTimer = 0;
+        follow();
+        S.followPanel();
+      }, 200);
+  }
+  main.addEventListener('scroll', moved, { passive: true });
+  ctx.on('media', (why) => {
+    if (why === 'time' || why === 'track') moved();
+  });
+  // 列表定位：切书、跳转书签、列表弹出 / 显示，以及当前标记跟随阅读位置变化后（follow）不在可见范围时，
+  // 把当前标记（可能在前面某本书的一组里；没有时为当前书那一组）滚到居中；都没有则不动。
   // 用户正在浏览列表（指针在列表上，或刚手动滚动过）时不抢滚动位置；列表刚显示时（force）除外。只滚动列表本身，不影响正文。
   // 位置按排布数据算（不必等格子建出）。
   let browsedAt = -Infinity;

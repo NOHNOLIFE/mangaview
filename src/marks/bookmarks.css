@@ -86,6 +86,7 @@
   position: relative;
   min-width: 0;
   cursor: pointer;
+  transition: transform 0.12s var(--ease);
 }
 .bm-cells > .bm-item,
 .sm-book > .bm-item {
@@ -304,8 +305,10 @@
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
     center/32% no-repeat;
 }
-/* .active：离阅读视窗最近的书签（右键书签面板与书架书签列表一致），与悬停同一高亮；生效区段的两项（.sec-start / .sec-end）用区段配色，
-   悬停或聚焦其中一项时两项一起高亮（.mate），作为最近书签时只高亮那一项。 */
+/* 悬停、聚焦与成对高亮（.mate）：贴边的一圈描边。生效区段的两项（.sec-start / .sec-end）用区段配色，悬停或聚焦其中一项时两项一起高亮。
+   .active：当前标记（离阅读位置最近的书签，右键书签面板与书架书签列表一致），与悬停区分开、一眼能找到：格子缩小一圈，白色细线外再加粗描边，
+   留边处衬上高亮色（密集布局里的强调用缩小 + 描边：缩小让出的位置正好容下描边，不压到相邻的格子）；悬停在它上面时仍是这个样子。
+   作为当前标记的区段两项之一时用区段配色、只标那一项。 */
 .bm-item {
   --hl: var(--accent);
 }
@@ -313,13 +316,23 @@
 .bm-item.sec-end {
   --hl: var(--sec);
 }
-.bm-item.active > .bm-thumb,
 .bm-item.mate > .bm-thumb,
 .bm-item:not(.gone):hover > .bm-thumb,
 .bm-item:focus-within > .bm-thumb {
   box-shadow:
     0 0 0 2px var(--hl),
     0 6px 16px rgba(0, 0, 0, 0.4);
+}
+.bm-item.active {
+  transform: scale(0.88);
+}
+.bm-item.active > .bm-thumb,
+.bm-item.active:not(.gone):hover > .bm-thumb {
+  background: color-mix(in srgb, var(--hl) 24%, #16171b);
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 0 4.5px var(--hl),
+    0 4px 12px rgba(0, 0, 0, 0.5);
 }
 .bm-item.gone {
   cursor: default;
