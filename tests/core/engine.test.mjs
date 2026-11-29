@@ -13,6 +13,13 @@ import {
   nextBook,
   turnTo,
   chained,
+  entering,
+  walk,
+  parked,
+  leaving,
+  STEP_SPEED,
+  stepSpeed,
+  DWELL,
   PAGE_MS,
   pageInterval,
   pagePlan,
@@ -46,10 +53,148 @@ test('media stops sit at the middle of the page, clamped to where the view can r
     4800,
   );
   assert.deepEqual(s, [
-    { i: 0, at: 400 },
-    { i: 3, at: 2200 },
-    { i: 9, at: 4800 },
+    { i: 0, at: 400, top: 0, bottom: 200 },
+    { i: 3, at: 2200, top: 2000, bottom: 2400 },
+    { i: 9, at: 4800, top: 5000, bottom: 5100 },
   ]);
+});
+
+test('mixed mode: the middle line reaching the top of a media page jumps to its centre', () => {
+  // 媒体页 2：1000–1600，居中处 1300。
+  const stops = stopsOf([{ i: 2, top: 1000, bottom: 1600 }], 400, 3000);
+  assert.deepEqual(next({ c: 900, d: 10, lo: 400, hi: 3000, stops }), { type: 'scroll', to: 910 });
+  // 这一帧到达上沿：直接跳到居中处（不滚到中线对齐）
+  assert.deepEqual(next({ c: 995, d: 10, lo: 400, hi: 3000, stops }), { type: 'play', i: 2, to: 1300 });
+  // 已在页的上半（开始运行、被挪进来）：同样跳到居中
+  assert.deepEqual(next({ c: 1100, d: 0, lo: 400, hi: 3000, stops }), { type: 'play', i: 2, to: 1300 });
+  // 过了居中处的不回头；播过的不再停
+  assert.deepEqual(next({ c: 1400, d: 10, lo: 400, hi: 3000, stops }), { type: 'scroll', to: 1410 });
+  assert.deepEqual(next({ c: 1300, d: 10, lo: 400, hi: 3000, stops, skip: new Set([2]) }), {
+    type: 'scroll',
+    to: 1310,
+  });
+  // 书尾的媒体（上沿在尽头之后）：到尽头即停下播放
+  const tail = stopsOf([{ i: 7, top: 3100, bottom: 3300 }], 400, 3000);
+  assert.deepEqual(next({ c: 2995, d: 10, lo: 400, hi: 3000, stops: tail }), { type: 'play', i: 7, to: 3000 });
+  // 只播区段：区段里的媒体同样在上沿处跳到居中
+  const spans = [{ a: 500, b: 2000 }];
+  assert.deepEqual(next({ c: 995, d: 10, lo: 400, hi: 3000, stops, spans }), { type: 'play', i: 2, to: 1300 });
+  assert.deepEqual(next({ c: 900, d: 10, lo: 400, hi: 3000, stops, spans }), { type: 'scroll', to: 910 });
+});
+
+test('entering a media page: by direction, centre not yet passed, entry edge within the step', () => {
+  const stops = stopsOf(
+    [
+      { i: 2, top: 1000, bottom: 1600 },
+      { i: 5, top: 2500, bottom: 2700 },
+    ],
+    400,
+    3000,
+  );
+  assert.equal(entering(stops, 900, 50, 1)?.i, undefined);
+  assert.equal(entering(stops, 960, 50, 1).i, 2, 'Down: reaches the top edge');
+  assert.equal(entering(stops, 1700, 50, -1)?.i, undefined);
+  assert.equal(entering(stops, 1640, 50, -1).i, 2, 'Up: reaches the bottom edge');
+  assert.equal(entering(stops, 1500, 0, -1).i, 2, 'Up from inside the lower half: back to the centre');
+  assert.equal(entering(stops, 1500, 0, 1), null, 'Down from the lower half: already past the centre');
+  assert.equal(entering(stops, 2400, 200, 1).i, 5);
+  assert.equal(entering(stops, 960, 50, 1, new Set([2])), null, 'Skipped');
+  // 书首几个媒体夹在同一处（lo）：向上时先到页序靠后的那个
+  const head = stopsOf(
+    [
+      { i: 0, top: 0, bottom: 100 },
+      { i: 1, top: 100, bottom: 200 },
+    ],
+    400,
+    3000,
+  );
+  assert.equal(entering(head, 420, 50, -1).i, 1);
+  assert.equal(entering(head, 420, 50, -1, new Set([1])).i, 0);
+});
+
+test('W / S: steady scroll over images, land on media, step to an adjacent media, leave to an image', () => {
+  assert.equal(STEP_SPEED, 650);
+  assert.equal(stepSpeed(1), 650);
+  assert.equal(stepSpeed(2), 1300, 'Follows the scroll speed of the control bar');
+  assert.equal(stepSpeed(0.5), 325);
+  assert.equal(stepSpeed(undefined), 650);
+  assert.ok(DWELL >= 300 && DWELL <= 500);
+  // 页：0 图 0–1000，1 视频 1000–1400，2 音频 1400–1600，3 图 1600–3000，4 视频 3000–3200（书尾），视窗高 800。
+  const lo = 400,
+    hi = 2800,
+    stops = stopsOf(
+      [
+        { i: 1, top: 1000, bottom: 1400 },
+        { i: 2, top: 1400, bottom: 1600 },
+        { i: 4, top: 3000, bottom: 3200 },
+      ],
+      lo,
+      hi,
+    ),
+    base = { lo, hi, stops };
+  // 图片上：匀速
+  assert.deepEqual(walk({ ...base, c: 500, d: 10, dir: 1 }), { type: 'scroll', to: 510 });
+  assert.deepEqual(walk({ ...base, c: 500, d: 10, dir: -1 }), { type: 'scroll', to: 490 });
+  // 从上进入视频页：跳到居中处
+  assert.deepEqual(walk({ ...base, c: 995, d: 10, dir: 1 }), { type: 'land', i: 1, to: 1200 });
+  // 从下进入音频页：跳到居中处
+  assert.deepEqual(walk({ ...base, c: 1605, d: 10, dir: -1 }), { type: 'land', i: 2, to: 1500 });
+  // 停在视频上：parked；向下的紧挨页是音频 → 直接跳；向上的紧挨页是图片 → 滚出去
+  assert.equal(parked(stops, 1200), 1);
+  assert.equal(parked(stops, 1100), null, 'Inside the page but not at its centre');
+  assert.equal(parked(stops, 700), null);
+  assert.deepEqual(chained(stops, 1, undefined, 1), { type: 'play', i: 2, to: 1500 });
+  assert.equal(chained(stops, 1, undefined, -1), null);
+  assert.deepEqual(chained(stops, 2, undefined, -1), { type: 'play', i: 1, to: 1200 });
+  // 从视频的居中处向上滚出去：离开它的页之前不吸回（leave）
+  assert.deepEqual(walk({ ...base, c: 1200, d: 10, dir: -1, leave: 1 }), { type: 'scroll', to: 1190 });
+  assert.deepEqual(walk({ ...base, c: 1200, d: 0.5, dir: -1 }), { type: 'land', i: 1, to: 1200 }, 'Without leave');
+  assert.equal(leaving(stops, 1, 1100), true);
+  assert.equal(leaving(stops, 1, 995), false, 'Out of the page');
+  assert.equal(leaving(stops, null, 1100), false);
+  assert.equal(leaving(stops, 4, 2800), true, 'A clamped stop counts as inside its page');
+  // 书尾的视频（上沿在尽头之后，夹到 hi）：到尽头即落到它
+  assert.deepEqual(walk({ ...base, c: 2795, d: 10, dir: 1 }), { type: 'land', i: 4, to: 2800 });
+  assert.equal(parked(stops, 2800, 4), 4, 'The one landed on last');
+  assert.equal(parked(stops, 2800), null, 'A clamped stop off the middle page is not parked without a landing');
+  // 到了尽头：end
+  assert.deepEqual(walk({ ...base, c: 2800, d: 10, dir: 1, leave: 4 }), { type: 'end' });
+  assert.deepEqual(walk({ ...base, c: 400, d: 10, dir: -1 }), { type: 'end' });
+  assert.deepEqual(walk({ ...base, c: 405, d: 10, dir: -1 }), { type: 'scroll', to: 400 });
+  // 书尾几个媒体夹在同一处：上次落到的是哪个就停在哪个，向下接着走到紧挨的下一个
+  const tail = stopsOf(
+    [
+      { i: 8, top: 3000, bottom: 3100 },
+      { i: 9, top: 3100, bottom: 3200 },
+    ],
+    lo,
+    hi,
+  );
+  assert.deepEqual(walk({ lo, hi, stops: tail, c: 2795, d: 10, dir: 1 }), { type: 'land', i: 8, to: 2800 });
+  assert.equal(parked(tail, 2800, 8), 8);
+  assert.deepEqual(chained(tail, 8, undefined, 1), { type: 'play', i: 9, to: 2800 });
+  assert.equal(parked(tail, 2800, 9), 9);
+  assert.equal(chained(tail, 9, undefined, 1), null);
+  // 停在 9 上、没有下一个：离开时不回到夹在同一处的 8，到了尽头
+  assert.deepEqual(walk({ lo, hi, stops: tail, c: 2800, d: 10, dir: 1, leave: 9 }), { type: 'end' });
+  // 从书尾向上：夹在尽头、整页在中线下方的媒体不进入，直接往上滚
+  assert.deepEqual(walk({ lo, hi, stops: tail, c: 2800, d: 10, dir: -1 }), { type: 'scroll', to: 2790 });
+  assert.deepEqual(chained(tail, 9, undefined, -1), { type: 'play', i: 8, to: 2800 });
+  assert.deepEqual(walk({ lo, hi, stops: tail, c: 2800, d: 10, dir: -1, leave: 8 }), { type: 'scroll', to: 2790 });
+  // 书首：整页在中线上方的媒体向下不进入，向上到尽头时按页序倒着落到它们
+  const head = stopsOf(
+    [
+      { i: 0, top: 0, bottom: 150 },
+      { i: 1, top: 150, bottom: 300 },
+    ],
+    lo,
+    hi,
+  );
+  assert.deepEqual(walk({ lo, hi, stops: head, c: 400, d: 10, dir: 1 }), { type: 'scroll', to: 410 });
+  assert.deepEqual(walk({ lo, hi, stops: head, c: 405, d: 10, dir: -1 }), { type: 'land', i: 1, to: 400 });
+  assert.deepEqual(chained(head, 1, undefined, -1), { type: 'play', i: 0, to: 400 });
+  assert.deepEqual(walk({ lo, hi, stops: head, c: 400, d: 10, dir: -1, leave: 0 }), { type: 'end' });
+  assert.deepEqual(walk({ lo, hi, stops: head, c: 400, d: 10, dir: 1, leave: 0 }), { type: 'scroll', to: 410 });
 });
 
 test('next step: scroll, stop and play, end of book', () => {

@@ -282,7 +282,7 @@ try {
   await hover(W);
   let t = await tip('#helpBody [data-key=W]');
   good(t, 'W hover');
-  assert.equal(t.text, 'W 滚动与切书 向上滚动，Shift 上一本');
+  assert.equal(t.text, 'W 滚动与切书 向上滚动，逐个停在媒体上；Shift 上一本');
   await hover(F);
   t = await tip('#helpBody [data-key=F]');
   good(t, 'F hover');

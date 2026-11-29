@@ -1,9 +1,10 @@
 // 自动滚动（总控栏的大按钮）的漫画、混合模式驱动器（影音模式的在 media/driver.mjs）。纯规则在 core/engine.mjs。
 // - 漫画：只滚图片，匀速向下滚动（ctx.transport.scrollRate，1.0× = 每秒视窗高度的 10%）；视频、音频页不进入画面：
 //   连续的图片是一段（core/engine.mjs imageRuns），段尾到达视窗底时直接跳到下一段的开头，比视窗还短的段在原处停留相应的时间；不碰任何媒体。
-// - 混合：同样滚动；媒体的中线到达视窗中央时停住，经 ctx.media.run 播放（只播区段、播放位置记忆照常），播完接着往下滚；
-//   页序上紧挨的下一页也是要播的媒体时，播完直接定位到它（居中）接着播，不滚动过去（core/engine.mjs 的 chained）；
-//   始终按页序。开始运行时当前曲目在本书且中线在视窗内就先播它（在播放的接着播），否则先播视窗内离中心最近的媒体，没有则直接滚动；
+// - 混合：同样滚动；视窗中线到达媒体页的上沿即直接跳到它居中处（书首、书尾夹到尽头）停住（core/engine.mjs 的 entering，与 W / S 共用），
+//   落焦（ctx.media.land）并经 ctx.media.run 播放（只播区段、播放位置记忆照常），播完接着往下滚；
+//   页序上紧挨的下一页也是要播的媒体时，播完直接定位到它（居中、落焦）接着播，不滚动过去（core/engine.mjs 的 chained）；
+//   始终按页序。开始运行时先播 ctx.media.run.first() 给出的媒体（阅读焦点是能播放的媒体时是它，在播放的接着播），没有则直接滚动；
 //   遇到媒体之前不打断后台播放（当前曲目照常播放）。它播放的媒体成为当前曲目（顶掉原来的，画面在页内），但不读写播放列表，播完由这里决定下一步。
 //   运行中暂停 = 暂停滚动或暂停正在播放的媒体，继续时从原处接着；正在播放的媒体被滚出视窗就从新位置继续滚动（媒体作为当前曲目照常播放，
 //   播完不再接续）。与自动滚动无关的后台曲目暂停、播完接续都不影响运行。
@@ -158,6 +159,7 @@ export function install(ctx) {
     if (r.type !== 'scroll' && Math.abs(r.to - c) > 0.5) stopFling();
     glide.set(r.to - g.H / 2);
     if (r.type === 'play') {
+      ctx.media?.land?.(r.i);
       playing = { i: r.i, page: book.pages[r.i], since: now };
       M().play(playing.page);
     }
@@ -178,6 +180,7 @@ export function install(ctx) {
     if (!r) return;
     stopFling();
     glide.set(r.to - g.H / 2);
+    ctx.media?.land?.(r.i);
     idle = 0;
     playing = { i: r.i, page: book.pages[r.i], since: now };
     M().play(playing.page);

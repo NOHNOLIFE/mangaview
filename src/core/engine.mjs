@@ -1,5 +1,6 @@
 // 总控运行引擎的纯逻辑，不碰界面和存储（reader/engine.mjs、reader/autoscroll.mjs、media/ 调用，tests/core/engine.test.mjs 覆盖）：
-// 滚动速率换算成每帧位移、自动滚动的下一步（滚动 / 停下播放 / 跳到下一段 / 停留 / 到书末）、单文件模式下按页推进、
+// 滚动速率换算成每帧位移、自动滚动的下一步（滚动 / 停下播放 / 跳到下一段 / 停留 / 到书末）、W / S 的下一步（带方向，与自动滚动共用
+// 「中线进入媒体页即跳到居中」：entering）、单文件模式下按页推进、
 // 漫画模式只经过的图片段（imageRuns）、只播区段时的图片区段（imageSpans）与两者的交集（intersect）、跨书循环的下一本、翻屏时对齐视频。
 // 坐标都是正文内容里的像素；「中线」指视窗中线（scrollTop + 视窗高度 / 2），停靠点、区段都用中线坐标表示。
 import { union } from './sections.mjs';
@@ -9,20 +10,36 @@ export const BASE = 0.1,
   MAX_DT = 100;
 export const scrollSpeed = (rate, viewH) => rate * BASE * viewH; // 像素 / 秒
 export const travel = (speed, dt) => (speed * Math.min(MAX_DT, Math.max(0, dt || 0))) / 1000;
+// W / S 在图片上的匀速滚动：STEP_SPEED 像素 / 秒 × 滚动速率（与自动滚动同一个 scrollRate，按 travel 推进）。
+export const STEP_SPEED = 650;
+export const stepSpeed = (rate) => STEP_SPEED * (rate > 0 ? rate : 1);
 
 // ---- 下一步
 // 停靠点与区段端点离当前中线不到 EPS 像素即视为已到达。
 export const EPS = 1;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-// 媒体停靠点：媒体页的中线夹在 [lo, hi] 内（书首、书尾的媒体无法真正居中，到滚动的尽头即算到达），按位置排序。
+// 媒体停靠点 {i, at, top, bottom}：at 是媒体页的中线夹在 [lo, hi] 内（书首、书尾的媒体无法真正居中，到滚动的尽头即算到达），
+// top / bottom 是页的上下沿（中线从上 / 下进入它的位置），按位置排序。
 // pages：[{i, top, bottom}]（正文里的页序号与上下沿），lo / hi：视窗中线能到达的最小 / 最大值。
 export const stopsOf = (pages, lo, hi) =>
-  pages.map((p) => ({ i: p.i, at: clamp((p.top + p.bottom) / 2, lo, hi) })).sort((a, b) => a.at - b.at || a.i - b.i);
+  pages
+    .map((p) => ({ i: p.i, at: clamp((p.top + p.bottom) / 2, lo, hi), top: p.top, bottom: p.bottom }))
+    .sort((a, b) => a.at - b.at || a.i - b.i);
+// 中线往 dir（1 向下、-1 向上）进入停靠点 s 所在的媒体页的位置：向下是上沿、向上是下沿；夹住的停靠点（书首、书尾）
+// 在到达入口之前就是尽头时取 at。没有 top / bottom 的停靠点只看 at。
+const entry = (s, dir) => (dir > 0 ? Math.min(s.top ?? s.at, s.at) : Math.max(s.bottom ?? s.at, s.at));
+// 「中线进入媒体页即跳到居中」：中线从 c 往 dir 走 d 时进入的第一个媒体页的停靠点，没有为 null。
+// 只看方向上还没越过中心的（中线已在页内、还没到中心的也算：直接跳到中心）；skip 里的页不算。自动滚动（next，向下）与 W / S（walk）共用。
+export function entering(stops, c, d = 0, dir = 1, skip = new Set()) {
+  const list = dir > 0 ? stops : [...stops].reverse();
+  return list.find((s) => !skip.has(s.i) && dir * (s.at - c) >= -EPS && dir * (entry(s, dir) - c) <= d + EPS) ?? null;
+}
 // 自动运行这一帧做什么。c：当前中线；d：这一帧应前进的距离；lo / hi：中线的范围；
 // stops：媒体停靠点（stopsOf，漫画模式为空）；skip：已经播过或跳过、不再停靠的页序号（离开中线之后由调用方清掉）；
 // spans：只经过的中线区间 [{a,b,hold?}]（按 a 排序、互不重叠），null 为不限：只播区段时的图片区段、漫画模式的图片段（imageRuns），或两者的交集。
 // 比视窗还短的图片段是一个点（a = b），带 hold（像素）：中线到达后原地停留，相当于以滚动速率滚过 hold 像素的时间；
 // held 为在这个点已停留的距离（调用方累计 d，离开或被挪动后清零）。
+// 中线进入媒体页（到达它的上沿）即跳到它的停靠点停下播放（entering），不滚到中线对齐。
 // 返回 {type:'scroll', to}（中线滚到 to）、{type:'play', i, to}（中线到 to 停下，播放第 i 页的媒体）、
 // {type:'jump', to}（直接跳到下一段的起点）、{type:'hold'}（原地停留这一帧）、{type:'end'}（没有可走的了：书末，或最后一段之后）。
 export function next({ c, d = 0, lo = 0, hi = Infinity, stops = [], skip = new Set(), spans = null, held = 0 }) {
@@ -41,14 +58,14 @@ export function next({ c, d = 0, lo = 0, hi = Infinity, stops = [], skip = new S
     }
     limit = Math.min(hi, cur.b);
     const s = ahead.find((s) => s.at <= limit + EPS);
-    if (s && s.at <= c + d + EPS) return { type: 'play', i: s.i, to: s.at };
+    if (s && entry(s, 1) <= c + d + EPS) return { type: 'play', i: s.i, to: s.at };
     if (c + d < limit) return { type: 'scroll', to: c + d };
     if (limit >= hi && c >= hi - 0.5) return { type: 'end' };
     if (limit >= hi) return { type: 'scroll', to: hi };
     return next({ c: cur.b, lo, hi, stops, skip, spans }); // 到了区段终点：接着看后面
   }
-  const s = ahead[0];
-  if (s && s.at <= c + d + EPS) return { type: 'play', i: s.i, to: s.at };
+  const s = entering(stops, c, d, 1, skip);
+  if (s) return { type: 'play', i: s.i, to: s.at };
   if (c >= hi - 0.5) return { type: 'end' };
   return { type: 'scroll', to: Math.min(hi, c + d) };
 }
@@ -170,10 +187,52 @@ export function turnTo({ top, d, step, viewH, max, videos = [] }) {
   return clamp(v.mid - viewH / 2, 0, max);
 }
 
-// ---- 混合模式的相邻媒体：第 i 页的媒体播完（或播不了）后，页序上紧挨的下一页也是要停下播放的媒体（在 stops 里、没有跳过）时，
-// 直接定位到它的停靠点（居中）并播放，不匀速滚动过去：返回 {type:'play', i, to}；否则为 null（照常滚动，图片与媒体之间不受影响）。
-// stops：stopsOf 的结果（混合模式下应播的媒体，只播区段时已按规则筛过）；单文件模式按页推进，不用它。
-export function chained(stops, i, skip = new Set()) {
-  const s = stops.find((s) => s.i === i + 1);
+// ---- 相邻媒体：第 i 页的媒体之后（dir 方向，默认向下）页序上紧挨的一页也是停靠点（在 stops 里、没有跳过）时，
+// 直接定位到它的停靠点（居中）：返回 {type:'play', i, to}；否则为 null（照常滚动，图片与媒体之间不受影响）。
+// 混合模式：播完（或播不了）后接着播紧挨的媒体，stops 是 stopsOf 的结果（应播的媒体，只播区段时已按规则筛过）；
+// W / S：停在媒体上接着走时跳到紧挨的媒体（walk 的说明）。单文件模式按页推进，不用它。
+export function chained(stops, i, skip = new Set(), dir = 1) {
+  const s = stops.find((s) => s.i === i + dir);
   return s && !skip.has(s.i) ? { type: 'play', i: s.i, to: s.at } : null;
 }
+
+// ---- W / S、↑ / ↓（长条）：按视窗位置走，经过全部页（stops 是全部视频、音频页的停靠点，不看播放模式、只播区段、能否播放）。
+// - 中线在图片上：匀速滚动（stepSpeed）；中线进入视频、音频页（从上或从下）即跳到它的停靠点（居中，书首、书尾夹到尽头），落焦并停住。
+// - 停在媒体上（parked）继续按住：停留 DWELL 毫秒后接着走：紧挨的下一页（dir 方向）也是媒体就直接跳到它（再停留，chained），
+//   是图片就从居中处匀速滚出去，离开它的页之前不再吸回（leave）。按下时已停在媒体上：同样处理，不先停留。
+export const DWELL = 400;
+// 中线停在哪个媒体上：last（上次落到的页序号）的停靠点仍在中线上时是它（书首、书尾几个媒体夹在同一处时分得清），
+// 否则是中线所在、停靠点就在中线上的媒体页；都不是为 null。
+export function parked(stops, c, last = null) {
+  const on = (s) => Math.abs(s.at - c) <= EPS;
+  const l = last == null ? null : stops.find((s) => s.i === last);
+  if (l && on(l)) return l.i;
+  return stops.find((s) => on(s) && (s.top ?? s.at) <= c + EPS && c - EPS <= (s.bottom ?? s.at))?.i ?? null;
+}
+// W / S 这一帧：中线 c 往 dir 走 d（stepSpeed 的 travel）。leave：正在离开的媒体页序号（从它的停靠点滚出去，中线离开它的页之前不吸回）。
+// 返回 {type:'land', i, to}（中线跳到 to，落到第 i 页并停住）、{type:'scroll', to}，到了尽头（lo / hi）为 {type:'end'}。
+// 不进入的：整页已在中线背后的（书首、书尾夹到尽头的媒体只在走向它们时到达）、leave，以及与 leave 夹在同一处、页序在它之前（按方向）的。
+export function walk({ c, d = 0, dir = 1, lo = 0, hi = Infinity, stops = [], leave = null }) {
+  const l = leave == null ? null : stops.find((s) => s.i === leave),
+    skip = new Set(
+      stops
+        .filter(
+          (s) =>
+            s === l ||
+            (dir > 0 ? (s.bottom ?? s.at) < c - EPS : (s.top ?? s.at) > c + EPS) ||
+            (l && Math.abs(s.at - l.at) <= EPS && dir * (s.i - l.i) < 0),
+        )
+        .map((s) => s.i),
+    );
+  const s = entering(stops, c, d, dir, skip);
+  if (s) return { type: 'land', i: s.i, to: s.at };
+  const to = clamp(c + dir * d, lo, hi);
+  return Math.abs(to - c) < 1e-9 && (dir > 0 ? c >= hi - 0.5 : c <= lo + 0.5)
+    ? { type: 'end' }
+    : { type: 'scroll', to };
+}
+// leave 是否还要保留：中线还在那一页里（含上下沿；夹到尽头的停靠点含它本身）。
+export const leaving = (stops, leave, c) => {
+  const s = leave == null ? null : stops.find((s) => s.i === leave);
+  return !!s && entry(s, 1) - EPS <= c && c <= entry(s, -1) + EPS;
+};
