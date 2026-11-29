@@ -18,10 +18,16 @@
 //   画中画窗口始终置顶，接口没有取消置顶的开关，所以没有「置顶」按钮。
 // - 关闭：窗口自己的关闭按钮、再按入口、主窗口刷新或关闭；同一浏览器里另一个窗口（另一个 MangaView 窗口）再开画中画时浏览器会关掉这一个。
 //   都在窗口的 pagehide 里同步收回：画面回到页内（或停放处），继续后台播放；万一浏览器仍暂停了它，立即恢复（进度不变）。
+// - 中键：视频、音频上按中键（阅读区的媒体页、缩略图栏与全屏缩略图里的媒体格子，经 middle(容器, resolve, ctx) 接入）= 在画中画里打开并播放
+//   该文件（play：等同入口的「显示」：成为当前曲目并开始播放（已在播放的不中断），画面搬进窗口，没开就打开、已开着就直接换成它；
+//   by 为 'user'，主窗口不滚动、不跳转）；浏览器不支持画中画时只开始播放（画面在原来的显示位置）。这些元素上按下中键时取消默认动作，
+//   不触发浏览器的中键自动滚动（其他地方照旧）；动作在松开时（auxclick）进行，仍在按下中键的用户手势里，可以直接打开窗口。
 // - 打开 / 关闭时派发 ctx.emit('media', 'pip')；打开 / 关闭与显示位置变化（'display'）时重画播放器上登记的按钮（入口按钮的按下状态）。
 // 接口 ctx.pip：supported（浏览器是否支持）；entry(文件)（入口的动作，须在用户手势里调用；文件为 {book, page, kind}，可为 null）；
+// play(文件)（中键的动作，须在用户手势里调用；文件为 {book, page}，不是视频、音频的不做）；
 // close()；window()（打开着的画中画窗口，没有为 null）；mount(容器, {keys})（把面板装进任意容器，见 pipview.mjs）。
 import { extend } from '../core/lang.mjs';
+import { pageKind } from '../core/model.mjs';
 import { entry as decide, askSize, winSize, WIN_MAX } from '../core/pip.mjs';
 import { install as viewer } from './pipview.mjs';
 
@@ -29,6 +35,25 @@ extend({
   pipOpen: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
   pipClose: ['Exit picture-in-picture', '退出画中画', 'ピクチャーインピクチャーを終了', 'PIP 화면 종료'],
 });
+// 中键（见文件开头）：在容器 box 上委托，resolve(目标元素) → {book, page}（不是可接手的元素为 null）。只接视频、音频。
+export function middle(box, resolve, ctx) {
+  const file = (e) => {
+    if (e.button !== 1 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return null;
+    const f = e.target?.nodeType === 1 ? resolve(e.target) : null,
+      kind = f?.page && pageKind(f.page);
+    return kind === 'video' || kind === 'audio' ? f : null;
+  };
+  box.addEventListener('mousedown', (e) => {
+    if (file(e)) e.preventDefault(); // 不触发中键自动滚动
+  });
+  box.addEventListener('auxclick', (e) => {
+    const f = file(e);
+    if (!f) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ctx.pip?.play(f);
+  });
+}
 const SIZE_KEY = 'pipWindow', // 布局类偏好：窗口的内尺寸 {width, height}
   ASK = 'mv2:pipAsk', // sessionStorage（前缀同 core/prefs.mjs prefix）：本标签页的请求尺寸 {ask, saved}（见文件开头）
   SAVE_AFTER = 500; // 窗口大小停止变化这么久后保存
@@ -60,6 +85,7 @@ export function install(ctx) {
   ctx.pip = {
     supported: !!api,
     entry: (file) => act(file),
+    play,
     close,
     window: () => P.win,
     mount,
@@ -81,6 +107,17 @@ export function install(ctx) {
       if (!tr || tr.book !== file.book || tr.page !== file.page) Q().play({ book: file.book, page: file.page });
       else if (!Q().playing()) Q().toggle();
     }
+    open(() => P.view && stage().take(P.view.screen));
+  }
+  // 中键：成为当前曲目并播放（已在播放的不中断），画面显示在画中画里（没开就打开）；不支持画中画时只开始播放。
+  function play(file) {
+    const kind = file?.page && pageKind(file.page);
+    if (kind !== 'video' && kind !== 'audio') return;
+    const tr = Q().track();
+    if (!tr || tr.book !== file.book || tr.page !== file.page) Q().play({ book: file.book, page: file.page });
+    else if (!Q().playing()) Q().toggle();
+    const now = Q().track();
+    if (!api || !now || now.book !== file.book || now.page !== file.page) return; // 播不了的不打开窗口
     open(() => P.view && stage().take(P.view.screen));
   }
   // 打开窗口（已开着就直接 then）：requestWindow 在这里同步调用，调用方须在用户手势里。

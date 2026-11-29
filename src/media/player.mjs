@@ -2,6 +2,7 @@
 // （监听挂在媒体元素自己身上：元素停放或在外部容器里时照样收到），并经 S.notify(播放器, 事件名) 转给 driver.mjs。
 // 读文件经 ctx.source(书, 页)（限时 limits.read），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
+// 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.mjs 调用）。
 // 壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 order.mjs（finished）。
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
@@ -107,6 +108,7 @@ export function install(ctx, S) {
     });
     el.addEventListener('pause', () => {
       clearInterval(p.posEvery);
+      if (p === S.track) ctx.frames?.keep?.(p);
       if (S.playing === p) S.playing = null;
       if (p.state === 'ready' && !p.done) {
         p.time = el.currentTime;
@@ -179,6 +181,7 @@ export function install(ctx, S) {
     clearTimeout(p.timer);
     if (p.state === 'idle') return;
     clearInterval(p.posEvery);
+    if (p === S.track) ctx.frames?.keep?.(p); // 卸载前截下当前画面（之后元素就没有画面了）
     if (p.state === 'ready') {
       if (!p.el.paused) p.el.pause();
       if (!p.done) {

@@ -4,7 +4,9 @@ import { shownName, pageKind, cellRatio } from '../core/model.mjs';
 import { sourceOf } from '../core/sources.mjs';
 import { norm } from '../core/match.mjs';
 import { artRatio, knownRatio, ART_RATIO } from '../media/art.mjs';
-// 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标与区段范围；按文件名搜索、按类型过滤。
+import { middle } from '../media/pip.mjs';
+// 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标与区段范围；按文件名搜索、按类型过滤；
+// 视频、音频的格子上按中键在画中画里打开并播放（media/pip.mjs middle，不关闭全屏缩略图）。
 // 显示模式（偏好 ovPagesView，ui/viewmode.mjs）：全图显示与填充都是规整网格，瀑布流按页面比例排。
 // 网格：列宽不小于 MIN_COL；格子比例取本书已知页面比例的中位数（限制在 0.7 ~ 1.6），打开期间不变，图片加载不会挪动格子。
 // 全图显示：比格子高出 TALL 倍以上的长条页只显示顶部（裁切、底部渐隐），其余按比例完整显示；填充：等比放大铺满格子（长条页同样取顶部）。
@@ -427,6 +429,16 @@ export function install(ctx, { sheet }) {
     const node = e.target.closest('.ov-item');
     if (node) choose(+node.dataset.i);
   });
+  // 中键：视频、音频的格子在画中画里打开并播放（media/pip.mjs middle），全屏缩略图不关闭。
+  middle(
+    grid,
+    (el) => {
+      const node = el.closest('.ov-item'),
+        page = node && book?.pages[+node.dataset.i];
+      return page ? { book, page } : null;
+    },
+    ctx,
+  );
   ctx.on('select', () => {
     if (thumbs.live() && ctx.current !== book) thumbs.reload();
   });

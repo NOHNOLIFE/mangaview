@@ -120,10 +120,10 @@ extend({
     '화면 넘기기 (왼쪽 / 오른쪽 절반), 미디어: 재생 / 일시 정지, 드래그: 스크롤 (미디어에서 가로 드래그: 위치 이동)',
   ],
   hkMouseW: [
-    'Scroll, middle click: auto-scroll',
-    '滚动，中键自动滚动',
-    'スクロール、中クリックで自動スクロール',
-    '스크롤, 가운데 클릭: 자동 스크롤',
+    'Scroll, middle click: auto-scroll (on media: picture-in-picture)',
+    '滚动，中键自动滚动（媒体上：画中画播放）',
+    'スクロール、中クリックで自動スクロール（メディア上：PiP 再生）',
+    '스크롤, 가운데 클릭: 자동 스크롤 (미디어: PIP 재생)',
   ],
   hkMouseR: [
     'Bookmark panel, drag sideways: previous / next subtitle',
