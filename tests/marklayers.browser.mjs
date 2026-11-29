@@ -1,4 +1,4 @@
-// 区段嵌套与交叉在媒体上的表现：进度条上的区段是一对方括号（不分层）、挤在一起时指向最近的标记、只播区段按并集；媒体的「选择起点」与最近书签。
+// 区段嵌套与交叉在媒体上的表现：进度条上的区段是一对方括号（不分层）、挤在一起时指向最近的标记、影音折叠模式按并集播放；媒体的「选择起点」与最近书签。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -257,7 +257,7 @@ try {
   assert.match(await tipText(), /^Section bookmark 0:55 · Section start 0:40/);
   await js('reader.focus()');
 
-  // ==== 3. 只播放书签区段：按所有区段的并集播放（5–55 一段），嵌套、交叉的终点不跳转 ====
+  // ==== 3. 影音折叠模式：按所有区段的并集播放（5–55 一段），嵌套、交叉的终点不跳转 ====
   await js(`document.querySelector('#controlbar [data-id="secMedia"]').click()`);
   await wait(() => js(`node(${N}).classList.contains('sec-only')`));
   // 进度条按区段折叠（core/fold.mjs）：只剩并集 5–55 这一段，没有变暗的部分，也没有段间分隔；标记都在条内。
@@ -292,7 +292,7 @@ try {
   await js(`el(${N}).pause()`);
   await js(`document.querySelector('#controlbar [data-id="secMedia"]').click()`);
   await wait(() => js(`!node(${N}).classList.contains('sec-only')`));
-  // 只播区段的开关会折叠、展开正文（reader/fold.mjs），音频回到视窗中央再接着测。
+  // 影音折叠模式的开关会折叠、展开正文（reader/fold.mjs），音频回到视窗中央再接着测。
   await js(`(()=>{const n=node(${N});reader.scrollTop=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;})()`);
 
   // ==== 4. 媒体的「选择起点」：只列这个文件里当前时间之前的书签；终点取触发那一刻，媒体不因对话框暂停 ====

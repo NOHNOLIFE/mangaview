@@ -58,6 +58,13 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
     'Both neighbours as small covers (previous on the left, next on the right)',
   );
   await shot('zones-top');
+  // 书名单行、过长省略末尾（作品名的规则），完整书名在提示里。
+  assert.deepEqual(
+    await js(
+      `(e=>[e.title,getComputedStyle(e).whiteSpace,getComputedStyle(e).textOverflow,getComputedStyle(e).overflow])(reader.querySelector('.edge-zone.top .zone-title'))`,
+    ),
+    ['Duo', 'nowrap', 'ellipsis', 'hidden'],
+  );
   assert.deepEqual(
     await js(
       `[...reader.querySelectorAll('.edge-zone.top .zone-book')].map(b=>[b.getAttribute('aria-label'),b.tabIndex,b.getBoundingClientRect().height<=96])`,
@@ -108,10 +115,10 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   await js('mvCtx.transport.setSingle(false)');
   await wait(() => js(`!${V}.single&&${V}.panes[0].starts[0]===96`), 'back to the strip');
   // 窗口化的长书：书尾的保险区与书坐标一致。
-  await js(`addBook('Long',30,1800)`);
-  await wait(() => js(`bookTitle.textContent==='Long'&&mvCtx.current?.pages.length===30`), 'the long book');
+  await js(`addBook('Long',50,1800)`);
+  await wait(() => js(`bookTitle.textContent==='Long'&&mvCtx.current?.pages.length===50`), 'the long book');
   await js('sized(1800)');
-  assert.ok(await js(`${V}.panes[0].starts.at(-1)>3*${LIMIT}`), 'Several windows long');
+  await wait(() => js(`${V}.panes[0].starts.at(-1)>3*${LIMIT}`), 'several windows long');
   await js(`${V}.top=${V}.height`);
   await js('frame()');
   assert.ok(await js(`${V}.base>0`), 'Windowed at the end');

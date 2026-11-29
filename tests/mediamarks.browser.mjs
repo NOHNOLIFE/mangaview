@@ -1,4 +1,4 @@
-// 媒体书签、区段书签与只播区段（音视频区段）、播放顺序与循环、播放位置记忆的端到端测试。
+// 媒体书签、区段书签与影音折叠模式、播放顺序与循环、播放位置记忆的端到端测试。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -236,7 +236,7 @@ try {
   // 添加书签的步骤里不让自动播放插手（由 media.browser.mjs 覆盖）；跳转书签时再打开。
   await js(`localStorage.setItem('mv2:autoplay','false')`);
 
-  // ---- 总控栏上的播放顺序、循环、只播放书签区段按钮（设置类偏好，持久化，跨窗口同步）；面板上只有与该文件有关的按钮。
+  // ---- 总控栏上的播放顺序、循环、折叠模式按钮（设置类偏好，持久化，跨窗口同步）；面板上只有与该文件有关的按钮。
   await toPageReady('03 long.wav');
   assert.deepEqual(
     await js(`[...node('03 long.wav').querySelectorAll('[data-control]')].map(b=>b.dataset.control).sort()`),
@@ -248,9 +248,9 @@ try {
   assert.equal(await js(`${bar('loop')}.dataset.loop`), 'file', 'Synced from another window');
   await storage('loopMode', null);
   assert.equal(await js(`${bar('loop')}.dataset.loop`), 'book');
-  // 书里一个区段都没有：开关可以开，提示「本书没有书签区段」。「只播区段」是二级按钮，弹出层里的两个开关各自独立。
+  // 书里一个区段都没有：开关可以开，提示「本书没有区段书签」。「折叠模式」是二级按钮，弹出层里的两个开关各自独立。
   await js(`${bar('secMedia')}.click()`);
-  await said('This book has no bookmark sections');
+  await said('This book has no section bookmarks');
   assert.equal(await js(`${bar('sections')}.classList.contains('exit')`), true, 'Either switch on: the exit button');
   assert.deepEqual(await js(`[mvCtx.transport.sectionsImage,localStorage.getItem('mv2:sectionsMedia')]`), [
     false,
@@ -538,7 +538,7 @@ try {
   await stopAll();
   await storage('loopMode', null);
 
-  // ---- 只播放书签区段。03 有区段 5–10 和 12–14，06 有区段 2–4，04 没有区段（自动切换时跳过）。
+  // ---- 影音折叠模式。03 有区段 5–10 和 12–14，06 有区段 2–4，04 没有区段（自动切换时跳过）。
   await deselect(); // 最后选中的媒体不再是当前文件，长按 Shift+F 作用于视窗中心的 03
   await toPageReady('03 long.wav');
   await at('03 long.wav', 14);

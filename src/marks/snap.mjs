@@ -204,13 +204,15 @@ export function install(ctx, S) {
       shooting = false;
     }
   }
-  // 格子被列表摘下（滚出可见范围、列表关闭）：不再等它进入可见范围截画面，免得观察器拉住摘下的格子。
+  // 格子被列表摘下（滚出可见范围、列表关闭）：不再等它进入可见范围截画面，免得观察器拉住摘下的格子；
+  // 折叠块（tile.mjs foldItem）停止它的小图读取（reader/fold.mjs tile 的 release）。
   function release(el) {
     for (const h of [el, ...el.querySelectorAll('.bm-media')])
       if (h._shot) {
         seen.unobserve(h);
         h._shot = null;
       }
+    el.querySelector?.('.fold-tile')?.release?.();
   }
   S.snap = snap;
   S.release = release;

@@ -1,6 +1,6 @@
 // 当前书与阅读位置：正文视图（view）、选书与切书（select / step）、阅读范围（readingList），
 // 阅读位置与页尺寸的保存（flush），正文首尾保险区的内容（zone）。
-import { Reader, midName } from './view.mjs';
+import { Reader } from './view.mjs';
 import { needsSort } from '../core/model.mjs';
 import { source } from '../core/sources.mjs';
 import { t, fmt, title } from '../core/locale.mjs';
@@ -121,7 +121,7 @@ export function neighbor(d) {
   const next = ctx.fold?.on ? ctx.fold.next(d) : stepBook(readingList(), current, d, ctx.orderBooks);
   return next && next !== current ? next : null;
 }
-// 正文首尾的保险区（view.mjs 的「保险区」）：顶部中间是书名（单行，过长省略中间），底部中间是「已看完」；
+// 正文首尾的保险区（view.mjs 的「保险区」）：顶部中间是书名（单行，过长省略末尾，同作品名的规则；完整书名在提示里），底部中间是「已看完」；
 // 两端是上一本（左）/ 下一本（右）的小封面（书架的封面缓存，ctx.coverBg，不读原图），点击即切到那本（同上一本 / 下一本），提示为书名；
 // 没有可切的书时那一端空着（仍占位，文字始终居中）。进入视窗、书目或折叠规则变化时由 view 重新调用。
 function zone(el, book, which) {
@@ -146,7 +146,7 @@ function zone(el, book, which) {
   };
   const text = ctx.make('div', 'zone-text');
   if (which === 'top') {
-    const name = midName(title(book));
+    const name = ctx.make('span', 'zone-title', title(book));
     name.title = title(book);
     text.append(name);
   } else text.textContent = t('zoneEnd');

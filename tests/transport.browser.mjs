@@ -1,5 +1,5 @@
 // 自动滚动：漫画模式只匀速滚动、混合模式的滚动与停下播放、暂停与继续、书末的循环（本书 / 跨书 / 单文件）、
-// 只播区段、手动操作不打断运行、低速不卡住、未运行时的自动播放规则与翻屏对齐视频、影音模式的跨书。
+// 图片 / 影音折叠模式、手动操作不打断运行、低速不卡住、未运行时的自动播放规则与翻屏对齐视频、影音模式的跨书。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -442,7 +442,7 @@ try {
   await js(`mvClearQueue()`);
   await wait(() => js(`![...document.querySelectorAll('video,audio')].some(m=>!m.paused)`), 'stopped');
 
-  // ---- 只播区段：两个开关各自独立（reader/fold.mjs、core/fold.mjs）。区段：01.svg 20%–80%、05.svg 20%–80%（图片区段），
+  // ---- 图片 / 影音折叠模式：两个开关各自独立（reader/fold.mjs、core/fold.mjs）。区段：01.svg 20%–80%、05.svg 20%–80%（图片区段），
   // 音频 02 自己的 0.1–1.9 秒；视频 04 没有区段；03.svg 整页在图片区段之外。
   await js(
     `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.2,at:1,end:{name:'01.svg',f:0.8,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
@@ -628,7 +628,7 @@ try {
   }
 
   // ---- 单文件模式 × 运行：不连续滚动，按页推进。漫画模式按间隔换页（1.0× = 5 秒，间隔 = 5 秒 ÷ 滚动速率；4× 为 1.25 秒），
-  // 混合模式图片按间隔、媒体播完再换页，影音模式只在媒体之间切换；只播区段时只经过区段内的页；手动翻页、暂停后都从当前页重新计时；
+  // 混合模式图片按间隔、媒体播完再换页，影音模式只在媒体之间切换；开着折叠模式时只经过区段书签范围内的页；手动翻页、暂停后都从当前页重新计时；
   // 运行中切换单文件模式不停止。
   await js(`import('./src/reader/single.mjs').then(m=>{window.S1=m;})`);
   await js(
@@ -738,7 +738,7 @@ try {
     [0, 1, 2, 3, 4, 0],
     'Every page in order, then the first',
   );
-  // 只播区段（两个开关都开）：图片只经过图片区段内的页（第 1–3 页、第 5 页的区段），媒体只停有自己区段的（音频），没有区段的视频页不经过。
+  // 两个折叠模式都开：图片只经过区段书签范围内的页（第 1–3 页、第 5 页的区段），媒体只停有自己区段的（音频），没有区段的视频页不经过。
   await js(
     `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );

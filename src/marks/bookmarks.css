@@ -130,22 +130,6 @@
   justify-content: center;
   background: none;
 }
-/* 没有 ctx.fold.tile 时的简单样子：折叠图标与「×N」（全屏另带「已折叠」）。 */
-.bm-fold-plain {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.bm-fold-plain > .i {
-  width: 18px;
-  height: 18px;
-}
-.bm-fold-plain > b {
-  color: #fff;
-  font-variant-numeric: tabular-nums;
-}
 /* 不能用的「添加区段书签」（图片、不是文件名正序，panel.mjs）：变暗但仍可悬停、点击（点击提示原因）。 */
 .bm-add[aria-disabled='true'] {
   opacity: 0.45;

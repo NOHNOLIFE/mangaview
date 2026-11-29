@@ -27,7 +27,7 @@ export function install(ctx, S) {
   panel.setAttribute('role', 'dialog');
   addBtn.type = secBtn.type = coverBtn.type = 'button';
   addBtn.append(icon('bookmark-plus'));
-  secBtn.append(icon('bm-start'));
+  secBtn.append(icon('bm-section'));
   coverBtn.append(icon('cover'));
   topRow.append(addBtn, secBtn, coverBtn);
   panel.append(topRow, head, grid);

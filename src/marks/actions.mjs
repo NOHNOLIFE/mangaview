@@ -273,7 +273,7 @@ export function install(ctx, S) {
   const showHold = (state, sec, r) =>
     state === 'done'
       ? ctx.ring.done('check', t(sec ? (r === 'updated' ? 'secUpdated' : 'secAdded') : 'bmAdded'))
-      : ctx.ring.show(sec ? 'bm-start' : 'bookmark', t(sec ? 'secKeep' : 'bmKeep'));
+      : ctx.ring.show(sec ? 'bm-section' : 'bookmark', t(sec ? 'secKeep' : 'bmKeep'));
   function cancel() {
     if (!press) return;
     clearTimeout(press.show);

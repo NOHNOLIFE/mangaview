@@ -1,17 +1,18 @@
 // 总控（transport）：总控栏背后的状态与对外接口 ctx.transport，不含界面（界面在 controlbar.mjs，纯逻辑在 core/control.mjs）。
 // - 设置类偏好（ctx.prefs.sync：跨窗口即时同步，「还原默认设置」重置）：模式 mode（'comic' 漫画 | 'mixed' 混合 | 'media' 影音，默认混合）、
 //   滚动速率 scrollRate、播放速率 playRate、单文件模式 single、循环 loop（键 'loopMode'：'file' 单文件 | 'book' 本书〔默认〕| 'books' 跨书，
-//   core/control.mjs loopOf；没有"不循环"）、只播区段的两个开关：图片区段 sectionsImage、音视频区段 sectionsMedia（可只开一个或都开，规则见 core/fold.mjs）。
+//   core/control.mjs loopOf；没有"不循环"）、两个折叠模式开关：图片折叠模式 sectionsImage、影音折叠模式 sectionsMedia（可只开一个或都开，规则见 core/fold.mjs）。
 //   各有 setXxx(值)。旧偏好「跨书」crossBook（开着读作跨书循环）、「循环」playLoop、「播放顺序」playOrder 读入后删除，不再使用；
-//   旧偏好「只播放书签区段」sectionsOnly 为真时读作两个开关都开，读入后删除。
+//   旧偏好 sectionsOnly（旧版的单个开关）为真时读作两个开关都开，读入后删除。
 // - running：是否在自动滚动（总控栏的大按钮「自动滚动」处于运行状态），每个窗口独立、不记忆。
 // - 运行由各模式的驱动器完成：drive(模式, {start(), stop()}) 登记（漫画、混合在 reader/engine.mjs，影音在 media/driver.mjs）；
 //   start() / stop() / toggle() 调当前模式的驱动器，尚未登记驱动器的模式退回使用 'media' 驱动器。start() 返回 false 表示没有可运行的内容（running 保持 false）。
 //   任何书都能开始：有折叠规则生效（ctx.fold.on）而本书在当前规则下没有可看的内容（!ctx.fold.fits，如影音模式下没有视频、音频的书，
-//   开着区段开关而没有那一类区段的书）时，先切到阅读列表里之后第一本符合的书（到末尾回绕）再开始；一本都没有时提示「没有符合要求的书籍」、不开始。
-// - 折叠（ctx.fold，reader/fold.mjs）由这里随总控一起安装：它完全由模式与两个区段开关决定。
+//   开着折叠模式而没有那一类区段的书）时，先切到阅读列表里之后第一本符合的书（到末尾回绕）再开始；一本都没有时提示「其他书籍均被折叠，
+//   请先退出折叠模式」（foldNone，reader/fold.mjs）、不开始。
+// - 折叠（ctx.fold，reader/fold.mjs）由这里随总控一起安装：它完全由模式与两个折叠模式开关决定。
 //   驱动器经 report(名称, on) 报告实际状态（如媒体被暂停、播完不再继续时为 false）；只有当前模式生效的驱动器的报告会改变 running。
-//   运行中切换模式且生效的驱动器随之改变时，先停下原来的，再用新的继续。
+//   切换模式（以及折叠模式开关）即停止自动滚动（折叠变化，reader/fold.mjs），所以运行中不会换驱动器。
 // - 任何状态变化派发 ctx.emit('transport', 字段名, 是否本窗口的操作)。
 import { modeOf, rateOf, loopOf } from '../core/control.mjs';
 import { pageKind } from '../core/model.mjs';
@@ -59,11 +60,6 @@ export function install(ctx) {
     state[field] = v;
     if (local) put(key, v);
     ctx.emit('transport', field, local);
-    if (field === 'mode' && state.running && active && active !== effective()) {
-      drivers.get(active)?.stop();
-      running(false);
-      start();
-    }
   }
   for (const [field, [key]] of Object.entries(FIELDS)) ctx.prefs.sync(key, (v) => set(field, v, false));
   function start() {

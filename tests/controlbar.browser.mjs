@@ -167,7 +167,7 @@ try {
   const disabled = (ids) =>
     js(`${JSON.stringify(ids)}.filter(id=>document.querySelector('#controlbar [data-id="'+id+'"]').disabled)`);
   // 右区除字幕外只对媒体有意义（书里没有媒体时禁用，不随滚动模式禁用；字幕按文件栏显示的文件变灰，见下）；
-  // 中区的滚动模式、只播区段、单文件、循环任何模式、有无媒体都可用。
+  // 中区的滚动模式、折叠模式、单文件、循环任何模式、有无媒体都可用。
   const RIGHT = ['mediaPrev', 'mediaNext', 'playRate', 'volume'],
     MEDIA_ONLY = RIGHT;
   const label = (id) => js(`${B(id)}.title`);
@@ -966,7 +966,7 @@ try {
     );
     await shot('controlbar-' + w);
     if (tier === 'row') continue;
-    // 「⋯」悬停即展开（不用点），紧贴在按钮正上方（与只播区段、速率的小面板同一种定位），移开收起。
+    // 「⋯」悬停即展开（不用点），紧贴在按钮正上方（与折叠模式、速率的小面板同一种定位），移开收起。
     const more = `document.querySelector('#controlbar [data-id="moreRight"]').popoverTargetElement`;
     const [mx, my] = await center('#controlbar [data-id="moreRight"]');
     await move(mx, my);

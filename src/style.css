@@ -285,7 +285,7 @@ body.docked {
   background: #131417;
 }
 /* 保险区（view.mjs 的「保险区」，高 ZONE_H = 96px）：正文首页之前、末页之后，随正文滚动，没有背景。
-   中间是书名（顶部，单行省略中间）或「已看完」（底部），两端是上一本 / 下一本的小封面按钮（session.mjs）；没有可切的书时那一端隐藏但仍占位。 */
+   中间是书名（顶部，单行，过长省略末尾）或「已看完」（底部），两端是上一本 / 下一本的小封面按钮（session.mjs）；没有可切的书时那一端隐藏但仍占位。 */
 .edge-zone {
   position: absolute;
   inset-inline: 0;
@@ -303,6 +303,14 @@ body.docked {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+.zone-title {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .edge-zone.top .zone-text {
   color: var(--muted);

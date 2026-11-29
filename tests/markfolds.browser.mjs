@@ -53,6 +53,8 @@ await browserTest(
     assert.equal(tile.title, '3 bookmarks folded');
     assert.ok(Math.abs(tile.h - 64) < 1 && tile.h < tile.ih, 'A short band: ' + JSON.stringify(tile));
     assert.ok(Math.abs(tile.w - tile.gw) < 1, 'The band spans the group: ' + JSON.stringify(tile));
+    await js(`document.querySelector('#shelfmarks .bm-fold').scrollIntoView({block:'center'})`);
+    await delay(200);
     await shot('markfolds-dock');
     // F：只在没被折叠的书签之间跳。
     await js('mvCtx.view.jump({i:0,f:0})');
@@ -104,7 +106,7 @@ await browserTest(
       await js(
         `['nameAsc','nameDesc','timeAsc','timeDesc','shuffle'].map(m=>{const l=sortOptions.querySelector('[data-mode="'+m+'"] .sort-limit');return !!l&&!l.hidden&&l.title;})`,
       ),
-      [false, ...Array(4).fill('Image section bookmarks and image section folding are unavailable in this order')],
+      [false, ...Array(4).fill('Image section bookmarks and image fold mode are unavailable in this order')],
     );
     assert.equal(
       await js(`sortOptions.querySelector('[data-mode="default"] .sort-limit').hidden`),
@@ -115,9 +117,9 @@ await browserTest(
     await shot('markfolds-sort');
     await js('sortOptions.close()');
     const hint =
-      'Sorted by “Filename · descending”: image section bookmarks and image section folding only work when sorted by “Filename · ascending”';
+      'Sorted by “Filename · descending”: image section bookmarks and image fold mode only work when sorted by “Filename · ascending”';
     await sortBy('nameDesc');
-    await said('Sorted by “Filename · descending”: image section bookmarks and image section folding are unavailable');
+    await said('Sorted by “Filename · descending”: image section bookmarks and image fold mode are unavailable');
     await wait(() => js(`!document.querySelector('#shelfmarks .bm-item.sec-start')`), 'the image section is inactive');
     assert.equal(await js('mvCtx.marks.sectionable(mvCtx.current)'), false);
     assert.equal(await js('mvCtx.marks.sectionHint(mvCtx.current)'), hint);
@@ -147,6 +149,22 @@ await browserTest(
     await said(hint);
     assert.equal(await js(`!!document.querySelector('.start-pick')?.open`), false, 'No start picker');
     await key('Escape');
+    // 文件栏的「添加区段书签」（当前文件是图片）：同样变暗而不是 disabled，提示写原因，点击只提示同一句。
+    await js('reader.focus()');
+    await key('t');
+    const fbSec = `filebar.querySelector('[data-slot="section"]')`;
+    await wait(() => js(`!controlbar.hidden&&${fbSec}.getAttribute('aria-disabled')==='true'`), 'file bar: dimmed');
+    assert.deepEqual(await js(`(b=>[b.disabled,b.title,b.querySelector('use').getAttribute('href')])(${fbSec})`), [
+      false,
+      hint,
+      '#i-bm-section',
+    ]);
+    await js(`${fbSec}.click()`);
+    await said(hint);
+    assert.equal(await js(`!!document.querySelector('.start-pick')?.open`), false, 'No start picker from the file bar');
+    await js('reader.focus()');
+    await key('t');
+    await wait(() => js('controlbar.hidden'), 'control bar hidden');
     // 长按 Shift+F：只提示原因，不添加，松开也不跳转。
     const marksBefore = await js(
       `import('./src/core/store.mjs').then(async({library})=>JSON.stringify((await library('getAll')).find(b=>b.title==='Folds').bookmarks))`,
@@ -168,7 +186,7 @@ await browserTest(
     // 打开这本书（非文件名正序、有图片区段书签）：提醒一次。
     await cdp('Page.reload');
     await wait(() => js(`bookTitle.textContent==='Folds'`), 'reloaded');
-    await said('Sorted by “Filename · descending”: image section bookmarks and image section folding are unavailable');
+    await said('Sorted by “Filename · descending”: image section bookmarks and image fold mode are unavailable');
     // 切回文件名正序：不提醒，区段恢复。
     await sortBy('nameAsc');
     await wait(() => js(`!!document.querySelector('#shelfmarks .bm-item.sec-start')`), 'the section is back');

@@ -88,19 +88,18 @@ extend({
     '앞쪽에 짝지을 책갈피가 없습니다. 먼저 책갈피를 추가하세요',
   ],
   secHint: [
-    'Sorted by “{sort}”: image section bookmarks and image section folding only work when sorted by “Filename · ascending”',
-    '当前是「{sort}」排序：图片的区段书签与图片区段折叠只在「文件名 · 正序」下可用',
-    '現在の並び順は「{sort}」です：画像の区間しおりと画像区間の折りたたみは「ファイル名 · 昇順」でのみ使えます',
-    '현재 정렬은 「{sort}」입니다: 이미지 구간 책갈피와 이미지 구간 접기는 「파일명 · 오름차순」에서만 사용할 수 있습니다',
+    'Sorted by “{sort}”: image section bookmarks and image fold mode only work when sorted by “Filename · ascending”',
+    '当前是「{sort}」排序：图片的区段书签与图片折叠模式只在「文件名 · 正序」下可用',
+    '現在の並び順は「{sort}」です：画像の区間しおりと画像の折りたたみモードは「ファイル名 · 昇順」でのみ使えます',
+    '현재 정렬은 「{sort}」입니다: 이미지 구간 책갈피와 이미지 접기 모드는 「파일명 · 오름차순」에서만 사용할 수 있습니다',
   ],
   secSorted: [
-    'Sorted by “{sort}”: image section bookmarks and image section folding are unavailable',
-    '「{sort}」排序下，图片的区段书签与图片区段折叠无法使用',
-    '「{sort}」の並び順では、画像の区間しおりと画像区間の折りたたみは使えません',
-    '「{sort}」 정렬에서는 이미지 구간 책갈피와 이미지 구간 접기를 사용할 수 없습니다',
+    'Sorted by “{sort}”: image section bookmarks and image fold mode are unavailable',
+    '「{sort}」排序下，图片的区段书签与图片折叠模式无法使用',
+    '「{sort}」の並び順では、画像の区間しおりと画像の折りたたみモードは使えません',
+    '「{sort}」 정렬에서는 이미지 구간 책갈피와 이미지 접기 모드를 사용할 수 없습니다',
   ],
   bmFolded: ['{n} bookmarks folded', '已折叠 {n} 个书签', '{n} 件のしおりを折りたたみ', '책갈피 {n}개 접힘'],
-  bmFoldedShort: ['Folded', '已折叠', '折りたたみ', '접힘'],
   bmAllFolded: [
     'The bookmarks are all in folded content',
     '书签都在被折叠的内容里',
@@ -195,7 +194,7 @@ export function install(ctx) {
   // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签与区段（media/marks.mjs，文件详情框也用它）。
   // changed(book)：书签在别处（如 .pbf 导入，pbf.mjs）增改后，更新面板、书架书签列表和其他界面。
   // sectionable(book)：这本书的图片区段当前是否有效（只在文件名正序下，list.mjs）；sectionHint(book)：不可用时的原因与办法（一句话，可用时为空串），
-  // 图片区段的各入口（添加区段书签、总控栏的图片区段开关）悬停提示与点击提示都用它；canSection(播放器?)：此刻能不能添加区段书签（对象是图片且不是文件名正序时不能）。
+  // 图片区段的各入口（添加区段书签、总控栏的图片折叠模式开关）悬停提示与点击提示都用它；canSection(播放器?)：此刻能不能添加区段书签（对象是图片且不是文件名正序时不能）。
   // 折叠块（全屏书架书签用）：hides(book) 这本书里所在页被折叠的项（判断函数，没有折叠为 null）、folds(项, hides) 合并、pageOf(项) 所在页、
   // foldItem(book, 一串项, 类名, 带字样) 列表里的折叠块、foldSig 它的内容签名（tile.mjs）。
   ctx.marks = {

@@ -234,6 +234,7 @@ export function install(ctx) {
   });
   ctx.on('synced', (book, keys) => keys.includes('bookmarks') && redraw(book));
   ctx.on('fold', () => showing() && bar.states());
+  ctx.on('select', () => showing() && bar.states()); // 换书：书签按钮能不能用（只给当前书添加）随之变化
   ctx.on('lang', () => {
     if (!showing()) return;
     bar.lang();

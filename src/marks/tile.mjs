@@ -157,10 +157,10 @@ export function install(ctx, S) {
   // 同样宽度下画面大小相当），比例不同时留边；全屏书签的「填充」模式才裁切（overview.css）。
   const ratio = () => String(Math.min(4 / 3, Math.max(3 / 4, main.clientWidth / Math.max(1, main.clientHeight))));
   // 这本书里所在页被折叠的项：返回判断函数（列表的项 → 是否被折叠），没有折叠时为 null（列表照常逐项显示）。
-  // 用 ctx.fold.hidden(i, book)（reader/fold.mjs）；它还只能查当前书时（没有 ctx.fold.tile 的旧版），别的书按不折叠处理。所在页已不存在的项不折叠。
+  // 用 ctx.fold.hidden(i, book)（reader/fold.mjs，任意一本书）；所在页已不存在的项不折叠。
   function hides(book) {
     const f = ctx.fold;
-    if (!book || !f?.on || !f.hidden || (book !== ctx.current && !f.tile)) return null;
+    if (!book || !f?.on) return null;
     return (e) => {
       const i = pageOf(e);
       return i >= 0 && !!f.hidden(i, book);
@@ -180,14 +180,7 @@ export function install(ctx, S) {
     el.dataset.fold = String(n);
     el.title = label;
     el.setAttribute('aria-label', label);
-    el.append(ctx.fold?.tile?.(book, pages, { n, caption }) ?? plainFold(n, caption));
-    return el;
-  }
-  // 没有 ctx.fold.tile 时的简单样子：折叠图标与「×N」（全屏另带「已折叠」）。
-  function plainFold(n, caption) {
-    const el = make('div', 'fold-tile bm-fold-plain');
-    el.append(icon('unfold'), make('b', '', '×' + n));
-    if (caption) el.append(make('span', '', t('bmFoldedShort')));
+    el.append(ctx.fold.tile(book, pages, { n, caption, label }));
     return el;
   }
   const foldSig = (book, run, caption = false) =>

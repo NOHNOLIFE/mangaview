@@ -11,10 +11,10 @@ export function install(ctx, S) {
   // ---- 进度条上的书签：按时间位置画出时间轴上各文件的全部书签。普通书签是轨道上的圆点；起点与区段书签是一对方括号，各在自己的时间点上（不连线、不分层）。
   // 指针指向某个标记（标记挤在一起时取最近的）：只高亮它这一对（区段的两个方括号，两者之间的一段在轨道上以区段配色显示），
   // 提示两端的时间与名称；点击跳到该标记的时间。键盘聚焦标记同样。
-  // 进度条按时间轴画（core/timeline.mjs）：tl 省略时是这个文件自己的——开着音视频区段（ctx.transport.sectionsMedia）且它有区段时为区段并集
+  // 进度条按时间轴画（core/timeline.mjs）：tl 省略时是这个文件自己的——开着影音折叠模式（ctx.transport.sectionsMedia）且它有区段时为区段并集
   // （与 shell.mjs makeBar 同一映射），否则整个文件；宿主可传入别的时间轴（合并进度条，trackbar.mjs），这时画出轴上所有文件的标记。
   // 落在 span 之外的标记不画；相邻 span 之间画分隔（.mv-sep），前后是不同的文件时是更明显的分隔（.mv-sep.file，样式在 trackbar.css）。
-  // 整个文件的轴上，区段的并集以外变暗（.mv-dim，开着音视频区段时才显示，见 media.css）。
+  // 整个文件的轴上，区段的并集以外变暗（.mv-dim，开着影音折叠模式时才显示，见 media.css）。
   // seek(t, {book, page})：点击标记时定位（第二个参数是标记所在的文件）。
   function drawBar(bar, book, page, d, seek, tl = null) {
     let layer = bar.querySelector(':scope>.mv-marks');
@@ -31,7 +31,7 @@ export function install(ctx, S) {
       mine = d && page ? itemsOf(book, page) : [],
       secs = mine.filter((x) => x.live),
       all = union(secs.map((x) => ({ a: x.bm.t, b: x.bm.end.t })));
-    const folded = own && !!ctx.transport?.sectionsMedia && all.length > 0; // 自己的轴按区段折叠
+    const folded = own && !!ctx.transport?.sectionsMedia && all.length > 0; // 自己的轴只含区段书签范围
     if (own) tl = folded ? ofRanges(book, page, all) : d && page ? whole(book, page, d) : EMPTY;
     const L = length(tl),
       groups = own
@@ -243,7 +243,7 @@ export function install(ctx, S) {
     });
     ctx.player.add({
       id: 'section',
-      icon: 'bm-start',
+      icon: 'bm-section',
       label: 'secAdd',
       order: 21,
       click: (p) => ctx.safe(S.addSection)(p),

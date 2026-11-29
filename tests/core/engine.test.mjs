@@ -345,7 +345,7 @@ test('single file mode: comic passes the images and skips media pages, mixed sto
   assert.deepEqual(comic, ['show', null, null, 'show', 'show']);
   assert.deepEqual(pageAfter(comic, 0), { type: 'show', i: 3 });
   assert.deepEqual(pageAfter(pagePlan({ n: 3, away: new Set([2]) }), 1), { type: 'end' }, 'A media page at the end');
-  // 与只播区段一起：只经过区段内的图片
+  // 与图片折叠模式一起：只经过区段书签范围内的图片
   const sec = [{ a: { i: 0, f: 0.5 }, b: { i: 3, f: 0.5 } }];
   assert.deepEqual(pagePlan({ n: 5, spans: sec, away: new Set([1]) }), ['show', null, 'show', 'show', null]);
   // 混合模式：第 1、3 页是应播的媒体
@@ -383,7 +383,7 @@ test('mixed mode: a media page right after the one that finished is positioned d
   assert.deepEqual(chained(stops, 2), { type: 'play', i: 3, to: 1600 });
   // 第 3 页之后隔着图片（第 4、5 页）：照常滚动
   assert.equal(chained(stops, 3), null);
-  // 下一页是媒体但不在要播的里（只播区段时没有区段、播不了被跳过）：照常
+  // 下一页是媒体但不在要播的里（影音折叠模式下没有区段、播不了被跳过）：照常
   assert.equal(chained(stops, 3, new Set()), null);
   assert.equal(chained(stops, 2, new Set([3])), null);
   // 最后一个媒体之后：照常（书末由 next 处理）

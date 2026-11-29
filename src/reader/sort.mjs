@@ -16,16 +16,16 @@ import { current, here, reloadView, savePos } from './session.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
 extend({
   secSortLimit: [
-    'Image section bookmarks and image section folding are unavailable in this order',
-    '此排序下图片的区段书签与图片区段折叠不可用',
-    'この並び順では画像の区間しおりと画像区間の折りたたみは使えません',
-    '이 정렬에서는 이미지 구간 책갈피와 이미지 구간 접기를 사용할 수 없습니다',
+    'Image section bookmarks and image fold mode are unavailable in this order',
+    '此排序下图片的区段书签与图片折叠模式不可用',
+    'この並び順では画像の区間しおりと画像の折りたたみモードは使えません',
+    '이 정렬에서는 이미지 구간 책갈피와 이미지 접기 모드를 사용할 수 없습니다',
   ],
   secSortNote: [
-    'Image section bookmarks and image section folding only work when sorted by “Filename · ascending”.',
-    '图片的区段书签与图片区段折叠只在「文件名 · 正序」下可用。',
-    '画像の区間しおりと画像区間の折りたたみは「ファイル名 · 昇順」でのみ使えます。',
-    '이미지 구간 책갈피와 이미지 구간 접기는 「파일명 · 오름차순」에서만 사용할 수 있습니다.',
+    'Image section bookmarks and image fold mode only work when sorted by “Filename · ascending”.',
+    '图片的区段书签与图片折叠模式只在「文件名 · 正序」下可用。',
+    '画像の区間しおりと画像の折りたたみモードは「ファイル名 · 昇順」でのみ使えます。',
+    '이미지 구간 책갈피와 이미지 접기 모드는 「파일명 · 오름차순」에서만 사용할 수 있습니다.',
   ],
 });
 const MODES = ['nameAsc', 'nameDesc', 'timeAsc', 'timeDesc', 'shuffle'];
