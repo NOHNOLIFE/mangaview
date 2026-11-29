@@ -97,10 +97,14 @@ try {
   const H = await js('reader.clientHeight'),
     ph = await js('reader.clientWidth*1.4');
   const goto = (n, f) => js(`reader.scrollTop=${n * ph + f * ph - H / 2}`);
-  const center = () =>
-    js(
+  const center = async () => {
+    await js(
+      'new Promise(r=>{let last=-1,n=0,k=0;const f=()=>{const t=reader.scrollTop;if(t===last){if(++n>=3)return r();}else n=0;last=t;if(++k>90)return r();requestAnimationFrame(f);};f();})',
+    ); // 跳转是滑过去的（ctx.motion）：等停稳
+    return js(
       `(()=>{const c=(reader.scrollTop+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(3)];})()`,
     );
+  };
   const record = () =>
     js(
       `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last'))))`,

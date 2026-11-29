@@ -419,10 +419,9 @@ export function install(ctx, { sheet }) {
     thumbs.close();
     if (b && ctx.current === b && s.length === b.pages.length + 1) {
       view.browsing = false;
-      if (pageKind(b.pages[i]) !== 'image') {
-        view.jump({ i, f: 0.5 });
-        ctx.media?.land?.(i); // 落焦到它（书首 / 书尾无法居中时也是它）
-      } else view.top = s[i];
+      if (pageKind(b.pages[i]) !== 'image') ctx.motion.to({ i, f: 0.5 }, { focus: i, owner: 'thumb' });
+      // 落焦到它（书首 / 书尾无法居中时也是它）
+      else ctx.motion.to(s[i], { owner: 'thumb' });
     }
   }
   grid.addEventListener('click', (e) => {

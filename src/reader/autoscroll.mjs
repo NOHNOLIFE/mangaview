@@ -1,109 +1,301 @@
-// 匀速滚动的推进（Glide）：总控的自动滚动（reader/engine.mjs）与 W / S 的逐个媒体推进（keys.mjs）共用，每帧位移由调用方按 core/engine.mjs 算出。
-// - 滚动的对象是有 top（读写）与 max 的滚动接口：正文为 ctx.view（书坐标，超长的书窗口化，见 reader/view.mjs），换窗不改变 top。
-// - 按帧间实际时间推进（core/engine.mjs travel），位置以小数累计、直接写入 top。浏览器把 scrollTop 取整到像素
-//   （实测 Chrome 在设备像素比 1 / 1.25 / 1.5 / 2 下都取整到 CSS 像素），所以不能每帧 scrollTop += 小数（会一直被取整掉，低速下不动）；
-//   小数位置自己保存，读回的值只用来判断别人有没有动过。按设备像素步进的做法实测每帧位移分布相同，没有更稳，故取直接写小数位置。
-// - 别人动过滚动位置（用户滚动、翻屏、拖动、正文重排的锚定、窗口缩放）：下一帧从新的位置接着推进，不跳回去。
-// - 滑动（slideTo / slideStep，运动规律在 core/engine.mjs 的 slides / slideStep：先加速、再匀减速停在目标上，速度连续）：W / S 与自动滚动落到媒体居中处、翻屏（slider）不瞬移，滑过去；
-//   中途换目标速度不断开；滑动中别人动过位置即放弃（由调用方按新位置接着走）。系统设了减少动态效果、距离太远时直接到位。
-import { slides, slideStep, slideDone } from '../core/engine.mjs';
+// 步进机：自动滚动（reader/engine.mjs，自动滚动等于替用户按住 S）与 W / S、↑ / ↓（reader/keys.mjs）共用同一套推进，规则是 core/engine.mjs 的 stride，
+// 位置都经运动器（ctx.motion，reader/motion.mjs）写入。差别只在参数：方向、速度（自动滚动按滚动速率，W / S 按 stepSpeed）、是否等媒体播完、
+// 书末的处理（自动滚动交给调用方循环、跨书，W / S 停住）、别人挪动后的短暂停顿（只有自动滚动）。
+// - 漫画模式只匀速滚动；混合模式在图片上匀速滚动，中线进入停靠媒体即滑到它居中处（带着当前速度，不停顿），先落焦、到位后播放；
+//   影音模式不匀速滚动，朝方向找下一个停靠媒体滑过去、落焦并播放。
+// - 停靠媒体（stopsOf 的页）：能播放、过了媒体一侧的区段筛选（ctx.media.run.allowed：开着只播区段且本书有区段时要有自己的区段），且没有被折叠（ctx.fold.hidden）。
+// - 自动滚动停在媒体上等它播完（'scroll'）：播完、播不了或被滚出视窗就接着走（紧挨的停靠媒体直接滑过去，影音模式去下一个），在视窗里被别处暂停即停止运行；
+//   单文件循环重播它。窗口在后台时（没有动画帧）播完由 ended(页) 接着走（media/order.mjs 转来），运动器直接定位。
+// - W / S 停在媒体上：滑动到位即播放（'walk'，有后台曲目在播放时只落焦），停留 DWELL 后仍按住就接着走，不等播完；松开后播完不自动切。
+//   按下时已停在媒体上则不停留、直接接着走；滑动中再按：当作已经到了正在滑向的媒体（紧挨的滑过去，同方向的到位后不停留，反方向的放弃这次滑动往回走）；
+//   滑动中松开也滑完、到位后照常播放。
+// - 别人挪动了位置（用户的滚动、别的跳转）：自动滚动停 QUIET 毫秒再从新位置接着走（不与滚轮的平滑滚动、拖动、惯性叠加）；
+//   正文重排的校正由运动器平移，不算挪动。
+import { travel, stopsOf, stride, chained, parked, leaving, DWELL } from '../core/engine.mjs';
 
-const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-export class Glide {
-  constructor(el) {
-    this.el = el;
-    this.pos = 0;
-    this.seen = null; // 上次写入后读回的 top
-    this.sl = null; // 正在进行的滑动 {to, v（像素 / 毫秒）, t（上一帧的时间）}
-  }
-  // 当前位置：上次写入之后没有别人动过时是累计的小数位置；否则是 el 现在的位置（moved 为真）。
-  here() {
-    const top = this.el.top;
-    if (this.seen != null && Math.abs(top - this.seen) <= 0.5) return { y: this.pos, moved: false };
-    const moved = this.seen != null;
-    this.pos = top;
-    this.seen = top;
-    return { y: top, moved };
-  }
-  // 滚到 y（夹在可滚动范围内），记下读回的值。
-  set(y) {
-    const el = this.el;
-    this.pos = Math.min(Math.max(0, el.max), Math.max(0, y));
-    el.top = this.pos;
-    this.seen = el.top;
-  }
-  // 忘掉上次写入（重新开始时调用），进行中的滑动一并放弃。
-  reset() {
-    this.seen = null;
-    this.sl = null;
-  }
-  // 开始滑到 y（viewH：视窗高度，now：这一帧的时间）：返回 true，之后每帧调用 slideStep；不需要滑（见上）时直接到位并返回 false。
-  // far 为 false 时距离再远也滑过去（翻屏）。进行中的滑动换成这一次：从当前位置、带着当前的速度滑向新的目标；
-  // v0：没有在滑时的初速（像素 / 毫秒，从匀速滚动转入滑动时传入，默认静止起步）。
-  slideTo(y, viewH, now, far = true, v0 = 0) {
-    const was = this.sl,
-      h = this.here(),
-      to = Math.min(Math.max(0, this.el.max), Math.max(0, y));
-    if (calm?.matches || !slides(Math.abs(to - h.y), viewH, far)) {
-      this.sl = null;
-      this.set(to);
-      return false;
-    }
-    this.sl = was && !h.moved ? { to, v: was.v, t: was.t } : { to, v: v0, t: now };
-    return true;
-  }
-  // 滑动的这一帧：'going' 还在滑、'done' 到位、'moved' 别人动过位置（已放弃）；没有在滑为 null。
-  slideStep(now) {
-    const s = this.sl;
-    if (!s) return null;
-    if (this.here().moved) {
-      this.sl = null;
-      return 'moved';
-    }
-    const r = slideStep(this.pos, s.v, s.to, now - s.t);
-    s.t = now;
-    s.v = r.v;
-    // 到了滚动范围的尽头（写不进去）也算到位。
-    if (!slideDone(r.y, r.v, s.to)) {
-      this.set(r.y);
-      if (Math.abs(this.pos - r.y) < 0.5) return 'going';
-    }
-    this.set(s.to);
-    this.sl = null;
-    return 'done';
-  }
+export const QUIET = 250,
+  WAIT = 30000; // 等媒体开始播放的上限（挂源、读元数据另有超时，这里只防万一）
+
+// 每本书媒体一侧的区段筛选（ctx.media.run.allowed，按页名）：书签变化、切书、开关变化时重取。
+let cache = null;
+function allowed(ctx, book) {
+  if (cache?.book !== book) cache = { book, ok: ctx.media?.run?.allowed?.(book) ?? (() => true) };
+  return cache.ok;
 }
-// 一次性的滑动（翻屏用）：go(y, viewH) 从当前位置滑到 y，自己逐帧推进，到位或被别人挪动即结束；滑动中再调用即接着滑向新的目标。
-// target：正在滑向的位置（没有在滑为 null），连续翻屏按它累计；stop() 停下。
-export function slider(el) {
-  const g = new Glide(el);
-  let frame = 0,
-    to = null;
-  const tick = (now) => {
-    if (g.slideStep(now) === 'going') frame = requestAnimationFrame(tick);
-    else {
-      frame = 0;
-      to = null;
-    }
+export function installSteps(ctx) {
+  for (const type of ['marks', 'synced', 'select', 'transport']) ctx.on(type, () => (cache = null));
+}
+// 第 i 页（媒体）是不是停靠媒体（见文件开头）；mode 为漫画时没有停靠媒体。fold：看不看折叠（只有当前书有折叠结果）。
+export function docks(ctx, book, mode = ctx.transport?.mode, fold = book === ctx.current) {
+  if (mode === 'comic') return () => false;
+  const ok = allowed(ctx, book),
+    run = ctx.media?.run;
+  return (i) => {
+    const pg = book.pages[i];
+    return !!run?.playable(pg) && ok(pg) && !(fold && ctx.fold?.hidden?.(i));
   };
+}
+// 这一帧的几何（书坐标的中线）：中线范围 lo..hi 与停靠媒体的停靠点；版面还没排好时为 null。
+export function geometry(ctx, book = ctx.current, mode = ctx.transport?.mode) {
+  const starts = ctx.view.panes[0].starts,
+    H = ctx.main.clientHeight;
+  if (!book || !H || starts.length !== book.pages.length + 1) return null;
+  const lo = H / 2,
+    hi = Math.max(lo, ctx.view.height - H / 2),
+    ok = docks(ctx, book, mode),
+    pages = [];
+  for (let i = 0; i < book.pages.length; i++) if (ok(i)) pages.push({ i, top: starts[i], bottom: starts[i + 1] });
+  return { book, H, lo, hi, mode, stops: stopsOf(pages, lo, hi) };
+}
+
+// W / S 上次落到的 {book, i}（书首、书尾几个媒体夹在同一处时分辨停在哪一个）与正在滑向的媒体 {book, i, dir}，跨越先后两次按键。
+let landed = null,
+  going = null;
+
+// 一个步进：dir 方向（1 向下）；auto 为自动滚动（否则 W / S）；speed() 每秒的像素；
+// ended()：自动滚动到了尽头（书末，影音模式没有下一个停靠媒体）；stopped()：自动滚动要停止运行（媒体在视窗里被别处暂停）。
+// 返回 {tick(now)（每帧调用）, ended(页)（媒体播完的事件）, playing（停下来播放的页，没有为 null）, reset()（从当前位置重新开始）, halt()}。
+export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, stopped = () => {} }) {
+  const own = auto ? 'auto' : 'walk', // 运动器的 owner
+    by = auto ? 'scroll' : 'walk', // 播放器的 by
+    motion = ctx.motion,
+    run = () => ctx.media?.run;
+  let prev = null,
+    quiet = 0,
+    moves = null,
+    leave = null,
+    on = null, // 停在媒体上 {book, i, page, since, until, play}（play：自动滚动在等它播完）
+    arriving = null, // 正在滑向的媒体页序号
+    eager = false, // W / S 滑动中按下的：到位后不停留
+    shifted = false; // W / S 停留中被别人挪过位置
+  const last = (geo) => (landed?.book === geo.book ? landed.i : null);
+  // 落到第 r.i 页的媒体：先落焦再滑到它居中处（运动器；不需要滑时直接到位）。
+  function reach(geo, r, now = performance.now()) {
+    const book = geo.book,
+      g = auto ? null : { book, i: r.i, dir };
+    let live = true;
+    motion.to(r.to - geo.H / 2, {
+      focus: r.i,
+      owner: own,
+      now,
+      done: () => settle(book, r.i),
+      cancel: (why) => {
+        live = false;
+        if (arriving === r.i) arriving = null;
+        if (g && going === g) going = null;
+        if (why !== 'taken') quiet = performance.now() + QUIET;
+      },
+    });
+    // 运动器可能已经直接到位（settle 已调用）
+    if (live && motion.sliding && motion.owner === own) {
+      arriving = r.i;
+      if (g) going = g;
+    }
+  }
+  // 滑到位：开始播放（自动滚动、W / S 在混合、影音模式），W / S 开始停留。
+  function settle(book, i) {
+    const now = performance.now();
+    arriving = null;
+    if (!auto) {
+      going = null;
+      landed = { book, i };
+    }
+    if (book !== ctx.current) return;
+    const page = book.pages[i],
+      play = ctx.transport?.mode !== 'comic' && (auto || !run()?.busy?.());
+    on = { book, i, page, since: now, until: auto || eager ? now : now + DWELL, play: auto && play };
+    eager = false;
+    shifted = false;
+    leave = null;
+    if (play) run()?.play(page, by, true); // 新落到的：有折叠规则时从头（或第一个区段）开始
+  }
+  // 从停着的第 i 页接着走：紧挨的停靠媒体（影音模式：方向上的下一个停靠媒体）就滑过去，否则从这里滚出去（离开它的页之前不吸回）。
+  function depart(geo, i, now) {
+    on = null;
+    leave = i;
+    const c = motion.here().y + geo.H / 2,
+      r =
+        geo.mode === 'media'
+          ? stride({ mode: 'media', c, dir, stops: geo.stops, leave: i })
+          : chained(geo.stops, i, undefined, dir);
+    if (r && r.type !== 'end') return reach(geo, r, now); // chained 给出的是 {type:'play'}
+    if (r?.type === 'end' && auto) ended();
+  }
+  // 自动滚动停着的媒体：播完、播不了、被滚出视窗就接着走，在视窗里被别处暂停即停止运行，单文件循环重播。
+  function watch(now, book) {
+    const s = run()?.state(on.page) ?? 'away';
+    if (s === 'playing' || (s === 'wait' && now - on.since < WAIT)) return;
+    if (s === 'paused') return stopped();
+    after(s, now, book);
+  }
+  function after(s, now, book) {
+    if (s === 'done' && ctx.transport?.loop === 'file') {
+      on.since = now;
+      return run()?.play(on.page, by);
+    }
+    const i = on.i;
+    on = null;
+    if (s === 'away' || book !== ctx.current) return; // 被滚出视窗（用户挪动）：从新位置接着走
+    const geo = geometry(ctx, book);
+    if (geo) depart(geo, i, now);
+  }
+  function tick(now) {
+    const dt = prev == null ? 0 : now - prev;
+    prev = now;
+    const book = ctx.current;
+    if (!book || arriving != null) return;
+    const h = motion.here();
+    if (moves != null && h.moves !== moves) {
+      if (auto) quiet = now + QUIET;
+      if (on) shifted = true;
+    }
+    moves = h.moves;
+    if (motion.sliding && motion.owner !== own) {
+      if (auto) quiet = now + QUIET; // 别的跳转正在滑：等它滑完
+      return;
+    }
+    if (on?.play) return watch(now, book);
+    const geo = geometry(ctx, book);
+    if (!geo) return;
+    const c = h.y + geo.H / 2;
+    if (on) {
+      if (now < on.until) return;
+      // 停留完：没被挪过就从停着的媒体接着走，被挪过（滚轮、拖动）则按新位置判断
+      const i = shifted ? parked(geo.stops, c, last(geo)) : on.i;
+      on = null;
+      if (i != null) return depart(geo, i, now);
+    }
+    if (auto && now < quiet) return;
+    if (leave != null && !leaving(geo.stops, leave, c)) leave = null;
+    const r = stride({
+      mode: geo.mode,
+      c,
+      d: travel(speed(geo.H), dt),
+      dir,
+      lo: geo.lo,
+      hi: geo.hi,
+      stops: geo.stops,
+      leave,
+    });
+    if (r.type === 'land') return reach(geo, r, now);
+    if (r.type === 'scroll') {
+      motion.cruise(r.to - geo.H / 2, now, own);
+      moves = motion.here().moves;
+    } else if (auto) ended();
+  }
+  // W / S 按下：滑动中再按（going 还在）当作已经到了正在滑向的媒体；按下时已停在媒体上则不停留、直接接着走。
+  function press() {
+    const geo = geometry(ctx);
+    if (!geo) return;
+    if (going?.book === geo.book && motion.sliding && motion.owner === 'walk') {
+      const g = going,
+        r =
+          geo.mode === 'media'
+            ? stride({
+                mode: 'media',
+                c: geo.stops.find((s) => s.i === g.i)?.at ?? -Infinity,
+                dir,
+                stops: geo.stops,
+                leave: g.i,
+              })
+            : chained(geo.stops, g.i, undefined, dir);
+      if (r && r.type !== 'end') return reach(geo, r);
+      if (g.dir === dir) {
+        // 同方向：接过这次滑动（速度不断开），到位后不停留
+        motion.to(motion.goal, {
+          focus: g.i,
+          owner: own,
+          done: () => settle(geo.book, g.i),
+          cancel: (why) => {
+            if (arriving === g.i) arriving = null;
+            if (going === g) going = null;
+            if (why !== 'taken') quiet = performance.now() + QUIET;
+          },
+        });
+        arriving = g.i;
+        going = g;
+        eager = true;
+        return;
+      }
+      leave = g.i;
+      going = null;
+      motion.stop('walk');
+      return;
+    }
+    const i = parked(geo.stops, motion.here().y + geo.H / 2, last(geo));
+    if (i != null) depart(geo, i, performance.now());
+  }
   return {
-    get target() {
-      return to;
+    tick,
+    press,
+    // 媒体播完（窗口在后台时没有动画帧，由事件接着走）。
+    ended(page) {
+      if (!on?.play || on.page !== page) return;
+      after(run()?.state(page) === 'failed' ? 'failed' : 'done', performance.now(), ctx.current);
     },
-    go(y, viewH) {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      to = null;
-      if (!g.sl) g.reset(); // 还在滑：带着当前的速度接着滑向新的目标
-      if (!g.slideTo(y, viewH, performance.now(), false)) return;
-      to = g.sl.to;
-      frame = requestAnimationFrame(tick);
+    // 滑到 y（书坐标的视窗顶部，循环回书首），滑动期间不推进。
+    go(y) {
+      let live = true;
+      const off = () => {
+        live = false;
+        if (arriving === -1) arriving = null;
+      };
+      motion.to(y, {
+        owner: own,
+        done: off,
+        cancel: (why) => {
+          off();
+          if (why !== 'taken') quiet = performance.now() + QUIET;
+        },
+      });
+      if (live && motion.sliding) arriving = -1;
     },
-    stop() {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      to = null;
-      g.reset();
+    // 影音模式：去本书第一个停靠媒体（循环回书首；instant：直接定位，跨书）。没有停靠媒体时为到了尽头。
+    first(instant = false) {
+      const geo = geometry(ctx);
+      if (!geo) return;
+      const r = stride({ mode: 'media', c: -Infinity, dir: 1, stops: geo.stops });
+      if (r.type !== 'land') return ended();
+      if (instant) motion.to(r.to - geo.H / 2, { owner: own, instant: true });
+      reach(geo, r);
+    },
+    // 滑到本书第 i 页的媒体并播放（运行中的上一个 / 下一个媒体）。
+    goto(i) {
+      const geo = geometry(ctx);
+      if (!geo) return;
+      const s = geo.stops.find((s) => s.i === i),
+        to =
+          s?.at ??
+          Math.min(geo.hi, Math.max(geo.lo, (ctx.view.panes[0].starts[i] + ctx.view.panes[0].starts[i + 1]) / 2));
+      on = null;
+      leave = null;
+      reach(geo, { i, to });
+    },
+    // 开始运行时先播这一页（已在视窗中央，阅读焦点）：停在它上面等播完。
+    hold(i) {
+      const book = ctx.current;
+      on = { book, i, page: book.pages[i], since: performance.now(), until: 0, play: true };
+      run()?.play(on.page, by);
+    },
+    get playing() {
+      return on?.play ? on.page : null;
+    },
+    get arriving() {
+      return arriving;
+    },
+    // 从当前位置重新开始（切书、循环、进出单文件模式）。
+    reset() {
+      on = null;
+      arriving = null;
+      leave = null;
+      moves = null;
+      prev = null;
+      quiet = 0;
+    },
+    halt() {
+      if (arriving != null) motion.stop(own);
+      arriving = null;
+      on = null;
     },
   };
 }

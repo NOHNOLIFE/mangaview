@@ -324,7 +324,8 @@ export function install(ctx, S) {
     const it = item ?? (S.track && { book: S.track.book, page: S.track.page });
     if (!it?.book || !it.page) return;
     const { book, page } = it;
-    if (book !== ctx.current) ctx.select(book);
+    const away = book !== ctx.current; // 跨书：直接到位
+    if (away) ctx.select(book);
     if (ctx.current !== book) return;
     const jump = () => {
       const i = book.pages.indexOf(page),
@@ -332,8 +333,7 @@ export function install(ctx, S) {
       if (ctx.current !== book || i < 0) return true;
       if (starts.length !== book.pages.length + 1) return false;
       if (S.full) S.leaveFull();
-      ctx.view.jump({ i, f: 0.5 });
-      S.land(i);
+      ctx.motion.to({ i, f: 0.5 }, { focus: i, owner: 'locate', instant: away }); // 单书内滑过去（reader/motion.mjs）
       return true;
     };
     if (!jump()) requestAnimationFrame(jump);

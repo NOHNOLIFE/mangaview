@@ -6,7 +6,9 @@ import {
   scrollSpeed,
   travel,
   stopsOf,
-  next,
+  stride,
+  cruise,
+  seek,
   imageSpans,
   covered,
   hasSections,
@@ -21,8 +23,10 @@ import {
   stepSpeed,
   SLIDE_UP,
   SLIDE_DOWN,
+  SLIDE_BRAKE,
   SLIDE_FAR,
-  slides,
+  glidePlan,
+  approach,
   slideStep,
   slideDone,
   DWELL,
@@ -30,8 +34,6 @@ import {
   pageInterval,
   pagePlan,
   pageAfter,
-  imageRuns,
-  intersect,
 } from '../../src/core/engine.mjs';
 
 test('scroll speed: 1.0× scrolls 10% of the view per second, by real frame time', () => {
@@ -65,27 +67,78 @@ test('media stops sit at the middle of the page, clamped to where the view can r
   ]);
 });
 
-test('mixed mode: the middle line reaching the top of a media page jumps to its centre', () => {
+test('mixed mode: the middle line reaching the top of a media page slides to its centre', () => {
   // 媒体页 2：1000–1600，居中处 1300。
-  const stops = stopsOf([{ i: 2, top: 1000, bottom: 1600 }], 400, 3000);
-  assert.deepEqual(next({ c: 900, d: 10, lo: 400, hi: 3000, stops }), { type: 'scroll', to: 910 });
-  // 这一帧到达上沿：直接跳到居中处（不滚到中线对齐）
-  assert.deepEqual(next({ c: 995, d: 10, lo: 400, hi: 3000, stops }), { type: 'play', i: 2, to: 1300 });
-  // 已在页的上半（开始运行、被挪进来）：同样跳到居中
-  assert.deepEqual(next({ c: 1100, d: 0, lo: 400, hi: 3000, stops }), { type: 'play', i: 2, to: 1300 });
-  // 过了居中处的不回头；播过的不再停
-  assert.deepEqual(next({ c: 1400, d: 10, lo: 400, hi: 3000, stops }), { type: 'scroll', to: 1410 });
-  assert.deepEqual(next({ c: 1300, d: 10, lo: 400, hi: 3000, stops, skip: new Set([2]) }), {
-    type: 'scroll',
-    to: 1310,
-  });
-  // 书尾的媒体（上沿在尽头之后）：到尽头即停下播放
+  const stops = stopsOf([{ i: 2, top: 1000, bottom: 1600 }], 400, 3000),
+    base = { mode: 'mixed', lo: 400, hi: 3000, stops };
+  assert.deepEqual(stride({ ...base, c: 900, d: 10 }), { type: 'scroll', to: 910 });
+  // 这一帧到达上沿：落到居中处（不滚到中线对齐）
+  assert.deepEqual(stride({ ...base, c: 995, d: 10 }), { type: 'land', i: 2, to: 1300 });
+  // 已在页的上半（开始运行、被挪进来）：同样落到居中
+  assert.deepEqual(stride({ ...base, c: 1100, d: 0 }), { type: 'land', i: 2, to: 1300 });
+  // 过了居中处的不回头；正在离开的（播过的）不再停
+  assert.deepEqual(stride({ ...base, c: 1400, d: 10 }), { type: 'scroll', to: 1410 });
+  assert.deepEqual(stride({ ...base, c: 1300, d: 10, leave: 2 }), { type: 'scroll', to: 1310 });
+  // 书尾的媒体（上沿在尽头之后）：到尽头即落到它；之后到了尽头
   const tail = stopsOf([{ i: 7, top: 3100, bottom: 3300 }], 400, 3000);
-  assert.deepEqual(next({ c: 2995, d: 10, lo: 400, hi: 3000, stops: tail }), { type: 'play', i: 7, to: 3000 });
-  // 只播区段：区段里的媒体同样在上沿处跳到居中
-  const spans = [{ a: 500, b: 2000 }];
-  assert.deepEqual(next({ c: 995, d: 10, lo: 400, hi: 3000, stops, spans }), { type: 'play', i: 2, to: 1300 });
-  assert.deepEqual(next({ c: 900, d: 10, lo: 400, hi: 3000, stops, spans }), { type: 'scroll', to: 910 });
+  assert.deepEqual(stride({ ...base, stops: tail, c: 2995, d: 10 }), { type: 'land', i: 7, to: 3000 });
+  assert.deepEqual(stride({ ...base, stops: tail, c: 3000, d: 10, leave: 7 }), { type: 'end' });
+  // 书末：先滚到尽头，再报告结束
+  assert.deepEqual(stride({ ...base, stops: [], c: 2995, d: 10 }), { type: 'scroll', to: 3000 });
+  assert.deepEqual(stride({ ...base, stops: [], c: 3000, d: 10 }), { type: 'end' });
+});
+
+test('comic mode: only a steady scroll, never stops at media and never jumps', () => {
+  const stops = stopsOf([{ i: 2, top: 1000, bottom: 1600 }], 400, 3000),
+    base = { mode: 'comic', lo: 400, hi: 3000, stops };
+  assert.deepEqual(stride({ ...base, c: 995, d: 10 }), { type: 'scroll', to: 1005 }, 'Passes the media page');
+  assert.deepEqual(stride({ ...base, c: 995, d: 10, dir: -1 }), { type: 'scroll', to: 985 });
+  assert.deepEqual(stride({ ...base, c: 2995, d: 10 }), { type: 'scroll', to: 3000 });
+  assert.deepEqual(stride({ ...base, c: 3000, d: 10 }), { type: 'end' });
+  assert.deepEqual(stride({ ...base, c: 400, d: 10, dir: -1 }), { type: 'end' });
+  assert.deepEqual(cruise({ c: 500, d: 10, lo: 400, hi: 3000 }), { type: 'scroll', to: 510 });
+});
+
+test('media mode: no steady scroll, the next media stop in the direction', () => {
+  // 0 图、1 视频 1000–1400、2 音频 1400–1600、3 图、4 视频 3000–3200（书尾，夹到 2800），视窗高 800
+  const lo = 400,
+    hi = 2800,
+    stops = stopsOf(
+      [
+        { i: 1, top: 1000, bottom: 1400 },
+        { i: 2, top: 1400, bottom: 1600 },
+        { i: 4, top: 3000, bottom: 3200 },
+      ],
+      lo,
+      hi,
+    ),
+    base = { mode: 'media', lo, hi, stops };
+  assert.deepEqual(
+    stride({ ...base, c: 500, d: 10 }),
+    { type: 'land', i: 1, to: 1200 },
+    'Not a scroll: straight to it',
+  );
+  assert.deepEqual(stride({ ...base, c: 1200, d: 10 }), { type: 'land', i: 1, to: 1200 }, 'Already on it: play it');
+  assert.deepEqual(stride({ ...base, c: 1200, d: 10, leave: 1 }), { type: 'land', i: 2, to: 1500 }, 'Next one');
+  assert.deepEqual(stride({ ...base, c: 1500, leave: 2 }), { type: 'land', i: 4, to: 2800 }, 'Over the images');
+  assert.deepEqual(stride({ ...base, c: 2800, leave: 4 }), { type: 'end' });
+  assert.deepEqual(stride({ ...base, c: 2800, dir: -1, leave: 4 }), { type: 'land', i: 2, to: 1500 }, 'Upwards');
+  assert.deepEqual(stride({ ...base, c: 1200, dir: -1, leave: 1 }), { type: 'end' });
+  assert.deepEqual(seek({ c: -Infinity, stops }), { type: 'land', i: 1, to: 1200 }, 'Back to the first one');
+  assert.deepEqual(seek({ c: -Infinity, stops: [] }), { type: 'end' }, 'No media');
+  // 书尾几个媒体夹在同一处：按页序一个接一个
+  const tail = stopsOf(
+    [
+      { i: 8, top: 3000, bottom: 3100 },
+      { i: 9, top: 3100, bottom: 3200 },
+    ],
+    lo,
+    hi,
+  );
+  assert.deepEqual(seek({ c: 2000, stops: tail }), { type: 'land', i: 8, to: 2800 });
+  assert.deepEqual(seek({ c: 2800, stops: tail, leave: 8 }), { type: 'land', i: 9, to: 2800 });
+  assert.deepEqual(seek({ c: 2800, stops: tail, leave: 9 }), { type: 'end' }, 'Not back to the one before it');
+  assert.deepEqual(seek({ c: 2800, dir: -1, stops: tail, leave: 9 }), { type: 'land', i: 8, to: 2800 });
 });
 
 test('entering a media page: by direction, centre not yet passed, entry edge within the step', () => {
@@ -124,7 +177,7 @@ test('W / S: steady scroll over images, land on media, step to an adjacent media
   assert.equal(stepSpeed(2), 1300, 'Follows the scroll speed of the control bar');
   assert.equal(stepSpeed(0.5), 325);
   assert.equal(stepSpeed(undefined), 650);
-  assert.ok(DWELL >= 300 && DWELL <= 500);
+  assert.ok(DWELL >= 500 && DWELL <= 700, 'About 0.6 s: ' + DWELL);
   // 页：0 图 0–1000，1 视频 1000–1400，2 音频 1400–1600，3 图 1600–3000，4 视频 3000–3200（书尾），视窗高 800。
   const lo = 400,
     hi = 2800,
@@ -201,71 +254,6 @@ test('W / S: steady scroll over images, land on media, step to an adjacent media
   assert.deepEqual(chained(head, 1, undefined, -1), { type: 'play', i: 0, to: 400 });
   assert.deepEqual(walk({ lo, hi, stops: head, c: 400, d: 10, dir: -1, leave: 0 }), { type: 'end' });
   assert.deepEqual(walk({ lo, hi, stops: head, c: 400, d: 10, dir: 1, leave: 0 }), { type: 'scroll', to: 410 });
-});
-
-test('next step: scroll, stop and play, end of book', () => {
-  const stops = [{ i: 2, at: 1000 }];
-  assert.deepEqual(next({ c: 500, d: 10, lo: 400, hi: 3000, stops }), { type: 'scroll', to: 510 });
-  // 这一帧会越过媒体中线：停在中线上播放
-  assert.deepEqual(next({ c: 995, d: 10, lo: 400, hi: 3000, stops }), { type: 'play', i: 2, to: 1000 });
-  // 已经在中线上（开始运行、回到开头时）也停
-  assert.deepEqual(next({ c: 1000, d: 0, lo: 400, hi: 3000, stops }), { type: 'play', i: 2, to: 1000 });
-  // 播过的跳过，接着滚
-  assert.deepEqual(next({ c: 1000, d: 10, lo: 400, hi: 3000, stops, skip: new Set([2]) }), {
-    type: 'scroll',
-    to: 1010,
-  });
-  // 已过中线的不回头
-  assert.deepEqual(next({ c: 1200, d: 10, lo: 400, hi: 3000, stops }), { type: 'scroll', to: 1210 });
-  // 书末：先滚到尽头，再报告结束
-  assert.deepEqual(next({ c: 2995, d: 10, lo: 400, hi: 3000 }), { type: 'scroll', to: 3000 });
-  assert.deepEqual(next({ c: 3000, d: 10, lo: 400, hi: 3000 }), { type: 'end' });
-  // 书尾的媒体无法居中：到尽头即停下播放，播完才结束
-  const tail = [{ i: 7, at: 3000 }];
-  assert.deepEqual(next({ c: 3000, d: 10, lo: 400, hi: 3000, stops: tail }), { type: 'play', i: 7, to: 3000 });
-  assert.deepEqual(next({ c: 3000, d: 10, lo: 400, hi: 3000, stops: tail, skip: new Set([7]) }), { type: 'end' });
-  // 漫画模式没有停靠点
-  assert.deepEqual(next({ c: 995, d: 10, lo: 400, hi: 3000 }), { type: 'scroll', to: 1005 });
-});
-
-test('next step with sections only: scroll inside image sections, jump between them', () => {
-  const spans = [
-    { a: 1000, b: 1500 },
-    { a: 3000, b: 3500 },
-  ];
-  const base = { lo: 400, hi: 5000, spans };
-  // 不在区段里：直接跳到下一个区段的起点
-  assert.deepEqual(next({ ...base, c: 400, d: 10 }), { type: 'jump', to: 1000 });
-  assert.deepEqual(next({ ...base, c: 2000, d: 10 }), { type: 'jump', to: 3000 });
-  // 区段里照常滚动
-  assert.deepEqual(next({ ...base, c: 1200, d: 10 }), { type: 'scroll', to: 1210 });
-  // 到区段终点：跳到下一个区段起点
-  assert.deepEqual(next({ ...base, c: 1495, d: 10 }), { type: 'jump', to: 3000 });
-  // 最后一个区段之后：结束
-  assert.deepEqual(next({ ...base, c: 3495, d: 10 }), { type: 'end' });
-  // 区段之间有自带区段的媒体：先去它那里播放
-  const stops = [
-    { i: 4, at: 2200 },
-    { i: 2, at: 1300 },
-  ].sort((x, y) => x.at - y.at);
-  assert.deepEqual(next({ ...base, stops, c: 1495, d: 10 }), { type: 'play', i: 4, to: 2200 });
-  assert.deepEqual(next({ ...base, stops, c: 2200, d: 10, skip: new Set([4]) }), { type: 'jump', to: 3000 });
-  // 区段之内的媒体：滚到它的中线停下
-  assert.deepEqual(next({ ...base, stops, c: 1295, d: 10 }), { type: 'play', i: 2, to: 1300 });
-  // 区段终点在书尾之后：滚到书尾即结束
-  const late = { lo: 400, hi: 2000, spans: [{ a: 1000, b: 2600 }] };
-  assert.deepEqual(next({ ...late, c: 1995, d: 10 }), { type: 'scroll', to: 2000 });
-  assert.deepEqual(next({ ...late, c: 2000, d: 10 }), { type: 'end' });
-  // 相邻的区段：接着滚，不算跳
-  const adj = {
-    lo: 400,
-    hi: 5000,
-    spans: [
-      { a: 1000, b: 1500 },
-      { a: 1500, b: 1800 },
-    ],
-  };
-  assert.deepEqual(next({ ...adj, c: 1495, d: 10 }), { type: 'scroll', to: 1500 });
 });
 
 test('image sections from the bookmark list, media covered by them', () => {
@@ -414,89 +402,13 @@ test('mixed mode: a media page right after the one that finished is positioned d
   assert.equal(chained([], 0), null);
 });
 
-test('comic mode runs: consecutive images form a run from its top at the view top to its bottom at the view bottom', () => {
-  // 页：0 图 0–1000、1 图 1000–2000、2 视频 2000–2500、3 图 2500–2800（比视窗短）、4 音频 2800–3000、5 图 3000–5000
-  const starts = [0, 1000, 2000, 2500, 2800, 3000, 5000],
-    kinds = ['i', 'i', 'v', 'i', 'a', 'i'],
-    H = 800,
-    lo = 400,
-    hi = 4600;
-  const runs = imageRuns({ starts, image: (i) => kinds[i] === 'i', H, lo, hi });
-  assert.deepEqual(runs, [
-    { a: 400, b: 1600 }, // 第 0–1 页：段尾 2000 到达视窗底时中线 1600
-    { a: 2900, b: 2900, hold: 300 }, // 第 3 页比视窗短：段首在视窗顶，停留 300 像素的时间
-    { a: 3400, b: 4600 },
-  ]);
-  // 没有图片 / 全是图片
-  assert.deepEqual(imageRuns({ starts: [0, 500, 900], image: () => false, H, lo, hi: 500 }), []);
-  assert.deepEqual(imageRuns({ starts: [0, 500, 3000], image: () => true, H, lo, hi: 2600 }), [{ a: 400, b: 2600 }]);
-  // 书尾的短段：夹在中线的范围内
-  assert.deepEqual(imageRuns({ starts: [0, 2000, 2300], image: (i) => i === 1, H, lo, hi: 1900 }), [
-    { a: 1900, b: 1900, hold: 300 },
-  ]);
-});
-
-test('comic mode: scroll inside a run, jump over media to the next run, hold on a short run, end after the last', () => {
-  const spans = [
-    { a: 400, b: 1600 },
-    { a: 2900, b: 2900, hold: 300 },
-    { a: 3400, b: 4600 },
-  ];
-  const base = { lo: 400, hi: 4600, spans };
-  assert.deepEqual(next({ ...base, c: 400, d: 10 }), { type: 'scroll', to: 410 });
-  assert.deepEqual(next({ ...base, c: 1585, d: 10 }), { type: 'scroll', to: 1595 });
-  assert.deepEqual(
-    next({ ...base, c: 1595, d: 10 }),
-    { type: 'jump', to: 2900 },
-    'This frame reaches the end of the run',
-  );
-  // 段尾到达视窗底：直接跳到下一段（短段）的开头
-  assert.deepEqual(next({ ...base, c: 1600, d: 10 }), { type: 'jump', to: 2900 });
-  // 在短段上原地停留，累计到段高后跳到下一段
-  assert.deepEqual(next({ ...base, c: 2900, d: 10 }), { type: 'hold' });
-  assert.deepEqual(next({ ...base, c: 2900.4, d: 10, held: 290 }), { type: 'hold' }, 'Rounded scroll position');
-  assert.deepEqual(next({ ...base, c: 2899.6, d: 10, held: 300 }), { type: 'jump', to: 3400 });
-  // 停在媒体上（开始运行时）：跳到后面最近的一段
-  assert.deepEqual(next({ ...base, c: 2200, d: 10 }), { type: 'jump', to: 2900 });
-  // 最后一段的尽头
-  assert.deepEqual(next({ ...base, c: 4600, d: 10 }), { type: 'end' });
-  assert.deepEqual(next({ lo: 400, hi: 4600, spans: [], c: 400, d: 10 }), { type: 'end' }, 'No images');
-});
-
-test('comic mode with sections only: intersect the image runs with the sections', () => {
-  const runs = [
-    { a: 400, b: 1600 },
-    { a: 2900, b: 2900, hold: 300 },
-    { a: 3400, b: 4600 },
-  ];
-  // 区段 1000–3000 盖住第一段的后半、短段与视频；区段 4000–4200
-  assert.deepEqual(
-    intersect(runs, [
-      { a: 1000, b: 3000 },
-      { a: 4000, b: 4200 },
-    ]),
-    [
-      { a: 1000, b: 1600 },
-      { a: 2900, b: 2900, hold: 300 },
-      { a: 4000, b: 4200 },
-    ],
-  );
-  // 区段不盖住短段：短段不经过；区段落在媒体上：没有交集
-  assert.deepEqual(intersect(runs, [{ a: 2000, b: 2500 }]), []);
-  assert.deepEqual(intersect(runs, []), []);
-  // 交换次序结果相同
-  assert.deepEqual(intersect([{ a: 1000, b: 3000 }], runs), [
-    { a: 1000, b: 1600 },
-    { a: 2900, b: 2900, hold: 300 },
-  ]);
-});
-
-test('sliding to a nearby position: speed up, then brake onto the target; far or tiny moves go straight', () => {
-  assert.equal(slides(0.5, 800), false, 'Already there');
-  assert.equal(slides(SLIDE_FAR * 800 + 1, 800), false, 'Too far: no slide through pages that would all be read');
-  assert.equal(slides(SLIDE_FAR * 800 + 1, 800, false), true, 'Screen turns slide however far');
-  assert.equal(slides(100, 0), false, 'No view height yet');
-  assert.equal(slides(50, 800), true);
+test('the motion curve: gentle start, brake onto the target; far moves hop to half a screen before it', () => {
+  assert.equal(glidePlan(0.5, 800), 'jump', 'Already there');
+  assert.equal(glidePlan(50, 800), 'slide');
+  assert.equal(glidePlan(SLIDE_FAR * 800, 800), 'slide', 'Two screens still slide all the way');
+  assert.equal(glidePlan(SLIDE_FAR * 800 + 1, 800), 'hop', 'Too far: no slide through pages that would all be read');
+  assert.equal(glidePlan(SLIDE_FAR * 800 + 1, 800, false), 'slide', 'Screen turns slide however far');
+  assert.equal(glidePlan(100, 0), 'jump', 'No view height yet');
   const F = 1000 / 60;
   // 逐帧走到位：每帧的位置
   const run = (y, v, to, max = 400) => {
@@ -508,7 +420,8 @@ test('sliding to a nearby position: speed up, then brake onto the target; far or
     return pts;
   };
   const steps = (pts, from = 0) => pts.map((p, k) => p - (k ? pts[k - 1] : from));
-  // 从静止起步：一直向前、不过冲，先加速后减速，正好停在目标上；一屏约 0.33 秒
+  const jerk = Math.max(SLIDE_UP, SLIDE_DOWN) * F * F * 1.01;
+  // 从静止起步：一直向前、不过冲，先慢慢加速、再减速，正好停在目标上；一屏约 0.45 秒
   const pts = run(0, 0, 900),
     ds = steps(pts);
   assert.equal(pts.at(-1), 900, 'Ends exactly on the target');
@@ -516,17 +429,15 @@ test('sliding to a nearby position: speed up, then brake onto the target; far or
     ds.every((d) => d > 0),
     'Always forward, no overshoot',
   );
-  assert.ok(pts.length >= 16 && pts.length <= 24, 'About a third of a second for a screen: ' + pts.length + ' frames');
+  assert.ok(pts.length >= 24 && pts.length <= 30, 'About 0.4–0.5 s for a screen: ' + pts.length + ' frames');
+  assert.ok(ds[0] < 3 && ds[1] < 8, 'A gentle start: ' + ds.slice(0, 3));
   const peak = ds.indexOf(Math.max(...ds));
-  assert.ok(peak >= 2 && peak <= 5, 'Speeds up over the first frames: peak at frame ' + peak);
+  assert.ok(peak > pts.length / 3 && peak < (pts.length * 2) / 3, 'Speeds up, then slows down: peak at frame ' + peak);
   assert.ok(
     ds.slice(peak + 1).every((d, k, a) => !k || d < a[k - 1]),
     'Then slows down all the way',
   );
-  assert.ok(
-    Math.max(...ds.map((d, k) => Math.abs(d - (ds[k - 1] ?? 0)))) < SLIDE_UP * F * F * 1.01,
-    'No jump in speed between frames',
-  );
+  assert.ok(Math.max(...ds.map((d, k) => Math.abs(d - (ds[k - 1] ?? 0)))) < jerk, 'No jump in speed between frames');
   const far = run(0, 0, 3600).length;
   assert.ok(far > pts.length * 1.7 && far < pts.length * 2.3, 'Four times as far takes about twice as long: ' + far);
   assert.deepEqual(
@@ -534,19 +445,35 @@ test('sliding to a nearby position: speed up, then brake onto the target; far or
     pts.map((p) => +p.toFixed(6)),
     'Upwards is the mirror image',
   );
+  // 远处：从目标前半屏以正好刹住的速度滑入（不加速），约 0.2 秒
+  const a = approach(5000, 1, 800);
+  assert.equal(a.y, 4600);
+  assert.ok(Math.abs(a.v - Math.sqrt(2 * SLIDE_DOWN * 400)) < 1e-9);
+  const ins = run(a.y, a.v, 5000),
+    ids = steps(ins, a.y);
+  assert.equal(ins.at(-1), 5000);
+  assert.ok(
+    ids.every((d, k) => d > 0 && (!k || d <= ids[k - 1] + 1e-9)),
+    'Only slows down into the target',
+  );
+  assert.ok(ins.length >= 9 && ins.length <= 15, 'About 0.2 s: ' + ins.length);
+  assert.deepEqual(approach(0, -1, 800), { y: 400, v: -a.v }, 'Upwards');
   // 与帧率无关：一步 100ms 与十步 10ms 到同一处
-  const a = slideStep(0, 0, 500, 100);
+  const x = slideStep(0, 0, 500, 100);
   let b = { y: 0, v: 0 };
   for (let k = 0; k < 10; k++) b = slideStep(b.y, b.v, 500, 10);
-  assert.ok(Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.v - b.v) < 1e-9, 'Frame-rate independent: ' + [a.y, b.y]);
+  assert.ok(Math.abs(x.y - b.y) < 1e-6 && Math.abs(x.v - b.v) < 1e-9, 'Frame-rate independent: ' + [x.y, b.y]);
   assert.deepEqual(slideStep(120, 0.4, 500, 0), { y: 120, v: 0.4 }, 'No time, no change');
   assert.deepEqual(slideStep(0, 0, 900, 5000), { y: 900, v: 0 }, 'A long frame lands on the target');
-  // 中途换目标：速度连续，接着加速，不重新起步也不停顿
+  // 中途换到更远的目标（已在减速）：速度连续，转为加速，不重新起步也不停顿
   let s = { y: 0, v: 0 };
-  for (let k = 0; k < 8; k++) s = slideStep(s.y, s.v, 900, F);
+  for (let k = 0; k < 20; k++) s = slideStep(s.y, s.v, 900, F);
   const before = slideStep(s.y, s.v, 900, F).y - s.y,
     after = slideStep(s.y, s.v, 1800, F).y - s.y;
-  assert.ok(after > before && after - before < SLIDE_UP * F * F, 'Retargeting keeps the speed: ' + [before, after]);
+  assert.ok(
+    after > before && after - before < (SLIDE_UP + SLIDE_DOWN) * F * F,
+    'Retargeting keeps the speed: ' + [before, after],
+  );
   // 连续翻屏（每 130ms 再加一屏）：速度没有突变，最后正好停在累计的目标上
   let c = { y: 0, v: 0 },
     to = 900,
@@ -562,10 +489,10 @@ test('sliding to a nearby position: speed up, then brake onto the target; far or
     c = y;
   }
   assert.equal(c.y, 900 * 8);
-  assert.ok(worst < SLIDE_UP * F * F * 1.01, 'Quick turns: the step changes smoothly between frames: ' + worst);
-  // 带着初速转入：第一帧就按原来的速度走
+  assert.ok(worst < (SLIDE_UP + SLIDE_DOWN) * F * F, 'Quick turns: the step changes smoothly between frames: ' + worst);
+  // 带着初速转入（W / S 从匀速滚动落到媒体）：第一帧就按原来的速度走，再慢慢加速
   const first = slideStep(0, 0.65, 600, F).y;
-  assert.ok(first > 0.65 * F, 'Enters with the walking speed and speeds up: ' + first);
+  assert.ok(first > 0.65 * F && first < 0.65 * F + SLIDE_UP * F * F, 'Enters with the walking speed: ' + first);
   // 来得太快（目标很近）：刹得更急，正好停住、不冲过头
   const hot = run(0, 3, 40);
   assert.ok(
@@ -575,6 +502,7 @@ test('sliding to a nearby position: speed up, then brake onto the target; far or
   // 正背离目标（反方向换目标）：先刹住再过去
   const back = run(0, -2, 300),
     low = Math.min(...back);
-  assert.ok(low < 0 && low > -40 && back.at(-1) === 300, 'Moving away: brakes, then goes there: ' + low);
-  assert.ok(SLIDE_UP > SLIDE_DOWN, 'Quick to start, gentle to stop');
+  assert.ok(low < 0 && low > -2 / SLIDE_BRAKE, 'Moving away: brakes, then goes there: ' + low);
+  assert.equal(back.at(-1), 300);
+  assert.ok(SLIDE_UP < SLIDE_DOWN, 'Gentle to start');
 });

@@ -5,17 +5,14 @@
 //   自动滚动运行中：点的是自动滚动正在播的那个，则暂停它并停止自动滚动；是别的媒体（不是当前曲目），则停止自动滚动并后台播放它；
 //   是与自动滚动无关的当前曲目（漫画模式下，或混合模式尚未遇到媒体时）则只播放 / 暂停它，不影响自动滚动。
 //   新的曲目的画面显示在哪里按上一次的明确选择（track.mjs）；当前曲目只播放 / 暂停，显示位置不变（页内占位自己负责收回）。
-// - 'media' 模式的驱动器（影音模式的自动滚动）：开始 = 阅读焦点是能播放的媒体就播放它，否则从视窗顶部所在的页往后找第一个媒体，
-//   滚到居中、落焦再播放；停止 = 暂停自动滚动播放的媒体。播完之后按页序与循环切换（order.mjs finished）。
-//   running 与自动滚动播放的媒体（p.by === 'scroll'）保持一致：它开始播放即报告运行，暂停、播完不再继续、打不开时报告停止
-//   （ctx.transport.report，只在 'media' 是当前模式生效的驱动器时起作用）；后台播放的媒体不影响运行状态。
-// - 混合模式的驱动器（reader/engine.mjs）经 ctx.media.run 播放、暂停媒体并查看它的状态（run.first：阅读焦点是能播放的媒体时为它的页）；
-//   它播放的媒体成为当前曲目（p.by = 'scroll'），
-//   不读写播放列表。翻屏对齐经 ctx.media.align（autoplay.mjs）。
+// - 自动滚动（三种模式的驱动器都在 reader/engine.mjs）与 W / S（reader/keys.mjs）经 ctx.media.run 播放、暂停媒体并查看它的状态
+//   （run.first：阅读焦点是能播放的媒体时为它的页；run.play(页, by)：by 为 'scroll' 自动滚动或 'walk' W / S；run.busy：有后台曲目在播放）；
+//   它们播放的媒体成为当前曲目，不读写播放列表；自动滚动的播完由它自己决定下一步（order.mjs finished → ctx.engine.ended），
+//   W / S 的规则同自动播放（autoplay.mjs）。翻屏对齐经 ctx.media.align（autoplay.mjs）。
 // - 当前文件（track.mjs target）变化时派发 ctx.emit('media', 'current')；当前曲目变了另派发 'track'（track.mjs），播放 / 暂停派发 'state'，
 //   当前文件或当前曲目的时间变化派发 'time'（媒体元素自己的事件经 S.notify 转来，元素停放或在外部容器里时照样派发）。
-// - 上一个 / 下一个媒体（总控栏）：自动滚动运行中由自动滚动切换（滚到居中播放）；否则有当前曲目时在播放列表里切换（不跳转，保持播放或暂停，queue.mjs）；
-//   都不是时在本书里按页序定位到上一个 / 下一个媒体并居中、落焦（两端相接），不播放、不选中。
+// - 上一个 / 下一个媒体（总控栏）：自动滚动运行中由自动滚动切换（ctx.engine.goto：滑到居中播放）；否则有当前曲目时在播放列表里切换（不跳转，保持播放或暂停，queue.mjs）；
+//   都不是时在本书里按页序滑到上一个 / 下一个媒体居中、落焦（ctx.motion，两端相接），不播放、不选中。
 // - 播放速率 ctx.transport.playRate 作用于所有媒体元素（含之后加载的），变速不变调（preservesPitch 保持默认）。
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）与当前媒体的名称与时间（now）；变化时派发 ctx.emit('media', 字段名)。
 import { pageKind, shownName } from '../core/model.mjs';
@@ -32,12 +29,19 @@ export function install(ctx, S) {
     claimNow = (...a) => S.claimNow(...a),
     candidates = (...a) => S.candidates(...a),
     sectionMap = (...a) => S.sectionMap(...a),
-    switchTo = (...a) => S.switchTo(...a),
     savedPos = (...a) => S.savedPos(...a),
     inView = (...a) => S.inView(...a),
     align = (...a) => S.align(...a);
+  // 有折叠规则生效（reader/fold.mjs 的 ctx.fold.on；没有时：滚动模式不是混合，或开着只播区段）。
+  const folding = () => (ctx.fold ? !!ctx.fold.on : ctx.transport.mode !== 'mixed' || !!S.only);
+  // 媒体一侧的区段规则（只播区段的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
+  // allowed(书) → (页) => 是否过筛选：开着只播区段且本书有区段时要有自己的区段；head(页) 有自己区段时第一个区段的起点（秒），否则 0。
+  const allowed = (book) => {
+    const m = sectionMap(book);
+    return m ? (page) => !!m.get(page.name)?.length : () => true;
+  };
+  const head = (page) => sectionMap(ctx.current)?.get(page.name)?.[0]?.a ?? 0;
   const on = (p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay;
-  const busy = () => S.all().some((p) => p.by === 'scroll' && on(p)) || (!!S.queued?.play && S.queued.by === 'scroll');
   const playerOf = (el) => S.playerOf(el?.closest?.('.page'));
   const pause = (p) => {
     if (p.wantPlay) p.wantPlay = false;
@@ -45,51 +49,13 @@ export function install(ctx, S) {
     p.userPaused = true;
   };
 
-  // ---- 'media' 驱动器
-  ctx.transport.drive('media', {
-    start() {
-      const p = pick();
-      if (p) {
-        p.by = 'scroll';
-        select(p, 'play');
-        if (!on(p)) start(p);
-        return true;
-      }
-      return ahead();
-    },
-    stop: pauseScroll,
-  });
   // 停止自动滚动：暂停它正在播放和等着播放的媒体（算作手动暂停）；后台播放的不动。
   function pauseScroll() {
     if (S.queued?.play && S.queued.by === 'scroll') S.queued = null;
     for (const p of S.all()) if (p.by === 'scroll' && on(p)) pause(p);
   }
-  // 视窗里没有可播的媒体：从视窗顶部所在的页起往后找第一个可播放的媒体，滚到居中，从记住的位置播放。
-  function ahead() {
-    const book = ctx.current;
-    if (!book) return false;
-    const starts = ctx.view.panes?.[0]?.starts ?? [];
-    let from = 0;
-    while (from < book.pages.length && starts[from + 1] != null && starts[from + 1] <= ctx.view.top) from++;
-    const i = candidates(book, sectionMap(book)).find((x) => x >= from);
-    if (i == null) return false;
-    const page = book.pages[i],
-      time = times.get(page) ?? savedPos(book, page);
-    S.queued = { page, time, play: true, hop: false, by: 'scroll' };
-    ctx.view.jump({ i, f: 0.5 });
-    S.land(i);
-    claimNow();
-    requestAnimationFrame(claimNow);
-    return true;
-  }
-  // 运行状态：自动滚动的媒体开始播放即运行；暂停、播完、打不开后稍等片刻（播完可能正切到下一个）再看是否还有它的媒体在播放或等着播放。
-  let syncTimer = 0;
-  function changed() {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => ctx.transport.report('media', busy()), 250);
-    later();
-  }
-  S.changed = changed;
+  // 播放状态变化后：当前文件可能变了。
+  S.changed = () => later();
 
   // ---- 后台播放：单个媒体自己的播放键、点击画面、文件栏的播放键、空格。from：'page' 在阅读区点击，'bar' 文件栏的播放键、空格。
   function press(p, from = 'bar') {
@@ -121,24 +87,34 @@ export function install(ctx, S) {
   const run = {
     // 能否停下来播放：视频、音频，且没有记为播不了。
     playable: (page) => ['video', 'audio'].includes(pageKind(page)) && !page.bad && !S.failedPages.has(page),
+    allowed, // 媒体一侧的区段筛选（见上），停靠媒体用（reader/autoscroll.mjs docks）
     // 开始运行时先播哪一个：阅读焦点是能播放的媒体就是它（在播放的接着播；刚播完的当前曲目除外）；否则为 null（直接滚动）。
     first() {
       const p = pick();
       return p && !(p === S.track && p.done) ? p.page : null;
     },
     // 播放这一页的媒体（已滚到视窗中央）：正在播放的不动；否则从记住的位置播放（只播区段时从区段开始，见 player.mjs start）。
-    play(page) {
+    // by：'scroll' 自动滚动（播不了即跳过：hop）、'walk' W / S。窗口在后台时没有动画帧，立即接手（运动器已重画）。
+    // fresh：滚动路线新落到这一页（不是暂停后继续同一个媒体）：有折叠规则生效时一律从头开始（有自己的区段则从第一个区段的起点），
+    // 不读播放位置记忆；混合模式且没开只播区段时沿用记忆。
+    play(page, by = 'scroll', fresh = false) {
+      const from = fresh && folding() ? head(page) : null;
       const p = playerAt(page);
       if (p && (on(p) || (p.state === 'ready' && inView(p)))) {
-        p.by = 'scroll';
+        p.by = by;
         select(p, 'play');
-        if (!on(p)) start(p);
+        if (on(p)) return;
+        if (from != null) S.seek(p, from);
+        start(p);
         return;
       }
-      S.queued = { page, time: times.get(page) ?? savedPos(ctx.current, page), play: true, hop: false, by: 'scroll' };
+      const time = from ?? times.get(page) ?? savedPos(ctx.current, page);
+      S.queued = { page, time, play: true, hop: by === 'scroll', by };
       claimNow();
       requestAnimationFrame(claimNow);
     },
+    // 有后台曲目（'user'）正在播放（W / S 落到媒体时只落焦、不播放）。
+    busy: () => !!S.track && S.track.by === 'user' && on(S.track),
     // 'wait' 等着挂源 / 播放；'playing' 在播放；'done' 播完（含区段播完）；'failed' 播不了；'away' 已离开视窗；'paused' 在视窗内被暂停。
     state(page) {
       if (S.queued?.page === page && S.queued.play) return 'wait';
@@ -186,14 +162,10 @@ export function install(ctx, S) {
   S.notify = (p, type) => {
     if (type === 'play') {
       select(p, 'play', { stay: true });
-      if (p.by === 'scroll') {
-        clearTimeout(syncTimer);
-        ctx.transport.report('media', true);
-      }
       later();
       ctx.emit('media', 'state');
     } else if (type === 'pause' || type === 'ended' || type === 'emptied') {
-      changed();
+      later();
       ctx.emit('media', 'state');
     } else if (type === 'time' || type === 'durationchange') {
       if (p === marked || p === S.track) ctx.emit('media', 'time');
@@ -202,21 +174,17 @@ export function install(ctx, S) {
   ctx.on('transport', (key) => {
     if (key === 'playRate') for (const p of S.all()) applyRate(p);
   });
-  // 切书。影音模式运行中用户切到别的书：在新书里接着运行（从阅读位置往后找媒体），没有媒体即停止；跨书自动切过去的由 order.mjs 接手。
-  ctx.on('select', (book) => {
-    if (book && book === S.onward) S.onward = null;
-    else if (book && ctx.transport.running && ctx.transport.driver === 'media') ahead();
-    changed();
-  });
+  // 切书：当前文件可能变了（运行中的自动滚动由 reader/engine.mjs 自己处理）。
+  ctx.on('select', () => later());
 
   // ---- 上一个 / 下一个媒体
-  // 本书里按页序的目标页序号（两端相接；没有别的媒体时为 null）：从当前媒体或视窗中心所在的页算起。
+  // 本书里按页序的目标页序号（两端相接；没有别的媒体时为 null）：从当前媒体或阅读焦点所在的页算起。
   function target(d) {
     const book = ctx.current;
     if (!book) return null;
     const list = candidates(book, sectionMap(book)),
       p = current(),
-      cur = p && p.book === book ? book.pages.indexOf(p.page) : (ctx.view.position()?.i ?? 0);
+      cur = p && p.book === book ? book.pages.indexOf(p.page) : (S.focusFile()?.i ?? ctx.view.position()?.i ?? 0); // 滑动中是正在滑向的那一页
     return stepIn(list, cur, d);
   }
   const queueMode = () => !ctx.transport.running && !!S.track;
@@ -225,12 +193,9 @@ export function install(ctx, S) {
     const book = ctx.current,
       i = target(d);
     if (i == null || !book) return;
-    if (ctx.transport.running) switchTo(book, i, sectionMap(book));
-    else {
-      if (S.full) S.leaveFull();
-      ctx.view.jump({ i, f: 0.5 });
-      S.land(i);
-    }
+    if (ctx.transport.running) return ctx.engine?.goto(i);
+    if (S.full) S.leaveFull();
+    ctx.motion.to({ i, f: 0.5 }, { focus: i, owner: 'media' });
   }
 
   // ---- 总控栏读写的接口（ctx.media 由 media.mjs 建立；按属性描述符并入，保留取值函数）

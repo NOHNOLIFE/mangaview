@@ -389,7 +389,7 @@ try {
   // 点区段书签那一项：跳到区段书签的位置并关闭面板。
   await click(p.x, p.y);
   await wait(() => js('document.querySelector(".bm-panel").hidden'));
-  assert.deepEqual(await center(), [5, 0.5]);
+  await wait(async () => JSON.stringify(await center()) === '[5,0.5]', 'slides to the section bookmark'); // 书签跳转滑过去（ctx.motion）
   // 区段书签不是 F / Enter 的停靠点：从这里往后是 3.svg 之后的 8.svg。
   await tap('f');
   await wait(async () => (await center())[0] === 8);

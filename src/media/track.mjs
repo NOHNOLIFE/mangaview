@@ -228,7 +228,8 @@ export function install(ctx, S) {
   const select = (p, type = 'press', { stay = false, page = false } = {}) =>
     setTrack(selectAfter(S.track, { type, player: p }), stay, page);
   const release = (p) => setTrack(selectAfter(S.track, { type: 'gone', player: p }), true);
-  const after = (e) => setTrack(selectAfter(S.track, { auto: S.track?.by === 'auto', ...e }), true);
+  const after = (e) =>
+    setTrack(selectAfter(S.track, { auto: S.track?.by === 'auto' || S.track?.by === 'walk', ...e }), true); // 'walk'：W / S 开始的，同自动播放
   ctx.on('lang', () => {
     for (const p of S.all()) if (p.away) labelAway(p);
   });

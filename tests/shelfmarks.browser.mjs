@@ -118,6 +118,9 @@ try {
   const laid = (n) =>
     wait(async () => Math.abs((await js('parseFloat(reader.firstElementChild.style.height)')) - n * (await ph())) < 1);
   const center = async () => {
+    await js(
+      'new Promise(r=>{let last=-1,n=0,k=0;const f=()=>{const t=reader.scrollTop;if(t===last){if(++n>=3)return r();}else n=0;last=t;if(++k>90)return r();requestAnimationFrame(f);};f();})',
+    ); // 跳转是滑过去的（ctx.motion）：等停稳
     const p = await ph();
     return js(
       `(()=>{const c=Math.round((reader.scrollTop+reader.clientHeight/2)/${p}*100)/100;return [bookTitle.textContent,Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
