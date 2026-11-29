@@ -529,7 +529,7 @@ try {
     'no sections: moves to a book that fits and runs',
   );
   await stopped();
-  // 一本都不符合：两个都开、影音模式，又没有一本书有媒体区段（Mix 的区段删掉），提示没有符合的书，不开始。
+  // 一本都不符合：两个都开、影音模式，又没有一本书有媒体区段（Mix 的区段删掉），提示其他书籍均被折叠，不开始。
   await open('Mix');
   await js(
     `(async()=>{const s=await session(),b=s.current;b.bookmarks=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
@@ -538,7 +538,7 @@ try {
   await mode('media');
   await space();
   await wait(
-    () => js(`document.getElementById('notice').textContent==='No books match the current scroll mode'`),
+    () => js(`document.getElementById('notice').textContent==='All other books are folded. Exit folding first'`),
     'nothing fits',
   );
   assert.equal(await running(), false);

@@ -220,7 +220,7 @@ try {
   assert.deepEqual(audio, {
     art: true,
     filed: true,
-    name: '03 song.wav',
+    name: '03 song', // 缩略图上的文件名不带扩展名（完整的在详情框里）
     music: '#i-music',
     badgeRight: 4,
     badgeAbove: true,
@@ -245,6 +245,8 @@ try {
     true,
     'Not selected, not played',
   );
+  await js("rail('04.svg').scrollIntoView({block:'center'})"); // 正文首尾有保险区，缩略图栏跟随的位置随之略变：先让它完整可见
+  await delay(100);
   r = await rect("rail('04.svg')");
   await click(r.x, r.top + r.height * 0.25);
   await wait(

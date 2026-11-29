@@ -64,7 +64,11 @@ await browserTest(
     const thumb = await js(
       `(t=>({...cell(t),badge:R(t.querySelector(':scope>.bm-type'))}))(document.querySelector('#preview .page[data-name="${SONG}"] .mv-tile.audio'))`,
     );
-    assert.equal(thumb.text.replace(/\s+/g, ' '), SONG, 'The thumbnail strip shows the file name with its extension');
+    assert.equal(
+      thumb.text.replace(/\s+/g, ' '),
+      SONG.replace(/\.wav$/, ''),
+      'The thumbnail strip shows the file name without its extension',
+    );
     // 等打开的动画（缩放淡入）结束再量位置。
     const settle = (sel) =>
       wait(

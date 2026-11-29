@@ -5,15 +5,20 @@
 //   图片区段只管图片：折叠整页都在所有图片区段之外的图片（部分落在区段内的整页保留），本书没有图片区段时图片全部折叠。
 //   音视频区段只管视频、音频：折叠没有自己区段的媒体，本书没有媒体区段时媒体全部折叠。
 //   单文件模式不折叠（由调用方决定，这里不管）。
-// - 连续被折叠的页是一段（runsOf，[[首页, 尾页 + 1), …]），正文里共用一行折叠行（FOLD_H 像素）：collapse 把排版的累计高度改成
-//   段首占一行、段内其余页高度为 0，页序号、书签、阅读位置的坐标体系不变；runAt 二分查找某页所在的段；
+// - 连续被折叠的页是一段（runsOf，[[首页, 尾页 + 1), …]），正文里共用一行折叠行（FOLD_H 像素，含上下各 FOLD_PAD 的外边距），
+//   缩略图栏里共用一个折叠块（FOLD_TILE_H 像素）：collapse 把排版的累计高度改成段首占一行、段内其余页高度为 0，
+//   页序号、书签、阅读位置的坐标体系不变；runAt 二分查找某页所在的段；
 //   阅读焦点落在折叠行上时取哪一页（unfolded）。
 // - 区段内的进度条：音视频区段开着且媒体有自己的区段时，进度条只显示区段的并集 ranges（[{a, b}]，秒，按起点排序、互不重叠，
 //   core/sections.mjs 的 union）：各段首尾相接成一条「区段时间轴」（secLength 总长、toSec 实际时间 → 区段时间、fromSec 反过来），
 //   落在区段之外的定位目标按 secSnap 取到区段内。
 import { EPS } from './playlist.mjs';
 
-export const FOLD_H = 56;
+// 折叠行：内容 56px，上下各留 FOLD_PAD 与相邻的未折叠内容分开（reader/fold.css 用 --fold-pad，由 reader/fold.mjs 设置）。
+export const FOLD_PAD = 12,
+  FOLD_H = 56 + 2 * FOLD_PAD;
+// 缩略图栏里的折叠块（reader/fold.mjs 的 tile）高度：比普通的格子矮。
+export const FOLD_TILE_H = 96;
 // 有没有折叠规则生效（ctx.fold.on）：滚动模式不是混合，或任一区段开关开着。
 export const foldOn = (mode, sectionsImage = false, sectionsMedia = false) =>
   (mode ?? 'mixed') !== 'mixed' || !!sectionsImage || !!sectionsMedia;

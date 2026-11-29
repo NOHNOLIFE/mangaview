@@ -42,14 +42,17 @@ await browserTest(
       requestAnimationFrame(tick);return {stop(){on=false;return out;}};};`);
     await js('reader.focus()');
     const geo = await js(
-      `({T:mvCtx.view.panes[0].starts.at(-1),strip:parseFloat(reader.firstElementChild.style.height),height:mvCtx.view.height,real:reader.scrollHeight})`,
+      `({T:mvCtx.view.total(),strip:parseFloat(reader.firstElementChild.style.height),height:mvCtx.view.height,real:reader.scrollHeight})`,
     );
     assert.ok(geo.T > 4 * LIMIT, 'The book is several windows long: ' + JSON.stringify(geo));
     assert.ok(
       geo.strip <= LIMIT && geo.real <= LIMIT + 4000,
       'The strip in the DOM stays under the limit: ' + JSON.stringify(geo),
     );
-    assert.ok(Math.abs(geo.height - geo.T) <= 1, 'view.height is the whole book: ' + JSON.stringify(geo));
+    assert.ok(
+      Math.abs(geo.height - geo.T) <= 1,
+      'view.height is the whole book (with the zones before and after): ' + JSON.stringify(geo),
+    );
 
     // 一组帧记录：位置单调、相邻帧的位移不超过 step、每帧槽位与书坐标一致；返回换窗次数。
     const smooth = (frames, step, what) => {

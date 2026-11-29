@@ -12,10 +12,14 @@ import { middle } from '../media/pip.mjs';
 // 全图显示：比格子高出 TALL 倍以上的长条页只显示顶部（裁切、底部渐隐），其余按比例完整显示；填充：等比放大铺满格子（长条页同样取顶部）。
 // 瀑布流：每张放进当前最短的一列，高度按页面比例，超长条最多 MAX_RATIO 倍列宽（只显示顶部）；音频按音频的图的比例（关联的封面图，
 // 没有封面时是占位图的正方形，media/art.mjs artRatio），封面拿到后才知道的，拿到后保持选中项的位置重排。
+// 折叠（ctx.fold）：连续被折叠的页（符合搜索与类型过滤的）合成一个折叠块（ctx.fold.tile，带「已折叠」字样），占一格、比格子矮
+// （TILE 倍列宽，网格里在行内居中）；它代表段内的这些页（owner），选中、导航、阅读位置都以它为单位；点击 / Enter 正文定位到对应的折叠行，不改模式。
+// 折叠规则变化（'fold'）时整体重排。
 const GAP = 6,
   MIN_COL = 150,
   TALL = 1.6,
-  MAX_RATIO = 3;
+  MAX_RATIO = 3,
+  TILE = 0.75;
 export function install(ctx, { sheet }) {
   const { fmt, make, main, view } = ctx;
   // ---- 全屏缩略图 ----
@@ -36,6 +40,7 @@ export function install(ctx, { sheet }) {
     artR = ART_RATIO, // 本书音频的图的比例（高 / 宽）
     follow = false,
     hays = [],
+    owner = new Map(), // 被折叠的页 → 代表它的折叠块（段内第一页）的序号
     pm = new Map(),
     spans = [],
     span = null,
@@ -64,6 +69,8 @@ export function install(ctx, { sheet }) {
     show() {
       follow = false;
       layout();
+      here = owner.get(here) ?? here;
+      sel = owner.get(sel) ?? sel;
       if (!items[sel]) sel = shown[0] ?? sel;
       const it = items[sel];
       sc.scrollTop = it ? it.y + it.h / 2 - sc.clientHeight / 2 : 0;
@@ -111,7 +118,7 @@ export function install(ctx, { sheet }) {
       const all = !thumbs.filtered();
       layout();
       thumbs.none(!shown.length);
-      const to = all ? here : items[sel] ? sel : shown[0];
+      const to = all ? here : items[sel] ? sel : (owner.get(sel) ?? shown[0]);
       if (items[to]) {
         if (all) {
           const it = items[to];
@@ -131,6 +138,7 @@ export function install(ctx, { sheet }) {
       cols = [];
       shown = [];
       hays = [];
+      owner = new Map();
       book = null;
       span = null;
       spanKey = '';
@@ -157,8 +165,18 @@ export function install(ctx, { sheet }) {
       heights = Array(n).fill(GAP);
     cols = Array.from({ length: n }, () => []);
     shown = [];
+    owner = new Map();
+    const b = book;
+    let tile = null; // 正在累积的折叠块（被折叠的页连续时同一个）
     items = pages.map((p, i) => {
+      const hid = !!ctx.fold?.hidden?.(i, b);
+      if (!hid) tile = null;
       if ((ks.size && !ks.has(pageKind(p))) || (words.length && !words.every((x) => hayOf(i).includes(x)))) return null;
+      if (hid && tile) {
+        tile.fold.push(i);
+        owner.set(i, tile.i);
+        return null;
+      }
       const k = shown.length;
       shown.push(i);
       let c = k % n;
@@ -167,18 +185,22 @@ export function install(ctx, { sheet }) {
         for (let j = 1; j < n; j++) if (heights[j] < heights[c] - 0.5) c = j;
       }
       const pr = !p.w && pageKind(p) === 'audio' ? artR : (p.h || 1120) / (p.w || 800),
-        h = m ? Math.round(w * Math.min(MAX_RATIO, pr)) : gh;
+        h = hid ? Math.round(Math.min(gh, w * TILE)) : m ? Math.round(w * Math.min(MAX_RATIO, pr)) : gh;
       const it = {
         x: GAP + c * (w + GAP),
-        y: m ? heights[c] : GAP + Math.floor(k / n) * (gh + GAP),
+        y: m ? heights[c] : GAP + Math.floor(k / n) * (gh + GAP) + (hid ? Math.round((gh - h) / 2) : 0),
         w,
         h,
         c,
         r: cols[c].length,
         k,
-        tall: !!p.w && pr > (m ? MAX_RATIO : ratio * TALL),
+        tall: !hid && !!p.w && pr > (m ? MAX_RATIO : ratio * TALL),
       };
-      heights[c] = it.y + h + GAP;
+      if (hid) {
+        tile = Object.assign(it, { i, fold: [i] });
+        owner.set(i, i);
+      }
+      heights[c] = (m ? it.y + h : GAP + Math.floor(k / n) * (gh + GAP) + gh) + GAP;
       cols[c].push(i);
       return it;
     });
@@ -192,8 +214,10 @@ export function install(ctx, { sheet }) {
     node.classList.toggle('tall', it.tall);
   }
   function drop(i) {
-    const node = nodes.get(i);
-    release(node.firstChild);
+    const node = nodes.get(i),
+      f = node.firstChild;
+    if (f.release) f.release();
+    else release(f);
     node.remove();
     nodes.delete(i);
   }
@@ -213,6 +237,20 @@ export function install(ctx, { sheet }) {
       const visible = it.y + it.h >= top && it.y <= top + H,
         page = b.pages[i];
       let node = nodes.get(i);
+      if (!node && it.fold) {
+        // 折叠块：小图、「×N」与「已折叠」由 ctx.fold.tile 画，没有书签角标、区段描边与页码。
+        node = make('div', 'ov-item fold');
+        node.dataset.i = i;
+        node.setAttribute('role', 'option');
+        node.append(ctx.fold.tile(b, it.fold, { n: it.fold.length, caption: true }));
+        node.classList.toggle('sel', i === sel);
+        node.classList.toggle('here', i === here);
+        node.setAttribute('aria-selected', String(i === sel));
+        place(node, i);
+        grid.append(node);
+        nodes.set(i, node);
+      }
+      if (it.fold) return;
       if (!node) {
         node = make('div', 'ov-item');
         node.dataset.i = i;
@@ -386,7 +424,7 @@ export function install(ctx, { sheet }) {
   function card(i) {
     const node = nodes.get(i),
       page = book?.pages[i];
-    if (node && page && pageKind(page) !== 'image') ctx.fileCard?.show(node, { book, page });
+    if (node && page && !items[i]?.fold && pageKind(page) !== 'image') ctx.fileCard?.show(node, { book, page });
     else ctx.fileCard?.hide();
   }
   grid.addEventListener('pointerleave', () => ctx.fileCard?.hide());
@@ -419,7 +457,9 @@ export function install(ctx, { sheet }) {
     thumbs.close();
     if (b && ctx.current === b && s.length === b.pages.length + 1) {
       view.browsing = false;
-      if (pageKind(b.pages[i]) !== 'image') ctx.motion.to({ i, f: 0.5 }, { focus: i, owner: 'thumb' });
+      // 折叠块：落在对应的折叠行中央（view.onRow），不改模式。
+      if (items[i]?.fold) ctx.motion.to({ i, f: 0.5 }, { owner: 'thumb' });
+      else if (pageKind(b.pages[i]) !== 'image') ctx.motion.to({ i, f: 0.5 }, { focus: i, owner: 'thumb' });
       // 落焦到它（书首 / 书尾无法居中时也是它）
       else ctx.motion.to(s[i], { owner: 'thumb' });
     }
@@ -440,6 +480,17 @@ export function install(ctx, { sheet }) {
   );
   ctx.on('select', () => {
     if (thumbs.live() && ctx.current !== book) thumbs.reload();
+  });
+  // 折叠规则变了：格子与折叠块整体重建，选中项与阅读位置换成代表它们的格子。
+  ctx.on('fold', () => {
+    if (!thumbs.dialog.open || !book) return;
+    for (const i of [...nodes.keys()]) drop(i);
+    layout();
+    here = owner.get(here) ?? here;
+    sel = owner.get(sel) ?? (items[sel] ? sel : (shown[0] ?? sel));
+    thumbs.none(!shown.length);
+    select(sel);
+    paint();
   });
   return thumbs;
 }

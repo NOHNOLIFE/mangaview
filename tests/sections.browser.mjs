@@ -106,10 +106,11 @@ try {
   const H = await js('reader.clientHeight'),
     W = await js('reader.clientWidth'),
     ph = W * 1.4;
-  const goto = (n, f) => js(`reader.scrollTop=${n * ph + f * ph - H / 2}`);
+  const Z = 96; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）
+  const goto = (n, f) => js(`reader.scrollTop=${Z + n * ph + f * ph - H / 2}`);
   const center = () =>
     js(
-      `(()=>{const c=(reader.scrollTop+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
+      `(()=>{const c=(reader.scrollTop-${Z}+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
     );
   const store = `import('./src/core/store.mjs')`;
   const record = (title = 'Sections') =>
@@ -738,9 +739,9 @@ try {
 
   // ==== 8. 自定义封面 ====
   // 长条页上加一个书签：封面按卡片比例（高:宽 1.42）以书签位置为中心截取。
-  await js(`reader.scrollTop=${29 * ph}+reader.clientWidth*5*.6-reader.clientHeight/2`);
+  await js(`reader.scrollTop=${Z + 29 * ph}+reader.clientWidth*5*.6-reader.clientHeight/2`);
   await wait(() => js(`document.querySelector('#reader [data-name="29.svg"] img')?.naturalHeight===4000`));
-  await js(`reader.scrollTop=${29 * ph}+reader.clientWidth*5*.6-reader.clientHeight/2`);
+  await js(`reader.scrollTop=${Z + 29 * ph}+reader.clientWidth*5*.6-reader.clientHeight/2`);
   await delay(200);
   await hold();
   await said('Bookmark added');

@@ -96,13 +96,14 @@ try {
   await js('reader.focus()');
   const H = await js('reader.clientHeight'),
     ph = await js('reader.clientWidth*1.4');
-  const goto = (n, f) => js(`reader.scrollTop=${n * ph + f * ph - H / 2}`);
+  const Z = 96; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）：页的位置都从它之后算
+  const goto = (n, f) => js(`reader.scrollTop=${Z + n * ph + f * ph - H / 2}`);
   const center = async () => {
     await js(
       'new Promise(r=>{let last=-1,n=0,k=0;const f=()=>{const t=reader.scrollTop;if(t===last){if(++n>=3)return r();}else n=0;last=t;if(++k>90)return r();requestAnimationFrame(f);};f();})',
     ); // 跳转是滑过去的（ctx.motion）：等停稳
     return js(
-      `(()=>{const c=(reader.scrollTop+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(3)];})()`,
+      `(()=>{const c=(reader.scrollTop-${Z}+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(3)];})()`,
     );
   };
   const record = () =>
@@ -364,7 +365,7 @@ try {
   await tap();
   await wait(async () => (await center())[0] === 9);
   assert.equal(await text(), 'Bookmark 1 / 2');
-  await wait(() => js(`document.querySelector('#reader [data-name="20.svg"]')?.style.top===${9 * ph}+'px'`));
+  await wait(() => js(`document.querySelector('#reader [data-name="20.svg"]')?.style.top===${Z + 9 * ph}+'px'`));
   await menu(300, 400);
   assert.deepEqual(await js(`[...document.querySelectorAll('.bm-item')].map(e=>e.getAttribute('aria-label'))`), [
     'Page 10',
