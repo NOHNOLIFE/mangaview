@@ -1,7 +1,7 @@
 // 发布时与 index.html 的 <title> 版本号一起修改；不自行 skipWaiting，阅读中的窗口保持使用完整旧版本，
 // 用户在「新版本已就绪」的提示里点「立即刷新」（src/reader/update.mjs 发来 'skipWaiting'）才提前接管，随后各窗口重新载入。
 const prefix = 'mangaview-shell:' + self.registration.scope + ':',
-  cacheName = prefix + '2.2.18';
+  cacheName = prefix + '2.2.19';
 const shell = [
     'app.webmanifest',
     'icons/192.png',

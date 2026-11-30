@@ -32,10 +32,10 @@ export function install(ctx, S) {
     stage.where = !page && !S.full && stage.out ? 'out' : 'page';
   }
 
-  // ---- 搬动：同一文档、都在文档里时用 moveBefore（不重新加载、不中断），否则 insertBefore（同一任务内移回文档的媒体不会被暂停）。
+  // ---- 搬动：两头都在文档里时用 moveBefore（不重新加载、不中断），否则 insertBefore（同一任务内移回文档的媒体不会被暂停）。
   function move(child, parent, before = null) {
     if (child.parentNode === parent && child.nextSibling === before) return;
-    if (parent.moveBefore && child.isConnected && parent.isConnected && child.ownerDocument === parent.ownerDocument)
+    if (parent.moveBefore && child.isConnected && parent.isConnected)
       try {
         parent.moveBefore(child, before);
         return;
