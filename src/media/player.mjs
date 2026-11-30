@@ -104,7 +104,6 @@ export function install(ctx, S) {
     el.addEventListener('play', () => {
       if (el.paused) return; // 事件送到前已被后开始的媒体暂停（start 里同步暂停其他媒体），不要反过来暂停它
       for (const q of S.all()) if (q !== p && !q.el.paused) q.el.pause();
-      S.playing = p;
       p.done = false;
       p.userPaused = false;
       p.hop = false;
@@ -119,7 +118,6 @@ export function install(ctx, S) {
     el.addEventListener('pause', () => {
       clearInterval(p.posEvery);
       if (p === S.track) ctx.frames?.keep?.(p);
-      if (S.playing === p) S.playing = null;
       if (p.state === 'ready' && !p.done) {
         p.time = el.currentTime;
         times.set(page, p.time);
@@ -208,7 +206,6 @@ export function install(ctx, S) {
     }
     if (p.state !== 'failed') p.state = 'idle';
     p.wantPlay = false;
-    if (S.playing === p) S.playing = null;
     render(p);
   }
   function dispose(p) {
@@ -294,22 +291,11 @@ export function install(ctx, S) {
       if (p.state === 'idle') load(p);
     }
   }
-  // 用户的播放 / 暂停（点击画面、壳上的按钮、空格）：手动暂停的媒体在离开视窗再回来之前不自动播放。
-  function toggle(p) {
-    if (p.state === 'failed') return;
-    if (p.state === 'ready' && !p.el.paused) {
-      p.userPaused = true;
-      p.el.pause();
-    } else if (p.wantPlay) {
-      p.wantPlay = false;
-      p.userPaused = true;
-    } else start(p);
-  }
   function selfSeek(p, s) {
     p.selfSeek = true;
     p.el.currentTime = s;
     p.time = s;
     progress(p, s);
   }
-  Object.assign(S, { seek, events, load, unload, dispose, start, toggle, selfSeek });
+  Object.assign(S, { seek, events, load, unload, dispose, start, selfSeek });
 }

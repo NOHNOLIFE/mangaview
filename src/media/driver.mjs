@@ -14,13 +14,13 @@
 // - 上一个 / 下一个媒体（总控栏）：自动滚动运行中由自动滚动切换（ctx.engine.goto：滑到居中播放）；否则有当前曲目时在播放列表里切换（不跳转，保持播放或暂停，queue.mjs）；
 //   都不是时在本书里按页序滑到上一个 / 下一个媒体居中、落焦（ctx.motion，两端相接，被折叠的跳过），不播放、不选中。
 // - 播放速率 ctx.transport.playRate 作用于所有媒体元素（含之后加载的），变速不变调（preservesPitch 保持默认）。
-// - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）与当前媒体的名称与时间（now）；变化时派发 ctx.emit('media', 字段名)。
-import { pageKind, shownName } from '../core/model.mjs';
+// - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）；变化时派发 ctx.emit('media', 字段名)。
+import { pageKind } from '../core/model.mjs';
 import { stepIn } from '../core/playlist.mjs';
 
 export function install(ctx, S) {
   const { main } = ctx,
-    { players, times, api } = S;
+    { players, times } = S;
   const start = (...a) => S.start(...a),
     current = (...a) => S.current(...a),
     fileTarget = (...a) => S.target(...a),
@@ -227,19 +227,6 @@ export function install(ctx, S) {
     hasTrack: () => !!S.track,
     run,
     align: (d, step) => align(d, step),
-    // 当前媒体的名称（最末一段）、完整路径、时间与时长（秒）、是否在播放；没有当前媒体时为 null。
-    now() {
-      const p = current();
-      if (!p) return null;
-      const full = shownName(p.page);
-      return {
-        name: full.slice(full.lastIndexOf('/') + 1),
-        full,
-        time: api.time(p),
-        duration: api.duration(p),
-        playing: on(p),
-      };
-    },
   };
   Object.defineProperties(ctx.media, Object.getOwnPropertyDescriptors(bar));
   Object.assign(S, { press, mark: later, markNow: mark, on, pause });

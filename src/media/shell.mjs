@@ -529,11 +529,6 @@ export function install(ctx, S) {
       }
     progress(p);
   }
-  // 登记的按钮的状态变了（字幕开关等）：音频卡片上的重画，文件栏随 'media' 事件（'controls'）重画。
-  function refreshControls() {
-    for (const p of S.all()) renderControls(p);
-    ctx.emit('media', 'controls');
-  }
   function refreshAll() {
     for (const p of S.all()) {
       p.ranges = null;
@@ -554,22 +549,17 @@ export function install(ctx, S) {
   });
   Object.assign(S, {
     button,
-    setLabel,
     build,
-    extraButton,
     layoutControls,
     fitter,
     makeBar,
-    lineOf,
     makeTime,
     paintBar,
     timeWidth,
     sizeTime,
     progress,
-    renderControls,
     render,
     decorate,
-    refreshControls,
     refreshAll,
     fullscreen,
     leaveFull,

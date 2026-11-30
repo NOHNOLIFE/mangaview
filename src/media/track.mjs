@@ -406,11 +406,9 @@ export function install(ctx, S) {
     after,
     stop: () => setTrack(null, true), // 结束后台播放：外部容器的登记与显示位置不变
     inView,
-    centerIndex,
     focusFile,
     land,
     focusSoon,
-    playable,
     target,
     current,
     here,

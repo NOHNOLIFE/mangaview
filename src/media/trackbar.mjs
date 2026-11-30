@@ -40,7 +40,7 @@ const LOOK = {
   bookmark: { icon: 'bookmark-plus', label: 'bmAdd' },
   section: { icon: 'bm-section', label: 'secAdd' },
 };
-export const MARKS = ['bookmark', 'section'];
+const MARKS = ['bookmark', 'section'];
 
 export function trackBar(
   ctx,

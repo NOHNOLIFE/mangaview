@@ -62,7 +62,7 @@ const ICONS = {
 export function install(ctx) {
   addIcons(ICONS);
   // S：子模块之间共享的状态与函数。状态：players 正文里的媒体页节点 → 播放器（不含停放中的当前曲目；全部播放器用 S.all()）、
-  // times 会话内的播放位置、controls / decorators 登记的按钮与装饰、failedPages 打不开的页、playing 正在播放的播放器、
+  // times 会话内的播放位置、controls / decorators 登记的按钮与装饰、failedPages 打不开的页、
   // queued 待接手的播放请求、track 当前曲目（track.mjs）、api 播放器对外的操作；
   // volume / muted（volume.mjs）、only（sections.mjs）由各子模块维护。函数由各子模块安装时登记，经 S 互相调用。
   // 播放器 p 上的 by：谁开始播放它——'user' 后台播放、'scroll' 自动滚动、'auto' 自动播放；hop：播放列表或自动滚动自动切到的（播不了即跳过）。
@@ -72,7 +72,6 @@ export function install(ctx) {
     controls: [],
     decorators: [],
     failedPages: new WeakSet(), // 本次会话里打不开的页：自动切换时跳过
-    playing: null,
     queued: null, // 自动滚动要播放的页 {page,time,play,hop,by}：该页的播放器出现在视窗里时接手
     track: null,
   };
@@ -182,7 +181,6 @@ export function install(ctx) {
     seekBar: (get) => S.makeBar(get),
     timeBox: (get, cls, hud) => S.makeTime(get, cls, hud),
     paintBar: (parts, p, at) => S.paintBar(parts, p, at),
-    timeWidth: (d) => S.timeWidth(d),
     decorate(fn) {
       decorators.push(fn);
       for (const p of S.all())
@@ -196,7 +194,6 @@ export function install(ctx) {
       refreshAll();
     },
     list: () => S.all(),
-    current: () => current(),
     // 某个文件的播放进度 {t, d, playing}（文件详情框用，不读文件）：有播放器时是它的实时值，否则是本次会话记下的或保存的位置、页记录里的时长（未知为 null）。
     position(book, page) {
       const p = find(book, page);
