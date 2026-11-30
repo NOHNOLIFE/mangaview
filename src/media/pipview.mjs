@@ -206,7 +206,6 @@ export function install(ctx) {
       },
       press: () => Q().toggle(),
       playable: (f) => !!f,
-      locate: () => Q().locate(),
       hud,
       after: () => later(),
     });

@@ -153,16 +153,6 @@ try {
   assert.equal(await js(`${bar('loop')}.dataset.loop`), 'file', 'Synced from another window');
   await storage('loopMode', null);
   assert.equal(await js(`${bar('loop')}.dataset.loop`), 'book');
-  // 书里一个区段都没有：开关可以开，提示「本书没有区段书签」。「折叠模式」是二级按钮，弹出层里的两个开关各自独立。
-  await js(`${bar('secMedia')}.click()`);
-  await said('This book has no section bookmarks');
-  assert.equal(await js(`${bar('sections')}.classList.contains('exit')`), true, 'Either switch on: the exit button');
-  assert.deepEqual(await js(`[mvCtx.transport.sectionsImage,localStorage.getItem('mv2:sectionsMedia')]`), [
-    false,
-    'true',
-  ]);
-  await js(`${bar('secMedia')}.click()`);
-  assert.equal(await js(`${bar('sections')}.classList.contains('exit')`), false);
 
   // ---- 播放位置记忆。暂停时记入书目记录（book.mediaPos），重新打开从该处继续；剩余不足 5 秒清除。
   await playAt('03 long.wav', 7);

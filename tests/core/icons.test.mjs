@@ -37,17 +37,7 @@ test('every icon the code names is registered', () => {
 });
 
 // 经「种类 → 图标」的表、按名字取图标的函数间接引用的（名字出现在表项或实参里，所在行没有 icon 字样）。
-const INDIRECT = new Set([
-  'blank',
-  'exit',
-  'fast-forward',
-  'overview',
-  'plus',
-  'rewind',
-  'sec-image',
-  'shuffle',
-  'sliders',
-]);
+const INDIRECT = new Set(['blank', 'exit', 'fast-forward', 'overview', 'plus', 'rewind', 'shuffle', 'sliders']);
 
 test('every registered icon is used somewhere', () => {
   const lines = texts.flatMap(([, text]) => text.split('\n'));

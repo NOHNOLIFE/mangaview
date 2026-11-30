@@ -25,7 +25,7 @@ export function install(ctx, { sheet }) {
   // ---- 全屏缩略图 ----
   // items：每页的位置 {x,y,w,h,c(列),r(列内序号),k(结果内序号),tall}，不符合搜索的页为 null；cols：每列的页序号；shown：符合搜索的页序号。
   // 网格与瀑布流共用这套数据，导航也就一致，且只在结果内移动。
-  // pm：每页的书签标记（ctx.marks.pages），格子一角显示角标；spans：生效的区段，选中带起点或区段书签的页时标出区段覆盖的页（span）。
+  // pm：每页的书签标记（ctx.marks.pages），格子一角显示角标。
   let book = null,
     items = [],
     cols = [],
@@ -42,9 +42,6 @@ export function install(ctx, { sheet }) {
     hays = [],
     owner = new Map(), // 被折叠的页 → 代表它的折叠块（段内第一页）的序号
     pm = new Map(),
-    spans = [],
-    span = null,
-    spanKey = '',
     keyed = false; // 这次选中来自键盘移动：选中后为它弹出文件详情框
   const nodes = new Map();
   const masonry = () => thumbs.mode() === 'masonry';
@@ -63,7 +60,6 @@ export function install(ctx, { sheet }) {
       artFor(b);
       hays = [];
       pm = ctx.marks.pages(b) ?? new Map();
-      spans = ctx.marks.spans(b) ?? [];
       return true;
     },
     show() {
@@ -140,8 +136,6 @@ export function install(ctx, { sheet }) {
       hays = [];
       owner = new Map();
       book = null;
-      span = null;
-      spanKey = '';
     },
   });
   // 搜索：文件名（合并作品含卷的文件夹名和路径），多个词须都出现。
@@ -262,7 +256,6 @@ export function install(ctx, { sheet }) {
         node.classList.toggle('here', i === here);
         node.setAttribute('aria-selected', String(i === sel));
         badge(node, i);
-        inSpan(node, i);
         place(node, i);
         grid.append(node);
         nodes.set(i, node);
@@ -357,47 +350,10 @@ export function install(ctx, { sheet }) {
     node.querySelector(':scope>.mk')?.remove();
     if (m) node.append(ctx.marks.badge(m));
   }
-  // 区段范围：选中（悬停或键盘聚焦）带起点或区段书签的页时，标出这些区段覆盖的所有页（in-sec，两端 sec-a / sec-b）；移到别的页即消失。
-  // 每个区段一圈描边（.ov-ring），嵌套的按层级（ctx.marks.spans 的 lv，最多 3 级）向内缩进一级。叠加层，不改变排布。
-  // span：选中页上起止的区段 [{id,a,b,lv}]，没有为 null。
-  function inSpan(node, i) {
-    const hit = span ? span.filter((s) => i >= s.a && i <= s.b) : [],
-      rings = new Map(); // 层级 → 是否为端点（同一层只画一圈）
-    for (const s of hit) rings.set(s.lv, rings.get(s.lv) || i === s.a || i === s.b);
-    const k = [...rings].join();
-    if (node._sec === k) return;
-    node._sec = k;
-    node.classList.toggle('in-sec', hit.length > 0);
-    node.classList.toggle(
-      'sec-a',
-      hit.some((s) => i === s.a),
-    );
-    node.classList.toggle(
-      'sec-b',
-      hit.some((s) => i === s.b),
-    );
-    for (const r of node.querySelectorAll(':scope>.ov-ring')) r.remove();
-    for (const [lv, end] of rings) {
-      const r = make('i', 'ov-ring' + (end ? ' end' : ''));
-      r.style.setProperty('--lv', lv);
-      node.append(r);
-    }
-  }
-  function showSpan(i) {
-    const next = spans.filter((s) => s.a === i || s.b === i),
-      k = next.map((s) => s.id + ':' + s.lv).join();
-    if (k === spanKey) return;
-    spanKey = k;
-    span = next.length ? next : null;
-    for (const [j, node] of nodes) inSpan(node, j);
-  }
   ctx.on('marks', (b) => {
     if (!thumbs.dialog.open || b !== book) return;
     pm = ctx.marks.pages(b);
-    spans = ctx.marks.spans(b);
     for (const [i, node] of nodes) badge(node, i);
-    spanKey = null;
-    showSpan(sel);
   });
   function select(i, scroll = true) {
     if (!items[i]) return;
@@ -408,7 +364,6 @@ export function install(ctx, { sheet }) {
     nodes.get(sel)?.classList.add('sel');
     nodes.get(sel)?.setAttribute('aria-selected', 'true');
     thumbs.pos.textContent = fmt('ovPos', { n: i + 1, m: items.length });
-    showSpan(i);
     if (scroll) {
       follow = true;
       reveal(i);

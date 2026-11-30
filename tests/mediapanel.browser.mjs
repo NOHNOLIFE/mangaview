@@ -316,13 +316,6 @@ try {
     await js(`import('./src/reader/session.mjs').then(s=>s.current.bookmarks.map(b=>[b.page,typeof b.t]))`),
     [[LONG, 'number']],
   );
-  await js(`el(${JSON.stringify(LONG)}).currentTime=3`);
-  await tap('.mp [data-slot="section"]');
-  await wait(() => js(`!!document.querySelector('.start-pick')?.open`), 'the section button asks for the start');
-  await key('Escape', 'Escape', 27);
-  await wait(() => js(`!document.querySelector('.start-pick')?.open`), 'start picker closed');
-  await reshow(); // Esc 也收起总控栏
-  await openPanel();
   await tap('.mp [data-slot="cover"]');
   await wait(
     () => js(`import('./src/reader/session.mjs').then(s=>!!s.current.customCover)`),

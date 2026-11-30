@@ -190,7 +190,7 @@
     - `rows.mjs`：固定行高的虚拟列表的纯规则：渲染范围（`span`）、居中与露出所需的滚动位置（`centerTop` / `revealTop`）；挂载与回收在 `ui/vrows.mjs`。
     - `scan.mjs`：导入扫描与刷新列目录：文件夹、拖入的句柄、文件选择器的 File 整理成 group（`scan` / `handleGroups` / `looseImages` / `fileGroups` / `looseFiles`），`listDir`，不支持的文件计数（`skipped`）。
     - `scrub.mjs`：横向拖动快进 / 快退的纯逻辑：方向判定（右键跳字幕同用）、位移与时间的换算（起步 2 秒与距离阈值、整秒、回差）。
-    - `sections.mjs`：区段书签的规则：可选的起点、区段的并集、嵌套与交叉的分层（图片区段只在文件名正序下生效的规则在 `marks/list.mjs`）；没有当前曲目时的上一个 / 下一个媒体（`stepIn`）。
+    - `sections.mjs`：没有当前曲目时的上一个 / 下一个媒体（`stepIn`）。
     - `selection.mjs`：当前曲目（选中媒体）与阅读焦点的规则：成为当前曲目、取消，阅读焦点（落焦与保持，不落在被折叠的页上）、空格，当前文件与书签作用的对象。
     - `sidecars.mjs`：同目录的附属文件：.pbf 与外挂字幕按文件名与媒体页配对、记在页上，读它们用的 File（`pbfFile` / `subFile`）；虚拟书的页沿用原页配对的字幕。
     - `sortplan.mjs`：页面排序的数据部分（纯逻辑）：这一次整理用哪种排序、要不要重排、有没有页缺修改时间（`sortPlan`），把结果落到书的记录上（`applySort`）；比较与乱序在 `model.mjs`，界面与读盘在 `reader/sort.mjs`。

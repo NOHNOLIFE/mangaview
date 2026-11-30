@@ -17,7 +17,6 @@ export const ICONS = {
   autoplay: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" stroke-linejoin="round"/>',
   autoscroll: '<path d="M6.5 4.5h11L12 11zM6.5 13h11L12 19.5z" stroke-linejoin="round"/>',
   blank: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>',
-  'bm-end': `<path d="M9 4h6v16H9" ${BRACKET}/>`,
   'bm-section': `<path d="M11.5 4H6v14h5.5M12.5 6H18v14h-5.5" ${BRACKET}/>`,
   'book-next':
     '<path d="M4 19.5v-15A1.5 1.5 0 0 1 5.5 3H20v18H5.5A1.5 1.5 0 0 1 4 19.5z"/><path d="M4 18h16M8.5 10.5H15M12.5 8l2.5 2.5-2.5 2.5"/>',
@@ -103,7 +102,6 @@ export const ICONS = {
   refresh: '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/>',
   rewind: '<path d="m11 19-9-7 9-7zM22 19l-9-7 9-7z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-  'sec-media': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9v6l5-3z"/>',
   settings:
     '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.2a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.2a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.2a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.2a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   shelfmarks: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M10.5 3v18M5.5 7.5h2.5v5l-1.25-1-1.25 1z"/>',

@@ -454,8 +454,6 @@ try {
   assert.equal(await js(`${filterBtn}.getAttribute('aria-pressed')`), 'false');
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await wait(() => js(`!D().querySelector('.pip-pop:popover-open')`), 'the pop closes when the pointer leaves');
-  // 按钮行里没有「影音折叠模式」按钮了（折叠只由滚动模式决定）。
-  assert.equal(await js(`!!pq('.pip-tools [data-id="sections"]')`), false, 'No fold mode button in the window');
 
   // ---- 窗口里的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；不作用到主窗口。
   assert.ok(await js(`toPage('02 song.wav')`));

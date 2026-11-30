@@ -52,7 +52,6 @@ export function install(ctx) {
     target: () => M()?.target() ?? null,
     live: showing,
     press: (f) => f.player && M().press(f.player, 'bar'),
-    locate: ({ book, page }) => M()?.queue?.locate({ book, page }),
     after: () => later(),
   });
   const { head, line, time } = bar;

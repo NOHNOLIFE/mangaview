@@ -21,7 +21,7 @@
 //   {head, name, tools, line, play, seek, time, buttons: {bookmark, section}, setTools(按钮数组), refresh() → 文件或类型是否变了,
 //    states(), progress() → 时间轴是否变了, marks(书?), lang(), file()}。
 //   names：{head, name, tools, line, play, time} 各元素另带的类名；button(id, 图标, 文案 key, 动作) → 按钮元素；
-//   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)；playable(文件)：播放键可用与否（默认要有播放器）；宿主传来的 locate 不再使用（点文件名是开 / 关跟随）；
+//   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)；playable(文件)：播放键可用与否（默认要有播放器）；点文件名是开 / 关跟随（ui/names.mjs）；
 //   after()：按钮点击之后（宿主重画）。
 import { isAv } from '../core/model.mjs';
 import { setIcon, setLabel, say } from '../ui/dom.mjs';

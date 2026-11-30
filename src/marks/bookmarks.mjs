@@ -85,8 +85,6 @@ extend({
     'しおりはすべて折りたたまれた部分にあります',
     '책갈피가 모두 접힌 내용 안에 있습니다',
   ],
-  // secEnd：文件详情框（media/filecard.mjs）还在用的旧文案，待统筹在全部合并后删。
-  secEnd: ['Section bookmark', '区段书签', '区間しおり', '구간 책갈피'],
   smEmpty: [
     'No bookmarks in the current list yet — hold F or Enter while reading to add one',
     '当前列表里还没有书签，阅读时长按 F 或 Enter 添加',
@@ -176,13 +174,5 @@ export function install(ctx) {
     hides: S.hides,
     folds,
     foldItem: S.foldItem,
-    // ---- 待统筹删除 ----
-    entries: (items) => items,
-    spans: () => [],
-    ranges: () => [],
-    mediaRanges: () => new Map(),
-    sectionable: () => true,
-    sectionHint: () => '',
-    canSection: () => true,
   };
 }

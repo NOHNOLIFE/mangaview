@@ -72,11 +72,7 @@ export function install(ctx) {
       doc.body.append(card);
     }
     const same = (a, b) =>
-      a.el === b.el &&
-      a.book === b.book &&
-      a.page === b.page &&
-      (a.mark?.id ?? null) === (b.mark?.id ?? null) &&
-      !!a.mark?.end === !!b.mark?.end;
+      a.el === b.el && a.book === b.book && a.page === b.page && (a.mark?.id ?? null) === (b.mark?.id ?? null);
     function show(el, info, box = null) {
       if (!el?.isConnected || !info?.book || !isAv(info.page)) return hide();
       const next = { el, book: info.book, page: info.page, mark: info.mark ?? null, box };
@@ -150,10 +146,9 @@ export function install(ctx) {
           if (full || !parts.bar.querySelector('.mv-marks')?._sig) ctx.marks.drawBar(parts.bar, book, page, d, null);
         }
       }
-      // 书签：指针指在它（或区段书签那一端）的时间上，它这一对标记高亮，最下一行是它的时间和名称。
+      // 书签：指针指在它的时间上，它的标记高亮，最下一行是它的时间和名称。
       const bm = mark ? book.bookmarks?.find((b) => b.id === mark.id) : null,
-        m = bm ? (mark.end ? bm.end : bm) : null,
-        at = Number.isFinite(m?.t) ? m.t : null;
+        at = Number.isFinite(bm?.t) ? bm.t : null;
       if (pin) {
         pin.hidden = at == null || !d;
         if (at != null && d) {
@@ -162,17 +157,14 @@ export function install(ctx) {
         }
         const layer = parts.bar.querySelector('.mv-marks');
         for (const el of layer?.children ?? [])
-          el.classList.toggle(
-            'hot',
-            !!bm && (el.dataset.sec === bm.id || (el.classList.contains('mark') && +el.dataset.t === bm.t)),
-          );
+          el.classList.toggle('hot', !!bm && el.classList.contains('mark') && +el.dataset.t === bm.t);
       }
       note.hidden = at == null;
       if (full && at != null) {
         const name = ctx.marks?.name(book, bm) ?? '';
         note.replaceChildren(
-          icon(mark.end ? 'bm-end' : 'bookmark'),
-          make('span', '', (mark.end ? t('secEnd') : t('bmWord')) + ' ' + clock(at) + (name ? ' · ' + name : '')),
+          icon('bookmark'),
+          make('span', '', t('bmWord') + ' ' + clock(at) + (name ? ' · ' + name : '')),
         );
       }
     }

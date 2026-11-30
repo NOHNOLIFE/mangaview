@@ -143,12 +143,6 @@ const strings = {
   more: ['More', '更多', 'その他', '더 보기'],
   setToolbar: ['Toolbar', '工具栏', 'ツールバー', '도구 모음'],
   pipPanel: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
-  secOnlyName: [
-    'Image section bookmarks and image fold mode only work with “Filename · ascending”',
-    '图片的区段书签与图片折叠模式只在「文件名 · 正序」下可用',
-    '画像の区間しおりと画像の折りたたみモードは「ファイル名 · 昇順」でのみ使えます',
-    '이미지 구간 책갈피와 이미지 접기 모드는 「파일명 · 오름차순」에서만 사용할 수 있습니다',
-  ],
 };
 export function detect(list) {
   for (const tag of list) {
