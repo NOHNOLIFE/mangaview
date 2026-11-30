@@ -59,11 +59,16 @@ await browserTest(
     // 打开：按钮按下并弹出选项；未知的时长逐个读取（按钮上有进度），读完重算。
     await tap('.deck-tools [data-id="merge"]');
     await wait(() => js(`G().on&&mb.button.getAttribute('aria-pressed')==='true'&&mb.open()`), 'on, options shown');
-    assert.deepEqual(await js(`JSON.parse(localStorage.getItem('mv2:playMerge'))`), {
-      on: true,
-      minutes: 30,
-      force: false,
-    });
+    assert.deepEqual(
+      await js(
+        `JSON.parse((v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').playMerge))`,
+      ),
+      {
+        on: true,
+        minutes: 30,
+        force: false,
+      },
+    );
     assert.equal(await js(`mb.pop.querySelector('[aria-pressed="true"]').dataset.min`), '30');
     await js(`G().set({minutes:10})`); // 10「分钟」= 5 秒
     await wait(
@@ -134,11 +139,16 @@ await browserTest(
     await wait(() => js(`!G().on`), 'off again');
     assert.equal(await js(`tl('c1.wav')`), null);
     await js(`G().set({on:true,force:true})`);
-    assert.deepEqual(await js(`JSON.parse(localStorage.getItem('mv2:playMerge'))`), {
-      on: true,
-      minutes: 10,
-      force: true,
-    });
+    assert.deepEqual(
+      await js(
+        `JSON.parse((v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').playMerge))`,
+      ),
+      {
+        on: true,
+        minutes: 10,
+        force: true,
+      },
+    );
     assert.deepEqual(await js(`tl('c4.wav',1)`), { i: 1, n: 3, s: ['c4.wav:0-5'] });
     assert.deepEqual(await js(`tl('c4.wav',5.5)`), { i: 2, n: 3, s: ['c4.wav:5-6', 'c5.wav:0-1.5', 'c6.wav:0-2.8'] });
     assert.match(await js('mb.button.title'), /10 分钟 · 强制切分/);
@@ -180,7 +190,12 @@ await browserTest(
     await js(`G().set({on:false})`);
     assert.equal(await js(`tl('c6.wav')`), null);
     assert.equal(await js(`mb.button.getAttribute('aria-pressed')`), 'false');
-    assert.equal(await js(`JSON.parse(localStorage.getItem('mv2:playMerge')).on`), false);
+    assert.equal(
+      await js(
+        `JSON.parse((v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').playMerge)).on`,
+      ),
+      false,
+    );
     await js('view.destroy();box.remove()');
     return (
       'merged progress bar: lengths read only while on with the panel open (progress on the button), segments without and with forced cuts, timelineOf / seek across files, the next file prepared (gap ' +

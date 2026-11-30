@@ -33,9 +33,7 @@ try {
   const running = async () => (await js(`${B('play')}.getAttribute('aria-pressed')`)) === 'true';
   const playing = () =>
     js(`[...reader.querySelectorAll('video,audio')].filter(m=>!m.paused).map(m=>m.closest('.page').dataset.name)`);
-  await js(
-    `localStorage.setItem('mv2:scrollRate','4');dispatchEvent(new StorageEvent('storage',{key:'mv2:scrollRate',newValue:'4',storageArea:localStorage}))`,
-  );
+  await js('mvCtx.transport.setScrollRate(4)');
   await js(`${B('mode-mixed')}.click()`);
   await js('reader.scrollTop=0;reader.focus()');
   await js('frame()');

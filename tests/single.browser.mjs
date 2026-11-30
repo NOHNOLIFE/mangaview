@@ -61,7 +61,7 @@ try {
     cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await size(800, 900);
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','true');window.wheelOn=0;{const a=EventTarget.prototype.addEventListener,r=EventTarget.prototype.removeEventListener;EventTarget.prototype.addEventListener=function(t,f,o){if(t==='wheel'&&o&&o.passive===false&&this.id==='reader')wheelOn++;return a.call(this,t,f,o)};EventTarget.prototype.removeEventListener=function(t,f,o){if(t==='wheel'&&this.id==='reader')wheelOn--;return r.call(this,t,f,o)};}`, // 自动播放默认关闭，这里测开启时的行为
+    source: `localStorage.setItem('mv2:play',JSON.stringify({...JSON.parse(localStorage.getItem('mv2:play')||'{}'),autoplay:true}));window.wheelOn=0;{const a=EventTarget.prototype.addEventListener,r=EventTarget.prototype.removeEventListener;EventTarget.prototype.addEventListener=function(t,f,o){if(t==='wheel'&&o&&o.passive===false&&this.id==='reader')wheelOn++;return a.call(this,t,f,o)};EventTarget.prototype.removeEventListener=function(t,f,o){if(t==='wheel'&&this.id==='reader')wheelOn--;return r.call(this,t,f,o)};}`, // 自动播放默认关闭，这里测开启时的行为
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
@@ -464,14 +464,11 @@ try {
   await wait(() => js(`bookTitle.textContent==='Single'`));
   assert.equal(await aligned(), '07.svg', 'Switching books keeps the page');
   assert.match(await js('bookMeta.textContent'), /^8 \/ 12/, 'Page number');
-  // 别的窗口切换单文件模式：跟随，仍停在同一页。
-  const storage = (v) =>
-    js(
-      `(()=>{const key='mv2:singleFile',v=${JSON.stringify(JSON.stringify(v))};localStorage.setItem(key,v);dispatchEvent(new StorageEvent('storage',{key,newValue:v,storageArea:localStorage}));})()`,
-    );
+  // 单文件模式在状态里被切换（总控栏之外）：跟随，仍停在同一页。
+  const storage = (v) => js(`mvCtx.transport.setSingle(${JSON.stringify(v)})`);
   await storage(false);
   await wait(() => js(`!reader.classList.contains('single-file')`));
-  assert.equal((await js('frame().then(probe)')).name, '07.svg', 'Synced from another window: same page');
+  assert.equal((await js('frame().then(probe)')).name, '07.svg', 'Toggled from the state: same page');
   await storage(true);
   assert.equal(await aligned(), '07.svg');
   t.pass(

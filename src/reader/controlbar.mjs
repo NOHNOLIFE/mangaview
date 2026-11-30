@@ -346,7 +346,6 @@ export function install(ctx) {
   ctx.on('synced', (book) => book === ctx.current && syncTransport());
   // 开关与模式的状态随时更新（不显示时也保持最新，开销很小）。
   ctx.on('transport', syncTransport);
-  ctx.on('pref', (key) => key === 'autoplay' && syncAutoplay()); // 别的窗口改了自动播放
   ctx.on('media', (key) => key === 'full' && dock()); // 视频全屏时不停靠
   ctx.on('lang', () => showing() && (syncAll(), fit()));
   window.addEventListener('keydown', (e) => {

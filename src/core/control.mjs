@@ -72,7 +72,7 @@ export function rowPlan(width, size = ROW_SIZE) {
   }
   return { hidden, more: hidden.size > 0 };
 }
-// 循环（总控栏的轮换按钮，设置类偏好 'loopMode'）：'file' 单文件循环、'book' 本书循环（默认）、'books' 跨书循环，没有"不循环"。
+// 循环（总控栏的轮换按钮，运行时类偏好 'loopMode'）：'file' 单文件循环、'book' 本书循环（默认）、'books' 跨书循环，没有"不循环"。
 // 点击按 LOOPS 的顺序轮换（滚动模式按 MODES 的顺序，轮换见 core/cycle.mjs 的 step）。读入：合法值原样，其余为本书循环。
 export const LOOPS = ['file', 'book', 'books'];
 export const loopOf = (v) => (LOOPS.includes(v) ? v : 'book');

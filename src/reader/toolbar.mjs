@@ -36,11 +36,12 @@ const row = bar.querySelector('.bar-tools');
 const flow = [...row.children];
 const isTool = (el) => el.classList.contains('tb');
 const keyOf = (el) => el.dataset.act ?? el.dataset.id;
-// 窄窗口时收进「⋯」的先后（按钮的 data-act，GitHub 链接是 data-id）：GitHub、帮助、添加到散图图集、添加、适应宽度、排序、刷新；
+// 窄窗口时收进「⋯」的先后（按钮的 data-act，GitHub 链接是 data-id）：GitHub、帮助、窗口副本、添加到散图图集、添加、适应宽度、排序、刷新；
 // 书架书签栏、缩略图栏、全屏留到最后；书签、设置（以及别的模块登记、不在此表里的按钮）从不收起。
 export const COLLAPSE = [
   'github',
   'help',
+  'clone',
   'files',
   'folder',
   'fit',
@@ -170,7 +171,23 @@ export function bindBar() {
       if (!toolbar.contains(document.activeElement) && !toolbar.matches(':hover')) showBar(false);
     });
 }
+// 窗口副本：新开一个同样的应用窗口。先把阅读位置与本窗口的整套播放设置写入存档（ctx.flush、ctx.prefs.save），新窗口照常启动，读到的就是这本书、这个位置和这套设置
+// （播放列表、播放器模式不复制）。应用窗口里（不是浏览器标签页）新窗口为 popup，宽高与当前窗口相同、位置向右下偏移 OFFSET；浏览器标签页里开新标签页。
+const OFFSET = 32;
+function cloneWindow(ctx) {
+  ctx.flush();
+  ctx.prefs.save();
+  const app = !matchMedia('(display-mode: browser)').matches;
+  window.open(
+    location.href,
+    '_blank',
+    app
+      ? `popup,width=${innerWidth},height=${innerHeight},left=${window.screenX + OFFSET},top=${window.screenY + OFFSET}`
+      : undefined,
+  );
+}
 export function install(ctx) {
+  ctx.actions.clone = () => cloneWindow(ctx);
   // 按钮只显示图标（操作栏放不下时也只显示图标）：把（已本地化的）文字写进 title 作为悬停提示，切换语言时同步。
   const tips = () => {
     for (const el of bar.querySelectorAll('.tb')) el.title = el.querySelector('span')?.textContent ?? '';

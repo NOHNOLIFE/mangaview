@@ -305,9 +305,21 @@ try {
   assert.ok((await B.js('window.__reads')).includes('d0.svg'), 'After the holder closes another window takes over');
   await B.js('shelf.close()');
 
-  // ---- 全局操作：B 还原默认设置、清空数据，C 自动重新载入并提示原因；清空后不被 C 写回。
+  // ---- 播放设置（运行时类偏好）各窗口独立：新开的窗口读到最后写入的整套，之后互不影响。
+  const play = (p, expr) => p.js(`import('./src/core/prefs.mjs').then(m=>{${expr}})`);
+  const rates = (p) => p.js(`import('./src/core/prefs.mjs').then(m=>[m.get('scrollRate'),m.get('loopMode')])`);
+  await play(B, "m.put('scrollRate',2)");
   C = await open('C');
   await booted(C);
+  assert.deepEqual(await rates(C), [2, null], 'A new window reads the last written whole set');
+  await play(C, "m.put('loopMode','file')");
+  await delay(300);
+  assert.deepEqual(await rates(B), [2, null], 'B is not affected by C');
+  await play(B, "m.put('scrollRate',3)");
+  await delay(300);
+  assert.deepEqual(await rates(C), [2, 'file'], 'C is not affected by B');
+
+  // ---- 全局操作：B 还原默认设置、清空数据，C 自动重新载入并提示原因；清空后不被 C 写回。
   await C.js('window.__before=1');
   await act(B, 'settings');
   await wait(() => B.js('document.getElementById("settings").open'));
@@ -345,7 +357,7 @@ try {
   const errors = [A, B, C].flatMap((p) => p.errors);
   assert.deepEqual(errors, []);
   t.pass(
-    'two windows add a bookmark each and both show two, saves merge over the latest record and keep unknown fields, rename / move reflected within a second, settings sync while layout stays per window, deletions switch away and are never written back, background disk work runs in one window and is taken over, global operations reload other windows, database upgrade yields',
+    'two windows add a bookmark each and both show two, saves merge over the latest record and keep unknown fields, rename / move reflected within a second, settings sync while layout and playback settings stay per window and a new window reads the last written set, deletions switch away and are never written back, background disk work runs in one window and is taken over, global operations reload other windows, database upgrade yields',
   );
 } finally {
   for (const ws of sockets)

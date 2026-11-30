@@ -228,7 +228,7 @@ try {
   );
   assert.deepEqual(
     await js(
-      `[localStorage.getItem('mv2:playTypes'),qev.includes('types'),qev.includes('list'),mvCtx.media.queue.filtering()]`,
+      `[(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').playTypes),qev.includes('types'),qev.includes('list'),mvCtx.media.queue.filtering()]`,
     ),
     ['["audio"]', true, true, true],
   );
@@ -338,7 +338,7 @@ try {
   await js(`mvCtx.media.queue.setMarked(true)`);
   assert.deepEqual(
     await js(
-      `[mvCtx.media.queue.items().every(x=>x.filtered),localStorage.getItem('mv2:playMarked'),mvCtx.media.queue.filtering()]`,
+      `[mvCtx.media.queue.items().every(x=>x.filtered),(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').playMarked),mvCtx.media.queue.filtering()]`,
     ),
     [true, 'true', true],
     'Bookmarked only: no bookmarks yet',
@@ -459,9 +459,7 @@ try {
   await js(`mvClearQueue()`);
 
   // ---- 自动播放开始的视频：离开视窗即暂停并取消，不接续。
-  await js(
-    `localStorage.setItem('mv2:autoplay','true');dispatchEvent(new StorageEvent('storage',{key:'mv2:autoplay',newValue:'true',storageArea:localStorage}))`,
-  );
+  await js("mvCtx.put('autoplay',true)");
   assert.ok(await js(`toPage('04 clip.webm')`));
   const [rx, ry] = await js(
     `(()=>{const r=reader.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
@@ -471,9 +469,7 @@ try {
   assert.equal(await js(`mvCtx.media.queue.track().by`), 'auto');
   await js('reader.scrollTop=0');
   await wait(() => js(`track()===null&&on().length===0`), 'autoplayed video paused and released when it leaves');
-  await js(
-    `localStorage.setItem('mv2:autoplay','false');dispatchEvent(new StorageEvent('storage',{key:'mv2:autoplay',newValue:'false',storageArea:localStorage}))`,
-  );
+  await js("mvCtx.put('autoplay',false)");
 
   await js('box.remove()');
   t.pass(

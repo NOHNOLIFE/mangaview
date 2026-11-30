@@ -366,7 +366,19 @@ try {
   assert.equal((await box('#tab')).top, 48);
   // 任何宽度下面板高度都是 BAR_H、一行不换行不溢出；放不下时按固定顺序把次要按钮收进「⋯」（弹层里按钮带文字、点击照常工作），一组全被收起时分隔线不显示。
   await js(`document.documentElement.style.removeProperty('--top')`);
-  const order = ['github', 'help', 'files', 'folder', 'fit', 'sort', 'refresh', 'shelfmarks', 'preview', 'full'];
+  const order = [
+    'github',
+    'help',
+    'clone',
+    'files',
+    'folder',
+    'fit',
+    'sort',
+    'refresh',
+    'shelfmarks',
+    'preview',
+    'full',
+  ];
   const fits = (w) =>
     js(`(()=>{const b=bar.getBoundingClientRect(),t=barTitle.getBoundingClientRect(),row=bar.querySelector('.bar-tools'),more=row.querySelector('[data-id="more"]'),pop=bar.querySelector('.bar-more-pop');
     const key=e=>e.dataset.act??e.dataset.id,rowItems=[...row.children].filter(e=>!e.hidden);
@@ -658,8 +670,33 @@ try {
     await key('Escape', 'Escape');
     await wait(() => js('document.querySelector(".bm-panel").hidden'));
   }
+  // ---- 窗口副本：点击后先把整套播放设置写入存档、再 window.open（替身）；浏览器标签页里不带窗口特性，应用窗口里是同样大小的 popup。
+  {
+    await js(
+      `window.opened=[];window.open=(...a)=>{opened.push(a);return null;};mvCtx.transport.setScrollRate(2.5);localStorage.removeItem('mv2:play')`,
+    );
+    await js(`document.querySelector('#bar [data-act="clone"]').click()`);
+    assert.deepEqual(
+      await js(
+        `[opened.length,opened[0][0]===location.href,opened[0][1],opened[0][2]??null,JSON.parse(localStorage.getItem('mv2:play')).scrollRate]`,
+      ),
+      [1, true, '_blank', null, 2.5],
+      'A new tab after writing the whole set',
+    );
+    await js(
+      `window.mm=matchMedia;matchMedia=()=>({matches:false});document.querySelector('#bar [data-act="clone"]').click()`,
+    );
+    await wait(() => js('opened.length===2'));
+    await js('matchMedia=mm');
+    const features = await js('opened[1]?.[2]');
+    assert.match(
+      String(features),
+      /^popup,width=\d+,height=\d+,left=-?\d+,top=-?\d+$/,
+      'An app window opens a popup: ' + JSON.stringify(await js('opened')),
+    );
+  }
   t.pass(
-    'system context menu blocked except in text boxes (bubbling kept, bookmark panel still opens), name area icon highlighted on hover / keyboard focus without moving, 48px edge zone on the top, left and right, 72px at the bottom, T shows / hides the toolbar and the control bar together, name area (one line, 320px, opens the shelf by click or Enter), position shows read / total with stable button positions, no text selection in buttons, top edge popup, centred icon row with tooltips, title row, leave to fade out, no corner menu button, keyboard access, edgeTop off, bottom control bar, click pages only, WCO-safe top, wrapping in narrow windows, Esc / T, WASD / arrow keys',
+    'a window copy opens after the playback settings are written, system context menu blocked except in text boxes (bubbling kept, bookmark panel still opens), name area icon highlighted on hover / keyboard focus without moving, 48px edge zone on the top, left and right, 72px at the bottom, T shows / hides the toolbar and the control bar together, name area (one line, 320px, opens the shelf by click or Enter), position shows read / total with stable button positions, no text selection in buttons, top edge popup, centred icon row with tooltips, title row, leave to fade out, no corner menu button, keyboard access, edgeTop off, bottom control bar, click pages only, WCO-safe top, wrapping in narrow windows, Esc / T, WASD / arrow keys',
   );
 } finally {
   await t.close();

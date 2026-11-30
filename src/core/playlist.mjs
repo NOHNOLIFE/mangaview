@@ -6,11 +6,11 @@ import { clipOf } from './timeline.mjs';
 // ---- 播放列表（后台播放，media/queue.mjs）：有序的项（书 + 文件，可以跨书），只在本窗口内存里。
 // 下面的函数按项在列表里的序号工作：ok[k] 为第 k 项可接续（没有被过滤、播得了），cur 为当前曲目的序号
 // （不在列表里时可以是两项之间的小数，如 1.5 表示在第 1、2 项之间）。
-// 循环范围（设置类偏好 'playScope'）：'file' 单文件 | 'list' 列表（默认）| 'books' 跨书，都循环；不认识的值读作列表。
+// 循环范围（运行时类偏好 'playScope'）：'file' 单文件 | 'list' 列表（默认）| 'books' 跨书，都循环；不认识的值读作列表。
 export const SCOPES = ['file', 'list', 'books'];
 export const scopeOf = (v) => (SCOPES.includes(v) ? v : 'list');
 // 画中画的循环范围按钮按 SCOPES 的顺序轮换（ui/cycle.mjs）。
-// 过滤（设置类偏好）：类型 'playTypes'（音频、视频，可多选，全不选即不限；读入时只留认识的值，按固定顺序）、
+// 过滤（运行时类偏好）：类型 'playTypes'（音频、视频，可多选，全不选即不限；读入时只留认识的值，按固定顺序）、
 // 「只含书签」'playMarked'（文件上至少有一个书签）。被过滤的项留在列表里，只是接续、上一个 / 下一个跳过它们。
 const KINDS = ['audio', 'video'];
 export const typesOf = (v) => (Array.isArray(v) ? KINDS.filter((k) => v.includes(k)) : []);

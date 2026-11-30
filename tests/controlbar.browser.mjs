@@ -88,11 +88,6 @@ try {
       `(()=>{const n=node(${JSON.stringify(name)});if(!n)return false;const d=n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2;return Math.abs(d)<2||(d<0&&reader.scrollTop<1)||(d>0&&reader.scrollTop>=reader.scrollHeight-reader.clientHeight-1);})()`,
     );
   const text = (id) => js(`${B(id)}.textContent`);
-  // 模拟别的窗口写了某个偏好（localStorage + storage 事件）。
-  const storageEvent = (k, v) =>
-    js(
-      `(()=>{const key='mv2:${k}',v=${JSON.stringify(JSON.stringify(v))};localStorage.setItem(key,v);dispatchEvent(new StorageEvent('storage',{key,newValue:v,storageArea:localStorage}));})()`,
-    );
 
   // ---- 布局。总控栏固定两行（文件行 + 控制行，各 44px），总高 BAR_H，阅读区底部居中、离底边 --bar-gap；控制行：圆形的「自动滚动」在正中（相对整个栏），
   // 左边是 [上一本 书首 书尾 下一本]（靠左）与 [滚动速率 滚动模式]（紧贴主按钮），右边是 [单文件模式 循环 自动播放]（紧贴主按钮）与 [固定]（靠右）；没有分隔线。
@@ -303,7 +298,13 @@ try {
     );
     await tap('#controlbar [data-id="autoplay"]');
     assert.deepEqual(await look(), ['true', null, TIP, TIP, '#i-autoplay', true], 'A click switches it on');
-    assert.equal(await js(`localStorage.getItem('mv2:autoplay')`), 'true', 'Saved in the same preference');
+    assert.equal(
+      await js(
+        `(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').autoplay)`,
+      ),
+      'true',
+      'Saved in the same preference',
+    );
     await wait(
       () => js(`getComputedStyle(${ap}).backgroundColor.startsWith('rgba(255, 122, 89')`),
       'accent tinted while on',
@@ -312,10 +313,14 @@ try {
     await shot('controlbar-autoplay');
     await js(`${ap}.click()`);
     assert.deepEqual((await look())[0], 'false', 'Click again: off');
-    assert.equal(await js(`localStorage.getItem('mv2:autoplay')`), 'false');
-    // 别的窗口改了偏好：按钮跟随
-    await storageEvent('autoplay', true);
-    assert.deepEqual([(await look())[0], await js(`mvCtx.get('autoplay')`)], ['true', true], 'Follows another window');
+    assert.equal(
+      await js(
+        `(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').autoplay)`,
+      ),
+      'false',
+    );
+    await js(`${ap}.click()`);
+    assert.deepEqual([(await look())[0], await js(`mvCtx.get('autoplay')`)], ['true', true], 'On again');
     // 图片模式：不可用（aria-disabled，不是 disabled），开着的保持按下，点击说明原因、不切换
     await js(`${B('mode-comic')}.click()`);
     await wait(() => js(`+getComputedStyle(${ap}).opacity<0.5`), 'dimmed'); // 透明度有过渡
@@ -373,7 +378,11 @@ try {
     ],
     'Three states, one icon each',
   );
-  assert.equal(await js(`localStorage.getItem('mv2:loopMode')`), '"book"', 'Saved');
+  assert.equal(
+    await js(`(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').loopMode)`),
+    '"book"',
+    'Saved',
+  );
   // 滑杆按 0.1 一档：任意位置都落在 0.1 档上，显示一位小数即真实值。
   assert.equal(await js(`${pop('scrollRate')}.querySelector('input').step`), '0.1');
   for (const [v, shown] of [
@@ -426,7 +435,13 @@ try {
   await wheel('#controlbar [data-id="scrollRate"]', 100);
   await wheel('#controlbar [data-id="scrollRate"]', 100);
   assert.equal(await text('scrollRate'), '0.9');
-  await wait(() => js(`localStorage.getItem('mv2:scrollRate')==='0.9'`), 'scroll rate saved');
+  await wait(
+    () =>
+      js(
+        `(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').scrollRate)==='0.9'`,
+      ),
+    'scroll rate saved',
+  );
   // 键盘聚焦同样弹出；方向键逐档调整（不滚动正文），Esc 收起。
   await key('Shift', 'ShiftLeft', 16);
   await js(`${B('scrollRate')}.focus()`);
@@ -456,17 +471,24 @@ try {
   assert.ok(await js(`toPage('03 b.wav')`));
   await wait(() => js(`el('03 b.wav')?.readyState>=1&&el('03 b.wav').playbackRate===1.5`));
 
-  // ---- 偏好：全部登记为设置类（「还原默认设置」重置），持久化，别的窗口改动即时生效。
+  // ---- 偏好：全部是运行时类偏好（各窗口独立，「还原默认设置」重置），持久化在同一个键里。
   assert.equal(
     await js(
-      `import('./src/core/prefs.mjs').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','autoplay'].every(k=>m.prefs.has(k)))`,
+      `import('./src/core/prefs.mjs').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','autoplay'].every(k=>m.runtime.has(k)))`,
     ),
     true,
   );
+  const SETTER = {
+    playMode: 'setMode',
+    scrollRate: 'setScrollRate',
+    playRate: 'setPlayRate',
+    singleFile: 'setSingle',
+    loopMode: 'setLoop',
+  };
   const storage = (k, v) =>
-    js(
-      `(()=>{const key='mv2:${k}',v=${JSON.stringify(JSON.stringify(v))};if(v==='null')localStorage.removeItem(key);else localStorage.setItem(key,v);dispatchEvent(new StorageEvent('storage',{key,newValue:v==='null'?null:v,storageArea:localStorage}));})()`,
-    );
+    k === 'autoplay'
+      ? js(`(()=>{const b=${B('autoplay')};if((b.getAttribute('aria-pressed')==='true')!==${!!v})b.click();})()`)
+      : js(`mvCtx.transport.${SETTER[k]}(${JSON.stringify(v)})`);
   await storage('playMode', 'media');
   await storage('scrollRate', 2);
   await storage('loopMode', 'file');
@@ -477,7 +499,7 @@ try {
     js(
       `[${B('mode-media')}.getAttribute('aria-pressed'),${B('scrollRate')}.textContent,${B('loop')}.dataset.loop,${B('single')}.getAttribute('aria-pressed'),${B('autoplay')}.getAttribute('aria-pressed'),mvCtx.transport.playRate,el('03 b.wav').playbackRate]`,
     );
-  assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', 0.8, 0.8], 'Synced from another window');
+  assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', 0.8, 0.8], 'Set in this window');
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Deck'`), 'reloaded');
   await js(helpers);

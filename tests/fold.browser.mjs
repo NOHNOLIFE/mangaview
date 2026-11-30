@@ -24,7 +24,7 @@ await browserTest(
     // 折叠只由滚动模式决定：旧的两个折叠开关（偏好、setter、getter）不存在。
     assert.deepEqual(
       await js(
-        `import('./src/core/prefs.mjs').then(m=>[mvCtx.transport.setSectionsImage,mvCtx.transport.setSectionsMedia,mvCtx.transport.sectionsImage,mvCtx.transport.sectionsMedia,m.prefs.has('sectionsImage'),m.prefs.has('sectionsMedia'),m.prefs.has('playMode')])`,
+        `import('./src/core/prefs.mjs').then(m=>[mvCtx.transport.setSectionsImage,mvCtx.transport.setSectionsMedia,mvCtx.transport.sectionsImage,mvCtx.transport.sectionsMedia,m.prefs.has('sectionsImage'),m.prefs.has('sectionsMedia'),m.runtime.has('playMode')])`,
       ),
       [null, null, null, null, false, false, true],
     );
@@ -314,7 +314,7 @@ await browserTest(
     await js(`${T}.start()`);
     assert.notEqual(await js('mvCtx.current.title'), 'Snd', 'Starting moves to a book that fits');
     await js(`${T}.stop()`);
-    // 进入、退出、切换折叠（滚动模式，本窗口或别的窗口同步过来的）即停止自动滚动。
+    // 进入、退出、切换折叠（滚动模式）即停止自动滚动。
     const runs = () => js(`${T}.running`);
     await js(`${T}.start()`);
     assert.equal(await runs(), true);
@@ -327,10 +327,6 @@ await browserTest(
     await js(`${T}.setMode('comic')`);
     await js(`${T}.start()`);
     assert.equal(await runs(), true);
-    await js(
-      `dispatchEvent(new StorageEvent('storage',{key:'mv2:playMode',newValue:JSON.stringify('mixed'),storageArea:localStorage}))`,
-    );
-    assert.equal(await js(`[${T}.mode,${T}.running]+''`), 'mixed,false', 'So does a change synced from another window');
     await js(`${T}.setMode('comic')`);
     // 其余的书都被整本折叠（读列表里只剩 Snd，它没有图片）：图片模式下这本书整本被折叠。
     await js(`window.rl0=mvCtx.readingList;`);

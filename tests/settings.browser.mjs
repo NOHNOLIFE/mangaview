@@ -281,6 +281,8 @@ try {
   assert.equal(await js(`${resetBtn}.textContent`), '还原默认设置');
   assert.match(await js(`settings.querySelector('.set-foot small').textContent`), /书、书签、标签和阅读进度不受影响/);
   await shot('settings-reset');
+  await js(`mvCtx.put('scrollRate',2)`); // 播放设置（运行时类偏好，存在 mv2:play）也在重置范围内
+  assert.ok(await js(`!!localStorage.getItem('mv2:play')`));
   const kept = await state();
   await js(answerConfirm(false) + `;${resetBtn}.click()`);
   await delay(300);
@@ -306,6 +308,7 @@ try {
     'shelfFilter',
     'shelfView',
     'shelfmarksWidth',
+    'play',
   ].map((k) => 'mv2:' + k);
   for (const k of prefKeys) assert.equal(s.ls[k], undefined, k + ' is reset');
   for (const [k, v] of Object.entries(kept.ls)) if (!prefKeys.includes(k)) assert.equal(s.ls[k], v, k + ' is kept');

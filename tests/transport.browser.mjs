@@ -61,11 +61,10 @@ try {
     );
   };
   for (const name of ['Strip', 'Tail', 'Mix', 'Next']) await addFolder(name);
-  await js(`localStorage.setItem('mv2:autoplay','false')`); // 自动播放的规则在后面单独检查
-  const storage = (k, v) =>
-    js(
-      `(()=>{const key='mv2:${k}',v=${JSON.stringify(JSON.stringify(v))};if(v==='null')localStorage.removeItem(key);else localStorage.setItem(key,v);dispatchEvent(new StorageEvent('storage',{key,newValue:v==='null'?null:v,storageArea:localStorage}));})()`,
-    );
+  await js(`mvCtx.put('autoplay',false)`); // 自动播放的规则在后面单独检查
+  // 播放设置是各窗口独立的运行时类偏好：直接用本窗口的设置函数（null：回到默认值）。
+  const SETTER = { playMode: 'setMode', scrollRate: 'setScrollRate', singleFile: 'setSingle', loopMode: 'setLoop' };
+  const storage = (k, v) => js(`mvCtx.transport.${SETTER[k]}(${JSON.stringify(v)})`);
   const B = (id) => `document.querySelector('#controlbar [data-id="${id}"]')`;
   const running = async () => (await js(`${B('play')}.getAttribute('aria-pressed')`)) === 'true';
   // Shift+空格 = 总控栏的「自动滚动」；不带 Shift 的空格在文件栏是媒体时只播放 / 暂停它（见 background.browser.mjs）。

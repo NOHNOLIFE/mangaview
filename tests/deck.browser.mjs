@@ -222,15 +222,11 @@ try {
     await js(`(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin')])(pq('.deck-name > .name-btn'))`),
     ['false', true],
   );
-  await js(`reader.scrollTop=0`); // 滚走：打开跟随时回到当前曲目
+  await js(`reader.scrollTop=0`); // 滚走：播放器开着时正文被盖住，打开跟随不滚动（退出后才定位，见 follow.browser.mjs）
   await js(`pq('.deck-name > .name-btn').click()`);
-  await wait(
-    () =>
-      js(
-        `(()=>{const n=node('05 b.wav');return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
-      ),
-    'turning follow on locates the track',
-  );
+  await wait(() => js('mvCtx.media.follow.on'), 'follow on');
+  await delay(300);
+  assert.equal(await js('reader.scrollTop'), 0, 'Turning follow on does not scroll while the player is open');
   assert.deepEqual(
     await js(`(b=>[b.getAttribute('aria-pressed'),b.title])(pq('.deck-name > .name-btn'))`),
     ['true', 'Follow: on\n05 b.wav'],

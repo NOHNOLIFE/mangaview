@@ -89,7 +89,7 @@ export function install(ctx, S) {
     S.after({ type: 'book' });
   });
 
-  // ---- 偏好：自动播放（默认关闭，设置类偏好，跨窗口同步，「还原默认设置」重置；别的窗口改了经 'pref' 事件到达，总控栏的按钮据此更新）。
-  ctx.prefs.sync('autoplay', null, false);
+  // ---- 偏好：自动播放（默认关闭，运行时类偏好，各窗口独立，「还原默认设置」重置）。
+  ctx.prefs.runtime('autoplay', false);
   S.autoplayOn = allowed;
 }
