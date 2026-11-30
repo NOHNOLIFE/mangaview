@@ -45,7 +45,7 @@ try {
         time:q('.fb-time .mv-clock').textContent,fill:getComputedStyle(q('.mv-fill')).backgroundColor,marks:q('.mv-bar').querySelectorAll('.mv-mk').length,
         places:[...tools.children].map(c=>c.dataset.slot),placeBoxes:[...tools.children].map(c=>box(c)),tools:box(tools),slots,
         row:box(f),head:box(q('.fb-head')),line:box(q('.fb-line')),bar:box(q('.mv-bar')),nameBox:box(q('.fb-name')),playBox:box(q('.fb-play')),timeBox:box(q('.fb-time')),
-        timeShown:vis(q('.fb-time')),noTime:q('.fb-line').classList.contains('no-time'),scroll:[f.scrollWidth,f.clientWidth],zones:box(controlbar.querySelector('.cb-zones'))};};
+        timeShown:vis(q('.fb-time')),noTime:q('.fb-line').classList.contains('no-time'),scroll:[f.scrollWidth,f.clientWidth],zones:box(controlbar.querySelector('.cb-row'))};};
     window.dimOf=name=>getComputedStyle(node(name).querySelector('video')).filter;
     window.look=name=>{const n=node(name),v=n.querySelector('video'),c=n.querySelector('.mv-card'),big=n.querySelector('.mv-big'),a=c?.querySelector('.mv-art');
       return {selected:n.classList.contains('selected'),playing:n.classList.contains('playing'),dim:getComputedStyle(v??c).filter,

@@ -36,7 +36,7 @@ await browserTest(
       return {bg:cs('.pip').backgroundColor,display:cs('.pip').display,shown:cs('.pip').visibility,body:cs('.pip-body').position,play:cs('.pip-play').borderRadius,
         icon:cs('.pip-play .i').width,full:pip.getBoundingClientRect().height===w.innerHeight,
         rules:[...d.styleSheets].map(s=>s.cssRules.length),requests:w.performance.getEntriesByType('resource').length};})()`);
-    assert.equal(look.bg, 'rgb(14, 15, 17)', 'The panel has the dark background');
+    assert.equal(look.bg, 'rgb(17, 18, 21)', 'The panel has the dark background');
     assert.deepEqual(
       [look.display, look.shown, look.body, look.play, look.full],
       ['flex', 'visible', 'relative', '50%', true],
