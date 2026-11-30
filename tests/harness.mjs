@@ -20,11 +20,12 @@
 //   }
 // 选项：name（临时目录前缀）；size（窗口 '宽,高'，默认 800,900）；autoplay（关掉浏览器的自动播放拦截，媒体测试用）；
 //   media（注入 tests/media-fixtures.mjs 的 mvMedia）；lang（navigator.languages，默认 zh-CN）；
-//   open（是否自动打开应用首页，默认 true）；serve(path, data) → data（改写服务器返回的文件，如模拟新版本）。
+//   open（是否自动打开应用首页，默认 true）；serve(path, data) → data（改写服务器返回的文件，如模拟新版本）。lang 也可以是数组（多个首选语言）。
 //   页面里总有 window.mvCtx（应用的 ctx，见 src/app.mjs 末尾的测试钩子）与 mvClearQueue()。
 // 工具：origin、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明, 时限毫秒 = 10000)（轮询到真值）、
 //   delay(ms)、shot(name)（设了环境变量 MV_SHOTS=目录 时截图存进去）、click(x, y)、tap(选择器)（真实鼠标点击元素中心）、
-//   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）。
+//   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）、
+//   reopen()（真正关闭当前标签页、在新标签页里继续，旧页面不会留在后退缓存里；重新装好初始化脚本，不自动打开首页）。
 // 素材缓存：服务器的 /__fixture/<键> 把页面里现场录制的视频存进 tests/.last/fixtures（见 media-fixtures.mjs 的 webm），
 //   同样参数的素材只在第一次运行时按真实时间录制。
 import assert from 'node:assert/strict';
@@ -137,24 +138,27 @@ export async function openBrowser({
       const p = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0].trim();
       return /^\d+$/.test(p) && p;
     }, 'browser start');
-    const target = await wait(
+    let target = await wait(
       async () =>
         (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page'),
       'the first page',
     );
-    ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-    ws.onmessage = ({ data }) => {
-      const m = JSON.parse(data);
-      if (m.id) {
-        const p = pending.get(m.id);
-        pending.delete(m.id);
-        if (m.error) p.reject(Error(m.error.message));
-        else p.resolve(m.result);
-      }
-      if (m.method === 'Runtime.exceptionThrown')
-        errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    const attach = async (page) => {
+      ws = new WebSocket(page.webSocketDebuggerUrl);
+      await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+      ws.onmessage = ({ data }) => {
+        const m = JSON.parse(data);
+        if (m.id) {
+          const p = pending.get(m.id);
+          pending.delete(m.id);
+          if (m.error) p.reject(Error(m.error.message));
+          else p.resolve(m.result);
+        }
+        if (m.method === 'Runtime.exceptionThrown')
+          errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+      };
     };
+    await attach(target);
     const cdp = (method, params = {}) =>
       new Promise((resolve, reject) => {
         pending.set(++id, { resolve, reject });
@@ -187,12 +191,15 @@ export async function openBrowser({
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...p, text: k.length === 1 ? k : undefined });
       await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...p });
     };
-    await cdp('Runtime.enable');
-    await cdp('Page.enable');
-    await cdp('Page.addScriptToEvaluateOnNewDocument', {
-      source: `Object.defineProperty(navigator,'languages',{value:[${JSON.stringify(lang)}]});` + CTX_HOOK,
-    });
-    if (media) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_FIXTURES });
+    const setup = async () => {
+      await cdp('Runtime.enable');
+      await cdp('Page.enable');
+      await cdp('Page.addScriptToEvaluateOnNewDocument', {
+        source: `Object.defineProperty(navigator,'languages',{value:${JSON.stringify([].concat(lang))}});` + CTX_HOOK,
+      });
+      if (media) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_FIXTURES });
+    };
+    await setup();
     if (open) {
       await cdp('Page.navigate', { url: origin });
       await wait(() => js('document.readyState==="complete"&&!!document.querySelector("#reader")'), 'the app loads');
@@ -201,7 +208,16 @@ export async function openBrowser({
       assert.deepEqual(errors, [], 'No uncaught errors in the page');
       console.log('PASS: ' + (said || name));
     };
-    return { origin, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, close };
+    const reopen = async () => {
+      const list = async () => (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+      const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
+      await cdp('Target.closeTarget', { targetId: target.id });
+      await wait(async () => !(await list()).some((x) => x.id === target.id), 'the old tab closes');
+      target = (await list()).find((x) => x.id === targetId);
+      await attach(target);
+      await setup();
+    };
+    return { origin, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, reopen, close };
   } catch (e) {
     await close();
     throw e;
