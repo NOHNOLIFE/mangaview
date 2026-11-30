@@ -180,7 +180,7 @@ try {
   assert.ok(pos >= 7 && pos < 8, 'Saved on pause: ' + pos);
   // 另放一个没有缩略图的视频书签（测试懒生成），重新载入。
   await js(
-    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Media');b.bookmarks.push({id:'lazy',name:'04 clip.webm',t:.8,at:1});await library('put',b);})`,
+    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Media');b.bookmarks.push({id:'lazy',name:'04 clip.webm',t:.8,at:1,label:'Bookmark1'});await library('put',b);})`,
   );
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Media'`), 'reloaded');
