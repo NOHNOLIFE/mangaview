@@ -57,13 +57,20 @@ export const answerConfirm = (answer) =>
   `window.asked.push(this.querySelector('.cf-text').textContent);const a=window.answer;setTimeout(()=>this.querySelector(a?'.cf-ok':'.cf-cancel').click());};})()`;
 
 // 轮询到真值；check 抛出也算还没好。时限按真实时间算（默认约 10 秒）。
+// 环境变量 MV_SLOW=毫秒：把耗时超过它的等待（wait）和固定延时（delay）的合计打印出来，找测试里的慢处用。
+const SLOW = Number(process.env.MV_SLOW) || 0;
+let delayed = 0;
 export async function wait(check, what = '', ms = 10000) {
-  const until = Date.now() + ms;
+  const t0 = Date.now(),
+    until = t0 + ms;
   let last;
   for (;;) {
     try {
       last = await check();
-      if (last) return last;
+      if (last) {
+        if (SLOW && Date.now() - t0 > SLOW) console.error('[slow wait ' + (Date.now() - t0) + ' ms] ' + what);
+        return last;
+      }
     } catch (e) {
       last = e;
     }
@@ -130,6 +137,7 @@ export async function openBrowser({
   const pending = new Map(),
     errors = [];
   async function close() {
+    if (SLOW) console.error('[fixed delays in total ' + delayed + ' ms]');
     if (ws?.readyState === 1) {
       ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
       ws.close();
@@ -238,7 +246,25 @@ export async function openBrowser({
         'animations and transitions finish',
       );
     };
-    return { origin, port, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, reopen, close, settled };
+    const delayLogged = (ms) => ((delayed += ms), delay(ms));
+    return {
+      origin,
+      port,
+      cdp,
+      js,
+      wait,
+      delay: delayLogged,
+      shot,
+      move,
+      click,
+      tap,
+      key,
+      errors,
+      pass,
+      reopen,
+      close,
+      settled,
+    };
   } catch (e) {
     await close();
     throw e;

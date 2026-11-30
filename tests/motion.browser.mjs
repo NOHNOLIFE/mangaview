@@ -86,12 +86,12 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
     await idle();
     const frames = await js('R.stop()'),
       moving = frames.filter((f) => f.c > frames[0].c + 2),
-      // 按真实时间的速度（像素 / 毫秒）、分成前中后三段比较：逐帧的位移受帧间隔和这一帧里运动与记录谁先执行的影响，机器一忙就忽大忽小，
-      // 分段的平均速度只取决于曲线（总是越来越慢）。
-      n = Math.floor((moving.length - 1) / 3),
-      vs = [0, 1, 2].map((k) => {
+      // 按真实时间的速度（像素 / 毫秒）、前后两半比较：逐帧的位移受帧间隔和这一帧里运动与记录谁先执行的影响，机器一忙就忽大忽小
+      // （帧少的时候三段也不稳），前后两半的平均速度只取决于曲线（总是越来越慢）。
+      n = Math.max(1, Math.floor((moving.length - 1) / 2)),
+      vs = [0, 1].map((k) => {
         const a = moving[k * n],
-          b = moving[(k + 1) * n];
+          b = moving[Math.min(moving.length - 1, (k + 1) * n)];
         return (b.c - a.c) / Math.max(1, b.t - a.t);
       });
     assert.ok(

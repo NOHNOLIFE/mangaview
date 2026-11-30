@@ -66,7 +66,8 @@ try {
       const p = JSON.stringify(await pos(sel));
       same = p === last ? same + 1 : 0;
       last = p;
-      if (same >= 4) return JSON.parse(p);
+      // 位置不动不等于惯性结束（尾巴上每帧不到一像素）：滑行还没停时按下，这一下会被当作「用来停住惯性」而吞掉点击。
+      if (same >= 4 && (await js(`import('./src/ui/dragscroll.mjs').then(m=>!m.dragging())`))) return JSON.parse(p);
     }
     throw Error('Never settled: ' + sel);
   }

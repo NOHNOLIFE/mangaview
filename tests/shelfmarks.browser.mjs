@@ -74,9 +74,11 @@ try {
     await delay(40);
     await key(k, 'keyUp', shift);
   };
+  // 长按满时间才保存书签，定时器在机器忙时会晚：按着等到书签真的存下（总数加一）再松开，不按固定的 700 ms。
   const hold = async () => {
+    const before = await count();
     await key('f', 'keyDown');
-    await delay(700);
+    await wait(async () => (await count()) > before, 'the long press saves a bookmark');
     await key('f', 'keyUp');
   };
   const count = () =>
