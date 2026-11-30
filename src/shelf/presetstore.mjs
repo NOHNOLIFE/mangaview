@@ -1,4 +1,4 @@
-// 预设列表的存取（搜索预设 shelfPresets、书架预设 shelfSets 共用，菜单见 presetmenu.mjs；纯函数 cleanList 可在 Node 里测试）。
+// 预设列表的存取（搜索预设 shelfPresets、书架预设 shelfSets 共用，菜单见 ui/presetmenu.mjs；纯函数 cleanList 可在 Node 里测试）。
 // 列表是用户数据，存 localStorage（ctx.get / ctx.put，不随「还原默认设置」清除，随备份导出、按 id 合并）；
 // 当前预设是哪个记在布局类偏好 currentKey（ctx.prefs.add，各窗口各自的）。
 // cleanList(存储里读出的值, 各类预设自己的字段(p) → 对象) → 预设列表：坏数据跳过，名称修整并截断，缺 id 的补上。

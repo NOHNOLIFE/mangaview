@@ -134,6 +134,7 @@ const STYLES = [
   './pipview.css',
   './piplist.css',
   './pipfav.css',
+  '../ui/presetmenu.css',
   '../ui/sortmenu.css',
 ];
 const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },

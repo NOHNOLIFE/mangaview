@@ -12,9 +12,17 @@
 //   icon 菜单里未选中的预设行的图标名；
 //   changed() 预设或当前项变了之后（重画相关界面）；empty 没有预设时的说明（文案 key）；updateLabel 更新按钮的文案 key；
 //   idle 没有当前预设时按钮的提示（文案 key）；now 有当前预设时的提示（文案 key，{s} 为名称）。
+// 另有一组可选项，供与书架不同的宿主（画中画的收藏列表，在另一个窗口里）使用：
+//   place(pop, btn) 弹出层的定位（默认 anchor：按钮下方）；菜单开着时每次重画后也会调用；
+//   keys 为真时是键盘操作模式：↑ ↓ 在按钮间移动、菜单里的按键不外传、重画后焦点回到第一个可用按钮；
+//   tryApply(p) 代替 apply：先应用，返回 false 表示失败（菜单保持打开，菜单里写 gone 的文案 key）；成功才收起；
+//   saved 保存后的提示文案 key（默认 presetSaved，null 为不提示）；nameHint 名称框的占位文案 key（默认 presetName）；
+//   blankLabel / leaveLabel / renameLabel / deleteLabel 对应按钮的文案 key（默认 presetBlank / presetLeave / presetRename / presetDelete）；
+//   blankHint / leaveHint 缺省时按钮的提示就是它的文案。
+//   返回的 note(文字) 把一句说明写进菜单里（在头部与列表之间，下次操作或重新打开时清除）。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
-import { addIcons } from '../ui/icons.mjs';
+import { addIcons } from './icons.mjs';
 
 extend({
   presetName: ['Preset name', '预设名称', 'プリセット名', '프리셋 이름'],
@@ -27,7 +35,7 @@ extend({
   presetLeave: ['Exit preset', '退出预设', 'プリセットを終了', '프리셋 종료'],
   presetBlank: ['Blank preset', '空白预设', '空のプリセット', '빈 프리셋'],
 });
-// 弹出层放在按钮下方（不超出窗口）；right 为真时与按钮右对齐。预设菜单与「整理顺序」菜单（sort.mjs）共用。
+// 弹出层放在按钮下方（不超出窗口）；right 为真时与按钮右对齐。预设菜单与书架的「整理顺序」菜单（shelf/sort.mjs）共用。
 export function anchor(popEl, btn, right = false) {
   popEl.addEventListener('toggle', (e) => {
     if (e.newState !== 'open') return;
@@ -42,8 +50,11 @@ addIcons({ blank: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dashar
 export function presetMenu(ctx, btn, pop, o) {
   const { t, fmt, notice, make, icon, iconButton } = ctx;
   let query = '',
+    note = '',
     editing = null; // editing：正在命名的预设 id，'new' 表示新建
   const isOpen = () => pop.matches(':popover-open');
+  const first = () => pop.querySelector('button:not(:disabled)');
+  const refocus = (sel) => o.keys && (pop.querySelector(sel) || first())?.focus();
   function draw() {
     const q = norm(query),
       all = o.items(),
@@ -53,7 +64,7 @@ export function presetMenu(ctx, btn, pop, o) {
       rows.push(
         nameRow(o.defaultName(), (name) => {
           o.create(name);
-          notice(null, t('presetSaved'));
+          if (o.saved !== null) notice(null, t(o.saved || 'presetSaved'));
         }),
       );
     else {
@@ -62,6 +73,7 @@ export function presetMenu(ctx, btn, pop, o) {
         o.addLabel(),
         () => {
           editing = 'new';
+          note = '';
           draw();
         },
         'pp-add primary',
@@ -70,6 +82,7 @@ export function presetMenu(ctx, btn, pop, o) {
       // 「空白预设」与「退出预设」：之后菜单保持打开、重画，焦点留在头部这一行。
       const after = () => {
         o.changed();
+        note = '';
         sync();
         draw();
         (
@@ -86,18 +99,21 @@ export function presetMenu(ctx, btn, pop, o) {
           },
           cls,
         );
-        b.title = t(hint);
-        b.setAttribute('aria-label', label + ' · ' + b.title);
+        if (hint) {
+          b.title = t(hint);
+          b.setAttribute('aria-label', label + ' · ' + b.title);
+        }
         return b;
       };
-      const blank = side('blank', 'pp-blank', t('presetBlank'), o.blankHint, () => o.blank()),
-        leave = side('exit', 'pp-leave', t('presetLeave'), o.leaveHint, () => o.leave());
+      const blank = side('blank', 'pp-blank', t(o.blankLabel || 'presetBlank'), o.blankHint, () => o.blank()),
+        leave = side('exit', 'pp-leave', t(o.leaveLabel || 'presetLeave'), o.leaveHint, () => o.leave());
       blank.disabled = o.blankDisabled();
       leave.disabled = !o.items().some((p) => p.id === o.current());
       const top = make('div', 'pp-top');
       top.append(add, blank, leave);
       rows.push(top);
     }
+    if (note) rows.push(make('p', 'pp-note', note));
     if (all.length > 6) {
       const s = make('label', 'pp-search'),
         input = make('input');
@@ -130,36 +146,54 @@ export function presetMenu(ctx, btn, pop, o) {
       apply.type = 'button';
       apply.setAttribute('aria-pressed', String(on));
       const txt = make('span', 'pp-txt');
-      txt.append(make('strong', '', p.name), make('small', '', (mod ? t('presetModified') + ' · ' : '') + o.sub(p)));
+      const name = make('strong', '', p.name);
+      name.title = p.name;
+      txt.append(name, make('small', '', (mod ? t('presetModified') + ' · ' : '') + o.sub(p)));
       apply.append(icon(on ? 'check' : o.icon), txt);
       apply.onclick = async () => {
-        pop.hidePopover();
-        await o.apply(p);
+        if (o.tryApply) {
+          if (!(await o.tryApply(p))) {
+            note = t(o.gone);
+            return draw();
+          }
+          pop.hidePopover();
+        } else {
+          pop.hidePopover();
+          await o.apply(p);
+        }
         sync();
       };
       row.append(apply);
       if (mod)
         row.append(
-          iconButton('refresh', t(o.updateLabel), () => {
-            o.update(p);
-            o.changed();
-            sync();
-            draw();
-          }),
+          iconButton(
+            'refresh',
+            t(o.updateLabel),
+            () => {
+              o.update(p);
+              o.changed();
+              sync();
+              draw();
+              refocus('.pp-row.on .pp-apply');
+            },
+            'pp-update',
+          ),
         );
       row.append(
-        iconButton('pencil', t('presetRename'), () => {
+        iconButton('pencil', t(o.renameLabel || 'presetRename'), () => {
           editing = p.id;
+          note = '';
           draw();
         }),
         iconButton(
           'trash',
-          t('presetDelete'),
+          t(o.deleteLabel || 'presetDelete'),
           () => {
             o.remove(p);
             o.changed();
             sync();
             draw();
+            refocus();
           },
           'danger',
         ),
@@ -168,6 +202,7 @@ export function presetMenu(ctx, btn, pop, o) {
     }
     rows.push(box);
     pop.replaceChildren(...rows);
+    if (o.place && isOpen()) o.place(pop, btn);
   }
   function nameRow(value, done) {
     const f = make('form', 'pp-name'),
@@ -175,7 +210,7 @@ export function presetMenu(ctx, btn, pop, o) {
       ok = make('button', 'primary', t('renameSave'));
     input.value = value;
     input.maxLength = 60;
-    input.placeholder = t('presetName');
+    input.placeholder = t(o.nameHint || 'presetName');
     input.setAttribute('aria-label', input.placeholder);
     ok.type = 'submit';
     f.onsubmit = (e) => {
@@ -187,7 +222,7 @@ export function presetMenu(ctx, btn, pop, o) {
       o.changed();
       sync();
       draw();
-      (pop.querySelector('.pp-row.on .pp-apply') || pop.querySelector('button:not(:disabled)'))?.focus();
+      (pop.querySelector('.pp-row.on .pp-apply') || first())?.focus();
     };
     input.onkeydown = (e) => {
       if (e.key === 'Escape') {
@@ -195,6 +230,7 @@ export function presetMenu(ctx, btn, pop, o) {
         e.stopPropagation();
         editing = null;
         draw();
+        refocus();
       }
     };
     f.append(input, ok);
@@ -218,9 +254,30 @@ export function presetMenu(ctx, btn, pop, o) {
     if (e.newState === 'open') {
       editing = null;
       query = '';
+      note = '';
       draw();
     }
   });
-  anchor(pop, btn);
-  return { draw, sync, editing: () => editing };
+  if (o.place) pop.addEventListener('toggle', (e) => e.newState === 'open' && o.place(pop, btn));
+  else anchor(pop, btn);
+  if (o.keys)
+    pop.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const list = [...pop.querySelectorAll('button:not(:disabled)')],
+          i = list.indexOf(pop.ownerDocument.activeElement),
+          n = list.length;
+        if (n) list[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus();
+        e.preventDefault();
+      }
+      e.stopPropagation();
+    });
+  return {
+    draw,
+    sync,
+    editing: () => editing,
+    note(text) {
+      note = text;
+      draw();
+    },
+  };
 }

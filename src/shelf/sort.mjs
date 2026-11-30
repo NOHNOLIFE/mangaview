@@ -11,7 +11,7 @@ import { extend } from '../core/lang.mjs';
 import { $ } from '../ui/dom.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
 import { SORTS, byRank, arrange, lift, sorter } from './order.mjs';
-import { anchor } from './presetmenu.mjs';
+import { anchor } from '../ui/presetmenu.mjs';
 
 extend({
   arrangeHint: [

@@ -1,0 +1,159 @@
+/* 预设菜单（presetmenu.mjs）的内部样式：搜索预设、书架预设与画中画的收藏列表共用。
+   弹出层本身的盒子（位置、底色、边框）由宿主给：书架的 .menu-pop、画中画的 .pip-menu。 */
+/* 菜单头部一行：三个纯图标按钮（始终占位，不可用时置灰）——「保存为预设」（主要操作，占满剩余宽度、高 36px）、
+   「空白预设」「退出预设」（32px 方形）。与画中画的收藏列表菜单头部同一观感。 */
+.pp-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.pp-top .pp-add {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.pp-top .pp-add:not(:disabled):hover {
+  background: var(--accent-hi);
+  color: var(--accent-ink);
+}
+.pp-top .pp-add .i {
+  width: 20px;
+  height: 20px;
+}
+.pp-top .pp-blank,
+.pp-top .pp-leave {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.pp-top .pp-blank .i,
+.pp-top .pp-leave .i {
+  width: 17px;
+  height: 17px;
+}
+/* 预设行里的主按钮：与书架 .menu-pop 里的菜单按钮同一外观（在画中画里没有 .menu-pop，这里自带）。 */
+.pp-row .pp-apply {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  text-align: start;
+  white-space: normal;
+}
+.pp-row .pp-apply:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.pp-search {
+  position: relative;
+  display: flex;
+}
+.pp-search .i {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  width: 16px;
+  height: 16px;
+  color: var(--faint);
+  pointer-events: none;
+}
+.pp-search input {
+  width: 100%;
+  height: 34px;
+  padding-left: 32px;
+  font-size: 13px;
+}
+.pp-list {
+  display: grid;
+  gap: 2px;
+  max-height: min(50vh, 22rem);
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.pp-empty {
+  margin: 6px 10px 8px;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.pp-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 9px;
+}
+.pp-row.on {
+  background: var(--accent-soft);
+}
+.pp-row .pp-apply {
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+}
+.pp-row.on .pp-apply .i {
+  color: var(--accent);
+}
+.pp-txt {
+  display: grid;
+  min-width: 0;
+}
+.pp-txt strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-txt small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-row .icon-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  opacity: 0.75;
+}
+.pp-row .icon-btn:hover {
+  opacity: 1;
+  color: var(--text);
+}
+.pp-row .icon-btn.danger:hover {
+  color: var(--danger);
+}
+.pp-row .icon-btn .i {
+  width: 16px;
+  height: 16px;
+}
+.pp-name {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+}
+.pp-name input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+}
+.pp-name button {
+  height: 34px;
+}
+.pp-note {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--warn);
+  font-size: 12px;
+}

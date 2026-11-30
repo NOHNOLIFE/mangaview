@@ -121,7 +121,7 @@ export function install(ctx, S) {
         ),
       );
     }
-    // 预设按钮的状态（打开着的菜单一并重画）见 presetmenu.mjs。
+    // 预设按钮的状态（打开着的菜单一并重画）见 ui/presetmenu.mjs。
     S.syncPresets();
   }
   $('tagMore').onclick = () => {
