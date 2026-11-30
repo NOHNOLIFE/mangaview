@@ -15,6 +15,7 @@
 // - 收藏或列表变了（'queue' 的 'favorites' / 'list'）时重画按钮的状态，菜单开着且没有在编辑名称就重画菜单。
 // favorites(ctx, {root, button, onClose}) → {menu, refresh(), open(), close()}；onClose 在菜单收起时调用（功能栏据此决定是否淡出）。
 import { extend } from '../core/lang.mjs';
+import { setLabel } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 
 extend({
@@ -67,13 +68,11 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
       s = c ? fmt('pipFavNow', { s: c.name + (c.modified ? ' (' + t('pipFavModified') + ')' : '') }) : t('pipFav');
     button.classList.toggle('on', !!c);
     button.classList.toggle('modified', !!c?.modified);
-    if (button.title !== s) button.title = s;
-    if (button.getAttribute('aria-label') !== s) button.setAttribute('aria-label', s);
+    setLabel(button, s);
   }
 
   function item(cls, label, fn) {
     const b = make('button', 'pip-menu-item ' + cls);
-    b.type = 'button';
     b.setAttribute('role', 'menuitem');
     if (label) b.append(label);
     b.addEventListener('click', fn);

@@ -49,6 +49,7 @@ import { SCOPES, toggleType } from '../core/playlist.mjs';
 import { pinResize, pinMode, pinParts, PINS, STAGE_MIN } from '../core/pip.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { install as dragScroll } from '../ui/dragscroll.mjs';
+import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { volumeDial } from '../reader/controlbar-dial.mjs';
@@ -239,20 +240,15 @@ export function install(ctx) {
     // ---- DOM
     // 按钮：鼠标点击不夺焦点（之后按空格仍是播放 / 暂停，不会再点一次它）；键盘仍可 Tab 聚焦。
     function btn(id, name, label, action, cls = '') {
-      const b = ctx.iconButton(name, t(label), action, cls);
+      const b = keepFocus(ctx.iconButton(name, t(label), action, cls));
       b.dataset.id = id;
       b.dataset.label = label;
-      b.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse') e.preventDefault();
-      });
       return b;
     }
-    const setIcon = (b, name) => b.querySelector('use').setAttribute('href', '#i-' + name);
-    const setLabel = (b, key) => {
+    // 按文案 key 设提示与读屏名称，并记下 key（labels() 在语言变了时据此刷新）。
+    const setKey = (b, key) => {
       b.dataset.label = key;
-      const s = t(key);
-      if (b.title !== s) b.title = s;
-      if (b.getAttribute('aria-label') !== s) b.setAttribute('aria-label', s);
+      setLabel(b, t(key));
     };
     const press = (b, on) => b.setAttribute('aria-pressed', String(!!on));
     const root = make('div', 'pip'),
@@ -291,11 +287,6 @@ export function install(ctx) {
     });
     const { head, line } = bar;
     let mode = pinMode(ctx.get(PIN, null));
-    // 轮换按钮（ui/cycle.mjs）：鼠标点击不夺焦点（同 btn）。
-    const noSteal = (b) =>
-      b.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse') e.preventDefault();
-      });
     // 「固定」：三段的轮换按钮（PINS 的顺序），在标题行右端。
     const pinCycle = cycle({
       id: 'pin',
@@ -306,12 +297,10 @@ export function install(ctx) {
       cls: 'icon-btn pip-hb pip-pin',
     });
     const pinBtn = pinCycle.button;
-    noSteal(pinBtn);
+    keepFocus(pinBtn); // 轮换按钮（ui/cycle.mjs）：鼠标点击不夺焦点（同 btn）
     // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「合并进度条」。
     const vol = volumeDial(ctx, { cls: 'pip-vol', hud });
-    vol.button.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') e.preventDefault();
-    });
+    keepFocus(vol.button);
     bar.setTools([pinBtn]);
     // 循环范围：三段的轮换按钮（SCOPES 的顺序）。
     const scopeCycle = cycle({
@@ -322,7 +311,7 @@ export function install(ctx) {
       label: (s) => t(SCOPE_LABEL[s]),
       cls: 'icon-btn',
     });
-    noSteal(scopeCycle.button);
+    keepFocus(scopeCycle.button);
     // 按钮行：中组（上一个、下一个、循环范围、影音折叠模式、合并进度条、音量）居中，右组（过滤、整理、收藏列表）在右端。
     const B = {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
@@ -355,9 +344,8 @@ export function install(ctx) {
       const p = make('div', 'pip-pop pip-sort');
       for (const [kind, label] of list) {
         const b = sortItem(kind, label);
-        b.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && e.preventDefault());
         b.addEventListener('click', () => run(kind));
-        p.append(b);
+        p.append(keepFocus(b));
       }
       return p;
     }
@@ -533,7 +521,6 @@ export function install(ctx) {
       if (key && key !== idleKey) {
         if (tr) {
           const go = make('button', 'pip-show');
-          go.type = 'button';
           go.append(icon('pip'), make('span', '', t('pipShow')));
           go.addEventListener('click', () => M().stage.take(screen));
           idle.replaceChildren(icon(tr.kind === 'audio' ? 'music' : 'film'), make('p', '', t('pipHere')), go);
@@ -547,7 +534,7 @@ export function install(ctx) {
       bar.states();
       // 播放键按播放列表的状态（含等着播放）。
       setIcon(bar.play, on ? 'pause' : 'play');
-      setLabel(bar.play, on ? 'mvPause' : 'mvPlay');
+      setKey(bar.play, on ? 'mvPause' : 'mvPlay');
       line.classList.toggle('playing', on);
       stage.classList.toggle('playing', on);
       B.prev.disabled = !q.canStep(-1);
@@ -560,8 +547,7 @@ export function install(ctx) {
       press(B.sections, ctx.transport.sectionsMedia);
       // 影音折叠模式：提示 = 名称 + 说明（与总控栏折叠模式弹出层里的影音开关一致）。
       const secText = fmt('cbNamed', { name: t('cbSecMedia'), text: t('cbSecMediaTip') });
-      if (B.sections.title !== secText) B.sections.title = secText;
-      if (B.sections.getAttribute('aria-label') !== secText) B.sections.setAttribute('aria-label', secText);
+      setLabel(B.sections, secText);
       // 整理：书籍顺序要有两本以上的书，文件顺序要有两项以上。
       const n = L.info();
       B.books.disabled = n.books < 2;
@@ -661,7 +647,7 @@ export function install(ctx) {
         });
     }
     function labels() {
-      for (const b of root.querySelectorAll('button[data-label]')) setLabel(b, b.dataset.label);
+      for (const b of root.querySelectorAll('button[data-label]')) setKey(b, b.dataset.label);
       relabel(root);
       pinCycle.sync();
       scopeCycle.sync();

@@ -9,6 +9,7 @@
 import { extend } from '../core/lang.mjs';
 import { MINUTES } from '../core/stitch.mjs';
 import { addIcons } from '../ui/icons.mjs';
+import { setLabel, keepFocus } from '../ui/dom.mjs';
 import { hoverPop } from '../ui/hoverpop.mjs';
 
 extend({
@@ -51,10 +52,6 @@ export function mergeButton(ctx, { root }) {
     ctx.on('media', (k) => k === 'merge' && live.forEach((x) => x.refresh()));
     ctx.on('lang', () => live.forEach((x) => x.refresh(true)));
   }
-  const noSteal = (b) =>
-    b.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') e.preventDefault();
-    });
   const button = ctx.iconButton('merge-bar', t('pipMerge'), () => {
     const m = M();
     if (m.on) {
@@ -66,7 +63,7 @@ export function mergeButton(ctx, { root }) {
     }
   });
   button.dataset.id = 'merge';
-  noSteal(button);
+  keepFocus(button);
   const pop = make('div', 'pip-pop pip-merge-pop'),
     head = make('div', 'pip-merge-head'),
     mins = make('div', 'pip-merge-mins'),
@@ -74,32 +71,25 @@ export function mergeButton(ctx, { root }) {
     note = make('div', 'pip-merge-note');
   for (const n of MINUTES) {
     const b = make('button', 'pip-merge-min', String(n));
-    b.type = 'button';
     b.dataset.min = String(n);
     b.addEventListener('click', () => M().set({ minutes: n }));
-    noSteal(b);
-    mins.append(b);
+    mins.append(keepFocus(b));
   }
-  force.type = 'button';
   force.append(icon('cut'), make('span'));
   force.addEventListener('click', () => M().set({ force: !M().force }));
-  noSteal(force);
+  keepFocus(force);
   note.hidden = true;
   pop.append(head, mins, force, note);
   root.append(pop);
   const h = hoverPop(button, pop, () => refresh());
   const unwatch = M().watch();
 
-  const label = (el, s) => {
-    if (el.title !== s) el.title = s;
-    if (el.getAttribute('aria-label') !== s) el.setAttribute('aria-label', s);
-  };
   function refresh(lang = false) {
     const m = M(),
       on = m.on,
       p = on ? m.pending : null;
     button.setAttribute('aria-pressed', String(on));
-    label(
+    setLabel(
       button,
       on ? fmt('pipMergeOn', { n: m.minutes }) + (m.force ? ' · ' + t('pipMergeForce') : '') : t('pipMerge'),
     );
@@ -111,11 +101,11 @@ export function mergeButton(ctx, { root }) {
     if (lang || !head.textContent) head.textContent = t('pipMergeLength');
     for (const b of mins.children) {
       b.setAttribute('aria-pressed', String(+b.dataset.min === m.minutes));
-      label(b, fmt('pipMergeMin', { n: b.dataset.min }));
+      setLabel(b, fmt('pipMergeMin', { n: b.dataset.min }));
     }
     force.setAttribute('aria-pressed', String(m.force));
     force.lastChild.textContent = t('pipMergeForce');
-    label(force, t('pipMergeForceTip'));
+    setLabel(force, t('pipMergeForceTip'));
     note.hidden = !p;
     if (p) note.textContent = fmt('pipMergeReading', { k: p.known, n: p.total });
   }

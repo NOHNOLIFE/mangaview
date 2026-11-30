@@ -31,6 +31,7 @@ import { extend } from '../core/lang.mjs';
 import { shownName, stem } from '../core/model.mjs';
 import { span, centerTop, revealTop, listRows, sideWidth, docks, sideRoom, SIDE } from '../core/pip.mjs';
 import { runsOf } from '../core/playlist.mjs';
+import { keepFocus } from '../ui/dom.mjs';
 import { midName } from '../reader/view.mjs';
 
 extend({
@@ -222,10 +223,9 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   }
   // 行上的按钮（叠在行的右端）：鼠标点击不夺焦点；文字随 pipview.mjs 的 labels()（data-label）更新。
   function rowButton(name, id, label, action) {
-    const b = ctx.iconButton(name, t(label), action, 'pip-ib');
+    const b = keepFocus(ctx.iconButton(name, t(label), action, 'pip-ib'));
     b.dataset.id = id;
     b.dataset.label = label;
-    b.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && e.preventDefault());
     return b;
   }
   // 书名小标题（列表跨多本书时）：行尾的「整本书置顶」「整本书置底」作用于这一段（r.item 为这一段的第一项）。
