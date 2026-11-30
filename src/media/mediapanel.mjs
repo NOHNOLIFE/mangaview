@@ -144,6 +144,7 @@ export function mediaPanel(ctx, { host }) {
   });
   keepFocus(rate.button);
   pop.append(rate.pop);
+  rate.sync(); // 面板还没打开过时按钮也有数字、名称与提示
   const merge = mergeButton(ctx, { root: pop, watch: false, cls: 'mp-btn' });
   merge.button.dataset.id = 'mp-merge';
   const subs = btn('subs', 'subtitles', 'mvSubs', () => {
