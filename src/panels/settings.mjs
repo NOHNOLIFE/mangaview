@@ -1,7 +1,7 @@
 import { extend } from '../core/lang.mjs';
 import { resetPrefs } from '../core/prefs.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { dialogHeader, backdropClose } from '../ui/dialog.mjs';
+import { addToolButton } from '../reader/toolbar.mjs';
 // 设置面板：打开时按 group 分节渲染 ctx.settings。条目字段见 app.mjs，另支持可选字段：
 // hint(说明文案 key)；button 可加 action(按钮文字 key，缺省用 label)、icon、danger；type:'custom' 时 render(ctx)→Node 自绘整行。
 // 布尔开关用导出的 toggle(ctx, {id, group, label, hint?, def?, apply?}) 登记（偏好登记与条目一处完成）；其余类型直接 push 到 ctx.settings。
@@ -34,11 +34,6 @@ extend({
 });
 const groups = ['general', 'reading', 'toolbar', 'data'],
   titles = { general: 'setGeneral', reading: 'setReading', toolbar: 'setToolbar', data: 'setData' };
-const icons = {
-  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
-};
-
 // 声明式的开关登记：一处完成偏好登记（设置类，跨窗口同步，「还原默认设置」重置）与设置条目。
 // toggle(ctx, {id, group, label(文案 key), hint?, def?, apply?})：偏好键就是 id，值是布尔，缺省为 def（默认 true）；
 // apply(开关) 在本窗口切换、别的窗口切换（跨窗口同步）后调用，用来落实效果。
@@ -60,7 +55,6 @@ export function toggle(ctx, { id, group, label, hint, def = true, apply }) {
 
 export function install(ctx) {
   const { make, icon, t } = ctx;
-  addIcons(icons);
   const label = (key) => t(key);
   const dialog = make('dialog');
   dialog.id = 'settings';
@@ -210,6 +204,7 @@ export function install(ctx) {
     el.append(hint, b);
     return el;
   }
+  addToolButton({ act: 'settings', icon: 'settings', label: 'settings', after: 'help' });
   ctx.actions.settings = () => {
     draw();
     if (!dialog.open) dialog.showModal();

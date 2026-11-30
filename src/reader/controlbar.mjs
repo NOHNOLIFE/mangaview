@@ -37,20 +37,12 @@ import {
   LOOPS,
 } from '../core/control.mjs';
 import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
 import { edgeReveal, leaveWatch } from './edge.mjs';
 import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './nav.mjs';
 import { morePop, hoverPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { dial, volumeDial } from './controlbar-dial.mjs';
-
-addIcons({
-  'fold-exit': '<path d="M12 22v-6M12 8V2M4 12h16M15 19l-3 3-3-3M15 5l-3-3-3 3"/>',
-  'sec-image':
-    '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
-  'sec-media': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9v6l5-3z" fill="currentColor"/>',
-});
 
 extend({
   tbEdgeBottom: [

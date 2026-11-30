@@ -15,6 +15,7 @@ import { books, persist } from '../core/books.mjs';
 import { $, notice, safe } from '../ui/dom.mjs';
 import { current, here, reloadView, savePos } from './session.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
+import { modal } from '../ui/dialog.mjs';
 extend({
   secSortLimit: [
     'Image section bookmarks and image fold mode are unavailable in this order',
@@ -64,10 +65,15 @@ export async function arrange(book, manual = false, anchor) {
     notice(null, fmt('secSorted', { sort: t(mode) }));
   await persist(book);
 }
-export const sortOptions = $('sortOptions'),
-  sortScope = $('sortScope');
+export const sortOptions = modal({
+  id: 'sortOptions',
+  titleId: 'sortTitle',
+  titleKey: 'sort',
+  html: `<div class="segmented" role="group" data-aria="sortScope"><button type="button" data-scope="folder" data-t="folderSort"></button><button type="button" data-scope="global" data-t="globalSort"></button></div><div class="options" id="sortList"></div>`,
+});
+let scope = 'folder'; // 对话框里改的是哪一个：'folder' 当前这本书，'global' 默认排序（没有当前书时只能是 'global'）
 export function showSortChoices() {
-  const global = sortScope.value === 'global';
+  const global = scope === 'global';
   const selected = global ? defaultSort.mode : (folderSort(current) ?? 'default');
   const def = sortOptions.querySelector('[data-mode="default"]');
   def.hidden = global;
@@ -76,9 +82,15 @@ export function showSortChoices() {
   for (const btn of sortOptions.querySelectorAll('[data-mode]'))
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === selected));
   for (const btn of sortOptions.querySelectorAll('[data-scope]')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.scope === sortScope.value));
-    btn.disabled = sortScope.querySelector(`[value="${btn.dataset.scope}"]`).disabled;
+    btn.setAttribute('aria-pressed', String(btn.dataset.scope === scope));
+    btn.disabled = btn.dataset.scope === 'folder' && !current;
   }
+}
+export function openSort() {
+  scope = current ? 'folder' : 'global';
+  showSortChoices();
+  sortOptions.showModal();
+  sortOptions.querySelector('.options [aria-pressed=true]').focus();
 }
 export function install() {
   $('sortList').replaceChildren(
@@ -98,11 +110,10 @@ export function install() {
     if (current && folderSort(current) === null && needsSort(current, defaultSort)) safe(arrange)(current);
   });
   defaultSort = get('defaultSort', { mode: 'nameAsc', revision: 0 });
-  sortScope.onchange = showSortChoices;
   sortOptions.onclick = safe(async (e) => {
-    const scope = e.target.closest('[data-scope]');
-    if (scope) {
-      sortScope.value = scope.dataset.scope;
+    const picked = e.target.closest('[data-scope]');
+    if (picked) {
+      scope = picked.dataset.scope;
       showSortChoices();
       return;
     }
@@ -110,7 +121,7 @@ export function install() {
     if (!choice) return;
     const mode = choice.dataset.mode;
     sortOptions.close();
-    if (sortScope.value === 'global') {
+    if (scope === 'global') {
       if (mode === defaultSort.mode && mode !== 'shuffle') return;
       defaultSort = { mode, revision: crypto.randomUUID() };
       put('defaultSort', defaultSort);

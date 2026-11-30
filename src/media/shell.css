@@ -353,15 +353,7 @@ body.mv-fullvideo #controlbar {
 }
 /* 「更多」弹出层：窄宽度下收进来的次要控件排成一行。 */
 .mv-pop {
-  position: fixed;
-  inset: auto;
-  margin: 0;
   padding: 4px 6px;
-  border: 1px solid var(--line2);
-  border-radius: 12px;
-  background: var(--solid);
-  box-shadow: var(--shadow);
-  color: var(--text);
 }
 .mv-pop:popover-open {
   display: flex;

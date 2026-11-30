@@ -279,7 +279,7 @@ try {
   await js(`document.querySelector('#bar [data-act="sort"]').click()`);
   await wait(() => js('sortOptions.open'));
   await js(
-    `sortScope.value='folder';sortScope.dispatchEvent(new Event('change'));sortOptions.querySelector('[data-mode="nameDesc"]').click()`,
+    `sortOptions.querySelector('[data-scope="folder"]').click();sortOptions.querySelector('[data-mode="nameDesc"]').click()`,
   );
   await wait(async () => (await record()).sortMode === 'nameDesc');
   await js('reader.focus()');

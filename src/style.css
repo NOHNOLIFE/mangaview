@@ -184,18 +184,33 @@ a.icon-btn:hover {
 .busy:disabled {
   opacity: 0.7;
 }
-.icon-btn:not(:disabled):hover {
+/* 三个图标按钮家族（.icon-btn、总控栏的 .cb-btn、工具栏的 #bar .tb）的悬停与按下表现是同一套，各自的样式表只写尺寸与布局。 */
+.icon-btn:not(:disabled):hover,
+.cb-btn:not(:disabled):hover,
+#bar .tb:not(:disabled):hover {
   background: rgba(255, 255, 255, 0.08);
   border-color: transparent;
   color: var(--text);
 }
-.icon-btn[aria-pressed='true'] {
+.icon-btn[aria-pressed='true'],
+.cb-btn[aria-pressed='true'],
+#bar .tb[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.icon-btn[aria-pressed='true']:not(:disabled):hover {
+.icon-btn[aria-pressed='true']:not(:disabled):hover,
+.cb-btn[aria-pressed='true']:not(:disabled):hover,
+#bar .tb[aria-pressed='true']:not(:disabled):hover {
   background: rgba(255, 122, 89, 0.22);
   color: var(--accent-hi);
+}
+.icon-btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.icon-btn.primary:not(:disabled):hover {
+  background: var(--accent-hi);
+  color: var(--accent-ink);
 }
 input {
   height: 36px;
@@ -250,6 +265,21 @@ kbd {
 .hover-pop.below::after {
   top: auto;
   bottom: 100%;
+}
+/* 浮层的盒子（popover）：悬停弹出的浮层（.hover-pop）、书架与字幕的菜单（.menu-pop）、画中画的收藏列表（.pip-menu）共用；
+   各自的样式表只写内边距、宽度与内部布局。 */
+.hover-pop,
+.menu-pop,
+.pip-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  overflow: visible;
 }
 .mid-name {
   display: flex;
@@ -413,13 +443,9 @@ h1 {
   -webkit-app-region: drag;
 }
 
-/* 存储结构已在其他窗口升级（windows.mjs）：常驻提示，popover 放在顶层，对话框打开时也看得见。 */
-#dbUpgraded,
-#swUpdate {
-  position: fixed;
-  inset: calc(var(--top) + 72px) auto auto 50%;
-  transform: translateX(-50%);
-  margin: 0;
+/* 提示条（ui/banner.mjs）：图标 + 一句话 + 按钮，默认是提醒的暖色；.neutral 为中性底色与强调色图标。
+   用 popover 的（存储结构已在其他窗口升级 #dbUpgraded、新版本已就绪 #swUpdate）放在顶层，对话框打开时也看得见；#access 的定位在 reader/shell.css。 */
+.banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -433,12 +459,36 @@ h1 {
   color: inherit;
   box-shadow: var(--shadow);
 }
-#dbUpgraded > .i {
+.banner[popover] {
+  position: fixed;
+  inset: calc(var(--top) + 72px) auto auto 50%;
+  transform: translateX(-50%);
+  margin: 0;
+}
+.banner > .i {
   color: var(--warn);
 }
-#dbUpgraded > span,
-#swUpdate > span {
+.banner > span {
   flex: 1 1 14rem;
+}
+.banner .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.banner.neutral {
+  flex-wrap: nowrap;
+  border-color: var(--line2);
+  background: rgba(36, 37, 43, 0.97);
+}
+.banner.neutral > .i {
+  color: var(--accent);
+}
+.banner.neutral > span {
+  flex: 1 1 auto;
+}
+.banner.neutral .actions {
+  flex: none;
 }
 /* 通知 */
 #notice {

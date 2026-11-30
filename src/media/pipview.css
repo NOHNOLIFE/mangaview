@@ -286,16 +286,7 @@ body:has(> .pip) {
 }
 /* 过滤的二级按钮（悬停 / 聚焦 / 点击「过滤」在它正上方弹出，ui/hoverpop.mjs）。 */
 .pip-pop {
-  position: fixed;
-  inset: auto;
-  margin: 0;
   padding: 4px;
-  border: 1px solid var(--line2);
-  border-radius: 10px;
-  background: var(--solid);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  overflow: visible;
 }
 .pip-pop:popover-open {
   display: flex;

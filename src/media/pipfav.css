@@ -18,18 +18,10 @@
   background: var(--accent);
 }
 .pip-menu {
-  position: fixed;
-  inset: auto;
   width: min(280px, calc(100vw - 12px));
-  margin: 0;
   padding: 6px;
   overflow-x: hidden;
   overflow-y: auto;
-  border: 1px solid var(--line2);
-  border-radius: 12px;
-  background: var(--solid);
-  box-shadow: var(--shadow);
-  color: var(--text);
   overscroll-behavior: contain;
 }
 .pip-menu:popover-open {

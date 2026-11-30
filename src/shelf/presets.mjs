@@ -6,7 +6,6 @@ import { extend } from '../core/lang.mjs';
 import { clean, same } from './criteria.mjs';
 import { $ } from '../ui/dom.mjs';
 import { presetMenu } from '../ui/presetmenu.mjs';
-import { addIcons } from '../ui/icons.mjs';
 
 extend({
   presets: ['Search presets', '搜索条件预设', '検索条件プリセット', '검색 조건 프리셋'],
@@ -48,9 +47,6 @@ extend({
     '検索とすべての絞り込みを解除し、検索条件プリセットを終了します',
     '검색어와 모든 필터를 지우고 검색 조건 프리셋에서 나갑니다',
   ],
-});
-addIcons({
-  'list-search': '<path d="M3 6h13M3 12h7M3 18h7"/><circle cx="16" cy="15" r="3.5"/><path d="m18.6 17.6 2.9 2.9"/>',
 });
 export function install(ctx, S) {
   const { t, shelf } = ctx;

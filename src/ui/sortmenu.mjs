@@ -8,21 +8,7 @@
 // 可装进别的文档（画中画）：元素在主文档里建好再搬过去，图标引用 sprite（画中画复制了主窗口的 sprite），样式表由 pipview.mjs 注入。
 import { t } from '../core/locale.mjs';
 import { make, icon, setLabel } from './dom.mjs';
-import { addIcons } from './icons.mjs';
 
-const AZ = '<path d="M14 11l2.5-7 2.5 7M14.9 8.6h3.2M14 14h5l-5 6h5"/>',
-  HANDS = '<path d="M12 7.5V12l2.8 1.8"/>',
-  PLUS = '<path d="M12 8.5v7M8.5 12h7"/>';
-addIcons({
-  'sort-added-asc': '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/>' + PLUS,
-  'sort-added-desc': '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8M3 3v5h5"/>' + PLUS,
-  'sort-name-asc': '<path d="M7 20V4M3 8l4-4 4 4"/>' + AZ,
-  'sort-name-desc': '<path d="M7 4v16M3 16l4 4 4-4"/>' + AZ,
-  'sort-pages': '<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
-  'sort-time-asc': '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/>' + HANDS,
-  'sort-time-desc': '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8M3 3v5h5"/>' + HANDS,
-  'sec-off': '<path d="M9 4.5H5.5v15H9M15 4.5h3.5v15H15"/><path d="M4 20L20 4"/>',
-});
 // 种类 → 图标。名称（文件名、书名、名称）、时间（修改时间、文件夹时间）各用同一个种类名。
 export const SORT_ICON = {
   nameAsc: 'sort-name-asc',

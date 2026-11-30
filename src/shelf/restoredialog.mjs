@@ -5,7 +5,7 @@ import { allPages, keyOf } from '../core/sources.mjs';
 import { extend } from '../core/lang.mjs';
 import { t, title as bookTitle } from '../core/locale.mjs';
 import { $, make, safe } from '../ui/dom.mjs';
-import { onClosed } from '../ui/dialog.mjs';
+import { onClosed, modal } from '../ui/dialog.mjs';
 import { getThumb, makeThumb } from '../reader/thumbs.mjs';
 import { coverFile } from './pairing.mjs';
 import { defaultKey } from './bookcover.mjs';
@@ -17,6 +17,11 @@ extend({
     'メディアファイルの名前とサイズがほぼ一致',
     '미디어 파일 이름과 크기가 대부분 일치',
   ],
+});
+modal({
+  id: 'restore',
+  titleId: 'restoreTitle',
+  html: `<p id="restoreHint" class="hint"></p><div id="restoreList" class="restore-list"></div><footer><span class="spacer"></span><button data-close data-t="cancel"></button><button id="restoreGo" class="primary"></button></footer>`,
 });
 let urls = [],
   wired = false;

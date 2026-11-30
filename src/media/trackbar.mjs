@@ -39,7 +39,7 @@ extend({
 
 // 两个书签按钮的默认图标与文案（登记里有图标时用登记的）。
 const LOOK = {
-  bookmark: { icon: 'bookmark-plus', label: 'bmAdd' },
+  bookmark: { icon: 'bookmark', label: 'bmAdd' },
   section: { icon: 'bm-section', label: 'secAdd' },
 };
 const MARKS = ['bookmark', 'section'];

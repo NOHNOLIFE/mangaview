@@ -8,7 +8,6 @@
 // open() 弹出层是否开着（功能栏据此不收起）。
 import { extend } from '../core/lang.mjs';
 import { MINUTES } from '../core/stitch.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { setLabel, keepFocus } from '../ui/dom.mjs';
 import { hoverPop } from '../ui/hoverpop.mjs';
 
@@ -35,10 +34,6 @@ extend({
     '長さを読み込み中 {k} / {n}',
     '길이 읽는 중 {k} / {n}',
   ],
-});
-addIcons({
-  'merge-bar': '<path d="M3 7h4M10 7h4M17 7h4M3 17h18"/><path d="m9 10.5 3 3 3-3"/>',
-  cut: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 17M8 16.5 20 7"/>',
 });
 export function mergeButton(ctx, { root }) {
   const { t, fmt, make, icon } = ctx;

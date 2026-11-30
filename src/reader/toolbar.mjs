@@ -4,7 +4,8 @@
 // 底部总控栏见 controlbar.mjs；T 同时开关两者（keys.mjs）。
 import { extend } from '../core/lang.mjs';
 import { toggle } from '../panels/settings.mjs';
-import { $, fade, showing, openDialog } from '../ui/dom.mjs';
+import { t } from '../core/locale.mjs';
+import { $, make, icon, fade, showing, openDialog } from '../ui/dom.mjs';
 import { updateProgress } from './shell.mjs';
 import { edgeReveal, leaveWatch, cachedInset } from './edge.mjs';
 extend({
@@ -21,6 +22,20 @@ export const bar = $('bar'),
   toolbar = $('toolbar'),
   tab = $('tab'),
   heading = $('barTitle');
+// 其他模块往工具栏里登记自己的按钮（与它的 ctx.actions 条目一起）：act 是 data-act，label 是文案 key（悬停提示与读屏名称取自它），
+// before / after 是紧邻的已有按钮的 data-act，pressed 为 true 时按钮带 aria-pressed（初始未按下）。
+export function addToolButton({ act, icon: name, label, before, after, pressed = false }) {
+  const b = make('button', 'tb'),
+    text = make('span', '', t(label));
+  b.dataset.act = act;
+  if (pressed) b.setAttribute('aria-pressed', 'false');
+  text.dataset.t = label;
+  b.append(icon(name), text);
+  const ref = bar.querySelector(`[data-act="${before ?? after}"]`);
+  if (before) ref.before(b);
+  else ref.after(b);
+  return b;
+}
 let barTimer;
 export function showBar(open) {
   clearTimeout(barTimer);
@@ -50,17 +65,10 @@ export function bindBar() {
     });
 }
 export function install(ctx) {
-  // 书签、设置由其他模块注册 action；模块在本模块之后安装，所以延后检查，未注册时隐藏按钮。
-  const sync = () => {
-    for (const el of bar.querySelectorAll('[data-optional]')) el.hidden = !ctx.actions[el.dataset.act];
-  };
-
   // 按钮只显示图标（操作栏放不下时也只显示图标）：把（已本地化的）文字写进 title 作为悬停提示，切换语言时同步。
   const tips = () => {
     for (const el of bar.querySelectorAll('.tb')) el.title = el.querySelector('span')?.textContent ?? '';
   };
-  queueMicrotask(sync);
-  ctx.on('select', sync);
   // 换行后，落在行首或行尾的分隔线隐藏：前后两个可见按钮不在同一行即是。
   const edges = () => {
     if (bar.hidden) return;
@@ -96,10 +104,7 @@ export function install(ctx) {
     if (bar.hidden) {
       auto = false;
       stay();
-    } else {
-      sync();
-      edges();
-    }
+    } else edges();
   }).observe(bar, { attributes: true, attributeFilter: ['hidden'] });
 
   // 顶缘弹出工具栏

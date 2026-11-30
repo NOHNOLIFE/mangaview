@@ -93,22 +93,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-#bar .tb:not(:disabled):hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: transparent;
-  color: var(--text);
-}
-#bar .tb:disabled {
-  opacity: 0.32;
-}
-#bar .tb[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-#bar .tb[aria-pressed='true']:not(:disabled):hover {
-  background: rgba(255, 122, 89, 0.22);
-  color: var(--accent-hi);
-}
 /* 名称区：工具栏展开时显示在工具栏下方、阅读区居中，是一个大的块级按钮（打开书架页，代替工具栏里的「书架」按钮）：
    左侧书架图标（强调色），一行「书名 · 当前页 / 总页数 · 进度」，最小约 360px 宽，过长省略书名末尾。按钮文字不可选中，完整书名在悬停提示。
    页码按位数预留宽度（::after 占位串），滚动中不推动书名。 */

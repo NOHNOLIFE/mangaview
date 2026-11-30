@@ -249,20 +249,6 @@ export function install(ctx) {
   post({ type: 'hello' });
 
   // ---- 存储结构升级：连接已让出（store.mjs），之后不能再保存，常驻提示重新载入；本窗口的升级被旧窗口挡住时提示关闭它们。
-  onStore('versionchange', () => {
-    const bar = ctx.make('div', '', null),
-      text = ctx.make('span', '', t('dbUpgraded')),
-      btn = ctx.make('button', 'primary', t('dbReload'));
-    bar.id = 'dbUpgraded';
-    bar.setAttribute('role', 'alert');
-    bar.popover = 'manual';
-    btn.type = 'button';
-    btn.onclick = () => location.reload();
-    bar.append(ctx.icon('alert'), text, btn);
-    document.body.append(bar);
-    try {
-      bar.showPopover();
-    } catch {}
-  });
+  onStore('versionchange', () => emit('dbUpgraded')); // 提示条由 reader/update.mjs 显示
   onStore('blocked', () => ctx.notice('dbBlocked', undefined, 15000));
 }

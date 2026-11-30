@@ -385,20 +385,12 @@ button.tag[aria-pressed='true'] {
 
 /* 弹出层：预设、排序、批量操作 */
 .menu-pop {
-  position: fixed;
-  inset: auto;
-  margin: 0;
   width: max-content;
   min-width: 15rem;
   max-width: min(26rem, calc(100vw - 16px));
   max-height: min(70vh, 32rem);
   padding: 6px;
   overflow: auto;
-  border: 1px solid var(--line2);
-  border-radius: 14px;
-  background: var(--solid);
-  color: inherit;
-  box-shadow: var(--shadow);
 }
 .menu-pop:popover-open {
   display: grid;

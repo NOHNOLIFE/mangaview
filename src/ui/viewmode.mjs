@@ -5,7 +5,6 @@
 // 图标是当前模式，提示「显示模式：当前模式」，点击按 MODES 的顺序轮换，悬停 / 聚焦弹出三种直接选），按钮的 data-mode 为当前模式。
 // 界面语言或模式在别处变了时调用 sync()。
 import { extend } from '../core/lang.mjs';
-import { addIcons } from './icons.mjs';
 import { cycle } from './cycle.mjs';
 import { MODES, modeOf, LOOK } from '../core/viewmode.mjs';
 
@@ -16,16 +15,7 @@ extend({
   viewSwitch: ['Display: {now}', '显示模式：{now}', '表示モード：{now}', '표시 모드: {now}'],
 });
 export { MODES, modeOf, LOOK };
-const ICONS = {
-  'view-fit': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8.5 4v16M15.5 4v16"/>',
-  'view-fill':
-    '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 12h10M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5"/>',
-  'view-masonry':
-    '<rect x="4" y="4" width="7" height="10" rx="1.5"/><rect x="13" y="4" width="7" height="6" rx="1.5"/><rect x="4" y="16" width="7" height="4" rx="1.5"/><rect x="13" y="12" width="7" height="8" rx="1.5"/>',
-};
-
 export function viewButton(ctx, btn, { mode, change, cls = '' }) {
-  addIcons(ICONS);
   const c = cycle({
     id: 'view',
     states: MODES.map((m) => ({ value: m, icon: LOOK[m].icon })),

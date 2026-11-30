@@ -1,4 +1,4 @@
-// 版本更新：注册 Service Worker（离线缓存，sw.js）、检查新版本；新版本下载完成后主动弹出常驻提示「新版本已就绪」。
+// 版本更新（以及存储结构在别的窗口升级的提示 #dbUpgraded，同一种提示条 ui/banner.mjs）：注册 Service Worker（离线缓存，sw.js）、检查新版本；新版本下载完成后主动弹出常驻提示「新版本已就绪」。
 // - 检查：启动时一次；窗口从后台回到前台时再查，至多每小时一次（长时间不关的窗口也能发现更新）。离线或下载失败时什么也不发生。
 // - 新版本就绪（新的 Service Worker 进入等待：本次启动之前就已下载好的也算）时，每个打开着的窗口各自弹出提示（popover，放在顶层；
 //   模态对话框开着时点不到它，关掉对话框后仍在）：「立即刷新」与「稍后」。首次安装（页面还没有被接管）不提示。
@@ -6,6 +6,7 @@
 // - 「立即刷新」：让等待中的新版本接管（给它发 'skipWaiting'）；它接管时（controllerchange）每个打开着的窗口都重新载入到新版本，
 //   不会出现新旧版本的窗口并存。
 import { extend } from '../core/lang.mjs';
+import { banner } from '../ui/banner.mjs';
 
 extend({
   updateReady: [
@@ -31,9 +32,19 @@ extend({
 const CHECK = 3600e3; // 回到前台时再次检查的最短间隔
 
 export function install(ctx) {
+  // 存储结构已在别的窗口升级（core/windows.mjs）：本窗口不能再保存，常驻提示重新载入。
+  ctx.on('dbUpgraded', () =>
+    banner({
+      id: 'dbUpgraded',
+      icon: 'alert',
+      text: 'dbUpgraded',
+      popover: true,
+      role: 'alert',
+      actions: [{ key: 'dbReload', primary: true, run: () => location.reload() }],
+    }).show(),
+  );
   const sw = navigator.serviceWorker;
   if (!sw) return;
-  const { make, icon, iconButton, t } = ctx;
   const controlled = !!sw.controller; // 载入时已被旧版本接管：之后换了接管者就是换了版本
   let reg = null,
     bar = null,
@@ -45,42 +56,41 @@ export function install(ctx) {
     reloading = true;
     location.reload(); // 阅读位置在 pagehide 里保存（reader/session.mjs）
   }
-  function texts() {
-    if (!bar) return;
-    bar.querySelector('span').textContent = t('updateReady');
-    const [now, close] = bar.querySelectorAll('button');
-    now.lastChild.textContent = t('updateNow');
-    now.title = t('updateNowTip');
-    close.title = t('updateLater');
-    close.setAttribute('aria-label', close.title);
-  }
   function show() {
     if (bar || later || !sw.controller) return;
-    bar = make('div');
-    bar.id = 'swUpdate';
-    bar.setAttribute('role', 'status');
-    bar.popover = 'manual';
-    const now = make('button', 'primary');
-    now.append(icon('refresh'), make('span'));
-    now.onclick = () => {
-      now.disabled = true;
-      const w = reg?.waiting;
-      if (w) w.postMessage('skipWaiting');
-      else reload(); // 等待中的版本已经接管（其他窗口都关了）：直接重新载入
-    };
-    const close = iconButton('close', '', () => {
-      later = true;
-      bar.remove();
-      bar = null;
+    bar = banner({
+      id: 'swUpdate',
+      icon: 'refresh',
+      text: 'updateReady',
+      tone: 'neutral',
+      popover: true,
+      actions: [
+        {
+          key: 'updateNow',
+          tip: 'updateNowTip',
+          icon: 'refresh',
+          primary: true,
+          run(now) {
+            now.disabled = true;
+            const w = reg?.waiting;
+            if (w) w.postMessage('skipWaiting');
+            else reload(); // 等待中的版本已经接管（其他窗口都关了）：直接重新载入
+          },
+        },
+        {
+          key: 'updateLater',
+          icon: 'close',
+          iconOnly: true,
+          run() {
+            later = true;
+            bar.el.remove();
+            bar = null;
+          },
+        },
+      ],
     });
-    bar.append(icon('refresh'), make('span'), now, close);
-    texts();
-    document.body.append(bar);
-    try {
-      bar.showPopover();
-    } catch {}
+    bar.show();
   }
-  ctx.on('lang', texts);
   sw.addEventListener('controllerchange', () => {
     if (controlled) reload();
   });

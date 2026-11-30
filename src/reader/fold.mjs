@@ -31,7 +31,6 @@ import { pageKind, at, kindIcon } from '../core/model.mjs';
 import { imageSpans } from '../core/engine.mjs';
 import { stepWhere } from '../core/reading.mjs';
 import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../core/fold.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { imageJob, release } from './imagequeue.mjs';
 import { pageKey } from './thumbs.mjs';
 
@@ -68,7 +67,6 @@ const CELL = 34,
   TAIL = 40 + 8 + 150;
 
 export function install(ctx) {
-  addIcons({ unfold: '<path d="M12 3v6M9 6l3 3 3-3M12 21v-6M9 18l3-3 3 3M4 12h16"/>' });
   const view = ctx.view;
   view.main.style.setProperty('--fold-pad', FOLD_PAD + 'px');
   let version = 0;

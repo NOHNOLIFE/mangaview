@@ -51,7 +51,6 @@ import { hostDoc } from '../ui/hostdoc.mjs';
 import { peeker } from '../ui/peeker.mjs';
 import { setIcon, setLabel, keepFocus, pickCheck } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
 import { trackBar } from './trackbar.mjs';
@@ -95,12 +94,6 @@ extend({
   pipNameAsc: ['File name · ascending', '文件名 · 正序', 'ファイル名 · 昇順', '파일 이름 · 오름차순'],
   pipNameDesc: ['File name · descending', '文件名 · 反序', 'ファイル名 · 降順', '파일 이름 · 내림차순'],
   pipPageOrder: ['Order in the book', '书内顺序', '本の中の順序', '책 안의 순서'],
-});
-// 两个整理按钮的图标：书脊 / 文件行 + 上下箭头。
-addIcons({
-  'sort-books':
-    '<rect x="3" y="4" width="4" height="16" rx="1"/><rect x="9" y="4" width="4" height="16" rx="1"/><path d="m15.5 7.5 3-3.5 3 3.5M18.5 4v16M15.5 16.5l3 3.5 3-3.5"/>',
-  'sort-files': '<path d="M3 6h9M3 12h9M3 18h9"/><path d="m15.5 7.5 3-3.5 3 3.5M18.5 4v16M15.5 16.5l3 3.5 3-3.5"/>',
 });
 // 整理顺序的二级按钮（一次性，queue.mjs arrangeBooks / arrangeFiles）：[种类, 文案]。时间：书按文件夹时间、文件按修改时间（与书架、阅读区的排序同名）。
 const SORT_BOOKS = [
