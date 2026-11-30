@@ -2,7 +2,6 @@ import { extend } from '../core/lang.mjs';
 import { install as sheets } from './overview-sheet.mjs';
 import { install as pages } from './overview-pages.mjs';
 import { install as shelfmarks } from './overview-marks.mjs';
-import { addIcons } from '../ui/icons.mjs';
 // 全屏总览：
 // · 全屏缩略图：缩略图栏顶部的按钮，或快捷键 V / ]。整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；
 //   缩略图与缩略图栏共用会话内存缓存（thumbs.mjs），再次打开、切书后回来都不必重读原图。
@@ -41,11 +40,6 @@ extend({
   ],
   ovNoMatch: ['No matching items', '没有匹配的项', '一致する項目はありません', '일치하는 항목 없음'],
   ovClear: ['Clear search', '清除搜索', '検索をクリア', '검색 지우기'],
-});
-// 侧栏顶部“打开全屏”按钮的图标（2×2 网格）；模块加载时就放进 sprite，书签列表安装时即可引用。
-addIcons({
-  overview:
-    '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
 });
 // 两个全屏界面的显示模式偏好（各存各的）。
 const VIEW_KEYS = ['ovPagesView', 'ovMarksView'];

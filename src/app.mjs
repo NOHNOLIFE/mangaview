@@ -23,6 +23,7 @@ import {
   holdRing,
 } from './ui/dom.mjs';
 import { confirm } from './ui/confirm.mjs';
+import { installIcons } from './ui/icons.mjs';
 import { getThumb, saveThumb, makeThumb } from './reader/thumbs.mjs';
 import { installFrames } from './reader/frames.mjs';
 import { current, view, createView, select, step, readingList, flush } from './reader/session.mjs';
@@ -72,6 +73,7 @@ import { install as pictureInPicture } from './media/pip.mjs';
 import { install as pbfImport } from './marks/pbf.mjs';
 
 localize();
+installIcons();
 const ring = holdRing();
 createView();
 // 功能模块共用的上下文。成员按归属分组；名称和含义是模块间的约定，不随文件调整而改。

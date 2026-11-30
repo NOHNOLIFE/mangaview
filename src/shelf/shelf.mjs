@@ -7,7 +7,6 @@
 // 两种预设共用 ui/presetmenu 的菜单与 presetstore 的存取）；tags 标签与书名编辑；restore 恢复（pairing 为配对规则）。
 // 「改完之后」的收尾（重画并通知）统一经 S.changed，单本书的变化经 S.cardChanged，键盘输入引起的重画经 S.drawSoon（每帧至多一次）。
 import { extend } from '../core/lang.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { $ } from '../ui/dom.mjs';
 import { listOf } from '../core/reading.mjs';
 import { viewButton } from '../ui/viewmode.mjs';
@@ -37,15 +36,6 @@ extend({
 export function install(ctx) {
   const { books, t, fmt, notice, make, icon, safe, get, put, shelf } = ctx,
     holder = $('books');
-  addIcons({
-    photo:
-      '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/>',
-  }); // 类型筛选的「图片」；视频、音频沿用 media.mjs 的 film / music
-  addIcons({
-    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
-    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-  });
   // 显示模式、筛选面板展开状态和当前筛选条件随「还原默认设置」重置；预设（shelfPresets、shelfSets）和最近用过的标签（recentTags）是用户数据，保留。
   // 显示模式 shelfDisplay（全图显示 / 填充 / 瀑布流，默认填充）。
   ctx.prefs.add('shelfDisplay');

@@ -4,7 +4,6 @@ import { grabFrame, frameOf } from '../reader/grab.mjs';
 import { pageKind, at } from '../core/model.mjs';
 import { expired } from '../core/status.mjs';
 import { install as bookCover, COVER_RATIO, customKey } from './bookcover.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { dialogHeader, onClosed } from '../ui/dialog.mjs';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
 // 「设置为封面」（ctx.actions.setCover，书签面板的小按钮；可用与否见 ctx.canSetCover）：不必先有书签，直接以当前画面作自定义封面。
@@ -38,10 +37,6 @@ function cropFor(page, f) {
 export function install(ctx) {
   const { t, make, notice } = ctx;
   bookCover(ctx);
-  addIcons({
-    cover:
-      '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="14.5" cy="8.5" r="1.6"/><path d="m4 17 4.5-4.5 4 4 2-2L20 19"/>',
-  });
   const dialog = make('dialog', 'cover-pick'),
     name = make('span', 'cp-name'),
     hint = make('p', 'cp-hint empty'),

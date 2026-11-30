@@ -24,7 +24,7 @@ export function install(ctx, S) {
     cells = make('div', 'bm-cells');
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
-  addBtn.append(icon('bookmark-plus'));
+  addBtn.append(icon('bookmark'));
   secBtn.append(icon('bm-section'));
   coverBtn.append(icon('cover'));
   topRow.append(addBtn, secBtn, coverBtn);

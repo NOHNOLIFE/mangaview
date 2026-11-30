@@ -5,14 +5,7 @@
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
 import { EMPTY, PART_RESET, parts, normTag } from './criteria.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { $ } from '../ui/dom.mjs';
-
-// 页数条件前的图标：摊开的两页（与其他 24×24 线条图标同样占满画布）。
-addIcons({
-  pages:
-    '<path d="M12 6.5C10.2 5.2 7.4 4.5 3 4.5v14c4.4 0 7.2.7 9 2 1.8-1.3 4.6-2 9-2v-14c-4.4 0-7.2.7-9 2zM12 6.5v14M6 9h3M15 9h3"/>',
-});
 
 extend({
   moreTags: ['Show all ({n} more)', '展开全部（还有 {n} 个）', 'すべて表示（あと {n} 個）', '모두 보기 ({n}개 더)'],

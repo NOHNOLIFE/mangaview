@@ -22,7 +22,6 @@
 //   返回的 note(文字) 把一句说明写进菜单里（在头部与列表之间，下次操作或重新打开时清除）。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
-import { addIcons } from './icons.mjs';
 
 extend({
   presetName: ['Preset name', '预设名称', 'プリセット名', '프리셋 이름'],
@@ -46,7 +45,6 @@ export function anchor(popEl, btn, right = false) {
       Math.max(8, Math.min(right ? r.right - w : r.left, document.documentElement.clientWidth - w - 8)) + 'px';
   });
 }
-addIcons({ blank: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>' });
 export function presetMenu(ctx, btn, pop, o) {
   const { t, fmt, notice, make, icon, iconButton } = ctx;
   let query = '',

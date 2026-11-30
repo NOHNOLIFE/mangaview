@@ -10,7 +10,6 @@ import { install as startPick } from './startpick.mjs';
 import { install as dock } from './dock.mjs';
 import { install as playerMarks } from '../media/marks.mjs';
 import { install as pageMarkers } from './pagemarks.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { sortMode } from '../core/model.mjs';
 // 书签：book.bookmarks=[{id,name,f,at,end?}]，按页名定位，重新排序后仍有效。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
 // 媒体（视频、音频）书签记录时间点而不是页内位置：{id,name,t(秒，毫秒精度),at,label,named?,pbfName?,from?,end?}。
@@ -131,18 +130,6 @@ extend({
   smWidth: ['Bookmark list width', '书签列表宽度', 'しおり一覧の幅', '책갈피 목록 너비'],
 });
 export function install(ctx) {
-  const mark = 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z';
-  // 添加书签（bookmark-plus）是空心书签，与 bookmark 同形、里面没有「+」（书架封面上的实心书签是 bookmark 加填充，见 shelf.css）。
-  // 区段书签的图标是方括号，造型同进度条上的区段标记（media/media.css：方角、较粗的线）：起点「[」（bm-start）、区段书签「]」（bm-end），
-  // 区段书签这一功能（添加区段书签等）是一对靠得很近、上下错开嵌合的「[ ]」（bm-section）。
-  const BRACKET = 'stroke-width="2.25" stroke-linejoin="miter" stroke-linecap="butt"';
-  addIcons({
-    bookmark: `<path d="${mark}"/>`,
-    'bookmark-plus': `<path d="${mark}"/>`,
-    'bm-start': `<path d="M15 4H9v16h6" ${BRACKET}/>`,
-    'bm-end': `<path d="M9 4h6v16H9" ${BRACKET}/>`,
-    'bm-section': `<path d="M11.5 4H6v14h5.5M12.5 6H18v14h-5.5" ${BRACKET}/>`,
-  });
   const S = {}; // 子模块之间共享的函数与状态，各子模块在安装时登记自己的成员（S.last：最近一次跳到的书签，见 actions.mjs）
   // 图片区段因排序不可用时的原因与解决办法（悬停提示、点击 / 快捷键的提示共用一句）；可用时为空串。
   S.sectionHint = (book) => (!book || sectionable(book) ? '' : ctx.fmt('secHint', { sort: ctx.t(sortMode(book)) }));

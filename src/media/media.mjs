@@ -35,7 +35,6 @@
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装，建好 ctx.player 后经 ctx.marks.attachPlayer 登记）。
 import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
 import { midName } from '../ui/names.mjs';
-import { addIcons } from '../ui/icons.mjs';
 import { mediaTile } from './art.mjs';
 import { noteDuration } from './durations.mjs';
 import { install as volume } from './volume.mjs';
@@ -56,22 +55,7 @@ import { install as driver } from './driver.mjs';
 import { install as queue } from './queue.mjs';
 import { install as subtitles } from './subtitles.mjs';
 
-const ICONS = {
-  play: '<path d="M7 4.5v15l12-7.5z"/>',
-  pause: '<path d="M8.5 5v14M15.5 5v14"/>',
-  volume: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
-  'volume-low': '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
-  'volume-x': '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
-  film: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M7.5 3v18M16.5 3v18M3 7.5h4.5M3 12h18M3 16.5h4.5M16.5 7.5H21M16.5 16.5H21"/>',
-  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
-  sections: '<path d="M7 5H4v14h3M17 5h3v14h-3M9 12h6"/>',
-  'fast-forward': '<path d="m13 19 9-7-9-7zM2 19l9-7-9-7z"/>',
-  rewind: '<path d="m11 19-9-7 9-7zM22 19l-9-7 9-7z"/>',
-};
-
 export function install(ctx) {
-  addIcons(ICONS);
   // S：子模块之间共享的状态与函数。状态：players 正文里的媒体页节点 → 播放器（不含停放中的当前曲目；全部播放器用 S.all()）、
   // times 会话内的播放位置、controls / decorators 登记的按钮与装饰、failedPages 打不开的页、
   // track 当前曲目（track.mjs）、api 播放器对外的操作；

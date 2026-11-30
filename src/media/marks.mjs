@@ -230,7 +230,7 @@ export function install(ctx, S) {
     player.decorate(drawPlayer);
     player.add({
       id: 'bookmark',
-      icon: 'bookmark-plus',
+      icon: 'bookmark',
       label: 'bmAdd',
       order: 20,
       click: (p) => ctx.safe(S.add)(p),
