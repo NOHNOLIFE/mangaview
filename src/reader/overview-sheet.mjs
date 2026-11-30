@@ -45,16 +45,17 @@ export function install(ctx) {
     // 显示模式按钮（轮换按钮，ui/viewmode.mjs）：点击轮换（全图显示 → 填充 → 瀑布流）或在弹出层里直接选，重排后焦点回到列表，
     // 空格 / Enter 仍是“打开选中项”而不是再按一次按钮。
     const mode = () => modeOf(ctx.get(hooks.view), 'fit'),
-      lay = ctx.iconButton('view-fit', '', () => {}, 'ov-layout'),
-      view = viewButton(ctx, lay, {
+      view = viewButton(ctx, null, {
         mode,
+        cls: 'icon-btn ov-layout',
         change(m) {
           ctx.put(hooks.view, m);
           dialog.dataset.view = m;
           if (dialog.open) hooks.relayout();
           scroller.focus({ preventScroll: true });
         },
-      });
+      }),
+      lay = view.button;
     const scroller = make('div', 'ov-scroll'),
       body = make('div', bodyClass);
     scroller.tabIndex = -1;

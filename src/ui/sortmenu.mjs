@@ -7,7 +7,7 @@
 // 文案经 data-t 登记在描述上：阅读区的对话框随 index.html 的静态标签一起换语言（reader/shell.mjs localize），别处用 relabel(根元素)。
 // 可装进别的文档（画中画）：元素在主文档里建好再搬过去，图标引用 sprite（画中画复制了主窗口的 sprite），样式表由 pipview.mjs 注入。
 import { t } from '../core/locale.mjs';
-import { make, icon } from './dom.mjs';
+import { make, icon, setLabel } from './dom.mjs';
 import { addIcons } from './icons.mjs';
 
 const AZ = '<path d="M14 11l2.5-7 2.5 7M14.9 8.6h3.2M14 14h5l-5 6h5"/>',
@@ -44,7 +44,6 @@ export function sortItem(kind, label, { sub = null, check = false, limit = null 
   const b = make('button', 'sort-item'),
     text = make('span', 'sort-label'),
     name = make('span', '', t(label));
-  b.type = 'button';
   b.dataset.sort = kind;
   name.dataset.t = label;
   text.append(name);
@@ -58,8 +57,7 @@ export function sortItem(kind, label, { sub = null, check = false, limit = null 
     const l = make('span', 'sort-limit');
     l.setAttribute('role', 'img');
     l.dataset.label = limit;
-    l.title = t(limit);
-    l.setAttribute('aria-label', l.title);
+    setLabel(l, t(limit));
     l.append(icon('sec-off'));
     b.append(l);
   }
