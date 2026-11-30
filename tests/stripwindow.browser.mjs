@@ -1,4 +1,4 @@
-// 超长的书：正文窗口化（reader/view.mjs 的 limits.strip，DOM 坐标 = 书坐标 − base）。服务器把上限改写成 20000 px，用几十页的书覆盖：
+// 超长的书：正文窗口化（reader/limits.mjs 的 limits.strip，DOM 坐标 = 书坐标 − base）。服务器把上限改写成 20000 px，用几十页的书覆盖：
 // End / Home、连续滚过多个窗口（每页依次出现、换窗时画面不跳）、书签与缩略图跳转、缩略图栏跟随、按住 S 与自动滚动越过窗口边界、拖动惯性、
 // 缩放窗口、单文件模式翻页与吸附、重新载入后回到原位。独立临时配置 + OPFS 里现场生成的测试图，不碰任何真实数据。
 import assert from 'node:assert/strict';
@@ -7,14 +7,14 @@ import { browserTest } from './harness.mjs';
 const LIMIT = 20000,
   N = 80;
 const serve = (path, data) =>
-  path === 'src/reader/view.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
 
 await browserTest(
   { name: 'stripwindow', media: true, lang: 'en-US', serve },
   async ({ js, wait, delay, cdp, key, shot }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     assert.equal(
-      await js(`import('./src/reader/view.mjs').then(m=>m.limits.strip)`),
+      await js(`import('./src/reader/limits.mjs').then(m=>m.limits.strip)`),
       LIMIT,
       'The served limit is the small one',
     );

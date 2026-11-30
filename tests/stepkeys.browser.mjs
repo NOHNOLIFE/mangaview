@@ -1,5 +1,5 @@
 // W / S、↑ / ↓ 的逐个媒体推进（core/engine.mjs 的 walk / parked / chained、reader/keys.mjs），以及混合模式自动滚动在媒体页上沿即滑到居中
-// （core/engine.mjs 的 entering）。书很长、正文窗口化（服务器把 view.mjs 的 limits.strip 改写成 LIMIT），位置一律按书坐标（ctx.view）检查：
+// （core/engine.mjs 的 entering）。书很长、正文窗口化（服务器把 limits.mjs 的 limits.strip 改写成 LIMIT），位置一律按书坐标（ctx.view）检查：
 // 图片上匀速（650 px/s × 滚动速率）、进入媒体页即滑到居中（不瞬移）并落焦（ctx.media.land）、停留后滑到紧挨的媒体或从居中处滚出去、
 // 按下时已停在媒体上直接接着走、书尾夹到尽头的媒体、换窗时位置连续。独立临时配置 + OPFS 里现场生成的测试图与媒体，不碰任何真实数据。
 import assert from 'node:assert/strict';
@@ -9,14 +9,14 @@ const LIMIT = 10000,
   N = 40,
   MEDIA = { 12: '12 a.wav', 13: '13 v.webm', 30: '30 c.wav', 39: '39 t.wav' };
 const serve = (path, data) =>
-  path === 'src/reader/view.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
 const height = (i) => 900 + ((i * 373) % 600);
 
 await browserTest(
   { name: 'stepkeys', media: true, autoplay: true, lang: 'en-US', serve },
   async ({ js, wait, delay, cdp }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
-    assert.equal(await js(`import('./src/reader/view.mjs').then(m=>m.limits.strip)`), LIMIT, 'The served limit');
+    assert.equal(await js(`import('./src/reader/limits.mjs').then(m=>m.limits.strip)`), LIMIT, 'The served limit');
     await js(`localStorage.setItem('mv2:autoplay','false')`);
     await js(`(async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Steps',{create:true});
       const media=${JSON.stringify(MEDIA)};

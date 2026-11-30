@@ -19,7 +19,7 @@
 // 全屏画面换成它（不重新请求页面全屏，退出时仍回到最初进入前的位置），是音频（或没有曲目、播不了）时退出全屏。
 import { extend } from '../core/lang.mjs';
 import { shownName, stem, clock } from '../core/model.mjs';
-import { midName } from '../reader/view.mjs';
+import { midName } from '../ui/names.mjs';
 import { EMPTY, ownLine, length, toAxis, fromAxis } from '../core/timeline.mjs';
 import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';

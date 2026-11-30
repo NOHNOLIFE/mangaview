@@ -11,7 +11,7 @@
 // changed() 在读到一个时长（或确定读不出）之后调用。
 import { withTimeout } from '../core/async.mjs';
 import { pageKind } from '../core/model.mjs';
-import { limits } from '../reader/view.mjs';
+import { limits } from '../reader/limits.mjs';
 
 const META = 15000, // 读元数据的上限（毫秒）
   GAP = 40, // 两个文件之间的间隔（毫秒）

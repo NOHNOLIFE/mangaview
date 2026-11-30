@@ -1,5 +1,6 @@
 import { pageKind } from '../core/model.mjs';
-import { forget, grabFrames, frameOf, fileStamp } from '../reader/thumbs.mjs';
+import { forget, fileStamp } from '../reader/thumbs.mjs';
+import { grabFrames, frameOf } from '../reader/grab.mjs';
 import { withTimeout, idle } from '../core/async.mjs';
 import { isMedia, key, endKey } from './list.mjs';
 import { audioArt, typeBadge } from '../media/art.mjs';
@@ -107,7 +108,7 @@ export function install(ctx, S) {
     return typeBadge(ctx, page && pageKind(page) === 'audio' ? 'audio' : 'video', (end ? x.bm.end : x.bm).t);
   }
   // 懒生成：缩略图进入可见范围才排队；串行、空闲时进行，同一个视频的多个书签一次打开截完；截好即保存（别的窗口经 'thumbs' 同步）。
-  // 文件打不开（播不了、没有画面）：连同文件的大小和修改时间记入页记录（page.vfail，与视频缩略图共用，见 thumbs.mjs），文件没变就不再尝试；
+  // 文件打不开（播不了、没有画面）：连同文件的大小和修改时间记入页记录（page.vfail，与视频缩略图共用，见 reader/frames.mjs），文件没变就不再尝试；
   // 暂时读不到（找不到、超时）和个别时间点截不到的只在本次会话内不再重试。
   const seen = new IntersectionObserver((es) => {
     for (const e of es)

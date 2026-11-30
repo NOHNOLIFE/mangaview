@@ -1,5 +1,6 @@
 import { extend } from '../core/lang.mjs';
-import { forget, grabFrame, frameOf } from '../reader/thumbs.mjs';
+import { forget } from '../reader/thumbs.mjs';
+import { grabFrame, frameOf } from '../reader/grab.mjs';
 import { pageKind, at } from '../core/model.mjs';
 import { expired } from '../core/status.mjs';
 import { install as bookCover, COVER_RATIO, customKey } from './bookcover.mjs';

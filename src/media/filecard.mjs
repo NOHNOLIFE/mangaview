@@ -1,6 +1,6 @@
 // 文件详情框（可复用）：视频、音频在列表里悬停或键盘聚焦时立即弹出，取代 title 提示。用于缩略图栏、全屏缩略图、书签面板、书架书签、
 // 全屏书签、选择起点（以及播放列表）。
-// 内容：文件名（不带路径，类型图标在首行开头，最多两行，放不下时省略中间、保留结尾：view.mjs 的 midLines / fitLines）、
+// 内容：文件名（不带路径，类型图标在首行开头，最多两行，放不下时省略中间、保留结尾：ui/names.mjs 的 midLines / fitLines）、
 // 一条进度条，滑块在上次播放的位置（正在播放时为强调色、实时更新），条上画出该文件的全部书签与区段（进度条是 ctx.player.seekBar / paintBar，
 // 标记是 ctx.marks.drawBar，与播放器同一画法，开着影音折叠模式时同样只显示区段书签范围）；不读文件，时长未知时不画进度条。宽度固定（filecard.css），不随名称长短变化。
 // 书签上弹出的（mark）：同一文件的各书签内容相同，只是进度条上方另有一个朝下的三角（.fc-pin）指着这个书签的时间（区段书签那一端则指在它的时间上），
@@ -25,7 +25,7 @@
 //   生成中显示类型图标占位，完成后就地换上；指向别的项或收起时没开始的请求作废），音频是它的图（art.mjs）。
 //   小图变了（'thumbs' 事件，含别的窗口）时正显示的详情框就地换上新的。其他详情框不带图。
 import { shownName, pageKind, isAvPage, clock } from '../core/model.mjs';
-import { midLines, fitLines } from '../reader/view.mjs';
+import { midLines, fitLines } from '../ui/names.mjs';
 import { audioArt } from './art.mjs';
 import { union } from '../core/sections.mjs';
 import { EMPTY, ownLine, length, toAxis } from '../core/timeline.mjs';

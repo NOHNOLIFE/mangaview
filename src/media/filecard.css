@@ -45,7 +45,7 @@
   height: 100%;
   aspect-ratio: 1;
 }
-/* 文件名：最多两行（view.mjs 的 midLines，放不下时省略中间），类型图标在首行开头。 */
+/* 文件名：最多两行（ui/names.mjs 的 midLines，放不下时省略中间），类型图标在首行开头。 */
 .fc-name {
   min-width: 0;
   font-size: 13px;

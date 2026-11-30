@@ -7,7 +7,7 @@ import { browserTest } from './harness.mjs';
 
 const LIMIT = 20000;
 const serve = (path, data) =>
-  path === 'src/reader/view.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
 
 await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, click, delay, shot }) => {
   await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');

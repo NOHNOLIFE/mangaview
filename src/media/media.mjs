@@ -29,7 +29,7 @@
 // queue 播放列表；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装）。
 import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
-import { midName } from '../reader/view.mjs';
+import { midName } from '../ui/names.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { mediaTile } from './art.mjs';
 import { install as volume } from './volume.mjs';

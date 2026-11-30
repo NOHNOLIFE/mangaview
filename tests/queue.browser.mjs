@@ -42,7 +42,7 @@ try {
   await go('a');
   await wait(() => shown('a'));
   // 读取超时按失败处理：显示「无法显示」和「暂时无法读取」提示，让出名额；离开再回来会重新读取。
-  await js("import('./src/reader/view.mjs').then(m=>{m.limits.read=300;})");
+  await js("import('./src/reader/limits.mjs').then(m=>{m.limits.read=300;})");
   await go('h');
   await wait(() => js(`document.querySelector('#reader [data-name="h0.svg"]')?.classList.contains('failed')`));
   await wait(() => js('!access.hidden'));
@@ -57,7 +57,7 @@ try {
       `new Promise(r=>{const q=indexedDB.open('mangaview-reader-v2');q.onsuccess=()=>{const g=q.result.transaction('books').objectStore('books').getAll();g.onsuccess=()=>r(g.result.filter(b=>b.title==='${title}').map(b=>({id:b.id,marks:(b.bookmarks||[]).length,missing:!!b.sources?.[0]?.missing})));};})`,
     );
   await js(
-    "Promise.all([import('./src/core/sources.mjs'),import('./src/reader/view.mjs')]).then(([s,v])=>{s.limits.first=500;s.limits.next=300;v.limits.read=5000;})",
+    "Promise.all([import('./src/core/sources.mjs'),import('./src/reader/limits.mjs')]).then(([s,v])=>{s.limits.first=500;s.limits.next=300;v.limits.read=5000;})",
   );
   await add('Kept', 'k', '#bar [data-act="folder"]');
   await wait(() => shown('k'));

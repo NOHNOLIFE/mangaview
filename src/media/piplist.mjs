@@ -33,7 +33,7 @@ import { span, centerTop, revealTop, listRows, sideWidth, docks, sideRoom, SIDE 
 import { runsOf } from '../core/playlist.mjs';
 import { keepFocus } from '../ui/dom.mjs';
 import { peeker } from '../ui/peeker.mjs';
-import { midName } from '../reader/view.mjs';
+import { midName } from '../ui/names.mjs';
 
 extend({
   pipLocate: ['Locate', '定位', '場所へ移動', '위치로 이동'],

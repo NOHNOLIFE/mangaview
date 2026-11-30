@@ -24,7 +24,8 @@ import {
   holdRing,
 } from './ui/dom.mjs';
 import { confirm } from './ui/confirm.mjs';
-import { getThumb, saveThumb, makeThumb, installFrames } from './reader/thumbs.mjs';
+import { getThumb, saveThumb, makeThumb } from './reader/thumbs.mjs';
+import { installFrames } from './reader/frames.mjs';
 import { current, view, createView, select, step, readingList, readRatio, flush } from './reader/session.mjs';
 import { localize, toolsState, accessState, setLang, markProbed } from './reader/shell.mjs';
 import { actions } from './reader/actions.mjs';
@@ -143,7 +144,7 @@ const ctx = {
   put,
   prefs,
   resetPrefs,
-  // ---- 存储与缩略图（core/store.mjs、reader/thumbs.mjs）
+  // ---- 存储与缩略图（core/store.mjs、reader/thumbs.mjs、frames.mjs）
   thumbs,
   getThumb,
   saveThumb,
@@ -166,7 +167,7 @@ const ctx = {
 // 其余成员由各模块安装时添加：
 // - windows.mjs：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
 // - 书架页（shelf/）：restoreBatch、restoreOne、shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
-// - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；thumbs.mjs：frames；pbf.mjs：pbf
+// - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；frames.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
 // - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；pip.mjs：pip（画中画窗口）
 // - 本文件启动流程：started（启动完成）

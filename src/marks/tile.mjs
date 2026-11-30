@@ -1,6 +1,6 @@
 import { isMedia, key, endKey, pageOf } from './list.mjs';
 import { nameStrip, fileStrip } from '../media/art.mjs';
-import { midName } from '../reader/view.mjs';
+import { midName } from '../ui/names.mjs';
 import { shownName, stem } from '../core/model.mjs';
 import { setLabel } from '../ui/dom.mjs';
 // 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名条、书签名与类型角标、区段标记）、
