@@ -487,16 +487,6 @@ export async function addLoose(book, pages, subs = []) {
   addLooseSubs(book, subs);
   return out;
 }
-// 旧版散图的页名就是“相对目录/文件名”：载入时补上 file 和 path，页名（书签、阅读位置依赖它）不变。
-export function looseNames(book) {
-  if (!isLoose(book)) return;
-  for (const p of allPages(book))
-    if (p?.file == null && typeof p?.name === 'string' && p.name.includes('/')) {
-      const i = p.name.lastIndexOf('/');
-      p.path = p.name.slice(0, i);
-      p.file = p.name.slice(i + 1);
-    }
-}
 // 添加为单个作品：给扫描出的各个文件夹排定顺序和 key。只选了一个文件夹时 key 为相对它的路径（它本身的图用它的名称），
 // 选了多个时带上各自的名称；按路径逐段自然排序（与「文件名」排序相同），父文件夹自己的图排在子文件夹之前。返回 [{group,key}]。
 export function mergeKeys(groups) {

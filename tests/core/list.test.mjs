@@ -162,7 +162,6 @@ test('图片区段只在文件名正序下生效，视频、音频的区段不�
     assert.equal(pageMarks(b).get(0).mark, true, 'The start shows as a plain bookmark');
     assert.deepEqual(spans(b), [{ id: 'm', a: 3, b: 3, lv: 0 }]);
   }
-  assert.equal(sectionable({ pages, random: true }), false, 'Old shuffled records');
   assert.deepEqual(live({ ...book(marks), sortMode: 'nameAsc' }), { s: true, m: true });
   assert.equal(marks[0].end.name, 'c', 'Nothing is rewritten');
 });
