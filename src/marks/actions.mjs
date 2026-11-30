@@ -4,7 +4,8 @@ import { isMedia, key, list, cached } from './list.mjs';
 import { say, sayKey } from '../ui/dom.mjs';
 // 书签的数据操作：按阅读位置添加书签、删除、
 // 跳转（F / Enter 短按、长按添加；总控栏的循环不是跨书循环时只在本书内；跳过去即落焦到那一页，ctx.media.land；所在页被折叠的书签跳过），
-// 以及最近书签（规则见 core/recent.mjs）。「标记范围」（长按 Shift+F / Shift+Enter 与各入口）经 markRange 交给 ctx.range。
+// 以及最近书签（规则见 core/recent.mjs）。「标记范围」（长按 Shift+F / Shift+Enter 与各入口）经 markRange 交给 ctx.range；
+// 标记位置（target，同「添加书签」）、跳转（seat）也给 ctx.range 与「在原书中显示」（origin.mjs）用。
 const SHOW = 150,
   ADD = 550,
   NEAR = 2; // NEAR：同一媒体这么多秒内已有书签即视为已存在
@@ -154,8 +155,8 @@ export function install(ctx, S) {
     else S.snap(book, bm, page, p, main.clientWidth, main.clientHeight).catch((e) => console.warn(e)); // 读图失败只缺缩略图，书签照常可用
     return true;
   }
-  // 标记范围（长按 Shift+F / Shift+Enter、书签面板、文件行与标题行的按钮、媒体功能面板）：交给 ctx.range?.mark(播放器?)（core/range 的规则与「添加到虚拟书」
-  // 对话框，第二批提供；没有时什么都不做）。返回它的结果，没有标记（取消）时为假。
+  // 标记范围（长按 Shift+F / Shift+Enter、书签面板、文件行与标题行的按钮、媒体功能面板）：交给 ctx.range.mark(播放器?)（marks/range.mjs：前置标记、
+  // 后置标记后按 core/range.mjs 的规则取出范围并打开「添加到虚拟书」）。返回它的结果，没有标记（取消）时为假。
   const markRange = (player) => ctx.range?.mark?.(player);
   async function drop(book, bm) {
     book.bookmarks = book.bookmarks.filter((b) => b !== bm);
@@ -270,6 +271,10 @@ export function install(ctx, S) {
     goTo,
     add,
     markRange,
+    target,
+    here,
+    seat,
+    starts,
     drop,
     changed,
     jumpTo,

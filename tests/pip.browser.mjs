@@ -552,14 +552,14 @@ try {
     'Keys in the window never reach the main window',
   );
   // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
-  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「添加区段书签」「固定」（与文件栏同一个组件）。
+  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「标记范围」「固定」（与文件栏同一个组件）。
   const volBtn = `pq('.pip-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
       `[[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
     ),
     [['bookmark', 'section', 'pin'], 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'merge'],
-    'The volume right of the merged bar button; the title row: add bookmark, add section bookmark, pin',
+    'The volume right of the merged bar button; the title row: add bookmark, mark range, pin',
   );
   const v0 = await js('mvCtx.media.volume');
   await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`);

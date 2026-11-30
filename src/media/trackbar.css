@@ -49,7 +49,8 @@
   background: var(--accent);
 }
 /* 暂时不能用的书签按钮（aria-disabled，不用原生 disabled：悬停提示与点击的说明照常，trackbar.mjs）：与禁用同样变暗。 */
-.tb-mark[aria-disabled='true'] {
+.tb-mark[aria-disabled='true'],
+.tb-origin[aria-disabled='true'] {
   opacity: 0.32;
 }
 .tb-play {

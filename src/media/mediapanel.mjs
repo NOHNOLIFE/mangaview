@@ -8,7 +8,8 @@
 //   「全屏」（只有视频可用，音频时变暗占位）。
 // - 主区（一行）：左边两个大按钮（48px）「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换），
 //   右边音量（静音键 + 滑杆 + 百分比，controlbar-dial.mjs 的 slider 与总控栏的音量小面板同一份）；在滑杆行上转滚轮、在静音键上按方向键逐档。
-// - 底部（36px 图标按钮，两组，中间一道分隔线）：标记组「添加书签」「标记范围」（media/trackbar.mjs markKit，与文件行共用）「设置为封面」（音频时变暗占位）；
+// - 底部（36px 图标按钮，两组，中间一道分隔线）：标记组「添加书签」「标记范围」（media/trackbar.mjs markKit，与文件行共用）「设置为封面」（音频时变暗占位）
+//   「在原书中显示」（markKit 的按钮，只在虚拟书的页上出现，排在标记组的末尾，data-id 为 mp-origin）；
 //   播放方式组「播放速率」（显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件 controlbar-dial.mjs 的 dial：悬停或键盘聚焦弹出滑杆与常用档位，
 //   点击回到 1.0×，滚轮或方向键逐档）「循环范围」（播放列表的 queue.scope 轮换按钮，与画中画同一个偏好）
 //   「合并进度条」（pipmerge.mjs mergeButton，不登记读时长的许可）「字幕」（subtitles.mjs 登记的控件，菜单按这个按钮定位）。
@@ -16,7 +17,7 @@
 // 面板在总控栏的 DOM 里，不能与总控栏按钮的 data-id 重名。
 // 位置稳定：不可用的按钮变暗占位、不移除；因条件不可用的用 aria-disabled + 原因（书签按钮，同 trackbar.mjs）。面板里嵌套的弹层（播放速率、循环范围、合并选项、字幕菜单）
 // 开着时面板不收起（字幕菜单不在面板的 DOM 里，经 sharedPop 的 hold 判断，收起后 check 重新按指针与焦点决定）。状态只在面板开着时更新，
-// 随 'media'（不含 'time'）、'transport'、'queue'、'marks'、'fold'、'select'、'lang' 事件重画。
+// 随 'media'（不含 'time'）、'transport'、'queue'、'marks'、'range'（前置标记）、'fold'、'select'、'lang' 事件重画。
 // 键盘：焦点在触发处时按 ↑ 进入面板（面板里 Esc 收起）。
 // mediaPanel(ctx, {host, trigger?}) → {pop, attach(元素, 'play' | 'time'), show(触发处), hide(), open(), sync()}：host 为放面板的容器（总控栏里，指针在面板上不算离开总控栏）。
 import { extend } from '../core/lang.mjs';
@@ -259,6 +260,9 @@ export function mediaPanel(ctx, { host }) {
     rate.sync();
     // 底部
     kit.states();
+    // 在原书中显示：只在虚拟书的页上出现，排在标记组的末尾。
+    const origin = kit.buttons.origin;
+    if (origin.hidden !== !origin.isConnected) origin.hidden ? origin.remove() : marks.append(origin);
     coverBtn.disabled = off.has('cover');
     setLabel(coverBtn, t('coverHere'));
     scope.sync();
@@ -280,7 +284,7 @@ export function mediaPanel(ctx, { host }) {
       });
   }
   ctx.on('media', (key) => key !== 'time' && key !== 'display' && sync());
-  for (const key of ['transport', 'queue', 'marks', 'fold', 'select']) ctx.on(key, () => sync());
+  for (const key of ['transport', 'queue', 'marks', 'range', 'fold', 'select']) ctx.on(key, () => sync());
   ctx.on('lang', () => {
     if (!open()) return;
     merge.refresh(true);

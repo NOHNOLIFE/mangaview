@@ -6,6 +6,7 @@ import { install as rename } from './rename.mjs';
 import { install as snaps } from './snap.mjs';
 import { install as panel } from './panel.mjs';
 import { install as actions } from './actions.mjs';
+import { install as origin } from './origin.mjs';
 import { install as dock } from './dock.mjs';
 import { install as playerMarks } from '../media/marks.mjs';
 import { install as pageMarkers } from './pagemarks.mjs';
@@ -14,7 +15,8 @@ import { install as pageMarkers } from './pagemarks.mjs';
 // 媒体（视频、音频）书签记录时间点而不是页内位置：{id,page,t(秒，毫秒精度),created,name,named?,pbfName?,from?}。
 // 名称（names.mjs）：name 为完整的名称字符串，媒体书签都有，图片书签只在手动改名后有；named：手动改过；pbfName：.pbf 里的原名（pbf.mjs）；from：来源（'pbf'）。
 // 旧存档里的 end 字段（区段书签的终点）不再读写，也不转换。
-// 「标记范围」取代了区段书签：入口（长按 Shift+F / Shift+Enter、书签面板与文件行的按钮）调用 ctx.marks.markRange，它转给 ctx.range?.mark（第二批提供）。
+// 「标记范围」取代了区段书签：入口（长按 Shift+F / Shift+Enter、书签面板与文件行的按钮）调用 ctx.marks.markRange，它转给 ctx.range.mark（marks/range.mjs，规则在 core/range.mjs，
+// 添加对话框在 marks/addto.mjs）；虚拟书的页上还有「在原书中显示」（origin.mjs）。
 // 本文件是书签功能的入口：文案、图标、按顺序安装各子模块（共享对象 S 上登记彼此要用的函数与状态），登记跨子模块的事件，对外提供 ctx.marks。
 // 共享对象 S 的成员（提供者 → 成员；各子模块按下面的顺序安装，后装的成员在使用处才取，安装时只有先装的可用）：
 // - 本文件：thumbed(keys)；panel / dock 之外各模块经 S.changed 通知列表与其他界面重画。
@@ -22,8 +24,8 @@ import { install as pageMarkers } from './pagemarks.mjs';
 // - tile.mjs：tile、tileSig、face、named、cards、itemOf、ratio、hides、foldItem、foldSig（列表项、折叠块；listview.mjs 的 markGrid 用）。
 // - rename.mjs：edit、editItem、editing、later。
 // - snap.mjs：snap、shoot、dropThumb、paint、mediaBadge、release。
-// - panel.mjs：panel、render、followPanel、close、panelThumbs；actions.mjs：last（最近一次跳到的书签）、goTo、add、markRange、drop、
-//   changed、jumpTo、nearest、cancel。
+// - panel.mjs：panel、render、followPanel、close、panelThumbs；actions.mjs：last（最近一次跳到的书签）、goTo、add、markRange、target、here、seat、starts、drop、
+//   changed、jumpTo、nearest、cancel；origin.mjs：originLook、showOrigin。
 // 安装顺序里隐含的依赖（改顺序前先看这里；其余 S 成员都在事件或点击时才取，那时已全部装好）：
 // - 安装时就读 S 的：panel.mjs 与 dock.mjs 调用 S.cards（tile.mjs 提供），所以 tile 先于 panel、dock；
 // - 本文件最后建 ctx.marks 时按值取 S.face、S.named、S.where、S.name、S.edit、S.release、S.changed、S.hides、S.foldItem、S.badge，
@@ -113,6 +115,7 @@ export function install(ctx) {
   snaps(ctx, S);
   panel(ctx, S);
   actions(ctx, S);
+  origin(ctx, S);
   ctx.on('select', () => {
     S.cancel();
     S.close();
@@ -149,7 +152,9 @@ export function install(ctx) {
   // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签（media/marks.mjs，文件详情框也用它）；
   // attachPlayer(ctx.player)：把进度条标记与「添加书签」按钮登记到播放器（media.mjs 建好 ctx.player 后调用）。
   // changed(book)：书签在别处（如 .pbf 导入，pbf.mjs）增改后，更新面板、书架书签列表和其他界面。
-  // markRange(播放器?)：标记范围（第一批只转给 ctx.range?.mark）。
+  // markRange(播放器?)：标记范围（转给 ctx.range.mark）；target(播放器?) → {i, page, f | t, player?} | null：此刻「添加书签」会加在哪里（图片取屏幕中央，媒体取它的当前时间），
+  // here() 屏幕中央所在的图与图内位置，seat(序号, {f} | {t}) 滑到那里并落焦（媒体再定位到时间），starts() 版面是否就绪（标记范围与「在原书中显示」用）；
+  // originLook(书, 页) → {shown, why, label}、showOrigin(书, 页, 播放器?)：「在原书中显示」按钮的状态与动作（origin.mjs，按钮在 media/trackbar.mjs 的 markKit 里）。
   // 折叠块（全屏书架书签用）：hides(book) 这本书里所在页被折叠的项（判断函数，没有折叠为 null）、folds(项, hides) 合并、
   // foldItem(book, 一串项, 类名) 列表里的折叠块（tile.mjs）。
   // 下面标「待统筹删除」的成员是区段书签退役后别组的文件还在用的，只留一个不起作用的版本：entries（原样返回）、spans（空）、ranges（空数组）、
@@ -171,6 +176,12 @@ export function install(ctx) {
     release: S.release,
     changed: S.changed,
     markRange: (player) => S.markRange(player),
+    target: (player) => S.target(player),
+    here: () => S.here(),
+    seat: (i, pos) => S.seat(i, pos),
+    starts: () => !!S.starts(),
+    originLook: (book, page) => S.originLook(book, page),
+    showOrigin: (book, page, player) => S.showOrigin(book, page, player),
     hides: S.hides,
     folds,
     foldItem: S.foldItem,

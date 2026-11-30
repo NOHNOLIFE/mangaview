@@ -3,8 +3,8 @@
 // - 自上而下：主体（.pip-body：内容区，当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.mjs），
 //   字幕照常；没有字幕可显示的音频在这里不显示音柱；固定时右侧停靠播放列表 piplist.mjs）、功能栏（.pip-dock，占满窗口宽度）：
 //   标题行与播放行是与文件栏同一个组件（trackbar.mjs，作用于当前曲目）：标题行（文件名居中：点击 / Enter 让主窗口定位到当前曲目，
-//   完整路径在悬停提示里；右端是「添加书签」「添加区段书签」与「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
-//   + 进度条（书签与区段标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态的轮换按钮 ui/cycle.mjs）、
+//   完整路径在悬停提示里；右端是「添加书签」「标记范围」（虚拟书的页上还有「在原书中显示」）与「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
+//   + 进度条（书签标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态的轮换按钮 ui/cycle.mjs）、
 //   合并进度条（pipmerge.mjs mergeButton：开关与选项的弹出层）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
 //   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
 //   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
@@ -149,6 +149,7 @@ export function install(ctx) {
   ctx.on('media', (key) => each((v) => v.media(key)));
   ctx.on('queue', (key) => each((v) => v.queue(key)));
   ctx.on('marks', (book) => each((v) => v.marks(book)));
+  ctx.on('range', () => each((v) => v.range()));
   // 换书：书签按钮能不能用（只给当前书添加）随之变化。
   ctx.on('select', () => each((v) => v.states()));
   ctx.on('synced', (book, keys) => keys.includes('bookmarks') && each((v) => v.marks(book)));
@@ -225,7 +226,7 @@ export function install(ctx) {
     // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「合并进度条」。
     const vol = volumeDial(ctx, { cls: 'pip-vol', hud });
     keepFocus(vol.button);
-    bar.setTools([pinBtn]);
+    bar.setTools([pinBtn], { origin: 'mark' });
     // 循环范围：三段的轮换按钮（SCOPES 的顺序）。
     const scopeCycle = cycle({
       id: 'scope',
@@ -540,6 +541,11 @@ export function install(ctx) {
         states();
       },
       states,
+      // 前置标记（标记范围）变了：「标记范围」按钮的亮起、进度条上的标记。
+      range() {
+        bar.marks();
+        bar.states();
+      },
       marks(book) {
         bar.marks(book);
         bar.states(); // 书签变化后按钮的可用状态随之更新

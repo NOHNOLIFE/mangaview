@@ -35,7 +35,7 @@ await browserTest(
     await key('t');
     await wait(() => js('!controlbar.hidden&&!controlbar.getAnimations().length'), 'control bar');
 
-    // ---- 同一个组件：文件栏的标题行 / 播放行带组件的类，按钮区以「添加书签」「添加区段书签」开头。
+    // ---- 同一个组件：文件栏的标题行 / 播放行带组件的类，按钮区以「添加书签」「标记范围」开头。
     assert.deepEqual(
       await js(`[!!filebar.querySelector('.fb-head.tb-head > .fb-name.tb-name + .fb-head-tools.tb-tools'),
         !!filebar.querySelector('.fb-line.tb-line > .fb-play.tb-play + .mv-bar + .fb-time.tb-time'),

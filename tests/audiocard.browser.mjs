@@ -190,7 +190,7 @@ try {
     near(mark.badge.right, mark.thumb.right - 4, 2) && mark.badge.bottom <= mark.thumb.bottom,
     'Badge bottom right',
   );
-  // 面板顶部：「添加书签」「添加区段书签」两个等大的图标按钮在一行，右边是小的「设置为封面」；「添加书签」正好在鼠标下。
+  // 面板顶部：「添加书签」「标记范围」两个等大的图标按钮在一行，右边是小的「设置为封面」；「添加书签」正好在鼠标下。
   const top = await js(
     `[...document.querySelectorAll('.bm-top button')].map(b=>({...box(b),text:b.textContent,label:b.getAttribute('aria-label'),disabled:b.disabled}))`,
   );

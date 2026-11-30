@@ -2,8 +2,8 @@
 // 其余（logo、渐变）留在 index.html。新图标加到这里；用法是 `icon(id)` / `setIcon`（ui/dom.mjs）或 <use href="#i-id">。
 // 一个图标一个含义：同一界面里不同的功能不共用图标（tests/core/icons.test.mjs 检查用到的都已登记、登记的都有人用）。
 const MARK = 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z';
-// 区段书签的方括号：方角、较粗的线，造型同进度条上的区段标记（media/media.css）。
-const BRACKET = 'stroke-width="2.25" stroke-linejoin="miter" stroke-linecap="butt"';
+// 标记范围的方括号：方角、较粗的线。
+const BRACKET = 'stroke-width="2.6" stroke-linejoin="miter" stroke-linecap="butt"';
 const AZ = '<path d="M14 11l2.5-7 2.5 7M14.9 8.6h3.2M14 14h5l-5 6h5"/>';
 const HANDS = '<path d="M12 7.5V12l2.8 1.8"/>';
 const PLUS = '<path d="M12 8.5v7M8.5 12h7"/>';
@@ -17,10 +17,13 @@ export const ICONS = {
   autoplay: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" stroke-linejoin="round"/>',
   autoscroll: '<path d="M6.5 4.5h11L12 11zM6.5 13h11L12 19.5z" stroke-linejoin="round"/>',
   blank: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>',
-  'bm-section': `<path d="M11.5 4H6v14h5.5M12.5 6H18v14h-5.5" ${BRACKET}/>`,
+  // 左边的括号取 --range-lit（有前置标记时按钮设为 --virt，marks/rangepop.mjs），没有时随文字色：左半边亮起。
+  'bm-section': `<path d="M11.5 4H6v14h5.5" style="stroke:var(--range-lit, currentColor)" ${BRACKET}/><path d="M12.5 6H18v14h-5.5" ${BRACKET}/>`,
   'book-next':
     '<path d="M4 19.5v-15A1.5 1.5 0 0 1 5.5 3H20v18H5.5A1.5 1.5 0 0 1 4 19.5z"/><path d="M4 18h16M8.5 10.5H15M12.5 8l2.5 2.5-2.5 2.5"/>',
   'book-open': '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+  'book-origin':
+    '<path d="M4 19.5v-15A1.5 1.5 0 0 1 5.5 3H12M4 19.5A1.5 1.5 0 0 1 5.5 18H20v3H5.5A1.5 1.5 0 0 1 4 19.5zM14 3h7v7M21 3l-8 8"/>',
   'book-prev':
     '<path d="M4 19.5v-15A1.5 1.5 0 0 1 5.5 3H20v18H5.5A1.5 1.5 0 0 1 4 19.5z"/><path d="M4 18h16M15.5 10.5H9M11.5 8 9 10.5l2.5 2.5"/>',
   'book-virtual':

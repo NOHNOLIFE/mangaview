@@ -1,0 +1,123 @@
+/* 「添加到虚拟书」对话框（marks/addto.mjs）：摘要、列表（新建 + 已有的虚拟书）、位置、按钮。选中的一项用 --virt 的淡底与描边；悬停只高亮、不改选。 */
+#addTo {
+  width: min(28rem, 94vw);
+}
+.at-sum {
+  flex: none;
+  margin: 0;
+  padding: 0 22px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: text;
+}
+.at-list {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-height: 0;
+  margin: 0 12px;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raise);
+}
+.at-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: default;
+}
+.at-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.at-item[aria-selected='true'] {
+  border-color: color-mix(in srgb, var(--virt) 55%, transparent);
+  background: color-mix(in srgb, var(--virt) 16%, transparent);
+}
+.at-cover {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--virt);
+}
+.at-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.at-cover .i {
+  width: 18px;
+  height: 18px;
+}
+.at-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.at-item[data-id='new'] .at-name {
+  flex: none;
+}
+.at-input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+}
+.at-input[hidden] {
+  display: none;
+}
+.at-item[data-id='new']:has(.at-input[hidden]) .at-name {
+  flex: 1 1 auto;
+}
+.at-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.at-where {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 22px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.at-where > span {
+  margin-right: auto;
+}
+.at-where button {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.at-where button[aria-checked='true'] {
+  border-color: color-mix(in srgb, var(--virt) 55%, transparent);
+  background: color-mix(in srgb, var(--virt) 18%, transparent);
+  color: var(--text);
+}
+.at-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 22px 18px;
+}
+.at-actions button {
+  min-width: 5.5rem;
+}

@@ -84,12 +84,12 @@ try {
       await js('document.querySelector(".hold .hold-text").textContent'),
       sec ? 'Keep holding to mark a range' : 'Keep holding to add a bookmark',
     );
-    // 标记范围用区段配色，普通书签用强调色（亮色提示上各深一档：style.css 的 --hint-sec / --hint-accent）。
+    // 标记范围用 --virt 配色，普通书签用强调色（亮色提示上各深一档：style.css 的 --hint-virt / --hint-accent）。
     assert.deepEqual(
       await js(
         'Array.from(document.querySelectorAll(".hold .hold-dial .i, .hold .hold-ring .fill"),e=>getComputedStyle(e)[e.matches(".i")?"color":"stroke"])',
       ),
-      sec ? ['rgb(29, 111, 194)', 'rgb(29, 111, 194)'] : ['rgb(200, 67, 31)', 'rgb(200, 67, 31)'],
+      sec ? ['rgb(106, 66, 214)', 'rgb(106, 66, 214)'] : ['rgb(200, 67, 31)', 'rgb(200, 67, 31)'],
     );
     await delay(380);
     await key(name, 'keyUp', mods);
@@ -117,13 +117,9 @@ try {
     await wait(() => js('document.querySelector(".bm-panel").hidden'));
   };
 
-  // ==== 1. 添加书签；长按 Shift+F 标记范围：只转给 ctx.range.mark（第二批提供），不新增书签 ====
+  // ==== 1. 添加书签；长按 Shift+F 标记范围：只转给 ctx.range.mark（这里换成桩；真实的行为在 range 测试里），不新增书签 ====
   await goto(3, 0.5);
-  await hold(true);
-  await delay(200);
-  assert.equal(await text(), '', 'No range module yet: nothing happens, nothing is said');
-  assert.deepEqual((await record()).bookmarks, []);
-  await js('mvCtx.range={mark:()=>{window.__ranged=(window.__ranged??0)+1;}}');
+  await js('mvCtx.range={...mvCtx.range,mark:()=>{window.__ranged=(window.__ranged??0)+1;}}');
   await hold(true);
   await wait(() => js('window.__ranged===1'));
   assert.deepEqual((await record()).bookmarks, [], 'Marking a range adds no bookmark');
@@ -160,7 +156,7 @@ try {
       ['', 'Set as cover', 'Set as cover'],
     ],
   );
-  const sec = await rect('.bm-sec');
+  const sec = await rect('.bm-range');
   await click(sec.x, sec.y);
   await wait(() => js('window.__ranged===2'));
   assert.equal(await js('document.querySelector(".bm-panel").hidden'), false, 'Marking a range leaves the panel open');
@@ -565,7 +561,7 @@ try {
   const back = await thumbKeys();
   assert.ok(back.includes(sb.id + ':custom') && back.includes(sb.id + ':bm:' + mark.id), 'Thumbnails restored');
   t.pass(
-    'hold F adds a bookmark, hold Shift+F only forwards to ctx.range.mark (nothing happens without it; the panel button, too); panel buttons, one cell per bookmark, jump and delete; thumbnail strip badges and in-page ticks (only the changed page redrawn), full-screen thumbnail badges, full-screen search (/, Ctrl+F, Esc clears first, no-match hint with clear, results-only navigation, cleared on close), shelf bookmark search by title / file name and jump, custom cover (bookmark picker, reset, crop at bookmark, no fingerprint change, one card updated, survives bookmark deletion, no-bookmark hint), backup export / replace import',
+    'hold F adds a bookmark, hold Shift+F only forwards to ctx.range.mark (a stub here; the panel button, too); panel buttons, one cell per bookmark, jump and delete; thumbnail strip badges and in-page ticks (only the changed page redrawn), full-screen thumbnail badges, full-screen search (/, Ctrl+F, Esc clears first, no-match hint with clear, results-only navigation, cleared on close), shelf bookmark search by title / file name and jump, custom cover (bookmark picker, reset, crop at bookmark, no fingerprint change, one card updated, survives bookmark deletion, no-bookmark hint), backup export / replace import',
   );
 } finally {
   await t.close();

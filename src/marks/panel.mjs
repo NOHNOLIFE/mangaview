@@ -3,7 +3,8 @@ import { markGrid, isNear, withFolds, NARROW } from './listview.mjs';
 import { layout, cell } from '../core/tilegrid.mjs';
 import { setLabel } from '../ui/dom.mjs';
 import { addToolButton } from '../reader/toolbar.mjs';
-// 书签面板（右键或快捷键呼出）：顶部是「添加书签」「标记范围」两个图标按钮和小的「设置为封面」按钮，下面是当前书的书签列表，点击跳转。
+import { lit, rangePop } from './rangepop.mjs';
+// 书签面板（右键或快捷键呼出）：顶部是「添加书签」「标记范围」两个图标按钮（有前置标记时「标记范围」的图标左半边亮起，悬停弹出「跳到前置标记」「取消标记」，rangepop.mjs）和小的「设置为封面」按钮，下面是当前书的书签列表，点击跳转。
 // 列表每行 COLS 格，只为可见范围建格子（ui/vgrid.mjs，排布 core/tilegrid.mjs；书签再多节点数也有上限），关闭时释放。
 // 最近书签（当前标记）随阅读位置更新（节流与触发见 dock.mjs），打开时与它变化后不在可见范围时列表滚到它居中（用户正在浏览列表时不抢）。
 // 折叠生效时所在页被折叠的书签合成折叠块（占一格，tile.mjs 的 foldItem），随 'fold' 重排，点击跳到这一串的第一个书签。
@@ -13,11 +14,11 @@ const COLS = 4,
 export function install(ctx, S) {
   const { main, t, make, icon } = ctx;
   // 面板：右键呼出，“添加书签”按钮正好在鼠标下；点击缩略图才跳转并关闭，点面板外或 Esc 关闭（位置不变）。
-  // 顶部按钮只有图标（标记范围按钮用区段配色），名称和长按的快捷键在悬停提示里，读屏名称为功能名。
+  // 顶部按钮只有图标（标记范围按钮用 --virt 配色），名称和长按的快捷键在悬停提示里，读屏名称为功能名。
   const panel = make('div', 'bm-panel'),
     topRow = make('div', 'bm-top'),
     addBtn = make('button', 'bm-add'),
-    secBtn = make('button', 'bm-add bm-sec'),
+    secBtn = make('button', 'bm-add bm-range'),
     coverBtn = make('button', 'icon-btn bm-cover'),
     head = make('div', 'bm-head'),
     grid = make('div', 'bm-grid'),
@@ -26,6 +27,9 @@ export function install(ctx, S) {
   panel.setAttribute('role', 'dialog');
   addBtn.append(icon('bookmark'));
   secBtn.append(icon('bm-section'));
+  rangePop(ctx, secBtn);
+  ctx.on('range', () => lit(ctx, secBtn));
+  ctx.on('select', () => lit(ctx, secBtn));
   coverBtn.append(icon('cover'));
   topRow.append(addBtn, secBtn, coverBtn);
   panel.append(topRow, head, grid);
@@ -49,6 +53,7 @@ export function install(ctx, S) {
     panel.setAttribute('aria-label', t('bookmarks'));
     label(addBtn, t('bmAdd'), t('hkHold') + ' F / Enter');
     label(secBtn, t('rangeMark'), t('hkHold') + ' Shift+F / Shift+Enter');
+    lit(ctx, secBtn);
     label(coverBtn, t('coverHere'));
     coverBtn.disabled = !ctx.canSetCover(); // 视窗中心是音频时没有画面可取
     const items = list(b);
@@ -158,7 +163,7 @@ export function install(ctx, S) {
       main.focus();
       return;
     }
-    if (e.target.closest('.bm-sec')) {
+    if (e.target.closest('.bm-range')) {
       ctx.safe(S.markRange)();
       main.focus();
       return;

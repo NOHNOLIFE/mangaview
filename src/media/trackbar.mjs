@@ -2,9 +2,10 @@
 // - 标题行（.tb-head）：文件名在行的正中（只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
 //   视频、音频的文件名是跟随按钮（ui/names.mjs followName：文件名 + 图钉，点击 / Enter 开 / 关跟随，即 ctx.media.follow，媒体功能面板的头部是同一个按钮），
 //   图片是可选中的文字 fileName），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：
-//   一律以「添加书签」「添加区段书签」开头（作用于这里显示的文件，沿用 ctx.player.add 的登记：点击调用登记的 click(播放器)，
+//   一律以「添加书签」「标记范围」开头（作用于这里显示的文件，沿用 ctx.player.add 的登记：点击调用登记的 click(播放器)，
 //   登记带 state 时按它的 disabled / icon / label；图标取登记的 icon），之后是宿主经 setTools 放入的按钮
-//   （文件栏的图片行：设置为封面；画中画：「固定」的三段按钮）。
+//   （文件栏的图片行：设置为封面；画中画：「固定」的三段按钮），「在原书中显示」排在标记一组的末尾（文件栏的图片行在设置为封面之后，
+//   画中画在「标记范围」之后、「固定」之前：setTools 的 {origin: 'mark'}）。
 //   两个按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
 //   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）。
 // - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签与区段标记、悬停预览 peek.mjs）、
@@ -16,9 +17,11 @@
 //   书签标记画出轴上所有文件的，点击别的文件上的标记同样经 merge.seek。播放越过 span 边界由播放一侧负责，这里只跟着显示。
 // - 两处的差异作为参数传入：所在文档（元素先在主文档建好、由宿主放进去）、按钮的样子（button 工厂）、各元素另带的类名（names）、
 //   宿主的显示时机（live() 为假时进度条与时间不响应）、提示浮层（hud）。组件不依赖主文档的全局委托，状态只在宿主调用 refresh / states / progress 时更新。
-// - 「添加书签」「添加区段书签」两个按钮的建立与状态是 markKit（trackBar 与总控栏的媒体功能面板 media/mediapanel.mjs 共用，规则只写这一处）。
+// - 「添加书签」「标记范围」两个按钮与虚拟书的页上才出现的「在原书中显示」按钮的建立与状态是 markKit（trackBar 与总控栏的媒体功能面板 media/mediapanel.mjs 共用，规则只写这一处）：
+//   有前置标记（ctx.range.front()，在这本书里）时「标记范围」的图标左半边亮起，悬停 / 聚焦弹出「跳到前置标记」「取消标记」（marks/rangepop.mjs）；
+//   「在原书中显示」（ctx.marks.showOrigin，marks/origin.mjs）只在虚拟书的页上出现，原书不可用时 aria-disabled 并说明原因。
 // trackBar(ctx, {names, button, target, live?, press, playable?, hud?, after?}) →
-//   {head, name, tools, line, play, seek, time, buttons: {bookmark, section}, setTools(按钮数组), refresh() → 文件或类型是否变了,
+//   {head, name, tools, line, play, seek, time, buttons: {bookmark, section, origin}, setTools(按钮数组, {origin?: 'mark'}), refresh() → 文件或类型是否变了,
 //    states(), progress() → 时间轴是否变了, marks(书?), lang(), file()}。
 //   names：{head, name, tools, line, play, time} 各元素另带的类名；button(id, 图标, 文案 key, 动作) → 按钮元素；
 //   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)；playable(文件)：播放键可用与否（默认要有播放器）；点文件名是开 / 关跟随（ui/names.mjs）；
@@ -28,6 +31,7 @@ import { setIcon, setLabel, say } from '../ui/dom.mjs';
 import { fileName, followName } from '../ui/names.mjs';
 import { length, sig, has } from '../core/timeline.mjs';
 import { extend } from '../core/lang.mjs';
+import { lit, rangePop } from '../marks/rangepop.mjs';
 
 extend({
   tbOtherBook: [
@@ -42,12 +46,14 @@ extend({
 const LOOK = {
   bookmark: { icon: 'bookmark', label: 'bmAdd' },
   section: { icon: 'bm-section', label: 'rangeMark' },
+  origin: { icon: 'book-origin', label: 'originShowAny' },
 };
 const MARKS = ['bookmark', 'section'];
 
-// 两个标记按钮（添加书签、标记范围）：button(id, 图标, 文案 key, 动作) 建按钮，file() 为作用的文件 {book, page, kind, player} 或 null，
-// after() 在点击之后调用。按钮带 .tb-mark 与 data-slot（id）；states() 按文件重画图标、提示与可用状态。
-// 暂时不能用的不用原生 disabled（它吞掉悬停与点击）：aria-disabled + 原因（data-why），点击只弹出这句原因：文件不在当前书里（tbOtherBook）。
+// 标记按钮（添加书签、标记范围，加上虚拟书的页上的「在原书中显示」）：button(id, 图标, 文案 key, 动作) 建按钮，file() 为作用的文件 {book, page, kind, player} 或 null，
+// after() 在点击之后调用。按钮带 .tb-mark（在原书中显示是 .tb-origin）与 data-slot（id）；states() 按文件重画图标、提示与可用状态。
+// 暂时不能用的不用原生 disabled（它吞掉悬停与点击）：aria-disabled + 原因（data-why），点击只弹出这句原因：文件不在当前书里（tbOtherBook）；
+// 在原书中显示：原书不可用（originGone）。
 export function markKit(ctx, { button, file, after = null }) {
   const { t } = ctx;
   const P = () => ctx.player;
@@ -74,6 +80,8 @@ export function markKit(ctx, { button, file, after = null }) {
     const tg = file(),
       p = tg?.player ?? null,
       failed = p?.state === 'failed';
+    lit(ctx, buttons.section);
+    originStates(tg);
     for (const id of MARKS) {
       const b = buttons[id],
         c = control(id),
@@ -97,7 +105,32 @@ export function markKit(ctx, { button, file, after = null }) {
       }
     }
   }
-  return { buttons, states };
+  rangePop(ctx, buttons.section);
+  // 在原书中显示：不是 .tb-mark（只有虚拟书的页上才出现，hidden）；提示带原书的书名（不登记 data-label，换语言时由 states 重写）。
+  const origin = button('origin', LOOK.origin.icon, LOOK.origin.label, () => {
+    if (origin.dataset.why) return say(origin.dataset.why);
+    const f = file();
+    if (f) ctx.marks.showOrigin(f.book, f.page, f.player ?? undefined);
+    after?.();
+  });
+  delete origin.dataset.label;
+  origin.classList.add('tb-origin');
+  origin.dataset.slot = 'origin';
+  origin.hidden = true;
+  buttons.origin = origin;
+  function originStates(tg) {
+    const look = tg ? ctx.marks.originLook(tg.book, tg.page) : { shown: false, why: '', label: t(LOOK.origin.label) };
+    origin.hidden = !look.shown;
+    if (look.why) {
+      origin.dataset.why = look.why;
+      origin.setAttribute('aria-disabled', 'true');
+    } else {
+      delete origin.dataset.why;
+      origin.removeAttribute('aria-disabled');
+    }
+    setLabel(origin, look.label);
+  }
+  return { buttons, states, originStates };
 }
 
 export function trackBar(
@@ -132,8 +165,21 @@ export function trackBar(
   line.append(play, seek.bar, time.box);
   const kit = markKit(ctx, { button, file: () => tg, after });
   const buttons = kit.buttons;
-  function setTools(nodes) {
-    tools.replaceChildren(buttons.bookmark, buttons.section, ...nodes);
+  // 按钮区：两个书签按钮、宿主放入的按钮，「在原书中显示」只在它出现（虚拟书的页上）时才在区里（排法见文件开头），变了才重排。
+  let extra = [],
+    originAt = 'end';
+  function layoutTools() {
+    const o = buttons.origin,
+      nodes = [buttons.bookmark, buttons.section];
+    if (o.hidden) nodes.push(...extra);
+    else nodes.push(...(originAt === 'mark' ? [o, ...extra] : [...extra, o]));
+    if (nodes.length !== tools.children.length || nodes.some((n, i) => n !== tools.children[i]))
+      tools.replaceChildren(...nodes);
+  }
+  function setTools(nodes, { origin = 'end' } = {}) {
+    extra = nodes;
+    originAt = origin;
+    layoutTools();
   }
   setTools([]);
 
@@ -179,6 +225,7 @@ export function trackBar(
     line.classList.toggle('sec-only', !!p?.node?.classList.contains('sec-only'));
     line.classList.toggle('tb-void', !p || !isAv(tg?.kind));
     kit.states();
+    layoutTools();
   }
   // 进度与时间；时间轴变了（读到时长、区段变化、合并段变化）时按轴长重设时间的宽度、重画书签标记。返回时间轴是否变了。
   function progress() {

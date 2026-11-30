@@ -204,7 +204,7 @@ try {
   await hover(F);
   t = await tip('#helpBody [data-key=F]');
   good(t, 'F hover');
-  assert.equal(t.text, 'F 书签 跳转书签，长按添加书签；Shift 反向 / 区段书签');
+  assert.equal(t.text, 'F 书签 跳转书签，长按添加书签；Shift 反向 / 标记范围');
   assert.deepEqual([t.hold, t.shift], [['长按'], ['Shift']], 'Hold and Shift are emphasised');
   assert.ok(
     t.colors.every((c) => c !== t.base) && t.colors[0] !== t.colors[1],

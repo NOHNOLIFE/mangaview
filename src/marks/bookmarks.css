@@ -18,7 +18,7 @@
   user-select: none;
   animation: bm-pop 0.16s var(--ease);
 }
-/* 顶部：「添加书签」「标记范围」两个等宽的中等图标按钮（标记范围按钮用区段配色），右边一个小的「设置为封面」按钮。 */
+/* 顶部：「添加书签」「标记范围」两个等宽的中等图标按钮（标记范围按钮用 --virt 配色），右边一个小的「设置为封面」按钮。 */
 .bm-top {
   display: flex;
   flex: none;
@@ -43,13 +43,38 @@
   width: 22px;
   height: 22px;
 }
-.bm-sec {
-  background: color-mix(in srgb, var(--sec) 15%, transparent);
-  color: var(--sec);
+.bm-range {
+  background: color-mix(in srgb, var(--virt) 15%, transparent);
+  color: var(--virt);
 }
-.bm-sec:not(:disabled, [aria-disabled='true']):hover {
-  background: color-mix(in srgb, var(--sec) 26%, transparent);
-  color: color-mix(in srgb, var(--sec) 70%, #fff);
+.bm-range:not(:disabled, [aria-disabled='true']):hover {
+  background: color-mix(in srgb, var(--virt) 26%, transparent);
+  color: color-mix(in srgb, var(--virt) 70%, #fff);
+}
+/* 标记范围：有前置标记时入口按钮上「[ ]」图标的左半边亮起（rangepop.mjs 的 lit；图标 bm-section 的左括号取 --range-lit，没有时随文字色）；
+   按钮本身已是 --virt 色的（书签面板里的），亮起的一半改用更亮的同色相。 */
+.range-lit {
+  --range-lit: var(--virt);
+}
+.bm-range.range-lit {
+  --range-lit: color-mix(in srgb, var(--virt) 55%, #fff);
+}
+/* 有前置标记时悬停 / 聚焦入口按钮弹出的小浮层（rangepop.mjs）：两个图标按钮。 */
+.range-pop {
+  flex-direction: row;
+  gap: 2px;
+  padding: 4px;
+}
+.range-pop:popover-open {
+  display: flex;
+}
+.range-pop .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.range-pop .icon-btn .i {
+  width: 18px;
+  height: 18px;
 }
 .bm-cover {
   flex: none;
@@ -625,6 +650,26 @@ body.shelfmarks {
   left: 0;
   right: 0;
   z-index: 2;
+}
+/* 缩略图栏上的前置标记（标记范围，pagemarks.mjs）：落点处一道 --virt 的横线，左端带一个方括号的前半。 */
+.pv-front {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 0;
+  border-top: 2px solid var(--virt);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+.pv-front::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 6px;
+  height: 12px;
+  border: 2px solid var(--virt);
+  border-right: 0;
 }
 /* 页内位置的细标记，贴在缩略图左侧：一道横线。 */
 .pv-mk .tick {

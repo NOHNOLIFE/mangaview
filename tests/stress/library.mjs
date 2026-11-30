@@ -453,7 +453,7 @@ async function addMark(at) {
     await H.frame();
   });
   const add = await mvStress.frames(async () => {
-    document.querySelector('.bm-panel .bm-add:not(.bm-sec)').click();
+    document.querySelector('.bm-panel .bm-add:not(.bm-range)').click();
     await H.until(
       async () => b.bookmarks.length === n + 1 && (await library('get', b.id))?.bookmarks.length === n + 1,
       30000,
