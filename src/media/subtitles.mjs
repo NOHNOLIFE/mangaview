@@ -16,6 +16,7 @@ import { extend } from '../core/lang.mjs';
 import { fileOf, defaultSub } from '../core/model.mjs';
 import { subsOf, subFile } from '../core/sources.mjs';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
+import { upsertById } from './position.mjs';
 import { sublist } from './sublist.mjs';
 
 extend({
@@ -49,11 +50,16 @@ export function install(ctx) {
   }
   function choose(p, file) {
     const book = p.book,
-      names = new Set(book.pages.map((x) => x.name)),
-      next = (Array.isArray(book.subPick) ? book.subPick : []).filter((x) => x?.id !== p.page.name && names.has(x?.id));
-    next.push({ id: p.page.name, f: file });
-    book.subPick = next;
-    ctx.persist(book);
+      next = upsertById(
+        Array.isArray(book.subPick) ? book.subPick : [],
+        new Set(book.pages.map((x) => x.name)),
+        p.page.name,
+        { f: file },
+      );
+    if (next) {
+      book.subPick = next;
+      ctx.persist(book);
+    }
     for (const q of ctx.player.list()) if (q.book === book && q.page === p.page) show(q);
   }
   // ---- 容器：面板建好的 .mv-subs（shell.mjs），字幕模块只往里放一行 .mv-cue。

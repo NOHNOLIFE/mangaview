@@ -69,7 +69,7 @@ export function install(ctx) {
   // S 的全部成员（按安装的子模块登记，函数调用时才取，所以子模块之间不必关心安装先后）：
   //   状态与登记：players times controls decorators failedPages track api；all() find(书, 页) playable(页)；
   //   volume.mjs：volume muted setVolume setMuted volIcon；
-  //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos remember；hud.mjs：hud makeHud；
+  //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos resume rest forget remember；hud.mjs：hud makeHud；
   //   shell.mjs：button build layoutControls fitter makeBar makeTime paintBar timeWidth sizeTime progress render decorate refreshAll
   //   fullscreen leaveFull follow full；player.mjs：seek events load unload dispose start selfSeek；
   //   track.mjs：stage hosted host lift unlift playerOf letGo unpark select release after stop inView focusFile land focusSoon target current here pick；
@@ -95,7 +95,7 @@ export function install(ctx) {
   };
   const find = (book, page) => S.all().find((q) => q.book === book && q.page === page) ?? null;
   S.find = find;
-  const { players, times, controls, decorators } = S;
+  const { players, controls, decorators } = S;
   // 播放器对外的操作（供书签等使用）。
   const api = {
     play: (p) => S.start(p),
@@ -155,10 +155,10 @@ export function install(ctx) {
     // 在 host 里建一个提示浮层（hud.mjs；画中画面板用，主窗口的是 S.hud）。
     hud: (host) => S.makeHud(host),
     // 跳到媒体书签（marks/actions.mjs，正文已滚到该页并落焦）：定位到书签时间，不改变播放状态——正在播放的从书签时间接着播，
-    // 否则保持暂停；不成为当前曲目、不改播放列表。还没有播放器的，建出来时从这个时间开始（shell.mjs build 读 times）。
+    // 否则保持暂停；不成为当前曲目、不改播放列表。还没有播放器的，建出来时从这个时间开始（shell.mjs build 经 S.resume 读）。
     goto(book, page, s) {
       if (!Number.isFinite(s)) return;
-      times.set(page, s);
+      S.rest(page, s);
       const p = find(book, page);
       if (p && p.state !== 'failed') S.seek(p, s);
     },
@@ -196,7 +196,7 @@ export function install(ctx) {
     position(book, page) {
       const p = find(book, page);
       if (p) return { t: api.time(p) || 0, d: api.duration(p), playing: p.state === 'ready' && !p.el.paused };
-      return { t: times.get(page) ?? S.savedPos(book, page), d: page.d ?? null, playing: false };
+      return { t: S.resume(book, page), d: page.d ?? null, playing: false };
     },
     api,
   };
@@ -217,8 +217,7 @@ export function install(ctx) {
     if (keys.includes('mediaPos'))
       for (const p of S.all())
         if (p.book === book && p.state !== 'ready') {
-          p.time = S.savedPos(book, p.page);
-          times.set(p.page, p.time);
+          S.rest(p.page, S.savedPos(book, p.page), p);
           S.progress(p);
         }
   });

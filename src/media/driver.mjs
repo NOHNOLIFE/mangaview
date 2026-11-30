@@ -21,7 +21,7 @@ import { stepIn } from '../core/playlist.mjs';
 
 export function install(ctx, S) {
   const { main } = ctx,
-    { players, times } = S;
+    { players } = S;
   // 媒体一侧的区段规则（影音折叠模式的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
   // allowed(书) → (页) => 是否过筛选：开着影音折叠模式时要有自己的区段（与折叠的规则一致，本书没有媒体区段时都不过）；
   // head(页) 有自己区段时第一个区段的起点（秒），否则 0。
@@ -149,7 +149,7 @@ export function install(ctx, S) {
         S.start(p);
         return;
       }
-      const time = from ?? times.get(page) ?? S.savedPos(ctx.current, page);
+      const time = from ?? S.resume(ctx.current, page);
       queued = { page, time, play: true, hop: by === 'scroll', by };
       claimNow();
       requestAnimationFrame(() => claimNow());

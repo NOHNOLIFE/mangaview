@@ -20,8 +20,7 @@ extend({
   ],
 });
 export function install(ctx, S) {
-  const { t } = ctx,
-    { times } = S;
+  const { t } = ctx;
   Object.defineProperty(S, 'only', { get: () => !!ctx.transport.sectionsMedia }); // 与总控的开关同一份，不抄一份
   // 本窗口打开开关而本书没有那一类区段时提示（别的窗口同步过来的不提示）。
   ctx.on('transport', (key, local) => {
@@ -50,8 +49,7 @@ export function install(ctx, S) {
     p.sec = rs.findIndex((r) => r.a === s);
     if (p.state === 'ready') S.selfSeek(p, s);
     else {
-      p.time = s;
-      times.set(p.page, s);
+      S.rest(p.page, s, p);
       S.progress(p, s);
     }
   }
@@ -93,8 +91,7 @@ export function install(ctx, S) {
     if (r.seek != null) S.selfSeek(p, r.seek);
     else if (r.done) {
       p.done = true;
-      p.time = 0;
-      times.delete(p.page);
+      S.forget(p.page, p);
       p.el.pause();
       S.remember(p, 0);
       S.render(p);

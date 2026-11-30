@@ -47,7 +47,7 @@ const BTN = 32,
 
 export function install(ctx, S) {
   const { t, make, icon } = ctx,
-    { players, times, controls, decorators, api } = S;
+    { players, controls, decorators, api } = S;
   // 壳里的按钮：鼠标点击不夺焦点（否则之后按空格会再点一次它），键盘仍可 Tab 聚焦；不参与拖动滚动。
   function button(name, label, action, cls = '') {
     const b = keepFocus(ctx.iconButton(name, label, action, cls));
@@ -78,7 +78,7 @@ export function install(ctx, S) {
       url: null,
       stamp: null,
       timer: 0,
-      time: times.get(page) ?? S.savedPos(book, page),
+      time: S.resume(book, page),
       wantPlay: false,
       userPaused: false,
       done: false,

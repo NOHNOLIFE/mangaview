@@ -32,7 +32,7 @@ const META = 20000;
 
 export function install(ctx, S) {
   const { t, make, icon } = ctx,
-    { times, failedPages, fitter } = S;
+    { failedPages, fitter } = S;
   // 定位：开着影音折叠模式且该媒体有区段时，目标落在区段书签范围外的取到范围内（sections.mjs secAim）。
   function seek(p, s) {
     if (!Number.isFinite(s)) return;
@@ -46,8 +46,7 @@ export function install(ctx, S) {
     }
     if (p.state === 'ready') p.el.currentTime = s;
     else {
-      p.time = s;
-      times.set(p.page, s);
+      S.rest(p.page, s, p);
       if (p.state === 'idle') load(p);
     }
     S.progress(p, s);
@@ -111,8 +110,7 @@ export function install(ctx, S) {
       clearInterval(p.posEvery);
       if (p === S.track) ctx.frames.keep(p);
       if (p.state === 'ready' && !p.done) {
-        p.time = el.currentTime;
-        times.set(page, p.time);
+        S.rest(page, el.currentTime, p);
         S.remember(p, p.time);
       }
       S.render(p);
@@ -121,8 +119,7 @@ export function install(ctx, S) {
     el.addEventListener('ended', () => {
       clearInterval(p.posEvery);
       p.done = true;
-      p.time = 0;
-      times.delete(page);
+      S.forget(page, p);
       S.remember(p, 0);
       S.render(p);
       S.notify(p, 'ended');
@@ -182,8 +179,7 @@ export function install(ctx, S) {
     if (p.state === 'ready') {
       if (!p.el.paused) p.el.pause();
       if (!p.done) {
-        p.time = p.el.currentTime;
-        times.set(p.page, p.time);
+        S.rest(p.page, p.el.currentTime, p);
         S.remember(p, p.time);
       }
     }
