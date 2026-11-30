@@ -1,4 +1,4 @@
-// 「在原书中显示」端到端测试：虚拟书的页上出现按钮（文件行图片、媒体功能面板、画中画功能栏），原书里的书签不出现；点击切到原书并定位到原页
+// 「在原书中显示」端到端测试：虚拟书的页上出现按钮（文件行图片、媒体功能面板、播放器功能栏），原书里的书签不出现；点击切到原书并定位到原页
 // （图片落在页中央，媒体定位到当前时间且不改播放状态）；原书不可用时 aria-disabled 并说明原因、点击只提示；提示里带原书的书名。
 // 独立临时配置 + OPFS 里生成的测试图与音频，不读取用户的任何数据。
 import assert from 'node:assert/strict';
@@ -181,7 +181,7 @@ try {
   assert.equal(await js('bookTitle.textContent'), 'Mix', 'No book switch');
   await js('mvCtx.virtual.originOf=window.__orig');
 
-  // ---- 画中画功能栏（装进主文档里的容器）：「标记范围」之后、「固定」之前。
+  // ---- 播放器功能栏（装进主文档里的容器）：「标记范围」之后、「固定」之前。
   await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('all'));
     window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:520px;height:480px;z-index:50';document.body.append(box);
     window.view=mvCtx.deck.mount(box);window.Q=()=>mvCtx.media.queue;`);
@@ -192,11 +192,11 @@ try {
       js(
         '!!box.querySelector(".deck-head [data-id=origin]")&&!box.querySelector(".deck-head [data-id=origin]").hidden',
       ),
-    'the PiP bar shows the button for a virtual page',
+    'the player bar shows the button for a virtual page',
   );
   assert.deepEqual(
     await js('[...box.querySelectorAll(".deck-head [data-id]")].filter(b=>!b.hidden).map(b=>b.dataset.id)'),
-    ['bookmark', 'section', 'origin', 'pin'],
+    ['bookmark', 'section', 'origin', 'pin', 'exit'],
   );
   assert.equal(
     await js('box.querySelector(".deck-head [data-id=origin]").getAttribute("aria-label")'),
@@ -204,7 +204,7 @@ try {
   );
   await goBook('Mix');
   await js('box.querySelector(".deck-head [data-id=origin]").click()');
-  await wait(() => js('bookTitle.textContent==="Src A"'), 'the PiP button switches to the original book');
+  await wait(() => js('bookTitle.textContent==="Src A"'), 'the player button switches to the original book');
 
   assert.deepEqual(t.errors, [], 'No page errors');
   console.log('ok origin');

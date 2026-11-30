@@ -328,9 +328,9 @@ export function install(ctx) {
     current: main.current,
     // 另一个窗口（画中画）里的详情框：同样的接口，放不下时退回 title 提示；thumb 为真时带缩略图（第一次取用时决定）。
     within(win, { thumb = false } = {}) {
-      if (win === window) return main;
+      if (win === window && !thumb) return main;
       let it = others.get(win);
-      if (!it) others.set(win, (it = instance(win, true, thumb)));
+      if (!it) others.set(win, (it = instance(win, win !== window, thumb)));
       return it;
     },
   };

@@ -1,4 +1,4 @@
-/* 画中画面板的播放列表（decklist.mjs）：窗口右侧的一栏，宽度是根元素上的 --side（拖动左边缘的调宽手柄 .deck-grip 调节，默认同 core/deck.mjs SIDE）。
+/* 播放器面板的播放列表（decklist.mjs）：面板右侧的一栏，宽度是根元素上的 --side（拖动左边缘的调宽手柄 .deck-grip 调节，默认同 core/deck.mjs SIDE）。
    平时收起（透明、不接收指针），.list-peek 时浮在内容上淡入（占满主体 .deck-body 的高度：功能栏固定时在它以上，不固定时整个面板）；
    「底部和播放列表固定」且放得下时（根元素的 .side-docked，decklist.mjs 按 core/deck.mjs docks 判断）停靠在内容区右侧、只占功能栏以上的高度
    （参与布局，内容区相应变窄），否则也按浮出的方式显示。
@@ -7,7 +7,7 @@
    底部一行 .deck-side-foot 只在「全部隐藏」（根元素的 .end-in-side）时显示，放按钮行的右组。
    行的底色按层叠出：列表底 --list-bg（不透明）+ 行的状态色 --row（选中、当前曲目）；叠在行右端的按钮用同样的两层，看起来与行一体。
    文件末尾另有合并进度条的样式：同一合并段的相邻项左侧的细线（.join-up / .join-down），以及按钮行的「合并进度条」按钮与选项（deckmerge.mjs，
-   与播放列表同属这个面板，样式表随 deckview.mjs 的 STYLES 注入）。 */
+   与播放列表同属这个面板）。 */
 .deck-side {
   --list-bg: rgb(20, 21, 25);
   position: absolute;
@@ -117,7 +117,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* 虚拟书的标识（decklist.mjs，ui/virtmark.mjs；这个窗口不载入 ui/virtmark.css，所以样式写在这里）：书名小标题前的图标与 --virt 色，
+/* 虚拟书的标识（decklist.mjs，ui/virtmark.mjs；播放器面板里的位置样式写在这里，不靠 ui/virtmark.css）：书名小标题前的图标与 --virt 色，
    它的项左侧一道 --virt 细线（合并进度条的连线在这样的行上同色，连成一条）。 */
 .deck-group > .deck-virt {
   display: inline-flex;

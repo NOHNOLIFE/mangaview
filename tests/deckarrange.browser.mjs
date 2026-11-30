@@ -1,4 +1,4 @@
-// 画中画播放列表的整理（端到端，独立临时配置 + OPFS 里现场生成的音频，不读用户的书库或浏览器配置）：面板装进主文档里的普通容器。
+// 播放器播放列表的整理（端到端，独立临时配置 + OPFS 里现场生成的音频，不读用户的书库或浏览器配置）：面板装进主文档里的普通容器。
 // 整理书籍顺序（书名正序 / 反序、文件夹时间、书架顺序；同一本书归并成一段；只有一本书时禁用）、整理文件顺序（文件名正序 / 反序、修改时间、书内顺序，只在每本书的位置之间），
 // 行上与书名小标题上的置顶 / 置底（段内 / 整段，已在一端的置灰；行元素复用、滚动位置不变），都不改当前曲目与播放状态，当前收藏标「已修改」；
 // 收藏菜单的「空白列表」（不确认：清空列表、停止并取消当前曲目、脱离当前收藏）；「全部隐藏」时右组在列表底部一行，功能栏与列表不争指针。
@@ -316,6 +316,6 @@ await browserTest(
       'Back in the button row',
     );
     await js('view.destroy();box.remove()');
-    return 'picture-in-picture list: arrange the books (title ascending / descending, folder time read first, shelf order; one run per book; disabled for one book) and the files (within each book: names, modified time read first, order in the book) from hover pops with icons, top / bottom on rows (within the book) and on book headings (the whole run), greyed at the ends, rows reused and no scroll jump, the track plays on, a saved list turns modified; blank list without confirming; with all hidden the right group sits at the bottom of the list and the controls and the list do not fight for the pointer';
+    return 'player list: arrange the books (title ascending / descending, folder time read first, shelf order; one run per book; disabled for one book) and the files (within each book: names, modified time read first, order in the book) from hover pops with icons, top / bottom on rows (within the book) and on book headings (the whole run), greyed at the ends, rows reused and no scroll jump, the track plays on, a saved list turns modified; blank list without confirming; with all hidden the right group sits at the bottom of the list and the controls and the list do not fight for the pointer';
   },
 );

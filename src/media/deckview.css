@@ -1,4 +1,4 @@
-/* 画中画窗口里的播放器面板（deckview.mjs）：可装进任意文档里的任意容器。根元素是 size 查询容器（deck），自上而下：
+/* 播放器面板（deckview.mjs）：可装进任意容器（播放器模式里铺满整个窗口）。根元素是 size 查询容器（deck），自上而下：
    主体（.deck-body：内容区 .deck-stage，固定且放得下时右侧停靠播放列表 .deck-side，decklist.css），其下是占满宽度的功能栏
    （.deck-bar：标题行 .deck-head、播放行 .deck-line、按钮行 .deck-tools）。功能栏不固定（「全部隐藏」，无 .pinned）时浮在面板底部，平时隐藏，
    .dock-peek 时淡入；播放列表只在 .list-pinned 时可能停靠（decklist.css）。
@@ -7,10 +7,6 @@
    窗口变矮时依次收起按钮行、标题行，变窄时按钮行改为从左排起、按钮等分缩小，再窄收起时间；根元素 overflow: hidden，任何尺寸都不溢出。
    当前曲目的画面（track.mjs 的 .mv-screen，内含媒体元素与字幕容器）由 stage.take 放进 .deck-screen，样式在这里提供；
    内容区里还有提示浮层（hud.mjs 的 .mv-hud，样式在 media.css，这里只给位置与缩放）。 */
-html:has(> body > .deck),
-body:has(> .deck) {
-  height: 100%;
-}
 .deck {
   --deck-pad: 8px;
   container: deck / size;
@@ -84,7 +80,7 @@ body:has(> .deck) {
 .deck:not(.pinned).dock-peek .mv-screen > .mv-subs {
   bottom: calc(var(--dock-h, 0px) + 12px);
 }
-/* 音频：图居中（方形，高度占满内容区），字幕区 3 行（离底部的间距同视频）；没有字幕可显示时这里什么都不显示（音柱 .mv-bars 在画中画里一律隐藏）。 */
+/* 音频：图居中（方形，高度占满内容区），字幕区 3 行（离底部的间距同视频）；没有字幕可显示时这里什么都不显示（音柱 .mv-bars 在播放器面板里一律隐藏）。 */
 .deck-art {
   position: absolute;
   left: 50%;
@@ -112,7 +108,7 @@ body:has(> .deck) {
 .deck-screen .mv-bars {
   display: none !important;
 }
-/* 画面不在这里时的占位（视频是黑底，音频盖在图上）：说明 + 「在画中画显示」，或没有曲目时的一句说明。 */
+/* 没有当前曲目时的占位：一句说明。 */
 .deck-idle {
   position: absolute;
   inset: 0;
@@ -128,22 +124,9 @@ body:has(> .deck) {
   color: var(--muted);
   text-align: center;
 }
-.deck-idle > .i {
-  width: 26px;
-  height: 26px;
-}
 .deck-idle > p {
   margin: 0;
   color: var(--text);
-}
-.deck-show {
-  height: 30px;
-  padding: 0 12px;
-  font-size: 12.5px;
-}
-.deck-show .i {
-  width: 16px;
-  height: 16px;
 }
 /* 提示浮层（hud.mjs，与主窗口同一个组件、同一套样式，media.css .mv-hud）：内容区中上部；字号按内容区宽度缩小（内部尺寸随之按比例），
    内容区宽约 470px 以上时与主窗口一样大，最小 11px。 */
@@ -211,14 +194,15 @@ body:has(> .deck) {
   height: 40px;
   padding: 0 var(--deck-pad);
 }
-.deck .icon-btn {
+.deck-line .icon-btn,
+.deck-tools .icon-btn {
   width: 32px;
   height: 32px;
   border-radius: 8px;
 }
-/* 按钮行：三列网格，中组（上一个、下一个、循环范围、合并进度条、音量）在行内居中，右组（筛选、整理书的顺序、整理文件顺序、收藏列表）贴右；
+/* 按钮行：三列网格，中组（上一个、下一个、循环范围、合并进度条、播放速率、字幕、音量）在行内居中，右组（筛选、整理书的顺序、整理文件顺序、收藏列表）贴右；
    「全部隐藏」时（.end-in-side）右组在播放列表这一栏的底部一行（decklist.css .deck-side-foot），按钮行只有中组。
-   窄时（放不下居中的排法：中组 5 个、右组 4 个按钮约 500px 以下，默认的 480px 宽即是如此，右组不在这里时约 340px 以下）改为一行从左排起、右组仍贴右，按钮等分缩小。 */
+   窄时（放不下居中的排法：中组 7 个、右组 4 个按钮约 540px 以下，默认的 480px 宽即是如此，右组不在这里时约 340px 以下）改为一行从左排起、右组仍贴右，按钮等分缩小。 */
 .deck-tools {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -247,14 +231,27 @@ body:has(> .deck) {
   flex: none;
   width: 32px;
 }
+/* 播放速率（总控栏的同一个 dial 组件，按钮上是倍数文字）：与按钮行同高，宽度容得下「1.25×」。 */
+.deck-tools .deck-rate {
+  flex: none;
+  width: 42px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
 /* 「固定」与循环范围是轮换按钮（ui/cycle.css：图标始终强调色），尺寸沿用所在行的按钮。 */
-@container deck (max-width: 500px) {
+@container deck (max-width: 540px) {
   :where(.deck:not(.end-in-side)) .deck-tools {
     display: flex;
   }
   :where(.deck:not(.end-in-side)) .deck-tools .icon-btn,
   :where(.deck:not(.end-in-side)) .deck-tools .deck-vol {
     flex: 0 1 32px;
+    min-width: 0;
+    width: auto;
+  }
+  :where(.deck:not(.end-in-side)) .deck-tools .deck-rate {
+    flex: 0 1 42px;
     min-width: 0;
     width: auto;
   }
@@ -273,6 +270,11 @@ body:has(> .deck) {
   :where(.deck.end-in-side) .deck-tools .icon-btn,
   :where(.deck.end-in-side) .deck-tools .deck-vol {
     flex: 0 1 32px;
+    min-width: 0;
+    width: auto;
+  }
+  :where(.deck.end-in-side) .deck-tools .deck-rate {
+    flex: 0 1 42px;
     min-width: 0;
     width: auto;
   }

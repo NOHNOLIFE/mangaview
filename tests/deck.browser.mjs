@@ -1,14 +1,11 @@
-// 画中画窗口（media/deck.mjs、media/deckview.mjs）：无头 Chrome 支持文档画中画，直接测真实窗口（打开要用户手势：真实的点击、按键，
-// 或带 userGesture 的调用）；窗口里的按键用合成事件派发到画中画窗口；布局另把面板装进主文档里的普通容器，按不同尺寸断言。
+// 播放器面板（media/deckview.mjs 及其装配的 decklist / deckfav / deckmerge / deckkeys）：把面板装进主文档里的普通容器，
+// 把当前曲目的画面经 stage.take 搬进去，直接测面板本身（进入 / 退出播放器模式见 deckmode.browser.mjs）；窗口里的按键用合成事件派发到容器。
 // 框架同 tests/background.browser.mjs；独立临时配置 + OPFS 测试数据，音频、视频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { openBrowser } from './harness.mjs';
-import { MEDIA_FIXTURES } from './media-fixtures.mjs';
 
 const t = await openBrowser({ name: 'deck', autoplay: true, media: true, lang: 'en-US', open: false });
-const { port, cdp, js, wait, delay, shot, origin } = t;
+const { cdp, js, wait, delay, shot, origin } = t;
 try {
   const key = async (key, code, vk, opts = {}) => {
     const text = key.length === 1 ? key : undefined;
@@ -22,8 +19,7 @@ try {
     return r.result.value;
   };
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');
-    if(sessionStorage.noDeck)delete window.documentPictureInPicture;`,
+    source: `localStorage.setItem('mv2:autoplay','false');`,
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
@@ -64,19 +60,11 @@ try {
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
     window.loads=0;window.watchLoads=name=>{loads=0;elOf(name).addEventListener('loadstart',()=>loads++);};
-    window.W=()=>mvCtx.deck.window();window.D=()=>W()?.document??null;
-    window.pq=s=>D()?.querySelector(s)??null;
-    window.rows=()=>[...(D()?.querySelectorAll('.deck-item')??[])].sort((a,b)=>a.dataset.i-b.dataset.i);
+    window.W=()=>window;window.D=()=>document;
+    window.pq=s=>window.box?.querySelector(s)??null;
+    window.rows=()=>[...(window.box?.querySelectorAll('.deck-item')??[])].sort((a,b)=>a.dataset.i-b.dataset.i);
     window.rowOf=name=>rows().find(r=>r.item.page.name===name)??null;
-    window.pkey=(key,code,type='keydown',o={})=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true,...o}));`);
-  // 入口的状态（面板的按钮取同一个 look；图片页上没有面板，入口是 Z 键）。
-  const deckLook = () => js('mvCtx.deck.look(mvCtx.media.target())');
-  const showBar = async () => {
-    await wait(() => js(`!controlbar.classList.contains('leaving')`), 'fade finished');
-    if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);
-    await wait(() => js(`!controlbar.hidden&&!controlbar.getAnimations().length`), 'control bar shown');
-    await js('frame()');
-  };
+    window.pkey=(key,code,type='keydown',o={})=>box.dispatchEvent(new KeyboardEvent(type,{key,code,bubbles:true,cancelable:true,...o}));`);
   const click = async (x, y) => {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     for (const type of ['mousePressed', 'mouseReleased'])
@@ -88,35 +76,13 @@ try {
     );
     await click(x, y);
   };
-  const isOpen = () => js('!!W()');
-  // 画中画窗口的截图（MV_SHOTS）：它是一个单独的 about:blank 页目标。
-  const shotDeck = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const t = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
-      (x) => x.type === 'page' && x.url === 'about:blank',
-    );
-    if (!t) return;
-    const w = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => w.addEventListener('open', r, { once: true }));
-    const data = await new Promise((r) => {
-      w.onmessage = ({ data }) => r(JSON.parse(data).result?.data);
-      w.send(JSON.stringify({ id: 1, method: 'Page.captureScreenshot', params: { format: 'png' } }));
-    });
-    w.close();
-    if (data) await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
+  // 面板的截图（MV_SHOTS）：整页截图，面板在左上角的容器里。
+  const shotDeck = (name) => shot(name);
 
-  // ---- 入口：总控栏媒体面板的「画中画」（见 mediapanel.browser.mjs）与 Z 键；显示的是图片时只打开窗口（没有曲目时是一句说明），再按关闭。
+  // ---- 面板装进主文档里的普通容器（播放器模式里它盖满窗口，见 deckmode.browser.mjs）；没有当前曲目时是一句说明。
   await js(`openBook('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha');
   assert.ok(await js(`toPage('01.svg')`));
-  await showBar();
-  assert.equal(
-    await js('document.querySelectorAll("#filebar [data-head]").length'),
-    0,
-    'The title row has no media buttons',
-  );
-  assert.deepEqual(await deckLook(), { pressed: false, label: 'deckPanel' });
   const top0 = await js('reader.scrollTop');
   // Shift+Q / E / ; / '（播放列表的上一个 / 下一个媒体）：没有当前曲目时没有效果：不按页序去找、不定位、不调音量。
   const vol0 = await js('mvCtx.media.volume');
@@ -130,173 +96,72 @@ try {
     [top0, null, vol0],
     "Shift+E / Shift+' / Shift+; without a track do nothing",
   );
-  // 窗口尺寸：存档的尺寸作为 requestWindow 的宽高；本标签页里之后每次都用同一个尺寸请求（浏览器才沿用上次的位置与大小，见 media/deck.mjs）。
-  await js(`localStorage.setItem('mv2:deckWindow',JSON.stringify({width:520,height:400}));sessionStorage.removeItem('mv2:deckAsk');window.__asks=[];
-    (()=>{const f=documentPictureInPicture.requestWindow.bind(documentPictureInPicture);documentPictureInPicture.requestWindow=o=>{__asks.push(o);return f(o);};})()`);
-  await js('reader.focus()');
-  await key('z', 'KeyZ', 90);
-  await wait(isOpen, 'the window opens with Z');
+  // 退出播放器模式由 media/deck.mjs 提供（ctx.deck.exit）：这里用替身记录调用。
+  await js(
+    `window.__exits=0;mvCtx.deck.exit=()=>{__exits++;};window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:540px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);`,
+  );
   await wait(
     () => js(`!!pq('.deck')&&pq('.deck-idle')?.textContent.includes('Nothing is playing')`),
     'panel with the hint',
   );
   assert.deepEqual(
     await js(
-      `[D().documentElement.lang,!!D().querySelector('svg.sprite #i-deck'),getComputedStyle(pq('.deck')).backgroundColor!=='rgba(0, 0, 0, 0)',reader.scrollTop,track()]`,
+      `[!!document.querySelector('svg.sprite #i-deck'),getComputedStyle(pq('.deck')).backgroundColor!=='rgba(0, 0, 0, 0)',reader.scrollTop,track()]`,
     ),
-    ['en', true, true, top0, null],
-    'Own styles, icons and lang; the main window does not move; no track',
+    [true, true, top0, null],
+    'Styles and icons from the page; the reader does not move; no track',
   );
-  assert.deepEqual(
-    await js(`[D().title,__asks]`),
-    ['MangaView - Player', [{ width: 520, height: 400 }]],
-    'A fixed window title; the saved size is requested',
-  );
-  // 窗口大小变化后（去抖）内尺寸存为偏好，本标签页的请求尺寸不变。
-  await js(`W().dispatchEvent(new (W().Event)('resize'))`);
-  await wait(
-    () =>
-      js(
-        `(()=>{const v=JSON.parse(localStorage.getItem('mv2:deckWindow')),w=W(),f=(n,lo,hi)=>Math.round(Math.min(hi,Math.max(lo,n)));return v.width===f(w.innerWidth,200,screen.availWidth)&&v.height===f(w.innerHeight,150,screen.availHeight);})()`,
-      ),
-    'the window size is saved after a resize',
-  );
-  assert.deepEqual(
-    await js(`JSON.parse(sessionStorage.getItem('mv2:deckAsk')).ask`),
-    { width: 520, height: 400 },
-    'The request of this tab stays',
-  );
-  await showBar();
-  await wait(async () => (await deckLook()).pressed, 'entry pressed while open');
-  assert.equal((await deckLook()).label, 'deckClose');
-  await js('reader.focus()');
-  await key('z', 'KeyZ', 90);
-  await wait(async () => !(await isOpen()), 'pressing again closes it');
-  await wait(async () => !(await deckLook()).pressed, 'entry released');
+  // 「退出播放器模式」：标题行右端「固定」之后的按钮；Esc 与 Z 同样（没有弹出层开着时）。
+  assert.deepEqual(await js(`[...pq('.deck-head-end').querySelectorAll('[data-id]')].map(b=>b.dataset.id)`), [
+    'bookmark',
+    'section',
+    'pin',
+    'exit',
+  ]);
+  await js(`pq('.deck-head [data-id="exit"]').click()`);
+  await js(`pkey('Escape','Escape')`);
+  await js(`pkey('z','KeyZ')`);
+  assert.equal(await js('__exits'), 3, 'The button, Esc and Z each exit once');
 
-  // ---- 音频卡片上的同一个按钮（书签、标记范围、画中画三个直接显示）：它成为当前曲目、开始播放，画面搬进窗口。
+  // ---- 列表项：点击只播放，主窗口不滚动；当前曲目的画面在面板里。
   assert.ok(await js(`toPage('02 song.wav')`));
-  assert.deepEqual(
-    await js(
-      `[...node('02 song.wav').querySelectorAll('.mv-shell > .mv-x')].filter(b=>!b.closest('.mv-pop')).map(b=>b.dataset.control)`,
-    ),
-    ['bookmark', 'section', 'deck'],
+  // （容器盖在阅读区上，不点页面，直接经播放列表的接口开始播放）
+  await js(
+    `(()=>{const b=mvCtx.current;mvCtx.media.queue.play({book:b,page:b.pages.find(p=>p.name==='02 song.wav')});})()`,
   );
-  await js(`watchLoads('02 song.wav');elOf('02 song.wav').dataset.mark='song'`);
-  await tap(`#reader .page[data-name="02 song.wav"] .mv-x[data-control="deck"]`);
-  await wait(isOpen, 'the card button opens the window');
-  await wait(
-    () =>
-      js(
-        `track()==='02 song.wav'&&!elOf('02 song.wav').paused&&pq('.deck-screen .mv-screen.audio>audio')?.dataset.mark==='song'&&pq('.deck-idle').hidden`,
-      ),
-    'the song plays in the window',
-  );
-  assert.deepEqual(
-    await js(
-      `[loads,mvCtx.media.stage.where(),!!node('02 song.wav').querySelector('.mv-away'),pq('.deck-name').textContent,!!pq('.deck-art.mv-art'),pq('.deck-idle').hidden,rows().map(r=>r.textContent),rowOf('02 song.wav').classList.contains('current')]`,
-    ),
-    [0, 'out', true, '02 song', true, true, ['02 song', '04 clip', '05 b'], true],
-    'Picture in the window, placeholder in the page, name, art and the list',
-  );
-  assert.equal(await js(`D().title`), 'MangaView - Player', 'The window title stays the same with a track');
-  await shotDeck('deck-window-audio');
-  await wait(
-    () => js(`node('02 song.wav').querySelector('.mv-x[data-control="deck"]').getAttribute('aria-pressed')==='true'`),
-    'card button pressed',
-  );
-
-  // ---- Z：画面已在窗口里的当前曲目再按即关闭：画面回到页内，继续播放，不重新加载、时间连续。
-  let t0 = await js(`elOf('02 song.wav').currentTime`);
-  await js('reader.focus()');
-  await key('z', 'KeyZ', 90);
-  await wait(async () => !(await isOpen()), 'Z closes');
-  assert.deepEqual(
-    await js(
-      `[node('02 song.wav').contains(elOf('02 song.wav')),elOf('02 song.wav').paused,elOf('02 song.wav').currentTime>=${t0},loads,mvCtx.media.stage.where(),!!node('02 song.wav').querySelector('.mv-away')]`,
-    ),
-    [true, false, true, 0, 'page', false],
-    'Closing brings the picture back; playback goes on',
-  );
-  // Z 再开：画面搬进去，不中断。
-  t0 = await js(`elOf('02 song.wav').currentTime`);
-  await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.deck-screen audio')`), 'Z opens with the track');
-  // 播放时间向前走到 t0 之后才算「没有中断」；固定等 300 ms 在机器忙时可能还没走出一帧。
-  await wait(() => js(`elOf('02 song.wav').currentTime>${t0}`), 'the time moves on in the window');
-  assert.deepEqual(
-    await js(`[elOf('02 song.wav').paused,elOf('02 song.wav').currentTime>${t0},loads]`),
-    [false, true, 0],
-    'Moved into the window without a reload or a pause',
-  );
-  // 点页内的占位收回页内；窗口里是占位（「在画中画显示」），点它再搬回去。
-  await tap('#reader .page[data-name="02 song.wav"] .mv-away');
-  await wait(() => js(`mvCtx.media.stage.where()==='page'&&!pq('.deck-idle').hidden`), 'placeholder brings it back');
-  assert.deepEqual(
-    await js(
-      `[node('02 song.wav').contains(elOf('02 song.wav')),elOf('02 song.wav').paused,loads,pq('.deck-idle').textContent]`,
-    ),
-    [true, false, 0, 'Playing in the main windowShow here'],
-  );
-  await shotDeck('deck-window-away');
-  await js(`pq('.deck-show').click()`);
-  await wait(() => js(`!!pq('.deck-screen audio')&&pq('.deck-idle').hidden`), 'show here takes it again');
-  assert.deepEqual(await js(`[elOf('02 song.wav').paused,loads]`), [false, 0]);
-
-  // ---- 显示位置跟随上一次的明确选择：画面在画中画里时，在阅读区点别的媒体，画面直接进画中画（页内是占位）；文件名、列表、进度照常同步。
-  assert.ok(await js(`toPage('04 clip.webm')`));
-  await tap('#reader .page[data-name="04 clip.webm"]');
-  await wait(() => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`), 'clip plays');
-  await wait(
-    () => js(`!!pq('.deck-screen video')&&pq('.deck-idle').hidden&&pq('.deck-name').textContent==='04 clip'`),
-    'straight into the window',
-  );
-  assert.equal(await js(`D().title`), 'MangaView - Player', 'The window title does not follow the track');
-  assert.deepEqual(
-    await js(
-      `[mvCtx.media.stage.where(),!!node('04 clip.webm').querySelector(':scope>.mv-away'),rowOf('04 clip.webm').classList.contains('current'),elOf('02 song.wav')?.paused??true]`,
-    ),
-    ['out', true, true, true],
-  );
-  const v1 = await js(`+pq('.deck-line .mv-bar').getAttribute('aria-valuenow')*0+elOf('04 clip.webm').currentTime`);
-  await wait(
-    () => js(`pq('.deck-line .mv-clock').textContent.startsWith('0:0')&&elOf('04 clip.webm').currentTime>${v1}+0.5`),
-    'progress goes on',
-  );
-  assert.match(await js(`pq('.deck-line .mv-clock').textContent`), / \/ 0:04$/, 'The time of the new track');
-  // 点页内占位：只把画面收回页内（不翻屏）；之后新的曲目在页内显示，直到再次按画中画入口。
-  const top2 = await js('reader.scrollTop');
-  await tap('#reader .page[data-name="04 clip.webm"] .mv-away');
-  await wait(
-    () => js(`mvCtx.media.stage.where()==='page'&&!pq('.deck-idle').hidden`),
-    'the placeholder brings it back',
-  );
-  await delay(200);
-  assert.deepEqual(
-    await js(`[reader.scrollTop,node('04 clip.webm').contains(elOf('04 clip.webm'))]`),
-    [top2, true],
-    'Clicking the placeholder does not turn the page',
-  );
-  assert.ok(await js(`toPage('02 song.wav')`));
-  await tap('#reader .page[data-name="02 song.wav"] .mv-head');
   await wait(() => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused`), 'song plays');
-  await wait(() => js(`!pq('.deck-idle').hidden&&pq('.deck-name').textContent==='02 song'`), 'window follows');
+  await js(`mvCtx.media.stage.take(pq('.deck-screen'))`);
+  await wait(
+    () =>
+      js(
+        `!!pq('.deck-screen .mv-screen.audio>audio')&&pq('.deck-idle').hidden&&pq('.deck-name').textContent==='02 song'`,
+      ),
+    'song in the panel',
+  );
   assert.deepEqual(
     await js(
-      `[mvCtx.media.stage.where(),node('02 song.wav').contains(elOf('02 song.wav')),!!pq('.deck-screen audio')]`,
+      `[!!pq('.deck-art.mv-art'),rows().map(r=>r.textContent),rowOf('02 song.wav').classList.contains('current')]`,
     ),
-    ['page', true, false],
-    'After bringing it back, a new track plays in the page',
+    [true, ['02 song', '04 clip', '05 b'], true],
+    'The art, the name and the list',
   );
-
-  // ---- 列表项：点击只播放，主窗口不滚动；画面留在原来的显示位置（这里在画中画里）。
-  await js(`mvCtx.media.stage.take(pq('.deck-screen'))`);
-  await wait(() => js(`!!pq('.deck-screen audio')`), 'song in the window');
-  await shotDeck('deck-window-video');
+  // 播放速率与字幕（媒体功能面板的同一个组件 / 控件）：速率随播放设置变，点按钮回到 1.0；没有字幕文件时字幕按钮变暗。
+  const rateBtn = `pq('.deck-tools [data-id="rate"]')`;
+  assert.deepEqual(
+    await js(
+      `[${rateBtn}.textContent,pq('.deck-tools [data-id="subs"]').disabled,pq('.deck-tools [data-id="subs"]').dataset.control]`,
+    ),
+    ['1.0', true, 'subs'],
+  );
+  await js('mvCtx.transport.setPlayRate(1.5)');
+  await wait(() => js(`${rateBtn}.textContent==='1.5'`), 'the rate button follows the setting');
+  await js(`${rateBtn}.click()`);
+  await wait(() => js(`${rateBtn}.textContent==='1.0'&&mvCtx.transport.playRate===1`), 'a click goes back to 1.0');
+  await shotDeck('deck-panel-audio');
   const top1 = await js('reader.scrollTop');
   await js(`rowOf('05 b.wav').click()`);
   await wait(() => js(`track()==='05 b.wav'&&!elOf('05 b.wav').paused`), 'the row plays');
-  await wait(() => js(`!!pq('.deck-screen .mv-screen.audio>audio')`), 'the new track shows in the window');
+  await wait(() => js(`!!pq('.deck-screen .mv-screen.audio>audio')`), 'the new track shows in the panel');
   assert.deepEqual(
     await js(`[reader.scrollTop,bookTitle.textContent]`),
     [top1, 'Alpha'],
@@ -317,7 +182,7 @@ try {
     ['hidden', 'visible', true],
     'Row buttons show on hover in place ' + r0[1] + r1[1],
   );
-  // 悬停显示文件详情框（建在画中画窗口的文档里），不设 title。列表完全显示（.revealed）之前不弹；
+  // 悬停显示文件详情框，不设 title。列表完全显示（.revealed）之前不弹；
   // 淡入结束时指针仍在该项上，这时补弹（不需要再移动指针）。
   await delay(300);
   assert.deepEqual(
@@ -326,15 +191,13 @@ try {
     'No file card before the list is fully shown',
   );
   await js(
-    `pq('.deck').dispatchEvent(new (W().PointerEvent)('pointermove',{bubbles:true,pointerType:'mouse',clientX:W().innerWidth-2,clientY:40}))`,
+    `pq('.deck').dispatchEvent(new (W().PointerEvent)('pointermove',{bubbles:true,pointerType:'mouse',clientX:box.getBoundingClientRect().right-2,clientY:box.getBoundingClientRect().top+40}))`,
   );
   await wait(() => js(`pq('.deck-side').classList.contains('revealed')`), 'the list is fully shown');
-  await wait(() => js(`!!D().querySelector('.fc:popover-open')`), 'file card in the window');
+  await wait(() => js(`!!D().querySelector('.fc:popover-open')`), 'file card');
   assert.deepEqual(
-    await js(
-      `[D().querySelector('.fc .fc-name').textContent,rowOf('02 song.wav').title,!!document.querySelector('.fc:popover-open')]`,
-    ),
-    ['02 song.wav', '', false],
+    await js(`[D().querySelector('.fc:popover-open .fc-name').textContent,rowOf('02 song.wav').title]`),
+    ['02 song.wav', ''],
   );
   await js(`pq('.deck').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await js(`rowOf('02 song.wav').querySelector('[data-id="locate"]').click()`);
@@ -394,18 +257,18 @@ try {
   );
   await js(`rowOf('04 clip.webm').querySelector('[data-id="remove"]').click()`);
   await wait(() => js(`track()===null&&rows().length===0`), 'removing the last item stops');
-  await wait(() => js(`pq('.deck-idle').textContent.includes('Nothing is playing')`), 'the hint again');
-  assert.deepEqual(
-    await js(
-      `[...['prev','next','play'].map(id=>pq('[data-id="'+id+'"]').disabled),!!pq('.deck-name .name-btn'),D().title]`,
-    ),
-    [true, true, true, false, 'MangaView - Player'],
-    'Track buttons disabled without a track; no name, the same window title',
+  await wait(
+    () => js(`!pq('.deck-idle').hidden&&pq('.deck-idle').textContent.includes('Nothing is playing')`),
+    'the hint again',
   );
-  assert.equal(await isOpen(), true, 'Stopping does not close the window');
+  assert.deepEqual(
+    await js(`[...['prev','next','play'].map(id=>pq('[data-id="'+id+'"]').disabled),!!pq('.deck-name .name-btn')]`),
+    [true, true, true, false],
+    'Track buttons disabled without a track; no name',
+  );
   assert.equal(await js(`!!pq('[data-id="stop"]')||!!pq('[data-id="shuffle"]')`), false, 'No stop or shuffle button');
 
-  // ---- 循环范围、过滤：与偏好同步（本窗口、主窗口的接口、别的窗口改了偏好；旧值「本书」读作列表）。过滤的音频、视频、只含书签在「过滤」的弹出层里，
+  // ---- 循环范围、过滤：与播放设置同步（面板上的按钮、主窗口的接口）。过滤的音频、视频、只含书签在「过滤」的弹出层里，
   // 有任何过滤生效时「过滤」显示为按下。
   const look = () =>
     js(
@@ -416,26 +279,14 @@ try {
   await js(`pq('.deck-tools [data-id="scope"]').click()`);
   await js(`pq('.deck-pop [data-id="audio"]').click()`);
   assert.deepEqual(await look(), ['books:#i-loop-books:Loop: across books', 'true', 'false', 'false', 'true']);
-  assert.deepEqual(await js(`['playScope','playTypes'].map(k=>localStorage.getItem('mv2:'+k))`), [
-    '"books"',
-    '["audio"]',
-  ]);
   await js(`mvCtx.media.queue.setScope('file');mvCtx.media.queue.setTypes([])`);
   await wait(
     async () => (await look()).join() === 'file:#i-loop-file:Loop: single file,false,false,false,false',
     'follows the API',
   );
-  // 别的窗口写入偏好（storage 事件）。
-  await js(
-    `(()=>{const e=(k,v)=>{localStorage.setItem('mv2:'+k,v);window.dispatchEvent(new StorageEvent('storage',{key:'mv2:'+k,newValue:v,storageArea:localStorage}));};e('playTypes','["video"]');e('playScope','"book"');e('playMarked','true');})()`,
-  );
-  await wait(
-    async () => (await look()).join() === 'list:#i-loop-book:Loop: play list,false,true,true,true',
-    'follows other windows',
-  );
   await js(`mvCtx.media.queue.setTypes([]);mvCtx.media.queue.setMarked(false)`);
   await wait(async () => (await look()).at(-1) === 'false', 'no filter');
-  // 「过滤」悬停即在正上方弹出二级按钮（建在画中画窗口的文档里）；点二级按钮不收起；移开收起。
+  // 「过滤」悬停即在正上方弹出二级按钮；点二级按钮不收起；移开收起。
   const filterBtn = `pq('.deck-tools [data-id="filter"]')`;
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerenter',{pointerType:'mouse'}))`);
   await wait(() => js(`!!D().querySelector('.deck-pop:popover-open')`), 'the filter pop opens on hover');
@@ -450,9 +301,9 @@ try {
   await shotDeck('deck-window-filter');
   assert.deepEqual(
     await js(
-      `[mvCtx.media.queue.marked,${filterBtn}.getAttribute('aria-pressed'),!!D().querySelector('.deck-pop:popover-open'),localStorage.getItem('mv2:playMarked')]`,
+      `[mvCtx.media.queue.marked,${filterBtn}.getAttribute('aria-pressed'),!!D().querySelector('.deck-pop:popover-open')]`,
     ),
-    [true, 'true', true, 'true'],
+    [true, 'true', true],
     'Only with bookmarks: the filter shows pressed, the pop stays',
   );
   await js(`pq('.deck-pop [data-id="marked"]').click()`);
@@ -460,9 +311,11 @@ try {
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await wait(() => js(`!D().querySelector('.deck-pop:popover-open')`), 'the pop closes when the pointer leaves');
 
-  // ---- 窗口里的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；不作用到主窗口。
+  // ---- 面板的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；处理过的不再冒泡到主窗口的快捷键。
   assert.ok(await js(`toPage('02 song.wav')`));
-  await tap('#reader .page[data-name="02 song.wav"] .mv-head');
+  await js(
+    `(()=>{const b=mvCtx.current;mvCtx.media.queue.play({book:b,page:b.pages.find(p=>p.name==='02 song.wav')});})()`,
+  );
   await wait(
     () => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused&&elOf('02 song.wav').currentTime>0.3`),
     'song',
@@ -475,7 +328,7 @@ try {
   assert.equal(
     await js(`document.querySelector('#controlbar [data-id="play"]').getAttribute('aria-pressed')`),
     'false',
-    'Space in the window does not start auto-scroll',
+    'Space in the panel does not start auto-scroll',
   );
   const c0 = await js(`elOf('02 song.wav').currentTime`);
   await js(`pkey('ArrowRight','ArrowRight');pkey('ArrowRight','ArrowRight','keyup')`);
@@ -497,7 +350,7 @@ try {
       `[pq('.deck-stage>.mv-hud').hidden,pq('.deck-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
     ),
     [false, false, true],
-    'Volume hint with its bar in the window, not in the main window',
+    'Volume hint with its bar in the panel, not in the main window',
   );
   await js(`pkey('e','KeyE')`);
   assert.ok(Math.abs((await js('mvCtx.media.volume')) - vol) < 0.001, 'E: volume up');
@@ -506,17 +359,17 @@ try {
   await js(`pkey('ArrowDown','ArrowDown');pkey('ArrowUp','ArrowUp');pkey('Enter','Enter')`);
   await wait(() => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`), 'Enter plays the selected row');
   // Shift+Q / Shift+; 上一个、Shift+E / Shift+' 下一个媒体（播放列表，与总控栏的上一个 / 下一个同一个动作）：保持播放或暂停，
-  // 主窗口不滚动、不定位，不调音量；按住（repeat）不连续切换。主窗口与画中画窗口里都可用。
+  // 主窗口不滚动、不定位，不调音量；按住（repeat）不连续切换。主窗口与面板里都可用。
   const vol1 = await js('mvCtx.media.volume');
   await js(`pkey('Q','KeyQ','keydown',{shiftKey:true})`);
   await wait(
     () => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused`),
-    'Shift+Q in the window: previous, still playing',
+    'Shift+Q in the panel: previous, still playing',
   );
   await js(`pkey(' ','Space')`);
   await wait(() => js(`elOf('02 song.wav').paused`), 'paused');
   await js(`pkey('"','Quote','keydown',{shiftKey:true})`);
-  await wait(() => js(`track()==='04 clip.webm'`), "Shift+' in the window: next");
+  await wait(() => js(`track()==='04 clip.webm'`), "Shift+' in the panel: next");
   await delay(150);
   assert.equal(await js(`elOf('04 clip.webm').paused`), true, 'Stays paused');
   await js(`pkey('"','Quote','keydown',{shiftKey:true,repeat:true})`);
@@ -549,22 +402,15 @@ try {
     ['04 clip.webm', mainTop, vol1],
     'Held keys do not repeat; the main window does not move; the volume is untouched',
   );
-  await js(`pkey('b','KeyB');pkey('w','KeyW');pkey('w','KeyW','keyup')`);
-  await delay(200);
-  assert.deepEqual(
-    await js(`[shelf.open,reader.scrollTop]`),
-    [false, mainTop],
-    'Keys in the window never reach the main window',
-  );
-  // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
-  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「标记范围」「固定」（与文件栏同一个组件）。
+  // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），；
+  // 按钮上滚轮逐档、提示在面板里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「标记范围」「固定」「退出播放器模式」（与文件栏同一个组件）。
   const volBtn = `pq('.deck-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
       `[[...D().querySelectorAll('.deck-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
     ),
-    [['bookmark', 'section', 'pin'], 'cb-btn cb-dial keep-pop cb-volume deck-vol', 'merge'],
-    'The volume right of the merged bar button; the title row: add bookmark, mark range, pin',
+    [['bookmark', 'section', 'pin', 'exit'], 'cb-btn cb-dial keep-pop cb-volume deck-vol', 'subs'],
+    'The volume right of the subtitles button; the title row: add bookmark, mark range, pin, exit',
   );
   const v0 = await js('mvCtx.media.volume');
   await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`);
@@ -576,7 +422,7 @@ try {
       `[pq('.deck-stage>.mv-hud').hidden,pq('.deck-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
     ),
     [false, false, true],
-    'The button hints in the window',
+    'The button hints in the panel',
   );
   await js(`${volBtn}.click()`);
   assert.deepEqual(
@@ -589,30 +435,30 @@ try {
   await js(`${volBtn}.click()`);
   assert.equal(await js('mvCtx.media.muted'), false);
   await js(`${volBtn}.dispatchEvent(new (W().PointerEvent)('pointerenter',{pointerType:'mouse'}))`);
-  await wait(() => js(`!!D().querySelector('.dial-pop:popover-open')`), 'volume panel in the window');
+  await wait(() => js(`!!D().querySelector('.dial-pop:popover-open')`), 'volume panel');
   assert.deepEqual(
     await js(
       `(()=>{const p=D().querySelector('.dial-pop:popover-open'),r=p.getBoundingClientRect(),b=${volBtn}.getBoundingClientRect();
-        return [!!p.querySelector('.dial-mute'),!!p.querySelector('input.dial-range'),p.querySelectorAll('.dial-preset').length,r.bottom<=b.top,r.left>=0&&r.right<=W().innerWidth,W().getComputedStyle(p).display,!document.querySelector('.dial-pop:popover-open')];})()`,
+        return [!!p.querySelector('.dial-mute'),!!p.querySelector('input.dial-range'),p.querySelectorAll('.dial-preset').length,r.bottom<=b.top,r.left>=0&&r.right<=W().innerWidth,W().getComputedStyle(p).display];})()`,
     ),
-    [true, true, 4, true, true, 'grid', true],
-    'The same panel as on the control bar, above the button, in the window',
+    [true, true, 4, true, true, 'grid'],
+    'The same panel as on the control bar, above the button',
   );
   await shotDeck('deck-window-volume');
   await js(`D().querySelector('.dial-pop .dial-preset[data-value="50"]').click()`);
-  assert.equal(await js('mvCtx.media.volume'), 0.5, 'Presets work in the window');
+  assert.equal(await js('mvCtx.media.volume'), 0.5, 'Presets work in the panel');
   await js(`${volBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await js(
     `D().querySelector('.dial-pop').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
   );
   await wait(() => js(`!D().querySelector('.dial-pop:popover-open')`), 'the panel folds away');
   await js(`mvCtx.media.setVolume(${v0})`);
-  // 窗口里屏蔽系统右键菜单（输入框除外）。
+  // 面板里屏蔽系统右键菜单（输入框除外）。
   assert.deepEqual(
     await js(`(()=>{const ev=el=>!el.dispatchEvent(new (W().MouseEvent)('contextmenu',{bubbles:true,cancelable:true}));
       const i=D().createElement('input');pq('.deck-head').append(i);const r=[ev(pq('.deck-stage')),ev(pq('.deck-name')),ev(pq('.deck-list')),ev(i)];i.remove();return r;})()`),
     [true, true, true, false],
-    'No context menu in the window except in inputs',
+    'No context menu in the panel except in inputs',
   );
 
   // ---- 列表项：书签标记位（缩略图的书签角标同一画法：书签图标，没有数量；没有书签是类型图标）、跨多本书时的书名小标题（也占一行）、被过滤的项弱化、当前曲目高亮。
@@ -643,7 +489,7 @@ try {
     'A type icon only on rows without a mark',
   );
   assert.equal(marks[0][1], marks[2][1], 'One colour for every bookmark badge');
-  assert.equal(marks[2][3], 'rgba(10, 10, 12, 0.85)', 'The badge style (bookmarks.css) in the window');
+  assert.equal(marks[2][3], 'rgba(10, 10, 12, 0.85)', 'The badge style (bookmarks.css) in the panel');
   assert.equal(new Set(marks.map((m) => m[2])).size, 1, 'Names line up with or without a mark');
   assert.equal(
     await js(
@@ -691,7 +537,7 @@ try {
   );
   assert.equal(plain, 'rgb(237, 237, 240)', 'Other rows read clearly');
   await js(`mvCtx.media.queue.setTypes([])`);
-  // 详情框带缩略图（只有画中画的列表）：音频是它的图，视频是缩略图栏的同一张画面（没有就在空闲时生成）。
+  // 详情框带缩略图（只有播放器面板的列表）：音频是它的图，视频是缩略图栏的同一张画面（没有就在空闲时生成）。
   await js(`mvCtx.media.queue.playing()&&mvCtx.media.queue.toggle()`);
   await wait(() => js(`!mvCtx.media.queue.playing()`), 'paused');
   await over('05 b.wav');
@@ -703,7 +549,6 @@ try {
   );
   assert.equal(await js(`D().querySelector('.fc:popover-open .fc-name').textContent`), '04 clip.webm');
   await shotDeck('deck-window-card');
-  assert.equal(await js(`!!document.querySelector('.fc .fc-thumb')`), false, 'Other file cards have no picture');
   await js(
     `D().querySelector('.deck-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
   );
@@ -715,8 +560,8 @@ try {
     await js(
       `[...D().querySelectorAll('.deck-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
     ),
-    ['bookmark:Add bookmark', 'section:Mark range', 'pin:Pinned: controls'],
-    'Title row: the name, then the two bookmark buttons and the pin (saying its current mode)',
+    ['bookmark:Add bookmark', 'section:Mark range', 'pin:Pinned: controls', 'exit:Exit player mode'],
+    'Title row: the name, then the two bookmark buttons, the pin (saying its current mode) and exit',
   );
   await js(`${favBtn}.click()`);
   await wait(() => js(menuOpen), 'favorites menu');
@@ -862,15 +707,16 @@ try {
   await js(`${favBtn}.click()`);
   await wait(() => js(`!(${menuOpen})`), 'the button closes the menu');
 
-  // ---- 长列表：只渲染可视范围；打开窗口时滚到当前曲目。
+  // ---- 长列表：只渲染可视范围；装好时滚到当前曲目。
   await js(`openBook('Many')`);
   await wait(() => js(`bookTitle.textContent==='Many'`), 'Many');
   await js(`(()=>{const b=mvCtx.current;mvCtx.media.queue.play({book:b,page:b.pages[250]});})()`);
   await wait(() => js(`track()==='m250.wav'`), 'm250');
-  // 真实窗口：300 项只渲染可视范围附近的几十行。
+  // 300 项只渲染可视范围附近的几十行。
   await wait(() => js(`rows().length>0`), 'rows');
   assert.ok((await js('rows().length')) < 50, 'Only the visible rows are rendered');
-  // 装进普通容器（无头模式下画中画窗口的大小不受控制）：装好时滚到当前曲目，滚动时跟着换行。
+  // 另装一个容器：装好时滚到当前曲目，滚动时跟着换行。
+  await js('view.destroy();box.remove()');
   await js(
     `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:420px;height:520px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);`,
   );
@@ -888,8 +734,7 @@ try {
   await wait(() => js(`!!${brow('m000.wav')}&&!${brow('m250.wav')}`), 'rows follow the scroll');
   await js(`view.destroy();box.remove()`);
 
-  // ---- 布局：装进普通容器（无头模式下画中画窗口的大小不受控制）。自上而下：内容区、标题行、操作面板；播放列表在右侧，默认收起。
-  await js(`mvCtx.deck.close()`);
+  // ---- 布局：自上而下：内容区、标题行、操作面板；播放列表在右侧，默认收起。
   await js(`openBook('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha again');
   assert.ok(await js(`toPage('04 clip.webm')`));
@@ -927,6 +772,8 @@ try {
     'next',
     'scope',
     'merge',
+    'rate',
+    'subs',
     'volume',
     'filter',
     'sortBooks',
@@ -939,11 +786,11 @@ try {
   );
   const move = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8 + x, y: 8 + y });
   // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组（含音量）在行内居中；
-  // 「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距；音量与按钮行的按钮同一规格，紧挨在合并进度条按钮右边。
+  // 「固定」比按钮行的按钮小一号，离上缘都是内边距，最右的「退出播放器模式」离右缘也是；音量与按钮行的按钮同一规格，紧挨在合并进度条按钮右边。
   const align = () =>
-    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.deck-bar'),h=R('.deck-head'),n=R('.deck-name .name-btn'),p=R('.deck-pin'),pl=R('.deck-play'),pv=R('.deck-tools [data-id="prev"]'),fv=R('.deck-tools [data-id="fav"]'),fl=R('.deck-tools [data-id="filter"]'),sf=R('.deck-tools [data-id="sortFiles"]'),tm=R('.deck-time'),sc=R('.deck-tools [data-id="merge"]');
+    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.deck-bar'),h=R('.deck-head'),n=R('.deck-name .name-btn'),p=R('.deck-pin'),ex=R('.deck-head [data-id="exit"]'),pl=R('.deck-play'),pv=R('.deck-tools [data-id="prev"]'),fv=R('.deck-tools [data-id="fav"]'),fl=R('.deck-tools [data-id="filter"]'),sf=R('.deck-tools [data-id="sortFiles"]'),tm=R('.deck-time'),sc=R('.deck-tools [data-id="subs"]');
       const vb=R('.deck-vol');
-      const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-p.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
+      const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-ex.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
         nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-sf.right),groups:fl.left-vb.right>8,bottom:r(d.bottom-fv.bottom),
         midCentred:Math.abs((pv.left+vb.right)/2-(d.left+d.right)/2)<1.5,vol:[r(vb.width),r(vb.height),r(vb.left-sc.right),r(vb.top-sc.top)]};})()`);
   let a = await align();
@@ -959,7 +806,7 @@ try {
       gapRight: 2,
       groups: true,
       bottom: 8,
-      midCentred: false, // 默认 480px 宽放不下居中的排法（中组 6 个、右组 4 个约 490px），改为从左排起
+      midCentred: false, // 默认 480px 宽放不下居中的排法（中组 7 个、右组 4 个约 540px），改为从左排起
       vol: [32, 32, 2, 0],
     },
     'One padding for the three rows',
@@ -1030,7 +877,7 @@ try {
     [[8], [8, 8, 8], 8, true, false],
     'Pinned rows line up too',
   );
-  // 放得下时（约 490px 以上）中组在行内居中。
+  // 放得下时（约 540px 以上）中组在行内居中。
   await js(`box.style.width='560px'`);
   await wait(async () => (await align()).midCentred, 'the middle group centred when wide enough');
   await js(`box.style.width='480px'`);
@@ -1227,140 +1074,29 @@ try {
   await setPin('none');
   await js(`view.destroy();box.remove()`);
   assert.equal(
-    await js(`mvCtx.media.stage.where()+':'+!!node('04 clip.webm').querySelector(':scope>video')`),
-    'page:true',
+    await js(`!!node('04 clip.webm').querySelector(':scope>video')`),
+    true,
     'Unmounting brings the picture back',
   );
-  // 真实窗口：面板占满窗口、不溢出。
-  // 短片可能已经播完并接续到下一项：先让它重新成为当前曲目。
-  await js(`(()=>{const q=mvCtx.media.queue;q.play(q.items().find(i=>i.page.name==='04 clip.webm'));})()`);
-  await wait(() => js(`track()==='04 clip.webm'&&mvCtx.media.queue.playing()`), 'the clip is the track again');
-  await js('reader.focus()');
-  await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.deck-screen video')`), 'clip in the window');
-  assert.deepEqual(
-    await js(`[__asks.length>1,__asks.every(a=>a.width===520&&a.height===400),D().title]`),
-    [true, true, 'MangaView - Player'],
-    'Every opening in this tab requests the same size',
-  );
-  assert.deepEqual(
-    await js(
-      `(()=>{const r=pq('.deck').getBoundingClientRect();return [Math.round(r.width)===W().innerWidth,Math.round(r.height)===W().innerHeight,D().scrollingElement.scrollHeight<=W().innerHeight,D().scrollingElement.scrollWidth<=W().innerWidth];})()`,
-    ),
-    [true, true, true, true],
-  );
-  // 真实窗口里切换「固定」：在点击的手势里调用窗口的 resizeBy，使画面大小不变（core/deck.mjs pinResize：功能栏固定 / 浮出时高度加减功能栏高，
-  // 列表停靠 / 浮出时宽度加减列表宽〔列表会停靠时〕），等窗口的 resize（或超时）再切换布局；被拒绝时照常切换、不报错。
-  // 无头模式下窗口大小不受控，这里只断言调用与退回路径。这时处于「全部隐藏」（上面最后的选择）。
-  const deckJs = async (expression) => {
-    const t = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
-      (x) => x.type === 'page' && x.url === 'about:blank',
-    );
-    const w = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => w.addEventListener('open', r, { once: true }));
-    const out = await new Promise((r) => {
-      w.onmessage = ({ data }) => r(JSON.parse(data).result?.result?.value);
-      w.send(
-        JSON.stringify({
-          id: 1,
-          method: 'Runtime.evaluate',
-          params: { expression, userGesture: true, returnByValue: true, awaitPromise: true },
-        }),
-      );
-    });
-    w.close();
-    return out;
-  };
+
+  // ---- 应用窗口里（mount 的 resize 选项为真）切换「固定」：在点击里调用 window.resizeBy 使画面大小不变（core/deck.mjs pinResize：功能栏固定 / 浮出时高度加减功能栏高），
+  // 等窗口的 resize（或超时）再切换布局；被拒绝时照常切换、不报错。无头标签页里窗口大小不受控，这里用替身只断言调用与退回路径。现在处于「全部隐藏」。
   await js(
-    `window.__rz=[];(()=>{const w=W(),f=w.resizeBy;w.resizeBy=function(dw,dh){__rz.push([dw,dh,w.innerWidth,pq('.deck-bar').offsetHeight,navigator.userActivation&&w.navigator.userActivation.isActive]);return f.call(this,dw,dh);};})()`,
+    `window.__rz=[];window.resizeBy=(dw,dh)=>{__rz.push([dw,dh,pq('.deck-bar').offsetHeight]);setTimeout(()=>window.dispatchEvent(new Event('resize')),0);};window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:480px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box, {resize:true});`,
   );
+  await js('frame().then(frame)');
   const isPinned = (dock, list) =>
     js(`pq('.deck').classList.contains('pinned')===${dock}&&pq('.deck').classList.contains('list-pinned')===${list}`);
-  assert.ok(await isPinned(false, false), 'All hidden in the real window');
-  await deckJs(`document.querySelector('.deck-pin').click()`);
-  await wait(() => isPinned(true, false), 'controls pinned in the real window');
-  let rz = await js('__rz');
-  assert.equal(rz.length, 1, 'resizeBy once');
-  assert.deepEqual(rz[0].slice(0, 2), [0, rz[0][3]], 'Grows by the controls');
-  assert.equal(rz[0][4], true, 'Called within the click (user activation)');
-  await deckJs(`document.querySelector('.deck-pin').click()`);
-  await wait(() => isPinned(true, true), 'both pinned in the real window');
-  rz = await js('__rz');
-  assert.deepEqual(rz[1].slice(0, 2), [rz[1][2] >= 200 ? 220 : 0, 0], 'Grows by the list');
-  await deckJs(`document.querySelector('.deck-pin').click()`);
-  await wait(() => isPinned(false, false), 'all hidden again in the real window');
-  rz = await js('__rz');
-  assert.deepEqual(rz[2].slice(0, 2), [rz[2][2] >= 420 ? -220 : 0, -rz[2][3]], 'Shrinks back');
-  // 浏览器拒绝调整：照常切换布局（内容区让出空间），不报错。
-  await js(`W().resizeBy=()=>{throw new (W().DOMException)('no','NotAllowedError');}`);
+  assert.ok(await isPinned(false, false), 'All hidden');
   await js(`pq('.deck-pin').click()`);
-  await wait(() => isPinned(true, false), 'controls pinned without resizing');
+  await wait(() => isPinned(true, false), 'controls pinned after the window resized');
+  const rz = await js('__rz');
+  assert.equal(rz.length, 1, 'resizeBy once');
+  assert.deepEqual(rz[0].slice(0, 2), [0, rz[0][2]], 'Grows by the controls');
+  await js(`window.resizeBy=()=>{throw new DOMException('no','NotAllowedError');}`);
   await js(`pq('.deck-pin').click()`);
   await wait(() => isPinned(true, true), 'both pinned without resizing');
-  await js(`delete W().resizeBy`);
-
-  // ---- 用户直接关掉窗口（pagehide）：画面回到页内，继续后台播放，不重新加载、时间连续。
-  assert.ok(await js(`toPage('02 song.wav')`));
-  await tap('#reader .page[data-name="02 song.wav"] .mv-head');
-  await wait(() => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused`), 'song');
-  await js(`mvCtx.media.stage.take(pq('.deck-screen'))`);
-  await wait(() => js(`!!pq('.deck-screen audio')`), 'song in the window');
-  await js(`watchLoads('02 song.wav')`);
-  t0 = await js(`elOf('02 song.wav').currentTime`);
-  await js(`W().close()`);
-  await wait(() => js(`!W()&&mvCtx.media.stage.where()==='page'`), 'closed by the user');
-  await delay(400);
-  assert.deepEqual(
-    await js(
-      `[node('02 song.wav').contains(elOf('02 song.wav')),elOf('02 song.wav').paused,elOf('02 song.wav').currentTime>${t0},loads,mvCtx.media.stage.container]`,
-    ),
-    [true, false, true, 0, null],
-    'Back in the page, still playing',
-  );
-  await wait(async () => !(await deckLook()).pressed, 'entry released after closing');
-
-  // ---- 另一个 MangaView 窗口再开画中画：浏览器关掉这个窗口的，这里收回画面、继续后台播放。
-  await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.deck-screen audio')`), 'open again');
-  const other = await cdp('Target.createTarget', { url: origin });
-  const list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
-  const ws2 = new WebSocket(list.find((t) => t.id === other.targetId).webSocketDebuggerUrl);
-  await new Promise((r) => ws2.addEventListener('open', r, { once: true }));
-  let id2 = 0;
-  const pend2 = new Map();
-  ws2.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id && pend2.has(m.id)) {
-      pend2.get(m.id)(m.result);
-      pend2.delete(m.id);
-    }
-  };
-  const js2 = (expression) =>
-    new Promise((resolve) => {
-      pend2.set(++id2, (r) => resolve(r?.result?.value));
-      ws2.send(
-        JSON.stringify({
-          id: id2,
-          method: 'Runtime.evaluate',
-          params: { expression, awaitPromise: true, returnByValue: true, userGesture: true },
-        }),
-      );
-    });
-  for (let i = 0; i < 100 && !(await js2(`!!document.querySelector('#reader')&&document.readyState==='complete'`)); i++)
-    await delay(100);
-  assert.equal(
-    await js2(`documentPictureInPicture.requestWindow({width:300,height:200}).then(()=>'ok',e=>e.name)`),
-    'ok',
-  );
-  await wait(() => js(`!W()&&mvCtx.media.stage.where()==='page'`), 'the first window lost its picture-in-picture');
-  await delay(300);
-  assert.deepEqual(
-    await js(`[node('02 song.wav').contains(elOf('02 song.wav')),elOf('02 song.wav').paused,loads]`),
-    [true, false, 0],
-    'Taken back, still playing',
-  );
-  ws2.close();
-  await cdp('Target.closeTarget', { targetId: other.targetId });
+  await js(`delete window.resizeBy;view.destroy();box.remove()`);
 
   // ---- 书架：含视频、音频的书的卡片上直接有「添加到播放列表」：追加整本书（不替换、不播放），提示追加了多少项（都已在列表里时也提示）。
   await addBook('Pics', `await mvMedia.write(d,'01.svg',svg(600,900,'#456'));`, '#bar [data-act="folder"]');
@@ -1370,6 +1106,7 @@ try {
   assert.ok(await js(`toPage('02 song.wav')`));
   await tap('#reader .page[data-name="02 song.wav"] .mv-head');
   await wait(() => js(`track()==='02 song.wav'`), 'song for the shelf');
+  await js('reader.focus()');
   await key('b', 'KeyB', 66);
   await wait(() => js('shelf.open'), 'shelf');
   await js(
@@ -1402,50 +1139,8 @@ try {
   await key('Escape', 'Escape', 27);
   await wait(() => js('!shelf.open'), 'shelf closed');
 
-  // ---- 主窗口刷新：画中画窗口随之关闭。
-  await key('z', 'KeyZ', 90);
-  await wait(isOpen, 'open before reload');
-  await cdp('Page.reload');
-  await wait(() => js(`!!window.mvCtx&&bookTitle.textContent==='Alpha'`), 'reloaded');
-  assert.equal(await js('!!documentPictureInPicture.window'), false, 'Reloading closes it');
-
-  // ---- 不支持的浏览器：不显示任何入口，Z 无作用，其余照常。
-  await js(`sessionStorage.noDeck='1'`);
-  await cdp('Page.reload');
-  await wait(() => js(`!!window.mvCtx&&bookTitle.textContent==='Alpha'`), 'reloaded without the API');
-  assert.equal(await js('mvCtx.deck.supported'), false);
-  await js(MEDIA_FIXTURES);
-  await js(
-    `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');`,
-  );
-  await showBar();
-  await js("node('02 song.wav').scrollIntoView({block:'center'})");
-  await wait(
-    () => js("filebar.querySelector('.cb-round.media')&&!filebar.querySelector('.fb-line').hidden"),
-    'media row',
-  );
-  const [px, py] = await js(
-    `(()=>{const r=filebar.querySelector('.cb-round.media').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
-  );
-  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py });
-  await wait(() => js("!!document.querySelector('.mp:popover-open')"), 'media panel opens');
-  assert.equal(
-    await js(`document.querySelector('.mp [data-id="mp-deck"]').hidden`),
-    true,
-    'No deck button in the panel',
-  );
-  assert.equal(await js(`document.querySelectorAll('#reader .mv-x[data-control="deck"]').length`), 0, 'No card button');
-  await key('b', 'KeyB', 66);
-  await wait(() => js('shelf.open&&document.querySelectorAll("#books .book").length>0'), 'shelf without the API');
-  assert.equal(await js(`document.querySelectorAll('#books .queue-add').length`), 0, 'No add-to-list button');
-  await key('Escape', 'Escape', 27);
-  await js('reader.focus()');
-  await key('z', 'KeyZ', 90);
-  await delay(200);
-  assert.equal(await js('!!mvCtx.deck.window()'), false);
-  await js(`delete sessionStorage.noDeck`);
   t.pass(
-    'picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, no fold mode button (the merge button follows the scope button), keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with the pin, the volume right of the merge button, centred buttons when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), the window size (saved after resizing, the same request every time in a tab), a fixed window title, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
+    'player panel in a container: the title row (the pin and exit buttons; Esc and Z exit), the empty hint, the picture and name in the panel, playback speed and subtitles buttons, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters with the filter pop, no fold mode button, keys in the panel, the volume button (the same component as on the control bar: wheel, mute, panel, hints in the panel), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row, buttons centred when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), resizing the app window when pinning, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards',
   );
 } finally {
   await t.close();

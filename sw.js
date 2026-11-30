@@ -223,7 +223,6 @@ const shell = [
     'src/ui/dialog.mjs',
     'src/ui/dom.mjs',
     'src/ui/dragscroll.mjs',
-    'src/ui/hostdoc.mjs',
     'src/ui/hoverpop.mjs',
     'src/ui/icons.mjs',
     'src/ui/middle.mjs',
