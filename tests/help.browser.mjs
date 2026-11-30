@@ -1,87 +1,11 @@
 // 帮助对话框的键位图：功能键齐全且高亮、键帽只写键名、按真实键盘的相对位置排布、各窗口尺寸下不溢出；悬停 / 聚焦 / 点按显示说明提示框（四语）。
-// 框架同 tests/browser.mjs。设置环境变量 MV_SHOTS=目录 时把各尺寸的截图存到该目录，供人工自查观感。
+// 框架见 tests/harness.mjs（openBrowser）。设置环境变量 MV_SHOTS=目录 时把各尺寸的截图存到该目录，供人工自查观感。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/help.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-help-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    let data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile);
-let ws,
-  id = 0,
-  cdp;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(75);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+// 测试体里的 t 是局部变量（提示框的信息），句柄因此叫 br。
+const br = await openBrowser({ name: 'help', open: false });
+const { cdp, js, wait, delay, shot } = br;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  async function attach(page) {
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-    ws.onmessage = ({ data }) => {
-      const m = JSON.parse(data);
-      if (m.id) {
-        const p = pending.get(m.id);
-        pending.delete(m.id);
-        if (m.error) p.reject(Error(m.error.message));
-        else p.resolve(m.result);
-      }
-      if (m.method === 'Runtime.exceptionThrown')
-        errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    };
-  }
-  await attach(target);
-  cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }); // 重新载入后页面也视为有焦点，focus / focusin 照常派发
   const shots = process.env.MV_SHOTS;
   const size = async (width, height) => {
@@ -100,11 +24,7 @@ try {
     await wait(() => js('help.open'));
     await delay(350);
   };
-  const shoot = async (name) => {
-    if (!shots) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(shots, 'help-' + name + '.png'), Buffer.from(data, 'base64'));
-  };
+  const shoot = (name) => shot('help-' + name);
   const rect = (k) =>
     js(
       'JSON.stringify(document.querySelector(' +
@@ -112,7 +32,7 @@ try {
         ').getBoundingClientRect())',
     ).then(JSON.parse);
   await size(800, 900);
-  await cdp('Page.navigate', { url: origin });
+  await cdp('Page.navigate', { url: br.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   await load('zh');
   await open();
@@ -553,18 +473,10 @@ try {
     await shoot(lang + '-360x640');
     await js('help.close()');
   }
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: key map shows every bound key highlighted (key names only, hold / Shift corner marks) with placeholders around it, real relative positions, one tip on hover / focus / tap equal to aria-label with hold and Shift emphasised, inside the viewport without covering the item, at most two lines, no overflow at 500 / 800 / 1280 / 360 wide in four languages',
-    JSON.stringify(report),
+  br.pass(
+    'key map shows every bound key highlighted (key names only, hold / Shift corner marks) with placeholders around it, real relative positions, one tip on hover / focus / tap equal to aria-label with hold and Shift emphasised, inside the viewport without covering the item, at most two lines, no overflow at 500 / 800 / 1280 / 360 wide in four languages ' +
+      JSON.stringify(report),
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await br.close();
 }
