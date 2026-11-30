@@ -1,5 +1,5 @@
 // 自动播放：
-// - 自动播放（设置里的「自动播放」，默认关闭）：未在自动滚动、混合 / 影音模式、没有任何媒体在播放（含后台播放的当前曲目）时，
+// - 自动播放（偏好 'autoplay'，默认关闭；开关是总控栏控制行里的「自动播放」按钮，reader/controlbar.mjs，设置面板里没有这一项）：未在自动滚动、混合 / 影音模式、没有任何媒体在播放（含后台播放的当前曲目）时，
 //   滚动停稳后阅读焦点（readfocus.mjs）是视频就播放它（音频不自动开始；播不了的、手动暂停过、播完的在它中线离开视窗之前不再自动播放；
 //   不碰当前曲目）。启动或切书后，本窗口有过用户操作才自动播放，避免一打开就出声。
 // - 由自动播放开始的视频（p.by === 'auto'）与 W / S 落到媒体开始播放的（'walk'，reader/autoscroll.mjs）成为当前曲目，
@@ -7,15 +7,21 @@
 //   用户手动接管（点它播放 / 暂停，driver.mjs press）后按后台播放对待。
 // - 翻屏对齐（driver.mjs 的 align，A / D / ← / →）与自动播放共用开关 S.autoplayOn（图片模式、自动播放关闭时都不生效）。
 import { extend } from '../core/lang.mjs';
-import { toggle } from '../panels/settings.mjs';
+import { autoplayOk } from '../core/control.mjs';
 
+// 总控栏的自动播放按钮（reader/controlbar.mjs）的提示：开着的说明、图片模式下不可用的原因。
 extend({
-  mvAutoplay: ['Autoplay media', '自动播放', 'メディアを自動再生', '미디어 자동 재생'],
-  mvAutoplayHint: [
-    'Play a video when scrolling stops on it (not in Image mode)',
-    '滚动停在视频上时自动开始播放（图片模式除外）',
-    'スクロールが止まったところの動画を再生します（画像モードを除く）',
-    '스크롤이 멈춘 곳의 동영상을 재생합니다 (이미지 모드 제외)',
+  mvAutoplayTip: [
+    'Autoplay: play a video when scrolling stops on it',
+    '自动播放：滚动停在视频上时自动开始播放',
+    '自動再生：スクロールが止まったところの動画を再生',
+    '자동 재생: 스크롤이 멈춘 곳의 동영상을 재생',
+  ],
+  mvAutoplayComic: [
+    'Autoplay: not available in Image mode, switch the scroll mode first',
+    '自动播放：图片模式下不可用，请先切换滚动模式',
+    '自動再生：画像モードでは使えません。スクロールモードを切り替えてください',
+    '자동 재생: 이미지 모드에서는 사용할 수 없습니다. 스크롤 모드를 먼저 바꾸세요',
   ],
 });
 // 自动播放：滚动停稳 SETTLE 毫秒后才开始。
@@ -48,7 +54,7 @@ export function install(ctx, S) {
     }
   }
   let settleTimer = 0;
-  const allowed = () => get('autoplay') === true && ctx.transport.mode !== 'comic';
+  const allowed = () => get('autoplay') === true && autoplayOk(ctx.transport.mode);
   function settled() {
     if (!allowed() || !armed || document.hidden || ctx.transport.running) return;
     if (S.all().some((p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay)) return;
@@ -83,7 +89,7 @@ export function install(ctx, S) {
     S.after({ type: 'book' });
   });
 
-  // ---- 设置：自动播放（默认关闭，设置类偏好，跨窗口同步）。
-  toggle(ctx, { id: 'autoplay', group: 'reading', label: 'mvAutoplay', hint: 'mvAutoplayHint', def: false });
+  // ---- 偏好：自动播放（默认关闭，设置类偏好，跨窗口同步，「还原默认设置」重置；别的窗口改了经 'pref' 事件到达，总控栏的按钮据此更新）。
+  ctx.prefs.sync('autoplay', null, false);
   S.autoplayOn = allowed;
 }

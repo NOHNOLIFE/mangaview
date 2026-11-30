@@ -1,8 +1,7 @@
 // 总控栏的「固定」与折叠模式的退出、音频卡片的版式：
 // - 固定（控制行最右端的按钮 data-id="pin"）：总控栏（两行，高度恒为 BAR_H）停靠在阅读区底部常显、阅读区让出高度（--cbpin = BAR_H）且视窗中心的内容不动；
 //   移开指针、Esc 不收起，T 只开关顶部工具栏；切换文件类型高度不变；布局类偏好、重新载入后仍固定；视频全屏时不停靠，退出后恢复。
-// - 折叠模式的退出：中区没有单独的「退出折叠」按钮；任一区段开关开着时「折叠模式」按钮变成退出按钮，点击关闭两个开关、滚动模式不变
-//   （图片 / 影音模式的折叠由滚动模式的轮换按钮切回混合退出，正文折叠行上的「退出折叠」见 fold.browser.mjs）。
+// - 固定时「自动滚动」仍相对整个栏居中（栏占满阅读区宽度，内容限宽居中）。
 // - 音频卡片：上下各 24px 的空白（点空白不播放）、4 行字幕区，卡片窄时字幕字号与小图随之缩小。
 // 独立临时配置 + OPFS 测试数据，视频、音频由 tests/media-fixtures.mjs 现场生成。
 import assert from 'node:assert/strict';
@@ -69,6 +68,13 @@ await browserTest(
         Math.abs(g1.gap) <= 1 &&
         g1.readerBottom === g1.h,
       'Docked at the bottom across the reading area, which gives up its height: ' + JSON.stringify(g1),
+    );
+    // 固定时栏占满阅读区宽度：自动滚动仍在整个栏的正中。
+    assert.ok(
+      await js(
+        `(()=>{const p=${B('play')}.getBoundingClientRect(),r=controlbar.getBoundingClientRect();return Math.abs(p.left+p.width/2-(r.left+r.width/2))<=1;})()`,
+      ),
+      'Docked: auto-scroll stays in the middle of the bar',
     );
     const after = JSON.parse(await anchor()),
       was = JSON.parse(before);
@@ -140,28 +146,6 @@ await browserTest(
     await wait(async () => !(await geo()).shown, 'hides again once unpinned');
     assert.equal(await js(`localStorage.getItem('mv2:cbPin')`), 'false');
 
-    // ---- 折叠模式的退出（中区没有单独的「退出折叠」）。
-    await openBar();
-    const T = (k) => js(`mvCtx.transport.${k}`);
-    const secs = async () => [await T('sectionsImage'), await T('sectionsMedia')];
-    const exitLook = () => js(`[${B('sections')}.classList.contains('exit'),${B('sections')}.title]`);
-    assert.equal(await js(`!!${B('foldExit')}`), false, 'No separate exit folding button');
-    assert.deepEqual(await exitLook(), [false, 'Fold mode']);
-    await js(`${B('secImage')}.click()`);
-    await js(`${B('secMedia')}.click()`);
-    assert.deepEqual(await exitLook(), [true, 'Exit fold mode']);
-    await js(`${B('mode-comic')}.click()`);
-    await js(`${B('sections')}.click()`);
-    assert.deepEqual(
-      [await T('mode'), await secs(), await exitLook()],
-      ['comic', [false, false], [false, 'Fold mode']],
-      'Exit: both section switches off, the scroll mode stays',
-    );
-    await js(`mvCtx.transport.setMode('mixed')`);
-    await shot('controlpin-foldexit');
-    await move(400, 300);
-    await wait(async () => !(await geo()).shown, 'bar hidden');
-
     // ---- 音频卡片：上下 24px 空白（AUDIO_H 246）、4 行字幕区；点空白不播放；窄时字幕字号与小图缩小。
     assert.ok(await js(`toPage('04 b.wav')`));
     const card = () =>
@@ -209,6 +193,6 @@ await browserTest(
       'Narrow: smaller subtitle text and picture, same height: ' + JSON.stringify(c2),
     );
     await shot('controlpin-audio-narrow');
-    return 'pin (far right of the control row, docked across the reading area which gives up its BAR_H height with the centre kept, not hidden by leaving / Esc / T, constant height across file types, layout preference kept after reload, not docked in video full screen), fold mode exit (no separate exit folding button; the fold mode button turns into the exit while a switch is on and turns both off keeping the scroll mode), audio card (24px blank above and below that does not play, four subtitle lines, smaller text and picture when narrow)';
+    return 'pin (far right of the control row, docked across the reading area which gives up its BAR_H height with the centre kept, not hidden by leaving / Esc / T, constant height across file types, layout preference kept after reload, not docked in video full screen), auto-scroll centred in the docked bar, audio card (24px blank above and below that does not play, four subtitle lines, smaller text and picture when narrow)';
   },
 );
