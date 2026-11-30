@@ -55,6 +55,7 @@ const strings = {
   fit: ['Fit to width', '铺满宽度', '幅に合わせる', '너비에 맞춤'],
   preview: ['Preview strip', '缩略图导航', 'サムネイルナビ', '미리보기 탐색'],
   full: ['Toggle fullscreen', '切换全屏', '全画面切替', '전체 화면 전환'],
+  tbClone: ['Open window copy', '打开窗口副本', 'ウィンドウのコピーを開く', '창 복사본 열기'],
   width: ['Preview width', '预览宽度', 'プレビュー幅', '미리보기 너비'],
   help: ['Keyboard & mouse', '键鼠操作', 'キーとマウス操作', '키보드와 마우스'],
   close: ['Close', '关闭', '閉じる', '닫기'],

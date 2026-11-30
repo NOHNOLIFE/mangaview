@@ -11,7 +11,7 @@
 //   只是进度条换到下一段（当前曲目所在的段变了即派发 'merge'）。
 // - 段内无缝：当前文件剩余不足 WARM 秒且段内的下一项是别的文件时，预先建好它的播放器（不在正文里，挂源读到元数据并定位到起点），
 //   接续时直接用（S.takeWarm，queue.mjs playAt）；没用上的（换了曲目、关掉合并）随即释放。只预备一个。
-// - 偏好（设置类，ctx.prefs.sync，跨窗口同步、「还原默认设置」重置）：'playMerge' {on, minutes, force}（core/stitch.mjs mergeOf）。
+// - 偏好（运行时类，ctx.prefs.runtime，各窗口独立、「还原默认设置」重置）：'playMerge' {on, minutes, force}（core/stitch.mjs mergeOf）。
 // 接口 ctx.media.merge：
 // - on / minutes / force：当前偏好；set({on?, minutes?, force?})：改其中几项（立即生效）。
 // - timelineOf(曲目, t?) → {spans: [{book, page, a, b}], index, count} | null：曲目（播放器或 {book, page}）在时间 t（省略为它的当前时间）
@@ -38,7 +38,7 @@ const KEY = 'playMerge',
 
 export function install(ctx, S) {
   let pref = mergeOf(ctx.get(KEY));
-  ctx.prefs.sync(KEY, (v) => apply(mergeOf(v), false));
+  ctx.prefs.runtime(KEY);
   const Q = () => ctx.media.queue;
   const D = durations(ctx, { changed: () => dirty(true), playable: S.playable });
 
@@ -151,10 +151,10 @@ export function install(ctx, S) {
   S.onDuration = () => pref.on && dirty(true);
 
   // ---- 偏好
-  function apply(v, local = true) {
+  function apply(v) {
     if (v.on === pref.on && v.minutes === pref.minutes && v.force === pref.force) return;
     pref = v;
-    if (local) ctx.put(KEY, v);
+    ctx.put(KEY, v);
     M = null;
     if (!v.on) {
       D.stop();

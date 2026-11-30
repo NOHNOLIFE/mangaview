@@ -47,13 +47,13 @@ try {
   const follow = () => js('mvCtx.media.follow.on');
   const playing = () => js('mvCtx.media.queue.playing()');
 
-  // ---- 偏好：设置类、默认关、登记在偏好里（还原默认设置会重置）；没写过存储。
+  // ---- 偏好：运行时类（各窗口独立）、默认关、登记在偏好里（还原默认设置会重置）；没写过存储。
   assert.deepEqual(
     await js(
-      `import('./src/core/prefs.mjs').then(m=>[m.prefs.has('follow'),m.defaults.get('follow'),m.synced.has('follow'),localStorage.getItem('mv2:follow')])`,
+      `import('./src/core/prefs.mjs').then(m=>[m.runtime.has('follow'),m.defaults.get('follow'),m.synced.has('follow'),(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').follow)])`,
     ),
-    [true, false, true, null],
-    'A synced setting, off by default',
+    [true, false, false, null],
+    'A per-window setting, off by default',
   );
   assert.equal(await follow(), false);
 
@@ -75,7 +75,11 @@ try {
   // ---- 打开的那一刻跳一次：到当前曲目所在的页并居中；只定位，不改变播放状态与当前曲目。
   await js(`mvCtx.media.follow.toggle()`);
   assert.equal(await follow(), true);
-  assert.equal(await js(`localStorage.getItem('mv2:follow')`), 'true', 'Remembered');
+  assert.equal(
+    await js(`(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').follow)`),
+    'true',
+    'Remembered',
+  );
   await wait(() => centred('04 clip.webm'), 'turning it on jumps to the track');
   assert.deepEqual(
     await js('[track(),mvCtx.media.queue.playing()]'),
@@ -124,6 +128,21 @@ try {
   await wait(() => js('locates===1'), 'a user-started track follows');
   await js('locates=0');
 
+  // ---- 播放器模式（ctx.deck.on）：正文被盖住，曲目变化不滚动；退出（'media', 'deck'）时定位一次。
+  await js(
+    `window.deck0=Object.getOwnPropertyDescriptor(mvCtx.deck,'on');Object.defineProperty(mvCtx.deck,'on',{get:()=>true,configurable:true});reader.scrollTop=0;locates=0`,
+  );
+  await js(`mvCtx.media.queue.next()`);
+  await wait(() => js(`track()==='05 b.wav'`), 'next in player mode');
+  await settled();
+  assert.deepEqual(await js('[locates,reader.scrollTop]'), [0, 0], 'Player mode: the reader does not follow');
+  await js(`Object.defineProperty(mvCtx.deck,'on',{get:()=>false,configurable:true});mvCtx.emit('media','deck')`);
+  await wait(() => js('locates===1'), 'leaving player mode locates the track once');
+  await js(`Object.defineProperty(mvCtx.deck,'on',deck0)`);
+  await js(`mvCtx.media.queue.prev()`);
+  await wait(() => js(`track()==='04 clip.webm'&&locates===2`), 'back to the clip');
+  await js('locates=0');
+
   // ---- 曲目所在的页被折叠时落在它的折叠行上：图片模式折叠了媒体，跟随不改模式。
   await js(`document.querySelector('#controlbar [data-id="mode-comic"]')?.click()||mvCtx.transport.setMode('comic')`);
   await wait(() => js(`mvCtx.transport.mode==='comic'`), 'image mode');
@@ -140,17 +159,19 @@ try {
   assert.equal(await js('mvCtx.transport.mode'), 'comic', 'The mode is not changed');
   await js(`mvCtx.transport.setMode('mixed')`);
 
-  // ---- 别的窗口改了：只更新状态与按钮，本窗口不跳；本窗口关掉后不再跟随。
+  // ---- 别的窗口写入存档：本窗口不理会；本窗口关掉后不再跟随。
   await js(`mvCtx.media.follow.toggle()`); // 关
   assert.equal(await follow(), false);
   await js('locates=0;reader.scrollTop=0');
   await js(
-    `(()=>{localStorage.setItem('mv2:follow','true');dispatchEvent(new StorageEvent('storage',{key:'mv2:follow',newValue:'true',storageArea:localStorage}));})()`,
+    `(()=>{const v='{"follow":true}';localStorage.setItem('mv2:play',v);dispatchEvent(new StorageEvent('storage',{key:'mv2:play',newValue:v,storageArea:localStorage}));})()`,
   );
-  await wait(follow, 'the other window turned it on');
   await settled();
-  assert.deepEqual(await js('[locates,reader.scrollTop]'), [0, 0], 'Synced from another window: no jump');
-  await js(`mvCtx.media.follow.set(false)`);
+  assert.deepEqual(
+    await js('[mvCtx.media.follow.on,locates,reader.scrollTop]'),
+    [false, 0, 0],
+    'Another window is ignored',
+  );
 
   // ---- 文件名按钮（文件行、媒体功能面板头部、画中画标题行是同一个）：图钉 + 文件名，aria-pressed 与提示随偏好变化，开着时图钉是强调色。
   await js(`toPage('04 clip.webm')`);
@@ -196,7 +217,7 @@ try {
   await js(`mvCtx.media.follow.set(false)`);
 
   t.pass(
-    'follow: off by default and remembered as a synced setting; turning it on jumps to the current track (only locating: same track, same play state), every track change follows (next, list item, across books), not while auto-scroll runs or for autoplay / W S tracks, a folded track lands on its fold row without changing the mode, a change from another window does not jump, the name buttons show the state',
+    'follow: off by default and remembered per window; turning it on jumps to the current track (only locating: same track, same play state), every track change follows (next, list item, across books), not while auto-scroll runs or for autoplay / W S tracks, player mode does not follow and locates once on leaving, a folded track lands on its fold row without changing the mode, another window is ignored, the name buttons show the state',
   );
 } finally {
   await t.close();

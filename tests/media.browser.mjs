@@ -189,7 +189,13 @@ try {
   await key('e', 'KeyE', 69);
   await key("'", 'Quote', 222);
   assert.equal(await js(`el('04 song.wav').volume`), 0.95);
-  await wait(() => js(`localStorage.getItem('mv2:volume')==='0.95'`), 'volume saved');
+  await wait(
+    () =>
+      js(
+        `(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').volume)==='0.95'`,
+      ),
+    'volume saved',
+  );
   // 静音在文件行的媒体功能面板里：悬停播放键弹出面板，点静音键即静音。
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 450 });
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 897 });
@@ -204,13 +210,25 @@ try {
     await js(`el('04 song.wav').muted&&document.querySelector('.mp [data-id="mp-mute"]').getAttribute('aria-pressed')`),
     'true',
   );
-  await wait(() => js(`localStorage.getItem('mv2:muted')==='true'`), 'muted saved');
+  await wait(
+    () =>
+      js(
+        `(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').muted)==='true'`,
+      ),
+    'muted saved',
+  );
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 300 });
   await wait(() => js('controlbar.hidden'), 'control bar hides');
-  // 别的窗口改了音量 / 静音：即时应用（设置类偏好，storage 事件）。
+  // 音量 / 静音是各窗口独立的运行时类偏好：别的窗口写入存档（storage 事件）不影响本窗口。
   await js(
-    `dispatchEvent(new StorageEvent('storage',{key:'mv2:volume',newValue:'0.3',storageArea:localStorage}));dispatchEvent(new StorageEvent('storage',{key:'mv2:muted',newValue:'false',storageArea:localStorage}))`,
+    `dispatchEvent(new StorageEvent('storage',{key:'mv2:play',newValue:'{"volume":0.1,"muted":false}',storageArea:localStorage}))`,
   );
+  assert.deepEqual(
+    await js(`[el('04 song.wav').volume,el('04 song.wav').muted]`),
+    [0.95, true],
+    'Other windows are ignored',
+  );
+  await js('mvCtx.media.setVolume(0.3)');
   assert.deepEqual(await js(`[el('04 song.wav').volume,el('04 song.wav').muted]`), [0.3, false]);
 
   // 长按 D / A 快进 / 快退当前媒体（暂停中的也可以），期间显示累计偏移与目标时间；松开即停，不翻屏。
@@ -298,7 +316,10 @@ try {
   );
 
   // 自动播放默认关闭：没有设置过时，总控栏的开关是关的（开关在总控栏里，设置里没有这一项）。
-  assert.equal(await js(`localStorage.getItem('mv2:autoplay')`), null);
+  assert.equal(
+    await js(`(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').autoplay)`),
+    null,
+  );
   assert.equal(
     await js(`document.querySelector('#controlbar [data-id="autoplay"]').getAttribute('aria-pressed')`),
     'false',
@@ -306,7 +327,7 @@ try {
   );
   assert.equal(await js(`mvCtx.settings.some((s) => s.id === 'autoplay')`), false, 'No autoplay entry in the settings');
   // 打开自动播放后：重新打开后没有用户操作时不自动播放；有过操作后，滚动停稳就播放离视窗中心最近的视频，音频不会；手动开始的媒体离开视窗照常播放（后台播放）；手动暂停的不再自动播放。
-  await js(`localStorage.setItem('mv2:autoplay','true')`);
+  await js(`mvCtx.put('autoplay',true)`);
   await cdp('Page.navigate', { url: 'about:blank' });
   await wait(() => js(`location.href==='about:blank'`));
   await cdp('Page.navigate', { url: origin });
@@ -366,7 +387,11 @@ try {
     'Autoplay: play a video when scrolling stops on it',
   );
   await js(`document.querySelector('#controlbar [data-id="autoplay"]').click()`);
-  await wait(() => js(`localStorage.getItem('mv2:autoplay')==='false'`));
+  await wait(() =>
+    js(
+      `(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').autoplay)==='false'`,
+    ),
+  );
   for (const m of await js(`[...reader.querySelectorAll('video,audio')].map(m=>m.closest('.page').dataset.name)`))
     await js(`el(${JSON.stringify(m)})?.pause()`);
   assert.ok(await js(`toPage('04 song.wav')`));

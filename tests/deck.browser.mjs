@@ -359,15 +359,11 @@ try {
     await js(`(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin')])(pq('.deck-name > .name-btn'))`),
     ['false', true],
   );
-  await js(`reader.scrollTop=0`); // 滚走：打开跟随时回到当前曲目
+  await js(`reader.scrollTop=0`); // 滚走：播放器开着时正文被盖住，打开跟随不滚动（退出后才定位，见 follow.browser.mjs）
   await js(`pq('.deck-name > .name-btn').click()`);
-  await wait(
-    () =>
-      js(
-        `(()=>{const n=node('05 b.wav');return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
-      ),
-    'turning follow on locates the track',
-  );
+  await wait(() => js('mvCtx.media.follow.on'), 'follow on');
+  await delay(300);
+  assert.equal(await js('reader.scrollTop'), 0, 'Turning follow on does not scroll while the player is open');
   assert.deepEqual(
     await js(`(b=>[b.getAttribute('aria-pressed'),b.title])(pq('.deck-name > .name-btn'))`),
     ['true', 'Follow: on\n05 b.wav'],
@@ -416,22 +412,22 @@ try {
   await js(`pq('.deck-tools [data-id="scope"]').click()`);
   await js(`pq('.deck-pop [data-id="audio"]').click()`);
   assert.deepEqual(await look(), ['books:#i-loop-books:Loop: across books', 'true', 'false', 'false', 'true']);
-  assert.deepEqual(await js(`['playScope','playTypes'].map(k=>localStorage.getItem('mv2:'+k))`), [
-    '"books"',
-    '["audio"]',
+  assert.deepEqual(await js(`(p=>[p.playScope,p.playTypes])(JSON.parse(localStorage.getItem('mv2:play')))`), [
+    'books',
+    ['audio'],
   ]);
   await js(`mvCtx.media.queue.setScope('file');mvCtx.media.queue.setTypes([])`);
   await wait(
     async () => (await look()).join() === 'file:#i-loop-file:Loop: single file,false,false,false,false',
     'follows the API',
   );
-  // 别的窗口写入偏好（storage 事件）。
+  // 偏好变化：按钮跟随。
   await js(
-    `(()=>{const e=(k,v)=>{localStorage.setItem('mv2:'+k,v);window.dispatchEvent(new StorageEvent('storage',{key:'mv2:'+k,newValue:v,storageArea:localStorage}));};e('playTypes','["video"]');e('playScope','"book"');e('playMarked','true');})()`,
+    `mvCtx.media.queue.setScope('list');mvCtx.media.queue.setTypes(['video']);mvCtx.media.queue.setMarked(true)`,
   );
   await wait(
     async () => (await look()).join() === 'list:#i-loop-book:Loop: play list,false,true,true,true',
-    'follows other windows',
+    'follows the preferences',
   );
   await js(`mvCtx.media.queue.setTypes([]);mvCtx.media.queue.setMarked(false)`);
   await wait(async () => (await look()).at(-1) === 'false', 'no filter');
@@ -450,7 +446,7 @@ try {
   await shotDeck('deck-window-filter');
   assert.deepEqual(
     await js(
-      `[mvCtx.media.queue.marked,${filterBtn}.getAttribute('aria-pressed'),!!D().querySelector('.deck-pop:popover-open'),localStorage.getItem('mv2:playMarked')]`,
+      `[mvCtx.media.queue.marked,${filterBtn}.getAttribute('aria-pressed'),!!D().querySelector('.deck-pop:popover-open'),(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').playMarked)]`,
     ),
     [true, 'true', true, 'true'],
     'Only with bookmarks: the filter shows pressed, the pop stays',

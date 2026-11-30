@@ -21,7 +21,7 @@
 // - 上一个 / 下一个（step）：在列表里按顺序移动、跳过被过滤的项，保持播放或暂停，从头（带时间范围的从范围的起点）开始。在列表两端：单文件、列表范围首尾相接；
 //   跨书范围进入阅读列表里首项所在书的上一本（它的最后一个可接续项）/ 末项所在书的下一本（第一个），已在列表里就不替换（同接续）。
 //   当前曲目不在列表里（如自动滚动播放的）时先把列表换成它所在的书。
-// - 设置类偏好（ctx.prefs.sync：跨窗口同步，「还原默认设置」重置）：循环范围 'playScope'（'file' 单文件 | 'list' 列表〔默认〕| 'books' 跨书，
+// - 运行时类偏好（ctx.prefs.runtime：各窗口独立，「还原默认设置」重置）：循环范围 'playScope'（'file' 单文件 | 'list' 列表〔默认〕| 'books' 跨书，
 //   都循环）、类型 'playTypes'（'audio' / 'video' 的子集，空为不限，默认不限）、只含书签 'playMarked'（默认关）。
 //   它们的按钮和列表本身在画中画窗口里；不支持画中画的浏览器按已保存的偏好（默认值）接续。
 // - 收藏列表（queuefav.mjs）：存在 localStorage 的 'playlists'，与书架预设、搜索预设是同一种交互（开发约定「预设行为一致」）；
@@ -46,7 +46,7 @@
 // - scope / setScope(v)、types / setTypes(数组)、marked / setMarked(b)：读写偏好；filtering() 有没有过滤生效（类型或只含书签）。
 // - favorites：收藏列表的接口（queuefav.mjs 文件开头）。
 // 事件：ctx.emit('queue', key)：'list' 列表的内容、顺序或项的状态变了（替换、追加、移除、整理顺序、清空、过滤变化、列表里的书的书签或页变化、书被删除）；
-// 'scope' / 'types' / 'marked' 偏好变了（本窗口或别的窗口）；'favorites' 收藏列表或当前收藏变了（本窗口或别的窗口）。
+// 'scope' / 'types' / 'marked' 偏好变了；'favorites' 收藏列表或当前收藏变了（本窗口或别的窗口）。
 // 当前曲目变了是 ctx.emit('media', 'track')，播放 / 暂停 'state'，当前曲目的时间 'time'（当前曲目不一定是文件栏显示的文件，见 core/selection.mjs fileTarget），画面的显示位置 'display'。
 import { pageKind } from '../core/model.mjs';
 import {
@@ -85,15 +85,15 @@ export function install(ctx, S) {
   };
   const pref = {};
   for (const [field, [key, norm]] of Object.entries(FIELDS)) {
+    ctx.prefs.runtime(key);
     pref[field] = norm(get(key));
-    ctx.prefs.sync(key, (v) => setPref(field, v, false));
   }
-  function setPref(field, value, local = true) {
+  function setPref(field, value) {
     const [key, norm] = FIELDS[field],
       v = norm(value);
     if (JSON.stringify(pref[field]) === JSON.stringify(v)) return;
     pref[field] = v;
-    if (local) put(key, v);
+    put(key, v);
     emit(field);
     if (field !== 'scope') emit('list'); // 过滤变了：各项的「被过滤」随之变化，列表内容不变
   }

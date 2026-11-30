@@ -1,5 +1,5 @@
 // 总控（transport）：总控栏背后的状态与对外接口 ctx.transport，不含界面（界面在 controlbar.mjs，纯逻辑在 core/control.mjs）。
-// - 设置类偏好（ctx.prefs.sync：跨窗口即时同步，「还原默认设置」重置）：模式 mode（'comic' 图片 | 'mixed' 混合 | 'media' 影音，默认混合）、
+// - 运行时类偏好（ctx.prefs.runtime：各窗口独立，只写不读，见 core/prefs.mjs，「还原默认设置」重置）：模式 mode（'comic' 图片 | 'mixed' 混合 | 'media' 影音，默认混合）、
 //   滚动速率 scrollRate、播放速率 playRate、单文件模式 single、循环 loop（键 'loopMode'：'file' 单文件 | 'book' 本书〔默认〕| 'books' 跨书，
 //   core/control.mjs loopOf；没有"不循环"）（折叠由模式决定，规则见 core/fold.mjs）。
 //   各有 setXxx(值)。
@@ -10,7 +10,7 @@
 // - 折叠（ctx.fold，reader/fold.mjs）由这里随总控一起安装：它完全由模式决定。
 //   驱动器经 report(名称, on) 报告实际状态（如媒体被暂停、播完不再继续时为 false）；只有当前模式生效的驱动器的报告会改变 running。
 //   切换模式即停止自动滚动（折叠变化，reader/fold.mjs），所以运行中不会换驱动器。
-// - 任何状态变化派发 ctx.emit('transport', 字段名, 是否本窗口的操作)。
+// - 任何状态变化派发 ctx.emit('transport', 字段名)。
 import { modeOf, rateOf, loopOf } from '../core/control.mjs';
 import { install as folding } from './fold.mjs';
 import { say } from '../ui/dom.mjs';
@@ -27,7 +27,10 @@ const FIELDS = {
 export function install(ctx) {
   const { get, put } = ctx;
   const state = { running: false };
-  for (const [field, [key, norm]] of Object.entries(FIELDS)) state[field] = norm(get(key));
+  for (const [field, [key, norm]] of Object.entries(FIELDS)) {
+    ctx.prefs.runtime(key);
+    state[field] = norm(get(key));
+  }
   const drivers = new Map();
   let active = null; // 正在运行的驱动器名
   const effective = () => (drivers.has(state.mode) ? state.mode : 'media');
@@ -35,17 +38,16 @@ export function install(ctx) {
     if (!on) active = null;
     if (state.running === on) return;
     state.running = on;
-    ctx.emit('transport', 'running', true);
+    ctx.emit('transport', 'running');
   }
-  function set(field, value, local = true) {
+  function set(field, value) {
     const [key, norm] = FIELDS[field],
       v = norm(value);
     if (state[field] === v) return;
     state[field] = v;
-    if (local) put(key, v);
-    ctx.emit('transport', field, local);
+    put(key, v);
+    ctx.emit('transport', field);
   }
-  for (const [field, [key]] of Object.entries(FIELDS)) ctx.prefs.sync(key, (v) => set(field, v, false));
   function start() {
     const name = effective(),
       d = drivers.get(name),

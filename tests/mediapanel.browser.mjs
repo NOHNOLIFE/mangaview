@@ -412,10 +412,8 @@ try {
   // ---- 状态只在面板开着时更新：关着时改音量，打开时才取当前值；总控栏收起时面板随之收起。
   await js(`mvCtx.media.setVolume?.(0.2)`);
   const stale = await js(`${MP('volume')}.value`);
-  await js(
-    `(()=>{localStorage.setItem('mv2:volume','0.9');dispatchEvent(new StorageEvent('storage',{key:'mv2:volume',newValue:'0.9',storageArea:localStorage}));})()`,
-  );
-  await wait(async () => (await vol())[0] === 0.9, 'the volume changed elsewhere');
+  await js(`mvCtx.media.setVolume(0.9)`);
+  await wait(async () => (await vol())[0] === 0.9, 'the volume changed');
   assert.equal(await js(`${MP('volume')}.value`), stale, 'Not updated while closed');
   await openPanel();
   assert.equal(await js(`Number(${MP('volume')}.value)`), 90, 'Current when opened');

@@ -2,10 +2,11 @@
 // 并居中、落焦，必要时切书；打开跟随的那一刻（用户在本窗口操作）也跳一次。只定位，不改变播放状态与当前曲目：经 ctx.media.queue.locate，不另写一套。
 // - 不跟随的情形：自动滚动运行中（它自己带着走）；视频全屏（全屏本来就跟随当前曲目）；曲目是自动播放、W / S 落到媒体开始的（p.by 为 'auto' / 'walk'：
 //   它就是阅读焦点所在的页，跳过去反而会打断用户的滚动）。曲目所在的页被折叠时落在它的折叠行上（locate 经 ctx.motion.to，规则同别处）。
-// - 设置类偏好 'follow'（默认关）：记住、跨窗口同步（别的窗口改动只更新状态，不跳）、「还原默认设置」重置；变化时派发 ctx.emit('media', 'follow')。
+// - 播放器模式（ctx.deck.on）里正文被盖住：当前曲目变化不滚动正文（不为此读盘）；退出播放器模式（'media', 'deck'）时若跟随开着，定位一次。
+// - 运行时类偏好 'follow'（默认关）：记住、各窗口独立、「还原默认设置」重置；变化时派发 ctx.emit('media', 'follow')。
 // - 按钮：文件名按钮（ui/names.mjs followName）调用 bind(按钮) 登记，之后开关状态、提示随变化与换语言重画（按钮在别的文档里也一样）；
 //   登记只持弱引用，按钮随宿主回收。
-// ctx.media.follow = {on（getter）, set(开关), toggle(), bind(按钮), label()}：set / toggle 是本窗口的操作（打开时跳一次）。
+// ctx.media.follow = {on（getter）, set(开关), toggle(), bind(按钮), label()}：set / toggle 打开时跳一次。
 import { extend } from '../core/lang.mjs';
 
 extend({
@@ -40,28 +41,22 @@ export function install(ctx, S) {
   // 跳到当前曲目所在的页。
   function jump() {
     const p = S.track;
-    if (!on || !p || S.full || ctx.transport.running || p.by === 'auto' || p.by === 'walk') return;
+    if (!on || !p || S.full || ctx.deck.on || ctx.transport.running || p.by === 'auto' || p.by === 'walk') return;
     ctx.media.queue.locate();
   }
-  function apply(v) {
-    v = !!v;
-    if (v === on) return false;
-    on = v;
-    paintAll();
-    ctx.emit('media', 'follow');
-    return true;
-  }
-  ctx.prefs.sync('follow', apply, false);
+  ctx.prefs.runtime('follow', false);
   on = !!ctx.get('follow');
   function set(v) {
     v = !!v;
     if (v !== on) {
       ctx.put('follow', v);
-      apply(v);
+      on = v;
+      paintAll();
+      ctx.emit('media', 'follow');
     }
     if (on) jump();
   }
-  ctx.on('media', (key) => key === 'track' && jump());
+  ctx.on('media', (key) => (key === 'track' || key === 'deck') && jump());
   ctx.on('lang', paintAll);
   ctx.media.follow = {
     get on() {

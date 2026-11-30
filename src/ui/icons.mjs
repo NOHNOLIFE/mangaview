@@ -33,6 +33,8 @@ export const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
   clip: '<path d="M9 4H5v16h4"/><path d="M13 8h6M13 12h6M13 16h4"/>',
+  clone:
+    '<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M3 12h13M8 8V6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3"/>',
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
   'cloud-check': '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/><path d="m9 14 2 2 4-4"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-1-1.7V5a2 2 0 0 1 2-2h9.3A2 2 0 0 1 16 4"/>',

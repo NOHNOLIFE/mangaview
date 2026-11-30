@@ -192,14 +192,20 @@ try {
   await wait(() => js(`document.querySelector('.mv-subs-pop').matches(':popover-open')`), 'menu');
   await js(`[...document.querySelectorAll('.mv-subs-pop .sp-item')].find(b=>b.textContent==='Off').click()`);
   await wait(() => js(`cue('01 clip.webm')===null&&btn('01 clip.webm').getAttribute('aria-pressed')==='false'`), 'off');
-  assert.equal(await js(`localStorage.getItem('mv2:subs')`), 'false');
+  assert.equal(
+    await js(`(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').subs)`),
+    'false',
+  );
   // 不重复读：选回之前的字幕、离开视窗再回来，都只核对元数据。
   await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`document.querySelector('.mv-subs-pop').matches(':popover-open')`), 'menu');
   await js(`[...document.querySelectorAll('.mv-subs-pop .sp-item')].find(b=>b.textContent==='01 clip.srt').click()`);
   await js(`seekTo('01 clip.webm',0.5)`);
   await wait(() => js(`cue('01 clip.webm')==='First line'`), 'back to the first subtitle');
-  assert.equal(await js(`localStorage.getItem('mv2:subs')`), 'true');
+  assert.equal(
+    await js(`(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').subs)`),
+    'true',
+  );
   await reads(); // 缓存命中：不再读
 
   // ---- 音频：显示在卡片里；只有一个字幕时按钮直接开 / 关；没有字幕的媒体按钮禁用。卡片上没有字幕按钮。
@@ -252,7 +258,13 @@ try {
   assert.equal(await js(`btn('02 song.wav').hasAttribute('aria-haspopup')`), false);
   assert.equal(await barsShown(), 'none', 'No bars while a subtitle shows');
   await tap('.mp [data-id="mp-subs"]');
-  await wait(() => js(`cue('02 song.wav')===null&&localStorage.getItem('mv2:subs')==='false'`), 'toggled off');
+  await wait(
+    () =>
+      js(
+        `cue('02 song.wav')===null&&(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').subs)==='false'`,
+      ),
+    'toggled off',
+  );
   assert.equal(await barsShown(), 'flex', 'Bars once subtitles are off');
   await js(`el('02 song.wav').pause()`);
   await js(`seekTo('02 song.wav',2.5)`);

@@ -105,10 +105,8 @@ try {
       // 居中，或已到书首 / 书尾无法再居中（影音模式下图片被折叠，内容变短，见 reader/fold.mjs）。
       `(()=>{const n=node(${JSON.stringify(name)}),d=n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2;return Math.abs(d)<2||(d<0&&reader.scrollTop<1)||(d>0&&reader.scrollTop>=reader.scrollHeight-reader.clientHeight-1);})()`,
     );
-  const storage = (k, v) =>
-    js(
-      `(()=>{const key='mv2:${k}',v=JSON.stringify(${JSON.stringify(v)});localStorage.setItem(key,v);dispatchEvent(new StorageEvent('storage',{key,newValue:v,storageArea:localStorage}));})()`,
-    );
+  const SETTER = { playMode: 'setMode', loopMode: 'setLoop' };
+  const storage = (k, v) => js(`mvCtx.transport.${SETTER[k]}(${JSON.stringify(v)})`);
   const playAt = async (name, s) => {
     await toPageReady(name);
     await at(name, s);
