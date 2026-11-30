@@ -88,7 +88,7 @@ export function install(ctx) {
     leave: LEAVE,
     inside: (e) => toolbar.contains(e.target),
     idle: () => !toolbar.matches(':hover') && !toolbar.querySelector(':focus-visible'),
-    close: () => ctx.showBar(false),
+    close: () => showBar(false),
   });
   const { stay } = leaving;
   new MutationObserver(() => {
@@ -108,7 +108,7 @@ export function install(ctx) {
     allow: () => bar.hidden && !openDialog() && ctx.get('edgeTop', true),
     near: (e) => ctx.atEdge('top', e, topInset()) && !overSide(e.clientX),
     open() {
-      ctx.showBar(true);
+      showBar(true);
       auto = true;
     },
   });

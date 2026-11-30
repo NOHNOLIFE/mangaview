@@ -125,4 +125,5 @@ function vanish(book, gone) {
 }
 export function install(c) {
   ctx = c;
+  ctx.on('remoteBooks', ctx.safe(pull)); // 别的窗口写入了这些书（windows.mjs 转来）
 }

@@ -4,6 +4,7 @@ import { $, fade, showing, openDialog } from '../ui/dom.mjs';
 import { current } from './session.mjs';
 import { SIDE_MIN } from '../marks/dock.mjs';
 import { edgeReveal } from './edge.mjs';
+import { toggle } from '../panels/settings.mjs';
 let ctx;
 export let pinned = false;
 // 临时弹出时浮在正文上方；常驻时停靠在右侧，正文让出宽度，不被遮挡。
@@ -40,6 +41,7 @@ function setWidth(value) {
 const grip = $('grip');
 export function install(c) {
   ctx = c;
+  toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
   pinned = get('preview', false);
   edgeReveal(ctx, {
     side: 'right',

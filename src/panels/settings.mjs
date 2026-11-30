@@ -1,4 +1,5 @@
 import { extend } from '../core/lang.mjs';
+import { resetPrefs } from '../core/prefs.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { dialogHeader, backdropClose } from '../ui/dialog.mjs';
 // 设置面板：打开时按 group 分节渲染 ctx.settings。条目字段见 app.mjs，另支持可选字段：
@@ -204,7 +205,7 @@ export function install(ctx) {
     b.setAttribute('aria-describedby', hint.id);
     b.append(icon('history'), make('span', '', t('resetPrefs')));
     b.onclick = async () => {
-      if (await ctx.confirm(t('confirmResetPrefs'), { ok: t('resetPrefs') })) ctx.resetPrefs();
+      if (await ctx.confirm(t('confirmResetPrefs'), { ok: t('resetPrefs') })) resetPrefs();
     };
     el.append(hint, b);
     return el;

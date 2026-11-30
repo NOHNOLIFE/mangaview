@@ -368,6 +368,7 @@ export function install(ctx, S) {
       return first ? { book, id: first.bm.id, end: false } : null;
     },
   };
+  ctx.prefs.sync('edgeLeft'); // 设置类偏好（跨窗口同步）
   ctx.settings.push({
     id: 'edgeLeft',
     group: 'reading',

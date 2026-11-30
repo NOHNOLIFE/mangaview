@@ -39,6 +39,7 @@ import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
 import { edgeReveal, leaveWatch } from './edge.mjs';
+import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './tap.mjs';
 import { morePop, hoverPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { dial, volumeDial } from './controlbar-dial.mjs';
@@ -382,8 +383,8 @@ export function install(ctx) {
     }
   }
   function syncScroll() {
-    toStart.disabled = ctx.atStart();
-    toEnd.disabled = ctx.atEnd();
+    toStart.disabled = atStart();
+    toEnd.disabled = atEnd();
     syncSteps();
   }
   function syncSteps() {
@@ -573,10 +574,10 @@ export function install(ctx) {
   }
   // 书首 / 书尾只滚动（已在首尾时变灰），切书交给两端的上一本 / 下一本；Home / End 在首尾再按一次切书的键盘行为不变（keys.mjs）。
   ctx.actions.toStart = () => {
-    if (!ctx.atStart()) ctx.toStart();
+    if (!atStart()) goStart();
   };
   ctx.actions.toEnd = () => {
-    if (!ctx.atEnd()) ctx.toEnd();
+    if (!atEnd()) goEnd();
   };
   texts();
   ctx.prefs.sync('edgeBottom');

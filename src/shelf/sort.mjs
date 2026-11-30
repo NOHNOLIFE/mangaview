@@ -7,6 +7,7 @@
 // - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）、移入书架 / 书库（S.move，卡片按钮与批量操作菜单）；重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
 import { natural } from '../core/model.mjs';
 import { readMissingTimes } from '../core/sources.mjs';
+import { persistFields } from '../core/books.mjs';
 import { extend } from '../core/lang.mjs';
 import { $ } from '../ui/dom.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
@@ -38,13 +39,13 @@ export function install(ctx, S) {
   // 显示顺序：位次大的在前，相同时按名称。
   const inOrder = (list) => list.sort(byRank(byName));
   ctx.orderBooks = inOrder;
-  // 位次写进内存，返回改过的书；保存只写实际改动的字段（默认只有 rank），一批书一个事务（ctx.persistFields，数千本时不逐本保存）。
+  // 位次写进内存，返回改过的书；保存只写实际改动的字段（默认只有 rank），一批书一个事务（persistFields，数千本时不逐本保存）。
   const setRanks = (pairs) =>
     pairs.map(([b, r]) => {
       b.rank = r;
       return b;
     });
-  const saveAll = (list, keys = ['rank']) => ctx.persistFields(list, keys);
+  const saveAll = (list, keys = ['rank']) => persistFields(list, keys);
   // 这些书移到最前（保持它们现在的先后）/ 按给出的先后排好；只改内存，返回改过的书，由调用方保存。
   S.lift = (list) => setRanks(lift(inOrder([...list]), books.values()));
   S.arrangeAs = (list) => setRanks(arrange(list));

@@ -199,7 +199,7 @@ try {
     ),
   );
   assert.ok(Date.now() - t0 < 1000, 'Moving to the library shows in the other window within a second');
-  // 整理顺序（位次按字段批量保存，ctx.persistFields）：另一个窗口的书架随之更新顺序。
+  // 整理顺序（位次按字段批量保存，persistFields）：另一个窗口的书架随之更新顺序。
   const order = (p) =>
     p.js(
       `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.name').textContent]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(',')`,
