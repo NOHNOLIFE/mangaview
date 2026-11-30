@@ -67,7 +67,7 @@
 - 全应用只有一个散图图集，散图一律并入它，允许同名图片共存。判断是否同一个文件只用句柄（`isSameEntry`）或元数据，不读图片内容。
 - 图片的区段（起点到区段书签按页序数过去的一段）只在文件名正序（`book.ordered`，页表实际的排序，为 `'nameAsc'`；本书自己的设置是 `book.sort`，`null` 为跟随默认）下有效，不为每种排序各存一套：规则只在 `src/marks/list.mjs` 的 `sectionable`，`list` 据此把别的排序下的图片区段标为暂不生效（数据不删不改，换回即恢复），折叠、标记、列表、自动滚动都经 `ctx.marks.list` 取得，不另做判断；页序或排序变化后 `reader/sort.mjs` 派发 `'marks'` 使它们重算。视频、音频的区段按文件内时间，不受排序影响。
 - "文件名"排序实际按完整路径逐段自然排序，所有类型的书（单文件夹、合并作品、散图图集）、封面选择、卷的次序共用同一个比较函数（`src/core/model.mjs` 的 `nameOrder`），不为某类书另写一套。界面上仍只叫"文件名"。
-- 存档结构可以演进，不要求完整兼容，但旧记录、旧偏好、旧备份加载时不能报错或白屏：读入时归一化，坏数据跳过。2.2.16 改名前的字段名（书签的 `name` / `label` / `at`、`mediaPos` 与 `subPick` 的 `id`、`sortOverride` / `sortMode`）只在 `core/normalize.mjs` 的 `renameOld` 里转换，别处不得再读旧名，也不加兼容分支。
+- 存档结构在 2.3.0 之前可以直接演进，不写旧版本的转换（这之前的数据只有开发用的测试数据）；读入时仍做类型防御（`core/normalize.mjs`），坏数据跳过，不能报错或白屏。从 2.3.0 起存档要向后兼容，届时统一处理的事项见 `docs/todo-2.3.0.zh-CN.md`；这之前每次改动存档结构（字段、偏好键、备份格式）在该文件的「变更记录」记一行。
 - "设置 / 布局"类偏好要登记到 `ctx.prefs`，以便"还原默认设置"能重置；用户数据（书、书签、标签、预设）不在重置范围内。
 - 存在 localStorage 里的用户数据（搜索预设、收藏的播放列表等）用 `ctx.get` / `ctx.put` 读写、不登记到 `ctx.prefs`（不随「还原默认设置」清除），每次修改前读最新值，别的窗口的改动经 `'storage'` 事件（键名, 新值）到达；它们随备份导出，值为带 `id` 的对象数组、需要按条目合并的键登记在 `src/core/backup.mjs` 的 `BY_ID`，导入合并时按 id 取并集、本机的保留。
 - 设置类偏好用 `ctx.prefs.sync(键, apply, 默认值)` 登记，跨窗口即时同步（别的窗口改动后调用 apply 并派发 `'pref'` 事件）；布局类（侧栏、宽度、列表样式）用 `ctx.prefs.add(键, 默认值)`，各窗口独立，最后写入的作为下次启动的值。偏好由拥有它的模块在 `install` 里登记（`core/prefs.mjs` 没有总表）；默认值只在登记处写一处，`get(键)` 不给第二个参数时取它；开关类设置一律用 `panels/settings.mjs` 的 `toggle`（偏好与条目一处登记）。
@@ -174,6 +174,7 @@
     - `mergerules.mjs`：合并进度条里「段」上的纯规则：相邻项的连接（`linksOf`、`joinName`）、段内下一个 span（`nextSpan`）、强制切分时回到段首的判定（`cutBack`）。
     - `model.mjs`：页模型：按扩展名判断页的类型、一本书里的视频 / 音频页序号（`avOf`，缓存）、排版尺寸、文件名排序（`nameOrder`）、.pbf 与字幕的文件名配对。
     - `normalize.mjs`：书目记录：新建（`newBook` / `folderSource`，建书记录只在这里，导入等处都用它）与读入存储时的类型防御（`normalize`，不做版本迁移）、清掉会话内的标记。
+    - `overflow.mjs`：一行放不下时把次要的项依次收进「⋯」的纯规则（`overflow`：总控栏的控制行、顶部工具栏共用）。
     - `pip.mjs`：画中画窗口的纯规则：入口的作用（显示 / 打开 / 关闭）、窗口尺寸（归一化、打开时请求的尺寸）、播放列表的行（书名小标题、折叠行）、可见范围与滚动位置、列表的宽度（上下限、拖动的上限）与能否停靠、「固定」的三段与切换时窗口尺寸的变化。
     - `playlist.mjs`：播放列表的纯逻辑（项、过滤、循环范围、播完后的接续、上一个 / 下一个、移除后的去向、整理顺序与置顶 / 置底、收藏列表的格式与默认名）、按时间整理的比较（`timeOrder`）。
     - `prefs.mjs`：偏好的登记、读写与跨窗口同步，还原默认设置（`resetPrefs`）。
@@ -283,7 +284,7 @@
     - `grab.mjs`：视频画面的截取：按时间点取一帧（`grabFrame` / `grabFrames` / `posterFrame`）、播放器里已有画面的直接截取（`frameOf`），读取与定位都限时。
     - `imagequeue.mjs`：正文图与小图的读取队列（`imageJob` / `release`）：两个读取名额、限时、已脱离视口的任务不读盘，小图在高速滚动时不开始新的读取，正文图顺手生成小图（共用读进内存的那份数据）。
     - `keys.mjs`：全局快捷键的分派（`ctx.keys`）、W / S（按住即一个步进，`autoscroll.mjs`）、长按翻页键（`ctx.pageHold`）。
-    - `limits.mjs`：读取与排版的上限 `limits`：单个文件读取 + 解码的上限 `read`、正文长条在 DOM 里的高度上限 `strip`（测试会改小）。
+    - `limits.mjs`：读取与排版的上限 `limits`：单个文件读取 + 解码的上限 `read`、正文长条在 DOM 里的高度上限 `strip`（测试会改小）；顶部工具栏与底部总控栏的共同高度 `BAR_H` 与离窗口边缘的距离 `BAR_GAP`。
     - `motion.mjs`：正文的运动器（`ctx.motion`）：单书内一切跳转与推进的唯一入口（滑动 `to`、匀速推进 `cruise`），速度连续、重排校正不打断、远处先定位再滑入。
     - `nav.mjs`：正文与缩略图栏的点按（翻屏、点媒体播放 / 暂停、点缩略图定位）、翻屏（`screenStep` / `turnTo`）、回到书首 / 滚到书尾，安装运动器（`ctx.motion`）。
     - `overview-marks.mjs`：全屏书架书签（只建可见范围的分组与格子，被折叠的书签合成带「已折叠」字样的折叠块）。
@@ -376,7 +377,7 @@
 - 界面与规则分开：排序、布局、时间轴、区段、匹配、合并这类不碰 DOM 的规则写在 `core/` 并配 `tests/core/` 单测，界面模块只做 DOM 与装配；一个文件一件事，文件长到混了几件事就按职责拆开。
 - `ctx` 只放有状态、要跨领域共用的东西：当前书与正文视图、偏好、事件、各模块安装时提供的接口（`ctx.media`、`ctx.marks`、`ctx.actions` 等），以及 `core/` 需要而不能直接 import 的界面能力（`ctx.sayKey`）。无状态的工具（`make`、`say`、`setLabel`、`midName`、`atEdge` 等）直接 import，不经 ctx；成员登记在 `app.mjs` 的 ctx 定义与其下的注释里。安装后一定存在的成员不写 `?.`。
 - 共用件先找再写：对话框（`ui/dialog.mjs`）、开关设置（`panels/settings.mjs` 的 `toggle`，偏好的默认值只写在登记处）、提示条与横幅（`ui/dom.mjs` 的 `say` / `sayKey`、`ui/banner.mjs`）、悬停浮层与菜单键（`ui/hoverpop.mjs`）、预设菜单（`ui/presetmenu.mjs`）、虚拟列表（`ui/vgrid.mjs`、`ui/vrows.mjs`）、边缘呼出（`reader/edge.mjs`）、限时与空闲（`core/async.mjs`）、隐藏媒体元素（`ui/openmedia.mjs`）、后台扫描的时间片（`shelf/sweep.mjs`）、书签列表（`marks/listview.mjs`）。
-- 不为旧版本常驻兼容代码：记录格式改动时的转换只写在 `core/normalize.mjs` 一处并注明版本，旧数据都读过之后删除。
+- 2.3.0 之前不写旧版本的兼容与转换代码；2.3.0 起的转换只写在 `core/normalize.mjs` 一处并注明版本，别处不读旧字段名。
 - 登记类列表一项一行，一行不写多条：`sw.js` 的 `shell` 列表、`ICONS` 表（每个图标一行）、`index.html` 的样式表 `<link>`、`app.mjs` 的导入与模块安装调用。与顺序无关的（`shell` 按路径、`ICONS` 按 id）按字母序插入到对应位置，不追加在末尾；有顺序要求的（样式表的层叠、模块的安装顺序）按依赖排列。
 - 代码格式由 prettier 统一，配置在 `.prettierrc.json`：提交前运行 `npx prettier@3 --write "src/**/*.{mjs,css}" "tests/**/*.mjs" sw.js`。prettier 只在开发时经 `npx` 运行，不进仓库依赖；`index.html` 和文档不格式化。
 - 新增的界面文案放在使用它的模块自己的 `extend()` 里，四种语言一起写；`lang.mjs` 放 `index.html` 静态标签和多个模块共用的文案，不往里堆。

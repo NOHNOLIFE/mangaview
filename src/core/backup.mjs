@@ -182,7 +182,7 @@ export async function merge(env, data) {
     merged = 0;
   for (const b of data.books) {
     const rec = env.books.get(b.id) ?? (stored.has(b.id) ? await env.library('get', b.id) : null),
-      mine = rec && normalize(rec); // 存储里读出的记录可能还是旧字段名（内存里的已经转过，再转无妨）
+      mine = rec && normalize(rec); // 存储里读出的记录先做类型防御（内存里的已经做过，再做无妨）
     if (!mine) {
       puts.push([b]);
       added++;

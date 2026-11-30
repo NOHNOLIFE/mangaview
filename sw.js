@@ -30,6 +30,7 @@ const shell = [
     'src/core/mergerules.mjs',
     'src/core/model.mjs',
     'src/core/normalize.mjs',
+    'src/core/overflow.mjs',
     'src/core/pip.mjs',
     'src/core/playlist.mjs',
     'src/core/prefs.mjs',

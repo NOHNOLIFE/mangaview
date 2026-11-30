@@ -31,6 +31,10 @@
   --top: env(titlebar-area-height, 0px);
   --dock: 0px;
   --dockL: 0px;
+  /* 顶部工具栏与底部总控栏：同高（两行各 --bar-row，含内边距与边框共 --bar-h）、离窗口边缘同距（--bar-gap）；与 reader/limits.mjs 的 BAR_H / BAR_GAP 一致。 */
+  --bar-h: 108px;
+  --bar-gap: 12px;
+  --bar-row: 44px;
   font:
     14px/1.5 'Segoe UI Variable Text',
     'Segoe UI',
