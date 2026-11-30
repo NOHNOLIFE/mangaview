@@ -3,8 +3,8 @@
 //   弹出层与按钮在同一个文档里）。提示与 aria-label 写明当前状态（「合并进度条：30 分钟」「…（强制切分）」）。
 //   正在读时长时按钮右上角一个小进度（已知 / 总数，data-pending），选项里同时有一行说明。
 // - 选项（选了立即生效，弹出层不收起）：目标时长的预设（10、20、30、60、90、120、180 分钟，当前的按下），「强制切分」开关（默认关）。
-// - 装好即登记「画中画面板开着」（ctx.media.merge.watch：允许读时长），destroy 时注销。合并的状态变了（'media' 的 'merge'）、换了语言时自己重画。
-// mergeButton(ctx, {root}) → {button, pop, refresh(), open(), hide(), destroy()}：root 为面板的根元素（弹出层放在它里面）；
+// - 装好即登记「画中画面板开着」（ctx.media.merge.watch：允许读时长），destroy 时注销。合并的状态变了、换了语言时由面板（pipview.mjs）调用 refresh 重画。
+// mergeButton(ctx, {root}) → {button, pop, refresh(lang), open(), hide(), destroy()}：root 为面板的根元素（弹出层放在它里面）；
 // open() 弹出层是否开着（功能栏据此不收起）。
 import { extend } from '../core/lang.mjs';
 import { MINUTES } from '../core/stitch.mjs';
@@ -40,18 +40,9 @@ addIcons({
   'merge-bar': '<path d="M3 7h4M10 7h4M17 7h4M3 17h18"/><path d="m9 10.5 3 3 3-3"/>',
   cut: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 17M8 16.5 20 7"/>',
 });
-// 已装好的按钮：'media' / 'lang' 事件统一转给它们（每个 ctx 只登记一次监听，按钮随面板销毁而注销）。
-const live = new Set(),
-  hooked = new WeakSet();
-
 export function mergeButton(ctx, { root }) {
   const { t, fmt, make, icon } = ctx;
   const M = () => ctx.media.merge;
-  if (!hooked.has(ctx)) {
-    hooked.add(ctx);
-    ctx.on('media', (k) => k === 'merge' && live.forEach((x) => x.refresh()));
-    ctx.on('lang', () => live.forEach((x) => x.refresh(true)));
-  }
   const button = ctx.iconButton('merge-bar', t('pipMerge'), () => {
     const m = M();
     if (m.on) {
@@ -109,17 +100,14 @@ export function mergeButton(ctx, { root }) {
     note.hidden = !p;
     if (p) note.textContent = fmt('pipMergeReading', { k: p.known, n: p.total });
   }
-  const me = { refresh };
-  live.add(me);
   refresh(true);
   return {
     button,
     pop,
-    refresh: () => refresh(),
+    refresh,
     open: () => h.open(),
     hide: () => h.hide(),
     destroy() {
-      live.delete(me);
       unwatch();
       h.hide();
       pop.remove();

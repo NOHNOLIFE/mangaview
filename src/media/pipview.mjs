@@ -557,11 +557,11 @@ export function install(ctx) {
     function progress() {
       if (bar.progress()) paintStage();
     }
-    function refresh() {
+    function refresh(list = true) {
       paintStage();
       bar.refresh();
       states();
-      L.paint();
+      if (list) L.paint();
     }
 
     // ---- 内容区的交互（media/surface.mjs）：单击播放 / 暂停当前曲目，横向拖动定位，提示在这个面板里。
@@ -638,12 +638,15 @@ export function install(ctx) {
     win.addEventListener('blur', stopHold);
 
     // ---- 更新（这个窗口的动画帧：主窗口在后台时画中画照常更新）
-    let frame = 0;
-    function later() {
+    let frame = 0,
+      listDirty = false;
+    function later(list = true) {
+      listDirty ||= list;
       if (!frame)
         frame = win.requestAnimationFrame(() => {
           frame = 0;
-          refresh();
+          refresh(listDirty);
+          listDirty = false;
         });
     }
     function labels() {
@@ -660,6 +663,7 @@ export function install(ctx) {
       }
     }
     const view = {
+      // 'media' 事件只响应面板用得上的键（白名单）：别的（'current'、'focus'：主窗口的阅读焦点，'full'）与面板无关，面板只显示当前曲目。
       media(key) {
         if (key === 'time') return progress();
         if (key === 'state') {
@@ -668,9 +672,17 @@ export function install(ctx) {
           return L.paint();
         }
         if (key === 'volume') return vol.sync();
-        if (key === 'current') return; // 当前文件（主窗口滚动）与面板无关：面板只显示当前曲目
-        if (key === 'track') L.track();
-        later();
+        if (key === 'track') {
+          L.track();
+          return later(false);
+        }
+        if (key === 'merge') {
+          // 合并进度条的分段、读取进度变了：列表的小线、按钮与选项、进度条随之更新。
+          L.relist();
+          mg.refresh();
+          return later(false);
+        }
+        if (key === 'display' || key === 'pip' || key === 'controls') later();
       },
       queue(key) {
         if (key === 'list') {
@@ -688,6 +700,7 @@ export function install(ctx) {
       lang() {
         labels();
         vol.sync();
+        mg.refresh(true);
         fav.refresh();
         later();
       },

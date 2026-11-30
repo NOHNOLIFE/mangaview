@@ -50,16 +50,8 @@ const ROW = 32, // 行高（与 piplist.css 一致）
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 piplist.css 的淡入长）
   KEY_STEP = 16; // 调宽手柄聚焦时 ← → 每次调整的宽度
 
-// 已装好的列表：合并进度条的分段变了（'media' 的 'merge'）时重排（每个 ctx 只登记一次监听，列表随面板销毁而注销）。
-const lists = new Set(),
-  hooked = new WeakSet();
-
 export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   const { t, make, icon } = ctx;
-  if (!hooked.has(ctx)) {
-    hooked.add(ctx);
-    ctx.on('media', (k) => k === 'merge' && lists.forEach((x) => x()));
-  }
   const Q = () => ctx.media.queue;
   const side = make('div', 'pip-side'),
     list = make('div', 'pip-list'),
@@ -412,7 +404,6 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   lang();
   dock();
   settle();
-  lists.add(relist);
   return {
     side,
     foot,
@@ -432,7 +423,6 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     width: () => width,
     lang,
     destroy() {
-      lists.delete(relist);
       clearTimeout(shownTimer);
       card.hide();
       sizes.disconnect();
