@@ -62,7 +62,7 @@ try {
   assert.equal(await js('bookTitle.textContent'), 's');
   // 3. 同一组文件夹再次导入为单个作品时更新原书；新加的一卷按顺序插入，书签按页名保留。
   await js(
-    `(async()=>{const {library}=await import('./src/core/store.mjs');const b=await merged();b.bookmarks=[{id:'m1',name:'Vol 2/1.svg',f:.5,at:1}];await library('put',b);})()`,
+    `(async()=>{const {library}=await import('./src/core/store.mjs');const b=await merged();b.bookmarks=[{id:'m1',page:'Vol 2/1.svg',f:.5,created:1}];await library('put',b);})()`,
   );
   await reload();
   await wait(() => js('bookTitle.textContent==="s"'));
@@ -86,7 +86,7 @@ try {
     ],
   );
   assert.deepEqual(
-    m.bookmarks.map((x) => x.name),
+    m.bookmarks.map((x) => x.page),
     ['Vol 2/1.svg'],
   );
   // 搜索也匹配合并作品各卷的文件夹名（刚加入的一卷同样可搜到，搜索文本缓存随源变化失效）。
@@ -310,7 +310,7 @@ try {
   assert.ok(await js('dropOverlay.hidden'));
   // 8. 缺字段的记录（没有 mediaPos / subPick）和损坏的记录：载入时归一化，不报错、不白屏。
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');
-    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sortOverride:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',name:'2.svg',f:0,at:1}],added:1});
+    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sortOverride:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',page:'2.svg',f:0,created:1}],added:1});
     await library('put',{id:'broken',title:'Broken',pages:'oops',sources:'bad',parked:5,roots:7,added:2});
     localStorage.setItem('mv2:last',JSON.stringify('legacy'));})()`);
   await reload();

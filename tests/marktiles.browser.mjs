@@ -41,10 +41,10 @@ await browserTest(
     );
     // 书签：两个音频书签（一个带区段、名称很长）、一个视频书签、一个没改名和一个改过名的图片书签。
     await js(`import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Tiles');b.bookmarks=[
-      {id:'s1',name:${JSON.stringify(SONG)},t:2,at:2,label:'Bookmark1'},
-      {id:'s2',name:${JSON.stringify(SONG)},t:5,at:2,label:'A rather long bookmark name here',end:{name:${JSON.stringify(SONG)},t:8,at:2}},
-      {id:'c1',name:'clip.webm',t:1,at:2,label:'Bookmark1'},
-      {id:'i1',name:'01.svg',f:0.5,at:1},{id:'i2',name:'02.svg',f:0.5,at:1,label:'Named',named:true}];await library('put',b);})`);
+      {id:'s1',page:${JSON.stringify(SONG)},t:2,created:2,name:'Bookmark1'},
+      {id:'s2',page:${JSON.stringify(SONG)},t:5,created:2,name:'A rather long bookmark name here',end:{page:${JSON.stringify(SONG)},t:8,created:2}},
+      {id:'c1',page:'clip.webm',t:1,created:2,name:'Bookmark1'},
+      {id:'i1',page:'01.svg',f:0.5,created:1},{id:'i2',page:'02.svg',f:0.5,created:1,name:'Named',named:true}];await library('put',b);})`);
     await cdp('Page.reload');
     await wait(() => js(`bookTitle.textContent==='Tiles'&&!!document.querySelector('#reader .page')`), 'reload');
     await wait(() => js(`!!document.querySelector('#shelfmarks .bm-item .bm-ph.audio.has-cover')`), 'the cover');

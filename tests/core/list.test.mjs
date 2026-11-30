@@ -23,11 +23,11 @@ const book = (bookmarks) => ({ id: 'B', pages, bookmarks });
 
 test('书签按页序、页内位置排列，文件已不存在的排在最后', () => {
   const b = book([
-    { id: '1', name: 'c', f: 0.2, at: 1 },
-    { id: '2', name: 'gone', f: 0.1, at: 2 },
-    { id: '3', name: 'a', f: 0.9, at: 3 },
-    { id: '4', name: 'a', f: 0.1, at: 4 },
-    { id: '5', name: 'v', t: 3, at: 5 },
+    { id: '1', page: 'c', f: 0.2, created: 1 },
+    { id: '2', page: 'gone', f: 0.1, created: 2 },
+    { id: '3', page: 'a', f: 0.9, created: 3 },
+    { id: '4', page: 'a', f: 0.1, created: 4 },
+    { id: '5', page: 'v', t: 3, created: 5 },
   ]);
   const items = list(b);
   assert.deepEqual(
@@ -43,10 +43,10 @@ test('书签按页序、页内位置排列，文件已不存在的排在最后',
 });
 test('区段书签：终点在起点之后才生效；媒体只在同一文件内按时间', () => {
   const b = book([
-    { id: 's', name: 'a', f: 0.5, at: 1, end: { name: 'c', f: 0.1, at: 2 } },
-    { id: 'r', name: 'c', f: 0.5, at: 3, end: { name: 'b', f: 0.1, at: 4 } },
-    { id: 'm', name: 'v', t: 2, at: 5, end: { name: 'v', t: 8, at: 6 } },
-    { id: 'n', name: 'v', t: 9, at: 7, end: { name: 'v', t: 4, at: 8 } },
+    { id: 's', page: 'a', f: 0.5, created: 1, end: { page: 'c', f: 0.1, created: 2 } },
+    { id: 'r', page: 'c', f: 0.5, created: 3, end: { page: 'b', f: 0.1, created: 4 } },
+    { id: 'm', page: 'v', t: 2, created: 5, end: { page: 'v', t: 8, created: 6 } },
+    { id: 'n', page: 'v', t: 9, created: 7, end: { page: 'v', t: 4, created: 8 } },
   ]);
   const by = Object.fromEntries(list(b).map((x) => [x.bm.id, x]));
   assert.equal(by.s.live, true);
@@ -71,14 +71,14 @@ test('区段书签：终点在起点之后才生效；媒体只在同一文件�
 });
 test('列表里的项：区段书签单独一项，与其他书签一起按位置排序', () => {
   const b = book([
-    { id: 's', name: 'a', f: 0.5, at: 1, end: { name: 'c', f: 0.1, at: 2 } },
-    { id: 'p', name: 'b', f: 0.3, at: 3 },
-    { id: 'q', name: 'c', f: 0.6, at: 4 },
-    { id: 'r', name: 'c', f: 0.5, at: 5, end: { name: 'b', f: 0.1, at: 6 } },
-    { id: 'm', name: 'v', t: 2, at: 7, end: { name: 'v', t: 8, at: 8 } },
-    { id: 'n', name: 'v', t: 5, at: 9 },
-    { id: 'g', name: 'a', f: 0.9, at: 10, end: { name: 'gone', f: 0.1, at: 11 } },
-    { id: 'x', name: 'gone', f: 0.2, at: 12 },
+    { id: 's', page: 'a', f: 0.5, created: 1, end: { page: 'c', f: 0.1, created: 2 } },
+    { id: 'p', page: 'b', f: 0.3, created: 3 },
+    { id: 'q', page: 'c', f: 0.6, created: 4 },
+    { id: 'r', page: 'c', f: 0.5, created: 5, end: { page: 'b', f: 0.1, created: 6 } },
+    { id: 'm', page: 'v', t: 2, created: 7, end: { page: 'v', t: 8, created: 8 } },
+    { id: 'n', page: 'v', t: 5, created: 9 },
+    { id: 'g', page: 'a', f: 0.9, created: 10, end: { page: 'gone', f: 0.1, created: 11 } },
+    { id: 'x', page: 'gone', f: 0.2, created: 12 },
   ]);
   const names = entries(list(b)).map(({ x, end }) => x.bm.id + (end ? ':end' : ''));
   assert.deepEqual(
@@ -90,9 +90,9 @@ test('列表里的项：区段书签单独一项，与其他书签一起按位�
 });
 test('每页的标记汇总：计数不含区段书签，媒体页不画页内细标记', () => {
   const b = book([
-    { id: 's', name: 'a', f: 0.5, at: 1, end: { name: 'c', f: 0.1, at: 2 } },
-    { id: 'p', name: 'a', f: 0.8, at: 3 },
-    { id: 'm', name: 'v', t: 2, at: 5 },
+    { id: 's', page: 'a', f: 0.5, created: 1, end: { page: 'c', f: 0.1, created: 2 } },
+    { id: 'p', page: 'a', f: 0.8, created: 3 },
+    { id: 'm', page: 'v', t: 2, created: 5 },
   ]);
   const m = pageMarks(b);
   assert.deepEqual(m.get(0), {
@@ -118,11 +118,11 @@ test('每页的标记汇总：计数不含区段书签，媒体页不画页内�
 });
 test('嵌套、交叉的区段：细标记和区段范围带嵌套层级，图片与每个媒体文件各自分层', () => {
   const b = book([
-    { id: 'o', name: 'a', f: 0.1, at: 1, end: { name: 'c', f: 0.9, at: 2 } },
-    { id: 'i', name: 'b', f: 0.2, at: 3, end: { name: 'b', f: 0.8, at: 4 } },
-    { id: 'x', name: 'b', f: 0.5, at: 5, end: { name: 'c', f: 0.95, at: 6 } },
-    { id: 'm', name: 'v', t: 2, at: 7, end: { name: 'v', t: 9, at: 8 } },
-    { id: 'n', name: 'v', t: 3, at: 9, end: { name: 'v', t: 5, at: 10 } },
+    { id: 'o', page: 'a', f: 0.1, created: 1, end: { page: 'c', f: 0.9, created: 2 } },
+    { id: 'i', page: 'b', f: 0.2, created: 3, end: { page: 'b', f: 0.8, created: 4 } },
+    { id: 'x', page: 'b', f: 0.5, created: 5, end: { page: 'c', f: 0.95, created: 6 } },
+    { id: 'm', page: 'v', t: 2, created: 7, end: { page: 'v', t: 9, created: 8 } },
+    { id: 'n', page: 'v', t: 3, created: 9, end: { page: 'v', t: 5, created: 10 } },
   ]);
   assert.deepEqual(
     spans(b).map((s) => [s.id, s.lv]),
@@ -148,8 +148,8 @@ test('书签缩略图键带书的 id，区段书签另加 :end', () => {
 
 test('图片区段只在文件名正序下生效，视频、音频的区段不受排序影响；数据不变', () => {
   const marks = [
-    { id: 's', name: 'a', f: 0.5, at: 1, end: { name: 'c', f: 0.1, at: 2 } },
-    { id: 'm', name: 'v', t: 2, at: 3, end: { name: 'v', t: 8, at: 4 } },
+    { id: 's', page: 'a', f: 0.5, created: 1, end: { page: 'c', f: 0.1, created: 2 } },
+    { id: 'm', page: 'v', t: 2, created: 3, end: { page: 'v', t: 8, created: 4 } },
   ];
   const live = (b) => Object.fromEntries(list(b).map((x) => [x.bm.id, x.live]));
   assert.equal(sectionable({ pages }), true, 'No sort mode recorded means name order');
@@ -164,15 +164,15 @@ test('图片区段只在文件名正序下生效，视频、音频的区段不�
     assert.deepEqual(spans(b), [{ id: 'm', a: 3, b: 3, lv: 0 }]);
   }
   assert.deepEqual(live({ ...book(marks), sortMode: 'nameAsc' }), { s: true, m: true });
-  assert.equal(marks[0].end.name, 'c', 'Nothing is rewritten');
+  assert.equal(marks[0].end.page, 'c', 'Nothing is rewritten');
 });
 test('折叠块：所在页被折叠的项，连续的一串合成一项；其余原样', () => {
   const b = book([
-    { id: '1', name: 'a', f: 0.1, at: 1 },
-    { id: '2', name: 'b', f: 0.1, at: 2, end: { name: 'c', f: 0.5, at: 3 } },
-    { id: '3', name: 'c', f: 0.2, at: 4 },
-    { id: '4', name: 'v', t: 1, at: 5 },
-    { id: '5', name: 'gone', f: 0, at: 6 },
+    { id: '1', page: 'a', f: 0.1, created: 1 },
+    { id: '2', page: 'b', f: 0.1, created: 2, end: { page: 'c', f: 0.5, created: 3 } },
+    { id: '3', page: 'c', f: 0.2, created: 4 },
+    { id: '4', page: 'v', t: 1, created: 5 },
+    { id: '5', page: 'gone', f: 0, created: 6 },
   ]);
   const ents = entries(list(b)),
     hide = new Set([1, 2]),
@@ -193,8 +193,8 @@ test('折叠块：所在页被折叠的项，连续的一串合成一项；其�
 
 test('cached：页表与书签没变就沿用上次整理的结果，增删、改位置、改终点、页表变了才重新整理', () => {
   const b = book([
-    { id: '1', name: 'a', f: 0.2, at: 1 },
-    { id: '2', name: 'b', f: 0.5, at: 2 },
+    { id: '1', page: 'a', f: 0.2, created: 1 },
+    { id: '2', page: 'b', f: 0.5, created: 2 },
   ]);
   const first = cached(b);
   assert.equal(cached(b), first, 'Unchanged: the same result');
@@ -207,11 +207,11 @@ test('cached：页表与书签没变就沿用上次整理的结果，增删、�
     ['1', '2'],
   );
   assert.equal(cached({ ...b, id: 'other' }) === first, false, 'Another book has its own result');
-  b.bookmarks.push({ id: '3', name: 'c', f: 0.1, at: 3 });
+  b.bookmarks.push({ id: '3', page: 'c', f: 0.1, created: 3 });
   const added = cached(b);
   assert.notEqual(added, first, 'A bookmark added');
   assert.equal(added.ents.length, 3);
-  b.bookmarks[0].end = { name: 'c', f: 0.9, at: 4 };
+  b.bookmarks[0].end = { page: 'c', f: 0.9, created: 4 };
   const ended = cached(b);
   assert.notEqual(ended, added, 'A section end added');
   assert.equal(ended.ents.length, 4);

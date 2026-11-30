@@ -140,7 +140,7 @@ await browserTest(
     assert.ok(pc.left <= 12 && pc.bottom <= 16, 'Bottom left without bookmarks: ' + JSON.stringify(pc));
     // 有书签：紧挨在书签角标右侧、同一行。
     await js(
-      `(()=>{const b=mvCtx.books.get(${card('C')}.dataset.id);b.bookmarks=[{id:'x1',page:'a.svg',y:0.1,at:Date.now()}];mvCtx.drawShelf();})()`,
+      `(()=>{const b=mvCtx.books.get(${card('C')}.dataset.id);b.bookmarks=[{id:'x1',page:'a.svg',y:0.1,created:Date.now()}];mvCtx.drawShelf();})()`,
     );
     await wait(() => js(`!!${card('C')}.querySelector('.flags .bm-flag + .rate-flag')`), 'C gets a bookmark flag');
     const pm = await place('C');

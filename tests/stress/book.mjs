@@ -378,8 +378,8 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     const M = '书签 ' + MARKS + ' / ' + S;
     await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const b=(await library('getAll')).find(x=>x.title==='Huge');
       const blob=await mvStress.picture(240,336,3),marks=[],th=[],n=b.pages.length,step=Math.max(1,Math.floor(n/${MARKS}));
-      for(let k=0;k<${MARKS};k++){const id='bm'+k,i=(k*step)%n,m={id,name:b.pages[i].name,f:0.2+(k%4)*0.2,at:k+1};
-        if(k%20===7&&i+1<n){m.end={name:b.pages[i+1].name,f:0.5,at:k+1};th.push({key:b.id+':bm:'+id+':end',value:{blob,w:240,h:336}});}
+      for(let k=0;k<${MARKS};k++){const id='bm'+k,i=(k*step)%n,m={id,page:b.pages[i].name,f:0.2+(k%4)*0.2,created:k+1};
+        if(k%20===7&&i+1<n){m.end={page:b.pages[i+1].name,f:0.5,created:k+1};th.push({key:b.id+':bm:'+id+':end',value:{blob,w:240,h:336}});}
         marks.push(m);th.push({key:b.id+':bm:'+id,value:{blob,w:240,h:336}});}
       for(let i=Math.floor(n/2);i<n;i++){delete b.pages[i].w;delete b.pages[i].h;}
       b.bookmarks=marks;await mvStress.putAll('books',[b]);await mvStress.putAll('thumbs',th);})()`);

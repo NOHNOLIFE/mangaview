@@ -59,8 +59,8 @@ try {
   // 书签直接写进记录后重新载入：03 song.wav 上一个普通书签（2 秒）和一个区段（5–9 秒），图片上一个跨页区段（01.svg → 04.svg），03 上次播到 4 秒。
   await js(
     "import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Cards');" +
-      "b.bookmarks=[{id:'i3',name:'01.svg',f:.5,at:1,end:{name:'04.svg',f:.5,at:2}},{id:'a1',name:'03 song.wav',t:2,at:3,label:'song-A'},{id:'b2',name:'03 song.wav',t:5,at:4,label:'song-B',end:{name:'03 song.wav',t:9,at:5}}];" +
-      "b.mediaPos=[{id:'03 song.wav',t:4}];await library('put',b);})",
+      "b.bookmarks=[{id:'i3',page:'01.svg',f:.5,created:1,end:{page:'04.svg',f:.5,created:2}},{id:'a1',page:'03 song.wav',t:2,created:3,name:'song-A'},{id:'b2',page:'03 song.wav',t:5,created:4,name:'song-B',end:{page:'03 song.wav',t:9,created:5}}];" +
+      "b.mediaPos=[{page:'03 song.wav',t:4}];await library('put',b);})",
   );
   await cdp('Page.reload');
   await wait(

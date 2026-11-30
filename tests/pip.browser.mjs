@@ -628,7 +628,7 @@ try {
   // ---- 列表项：书签标记位（缩略图的书签角标同一画法：书签图标，多于一个带数量，有区段书签时区段配色；没有书签留空位）、跨多本书时的书名小标题（也占一行）、被过滤的项弱化、当前曲目高亮。
   await js(
     `(async()=>{const {books}=await import('./src/core/books.mjs');const b=[...books.values()].find(b=>b.title==='Alpha');window.oldMarks=b.bookmarks;
-      b.bookmarks=[{id:'pm1',name:'05 b.wav',t:0.5,at:1,label:'x'},{id:'pm3',name:'05 b.wav',t:1.5,at:4,label:'w'},{id:'pm2',name:'02 song.wav',t:0.2,at:2,label:'y',end:{name:'02 song.wav',t:1,at:3,label:'z'}}];
+      b.bookmarks=[{id:'pm1',page:'05 b.wav',t:0.5,created:1,name:'x'},{id:'pm3',page:'05 b.wav',t:1.5,created:4,name:'w'},{id:'pm2',page:'02 song.wav',t:0.2,created:2,name:'y',end:{page:'02 song.wav',t:1,created:3,name:'z'}}];
       (await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   await wait(() => js(`rowOf('05 b.wav')?.querySelector('.pip-mk').dataset.marks==='mark'`), 'bookmark marks');

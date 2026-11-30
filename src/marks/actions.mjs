@@ -25,10 +25,10 @@ export function install(ctx, S) {
     if (view.single) {
       const a = view.anchor(),
         i = a ? ctx.current.pages.findIndex((p) => p.name === a.name) : -1;
-      return i < 0 ? null : { i, f: a.f, name: a.name, h: view.stripH(ctx.current.pages[i]) };
+      return i < 0 ? null : { i, f: a.f, page: a.name, h: view.stripH(ctx.current.pages[i]) };
     }
     const { i, f } = at(s, view.top + main.clientHeight / 2);
-    return { i, f, name: ctx.current.pages[i].name, h: s[i + 1] - s[i] };
+    return { i, f, page: ctx.current.pages[i].name, h: s[i + 1] - s[i] };
   }
   // 添加书签的位置：有书签作用的媒体（ctx.media.here：当前曲目在本书且中线在视窗内时是它，否则阅读焦点所在的媒体；
   // 从壳上的按钮添加时是那个播放器）时为它的当前播放时间；否则阅读焦点是图片时为屏幕中央的图片位置（视窗中线），
@@ -39,7 +39,7 @@ export function install(ctx, S) {
     if (player && player.book === book) {
       const i = book.pages.indexOf(player.page);
       if (i >= 0)
-        return { i, name: player.page.name, t: Math.round((ctx.player.api.time(player) || 0) * 1000) / 1000, player };
+        return { i, page: player.page.name, t: Math.round((ctx.player.api.time(player) || 0) * 1000) / 1000, player };
     }
     const h = here(),
       f = ctx.media.focus();
@@ -144,15 +144,15 @@ export function install(ctx, S) {
     if (!book || !p) return false;
     const close = p.player
       ? (b) =>
-          b.name === p.name && [b, b.end].some((m) => isMedia(m) && m.name === p.name && Math.abs(m.t - p.t) < NEAR)
-      : (b) => b.name === p.name && Math.abs(b.f - p.f) * p.h < main.clientHeight / 2;
+          b.page === p.page && [b, b.end].some((m) => isMedia(m) && m.page === p.page && Math.abs(m.t - p.t) < NEAR)
+      : (b) => b.page === p.page && Math.abs(b.f - p.f) * p.h < main.clientHeight / 2;
     if (book.bookmarks.some(close)) {
       sayKey('bmExists');
       return false;
     }
     const bm = p.player
-        ? { id: crypto.randomUUID(), name: p.name, t: p.t, at: Date.now(), label: S.fresh(book, p.name) }
-        : { id: crypto.randomUUID(), name: p.name, f: p.f, at: Date.now() },
+        ? { id: crypto.randomUUID(), page: p.page, t: p.t, created: Date.now(), name: S.fresh(book, p.page) }
+        : { id: crypto.randomUUID(), page: p.page, f: p.f, created: Date.now() },
       page = book.pages[p.i];
     book.bookmarks = list({ pages: book.pages, bookmarks: [...book.bookmarks, bm] }).map((x) => x.bm);
     await ctx.persist(book);
@@ -186,13 +186,15 @@ export function install(ctx, S) {
       bm = id && ctx.books.has(book.id) ? book.bookmarks.find((b) => b.id === id) : null;
     if (!bm) return false;
     if (
-      p.player ? Math.abs(bm.t - p.t) < NEAR : bm.name === p.name && Math.abs(bm.f - p.f) * p.h < main.clientHeight / 2
+      p.player ? Math.abs(bm.t - p.t) < NEAR : bm.page === p.page && Math.abs(bm.f - p.f) * p.h < main.clientHeight / 2
     ) {
       sayKey('bmExists');
       return false;
     }
     const had = !!bm.end,
-      end = (bm.end = p.player ? { name: p.name, t: p.t, at: Date.now() } : { name: p.name, f: p.f, at: Date.now() });
+      end = (bm.end = p.player
+        ? { page: p.page, t: p.t, created: Date.now() }
+        : { page: p.page, f: p.f, created: Date.now() });
     await ctx.persist(book);
     sayKey(had ? 'secUpdated' : 'secAdded');
     changed(book);

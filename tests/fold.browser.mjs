@@ -263,7 +263,7 @@ await browserTest(
     await wait(() => js('!foldNote.hidden'), 'the note for a fully folded book');
     // 给 06（4 秒的音频）加两个区段 1–2 s、3–3.5 s：只有它保留，进度条按区段折叠。
     await js(
-      `(()=>{const b=mvCtx.current;b.bookmarks=[{id:'s1',name:'06 b.wav',t:1,at:1,end:{name:'06 b.wav',t:2,at:2}},{id:'s2',name:'06 b.wav',t:3,at:3,end:{name:'06 b.wav',t:3.5,at:4}}];mvCtx.emit('marks',b);})()`,
+      `(()=>{const b=mvCtx.current;b.bookmarks=[{id:'s1',page:'06 b.wav',t:1,created:1,end:{page:'06 b.wav',t:2,created:2}},{id:'s2',page:'06 b.wav',t:3,created:3,end:{page:'06 b.wav',t:3.5,created:4}}];mvCtx.emit('marks',b);})()`,
     );
     await wait(async () => (await rows()).length === 2, 'the audio with sections stays');
     assert.equal(await js('foldNote.hidden'), true, 'The note goes away once something is left');
@@ -334,7 +334,7 @@ await browserTest(
     await wait(() => js(`${p}.el.paused`), 'paused');
     const at = await js(`${p}.el.currentTime`);
     await js(
-      `(()=>{const b=mvCtx.current;b.bookmarks[1]={id:'s2',name:'06 b.wav',t:${at + 0.2},at:3,end:{name:'06 b.wav',t:3.9,at:4}};mvCtx.emit('marks',b);})()`,
+      `(()=>{const b=mvCtx.current;b.bookmarks[1]={id:'s2',page:'06 b.wav',t:${at + 0.2},created:3,end:{page:'06 b.wav',t:3.9,created:4}};mvCtx.emit('marks',b);})()`,
     );
     await wait(() => js(`Math.abs(${p}.el.currentTime-${at + 0.2})<0.02`), 'moved into the changed section');
     assert.equal(await js(`mvCtx.media.track()===${p}&&${p}.el.paused`), true, 'Still the paused current track');
@@ -452,7 +452,7 @@ await browserTest(
     await js(`${T}.setSectionsImage(false);${T}.setSectionsMedia(false)`);
     // 自动滚动跨书接续时其余的书都被整本折叠（跨书循环，只有 Pics 有图片区段）：到书末提示 foldNone 并停止，不从头再来、不静默结束。
     await js(
-      `(()=>{const b=[...mvCtx.books.values()].find(b=>b.title==='Pics');b.bookmarks=[{id:'p1',name:'a.svg',f:0,at:1,end:{name:'b.svg',f:1,at:2}}];mvCtx.emit('marks',b);mvCtx.select(b);})()`,
+      `(()=>{const b=[...mvCtx.books.values()].find(b=>b.title==='Pics');b.bookmarks=[{id:'p1',page:'a.svg',f:0,created:1,end:{page:'b.svg',f:1,created:2}}];mvCtx.emit('marks',b);mvCtx.select(b);})()`,
     );
     await wait(() => js(`bookTitle.textContent==='Pics'`), 'Pics');
     await js(`${T}.setLoop('books');${T}.setScrollRate(4);${T}.setMode('comic');${T}.setSectionsImage(true)`);

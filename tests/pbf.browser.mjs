@@ -38,7 +38,7 @@ try {
     js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Pbf'))`);
   const thumbKeys = () => js(`import('./src/core/store.mjs').then(({thumbs})=>thumbs('getAllKeys'))`);
   const marks = async () =>
-    (await record()).bookmarks.map((b) => [b.name, b.t, b.label ?? null, b.pbfName ?? null, b.from ?? null]);
+    (await record()).bookmarks.map((b) => [b.page, b.t, b.name ?? null, b.pbfName ?? null, b.from ?? null]);
   const HEX = '89504E470D0A1A0A0000000D4948445200000010'.repeat(8);
 
   // 一本书：视频配 X.pbf，音频配 X.wav.pbf，另有一个没有媒体的 .pbf 和一张图。
@@ -163,7 +163,7 @@ try {
   await cdp('Input.insertText', { text: 'My verse' });
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await wait(async () => (await record()).bookmarks.some((b) => b.label === 'My verse' && b.named), 'renamed');
+  await wait(async () => (await record()).bookmarks.some((b) => b.name === 'My verse' && b.named), 'renamed');
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   // 进度条上的标记带名称。

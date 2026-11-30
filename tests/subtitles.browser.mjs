@@ -177,7 +177,7 @@ try {
   await wait(() => js(`cue('01 clip.webm')==='你好世界'`), 'GBK subtitle decoded');
   assert.ok((await reads()).includes('01 clip.zh.srt'));
   await wait(async () => (await record()).subPick?.[0]?.f === '01 clip.zh.srt', 'choice saved');
-  assert.deepEqual((await record()).subPick, [{ id: '01 clip.webm', f: '01 clip.zh.srt' }]);
+  assert.deepEqual((await record()).subPick, [{ page: '01 clip.webm', f: '01 clip.zh.srt' }]);
   // 关闭：全局记住，所有媒体都不显示。
   await tap('#controlbar [data-id="subs"]');
   await wait(() => js(`document.querySelector('.mv-subs-pop').matches(':popover-open')`), 'menu');
@@ -347,7 +347,7 @@ try {
         ['04.svg', null],
         ['05 tall.svg', null],
       ],
-      [{ id: '01 clip.webm', f: '01 clip.srt' }],
+      [{ page: '01 clip.webm', f: '01 clip.srt' }],
     ],
   ];
   assert.deepEqual(backup.exported, want);

@@ -9,8 +9,8 @@ test('多窗口保存：以存储中的最新记录为基础，只写本窗口�
     place: 'shelf',
     tags: ['a', 'b'],
     bookmarks: [
-      { id: '1', name: 'p1', f: 0.5 },
-      { id: '2', name: 'p2', f: 0.1 },
+      { id: '1', page: 'p1', f: 0.5 },
+      { id: '2', page: 'p2', f: 0.1 },
     ],
     pages: [{ name: '1.jpg', w: 800 }, { name: '2.jpg' }],
   };
@@ -18,11 +18,11 @@ test('多窗口保存：以存储中的最新记录为基础，只写本窗口�
     mine = structuredClone(stored),
     theirs = structuredClone(stored);
   mine.bookmarks = mine.bookmarks.filter((x) => x.id !== '2');
-  mine.bookmarks.push({ id: '3', name: 'p3', f: 0.2 });
+  mine.bookmarks.push({ id: '3', page: 'p3', f: 0.2 });
   mine.tags = ['a', 'b', 'm'];
   mine.place = 'library';
-  theirs.bookmarks.push({ id: '4', name: 'p4', f: 0.3 });
-  theirs.bookmarks[0] = { ...theirs.bookmarks[0], end: { name: 'p9', f: 0.4 } };
+  theirs.bookmarks.push({ id: '4', page: 'p4', f: 0.3 });
+  theirs.bookmarks[0] = { ...theirs.bookmarks[0], end: { page: 'p9', f: 0.4 } };
   theirs.tags = ['b', 't'];
   theirs.name = 'Renamed';
   theirs.future = { x: 1 };
@@ -34,7 +34,7 @@ test('多窗口保存：以存储中的最新记录为基础，只写本窗口�
   );
   assert.deepEqual(
     out.bookmarks[0].end,
-    { name: 'p9', f: 0.4 },
+    { page: 'p9', f: 0.4 },
     'An entry changed only by the other window keeps that change',
   );
   assert.deepEqual(out.tags, ['b', 't', 'm'], 'Tags merge as a set: removals on either side stick');
@@ -50,7 +50,7 @@ test('多窗口保存：以存储中的最新记录为基础，只写本窗口�
   m2.name = 'Mine';
   t2.name = 'Theirs';
   t2.bookmarks = t2.bookmarks.slice(1);
-  m2.bookmarks.push({ id: '5', name: 'p5', f: 0 });
+  m2.bookmarks.push({ id: '5', page: 'p5', f: 0 });
   const r2 = merge(base, m2, t2);
   assert.equal(r2.out.name, 'Mine');
   assert.deepEqual(
@@ -126,4 +126,18 @@ test('按字段保存（persistFields）：只合并给出的字段，其余字�
   refresh(base, mine, ['rank']);
   assert.deepEqual(changes(base, mine, { ...stored, rank: 5 }), []);
   assert.deepEqual(merge(base, mine, { ...stored, rank: 5 }).out.tags, ['a', 'm']);
+});
+test('按页名记的条目（播放位置 mediaPos）没有 id，以 page 为键按条目合并', () => {
+  const stored = { id: 'b', mediaPos: [{ page: 'a.mp4', t: 5 }] };
+  const base = snap(structuredClone(stored)),
+    mine = structuredClone(stored),
+    theirs = structuredClone(stored);
+  mine.mediaPos.push({ page: 'b.mp4', t: 7 });
+  theirs.mediaPos.push({ page: 'c.mp4', t: 9 });
+  const r = merge(base, mine, theirs);
+  assert.deepEqual(
+    r.out.mediaPos.map((x) => x.page),
+    ['a.mp4', 'c.mp4', 'b.mp4'],
+  );
+  assert.deepEqual(r.joined, ['mediaPos']);
 });

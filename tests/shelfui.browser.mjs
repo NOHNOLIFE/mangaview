@@ -31,8 +31,8 @@ try {
   });
   // 书签与标签直接写入记录后重新载入；当前书设为 B30（没有书签、没有标签）。
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll'),by=n=>all.find(b=>b.title===n);
-    for(const n of ['B10','B35','B60']){const b=by(n);b.bookmarks=[{id:'m'+n,name:b.pages[0].name,f:.5,at:Date.now()}];}
-    by('B35').bookmarks.push({id:'m2',name:by('B35').pages[0].name,f:.8,at:Date.now()});
+    for(const n of ['B10','B35','B60']){const b=by(n);b.bookmarks=[{id:'m'+n,page:b.pages[0].name,f:.5,created:Date.now()}];}
+    by('B35').bookmarks.push({id:'m2',page:by('B35').pages[0].name,f:.8,created:Date.now()});
     by('B10').tags=['xtag'];by('B35').tags=['xtag','other'];by('B60').tags=['xother'];
     for(const b of all)await library('put',b);localStorage.setItem('mv2:last',JSON.stringify(by('B30').id));})()`);
   await cdp('Page.reload');

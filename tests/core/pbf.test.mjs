@@ -75,15 +75,15 @@ test('.pbf 与同目录主文件名相同的媒体配对，也接受 X.flac.pbf�
   assert.equal(pairPbf(['a.mp3'], []).size, 0);
 });
 test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动改过的除外），删过的不加回', () => {
-  const user = { id: 'u', name: 'a.mp4', t: 10.4, at: 1, label: 'Bookmark1' },
-    other = { id: 'o', name: 'b.mp4', t: 20, at: 1, label: 'Bookmark1' },
+  const user = { id: 'u', page: 'a.mp4', t: 10.4, created: 1, name: 'Bookmark1' },
+    other = { id: 'o', page: 'b.mp4', t: 20, created: 1, name: 'Bookmark1' },
     sec = {
       id: 's',
-      name: 'a.mp4',
+      page: 'a.mp4',
       t: 40,
-      at: 1,
-      label: 'Bookmark2',
-      end: { name: 'a.mp4', t: 50, at: 1 },
+      created: 1,
+      name: 'Bookmark2',
+      end: { page: 'a.mp4', t: 50, created: 1 },
     };
   const marks = [user, other, sec],
     naming = { word: 'Bookmark' };
@@ -106,19 +106,19 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
     [
       {
         id: pbfId('a.mp4', 20000),
-        name: 'a.mp4',
+        page: 'a.mp4',
         t: 20,
-        at: 7,
-        label: 'Chorus',
+        created: 7,
+        name: 'Chorus',
         pbfName: 'Chorus',
         from: 'pbf',
       },
       {
         id: pbfId('a.mp4', 30000),
-        name: 'a.mp4',
+        page: 'a.mp4',
         t: 30,
-        at: 7,
-        label: 'Bookmark3',
+        created: 7,
+        name: 'Bookmark3',
         pbfName: '',
         from: 'pbf',
       },
@@ -126,10 +126,10 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
     'Within 1 s of an existing bookmark (or a section end, or another new one) is the same; other files do not count; ' +
       'The .pbf name as it is, unnamed ones numbered after the highest number in this file',
   );
-  assert.equal(user.label, 'Intro', 'An app bookmark that has no .pbf name yet takes it');
+  assert.equal(user.name, 'Intro', 'An app bookmark that has no .pbf name yet takes it');
   assert.equal(user.pbfName, 'Intro');
   assert.deepEqual(r.renamed, [user]);
-  assert.equal(other.label, 'Bookmark1');
+  assert.equal(other.name, 'Bookmark1');
   assert.deepEqual(
     r.done.sort((a, b) => a - b),
     [10000, 20000, 20500, 30000, 49500],
@@ -152,18 +152,18 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
     8,
     naming,
   );
-  assert.equal(chorus.label, 'Chorus 2', 'Names of imported bookmarks follow the .pbf');
+  assert.equal(chorus.name, 'Chorus 2', 'Names of imported bookmarks follow the .pbf');
   assert.equal(chorus.pbfName, 'Chorus 2');
   assert.deepEqual(r.renamed, [chorus]);
   assert.deepEqual(
-    r.added.map((m) => [m.t, m.label]),
+    r.added.map((m) => [m.t, m.name]),
     [[60, 'New * one']],
     'Deleted in the app: not added back; new entries added',
   );
   assert.equal(all.length, 4, 'Entries removed in PotPlayer stay');
   // 手动改过名称的不被 .pbf 覆盖（原名照常记下）；.pbf 清空名称的按应用内规则编号。
   const added = r.added[0];
-  added.label = 'Mine';
+  added.name = 'Mine';
   added.named = true;
   r = mergePbf(
     [...all, added],
@@ -177,10 +177,10 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
     9,
     naming,
   );
-  assert.equal(chorus.label, 'Bookmark3', 'Cleared name of an imported bookmark: numbered');
+  assert.equal(chorus.name, 'Bookmark3', 'Cleared name of an imported bookmark: numbered');
   assert.equal(chorus.pbfName, '');
-  assert.equal(user.label, 'Intro', 'An app bookmark keeps the name it got');
-  assert.equal(added.label, 'Mine', 'A name changed by the user is kept');
+  assert.equal(user.name, 'Intro', 'An app bookmark keeps the name it got');
+  assert.equal(added.name, 'Mine', 'A name changed by the user is kept');
   assert.equal(added.pbfName, 'New name');
   assert.deepEqual(new Set(r.renamed), new Set([chorus, added]));
   // 没有变化时不算改名。
@@ -191,7 +191,7 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
     mergePbf([user], 'a.mp4', [
       { ms: 11400, name: 'x' },
       { ms: 12400, name: 'y' },
-    ]).added.map((m) => [m.t, m.label]),
+    ]).added.map((m) => [m.t, m.name]),
     [
       [11.4, 'x'],
       [12.4, 'y'],

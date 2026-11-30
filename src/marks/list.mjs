@@ -14,12 +14,12 @@ export const sectionable = (book) => !!book && sortMode(book) === 'nameAsc';
 // 按当前页序排列；文件名已不存在的排在最后，i 为 -1。e：区段书签所在的页（没有或已不存在为 -1）；
 // live：区段生效（两头都在、区段书签在起点之后，图片区段另要求 sectionable）；页序改变使区段书签排到前面、或不是文件名正序时暂不生效，数据保留。
 export function list(book) {
-  const pos = new Map(book.pages.map((p, i) => [p.name, i])),
+  const pageIndex = new Map(book.pages.map((p, i) => [p.name, i])),
     images = sectionable(book);
   return (book.bookmarks || [])
     .map((bm) => {
-      const i = pos.get(bm.name) ?? -1,
-        e = bm.end ? (pos.get(bm.end.name) ?? -1) : -1;
+      const i = pageIndex.get(bm.page) ?? -1,
+        e = bm.end ? (pageIndex.get(bm.end.page) ?? -1) : -1;
       return {
         bm,
         i,
@@ -32,7 +32,7 @@ export function list(book) {
             : images && !isMedia(bm.end) && coord(e, bm.end) > coord(i, bm)),
       };
     })
-    .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || spot(a.bm) - spot(b.bm) || a.bm.at - b.bm.at);
+    .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || spot(a.bm) - spot(b.bm) || a.bm.created - b.bm.created);
 }
 // 书签列表（书签面板、书架书签、全屏书架书签）里的项：每个书签一项，区段书签另占一项（end 为真），items 为 list 的结果。
 // 按位置排序：页序、页内位置（媒体按时间），区段书签范围内的其他书签夹在起点和区段书签之间；暂不生效的区段，区段书签按它自己的位置排（在起点之前）；
@@ -40,18 +40,18 @@ export function list(book) {
 export function entries(items) {
   const out = [];
   for (const x of items) {
-    out.push({ x, end: false, i: x.i, v: spot(x.bm), at: x.bm.at });
-    if (x.bm.end) out.push({ x, end: true, i: x.e, v: spot(x.bm.end), at: x.bm.end.at ?? x.bm.at });
+    out.push({ x, end: false, i: x.i, v: spot(x.bm), created: x.bm.created });
+    if (x.bm.end) out.push({ x, end: true, i: x.e, v: spot(x.bm.end), created: x.bm.end.created ?? x.bm.created });
   }
   return out
-    .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || a.v - b.v || a.at - b.at || a.end - b.end)
+    .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || a.v - b.v || a.created - b.created || a.end - b.end)
     .map(({ x, end }) => ({ x, end }));
 }
 // 每本书整理好的书签按书缓存（list、entries 与最近书签用的 line）：页表与书签（含区段书签、位置）没变就沿用，
 // 阅读位置跟随（每 200ms）、重画、跳转都不必重新整理。返回 {items: list 的结果, ents: entries 的结果, line: core/recent.mjs 的线}；结果只读。
 const cache = new WeakMap();
 const sigOf = (bms) =>
-  JSON.stringify(bms.map((b) => [b.id, b.name, b.t ?? b.f, b.end ? [b.end.name, b.end.t ?? b.end.f] : 0]));
+  JSON.stringify(bms.map((b) => [b.id, b.page, b.t ?? b.f, b.end ? [b.end.page, b.end.t ?? b.end.f] : 0]));
 export function cached(book) {
   const bms = book.bookmarks || [],
     sig = sigOf(bms);

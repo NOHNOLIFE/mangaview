@@ -17,7 +17,7 @@ try {
   const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
   await wait(async () => (await records()).length === 40);
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll');
-    for(const b of all){b.bookmarks=(b.title==='B01'?[...Array(24).keys()]:[0,0]).map((k,n)=>({id:'m'+b.title+n,name:b.pages[Math.min(k,b.pages.length-1)].name,f:n?.8:.3,at:Date.now()}));await library('put',b);}
+    for(const b of all){b.bookmarks=(b.title==='B01'?[...Array(24).keys()]:[0,0]).map((k,n)=>({id:'m'+b.title+n,page:b.pages[Math.min(k,b.pages.length-1)].name,f:n?.8:.3,created:Date.now()}));await library('put',b);}
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='B01').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='B01'&&!!document.querySelector('#shelfmarks .sm-list .bm-item')`));

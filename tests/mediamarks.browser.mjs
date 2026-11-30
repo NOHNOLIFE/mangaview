@@ -174,13 +174,13 @@ try {
   await delay(250);
   await js(`el('03 long.wav').pause()`);
   const pos = await wait(
-    async () => (await record()).mediaPos?.find((x) => x.id === '03 long.wav')?.t,
+    async () => (await record()).mediaPos?.find((x) => x.page === '03 long.wav')?.t,
     'position saved',
   );
   assert.ok(pos >= 7 && pos < 8, 'Saved on pause: ' + pos);
   // 另放一个没有缩略图的视频书签（测试懒生成），重新载入。
   await js(
-    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Media');b.bookmarks.push({id:'lazy',name:'04 clip.webm',t:.8,at:1,label:'Bookmark1'});await library('put',b);})`,
+    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Media');b.bookmarks.push({id:'lazy',page:'04 clip.webm',t:.8,created:1,name:'Bookmark1'});await library('put',b);})`,
   );
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Media'`), 'reloaded');
@@ -191,7 +191,7 @@ try {
   await playAt('03 long.wav', 16.5);
   await delay(150);
   await js(`el('03 long.wav').pause()`);
-  await wait(async () => !(await record()).mediaPos?.some((x) => x.id === '03 long.wav'), 'cleared near the end');
+  await wait(async () => !(await record()).mediaPos?.some((x) => x.page === '03 long.wav'), 'cleared near the end');
 
   // ---- 长按 F 在当前媒体的当前时间加书签；2 秒内已有书签提示已存在；壳上的按钮同样可加。
   await at('03 long.wav', 5);
@@ -206,7 +206,7 @@ try {
   const mediaMarks = async () =>
     (await record()).bookmarks
       .filter((b) => b.t != null)
-      .map((b) => [b.name, +b.t.toFixed(1), ...(b.end ? [+b.end.t.toFixed(1)] : [])]);
+      .map((b) => [b.page, +b.t.toFixed(1), ...(b.end ? [+b.end.t.toFixed(1)] : [])]);
   assert.deepEqual(await mediaMarks(), [
     ['03 long.wav', 5],
     ['03 long.wav', 12],
@@ -235,7 +235,7 @@ try {
   await hold();
   await said('Bookmark added');
   const rec = await record(),
-    vid = rec.bookmarks.find((b) => b.name === '02 clip.webm');
+    vid = rec.bookmarks.find((b) => b.page === '02 clip.webm');
   const th = await wait(
     () =>
       js(
@@ -518,7 +518,7 @@ try {
   const broken = () =>
     js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Broken'))`);
   await js(
-    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Broken');b.bookmarks=[{id:'bad',name:'02 bad.mp4',t:.5,at:1}];await library('put',b);})`,
+    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Broken');b.bookmarks=[{id:'bad',page:'02 bad.mp4',t:.5,created:1}];await library('put',b);})`,
   );
   const grabs = () => js('srcLog.filter(x=>x==null).length'); // 正文以外给视频挂源（截帧）的次数；该视频不在视窗里，正文的播放器不碰它
   const panelOpen = async () => {

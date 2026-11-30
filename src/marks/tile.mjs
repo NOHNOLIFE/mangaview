@@ -27,7 +27,7 @@ export function install(ctx, S) {
       i = end ? x.e : x.i,
       page = i >= 0 ? book.pages[i] : null,
       row = make('span', 'bm-row');
-    fileStrip(ctx, holder, midName(stem(page ? shownName(page) : m.name)));
+    fileStrip(ctx, holder, midName(stem(page ? shownName(page) : m.page)));
     row.setAttribute('aria-hidden', 'true');
     row.append(make('span', 'bm-name'), S.mediaBadge(book, x, end));
     holder.append(row);
@@ -154,7 +154,7 @@ export function install(ctx, S) {
           end = it.end && !!bm.end,
           m = end ? bm.end : bm;
         if (!isMedia(m)) return null;
-        const page = book.pages.find((p) => p.name === m.name);
+        const page = book.pages.find((p) => p.name === m.page);
         return page ? { el: item, book, page, mark: { id: bm.id, end } } : null;
       },
       opts,

@@ -94,7 +94,7 @@ export function install(ctx, S) {
       (th) => {
         if (th) show(th);
         else {
-          holder._shot = { book, bm: x.bm, end: end ? m : null, k, name: m.name, t: m.t, show };
+          holder._shot = { book, bm: x.bm, end: end ? m : null, k, page: m.page, t: m.t, show };
           seen.observe(holder);
         }
       },
@@ -140,10 +140,10 @@ export function install(ctx, S) {
       while (shots.size) {
         await idle();
         const first = shots.values().next().value,
-          batch = [...shots.values()].filter((j) => j.book === first.book && j.name === first.name);
+          batch = [...shots.values()].filter((j) => j.book === first.book && j.page === first.page);
         for (const j of batch) shots.delete(j.k);
         const book = first.book,
-          page = book.pages.find((p) => p.name === first.name),
+          page = book.pages.find((p) => p.name === first.page),
           todo = [];
         for (const j of batch) {
           if (!book.bookmarks.includes(j.bm) || (j.end && j.bm.end !== j.end)) continue;

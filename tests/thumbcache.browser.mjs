@@ -29,7 +29,7 @@ await browserTest({ name: 'thumbcache', media: true, lang: 'en-US' }, async ({ j
   assert.deepEqual(lru, { hit: true, within: true, count: 2, evicted: true, d: true }, JSON.stringify(lru));
   // 2. 淘汰的地址延后释放：先记下书架封面、音频的图（书的当前封面）和书签图的地址，再把上限降到最小、全部淘汰，等它们被释放。
   await js(`(async()=>{T.limitThumbs(48*1024*1024);
-    const bm={id:'tc-m1',name:'0.svg',f:0.5,at:Date.now()};A.bookmarks.push(bm);
+    const bm={id:'tc-m1',page:'0.svg',f:0.5,created:Date.now()};A.bookmarks.push(bm);
     const th=await S.thumbs('get',A.id+':cover');await mvCtx.saveThumb(mvCtx.marks.thumbKey(A,bm),th);await mvCtx.persist(A);mvCtx.marks.changed(A);})()`);
   await js('barTitle.click()');
   await wait(() => js('shelf.open'), 'shelf');

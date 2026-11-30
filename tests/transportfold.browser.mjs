@@ -100,7 +100,7 @@ try {
   // ---- 图片 / 影音折叠模式：两个开关各自独立（reader/fold.mjs、core/fold.mjs）。区段：01.svg 20%–80%、05.svg 20%–80%（图片区段），
   // 音频 02 自己的 0.1–1.9 秒；视频 04 没有区段；03.svg 整页在图片区段之外。
   await js(
-    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.2,at:1,end:{name:'01.svg',f:0.8,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
+    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',page:'01.svg',f:0.2,created:1,end:{page:'01.svg',f:0.8,created:2}},{id:'s2',page:'05.svg',f:0.2,created:3,end:{page:'05.svg',f:0.8,created:4}},{id:'s3',page:'02 a.wav',t:0.1,created:5,end:{page:'02 a.wav',t:1.9,created:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   await js(
     `window.vplayed=false;document.addEventListener('play',e=>{if(e.target.closest?.('.page')?.dataset.name==='04 v.webm')vplayed=true;},true)`,
@@ -395,7 +395,7 @@ try {
   );
   // 两个折叠模式都开：图片只经过区段书签范围内的页（第 1–3 页、第 5 页的区段），媒体只停有自己区段的（音频），没有区段的视频页不经过。
   await js(
-    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',name:'01.svg',f:0.5,at:1,end:{name:'03.svg',f:0.3,at:2}},{id:'s2',name:'05.svg',f:0.2,at:3,end:{name:'05.svg',f:0.8,at:4}},{id:'s3',name:'02 a.wav',t:0.1,at:5,end:{name:'02 a.wav',t:1.9,at:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
+    `(async()=>{const s=await session(),b=s.current;b.bookmarks=[{id:'s1',page:'01.svg',f:0.5,created:1,end:{page:'03.svg',f:0.3,created:2}},{id:'s2',page:'05.svg',f:0.2,created:3,end:{page:'05.svg',f:0.8,created:4}},{id:'s3',page:'02 a.wav',t:0.1,created:5,end:{page:'02 a.wav',t:1.9,created:6}}];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   await storage('sectionsImage', true);
   await storage('sectionsMedia', true);

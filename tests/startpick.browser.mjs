@@ -103,10 +103,10 @@ try {
   // Alpha：2.svg 0.5；区段 4.svg 0.5 → 7.svg 0.5；区段内 5.svg 0.5。Beta：3.svg 0.5。
   const bm = (id, name, f, end) => ({
     id,
-    name,
+    page: name,
     f,
-    at: 1,
-    ...(end ? { end: { name: end[0], f: end[1], at: 2 } } : {}),
+    created: 1,
+    ...(end ? { end: { page: end[0], f: end[1], created: 2 } } : {}),
   });
   await setMarks('Alpha', [bm('a1', '2.svg', 0.5), bm('s', '4.svg', 0.5, ['7.svg', 0.5]), bm('a3', '5.svg', 0.5)]);
   await setMarks('Beta', [bm('b1', '3.svg', 0.5)]);
