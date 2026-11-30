@@ -1,4 +1,4 @@
-// 标记范围的纯规则（需求见 docs/req-2.2.18.zh-CN.md 第 4、5 节，tests/core/range.test.mjs 覆盖；界面在 marks/range.mjs 与 marks/addto.mjs）：
+// 标记范围的纯规则（tests/core/range.test.mjs 覆盖；界面在 marks/range.mjs 与 marks/addto.mjs）：
 // 两个位置之间收录哪些页、两端的媒体怎么按时间裁，以及「添加到虚拟书」对话框用到的摘要、默认书名。
 // 位置：{i, f?, t?}——i 是页在当前页序（book.pages）里的序号；图片带页内位置 f（0–1），媒体带实际的文件时间 t（秒，毫秒精度）。
 // 规则：
