@@ -31,6 +31,11 @@ extend({
   ],
   moveTop: ['Move to top', '移动到顶部', '先頭へ移動', '맨 위로 이동'],
   toppedN: ['{n} moved to the top', '已将 {n} 本移动到顶部', '{n} 冊を先頭へ移動', '{n}권을 맨 위로 이동'],
+  movedShelfN: ['{n} moved to the shelf', '已将 {n} 本移入书架', '{n} 冊を本棚へ移動', '{n}권을 책장으로 이동'],
+  bsAddedNew: ['Date added · descending', '添加时间 · 反序', '追加日時 · 降順', '추가일 · 내림차순'],
+  bsAddedOld: ['Date added · ascending', '添加时间 · 正序', '追加日時 · 昇順', '추가일 · 오름차순'],
+  bsNameAsc: ['Name · ascending', '名称 · 正序', '名前 · 昇順', '이름 · 오름차순'],
+  bsNameDesc: ['Name · descending', '名称 · 反序', '名前 · 降順', '이름 · 내림차순'],
 });
 // S：书架各子模块共享的状态与函数（见 shelf.mjs）。
 export function install(ctx, S) {

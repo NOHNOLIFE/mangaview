@@ -31,6 +31,29 @@ extend({
   bulkToShelf: ['Move to shelf ({n})', '移入书架 {n}', '本棚へ移動 {n}', '책장으로 이동 {n}'],
   bulkToLibrary: ['Move to library ({n})', '移入书库 {n}', 'ライブラリへ移動 {n}', '서고로 이동 {n}'],
   bulkQueue: ['Add to the play list ({n})', '添加到播放列表 {n}', '再生リストに追加 {n}', '재생 목록에 추가 {n}'],
+  bulk: ['Batch actions', '批量操作', '一括操作', '일괄 작업'],
+  removeAll: ['Delete all ({n})', '全部删除（{n}）', 'すべて削除（{n}）', '모두 삭제 ({n})'],
+  clearShelf: ['Clear shelf ({n})', '清空书架（{n}）', '本棚を空にする（{n}）', '책장 비우기 ({n})'],
+  clearLibrary: ['Clear library ({n})', '清空书库（{n}）', 'ライブラリを空にする（{n}）', '서고 비우기 ({n})'],
+  confirmClearShelf: [
+    'Clear the shelf? This deletes the records, tags, bookmarks and reading positions of all {n} books on it. The original files will not be deleted.',
+    '清空书架？将删除书架上全部 {n} 本书的记录、标签、书签和进度，不会删除原文件。',
+    '本棚を空にしますか？ 本棚にある {n} 冊すべての記録・タグ・しおり・読書位置を削除します。元のファイルは削除されません。',
+    '책장을 비울까요? 책장에 있는 {n}권 모두의 기록, 태그, 책갈피, 읽기 위치가 삭제됩니다. 원본 파일은 삭제되지 않습니다.',
+  ],
+  confirmClearLibrary: [
+    'Clear the library? This deletes the records, tags, bookmarks and reading positions of all {n} books in it. The original files will not be deleted.',
+    '清空书库？将删除书库中全部 {n} 本书的记录、标签、书签和进度，不会删除原文件。',
+    'ライブラリを空にしますか？ ライブラリにある {n} 冊すべての記録・タグ・しおり・読書位置を削除します。元のファイルは削除されません。',
+    '서고를 비울까요? 서고에 있는 {n}권 모두의 기록, 태그, 책갈피, 읽기 위치가 삭제됩니다. 원본 파일은 삭제되지 않습니다.',
+  ],
+  clearedN: ['{n} deleted', '已删除 {n} 本', '{n} 冊を削除しました', '{n}권 삭제됨'],
+  confirmRemoveAll: [
+    'Delete the records, tags and bookmarks of these {n} books? The original files will not be deleted.',
+    '删除这 {n} 本书的记录、标签和书签？不会删除原文件。',
+    '{n} 冊の記録・タグ・しおりを削除しますか？ 元のファイルは削除されません。',
+    '{n}권의 기록, 태그, 책갈피를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
+  ],
 });
 export function install(ctx, S) {
   const { books, t, fmt, notice, make, icon, safe } = ctx;

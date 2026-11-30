@@ -12,6 +12,32 @@ import { current, here } from '../reader/session.mjs';
 import { arrange } from '../reader/sort.mjs';
 import { sameDir } from './relink.mjs';
 import { toggle } from '../panels/settings.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  refreshing: ['Checking folders…', '正在检查文件夹…', 'フォルダーを確認中…', '폴더 확인 중…'],
+  refreshDone: ['Everything is up to date', '内容已是最新', 'すべて最新です', '모두 최신 상태입니다'],
+  updatedN: ['{n} updated', '{n} 本已更新', '{n} 冊を更新', '{n}권 업데이트'],
+  deniedN: ['{n} need access', '{n} 本需要授权', '{n} 冊は許可が必要', '{n}권 권한 필요'],
+  pagesChanged: [
+    'Updated: +{a} / −{r} files',
+    '内容已更新：新增 {a} 个文件，移除 {r} 个',
+    '更新：{a} 件追加・{r} 件削除',
+    '업데이트: {a}개 추가, {r}개 제거',
+  ],
+  partialN: [
+    "{n} books have folders that can't be found for now",
+    '{n} 本书有文件夹暂时找不到',
+    '{n} 冊に一時的に見つからないフォルダーがあります',
+    '{n}권에 지금 찾을 수 없는 폴더가 있습니다',
+  ],
+  expiredN: [
+    '{n} folders not found — moved to Missing',
+    '{n} 本找不到文件夹，已归入「过期书籍」',
+    '{n} 冊のフォルダーが見つからず「見つからない本」に移動',
+    '{n}권의 폴더를 찾지 못해 「찾을 수 없는 책」으로 이동',
+  ],
+});
 let ctx;
 // 刷新：以源（文件夹）为单位，只列目录、不读图；同一个文件夹被多本书引用时只列一次，结果同步到所有引用它的书。
 // 浏览器无法区分“文件夹已删除”和“移动硬盘未连接”，所以找不到的源只做标记：全部源都找不到的书归入「过期书籍」，

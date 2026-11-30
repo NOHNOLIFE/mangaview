@@ -12,6 +12,11 @@ import { listOf, inList, stepBook, successor } from '../core/reading.mjs';
 import { $, main, nav, shelf, safe } from '../ui/dom.mjs';
 import { accessState, toolsState, updateProgress } from './shell.mjs';
 import { arrange, defaultSort } from './sort.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  invalid: ['Cannot display image', '图片无法显示', '画像を表示できません', '이미지를 표시할 수 없음'],
+});
 let ctx;
 export let current = null,
   unavailablePage = null;

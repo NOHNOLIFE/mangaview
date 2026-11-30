@@ -1,6 +1,6 @@
 // 阅读区外壳的状态显示：书名、页码与进度（toolsState / updateProgress），文件夹找不到、句柄失效的提示条（accessState），
 // 静态文案的本地化与切换界面语言（localize / setLang）。
-import { detect, languageList } from '../core/lang.mjs';
+import { extend, detect, languageList } from '../core/lang.mjs';
 import { t, fmt, title, lang, langPref, setLangValue } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { get, put, prefs } from '../core/prefs.mjs';
@@ -12,6 +12,23 @@ import { $ } from '../ui/dom.mjs';
 import { current, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { sortOptions, showSortChoices } from './sort.mjs';
+
+extend({
+  staleUp: [
+    'The browser was updated ({a} → {b}) and no longer accepts {n} saved folders. Records, bookmarks and tags are kept — choose the folder that holds your comics to restore them.',
+    '浏览器已更新（{a} → {b}），之前授权的 {n} 个文件夹被浏览器作废。记录、书签和标签都在，重新选择漫画所在的文件夹即可恢复。',
+    'ブラウザーが更新され（{a} → {b}）、保存済みの {n} 個のフォルダーが無効になりました。記録・ブックマーク・タグは残っています。漫画のあるフォルダーを選び直すと復元できます。',
+    '브라우저가 업데이트되어({a} → {b}) 저장된 폴더 {n}개가 무효가 되었습니다. 기록, 북마크, 태그는 그대로입니다. 만화가 있는 폴더를 다시 선택하면 복원됩니다.',
+  ],
+  stale: [
+    'The browser no longer accepts {n} saved folders (usually after a browser update). Records, bookmarks and tags are kept — choose the folder that holds your comics to restore them.',
+    '浏览器不再认可之前授权的 {n} 个文件夹（通常发生在浏览器更新后）。记录、书签和标签都在，重新选择漫画所在的文件夹即可恢复。',
+    '保存済みの {n} 個のフォルダーをブラウザーが受け付けなくなりました（多くはブラウザー更新後）。記録・ブックマーク・タグは残っています。漫画のあるフォルダーを選び直すと復元できます。',
+    '브라우저가 저장된 폴더 {n}개를 더 이상 인식하지 못합니다(대개 브라우저 업데이트 후). 기록, 북마크, 태그는 그대로입니다. 만화가 있는 폴더를 다시 선택하면 복원됩니다.',
+  ],
+  langLabel: ['Language', '语言', '言語', '언어'],
+  langAuto: ['Follow browser', '跟随浏览器', 'ブラウザーに合わせる', '브라우저 설정 따르기'],
+});
 let ctx, hudTimer;
 // 启动时的句柄探测完成后才记下浏览器版本（accessState）。
 let probed = false;

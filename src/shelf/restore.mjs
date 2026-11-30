@@ -11,6 +11,53 @@ import { planRestore } from './restoreplan.mjs';
 import { relink, relinkAll, rebuild } from './relink.mjs';
 import { relocate } from './pick.mjs';
 import { openRestore } from './restoredialog.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  reviewTitle: ['Confirm matches', '确认匹配结果', '一致の確認', '일치 항목 확인'],
+  restoreSelected: ['Restore selected', '恢复所选', '選択を復元', '선택 항목 복원'],
+  forceRestore: ['Restore anyway', '强制恢复', '強制的に復元', '강제로 복원'],
+  forceMergedHint: [
+    "None of this book's folders were recognised in the selected folder. Restore anyway to rebuild the book from it: volumes at the same relative paths keep their bookmarks and progress.",
+    '所选文件夹中没有认出这本书的任何一卷。强制恢复将按所选文件夹重建这本书：相对路径相同的卷保留书签和进度。',
+    '選んだフォルダーにこの本の巻が見つかりません。強制的に復元すると、このフォルダーから本を作り直します。相対パスが同じ巻はしおりと進捗を引き継ぎます。',
+    '선택한 폴더에서 이 책의 권을 하나도 찾지 못했습니다. 강제로 복원하면 이 폴더로 책을 다시 구성하며, 상대 경로가 같은 권은 책갈피와 진행 상황을 유지합니다.',
+  ],
+  forceVolume: ['Link to this volume anyway', '强制接到这一卷', 'この巻として強制的に復元', '이 권으로 강제 연결'],
+  forceVolumeHint: [
+    "The selected folder wasn't recognised as the missing volume. Link it anyway to use it for that volume only; the book's other volumes are left as they are.",
+    '所选文件夹没有被认出是缺失的那一卷。强制接上后，它只作为这一卷使用，这本书的其他卷保持不变。',
+    '選んだフォルダーは見つからない巻として認識されませんでした。強制的に関連付けると、この巻としてのみ使われ、ほかの巻はそのまま残ります。',
+    '선택한 폴더가 없어진 권으로 인식되지 않았습니다. 강제로 연결하면 이 권으로만 사용되며 책의 다른 권은 그대로 유지됩니다.',
+  ],
+  forceHint: [
+    "The folder doesn't fully match this record. Restore anyway to keep its tags, bookmarks and progress.",
+    '所选文件夹与原记录不完全一致。强制恢复后，标签、书签和进度会关联到这个文件夹。',
+    '選んだフォルダーは記録と完全には一致しません。強制的に復元すると、タグ・しおり・進捗がこのフォルダーに引き継がれます。',
+    '선택한 폴더가 기록과 완전히 일치하지 않습니다. 강제로 복원하면 태그, 책갈피, 진행 상황이 이 폴더로 연결됩니다.',
+  ],
+  reviewHint: [
+    'These folders probably match, but the name or cover differs. Tick the ones to restore.',
+    '这些文件夹可能对应原来的书，但名称或封面不一致。请勾选要恢复的项。',
+    '名前または表紙が異なりますが、対応する可能性のあるフォルダーです。復元するものを選んでください。',
+    '이름이나 표지가 다르지만 일치할 가능성이 있는 폴더입니다. 복원할 항목을 선택하세요.',
+  ],
+  noMatch: [
+    'No matching folder found',
+    '没有找到匹配的文件夹',
+    '一致するフォルダーが見つかりません',
+    '일치하는 폴더를 찾지 못했습니다',
+  ],
+  restoredN: ['{n} restored', '已恢复 {n} 本', '{n} 冊を復元', '{n}권 복원'],
+  pendingN: ['{n} need confirmation', '{n} 本待确认', '{n} 冊は確認が必要', '{n}권 확인 필요'],
+  unmatchedN: ['{n} still missing', '{n} 本仍未找到', '{n} 冊は見つかりません', '{n}권 여전히 없음'],
+  needFsa: [
+    "This browser can't reconnect folders. Use the latest Chrome or Edge.",
+    '当前浏览器无法重新关联文件夹，请使用最新版 Chrome 或 Edge。',
+    'このブラウザーではフォルダーを再接続できません。最新の Chrome か Edge を使ってください。',
+    '이 브라우저에서는 폴더를 다시 연결할 수 없습니다. 최신 Chrome 또는 Edge를 사용하세요.',
+  ],
+});
 
 export function install(ctx, S) {
   const draw = (...a) => S.draw(...a);

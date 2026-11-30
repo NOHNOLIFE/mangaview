@@ -103,6 +103,8 @@ extend({
   cbLoopFile: ['Loop: single file', '循环：单文件', 'ループ：1 ファイル', '반복: 파일 하나'],
   cbLoopBook: ['Loop: this book', '循环：本书', 'ループ：この本', '반복: 이 책'],
   cbLoopBooks: ['Loop: across books', '循环：跨书', 'ループ：本をまたぐ', '반복: 책 넘어'],
+  toTop: ['Back to top', '回到顶部', '先頭へ', '맨 위로'],
+  toEnd: ['Jump to end', '滚到底部', '末尾へ', '맨 아래로'],
 });
 
 const MODE_ICON = { comic: 'mode-comic', mixed: 'mode-mixed', media: 'mode-media' },

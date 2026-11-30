@@ -80,7 +80,8 @@ test('文案 key：用到的都有定义，定义了的都有人用', async () =
     for (const m of text.matchAll(call)) if (!defs[m[1] ?? m[2]]) missing.push(file + ' → ' + (m[1] ?? m[2]));
   assert.deepEqual(missing, [], '用到但没有定义的 key');
   // 表驱动的写法（{ a: 'keyA' }、三元里的 'keyA' : 'keyB'）认字符串字面量；定义行本身（key: […]）不算
-  const text = code.map(([, s]) => s).join('\n');
+  // 注释里提到的不算
+  const text = code.map(([, s]) => s.replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/\s.*$/gm, '')).join('\n');
   const unused = Object.keys(defs).filter((k) => !new RegExp('[\'"`]' + k + '[\'"`]').test(text));
   assert.deepEqual(unused, [], '定义了但没人用的 key');
 });

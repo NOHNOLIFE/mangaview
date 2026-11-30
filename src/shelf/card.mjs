@@ -11,6 +11,14 @@ import { readRatio as readOf } from '../reader/session.mjs';
 extend({
   bmCount: ['{n} bookmarks', '{n} 个书签', 'しおり {n} 件', '책갈피 {n}개'],
   rated: ['Rating {n}', '评分 {n}', '評価 {n}', '평점 {n}'],
+  nowReading: ['Reading', '在读', '閲覧中', '읽는 중'],
+  unread: ['New', '未读', '未読', '새 책'],
+  partN: [
+    "{n} folders can't be found for now; their contents are hidden until they're back",
+    '有 {n} 个文件夹暂时找不到，其中的内容暂不显示，找回后自动恢复',
+    '{n} 個のフォルダーが一時的に見つかりません。戻ると中身も自動で表示されます',
+    '폴더 {n}개를 지금 찾을 수 없습니다. 다시 찾으면 내용이 자동으로 표시됩니다',
+  ],
 });
 export function install(ctx, S) {
   const { books, t, fmt, make, icon, safe, shelf } = ctx,

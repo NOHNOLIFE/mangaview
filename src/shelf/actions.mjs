@@ -38,6 +38,9 @@ extend({
     'すべて再生リストに入っています',
     '모두 이미 재생 목록에 있습니다',
   ],
+  titleCopy: ['Copy title', '复制书名', '書名をコピー', '제목 복사'],
+  toShelf: ['Move to shelf', '移入书架', '本棚へ移動', '책장으로 이동'],
+  toLibrary: ['Move to library', '移入书库', 'ライブラリへ移動', '서고로 이동'],
 });
 export function install(ctx, S) {
   const { books, t, iconButton, make, icon, safe, shelf } = ctx;

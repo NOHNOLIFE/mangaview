@@ -4,6 +4,22 @@ import { t } from '../core/locale.mjs';
 import { $, safe } from '../ui/dom.mjs';
 import { importAs, importPlace } from './import.mjs';
 import { hasFiles, dragCounter, itemsOfDrop } from './addlist.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  dropLibrary: [
+    'Drop to add to your library',
+    '松开即可添加到书库',
+    'ドロップしてライブラリに追加',
+    '놓으면 서고에 추가됩니다',
+  ],
+  dropImages: [
+    'Drop to add to Loose images',
+    '松开即可添加到散图图集',
+    'ドロップして個別の画像に追加',
+    '놓으면 낱장 이미지에 추가됩니다',
+  ],
+});
 // 拖入覆盖层：放在顶层（popover），书架等对话框打开时也看得见。上方是默认区域（按文件夹建书），下方左右并排「添加为单个作品」和「添加到散图图集」两块区域。
 // 散图区域：拖入内容里的所有图片（包括文件夹里的，递归）都作为散图加入散图图集，不按文件夹建书。
 // 只拖入图片文件（没有文件夹）时，整个覆盖层就是「添加到散图图集」。拖动途中读不到文件内容，只能看 items 的 kind / type：
