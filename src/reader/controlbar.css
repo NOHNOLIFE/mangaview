@@ -1,21 +1,24 @@
-/* 总控栏（controlbar.mjs）：底缘弹出，阅读区底部居中，默认一行（约 58px 高）。弹出层 #controlbar 内自上而下是文件栏的行容器（#filebar，
-   空时 hidden、不占高度）和三区那一行（.cb-zones：左阅读、中运行、右媒体）。
-   只有「自动滚动」大按钮是主按钮（强调色实心）；其余为普通图标按钮，组之间是细分隔线。禁用的控件只变暗，不隐藏、不移动。
-   窄窗口：.compact 时左、右区的次要按钮收进本区末尾的「⋯」弹出层（仍一行）；.stacked 时中区一行、左右两区并排一行（最多两行）。
-   中区以大按钮为界分成等宽的两半（.cb-half），大按钮在正中；滚动模式、循环是轮换按钮（ui/cycle.css：图标始终强调色）。
+/* 总控栏（controlbar.mjs）：底缘弹出，阅读区底部居中。与顶部工具栏同高、同宽、同样式（第 0 节：--bar-h = 2 × --bar-row + 行距 4px + 上下内边距 7px + 边框 1px，
+   box-sizing: border-box，任何宽度、任何文件类型下高度不变，内容不换行）。内部自上而下两行：文件行的容器 #filebar（始终占位，内容由文件栏模块放入）
+   和控制行 .cb-row（最左是圆形主按钮「自动滚动」，其余按钮在 .cb-tools 里靠右）。
+   普通图标按钮 .cb-btn、圆形主按钮 .cb-round（控制行的「自动滚动」.run：强调色实心；文件行的媒体播放键 .media：浅色实心）；禁用的控件只变暗，不隐藏、不移动。
+   窄窗口：不换行，次要按钮由脚本收进「⋯」弹出层（core/control.mjs 的 rowPlan）；各部分的宽度（按钮 36、圆形按钮 40、分隔线 9、间距 2）与 ROW_SIZE 一致。
    折叠模式（.cb-secs）：任一开关开着时是强调色的退出按钮（.exit）；弹出层里两个纯图标开关（选中时按下并在角上带勾 .pick-check）与退出。
-   固定（.docked，controlbar.mjs）：停靠在阅读区底部、占满阅读区宽度（内容仍限 1040px 居中），不浮动、没有圆角与弹出动画；
-   阅读区让出它的高度（--cbpin，style.css）。 */
+   固定（.docked，controlbar.mjs）：停靠在阅读区底部、占满阅读区宽度（内容仍限 1040px 居中），不浮动、没有圆角与弹出动画，仍是两行、高度 --bar-h；
+   阅读区让出它的高度（--cbpin = --bar-h，style.css）。
+   其中的通用样式（.cb-btn、.cb-pop、.cb-sep、.dial-*、.pick-check）也被画中画窗口引用（media/pipview.mjs 的 STYLES）。 */
 #controlbar {
   --leave-y: 8px;
   position: fixed;
   z-index: 5;
-  bottom: 12px;
+  bottom: var(--bar-gap);
   left: calc(var(--dockL) + (100% - var(--dock) - var(--dockL)) / 2);
   display: flex;
   flex-direction: column;
+  gap: 4px;
   width: min(1040px, calc(100% - var(--dock) - var(--dockL) - 16px));
-  padding: 6px 8px;
+  height: var(--bar-h);
+  padding: 7px 8px;
   overflow: hidden;
   border: 1px solid var(--line2);
   border-radius: 16px;
@@ -31,74 +34,38 @@
   left: var(--dockL);
   bottom: 0;
   width: calc(100% - var(--dock) - var(--dockL));
-  padding: 6px max(8px, calc((100% - var(--dock) - var(--dockL) - 1040px) / 2));
+  padding: 7px max(8px, calc((100% - var(--dock) - var(--dockL) - 1040px) / 2)) 8px; /* 只有上边框，下边多 1px：总高仍是 --bar-h */
   border-width: 1px 0 0;
   border-radius: 0;
   box-shadow: none;
   transform: none;
   animation: none;
 }
-/* 文件栏的行容器：内容由文件栏模块放入（标题行，视频、音频时另有播放行），与三区那一行同宽，之间一条细线。 */
+/* 文件行的容器：一行 --bar-row 高，始终占位；内容由文件栏模块放入，放不下的被裁掉。 */
 #filebar {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  margin-bottom: 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line2);
-}
-.cb-zones {
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
-  grid-template-areas: 'left mid right';
+  flex: none;
   align-items: center;
-  column-gap: 8px;
-  row-gap: 6px;
+  gap: 8px;
+  height: var(--bar-row);
   min-width: 0;
   overflow: hidden;
 }
-#controlbar.stacked .cb-zones {
-  grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr);
-  grid-template-areas:
-    'mid mid'
-    'left right';
+/* 控制行：最左圆形主按钮，其余按钮靠右（中间留空），一行 --bar-row 高、不换行。 */
+.cb-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: var(--bar-row);
+  min-width: 0;
 }
-.cb-zone {
+.cb-tools {
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
-  height: 44px;
-}
-.cb-left {
-  grid-area: left;
-  justify-content: flex-start;
-}
-.cb-mid {
-  grid-area: mid;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  justify-content: center;
-}
-.cb-half {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.cb-half-a {
-  justify-content: flex-end;
-}
-.cb-half-b {
-  justify-content: flex-start;
-}
-/* 分两行时中区独占一行，两半不再等宽（省出宽度）。 */
-#controlbar.stacked .cb-mid {
-  display: flex;
-}
-.cb-right {
-  grid-area: right;
-  justify-content: flex-end;
+  margin-left: auto;
 }
 .cb-sep {
   flex: none;
@@ -182,30 +149,6 @@
 .cb-round.media:not(:disabled):hover {
   background: #fff;
   color: #111215;
-}
-/* 「自动滚动」大按钮：唯一的主按钮。运行中显示暂停。 */
-.cb-play {
-  width: 44px;
-  height: 44px;
-  margin: 0 4px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: 0 6px 18px rgba(255, 110, 80, 0.28);
-}
-.cb-play .i {
-  width: 22px;
-  height: 22px;
-  fill: currentColor;
-}
-.cb-play:not(:disabled):hover,
-.cb-play[aria-pressed='true'],
-.cb-play[aria-pressed='true']:not(:disabled):hover {
-  background: var(--accent-hi);
-  color: var(--accent-ink);
-}
-.cb-play:disabled {
-  box-shadow: none;
 }
 /* 弹出层（悬停 / 聚焦在按钮正上方弹出，ui/hoverpop.mjs）：「⋯」收进来的次要按钮排成一行；
    速率、音量的小面板（滑杆 + 常用档位，音量另有静音）。 */

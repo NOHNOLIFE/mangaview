@@ -1,5 +1,6 @@
 // 总控栏的纯逻辑，不碰界面和存储（reader/transport.mjs、reader/controlbar.mjs 调用，tests/core/control.test.mjs 覆盖）：
-// 模式的归一化、滚动 / 播放速率的范围与档位、速率的显示文字、三区的按钮排布、循环的三态、各模式下哪些控件禁用。
+// 模式的归一化、滚动 / 播放速率的范围与档位、速率的显示文字、控制行的按钮排布与窄窗口时的收起方案、循环的三态、各模式下哪些控件禁用。
+import { overflow } from './overflow.mjs';
 export const MODES = ['comic', 'mixed', 'media'];
 export const modeOf = (v) => (MODES.includes(v) ? v : 'mixed');
 // 速率：滚动速率 0.2–4.0（1.0 = 每秒滚过视窗高度的 10%），播放速率 0.5–3.0（作用于所有媒体，变速不变调）。
@@ -21,38 +22,58 @@ export const stepRate = (v, d, kind) => rateOf(rateOf(v, kind) + (d > 0 ? RATE_S
 // 显示文字：一位小数，不带单位（按钮与其他图标按钮同宽，controlbar.css）；提示与小面板里另加「×」（rateLabel）。
 export const rateText = (x) => (Math.round(x * 10) / 10).toFixed(1);
 export const rateLabel = (x) => rateText(x) + '×';
-// 三区的按钮排布（id 与 controlbar.mjs 的 data-id 一致，'|' 是分隔线），左右对称（两侧按钮数相同，中区居中）：
-// 左（阅读）上一本、书首、书尾、下一本 │ 滚动速率；中（运行）滚动模式（轮换按钮，id 'mode'）、折叠模式、自动滚动（大按钮，id 'play'）、
-// 单文件、循环（轮换按钮）；右（媒体）上一个媒体、下一个媒体 │ 播放速率、字幕、音量。
-// 中区以大按钮为界分成两半，两半等宽（大按钮在总控栏正中，controlbar.css）。
-// 放不下一行时，左、右区只留 KEEP 里的按钮，其余收进本区末尾的「⋯」（more）弹出层，仍是一行；再放不下时分两行（中区一行，左、右区并排一行）。
-export const ZONES = {
-  left: ['prevBook', 'toStart', 'toEnd', 'nextBook', '|', 'scrollRate'],
-  mid: ['mode', 'sections', 'play', 'single', 'loop'],
-  right: ['mediaPrev', 'mediaNext', '|', 'playRate', 'subs', 'volume'],
+// 控制行（总控栏下面的一行，44px）的按钮排布（id 与 controlbar.mjs 的 data-id 一致，'|' 是分隔线）：最左是「自动滚动」（'play'，圆形主按钮，不收起），
+// 其余按钮全部靠右，中间留空：
+// 滚动速率、滚动模式（轮换按钮，id 'mode'）、折叠模式、单文件模式、循环（轮换按钮）│ 上一本、书首、书尾、下一本 │「⋯」（有按钮被收起时才出现）、「固定」（'pin'，不收起）。
+export const ROW = {
+  run: 'play',
+  groups: [
+    ['scrollRate', 'mode', 'sections', 'single', 'loop'],
+    ['prevBook', 'toStart', 'toEnd', 'nextBook'],
+  ],
+  pin: 'pin',
 };
-export const KEEP = { left: ['prevBook', 'nextBook'], right: ['mediaPrev', 'mediaNext'] };
-// 一个区在收起次要按钮（compact）与否时的排布：row 为栏上的顺序（含分隔线与 'more'），more 为「⋯」弹出层里的顺序。中区不收。
-export function arrange(zone, compact) {
-  const all = ZONES[zone],
-    keep = KEEP[zone];
-  if (!compact || !keep) return { row: [...all], more: [] };
-  return { row: [...keep, 'more'], more: all.filter((id) => id !== '|' && !keep.includes(id)) };
+// 一行放不下时不换行、高度不变，次要按钮按这个顺序依次收进「⋯」（先收的在前）；「自动滚动」与「固定」从不收起。
+export const COLLAPSE = [
+  'toStart',
+  'toEnd',
+  'single',
+  'loop',
+  'scrollRate',
+  'sections',
+  'mode',
+  'prevBook',
+  'nextBook',
+];
+// 行内各部分的宽度与间距（px，与 controlbar.css 一致；tests/controlbar.browser.mjs 量真实尺寸把关）：
+// 图标按钮（含速率按钮）BTN、圆形主按钮 ROUND、分隔线（含两侧留白）SEP、按钮之间的间距 GAP、主按钮与右侧按钮之间至少留的空 SPACE。
+export const ROW_SIZE = { BTN: 36, ROUND: 40, SEP: 9, GAP: 2, SPACE: 8 };
+// 控制行的收起方案（纯规则，按 core/overflow.mjs 的 overflow）：width 是整行可用的宽度（内容区，不含栏的内边距）。
+// 返回 { hidden: 被收起的按钮 id（Set）, more: 「⋯」是否出现, seps: [第一组与第二组之间, 最后一组之前] 的分隔线是否显示 }。
+// 分隔线只在两侧都有按钮时显示（一组全被收起时它旁边的不显示）；放得下与否按两道分隔线都在预留，被省掉的分隔线只会让行更松一点。
+export function rowPlan(width, size = ROW_SIZE) {
+  const items = [...ROW.groups.flat(), ROW.pin],
+    avail = width - size.ROUND - size.SPACE - 2 * (size.SEP + size.GAP),
+    out = overflow({
+      widths: items.map(() => size.BTN),
+      order: COLLAPSE.map((id) => items.indexOf(id)),
+      avail,
+      gap: size.GAP,
+      more: size.BTN,
+    }),
+    hidden = new Set([...out].map((i) => items[i])),
+    left = ROW.groups.map((g) => g.some((id) => !hidden.has(id)));
+  return { hidden, more: hidden.size > 0, seps: [left[0] && left[1], left[0] || left[1]] };
 }
 // 循环（总控栏的轮换按钮，设置类偏好 'loopMode'）：'file' 单文件循环、'book' 本书循环（默认）、'books' 跨书循环，没有"不循环"。
 // 点击按 LOOPS 的顺序轮换（滚动模式按 MODES 的顺序，轮换见 core/cycle.mjs 的 step）。读入：合法值原样，其余为本书循环。
 export const LOOPS = ['file', 'book', 'books'];
 export const loopOf = (v) => (LOOPS.includes(v) ? v : 'book');
-// 变暗并禁用的控件（不隐藏、不移动）：书里没有视频、音频且没有当前曲目（后台播放的文件，可以在别的书里）时右区除字幕外全部
-// （上一个 / 下一个媒体、播放速率、音量）；影音模式下滚动速率。
-// 「自动滚动」大按钮任何模式、有无图片和媒体都可用（没有可看的内容时由开始时的检查提示）；右区不随滚动模式禁用；
-// 中区的滚动模式、折叠模式、单文件、循环始终可用（折叠模式里的图片开关按本书的排序禁用，见 controlbar.mjs）。返回禁用的控件 id 集合。
-// RIGHT 是右区的全部控件；其中只对媒体有意义的是 MEDIA_ONLY，字幕作用于文件栏显示的那个文件，由它自己的状态决定（没有字幕或不是媒体时变灰，controlbar.mjs）。
-export const RIGHT = ZONES.right.filter((id) => id !== '|');
-export const MEDIA_ONLY = RIGHT.filter((id) => id !== 'subs');
-export function disabledControls({ mode, hasMedia, hasTrack = false }) {
+// 变暗并禁用的控件（不隐藏、不移动）：影音模式下滚动速率（影音模式按媒体自己的时间走）。
+// 「自动滚动」任何模式、有无图片和媒体都可用（没有可看的内容时由开始时的检查提示）；其余按钮始终可用
+// （折叠模式里的图片开关按本书的排序禁用，见 controlbar.mjs）。返回禁用的控件 id 集合。
+export function disabledControls({ mode }) {
   const off = new Set();
-  if (!hasMedia && !hasTrack) for (const id of MEDIA_ONLY) off.add(id);
   if (mode === 'media') off.add('scrollRate');
   return off;
 }

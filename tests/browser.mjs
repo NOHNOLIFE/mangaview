@@ -93,10 +93,10 @@ try {
       await move(rr.left + rr.width / 2, height - 4);
       await wait(() => js('!controlbar.hidden'));
     }
-    // 窄的阅读区里到顶部 / 到底部收在左区的「⋯」弹出层里：先打开它。
+    // 窄的阅读区里到顶部 / 到底部收在控制行的「⋯」弹出层里：先打开它。
     if (await js(`!!controlbar.querySelector('.cb-more-pop [data-act="${act}"]')`)) {
       const [mx, my] = await js(
-        `(()=>{const r=controlbar.querySelector('[data-id="moreLeft"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+        `(()=>{const r=controlbar.querySelector('[data-id="more"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
       );
       await tap(my, mx);
       await wait(() => js(`controlbar.querySelector('.cb-more-pop').matches(':popover-open')`));

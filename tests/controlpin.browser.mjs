@@ -1,6 +1,6 @@
 // 总控栏的「固定」与折叠模式的退出、音频卡片的版式：
-// - 固定（文件栏标题行最右端的开关）：总控栏连同文件栏停靠在阅读区底部常显、阅读区让出高度且视窗中心的内容不动；移开指针、Esc 不收起，
-//   T 只开关顶部工具栏；切换文件类型高度不变；布局类偏好、重新载入后仍固定；视频全屏时不停靠，退出后恢复。
+// - 固定（控制行最右端的按钮 data-id="pin"）：总控栏（两行，高度恒为 BAR_H）停靠在阅读区底部常显、阅读区让出高度（--cbpin = BAR_H）且视窗中心的内容不动；
+//   移开指针、Esc 不收起，T 只开关顶部工具栏；切换文件类型高度不变；布局类偏好、重新载入后仍固定；视频全屏时不停靠，退出后恢复。
 // - 折叠模式的退出：中区没有单独的「退出折叠」按钮；任一区段开关开着时「折叠模式」按钮变成退出按钮，点击关闭两个开关、滚动模式不变
 //   （漫画 / 影音模式的折叠由滚动模式的轮换按钮切回混合退出，正文折叠行上的「退出折叠」见 fold.browser.mjs）。
 // - 音频卡片：上下各 24px 的空白（点空白不播放）、4 行字幕区，卡片窄时字幕字号与小图随之缩小。
@@ -29,7 +29,7 @@ await browserTest(
     await js(helpers);
     await js('reader.focus()');
     const B = (id) => `document.querySelector('#controlbar [data-id="${id}"]')`;
-    const pinBtn = `document.querySelector('#filebar [data-head="pin"]')`;
+    const pinBtn = `document.querySelector('#controlbar [data-id="pin"]')`;
     const geo = () =>
       js(`(()=>{const b=controlbar.getBoundingClientRect(),r=reader.getBoundingClientRect();return {shown:!controlbar.hidden&&!controlbar.classList.contains('leaving'),docked:controlbar.classList.contains('docked'),
         bottom:Math.round(innerHeight-b.bottom),left:Math.round(b.left-r.left),width:Math.round(b.width-r.width),gap:Math.round(b.top-r.bottom),h:Math.round(b.height),readerBottom:Math.round(innerHeight-r.bottom)};})()`);
@@ -42,15 +42,15 @@ await browserTest(
       await delay(250);
     };
 
-    // ---- 固定：开关在文件栏标题行的最右端（画中画之后），按下 = 固定中。
+    // ---- 固定：开关在控制行的最右端，按下 = 固定中。
     assert.ok(await js(`toPage('02.svg')`));
     await openBar();
     assert.deepEqual(
       await js(
-        `(()=>{const p=${pinBtn},tools=p.parentElement;return [tools.lastElementChild===p,p.getAttribute('aria-pressed'),p.title,p.querySelector('use').getAttribute('href')];})()`,
+        `(()=>{const p=${pinBtn},tools=p.parentElement;return [tools.matches('.cb-tools'),tools.lastElementChild===p,p.getAttribute('aria-pressed'),p.title,p.querySelector('use').getAttribute('href')];})()`,
       ),
-      [true, 'false', 'Pin the control bar', '#i-pin-bar'],
-      'Pin toggle at the far right of the file bar title row',
+      [true, true, 'false', 'Pin the control bar', '#i-pin-bar'],
+      'Pin toggle at the far right of the control row',
     );
     const before = await anchor();
     await js(`${pinBtn}.click()`);
@@ -105,25 +105,17 @@ await browserTest(
     await wait(async () => (await toolbar()) === tb0, 'T again');
     assert.equal((await geo()).shown, true);
     await js('reader.focus()');
-    // 文件类型变了（图片 → 音频 → 视频）高度不变：播放行在图片时也占位。
+    // 文件类型变了（图片 → 音频 → 视频）高度不变：总控栏固定两行，--cbpin 就是 BAR_H。
     const h0 = (await geo()).h;
+    assert.equal(h0, 108, 'Two rows: BAR_H');
+    assert.equal(await js(`document.documentElement.style.getPropertyValue('--cbpin')`), '108px');
     for (const name of ['03 a.wav', '05 clip.webm', '06.svg']) {
       assert.ok(await js(`toPage('${name}')`));
-      await wait(
-        () => js(`document.querySelector('#filebar .fb-name').textContent.startsWith('${name.replace(/\.\w+$/, '')}')`),
-        name + ' in the file bar',
-      );
+      await wait(() => js(`mvCtx.media.target()?.page?.name==='${name}'`), name + ' is the current file');
       await delay(50);
       const g = await geo();
       assert.ok(g.h === h0 && g.readerBottom === h0, name + ': same height ' + JSON.stringify(g));
     }
-    assert.equal(
-      await js(
-        `(()=>{const l=document.querySelector('#filebar .fb-line');return !l.hidden&&getComputedStyle(l.querySelector('.fb-play')).visibility;})()`,
-      ),
-      'hidden',
-      'On an image the play row keeps its place, with nothing shown',
-    );
     // 视频全屏时不停靠（照常由底缘弹出），退出后恢复。按 media/shell.mjs 的做法标记全屏（body 的 .mv-fullvideo 与 'media' 'full' 事件），
     // 不依赖生成的视频在负载下能否播放。
     await js(`document.body.classList.add('mv-fullvideo');mvCtx.emit('media','full')`);
@@ -217,6 +209,6 @@ await browserTest(
       'Narrow: smaller subtitle text and picture, same height: ' + JSON.stringify(c2),
     );
     await shot('controlpin-audio-narrow');
-    return 'pin (far right of the file bar, docked across the reading area which gives up its height with the centre kept, not hidden by leaving / Esc / T, constant height across file types, layout preference kept after reload, not docked in video full screen), fold mode exit (no separate exit folding button; the fold mode button turns into the exit while a switch is on and turns both off keeping the scroll mode), audio card (24px blank above and below that does not play, four subtitle lines, smaller text and picture when narrow)';
+    return 'pin (far right of the control row, docked across the reading area which gives up its BAR_H height with the centre kept, not hidden by leaving / Esc / T, constant height across file types, layout preference kept after reload, not docked in video full screen), fold mode exit (no separate exit folding button; the fold mode button turns into the exit while a switch is on and turns both off keeping the scroll mode), audio card (24px blank above and below that does not play, four subtitle lines, smaller text and picture when narrow)';
   },
 );
