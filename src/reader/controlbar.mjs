@@ -87,7 +87,7 @@ extend({
   ],
   cbSecMediaTip: [
     'fold away audio & video outside the section bookmark ranges',
-    '折叠隐藏区段书签范围外的音视频',
+    '折叠隐藏区段书签范围外的媒体',
     '区間しおりの範囲外の音声・動画を折りたたむ',
     '구간 책갈피 범위 밖의 오디오·비디오 접기',
   ],

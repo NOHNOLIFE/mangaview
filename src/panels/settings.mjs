@@ -15,13 +15,13 @@ extend({
   resetPrefs: ['Restore default settings', '还原默认设置', '既定の設定に戻す', '기본 설정으로 복원'],
   resetPrefsHint: [
     'Settings and layout (side panels, widths, default sort…) go back to their defaults. Books, bookmarks, tags and reading progress are kept.',
-    '设置项和界面布局（侧栏、宽度、默认排序等）恢复默认；书籍、书签、标签和阅读进度不受影响。',
+    '设置项和界面布局（侧栏、宽度、默认排序等）恢复默认；书、书签、标签和阅读进度不受影响。',
     '設定とレイアウト（サイドパネル、幅、既定の並べ替えなど）を既定に戻します。本・しおり・タグ・読書位置はそのままです。',
     '설정과 레이아웃(사이드 패널, 너비, 기본 정렬 등)을 기본값으로 되돌립니다. 책, 책갈피, 태그, 읽기 위치는 유지됩니다.',
   ],
   confirmResetPrefs: [
     'Restore all settings and the layout to their defaults? The page will reload. Books, bookmarks, tags and reading progress are kept.',
-    '将所有设置和界面布局恢复为默认？页面会重新载入。书籍、书签、标签和阅读进度不受影响。',
+    '将所有设置和界面布局恢复为默认？页面会重新载入。书、书签、标签和阅读进度不受影响。',
     'すべての設定とレイアウトを既定に戻しますか？ ページを再読み込みします。本・しおり・タグ・読書位置はそのままです。',
     '모든 설정과 레이아웃을 기본값으로 되돌릴까요? 페이지를 다시 불러옵니다. 책, 책갈피, 태그, 읽기 위치는 유지됩니다.',
   ],

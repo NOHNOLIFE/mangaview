@@ -94,7 +94,7 @@ try {
   await wait(() => js(`bulkPop.matches(':popover-open')`));
   assert.deepEqual(
     await js(`[...bulkActions.querySelectorAll('button')].map(b=>b.textContent||b.getAttribute('aria-label'))`),
-    ['退出多选', '复制书名 1', '移动到顶部 1', '删除已选书籍 1'],
+    ['退出多选', '复制书名 1', '移动到顶部 1', '删除已选的书 1'],
   );
   await js(`bulkActions.querySelector('.bulk-exit').click()`);
   assert.equal(await js(`document.querySelectorAll('#books .book.picked').length`), 0);

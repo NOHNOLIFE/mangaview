@@ -274,7 +274,7 @@ try {
   await openSettings();
   const resetBtn = `settings.querySelector('.set-foot button')`;
   assert.equal(await js(`${resetBtn}.textContent`), '还原默认设置');
-  assert.match(await js(`settings.querySelector('.set-foot small').textContent`), /书籍、书签、标签和阅读进度不受影响/);
+  assert.match(await js(`settings.querySelector('.set-foot small').textContent`), /书、书签、标签和阅读进度不受影响/);
   await shot('settings-reset');
   const kept = await state();
   await js(answerConfirm(false) + `;${resetBtn}.click()`);

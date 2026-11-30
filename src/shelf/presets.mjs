@@ -29,7 +29,7 @@ extend({
     '먼저 검색어나 필터를 설정하세요',
   ],
   presetUpdate: ['Update with the current search', '用当前搜索更新', '現在の検索で更新', '현재 검색으로 업데이트'],
-  presetAll: ['All books (no filter)', '全部书籍（无筛选）', 'すべての本（絞り込みなし）', '모든 책 (필터 없음)'],
+  presetAll: ['All books (no filter)', '全部书（未筛选）', 'すべての本（絞り込みなし）', '모든 책 (필터 없음)'],
   presetNow: ['Search preset: {s}', '搜索预设：{s}', '検索プリセット：{s}', '검색 프리셋: {s}'],
   presetLeaveHint: [
     'Leave the search preset; the current search and filters stay',

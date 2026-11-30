@@ -29,7 +29,7 @@ extend({
     '全画面の本棚しおり（C）',
     '전체 화면 책장 책갈피 (C)',
   ],
-  ovFilter: ['Filter by type', '按类型过滤', '種類で絞り込み', '유형으로 필터'],
+  ovFilter: ['Filter by type', '按类型筛选', '種類で絞り込み', '유형으로 필터'],
   ovPos: ['Page {n} / {m}', '第 {n} / {m} 页', '{n} / {m} ページ', '{n} / {m} 페이지'],
   ovShelf: ['Bookshelf (B)', '书架（B）', '本棚（B）', '책장 (B)'],
   ovFindPages: ['Search file names', '搜索文件名', 'ファイル名を検索', '파일 이름 검색'],
