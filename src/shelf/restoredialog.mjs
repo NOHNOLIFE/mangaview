@@ -22,7 +22,6 @@ extend({
   sameCover: ['Same cover', '封面相同', '同じ表紙', '표지 같음'],
   diffCover: ['Different cover', '封面不同', '表紙が異なる', '표지 다름'],
   oldRecord: ['Record', '原记录', '記録', '기록'],
-  newFolder: ['Folder', '文件夹', 'フォルダー', '폴더'],
 });
 let urls = [],
   wired = false;
@@ -81,7 +80,7 @@ export function openRestore({ title, hint, go, rows, checks = false, onGo }) {
         ),
         make('span', 'arrow', '→'),
         side(
-          t('newFolder'),
+          t('addFolder'),
           p.cand.title,
           [pages(p.cand.names.length), p.cand.path].filter(Boolean).join(' · '),
           async () => {

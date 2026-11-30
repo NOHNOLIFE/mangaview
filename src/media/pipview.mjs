@@ -89,11 +89,7 @@ extend({
   pipMarked: ['Only files with bookmarks', '只含书签', 'しおりのあるファイルだけ', '책갈피가 있는 파일만'],
   pipSortBooks: ['Arrange the books', '整理书籍顺序', '本の順序を整理', '책 순서 정리'],
   pipSortFiles: ['Arrange the files', '整理文件顺序', 'ファイルの順序を整理', '파일 순서 정리'],
-  pipTitleAsc: ['Title · ascending', '书名 · 正序', '書名 · 昇順', '책 이름 · 오름차순'],
-  pipTitleDesc: ['Title · descending', '书名 · 反序', '書名 · 降順', '책 이름 · 내림차순'],
   pipShelfOrder: ['Shelf order', '书架顺序', '本棚の順序', '책장 순서'],
-  pipNameAsc: ['File name · ascending', '文件名 · 正序', 'ファイル名 · 昇順', '파일 이름 · 오름차순'],
-  pipNameDesc: ['File name · descending', '文件名 · 反序', 'ファイル名 · 降順', '파일 이름 · 내림차순'],
   pipPageOrder: ['Order in the book', '书内顺序', '本の中の順序', '책 안의 순서'],
 });
 // 两个整理按钮的图标：书脊 / 文件行 + 上下箭头。
@@ -104,15 +100,15 @@ addIcons({
 });
 // 整理顺序的二级按钮（一次性，queue.mjs arrangeBooks / arrangeFiles）：[种类, 文案]。时间：书按文件夹时间、文件按修改时间（与书架、阅读区的排序同名）。
 const SORT_BOOKS = [
-    ['nameAsc', 'pipTitleAsc'],
-    ['nameDesc', 'pipTitleDesc'],
+    ['nameAsc', 'bsNameAsc'],
+    ['nameDesc', 'bsNameDesc'],
     ['timeAsc', 'bsFolderOld'],
     ['timeDesc', 'bsFolderNew'],
     ['shelf', 'pipShelfOrder'],
   ],
   SORT_FILES = [
-    ['nameAsc', 'pipNameAsc'],
-    ['nameDesc', 'pipNameDesc'],
+    ['nameAsc', 'nameAsc'],
+    ['nameDesc', 'nameDesc'],
     ['timeAsc', 'timeAsc'],
     ['timeDesc', 'timeDesc'],
     ['pages', 'pipPageOrder'],

@@ -1399,7 +1399,7 @@ try {
     await js(
       `(()=>{const c=${cardOf('Beta')},b=c.querySelector('.queue-add'),more=c.querySelector('.actions .more');return [b.getAttribute('aria-label'),b.closest('[role=menu],#cardMenu')===null,Math.round(b.getBoundingClientRect().right)===Math.round(more.getBoundingClientRect().right),b.getBoundingClientRect().top>=more.getBoundingClientRect().bottom];})()`,
     ),
-    ['Add the video and audio files to the picture-in-picture play list', true, true, true],
+    ['Add to the play list', true, true, true],
     'On the card itself, below the four buttons',
   );
   const before = await js(`mvCtx.media.queue.items().map(i=>i.page.name).join()`);
@@ -1411,7 +1411,7 @@ try {
     'Appended; nothing else changes',
   );
   await js(`${cardOf('Beta')}.querySelector('.queue-add').click()`);
-  await wait(() => js(`notice.textContent==='All of them are already in the play list'`), 'already there');
+  await wait(() => js(`notice.textContent==='Already in the play list'`), 'already there');
   await key('Escape', 'Escape', 27);
   await wait(() => js('!shelf.open'), 'shelf closed');
 

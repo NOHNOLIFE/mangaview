@@ -10,7 +10,6 @@ import { readRatio as readOf } from '../reader/session.mjs';
 
 extend({
   bmCount: ['{n} bookmarks', '{n} 个书签', 'しおり {n} 件', '책갈피 {n}개'],
-  rated: ['Rating {n}', '评分 {n}', '評価 {n}', '평점 {n}'],
   nowReading: ['Reading', '在读', '閲覧中', '읽는 중'],
   unread: ['New', '未读', '未読', '새 책'],
   partN: [
@@ -219,7 +218,7 @@ export function install(ctx, S) {
     if (r != null) {
       const f = make('span', 'rate-flag'),
         star = icon('star');
-      f.title = fmt('rated', { n: rateText(r) });
+      f.title = fmt('rateSet', { n: rateText(r) });
       f.setAttribute('aria-label', f.title);
       star.style.color = rateColor(r);
       f.append(star, make('span', '', rateText(r)));

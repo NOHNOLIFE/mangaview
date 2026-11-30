@@ -33,9 +33,8 @@ import { sortMode } from '../core/model.mjs';
 // - dock.mjs（panel、actions 之后）：dock、renderDock、markDock、reveal、shelfBooks、emptyKey、pinned、dockThumbs；
 //   media/marks.mjs：drawPlayer、drawBar、canSection 的播放器一侧；pagemarks.mjs：badge。
 extend({
+  smOpenLabel: ['Full screen', '全屏书签', '全画面で表示', '전체 화면'],
   bmAdd: ['Add bookmark', '添加书签', 'しおりを追加', '책갈피 추가'],
-  bmHold: ['Hold', '长按', '長押し', '길게'],
-  bmEmpty: ['No bookmarks yet', '还没有书签', 'しおりはまだありません', '아직 책갈피가 없습니다'],
   bmNone: [
     'No bookmarks yet — hold F or Enter to add one',
     '还没有书签，长按 F 或 Enter 添加',
@@ -121,7 +120,6 @@ extend({
     '本棚の絞り込み結果にしおりはありません。絞り込みを解除するか変更してください',
     '현재 책장 필터 결과에 책갈피가 없습니다. 필터를 지우거나 바꿔 보세요',
   ],
-  smOpenLabel: ['Full screen', '全屏书签', '全画面で表示', '전체 화면'],
   smEdgeLeft: [
     'Show shelf bookmarks at the left edge (when not pinned)',
     '书架书签未常驻时，鼠标移到左缘弹出',

@@ -27,9 +27,7 @@ extend({
     '추가할 항목이 없습니다. 폴더나 파일을 여기에 끌어다 놓으세요.',
   ],
   addFolder: ['Folder', '文件夹', 'フォルダー', '폴더'],
-  addFiles: ['Files', '文件', 'ファイル', '파일'],
   addMany: ['Add as separate books', '添加为多个作品', '別々の作品として追加', '여러 작품으로 추가'],
-  addOne: ['Add as one book', '添加为单个作品', '1 冊として追加', '한 권으로 추가'],
   addOneHint: [
     'Join all the folders into one book',
     '把所有文件夹合成一本书',
@@ -43,17 +41,14 @@ extend({
     '폴더를 추가해야 한 권으로 합칠 수 있습니다',
   ],
   addRemove: ['Remove {name}', '移除：{name}', '{name} を外す', '{name} 제거'],
-  addTypeImage: ['Image', '图片', '画像', '이미지'],
-  addTypeVideo: ['Video', '视频', '動画', '동영상'],
-  addTypeAudio: ['Audio', '音频', '音声', '오디오'],
   addTypeFile: ['File', '文件', 'ファイル', '파일'],
 });
 const TYPE_ICON = { folder: 'folder', image: 'photo', video: 'film', audio: 'music', file: 'file' },
   TYPE_LABEL = {
     folder: 'addFolder',
-    image: 'addTypeImage',
-    video: 'addTypeVideo',
-    audio: 'addTypeAudio',
+    image: 'kindImage',
+    video: 'kindVideo',
+    audio: 'kindAudio',
     file: 'addTypeFile',
   };
 let dlg,
@@ -190,12 +185,12 @@ export async function openAdd(how) {
   }
   const loose = how === 'loose';
   // 文案每次打开时按当前语言写入（这些文案登记在本模块，不在 index.html 的静态标签里）。
-  $('addTitle').textContent = t(loose ? 'files' : 'folder');
+  $('addTitle').textContent = t(loose ? 'dropLoose' : 'add');
   $('addHint').textContent = t('addHint');
   $('addEmpty').textContent = t('addEmpty');
   $('addFolder').lastChild.textContent = t('addFolder');
-  $('addFiles').lastChild.textContent = t('addFiles');
-  $('addOne').textContent = t('addOne');
+  $('addFiles').lastChild.textContent = t('addTypeFile');
+  $('addOne').textContent = t('dropMerge');
   $('addMany').textContent = t('addMany');
   dlg.classList.toggle('loose', loose);
   $('addMany').hidden = $('addOne').hidden = loose;

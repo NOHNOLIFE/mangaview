@@ -10,7 +10,6 @@ import { dialogHeader, backdropClose } from '../ui/dialog.mjs';
 extend({
   setGeneral: ['General', '常规', '一般', '일반'],
   setReading: ['Reading', '阅读', '閲覧', '읽기'],
-  setToolbar: ['Toolbar', '工具栏', 'ツールバー', '도구 모음'],
   setData: ['Data', '数据', 'データ', '데이터'],
   resetPrefs: ['Restore default settings', '还原默认设置', '既定の設定に戻す', '기본 설정으로 복원'],
   resetPrefsHint: [

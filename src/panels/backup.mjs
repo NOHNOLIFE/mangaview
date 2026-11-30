@@ -82,7 +82,6 @@ extend({
   ],
   bakMerge: ['Merge', '合并', '統合', '병합'],
   bakReplace: ['Replace', '替换', '置き換え', '바꾸기'],
-  bakCancel: ['Cancel', '取消', 'キャンセル', '취소'],
   bakBack: ['Back', '返回', '戻る', '뒤로'],
   bakMergeHint: [
     'Keep everything on this device and add what is missing. Tags and bookmarks are combined; existing reading positions are kept.',
@@ -217,7 +216,7 @@ function ask(ctx, data) {
           note,
         );
         acts.append(
-          button('bakCancel', '', () => d.close()),
+          button('cancel', '', () => d.close()),
           button('bakReplace', 'danger', () => step(true)),
           button('bakMerge', 'primary', () => done('merge')),
         );

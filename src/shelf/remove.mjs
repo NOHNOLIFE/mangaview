@@ -11,16 +11,16 @@ import { extend } from '../core/lang.mjs';
 
 extend({
   confirmClear: [
-    'Clear all books and reading positions? The original files will not be deleted.',
-    '清空全部书架和进度？不会删除原文件。',
-    'すべての本と読書位置を消去しますか？ 元のファイルは削除されません。',
-    '모든 책과 읽기 위치를 지울까요? 원본 파일은 삭제되지 않습니다.',
+    'Clear all books? This deletes the records, tags, bookmarks and reading positions of every book. The original files will not be deleted.',
+    '清空全部书？将删除所有书的记录、标签、书签和阅读进度，不会删除原文件。',
+    'すべての本を消去しますか？ すべての本の記録・タグ・しおり・読書位置を削除します。元のファイルは削除されません。',
+    '모든 책을 지울까요? 모든 책의 기록, 태그, 책갈피, 읽기 위치가 삭제됩니다. 원본 파일은 삭제되지 않습니다.',
   ],
   confirmRemove: [
-    "Delete this book's record, tags and bookmarks? The original files will not be deleted.",
-    '删除这本书的记录、标签和书签？不会删除原文件。',
-    'この本の記録・タグ・しおりを削除しますか？ 元のファイルは削除されません。',
-    '이 책의 기록, 태그, 책갈피를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
+    "Delete this book's record, tags, bookmarks and reading positions? The original files will not be deleted.",
+    '删除这本书的记录、标签、书签和阅读进度？不会删除原文件。',
+    'この本の記録・タグ・しおり・読書位置を削除しますか？ 元のファイルは削除されません。',
+    '이 책의 기록, 태그, 책갈피, 읽기 위치를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
   ],
 });
 let ctx;

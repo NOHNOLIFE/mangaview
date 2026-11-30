@@ -74,7 +74,6 @@ extend({
   cbMedia: ['Media', '影音', 'メディア', '미디어'],
   cbMediaPrev: ['Previous media', '上一个媒体', '前のメディア', '이전 미디어'],
   cbMediaNext: ['Next media', '下一个媒体', '次のメディア', '다음 미디어'],
-  cbMore: ['More', '更多', 'その他', '더 보기'],
   cbAutoScroll: ['Auto-scroll', '自动滚动', '自動スクロール', '자동 스크롤'],
   cbAutoScrollStop: ['Stop auto-scroll', '停止自动滚动', '自動スクロールを停止', '자동 스크롤 중지'],
   cbSections: ['Fold mode', '折叠模式', '折りたたみモード', '접기 모드'],
@@ -157,7 +156,7 @@ export function install(ctx) {
   // （速率按钮除外：它的小面板在弹出层上方接着用，与「⋯」嵌套显示）。
   const dials = [];
   function more(id) {
-    const b = btn(id, 'more', 'cbMore', null, 'cb-more'),
+    const b = btn(id, 'more', 'more', null, 'cb-more'),
       pop = make('div', 'cb-pop cb-more-pop');
     return { b, pop, h: morePop(b, pop) };
   }

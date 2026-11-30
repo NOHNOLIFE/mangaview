@@ -475,7 +475,7 @@ await browserTest(
     await wait(() => js('window.asked.length===1'), 'delete asked');
     assert.equal(
       await js('window.asked[0]'),
-      'Delete the records, tags and bookmarks of the 2 selected books? The original files will not be deleted.',
+      'Delete the records, tags, bookmarks and reading positions of these 2 books? The original files will not be deleted.',
     );
     await delay(150);
     assert.deepEqual([await total(), await picked()], [n0, two.join('')], 'Cancel deletes nothing');

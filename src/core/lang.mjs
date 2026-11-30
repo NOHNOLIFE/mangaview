@@ -37,8 +37,6 @@ const strings = {
     'MangaView は新しいアドレスに移行しました。アドレスバーから新版をインストールし、旧版を削除してください。',
     'MangaView가 업그레이드되어 이 주소로 이동했습니다. 주소창에서 새 버전을 설치하고 이전 앱을 삭제하세요.',
   ],
-  folder: ['Add', '添加', '追加', '추가'],
-  files: ['Add to Loose images', '添加到散图图集', '個別の画像に追加', '낱장 이미지에 추가'],
   reading: ['Reading area', '阅读区', '閲覧エリア', '읽기 영역'],
   tools: ['Reading tools', '阅读工具', '閲覧ツール', '읽기 도구'],
   shelf: ['Bookshelf', '书架', '本棚', '책장'],
@@ -113,8 +111,8 @@ const strings = {
   cancel: ['Cancel', '取消', 'キャンセル', '취소'],
   filters: ['Filters', '筛选', '絞り込み', '필터'],
   hasBookmarks: ['Has bookmarks', '包含书签', 'しおりあり', '책갈피 있음'],
-  kindImage: ['Images', '图片', '画像', '이미지'],
-  kindVideo: ['Videos', '视频', '動画', '동영상'],
+  kindImage: ['Image', '图片', '画像', '이미지'],
+  kindVideo: ['Video', '视频', '動画', '동영상'],
   kindAudio: ['Audio', '音频', '音声', '오디오'],
   fileTypes: ['File types', '文件类型', 'ファイルの種類', '파일 형식'],
   clearFilters: ['Clear filters', '清除筛选', '絞り込みを解除', '필터 지우기'],
@@ -137,6 +135,13 @@ const strings = {
   restoreTitle: ['Restore book', '恢复书籍', '本を復元', '책 복원'],
   scanningN: ['Scanning folders… {n}', '正在扫描文件夹… {n}', 'フォルダーを走査中… {n}', '폴더 검색 중… {n}'],
   ready: ['Ready for offline reading', '已可离线阅读', 'オフラインで読めます', '오프라인 읽기 준비 완료'],
+  bsNameAsc: ['Title · ascending', '书名 · 正序', '書名 · 昇順', '책 이름 · 오름차순'],
+  bsNameDesc: ['Title · descending', '书名 · 反序', '書名 · 降順', '책 이름 · 내림차순'],
+  hkHold: ['Hold', '长按', '長押し', '길게'],
+  hkTipMarks: ['Full-screen bookmarks', '全屏书签', '全画面しおり', '전체 화면 책갈피'],
+  hkTipThumbs: ['Full-screen thumbnails', '全屏缩略图', '全画面サムネイル', '전체 화면 미리보기'],
+  more: ['More', '更多', 'その他', '더 보기'],
+  setToolbar: ['Toolbar', '工具栏', 'ツールバー', '도구 모음'],
 };
 export function detect(list) {
   for (const tag of list) {
