@@ -66,6 +66,16 @@ try {
     await wait(() => js(`!controlbar.hidden&&!controlbar.getAnimations().length`), 'control bar shown');
     await js('frame()');
   };
+  // 悬停文件行的播放键，弹出媒体功能面板（上一个 / 下一个媒体、音量、字幕等都在里面）。
+  const openPanel = async () => {
+    await showBar();
+    const [x, y] = await js(
+      `(()=>{const r=document.querySelector('#filebar .fb-play').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+    );
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await wait(() => js(`!!document.querySelector('.mp:popover-open')`), 'media panel');
+  };
+  const MP = (id) => `document.querySelector('.mp [data-id="mp-${id}"]')`;
   const fbName = () => js(`filebar.querySelector('.fb-name')?.textContent??''`);
   const onlyOne = async (what) => assert.ok((await js('on().length')) <= 1, 'Only one media plays: ' + what);
 
@@ -249,13 +259,20 @@ try {
     'The list is now Beta; the main window stays in Alpha',
   );
   await onlyOne('cross-book');
-  // 总控栏右区：本书没有媒体但有当前曲目时可用，停止后禁用。
+  // 文件行的播放行与媒体功能面板：本书没有媒体但有当前曲目时可用，停止后播放行消失（文件行回到图片的名称行）、面板收起。
   await js(`open('Gamma')`);
   await wait(() => js(`bookTitle.textContent==='Gamma'`), 'Gamma');
-  await showBar();
-  assert.equal(await js(`${B('volume')}.disabled`), false, 'A track keeps the media zone enabled');
+  await openPanel();
+  assert.deepEqual(
+    await js(`[!filebar.querySelector('.fb-line').hidden,${MP('mute')}.disabled,${MP('volume')}.disabled]`),
+    [true, false, false],
+    'A track keeps the playback row and the media panel usable',
+  );
   await js(`mvClearQueue();mvCtx.media.queue.setScope('list')`);
-  await wait(() => js(`${B('volume')}.disabled&&${B('mediaNext')}.disabled`), 'no media, no track: disabled');
+  await wait(
+    () => js(`filebar.querySelector('.fb-line').hidden&&!document.querySelector('.mp:popover-open')`),
+    'no media, no track: no playback row, the panel folds',
+  );
 
   // ---- 播放列表的模型：跨书的项与追加、点已在列表里的文件不改列表、两端的跨书、只含书签与书签情况、收藏列表、移除到没有可接续项。
   await js(`open('Alpha')`);
@@ -415,19 +432,22 @@ try {
   await wait(() => js(`elOf('02 song.wav').paused`), 'Space pauses the file bar media');
   assert.equal(await running(), false);
   await js(`mvClearQueue();${B('mode-mixed')}.click()`);
-  assert.ok(await js(`toPage('01.svg')`));
+  assert.ok(await js(`toPage('02 song.wav')`));
+  await js('frame()');
   const at0 = await js('reader.scrollTop');
-  await js(`${B('mediaNext')}.click()`);
+  await openPanel();
+  await tap('.mp [data-id="mp-next"]');
   await wait(
     () =>
       js(
-        `(()=>{const n=node('02 song.wav');return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
+        `(()=>{const n=node('04 clip.webm');return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
       ),
     'next media centred',
   );
   assert.deepEqual(await js(`[on().length,track(),reader.scrollTop!==${at0}]`), [0, null, true], 'Located, not played');
 
   // ---- 书签作用的对象：当前曲目在视窗内时是它，滚开后是视窗中心的页（图片：没有媒体）。
+  assert.ok(await js(`toPage('02 song.wav')`));
   await tap('#reader .page[data-name="02 song.wav"] .mv-head');
   await wait(() => js(`!elOf('02 song.wav').paused`), 'song');
   assert.equal(await js(`mvCtx.media.here()?.page.name`), '02 song.wav');
