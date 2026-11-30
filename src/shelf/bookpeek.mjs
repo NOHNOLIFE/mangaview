@@ -8,9 +8,10 @@
 //
 // 接口（ctx.bookPeek）：
 // - attach(box, resolve, {ready?})：在容器 box 上事件委托：指针移到、键盘焦点进入 box 里的元素时调用 resolve(目标元素)，
-//   返回 {el, book, note?} 即为 el 弹出（note：封面下的一行说明，可省略），返回 null 则不弹；指针离开 box、焦点移出 box 时收起。
+//   返回 {el, book, note?, over?} 即为 el 弹出（note：封面下的一行说明，可省略；over：纵向让开的元素，框排在它的上 / 下方而不盖住它，
+//   如按钮所在的整块总控栏，省略即 el 自己），返回 null 则不弹；指针离开 box、焦点移出 box 时收起。
 //   ready()：所在的面板是否已完全显示（为假时不弹，面板的动画、过渡结束时复查），同 ctx.fileCard.attach。
-// - show(el, {book, note?})：立即为 el 弹出（调用方自己管理停留时，如总控栏的按钮）；内容相同时不重画。
+// - show(el, {book, note?, over?})：立即为 el 弹出（调用方自己管理停留时，如总控栏的按钮）；内容相同时不重画。
 // - hide()：收起。
 import { pageKind, kindIcon } from '../core/model.mjs';
 import { hue } from '../core/match.mjs';
@@ -64,7 +65,7 @@ export function install(ctx) {
   const same = (a, b) => a.el === b.el && a.book === b.book && a.note === b.note;
   function show(el, info, box = null) {
     if (!el?.isConnected || !info?.book) return hide();
-    const next = { el, book: info.book, note: info.note ?? '', box };
+    const next = { el, book: info.book, note: info.note ?? '', over: info.over ?? null, box };
     if (cur && same(cur, next) && card?.matches(':popover-open')) {
       cur.box = box;
       return;
@@ -141,8 +142,9 @@ export function install(ctx) {
     if (!cur.el.isConnected || !r.width || r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) return hide();
     const w = card.offsetWidth,
       h = card.offsetHeight;
-    let y = r.top - GAP - h;
-    if (y < EDGE) y = r.bottom + GAP;
+    const v = cur.over?.isConnected ? cur.over.getBoundingClientRect() : r; // 纵向让开的范围
+    let y = v.top - GAP - h;
+    if (y < EDGE) y = v.bottom + GAP;
     card.style.left = Math.round(Math.min(W - w - EDGE, Math.max(EDGE, r.left + r.width / 2 - w / 2))) + 'px';
     card.style.top = Math.round(Math.min(H - h - EDGE, Math.max(EDGE, y))) + 'px';
   }

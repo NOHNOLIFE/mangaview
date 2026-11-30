@@ -1000,8 +1000,9 @@ try {
   await hover('nextBook');
   assert.equal(await peek(), null, 'Not at once: the pointer has to rest');
   await wait(async () => (await peek())?.name === nextTitle, 'the book card of the next book');
-  const top = await js('document.querySelector("#controlbar [data-id=nextBook]").getBoundingClientRect().top');
-  assert.ok((await peek()).bottom <= top, 'The card is above the button');
+  // 框排在整块总控栏的上方，不盖住文件行（书签、区段、封面按钮）。
+  const top = await js('controlbar.getBoundingClientRect().top');
+  assert.ok((await peek()).bottom <= top, 'The card is above the whole control bar: ' + [(await peek()).bottom, top]);
   assert.equal((await peek()).note, '', 'No note without a shelf filter');
   await shot('controlbar-bookpeek');
   await hover('prevBook');

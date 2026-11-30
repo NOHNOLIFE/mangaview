@@ -329,7 +329,7 @@ export function install(ctx) {
     }
   }
   // 上一本 / 下一本的悬停 / 键盘聚焦提示：书详情框（ctx.bookPeek，shelf/bookpeek.mjs；reader/ 不引用 shelf/，经 ctx，第一次需要时才接上）。
-  // 书是此刻点它会切到的那本（session.mjs 的 neighbor，没有可切的书时不弹）；书架筛选生效时框里写「仅在书架筛选结果内切换」。
+  // 书是此刻点它会切到的那本（session.mjs 的 neighbor，没有可切的书时不弹）；书架筛选生效时框里写「仅在书架筛选结果内切换」；框排在整块总控栏的上方（over），不盖住文件行。
   let peeking = false;
   function wirePeek() {
     if (peeking || !ctx.bookPeek) return;
@@ -338,7 +338,7 @@ export function install(ctx) {
       const el = target.closest?.('.cb-book');
       if (!el || !bar.contains(el)) return null;
       const book = neighbor(el === prevBook ? -1 : 1);
-      return book ? { el, book, note: ctx.filtering() ? t('cbScoped') : '' } : null;
+      return book ? { el, book, note: ctx.filtering() ? t('cbScoped') : '', over: bar } : null;
     });
   }
   function syncScroll() {
