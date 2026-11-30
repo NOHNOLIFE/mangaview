@@ -22,7 +22,7 @@ export function install(ctx, S) {
   const { api, times } = S;
   // ---- 播放位置记忆：随书目记录保存（book.mediaPos，进入备份），已移除的媒体的位置在下次保存时一并清掉。
   const savedPos = (book, page) => {
-    const e = Array.isArray(book.mediaPos) ? book.mediaPos.find((x) => x?.id === page.name) : null;
+    const e = book.mediaPos.find((x) => x?.id === page.name);
     return Number.isFinite(e?.t) && e.t > 0 ? e.t : 0;
   };
   const resume = (book, page) => times.get(page) ?? savedPos(book, page);
@@ -34,12 +34,7 @@ export function install(ctx, S) {
     const book = p.book,
       d = api.duration(p),
       v = Number.isFinite(t) && t > 0.5 && !(d && d - t < POS_END) ? Math.round(t * 1000) / 1000 : 0;
-    const next = upsertById(
-      Array.isArray(book.mediaPos) ? book.mediaPos : [],
-      new Set(book.pages.map((x) => x.name)),
-      p.page.name,
-      v ? { t: v } : null,
-    );
+    const next = upsertById(book.mediaPos, new Set(book.pages.map((x) => x.name)), p.page.name, v ? { t: v } : null);
     if (!next) return;
     book.mediaPos = next;
     dirtyBooks.add(book);

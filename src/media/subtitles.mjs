@@ -45,17 +45,12 @@ export function install(ctx) {
   function chosen(p) {
     const list = subsOf(p.page);
     if (!list.length) return null;
-    const e = Array.isArray(p.book.subPick) ? p.book.subPick.find((x) => x?.id === p.page.name) : null;
+    const e = p.book.subPick.find((x) => x?.id === p.page.name);
     return list.includes(e?.f) ? e.f : defaultSub(fileOf(p.page), list);
   }
   function choose(p, file) {
     const book = p.book,
-      next = upsertById(
-        Array.isArray(book.subPick) ? book.subPick : [],
-        new Set(book.pages.map((x) => x.name)),
-        p.page.name,
-        { f: file },
-      );
+      next = upsertById(book.subPick, new Set(book.pages.map((x) => x.name)), p.page.name, { f: file });
     if (next) {
       book.subPick = next;
       ctx.persist(book);
