@@ -237,7 +237,8 @@
   color: var(--accent);
 }
 /* 可多选的图标按钮选中时：按下（强调色淡底、强调色图标）并在图标右上角带一个小勾（实心强调色圆底、深色勾），未选中时没有。 */
-.cb-btn .i.pick-check {
+.cb-btn .i.pick-check,
+.icon-btn .i.pick-check {
   position: absolute;
   top: 2px;
   right: 2px;
@@ -251,7 +252,8 @@
   box-shadow: 0 0 0 1.5px var(--solid);
   visibility: hidden;
 }
-.cb-btn[aria-pressed='true'] > .i.pick-check {
+.cb-btn[aria-pressed='true'] > .i.pick-check,
+.icon-btn[aria-pressed='true'] > .i.pick-check {
   visibility: visible;
 }
 .dial-pop:popover-open {

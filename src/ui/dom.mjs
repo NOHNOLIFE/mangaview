@@ -1,5 +1,5 @@
 // 通用 DOM 小工具：取元素与三个主要区域（正文、缩略图栏、书架页）、建元素 / 图标 / 图标按钮（make 建的 button 默认 type=button）、
-// 换图标与提示（setIcon / setLabel）、鼠标点击不夺焦点（keepFocus）、有没有打开的对话框（openDialog）、浮动面板的淡出，
+// 换图标与提示（setIcon / setLabel）、可多选按钮的小勾（pickCheck）、鼠标点击不夺焦点（keepFocus）、有没有打开的对话框（openDialog）、浮动面板的淡出，
 // 提示条（notice）、异步动作的统一出错提示（safe）、复制到剪贴板、长按进度环（holdRing）。
 import { t } from '../core/locale.mjs';
 export const $ = (id) => document.getElementById(id),
@@ -35,6 +35,13 @@ export const setIcon = (el, name) => el.querySelector('use')?.setAttribute('href
 export function setLabel(el, text) {
   if (el.title !== text) el.title = text;
   if (el.getAttribute('aria-label') !== text) el.setAttribute('aria-label', text);
+}
+// 可多选的图标按钮：在图标右上角加一个小勾（.pick-check，按下 aria-pressed 时才显示，样式 reader/controlbar.css）。返回 el。
+export function pickCheck(el) {
+  const check = icon('check');
+  check.classList.add('pick-check');
+  el.append(check);
+  return el;
 }
 // 鼠标点击不夺键盘焦点（键盘照常能聚焦）：画中画、音频卡片上不该把焦点从正文抢走的按钮。返回 el。
 export function keepFocus(el) {

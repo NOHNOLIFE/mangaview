@@ -58,7 +58,7 @@ function place(menu, button) {
 
 export function favorites(ctx, { root, button, size, onClose = () => {} }) {
   const { t, fmt, make } = ctx;
-  const F = () => ctx.media.queue.favorites;
+  const favs = () => ctx.media.queue.favorites;
   const menu = make('div', 'pip-menu');
   menu.popover = 'auto';
   menu.setAttribute('role', 'menu');
@@ -72,19 +72,19 @@ export function favorites(ctx, { root, button, size, onClose = () => {} }) {
   const isOpen = () => menu.matches(':popover-open');
   const close = () => isOpen() && menu.hidePopover();
   const pm = presetMenu(ctx, button, menu, {
-    items: () => F().list(),
-    current: () => F().current()?.id,
-    modified: () => !!F().current()?.modified,
+    items: () => favs().list(),
+    current: () => favs().current()?.id,
+    modified: () => !!favs().current()?.modified,
     sub: (f) => fmt('pipFavCount', { n: f.count }),
     addLabel: () => t('pipFavSave'),
-    addDisabled: () => !F().defaultName(),
-    defaultName: () => F().defaultName(),
-    create: (name) => F().save(name),
-    tryApply: (f) => F().load(f.id),
-    update: (f) => F().update(f.id),
-    rename: (f, name) => F().rename(f.id, name),
-    remove: (f) => F().remove(f.id),
-    leave: () => F().leave(),
+    addDisabled: () => !favs().defaultName(),
+    defaultName: () => favs().defaultName(),
+    create: (name) => favs().save(name),
+    tryApply: (f) => favs().load(f.id),
+    update: (f) => favs().update(f.id),
+    rename: (f, name) => favs().rename(f.id, name),
+    remove: (f) => favs().remove(f.id),
+    leave: () => favs().leave(),
     blank: () => ctx.media.queue.clear(),
     blankDisabled: () => !size(),
     changed() {},

@@ -370,8 +370,8 @@ export function install(ctx, S) {
     setItems(keep);
   });
   ctx.on('marks', (book) => touches(book) && emit('list'));
-  // 影音折叠模式开关变了：折叠随之变化（media/sections.mjs 在同一事件里更新 S.only，等它之后再通知）。
-  ctx.on('transport', (key) => key === 'sectionsMedia' && queueMicrotask(() => emit('list')));
+  // 影音折叠模式开关变了：折叠随之变化（S.only 直接读 ctx.transport.sectionsMedia，事件到达时已是新值）。
+  ctx.on('transport', (key) => key === 'sectionsMedia' && emit('list'));
   ctx.on('synced', (book, keys) => {
     if (touches(book) && keys.some((k) => k === 'bookmarks' || k === 'pages')) emit('list');
   });

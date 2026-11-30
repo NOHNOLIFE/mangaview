@@ -301,6 +301,9 @@ body:has(> .pip) {
   display: flex;
   gap: 2px;
 }
+.pip-pop .icon-btn {
+  position: relative;
+}
 /* 整理顺序的二级按钮：竖排的排序选项（ui/sortmenu.css：图标 + 短描述，点一次整理一次）。 */
 .pip-pop.pip-sort:popover-open {
   flex-direction: column;
