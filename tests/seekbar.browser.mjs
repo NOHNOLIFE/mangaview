@@ -77,8 +77,8 @@ await browserTest(
     );
 
     // ---- 合并进度条（替身 ctx.media.merge）：01 one（0–4）+ 02 two（0–3），轴长 7 秒。
-    await js(`(()=>{const b=mvCtx.current,p1=b.pages.find(p=>p.name==='01 one.webm'),p2=b.pages.find(p=>p.name==='02 two.webm');window.seeks=[];
-      mvCtx.media.merge={timelineOf:(p)=>p.page===p1||p.page===p2?{spans:[{book:b,page:p1,a:0,b:4},{book:b,page:p2,a:0,b:3}]}:null,seek:(s,t)=>seeks.push([s.page.name,+t.toFixed(1)])};
+    await js(`(()=>{const b=mvCtx.current,p1=b.pages.find(p=>p.name==='01 one.webm'),p2=b.pages.find(p=>p.name==='02 two.webm');window.seeks=[];window.realMerge=mvCtx.media.merge;
+      mvCtx.media.merge={on:true,minutes:30,force:false,pending:null,watch:()=>()=>{},join:()=>null,set(){},timelineOf:(p)=>p.page===p1||p.page===p2?{spans:[{book:b,page:p1,a:0,b:4},{book:b,page:p2,a:0,b:3}]}:null,seek:(s,t)=>seeks.push([s.page.name,+t.toFixed(1)])};
       mvCtx.emit('media','merge');})()`);
     await wait(
       () => js(`filebar.querySelector('.fb-time .mv-clock').textContent.endsWith('/ 0:07')`),
@@ -126,7 +126,7 @@ await browserTest(
     );
     await shot('seekbar-pip');
     // 合并关闭（timelineOf 不再给出）：回到这个文件自己的轴。
-    await js(`delete mvCtx.media.merge;mvCtx.emit('media','merge');`);
+    await js(`mvCtx.media.merge=realMerge;mvCtx.emit('media','merge');`);
     await wait(
       () =>
         js(

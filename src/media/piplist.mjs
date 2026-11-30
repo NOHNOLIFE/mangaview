@@ -23,8 +23,8 @@
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
 // - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.within(窗口, {thumb})，放不下时退回 title）。
-// playlist(ctx, {win, root, peeker, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band, box), hide(), pin(), width(), lang(), destroy()}；
-// peeker(类名, busy, changed) 为 pipview.mjs 的浮出控制，busy() 为真时列表不收起（底部一行的弹出层开着），check() 在它变化后补收起；
+// playlist(ctx, {win, root, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band, box), hide(), pin(), width(), lang(), destroy()}；
+// 浮出的状态机见 ui/peeker.mjs；busy() 为真时列表不收起（底部一行的弹出层开着），check() 在它变化后补收起；
 // pin() 在「固定」切换后调用；hover 的 band 为指针在功能栏的高度范围内、box 为面板的矩形（调用方缓存，指针移动时不读布局）；over(e) 为指针在已显示的列表上；info() → {n 项数, books 书的本数}；
 // width() 为列表的当前宽度。
 import { extend } from '../core/lang.mjs';
@@ -32,6 +32,7 @@ import { shownName, stem } from '../core/model.mjs';
 import { span, centerTop, revealTop, listRows, sideWidth, docks, sideRoom, SIDE } from '../core/pip.mjs';
 import { runsOf } from '../core/playlist.mjs';
 import { keepFocus } from '../ui/dom.mjs';
+import { peeker } from '../ui/peeker.mjs';
 import { midName } from '../reader/view.mjs';
 
 extend({
@@ -52,7 +53,7 @@ const ROW = 32, // 行高（与 piplist.css 一致）
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 piplist.css 的淡入长）
   KEY_STEP = 16; // 调宽手柄聚焦时 ← → 每次调整的宽度
 
-export function playlist(ctx, { win, root, peeker, busy = () => false }) {
+export function playlist(ctx, { win, root, busy = () => false }) {
   const { t, make, icon } = ctx;
   const Q = () => ctx.media.queue;
   const side = make('div', 'pip-side'),
@@ -74,6 +75,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     resizing = false;
   const docked = () => root.classList.contains('side-docked');
   const peek = peeker(
+    root,
     'list-peek',
     () => resizing || side.matches(':hover') || side.matches(':focus-within') || busy(),
     settle,
