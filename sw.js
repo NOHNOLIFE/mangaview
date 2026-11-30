@@ -10,6 +10,7 @@ const shell = [
     'src/app.mjs',
     'src/core/async.mjs',
     'src/core/backup.mjs',
+    'src/core/barmarks.mjs',
     'src/core/books.mjs',
     'src/core/control.mjs',
     'src/core/cycle.mjs',

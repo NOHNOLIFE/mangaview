@@ -182,7 +182,7 @@ export function trackBar(
   function marks(book = null) {
     const p = player();
     if (book && tg?.book !== book && !seek.axis?.spans?.some((s) => s.book === book)) return;
-    P().drawMarks?.(seek.bar, p, merged(p), (s, f) => {
+    P().drawMarks(seek.bar, p, merged(p), (s, f) => {
       if (!p) return;
       if (!f || (f.page === p.page && f.book === p.book)) return P().api.seek(p, s);
       const span = seek.axis?.spans?.find((x) => x.page === f.page && x.book === f.book && s >= x.a && s <= x.b);

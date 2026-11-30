@@ -1,4 +1,4 @@
-// 进度条的时间轴（纯函数，media/shell.mjs、media/marks.mjs、media/trackbar.mjs、media/peek.mjs、media/filecard.mjs 调用，
+// 进度条的时间轴（纯函数，media/shell.mjs、media/marks.mjs（布局在 core/barmarks.mjs）、media/trackbar.mjs、media/peek.mjs、media/filecard.mjs 调用，
 // tests/core/timeline.test.mjs 覆盖）：进度条显示的是一条时间轴 {spans: [{book, page, a, b}]}，每个 span 是某个媒体页的一段实际时间 [a, b]（秒），
 // 各 span 首尾相接；轴上的位置 u（秒）↔（文件, 时间 t）互相换算，总长 = Σ(b − a)。
 // 三种情况都用它表示：整个文件（whole，一个 span；一个文件自己的轴由 ownLine 在整个文件与区段并集之间选）、开着影音折叠模式且文件有自己的区段（ofRanges，区段并集，多个 span、同一页）、

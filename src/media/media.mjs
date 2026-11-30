@@ -27,7 +27,7 @@
 // position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
 // stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
 // queue 播放列表；subtitles 外挂字幕。
-// 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装）。
+// 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装，建好 ctx.player 后经 ctx.marks.attachPlayer 登记）。
 import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
 import { addIcons } from '../ui/icons.mjs';
@@ -79,7 +79,7 @@ export function install(ctx) {
   //   stage.mjs：stage hosted host lift unlift playerOf letGo unpark seat chooseStage stageChanged；track.mjs：select release after stop inView target current here pick；
   //   readfocus.mjs：focusFile land focusSoon；
   //   autoplay.mjs：autoplayOn；keys.mjs：hold；driver.mjs：press mark markNow on pause changed notify finished claim；
-  //   queue.mjs：proceed ensure routeItems playItem；merge.mjs：onDuration mergeNext takeWarm；marks.mjs（书签模块安装）：drawPlayer drawBar。
+  //   queue.mjs：proceed ensure routeItems playItem；merge.mjs：onDuration mergeNext takeWarm；marks.mjs（书签模块安装）：drawPlayer drawBar attachPlayer。
   // 播放器对象 p 的全部字段在 shell.mjs build() 里一次声明（含 by、hop 等的含义）。
   const S = {
     players: new Map(), // 正文里的媒体页节点 → 播放器
@@ -209,6 +209,7 @@ export function install(ctx) {
     },
     api,
   };
+  ctx.marks.attachPlayer(ctx.player); // 进度条上的书签标记与添加书签按钮（marks.mjs）
   driver(ctx, S);
   queue(ctx, S);
   subtitles(ctx);
