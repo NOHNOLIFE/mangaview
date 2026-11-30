@@ -5,7 +5,12 @@ import { sourceOf } from '../core/sources.mjs';
 import { norm } from '../core/match.mjs';
 import { artRatio, knownRatio, ART_RATIO } from '../media/art.mjs';
 import { middle } from '../ui/middle.mjs';
-// 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标与区段范围；按文件名搜索、按类型过滤；
+import { virtMark } from '../ui/virtmark.mjs';
+import { isVirtual } from '../core/virtual.mjs';
+import { install as picks } from './overview-pick.mjs';
+// 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标；按文件名搜索、按类型过滤；
+// 多选与编辑（右键点选、批量操作菜单、虚拟书的拖动排序，overview-pick.mjs）；虚拟书的书名前带虚拟书标识（ui/virtmark.mjs）；
+// 编辑（移动、移除、添加）使页表变了时（'marks'）按页名对应新旧格子：还在的原地保留（只改序号与位置），没了的撤掉，选中项与阅读位置留在原来的页上；
 // 视频、音频的格子上按中键在画中画里打开并播放（ui/middle.mjs middle，不关闭全屏缩略图）。
 // 显示模式（偏好 ovPagesView，ui/viewmode.mjs）：全图显示与填充都是规整网格，瀑布流按页面比例排。
 // 网格：列宽不小于 MIN_COL；格子比例取本书已知页面比例的中位数（限制在 0.7 ~ 1.6），打开期间不变，图片加载不会挪动格子。
@@ -41,18 +46,24 @@ export function install(ctx, { sheet }) {
     follow = false,
     hays = [],
     owner = new Map(), // 被折叠的页 → 代表它的折叠块（段内第一页）的序号
+    names = [], // 排版时各页的页名（页表变了时按页名对应新旧格子）
     pm = new Map(),
     keyed = false; // 这次选中来自键盘移动：选中后为它弹出文件详情框
   const nodes = new Map();
+  let pk;
   const masonry = () => thumbs.mode() === 'masonry';
   const thumbs = sheet('overview', ['v', ']'], 'ov-grid', {
     find: 'ovFindPages',
     view: 'ovPagesView',
+    bulk: true,
+    escape: () => pk.escape(),
     setup() {
       const b = ctx.current;
       if (!b?.pages.length) return false;
       book = b;
-      thumbs.name.textContent = thumbs.name.title = ctx.title(b);
+      names = b.pages.map((p) => p.name);
+      thumbs.name.title = ctx.title(b);
+      thumbs.name.replaceChildren(...(isVirtual(b) ? [virtMark()] : []), ctx.title(b));
       here = view.position()?.i ?? 0;
       sel = here;
       ratio = cellRatio(b.pages);
@@ -60,11 +71,13 @@ export function install(ctx, { sheet }) {
       artFor(b);
       hays = [];
       pm = ctx.marks.pages(b) ?? new Map();
+      pk?.reset();
       return true;
     },
     show() {
       follow = false;
       layout();
+      pk.sync();
       here = owner.get(here) ?? here;
       sel = owner.get(sel) ?? sel;
       if (!items[sel]) sel = shown[0] ?? sel;
@@ -114,6 +127,7 @@ export function install(ctx, { sheet }) {
       const all = !thumbs.filtered();
       layout();
       thumbs.none(!shown.length);
+      pk.sync(); // 点选只保留仍在结果里的
       const to = all ? here : items[sel] ? sel : (owner.get(sel) ?? shown[0]);
       if (items[to]) {
         if (all) {
@@ -128,6 +142,7 @@ export function install(ctx, { sheet }) {
       paint();
     },
     cleanup() {
+      pk?.cleanup();
       ctx.fileCard.hide();
       for (const i of [...nodes.keys()]) drop(i);
       items = [];
@@ -147,6 +162,7 @@ export function install(ctx, { sheet }) {
   }
   const sc = thumbs.scroller,
     grid = thumbs.body;
+  pk = picks(ctx, thumbs, { book: () => book, items: () => items, shown: () => shown, nodes, sc, grid });
   function layout() {
     const pages = book?.pages || [],
       W = sc.clientWidth,
@@ -207,12 +223,14 @@ export function install(ctx, { sheet }) {
     Object.assign(node.style, { left: it.x + 'px', top: it.y + 'px', width: it.w + 'px', height: it.h + 'px' });
     node.classList.toggle('tall', it.tall);
   }
-  function drop(i) {
-    const node = nodes.get(i),
-      f = node.firstChild;
+  function free(node) {
+    const f = node.firstChild;
     if (f.release) f.release();
     else release(f);
     node.remove();
+  }
+  function drop(i) {
+    free(nodes.get(i));
     nodes.delete(i);
   }
   function paint() {
@@ -248,6 +266,7 @@ export function install(ctx, { sheet }) {
       if (!node) {
         node = make('div', 'ov-item');
         node.dataset.i = i;
+        node.dataset.name = page.name;
         node.setAttribute('role', 'option');
         if (pageKind(page) === 'image') node.title = shownName(page); // 视频、音频显示文件详情框
 
@@ -256,6 +275,7 @@ export function install(ctx, { sheet }) {
         node.classList.toggle('here', i === here);
         node.setAttribute('aria-selected', String(i === sel));
         badge(node, i);
+        pk.paint(node, i);
         place(node, i);
         grid.append(node);
         nodes.set(i, node);
@@ -350,10 +370,58 @@ export function install(ctx, { sheet }) {
     node.querySelector(':scope>.mk')?.remove();
     if (m) node.append(ctx.marks.badge(m));
   }
+  // 页表变了（虚拟书的移动、移除、添加，别的窗口的改动）：按页名对应新旧格子，选中项与阅读位置留在原来的页上；
+  // 还在的格子原地保留（只改序号与位置，不重读图），没了的撤掉，折叠块按新的段重建。页表没变（只是书签变了）只更新角标与说明。
+  function refresh() {
+    const b = book,
+      was = names,
+      off = items[sel] ? items[sel].y - sc.scrollTop : null;
+    names = b.pages.map((p) => p.name);
+    if (!names.length) return thumbs.reload(); // 没有内容了：关闭
+    const at = new Map(names.map((n, i) => [n, i])),
+      selName = was[sel],
+      old = [...nodes];
+    nodes.clear();
+    for (const [i, node] of old) {
+      const j = node.classList.contains('fold') ? undefined : at.get(node.dataset.name);
+      if (j === undefined || was[i] !== node.dataset.name) {
+        free(node);
+        continue;
+      }
+      node.dataset.i = j;
+      node.querySelector(':scope>.ov-n').textContent = String(j + 1);
+      nodes.set(j, node);
+    }
+    hays = [];
+    pm = ctx.marks.pages(b) ?? new Map();
+    layout();
+    for (const [i, node] of [...nodes]) {
+      const it = items[i];
+      if (!it || !!it.fold !== node.classList.contains('fold')) drop(i);
+      else if (!it.fold) badge(node, i);
+    }
+    here = view.position()?.i ?? 0;
+    here = owner.get(here) ?? here;
+    sel = at.get(selName) ?? here;
+    sel = owner.get(sel) ?? sel;
+    if (!items[sel]) sel = shown[0] ?? sel;
+    thumbs.none(!shown.length);
+    for (const [i, node] of nodes) {
+      node.classList.toggle('here', i === here);
+      node.classList.toggle('sel', i === sel);
+      node.setAttribute('aria-selected', String(i === sel));
+    }
+    if (off != null && items[sel]) sc.scrollTop = items[sel].y - off;
+    thumbs.pos.textContent = fmt('ovPos', { n: sel + 1, m: items.length });
+    pk.sync();
+    paint();
+  }
   ctx.on('marks', (b) => {
     if (!thumbs.dialog.open || b !== book) return;
+    if (b.pages.length !== names.length || b.pages.some((p, i) => p.name !== names[i])) return refresh();
     pm = ctx.marks.pages(b);
     for (const [i, node] of nodes) badge(node, i);
+    pk.sync();
   });
   function select(i, scroll = true) {
     if (!items[i]) return;
@@ -446,6 +514,7 @@ export function install(ctx, { sheet }) {
     thumbs.none(!shown.length);
     select(sel);
     paint();
+    pk.sync();
   });
   return thumbs;
 }

@@ -16,6 +16,11 @@ import {
   removePages,
   referring,
   dropOrigin,
+  clips,
+  lostNames,
+  dropSlot,
+  movesPages,
+  stayAt,
 } from '../../src/core/virtual.mjs';
 
 const src = (id, names) => ({ id, pages: names.map((name) => ({ name, w: 800, h: 1120 })), sources: [{ key: '' }] });
@@ -208,4 +213,78 @@ test('dropOrigin removes the pages that came from a deleted book from every virt
   assert.equal(fullOf(v2).length, 0);
   assert.equal(v3.pages.length, 1);
   assert.deepEqual(dropOrigin([v1, v2, v3], 'B'), []);
+});
+
+test('clips: runs of adjacent pages with the same clip id; pages without one are no clip', () => {
+  const pages = [{ clip: 'x' }, { clip: 'x' }, { clip: 'y' }, {}, { clip: 'x' }, { clip: 'x' }, { clip: 'x' }];
+  assert.deepEqual(clips(pages), [
+    { from: 0, to: 1, clip: 'x' },
+    { from: 2, to: 2, clip: 'y' },
+    { from: 4, to: 6, clip: 'x' },
+  ]);
+  assert.deepEqual(clips([]), []);
+  const v = vbook(makePages([ref('A', '1.png'), ref('A', '2.png')]));
+  v.pages.push(...makePages([ref('B', 'x.png')]));
+  assert.deepEqual(
+    clips(v.pages).map((c) => [c.from, c.to]),
+    [
+      [0, 1],
+      [2, 2],
+    ],
+    'One add is one clip',
+  );
+});
+
+test('lostNames: the names of the pages that cannot be shown', () => {
+  const v = vbook(makePages([ref('A', '1.png'), ref('B', 'x.png')]));
+  assert.deepEqual(lostNames(v), []);
+  settleRefs(v, (b) => b.id !== 'B');
+  assert.deepEqual(lostNames(v), [fullOf(v).find((p) => p.ref.book === 'B').name]);
+});
+
+test('dropSlot: the nearest cell, before it left of its centre and after it right of the centre', () => {
+  // Two rows of three 100 x 100 cells (gap 10); the last cell stands for pages 5..6 (a fold block).
+  const cells = [0, 1, 2, 3, 4, 5].map((k) => ({
+    x: (k % 3) * 110,
+    y: Math.floor(k / 3) * 110,
+    w: 100,
+    h: 100,
+    at: k,
+    end: k === 5 ? 6 : k,
+  }));
+  assert.deepEqual(dropSlot(cells, 10, 10), { cell: 0, after: false, at: 0 });
+  assert.deepEqual(dropSlot(cells, 90, 50), { cell: 0, after: true, at: 1 });
+  assert.deepEqual(dropSlot(cells, 115, 20), { cell: 1, after: false, at: 1 });
+  assert.deepEqual(dropSlot(cells, 105, 20), { cell: 0, after: true, at: 1 }, 'In the gap: the nearer cell');
+  assert.deepEqual(dropSlot(cells, 300, 60), { cell: 2, after: true, at: 3 });
+  assert.deepEqual(dropSlot(cells, 5000, 5), { cell: 2, after: true, at: 3 }, 'Right of the row: after its last cell');
+  assert.deepEqual(dropSlot(cells, 5, 5000), { cell: 3, after: false, at: 3 }, 'Below the grid: the nearest cell');
+  assert.deepEqual(
+    dropSlot(cells, 280, 160),
+    { cell: 5, after: true, at: 7 },
+    'After a fold block: after its last page',
+  );
+  assert.deepEqual(dropSlot(cells, 230, 160), { cell: 5, after: false, at: 5 }, 'Before a fold block: its first page');
+  assert.equal(dropSlot([], 10, 10), null);
+});
+
+test('movesPages: a drop that leaves the order alone is not a move', () => {
+  const v = vbook(makePages([ref('A', '1.png'), ref('A', '2.png'), ref('A', '3.png')])),
+    [p0, p1, p2] = v.pages.map((p) => p.name),
+    full = fullOf(v);
+  assert.equal(movesPages(full, v.pages, [p1], 1), false, 'Dropped before itself');
+  assert.equal(movesPages(full, v.pages, [p1], 2), false, 'Dropped right after itself');
+  assert.equal(movesPages(full, v.pages, [p0, p1], 'start'), false);
+  assert.equal(movesPages(full, v.pages, [p2], 'end'), false);
+  assert.equal(movesPages(full, v.pages, [p0], 'end'), true);
+  assert.equal(movesPages(full, v.pages, [p2], 0), true);
+});
+
+test('stayAt: the reading position stays on its page; a removed page falls back to the next, then the previous', () => {
+  const old = ['a', 'b', 'c', 'd'];
+  assert.equal(stayAt(old, ['d', 'a', 'c'], 'c'), 'c', 'Moved pages keep the reading page');
+  assert.equal(stayAt(old, ['a', 'c', 'd'], 'b'), 'c', 'Removed: the next page that is left');
+  assert.equal(stayAt(old, ['a', 'b'], 'c'), 'b', 'Nothing after it: the previous page');
+  assert.equal(stayAt(old, [], 'a'), null);
+  assert.equal(stayAt(old, ['a'], 'zz'), null, 'Not a page of this book');
 });

@@ -386,3 +386,136 @@
     order: 1;
   }
 }
+
+/* 多选与编辑（overview-pick.mjs）：点选的页是多选的蓝色（--pick）粗描边与淡蓝罩层、一个打勾圆标（样式同书架，.pick-mark 在 shelf.css），
+   与「正在读」（强调色描边）、选中 / 悬停（强调色描边，缩小）叠加时蓝色在内圈。 */
+.ov-item.picked {
+  box-shadow: 0 0 0 3px var(--pick);
+}
+.ov-item.picked::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--pick-soft);
+  pointer-events: none;
+}
+.ov-item.picked.here,
+.ov-item.picked.sel {
+  box-shadow:
+    0 0 0 3px var(--pick),
+    0 0 0 6px var(--accent),
+    0 8px 22px rgba(0, 0, 0, 0.55);
+}
+.ov-item > .pick-mark {
+  z-index: 2;
+  top: 6px;
+  right: 6px;
+  bottom: auto;
+  width: 22px;
+  height: 22px;
+}
+.ov-item > .pick-mark .i {
+  width: 14px;
+  height: 14px;
+}
+/* 虚拟书里每个片段的首页的片段标记（--virt）；右键点它即点选整个片段。 */
+.ov-clip {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--virt);
+  color: #1d1230;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+.ov-clip .i {
+  width: 15px;
+  height: 15px;
+}
+/* 前置标记（ctx.range.front()）：对应页的格子左缘一道「[」，只读。 */
+.ov-item.front::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  width: 14px;
+  border: 4px solid var(--virt);
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+  pointer-events: none;
+}
+.ov-item.front.tall::after {
+  height: auto;
+  background: none;
+}
+/* 拖动排序：格子之间的插入位置与跟着指针的选中数。 */
+.ov-grid.dragging {
+  cursor: grabbing;
+}
+.ov-drop {
+  position: absolute;
+  z-index: 3;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--virt);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.ov-ghost {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 13px;
+  background: var(--pick);
+  color: var(--pick-ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 26px;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+/* 标题行：虚拟书的标识（样式在 ui/virtmark.css，这里只管位置）与「N 页不可用」。 */
+.ov-title .virt-mark {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.ov-note {
+  flex: none;
+  color: var(--warn);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ov-bulk {
+  position: relative;
+}
+/* 批量操作菜单（同书架）：顶部一行已选页数（多选的蓝色圆点）与「退出多选」，其下是各项。 */
+.ov-bulk-pop {
+  min-width: 220px;
+}
+.ov-bulk .nbadge {
+  background: var(--pick);
+  color: var(--pick-ink);
+}
+.ov-bulk-pop .bulk-exit {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  color: var(--text);
+}
+.ov-bulk-pop .bulk-exit .i {
+  width: 16px;
+  height: 16px;
+}

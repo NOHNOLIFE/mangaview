@@ -13,6 +13,8 @@
 // - 当前文件（文件栏显示的文件，长按 A / D 作用的对象）：有当前曲目时就是它（播放或暂停、在不在视窗里、在不在本书都一样，
 //   滚动、切书、暂停都不换），没有当前曲目时是阅读焦点所在的页。空格与文件栏的播放键作用的对象可以不同。
 // - 书签作用的对象（书签快捷键、右键书签面板）：当前曲目在本书且中线在视窗内时是它，否则是阅读焦点所在的页。
+// - 点选（全屏缩略图的多选，交互同书架多选）：右键点选 / 取消一页（pickAt），Shift+右键选中从上一次点选到这里的一段（pickRange，按显示顺序，
+//   上一次点选的不在显示的结果里时只选这一页）；点选的集合只保留仍在显示的结果里的（keepPicked），整个片段点选或取消（pickGroup）。
 import { unfolded } from './fold.mjs';
 export const PICKS = new Set(['press', 'play', 'switch']);
 // 事件之后的当前曲目：e = {type, player?, auto?, inView?, full?}；auto：当前曲目由自动播放开始、用户尚未接手。
@@ -53,3 +55,42 @@ export const fileTarget = (track, focus) => track ?? focus ?? null;
 // 书签作用的对象：当前曲目在本书（inBook）且中线在视窗内（inView）时是它，否则阅读焦点所在的页；都没有为 null。
 export const markTarget = (track, { inBook = false, inView = false } = {}, focus = null) =>
   track && inBook && inView ? track : (focus ?? null);
+
+// 点选的范围：order（显示顺序的 id 列表）里 from 到 to 之间（含两端）的 id；from 不在列表里时只有 to，to 不在时为空。
+export function pickRange(order, from, to) {
+  const a = order.indexOf(from),
+    b = order.indexOf(to);
+  if (b < 0) return [];
+  if (a < 0) return [to];
+  return order.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+// 点选一项：返回新的 {picked, anchor}（不改传入的集合）。shift 且有上一次点选的（anchor）：并入它到这一项的一段；否则这一项已选就取消、未选就选上。
+// 不在 order 里的项（折叠块、被搜索与类型筛选掉的）点不中，原样返回。
+export function pickAt(order, picked, anchor, id, shift = false) {
+  if (!order.includes(id)) return { picked, anchor };
+  const next = new Set(picked);
+  if (shift && anchor != null) for (const x of pickRange(order, anchor, id)) next.add(x);
+  else if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return { picked: next, anchor: id };
+}
+// 一组项（如一个片段）一起点选：全都已选就一起取消，否则全部选上。ids 只取 order 里有的。
+export function pickGroup(order, picked, ids) {
+  const own = ids.filter((x) => order.includes(x)),
+    next = new Set(picked);
+  if (!own.length) return { picked, anchor: null };
+  const all = own.every((x) => next.has(x));
+  for (const x of own) all ? next.delete(x) : next.add(x);
+  return { picked: next, anchor: own[0] };
+}
+// 点选的集合只保留仍在显示的结果（order）里的；上一次点选的不在了就清掉。
+export function keepPicked(order, picked, anchor) {
+  const here = new Set(order),
+    next = new Set([...picked].filter((x) => here.has(x)));
+  return {
+    picked: next.size === picked.size ? picked : next,
+    anchor: anchor != null && here.has(anchor) ? anchor : null,
+  };
+}
+// 已点选的项按显示顺序排好。
+export const pickedIn = (order, picked) => order.filter((x) => picked.has(x));

@@ -8,6 +8,7 @@ import { install as shelfmarks } from './overview-marks.mjs';
 // · 全屏书架书签：书架书签列表顶部的按钮，或快捷键 C / [。阅读列表里各书的书签按书分组。
 // 标题行的「显示模式」按钮（ui/viewmode.mjs）在全图显示（等大的格子、完整显示，默认）/ 填充（等大的格子、等比放大裁剪）/ 瀑布流之间轮换，
 // 两个界面各存各的（布局类偏好 ovPagesView / ovMarksView）。
+// 全屏缩略图可多选与编辑：右键点选页，标题行的「批量操作」添加到虚拟书，虚拟书里还能移动、移除、拖动排序（overview-pick.mjs）。
 // 面板里 WASD / 方向键按网格行列（瀑布流按列）移动选中；鼠标移到哪格就选中哪格，悬停与键盘共用同一个选中样式（缩小 + 描边，不遮挡相邻格）。
 // 空格 / Enter 或点击跳过去并关闭。
 // 标题行的搜索框：输入即过滤，键盘选择只在结果内移动；打开时焦点仍在列表上，/ 或 Ctrl+F 聚焦搜索框，搜索框内 Esc 先清空并回到列表。
@@ -17,7 +18,7 @@ import { install as shelfmarks } from './overview-marks.mjs';
 // 标题行右侧依次是搜索框、过滤、显示模式、书架（橙色加宽的按钮）、关闭；不显示按键说明（键位见键鼠操作图示）。
 // 标题行的书架按钮（或 B）在上层打开书架，全屏界面留在下面：书架里切书时全屏缩略图跟着换成新书，关闭书架后回到全屏界面（全屏书签按书架的最新状态重排）。
 // 两个全屏界面与缩略图栏里的视频、音频（全屏书签里是视频、音频书签）悬停或键盘选中时显示文件详情框（media/filecard.mjs），不设提示。
-// 本文件是入口：文案、图标、按顺序装配面板外壳（overview-sheet.mjs）、全屏缩略图（overview-pages.mjs）、全屏书架书签（overview-marks.mjs），
+// 本文件是入口：文案、图标、按顺序装配面板外壳（overview-sheet.mjs）、全屏缩略图（overview-pages.mjs，多选与编辑在 overview-pick.mjs）、全屏书架书签（overview-marks.mjs），
 // 以及缩略图栏顶部的打开按钮和缩略图栏的文件详情框。
 extend({
   pvOpenLabel: ['Full screen', '全屏缩略图', '全画面で表示', '전체 화면'],
@@ -76,6 +77,7 @@ export function install(ctx) {
   pvSync();
   ctx.on('select', pvSync);
   ctx.on('books', pvSync);
+  ctx.on('marks', (b) => b === ctx.current && pvSync()); // 虚拟书编辑后页数变了
   ctx.on('lang', pvSync);
   // 缩略图栏里的视频、音频：悬停 / 聚焦时显示文件详情框（media/filecard.mjs），取代提示；浮出的缩略图栏淡入完成后才弹。
   const nav = document.getElementById('preview');

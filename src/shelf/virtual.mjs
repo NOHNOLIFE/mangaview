@@ -3,7 +3,7 @@
 //   create({title, items, where?}) → 书、append(书, items, where = 'end' | 'start') → 新加的页（失效的原页不收；一次调用是一个片段，items 是 [{book, page, a?, b?}]，
 //   书与页是对象，书是虚拟书时取它的原页，范围取在该页已有的范围之内）；move(书, 页名[], 位置)（位置是可见页表里的序号、'start' 或 'end'，见 core/virtual.mjs 的 reorder）；
 //   remove(书, 页名[])（连同其上的书签、播放位置）；settle()（按原书的可用状态重算全部虚拟书的页表）。
-//   变化经现有的书目更新途径通知：ctx.persist 保存、派发 'marks'（页序变了）、重画书架；当前书重新排版并留在原来的页上（按页名）。
+//   变化经现有的书目更新途径通知：ctx.persist 保存、派发 'marks'（页序变了）、重画书架；当前书重新排版并留在原来的页上：编辑之前记下阅读位置所在的页名（hold），之后按页名回去（页被移除了就取相邻的页，core/virtual.mjs 的 stayAt）。
 // - 引用失效（原书过期、原页所在的源暂时找不到、原页不在页表里）的页移到 book.parked、记录保留，原书恢复后回到原位（settle）：
 //   启动时探测句柄之后、'books' 事件（刷新、恢复、导入、别的窗口的改动）与别的窗口改了页表（'synced'）时重算；重算只改内存，不单独保存。
 // - 删除原书（shelf/remove.mjs）：确认框数出受影响的虚拟书（affected），确认后 dropOrigins 移除这些页（连同其上的书签）并保存。
@@ -26,10 +26,11 @@ import {
   settleRefs,
   referring,
   dropOrigin,
+  stayAt,
   MANUAL,
 } from '../core/virtual.mjs';
 import { topRank } from './order.mjs';
-import { current, reloadView } from '../reader/session.mjs';
+import { current, reloadView, here } from '../reader/session.mjs';
 
 extend({
   virtualName: ['Virtual book', '虚拟书', '仮想ブック', '가상 책'],
@@ -43,9 +44,24 @@ extend({
 let ctx;
 const list = () => [...books.values()].filter(isVirtual);
 const usable = (orig) => !expired(orig);
+// 编辑页表之前记下阅读位置（只有当前书）与当前的页名；编辑之后 reload 按页名回到原处，页被移除了就留在原来排在它后面（没有则前面）最近的页上。
+const hold = (book) => (book && book === current ? { at: here(), names: book.pages.map((p) => p.name) } : null);
+function reload(book, keep) {
+  if (book !== current) return;
+  let at = keep?.at ?? null;
+  if (at) {
+    const name = stayAt(
+      keep.names,
+      book.pages.map((p) => p.name),
+      at.name,
+    );
+    at = name == null ? null : name === at.name ? at : { name, f: 0 };
+  }
+  reloadView(at);
+}
 // 页表变了：当前书重新排版并留在原来的页上，页序变了的通知，重画书架，保存。
-function changed(book) {
-  if (book === current) reloadView();
+function changed(book, keep) {
+  reload(book, keep);
   emit('marks', book);
   ctx.redrawShelf();
   return persist(book);
@@ -53,10 +69,11 @@ function changed(book) {
 // 按原书的可用状态重算全部虚拟书（只改内存）；返回页表有变化的书。
 export function settle() {
   const memo = new Map(),
-    out = [];
+    out = [],
+    keep = hold(current);
   for (const v of list()) if (settleRefs(v, usable, memo)) out.push(v);
   for (const v of out) {
-    if (v === current) reloadView();
+    reload(v, keep);
     emit('marks', v);
   }
   if (out.length) ctx.redrawShelf();
@@ -70,8 +87,9 @@ export function affected(del) {
 }
 // 原书已删除：引用它的页全部移除（连同其上的书签）并保存。
 export function dropOrigins(id) {
-  const hit = dropOrigin(list(), id);
-  for (const v of hit) changed(v);
+  const keep = hold(current),
+    hit = dropOrigin(list(), id);
+  for (const v of hit) changed(v, keep);
   return hit;
 }
 function create({ title, items = [], where = 'end' } = {}) {
@@ -92,19 +110,22 @@ function append(book, items, where = 'end') {
   if (!isVirtual(book)) throw new TypeError('not a virtual book');
   const add = makePages(items);
   if (!add.length) return add;
+  const keep = hold(book);
   lay(book, insertPages(fullOf(book), add, where), usable);
-  changed(book);
+  changed(book, keep);
   return add;
 }
 function move(book, names, at) {
   if (!isVirtual(book) || !names.length) return;
+  const keep = hold(book);
   lay(book, reorder(fullOf(book), book.pages, names, at), usable);
-  changed(book);
+  changed(book, keep);
 }
 function remove(book, names) {
   if (!isVirtual(book)) return 0;
-  const n = removePages(book, names);
-  if (n) changed(book);
+  const keep = hold(book),
+    n = removePages(book, names);
+  if (n) changed(book, keep);
   return n;
 }
 export function install(c) {
@@ -114,8 +135,9 @@ export function install(c) {
   // 别的窗口改了页表（或失效的页）：按本窗口看到的原书状态重新分开可见与失效的页。
   ctx.on('synced', (book, keys) => {
     if (!isVirtual(book) || !keys.some((k) => ['pages', 'parked', 'order'].includes(k))) return;
+    const keep = hold(book);
     if (settleRefs(book, usable)) {
-      if (book === current) reloadView();
+      reload(book, keep);
       emit('marks', book);
       ctx.redrawShelf();
     }
