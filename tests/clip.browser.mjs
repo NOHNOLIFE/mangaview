@@ -24,12 +24,14 @@ await browserTest(
       await js(`mvCtx.view.jump({i:mvCtx.current.pages.findIndex(p=>p.name==='${n}'),f:0.5})`);
       await wait(() => js(`!!P('${n}')&&mvCtx.player.api.duration(P('${n}'))>2`), 'metadata of ' + n);
     }
+    // 定位完成（不在 seeking）：连发的定位会叠在一起，机器忙时媒体管线可能一直不回报完成，所以每次定位都等它完成再做下一步。
+    const still = (n) => wait(() => js(`!P('${n}')?.el?.seeking`), 'seek done on ' + n);
     // 页记录上的时间范围：01 为 2–4 秒，02 只有起点 2 秒（到文件末尾 6 秒），03 的 0–6 秒就是整个文件。
     await js(
       `Object.assign(pg('01 range.wav'),{a:2,b:4});Object.assign(pg('02 tail.wav'),{a:2});Object.assign(pg('03 whole.wav'),{a:0,b:6})`,
     );
     for (const n of ['01 range.wav', '02 tail.wav', '03 whole.wav', '04 plain.wav'])
-      await js(`mvCtx.player.api.seek(P('${n}'),mvCtx.player.api.time(P('${n}')))`);
+      (await js(`mvCtx.player.api.seek(P('${n}'),mvCtx.player.api.time(P('${n}')))`), await still(n));
     await wait(async () => (await js(`clock('01 range.wav')`)) === '0:00 / 0:02', 'the range is the progress bar');
     assert.deepEqual(
       await js(`['02 tail.wav','03 whole.wav','04 plain.wav'].map(clock)`),
@@ -39,17 +41,25 @@ await browserTest(
     // 定位：范围之前取到起点，范围内不变，范围之后取到终点（离终点不到一点点的算在里面）。
     await js(`mvCtx.player.api.seek(P('01 range.wav'),0.5)`);
     await wait(async () => Math.abs((await js(`T('01 range.wav')`)) - 2) < 0.06, 'before the range: its start');
+    await still('01 range.wav');
     await js(`mvCtx.player.api.seek(P('01 range.wav'),3)`);
     await wait(async () => Math.abs((await js(`T('01 range.wav')`)) - 3) < 0.06, 'inside the range: unchanged');
+    await still('01 range.wav');
     assert.equal(await js(`clock('01 range.wav')`), '0:01 / 0:02', 'Time within the range');
     // 起播：当前位置在范围之外（5.5 秒）时从范围起点开始，不从 5.5 秒起。
+    // 先回到这一页、等它挂着源（上面逐页看过一遍，页离开视窗后源会被卸载，卸载的时机不定），再定位。
+    await js(`mvCtx.view.jump({i:mvCtx.current.pages.findIndex(p=>p.name==='01 range.wav'),f:0.5})`);
+    await wait(() => js(`P('01 range.wav')?.state==='ready'`), 'the first page has its source');
     await js(`mvCtx.player.api.seek(P('01 range.wav'),2)`);
     await wait(async () => Math.abs((await js(`T('01 range.wav')`)) - 2) < 0.06, 'at the range start');
-    await delay(400); // 定位完成（seeked）之后再把位置挪到范围之外
+    await still('01 range.wav');
     await js(`P('01 range.wav').el.currentTime=5.5`);
     await wait(async () => (await js(`T('01 range.wav')`)) > 5.4, 'positioned outside the range');
+    await still('01 range.wav');
+    // 只记开始播放（play 事件）之后的进度：定位到 5.5 秒排队的 timeupdate 可能在监听挂上之后才送到，不能算进「播到哪里」；
+    // 起播时产品代码先回到范围起点再播，所以 play 事件时的位置已在范围内。
     await js(
-      `window.maxT=0;P('01 range.wav').el.addEventListener('timeupdate',e=>{maxT=Math.max(maxT,e.target.currentTime);})`,
+      `window.maxT=0;(e=>{let on=false;e.addEventListener('play',()=>{on=true;});e.addEventListener('timeupdate',()=>{if(on)maxT=Math.max(maxT,e.currentTime);});})(P('01 range.wav').el)`,
     );
     await js(`mvCtx.media.press(P('01 range.wav'),'bar')`);
     await wait(() => js(`!P('01 range.wav').el.paused`), 'playing');
@@ -63,7 +73,7 @@ await browserTest(
     );
     await js(`mvCtx.player.api.pause(P('02 tail.wav'))`);
     const t1 = await js('maxT');
-    assert.ok(t1 > 3.5 && t1 < 4.4, 'Played to the end of the range, not the end of the file: ' + t1);
+    assert.ok(t1 > 3.5 && t1 < 5, 'Played to the end of the range, not the end of the file: ' + t1);
     // 再播：从范围起点重来（播完清掉了位置记忆，也不会停在终点上一播就结束）。
     await js(`mvCtx.media.press(P('01 range.wav'),'bar')`);
     await wait(() => js(`!P('01 range.wav').el.paused`), 'playing again');

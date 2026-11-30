@@ -48,21 +48,20 @@ await browserTest(
     await cdp('Page.reload');
     await wait(() => js(`bookTitle.textContent==='Tiles'&&!!document.querySelector('#reader .page')`), 'reload');
     await wait(() => js(`!!document.querySelector('#shelfmarks .bm-item .bm-ph.audio.has-cover')`), 'the cover');
-    await wait(
-      () =>
-        js(
-          `(document.querySelector('#preview').scrollTop=1e6,!!document.querySelector('#preview .page[data-name="${SONG}"] .mv-tile.audio>.mv-fname'))`,
-        ),
-      'the audio thumbnail',
-    );
     // 页面里的几何工具：格子里各部分的矩形；两两不重叠。
     await js(`window.R=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height};};
       window.cell=(item,holder=item)=>{const q=s=>holder.querySelector(':scope>'+s);return {h:R(holder),strip:R(q('.mv-fname')),row:R(q('.bm-row')),
         name:R(q('.bm-row>.bm-name')),badge:R(q('.bm-row>.bm-type')),n:R(q('.ov-n')),ren:R(item.querySelector('.bm-ren')),del:R(item.querySelector('.bm-del')),
         text:q('.mv-fname')?.textContent??null,label:q('.bm-row>.bm-name')?.textContent??null,strips:holder.querySelectorAll('.mv-strip').length,
         font:q('.mv-fname')&&getComputedStyle(q('.mv-fname')).font,bstyle:(b=>b&&[b.font,b.backgroundColor,b.color,b.borderRadius].join())(holder.querySelector('.bm-type')&&getComputedStyle(holder.querySelector('.bm-type'))),bg:q('.mv-fname')&&getComputedStyle(q('.mv-fname')).backgroundColor};};`);
-    const thumb = await js(
-      `(t=>({...cell(t),badge:R(t.querySelector(':scope>.bm-type'))}))(document.querySelector('#preview .page[data-name="${SONG}"] .mv-tile.audio'))`,
+    // 缩略图的格子在虚拟列表里，可能在两次读取之间被回收重建：滚到底和量尺寸放在同一次取值里，取到才算数。
+    const thumb = await wait(
+      () =>
+        js(
+          `(()=>{document.querySelector('#preview').scrollTop=1e6;const t=document.querySelector('#preview .page[data-name="${SONG}"] .mv-tile.audio');
+            return t?.querySelector(':scope>.mv-fname')&&t.querySelector(':scope>.bm-type')?{...cell(t),badge:R(t.querySelector(':scope>.bm-type'))}:null;})()`,
+        ),
+      'the audio thumbnail',
     );
     assert.equal(
       thumb.text.replace(/\s+/g, ' '),
