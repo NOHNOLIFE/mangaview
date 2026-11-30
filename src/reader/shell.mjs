@@ -12,6 +12,7 @@ import { $ } from '../ui/dom.mjs';
 import { current, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { sortOptions, showSortChoices } from './sort.mjs';
+import { atEnd } from './nav.mjs';
 let ctx, hudTimer;
 // 启动时的句柄探测完成后才记下浏览器版本（accessState）。
 let probed = false;
@@ -55,7 +56,7 @@ export function updateProgress(flash = false) {
     d = pos ? String(pos.n).length : 0;
   // 名称区：当前页 / 总页数 · 进度（已到书尾时是 n / n）；按总页数的位数预留宽度，滚动中位数变化不推动书名。
   const meta = pos
-    ? `${ctx?.atEnd?.() ? pos.n : pos.i + 1} / ${pos.n} · ${Math.round(ratio * 100)}%`
+    ? `${atEnd() ? pos.n : pos.i + 1} / ${pos.n} · ${Math.round(ratio * 100)}%`
     : current
       ? `${current.pages.length} ${t('pages')}`
       : '';

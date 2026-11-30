@@ -29,8 +29,6 @@ import { current, view, createView, select, step, readingList, flush } from './r
 import { localize, accessState, markProbed } from './reader/shell.mjs';
 import { actions } from './reader/actions.mjs';
 import { bindBar } from './reader/toolbar.mjs';
-import { atEnd } from './reader/nav.mjs';
-import { atEdge } from './reader/edge.mjs';
 import { refreshAll } from './shelf/refresh.mjs';
 import { remove } from './shelf/remove.mjs';
 import { install as prefsSync } from './core/prefs.mjs';
@@ -91,8 +89,6 @@ const ctx = {
   main,
   shelf,
   source,
-  atEnd,
-  atEdge,
   actions,
   // ---- 书的状态（core/status.mjs）
   expired,

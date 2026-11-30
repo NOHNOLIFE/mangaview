@@ -39,7 +39,7 @@ import {
 import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
-import { edgeReveal, leaveWatch } from './edge.mjs';
+import { edgeReveal, leaveWatch, atEdge } from './edge.mjs';
 import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './nav.mjs';
 import { morePop, hoverPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
@@ -478,7 +478,7 @@ export function install(ctx) {
   }
   // 指针在浮出的侧栏（缩略图栏、书架书签栏）上时不算：否则总控栏盖住侧栏底部的格子（同工具栏的 overSide）。
   const nearBottom = (e) => {
-    if (!ctx.atEdge('bottom', e)) return false;
+    if (!atEdge('bottom', e)) return false;
     const r = main.getBoundingClientRect();
     return e.clientX >= r.left && e.clientX <= r.right && !e.target?.closest?.('#panel, #shelfmarks');
   };

@@ -361,7 +361,7 @@ try {
   await move(400, 300);
   await wait(() => js('controlbar.hidden'));
 
-  // 边缘触发区（app.mjs 的 ctx.atEdge）：顶、左、右三边 48px（距边缘 47px 内触发，48px 外不触发），底缘 72px。
+  // 边缘触发区（reader/edge.mjs 的 atEdge）：顶、左、右三边 48px（距边缘 47px 内触发，48px 外不触发），底缘 72px。
   await key('Escape', 'Escape');
   await wait(() => js('bar.hidden&&controlbar.hidden'));
   const zone = async (x, y, shown, yes) => {

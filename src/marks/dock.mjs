@@ -3,13 +3,14 @@ import { markGrid, isNear, NARROW } from './listview.mjs';
 import { layout, cell, groupOf, CELL_MIN, SIDE_MIN } from '../core/tilegrid.mjs';
 import { openDialog, setLabel } from '../ui/dom.mjs';
 import { toggle } from '../panels/settings.mjs';
+import { atEdge } from '../reader/edge.mjs';
 // 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书的顺序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
 // 列表只为可见范围建分组与格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）：书签再多，节点数、读缩略图也只与可见范围成正比；
 // 切书只改高亮（当前书、最近书签）并定位；阅读位置变化（正文滚动、媒体的播放时间）时当前标记跟随，只改前后两个格子，它不在可见范围时列表滚过去（follow）；
 // 增删改书签与 'books' 只重算排布、更新可见范围；各书整理好的书签按书缓存。
 // 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：同一本书里连续的一串合成一个折叠块（tile.mjs 的 foldItem，独占一行的矮横条），
 // 随 'fold' 重排；点击它跳到这一串的第一个书签；当前标记落在折叠块里时高亮折叠块；F / Enter 跨书跳转时跳过被折叠的书签。
-const DWELL = 150; // 与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge
+const DWELL = 150; // 与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 reader/edge.mjs 的 atEdge
 // 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度
 // （106px：栏窄于两列所需的宽度时是一列），组间距。
 const PAD = 0,
@@ -283,7 +284,7 @@ export function install(ctx, S) {
       e.pointerType === 'mouse' &&
       !e.buttons &&
       !pinned &&
-      ctx.atEdge('left', e) &&
+      atEdge('left', e) &&
       !ctx.showing(dock) &&
       !openDialog() &&
       ctx.get('edgeLeft', true);
@@ -299,7 +300,7 @@ export function install(ctx, S) {
       !pinned &&
       !resizing &&
       ctx.showing(dock) &&
-      !ctx.atEdge('left', e) &&
+      !atEdge('left', e) &&
       !dock.contains(e.target)
     )
       float(false);
