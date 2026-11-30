@@ -57,12 +57,6 @@ extend({
     '音量を下げる、Shift で前のメディア',
     '볼륨 낮추기, Shift: 이전 미디어',
   ],
-  hkTipPip: [
-    'Picture-in-picture (inside: Space, A D, ↑ ↓ Enter for the list, Q E)',
-    '画中画（窗口内：空格、A D、↑ ↓ Enter 选播放列表、Q E）',
-    'ピクチャーインピクチャー（内部：スペース、A D、↑ ↓ Enter でリスト、Q E）',
-    'PIP 화면 (창 안: 스페이스, A D, ↑ ↓ Enter 목록, Q E)',
-  ],
   hkTipVolUp: [
     'Volume up, Shift: next media',
     '音量加，Shift 下一个媒体',
@@ -234,7 +228,7 @@ export const KEYS = {
   V: thumbs,
   B: { tip: 'viewShelf', cat: 'view' },
   T: { tip: 'hkTipBars', cat: 'view' },
-  Z: { tip: 'hkTipPip', cat: 'media' },
+  Z: { tip: 'pipPanel', cat: 'media' },
   Q: volDown,
   E: volUp,
   ShiftLeft: rev,

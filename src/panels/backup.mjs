@@ -84,10 +84,10 @@ extend({
   bakReplace: ['Replace', '替换', '置き換え', '바꾸기'],
   bakBack: ['Back', '返回', '戻る', '뒤로'],
   bakMergeHint: [
-    'Keep everything on this device and add what is missing. Tags and bookmarks are combined; existing reading positions are kept.',
-    '保留本机数据并补充缺少的内容；标签和书签取并集，已有的阅读位置不变。',
-    'この端末のデータを残し、足りないものを追加します。タグとしおりは統合し、既存の読書位置は保持します。',
-    '이 기기의 데이터를 유지하고 없는 항목을 추가합니다. 태그와 책갈피는 합치고 기존 읽기 위치는 유지합니다.',
+    "Keep this device's books and reading positions and add the books that are only in the backup. Tags, bookmarks, presets and saved play lists are combined; settings are taken from the backup.",
+    '保留本机的书和已有的阅读位置，补上备份里多出来的书；标签、书签、预设和收藏的播放列表取并集；设置以备份为准。',
+    'この端末の本と読書位置を残し、バックアップにだけある本を追加します。タグ・しおり・プリセット・保存した再生リストは統合し、設定はバックアップのものになります。',
+    '이 기기의 책과 읽기 위치는 유지하고 백업에만 있는 책을 추가합니다. 태그, 책갈피, 프리셋, 저장한 재생 목록은 합치고 설정은 백업 내용을 따릅니다.',
   ],
   bakReplaceHint: [
     'Delete all books, thumbnails and settings on this device, then restore the backup.',

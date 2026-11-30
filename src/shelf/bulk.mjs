@@ -18,9 +18,9 @@ extend({
   ],
   bulkHint: [
     'Right-click books to select them for batch actions',
-    '鼠标右键点选书籍进入批量选择',
-    '本を右クリックで選んで一括操作',
-    '책을 마우스 오른쪽 버튼으로 눌러 일괄 선택',
+    '右键点选书籍，可批量操作',
+    '本を右クリックで選ぶと一括操作できます',
+    '책을 오른쪽 클릭해 선택하면 일괄 작업을 할 수 있습니다',
   ],
   bulkPicked: ['Selected books: {n}', '已选书籍 {n} 本', '選択した本 {n} 冊', '선택한 책 {n}권'],
   bulkAll: ['All books: {n}', '全部书籍 {n} 本', 'すべての本 {n} 冊', '모든 책 {n}권'],

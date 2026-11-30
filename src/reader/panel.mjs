@@ -51,7 +51,7 @@ function setWidth(value) {
 const grip = $('grip');
 export function install(c) {
   ctx = c;
-  toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
+  toggle(ctx, { id: 'edgeRight', group: 'edge', label: 'edgeRight' });
   ctx.prefs.add('preview'); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
   ctx.prefs.add('width');
   pinned = get('preview', false);

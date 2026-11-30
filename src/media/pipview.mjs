@@ -62,7 +62,6 @@ import { mergeButton } from './pipmerge.mjs';
 import { pipKeys } from './pipkeys.mjs';
 
 extend({
-  pipPanel: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
   pipHere: ['Playing in the main window', '正在主窗口播放', 'メインウィンドウで再生中', '메인 창에서 재생 중'],
   pipShow: ['Show here', '在画中画显示', 'ここに表示', '여기에 표시'],
   pipEmpty: [

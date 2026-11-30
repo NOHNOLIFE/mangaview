@@ -368,6 +368,6 @@ export function install(ctx, S) {
       return first ? { book, id: first.bm.id, end: false } : null;
     },
   };
-  toggle(ctx, { id: 'edgeLeft', group: 'reading', label: 'smEdgeLeft' });
+  toggle(ctx, { id: 'edgeLeft', group: 'edge', label: 'smEdgeLeft' });
   Object.assign(S, { dock, renderDock, markDock, reveal, shelfBooks, emptyKey, pinned: () => pinned });
 }

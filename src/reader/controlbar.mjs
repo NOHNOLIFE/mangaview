@@ -93,12 +93,6 @@ extend({
   ],
   cbNamed: ['{name}: {text}', '{name}：{text}', '{name}：{text}', '{name}: {text}'],
   cbSecExit: ['Exit fold mode', '退出折叠模式', '折りたたみモードを解除', '접기 모드 해제'],
-  cbNameOnly: [
-    'Image section bookmarks and image fold mode only work with file name order (ascending)',
-    '图片的区段书签与图片折叠模式只在「文件名正序」下可用',
-    '画像の区間しおりと画像の折りたたみモードは「ファイル名の昇順」でのみ使えます',
-    '이미지 구간 책갈피와 이미지 접기 모드는 「파일 이름 오름차순」에서만 쓸 수 있습니다',
-  ],
   cbLoopFile: ['Loop: single file', '循环：单文件', 'ループ：1 ファイル', '반복: 파일 하나'],
   cbLoopBook: ['Loop: this book', '循环：本书', 'ループ：この本', '반복: 이 책'],
   cbLoopBooks: ['Loop: across books', '循环：跨书', 'ループ：本をまたぐ', '반복: 책 넘어'],
@@ -233,7 +227,7 @@ export function install(ctx) {
   // 图片区段只在文件名正序下有效（ctx.marks.sectionable，marks/ 提供；没有时按有效处理）。无效时图片开关不用原生 disabled
   // （它吞掉悬停与点击）：aria-disabled + 变暗，提示写原因（ctx.marks.sectionHint，没有时用 cbNameOnly），点击弹出同一句提示、不切换。
   const sectionable = () => !ctx.current || (ctx.marks.sectionable?.(ctx.current) ?? true);
-  const nameOnlyHint = () => ctx.marks.sectionHint?.(ctx.current) || t('cbNameOnly');
+  const nameOnlyHint = () => ctx.marks.sectionHint?.(ctx.current) || t('secOnlyName');
   const sections = btn('sections', 'sections', () => t(anySec() ? 'cbSecExit' : 'cbSections'), null, 'cb-secs'),
     secPop = make('div', 'cb-pop cb-sec-pop'),
     secItems = SECS.map(([id, name, label, get, set, tip]) => {
@@ -571,7 +565,7 @@ export function install(ctx) {
     if (!atEnd()) goEnd();
   };
   texts();
-  toggle(ctx, { id: 'edgeBottom', group: 'toolbar', label: 'tbEdgeBottom' });
+  toggle(ctx, { id: 'edgeBottom', group: 'edge', label: 'tbEdgeBottom' });
   // show(是否显示)：按 T 时与工具栏一起开关（keys.mjs；固定时不收起）；fileRow：文件栏的行容器；showing()：总控栏是否显示；
   // pinned()：是否开着「固定」；pin(开关)：固定 / 取消（派发 'controlbar'（是否显示, 'pin')）。
   ctx.controlBar = { show: (on) => show(!!on), fileRow, showing, pinned: () => pinned, pin };

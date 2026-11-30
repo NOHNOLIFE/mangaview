@@ -10,6 +10,7 @@ import { dialogHeader, backdropClose } from '../ui/dialog.mjs';
 extend({
   setGeneral: ['General', '常规', '一般', '일반'],
   setReading: ['Reading', '阅读', '閲覧', '읽기'],
+  setEdge: ['Edge pop-ups', '边缘弹出', '画面端での表示', '화면 가장자리 표시'],
   setData: ['Data', '数据', 'データ', '데이터'],
   resetPrefs: ['Restore default settings', '还原默认设置', '既定の設定に戻す', '기본 설정으로 복원'],
   resetPrefsHint: [
@@ -31,8 +32,8 @@ extend({
     '기본 설정으로 복원했습니다',
   ],
 });
-const groups = ['general', 'reading', 'toolbar', 'data'],
-  titles = { general: 'setGeneral', reading: 'setReading', toolbar: 'setToolbar', data: 'setData' };
+const groups = ['general', 'reading', 'edge', 'data'],
+  titles = { general: 'setGeneral', reading: 'setReading', edge: 'setEdge', data: 'setData' };
 const icons = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',

@@ -9,10 +9,10 @@ import { updateProgress } from './shell.mjs';
 import { edgeReveal, leaveWatch, cachedInset } from './edge.mjs';
 extend({
   tbEdgeTop: [
-    'Show tools at the top edge',
+    'Show the toolbar at the top edge',
     '鼠标移到顶缘时弹出工具栏',
-    '上端でツールを表示',
-    '위쪽 가장자리에서 도구 표시',
+    '上端でツールバーを表示',
+    '위쪽 가장자리에서 도구 모음 표시',
   ],
 });
 export const DWELL = 120,
@@ -128,5 +128,5 @@ export function install(ctx) {
   });
   tips();
   ctx.on('lang', tips);
-  toggle(ctx, { id: 'edgeTop', group: 'toolbar', label: 'tbEdgeTop' });
+  toggle(ctx, { id: 'edgeTop', group: 'edge', label: 'tbEdgeTop' });
 }

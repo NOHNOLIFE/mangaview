@@ -14,17 +14,17 @@ import { pinned, preview } from './panel.mjs';
 import { sortOptions, showSortChoices } from './sort.mjs';
 
 extend({
-  staleUp: [
-    'The browser was updated ({a} → {b}) and no longer accepts {n} saved folders. Records, bookmarks and tags are kept — choose the folder that holds your comics to restore them.',
-    '浏览器已更新（{a} → {b}），之前授权的 {n} 个文件夹被浏览器作废。记录、书签和标签都在，重新选择漫画所在的文件夹即可恢复。',
-    'ブラウザーが更新され（{a} → {b}）、保存済みの {n} 個のフォルダーが無効になりました。記録・ブックマーク・タグは残っています。漫画のあるフォルダーを選び直すと復元できます。',
-    '브라우저가 업데이트되어({a} → {b}) 저장된 폴더 {n}개가 무효가 되었습니다. 기록, 북마크, 태그는 그대로입니다. 만화가 있는 폴더를 다시 선택하면 복원됩니다.',
+  staleWhy: [
+    ' (browser updated: {a} → {b})',
+    '（浏览器已更新：{a} → {b}）',
+    '（ブラウザー更新：{a} → {b}）',
+    ' (브라우저 업데이트: {a} → {b})',
   ],
   stale: [
-    'The browser no longer accepts {n} saved folders (usually after a browser update). Records, bookmarks and tags are kept — choose the folder that holds your comics to restore them.',
-    '浏览器不再认可之前授权的 {n} 个文件夹（通常发生在浏览器更新后）。记录、书签和标签都在，重新选择漫画所在的文件夹即可恢复。',
-    '保存済みの {n} 個のフォルダーをブラウザーが受け付けなくなりました（多くはブラウザー更新後）。記録・ブックマーク・タグは残っています。漫画のあるフォルダーを選び直すと復元できます。',
-    '브라우저가 저장된 폴더 {n}개를 더 이상 인식하지 못합니다(대개 브라우저 업데이트 후). 기록, 북마크, 태그는 그대로입니다. 만화가 있는 폴더를 다시 선택하면 복원됩니다.',
+    '{n} saved folders need access again{why}. Records, bookmarks and tags are kept — choose the folder that holds your comics to restore them.',
+    '{n} 个文件夹需要重新授权{why}。记录、书签和标签都在，重新选择漫画所在的文件夹即可恢复。',
+    '{n} 個のフォルダーの再許可が必要です{why}。記録・しおり・タグは残っています。漫画のあるフォルダーを選び直すと復元できます。',
+    '폴더 {n}개를 다시 허용해야 합니다{why}. 기록, 책갈피, 태그는 그대로입니다. 만화가 있는 폴더를 다시 선택하면 복원됩니다.',
   ],
   langLabel: ['Language', '语言', '言語', '언어'],
   langAuto: ['Follow browser', '跟随浏览器', 'ブラウザーに合わせる', '브라우저 설정 따르기'],
@@ -101,8 +101,8 @@ export function accessState(show) {
   bar.classList.toggle('stale', !!n);
   bar.querySelector('span').textContent = n
     ? was && now && was !== now
-      ? fmt('staleUp', { a: was, b: now, n })
-      : fmt('stale', { n })
+      ? fmt('stale', { n, why: fmt('staleWhy', { a: was, b: now }) })
+      : fmt('stale', { n, why: '' })
     : t('missing');
   bar.querySelector('[data-act="allow"] span').textContent = t(n ? 'restoreAll' : 'allow');
   if (show && n) bar.hidden = false;
