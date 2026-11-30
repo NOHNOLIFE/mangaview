@@ -56,3 +56,68 @@ test('坏的源和字段跳过；暂存的页放回原位并按书的排序排�
     ['V1/1.png', 'V2/1.png'],
   );
 });
+// 2.2.16 改名前的记录：旧字段名在读入时转成新名（整组用例随 normalize.mjs 里的转换一起删除）。
+test('2.2.16 改名前的记录：书签、区段书签、播放位置、字幕选择与排序字段改成新名', () => {
+  const b = normalize({
+    id: 'o',
+    sortOverride: 'timeDesc',
+    sortMode: 'timeDesc',
+    pages: [],
+    bookmarks: [
+      { id: 'i', name: '1.png', f: 0.5, at: 7, end: { name: '2.png', f: 0.1, at: 8 } },
+      { id: 'v', name: 'a.mp4', t: 3, at: 9, label: 'Bookmark1', named: true, pbfName: 'x', from: 'pbf' },
+      null,
+    ],
+    mediaPos: [{ id: 'a.mp4', t: 5 }],
+    subPick: [{ id: 'a.mp4', f: 'a.srt' }],
+  });
+  assert.equal(b.sort, 'timeDesc');
+  assert.equal(b.ordered, 'timeDesc');
+  assert.equal('sortOverride' in b || 'sortMode' in b, false);
+  assert.deepEqual(b.bookmarks[0], {
+    id: 'i',
+    page: '1.png',
+    f: 0.5,
+    created: 7,
+    end: { page: '2.png', f: 0.1, created: 8 },
+  });
+  assert.deepEqual(b.bookmarks[1], {
+    id: 'v',
+    page: 'a.mp4',
+    t: 3,
+    created: 9,
+    name: 'Bookmark1',
+    named: true,
+    pbfName: 'x',
+    from: 'pbf',
+  });
+  assert.equal(b.bookmarks[2], null, 'Broken entries are left alone');
+  assert.deepEqual(b.mediaPos, [{ page: 'a.mp4', t: 5 }]);
+  assert.deepEqual(b.subPick, [{ page: 'a.mp4', f: 'a.srt' }]);
+});
+test('2.2.16 改名前的记录：已是新名的原样保留，再读一次不变', () => {
+  const rec = () => ({
+    id: 'n',
+    sort: null,
+    ordered: 'nameAsc',
+    pages: [],
+    bookmarks: [
+      {
+        id: 'i',
+        page: '1.png',
+        f: 0.5,
+        created: 7,
+        name: 'Mine',
+        named: true,
+        end: { page: '2.png', f: 0.1, created: 8 },
+      },
+      { id: 'u', page: 'a.mp4', t: 1, created: 2 },
+    ],
+    mediaPos: [{ page: 'a.mp4', t: 5 }],
+  });
+  const once = normalize(rec());
+  assert.deepEqual(once, normalize(rec()));
+  assert.deepEqual(normalize(structuredClone(once)), once);
+  assert.equal(once.sort, null);
+  assert.equal(once.bookmarks[0].name, 'Mine');
+});

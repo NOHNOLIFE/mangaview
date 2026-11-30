@@ -108,6 +108,27 @@ test('导入校验：格式、版本、书目的结构；通过后书带上标�
   assert.equal('roots' in data.books[0], false);
   assert.deepEqual(data.books[0].sources, [{ key: '' }]);
 });
+test('导入 2.2.16 改名前的备份：书签与排序字段转成新名', async () => {
+  const data = await parse(
+    backup({
+      books: [
+        {
+          id: 'a',
+          pages: [{ name: '1.png' }],
+          sortOverride: 'nameDesc',
+          bookmarks: [{ id: 'm', name: '1.png', f: 0.5, at: 3, end: { name: '1.png', f: 0.9, at: 4 } }],
+          mediaPos: [{ id: 'v.mp4', t: 2 }],
+        },
+      ],
+    }),
+  );
+  const [b] = data.books;
+  assert.equal(b.sort, 'nameDesc');
+  assert.deepEqual(b.bookmarks, [
+    { id: 'm', page: '1.png', f: 0.5, created: 3, end: { page: '1.png', f: 0.9, created: 4 } },
+  ]);
+  assert.deepEqual(b.mediaPos, [{ page: 'v.mp4', t: 2 }]);
+});
 test('导出前去掉句柄与会话标记', () => {
   const out = strip({ id: 'a', roots: [1], sources: [{ key: 'k', title: 'T', dir: {}, missing: true }], pages: [] });
   assert.deepEqual(out, { id: 'a', sources: [{ key: 'k', title: 'T' }], pages: [] });

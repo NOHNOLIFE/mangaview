@@ -310,11 +310,16 @@ try {
   assert.ok(await js('dropOverlay.hidden'));
   // 8. 缺字段的记录（没有 mediaPos / subPick）和损坏的记录：载入时归一化，不报错、不白屏。
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');
-    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sort:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',page:'2.svg',f:0,created:1}],added:1});
+    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sortOverride:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',name:'2.svg',f:0,at:1,label:'Old'}],mediaPos:[{id:'1.svg',t:2}],added:1});
     await library('put',{id:'broken',title:'Broken',pages:'oops',sources:'bad',parked:5,roots:7,added:2});
     localStorage.setItem('mv2:last',JSON.stringify('legacy'));})()`);
   await reload();
   await wait(() => js(`bookTitle.textContent==='Vol 1'&&!!document.querySelector('#reader [data-name="1.svg"] img')`));
+  assert.deepEqual(
+    await js(`(b=>[b.bookmarks[0],b.mediaPos,'sort' in b,'sortOverride' in b])(mvCtx.books.get('legacy'))`),
+    [{ id: 'b', page: '2.svg', f: 0, created: 1, name: 'Old' }, [{ page: '1.svg', t: 2 }], true, false],
+    '2.2.16 改名前的记录读入时转成新字段名',
+  );
   await open();
   await wait(async () => (await count('expired')) === '1');
   // 9. 合并作品一卷都认不出时可强制恢复：按所选文件夹重建，记录本身（标签等）保留。

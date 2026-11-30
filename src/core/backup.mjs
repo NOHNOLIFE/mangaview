@@ -2,6 +2,7 @@
 // 备份只含书目记录、localStorage 中的 mv2: 键和缩略图；文件句柄无法序列化，导入后需重新关联文件夹。
 // 依赖会话状态与界面的部分（flush、当前书目、选书）经 env 传入：{ flush, books（Map）, select, library, thumbs, putMany（store.mjs）}，
 // 所以这个文件可以在 node 里单测（浏览器全局只在 build / merge / replace 里用）。
+import { normalize } from './normalize.mjs';
 const APP = 'MangaView',
   FORMAT = 2,
   PREFIX = 'mv2:';
@@ -124,11 +125,13 @@ export async function parse(file) {
     exported: data.exported,
     storage,
     thumbs,
-    books: data.books.map((b) => ({
-      ...strip(b),
-      tags: Array.isArray(b.tags) ? b.tags : [],
-      bookmarks: Array.isArray(b.bookmarks) ? b.bookmarks : [],
-    })),
+    books: data.books.map((b) =>
+      normalize({
+        ...strip(b),
+        tags: Array.isArray(b.tags) ? b.tags : [],
+        bookmarks: Array.isArray(b.bookmarks) ? b.bookmarks : [],
+      }),
+    ),
   };
 }
 
@@ -178,7 +181,8 @@ export async function merge(env, data) {
   let added = 0,
     merged = 0;
   for (const b of data.books) {
-    const mine = env.books.get(b.id) ?? (stored.has(b.id) ? await env.library('get', b.id) : null);
+    const rec = env.books.get(b.id) ?? (stored.has(b.id) ? await env.library('get', b.id) : null),
+      mine = rec && normalize(rec); // 存储里读出的记录可能还是旧字段名（内存里的已经转过，再转无妨）
     if (!mine) {
       puts.push([b]);
       added++;
