@@ -1,6 +1,5 @@
-// 总控栏与单个文件的播放面板，以及 ctx.transport：布局与位置稳定、禁用规则、窄窗口、
-// 速率 / 音量小面板、偏好的持久化与跨窗口同步、播放速率、空格与运行状态、上一个 / 下一个媒体、面板的状态样式与字幕容器。
-// 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
+// 总控栏（骨架与控制行）与单个文件的播放面板，以及 ctx.transport：两行骨架与恒定高度、控制行的排布与窄窗口时的收起、位置稳定、禁用规则、
+// 速率小面板、偏好的持久化与跨窗口同步、空格与运行状态、面板的状态样式与字幕容器（文件行与媒体功能面板见 filebar / mediapanel 的测试）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -75,10 +74,6 @@ try {
   const pressed = (id) => js(`${B(id)}.getAttribute('aria-pressed')`);
   const disabled = (ids) =>
     js(`${JSON.stringify(ids)}.filter(id=>document.querySelector('#controlbar [data-id="'+id+'"]').disabled)`);
-  // 右区除字幕外只对媒体有意义（书里没有媒体时禁用，不随滚动模式禁用；字幕按文件栏显示的文件变灰，见下）；
-  // 中区的滚动模式、折叠模式、单文件、循环任何模式、有无媒体都可用。
-  const RIGHT = ['mediaPrev', 'mediaNext', 'playRate', 'volume'],
-    MEDIA_ONLY = RIGHT;
   const label = (id) => js(`${B(id)}.title`);
   // 栏里每个可见控件与分隔线的位置和尺寸（不含弹出层里的）。
   const rects = () =>
@@ -94,8 +89,8 @@ try {
     );
   const text = (id) => js(`${B(id)}.textContent`);
 
-  // ---- 布局。三区默认一行（约 44px，上方另有文件栏两行），三区并排：左 5、中 5、右 5（末尾是字幕），组之间是分隔线；中区（自动滚动大按钮）正中，阅读区底部居中；默认混合模式。
-  // 总控栏下面不再有状态文字行（书名与进度在顶部名称区，当前媒体的文件名与时间在文件栏）。
+  // ---- 布局。总控栏固定两行（文件行 + 控制行，各 44px），总高 BAR_H，阅读区底部居中、离底边 --bar-gap；控制行：最左是圆形的「自动滚动」，其余按钮靠右，中间留空。
+  // 总控栏下面不再有状态文字行（书名与进度在顶部名称区，当前媒体的文件名与时间在文件行）。
   await js(
     `window.cbEvents=[];import('./src/core/events.mjs').then(m=>{(m.listeners.controlbar??=[]).push(v=>cbEvents.push(v));return true;})`,
   );
@@ -103,36 +98,60 @@ try {
   await wait(() => js(`el('03 b.wav')?.readyState>=1&&el('02 a.wav')?.readyState>=1`), 'audio loaded');
   await openBar();
   assert.deepEqual(await js('cbEvents'), [true], "Showing dispatches 'controlbar' (true)");
-  const geo =
-    await js(`(()=>{const b=controlbar.getBoundingClientRect(),z=[...controlbar.querySelectorAll('.cb-zone')].map(e=>e.getBoundingClientRect()),p=document.querySelector('#controlbar [data-id="play"]').getBoundingClientRect(),R=reader.getBoundingClientRect();
-    return {h:b.height,zh:controlbar.querySelector('.cb-zones').getBoundingClientRect().height,bottom:innerHeight-b.bottom,centre:Math.abs(b.left+b.width/2-(R.left+R.width/2)),order:z[0].right<=z[1].left&&z[1].right<=z[2].left,row:new Set(z.map(r=>Math.round(r.top))).size,play:Math.abs(p.left+p.width/2-(b.left+b.width/2)),compact:controlbar.classList.contains('compact'),fits:controlbar.scrollWidth<=controlbar.clientWidth};})()`);
-  assert.ok(geo.zh >= 40 && geo.zh <= 48, 'One row of zones: ' + geo.zh);
-  assert.ok(geo.h >= 118 && geo.h <= 140, 'File bar (two rows) + one row, about 130px high: ' + geo.h);
-  // 大按钮正中（左右两区按钮数相同）。
-  assert.ok(
-    geo.bottom >= 8 && geo.centre <= 1 && geo.order && geo.row === 1 && geo.play <= 1 && !geo.compact && geo.fits,
-    JSON.stringify(geo),
-  );
+  const BAR_H = 108;
+  const geo = () =>
+    js(`(()=>{const b=controlbar.getBoundingClientRect(),f=filebar.getBoundingClientRect(),r=controlbar.querySelector('.cb-row').getBoundingClientRect(),p=document.querySelector('#controlbar [data-id="play"]').getBoundingClientRect(),R=reader.getBoundingClientRect(),
+      tl=controlbar.querySelector('.cb-tools').getBoundingClientRect(),pin=document.querySelector('#controlbar [data-id="pin"]').getBoundingClientRect();
+    return {h:b.height,fileH:f.height,rowH:r.height,fileAbove:f.bottom<=r.top,sameWidth:Math.abs(f.width-r.width)<=1,bottom:Math.round(innerHeight-b.bottom),centre:Math.abs(b.left+b.width/2-(R.left+R.width/2)),
+      playLeft:Math.round(p.left-r.left),playSize:[Math.round(p.width),Math.round(p.height)],playRound:getComputedStyle(document.querySelector('#controlbar [data-id="play"]')).borderRadius,pinRight:Math.round(r.right-pin.right),toolsRight:Math.round(r.right-tl.right),
+      fits:controlbar.scrollWidth<=controlbar.clientWidth&&controlbar.scrollHeight<=controlbar.clientHeight+0.5&&controlbar.querySelector('.cb-row').scrollWidth<=controlbar.querySelector('.cb-row').clientWidth,
+      inside:[...controlbar.querySelectorAll('.cb-row .cb-btn,.cb-row .cb-sep')].filter(e=>!e.closest('.cb-pop')&&!e.hidden).every(e=>{const q=e.getBoundingClientRect();return q.left>=b.left-.5&&q.right<=b.right+.5&&q.top>=b.top-.5&&q.bottom<=b.bottom+.5;})};})()`);
+  const g0 = await geo();
+  assert.equal(g0.h, BAR_H, 'Two rows, 108px high: ' + JSON.stringify(g0));
+  assert.deepEqual([g0.fileH, g0.rowH], [44, 44], 'Both rows are 44px');
+  assert.ok(g0.fileAbove && g0.sameWidth, 'The file row above the control row, same width: ' + JSON.stringify(g0));
+  assert.ok(g0.bottom === 12 && g0.centre <= 1 && g0.fits && g0.inside, JSON.stringify(g0));
   assert.deepEqual(
-    await js(
-      `[...controlbar.querySelectorAll('.cb-zone')].map(z=>[...z.children].flatMap(e=>e.matches('.cb-half')?[...e.children]:[e]).filter(e=>!e.matches('.cb-pop')).map(e=>e.dataset.id||(e.matches('.cb-sep')?'|':e.className)))`,
-    ),
-    [
-      ['prevBook', 'toStart', 'toEnd', 'nextBook', '|', 'scrollRate'],
-      ['mode', 'sections', 'play', 'single', 'loop'],
-      ['mediaPrev', 'mediaNext', '|', 'playRate', 'subs', 'volume'],
-    ],
-    'Left 5, middle 5 (no separate exit folding), right 5 (volume right of subtitles)',
+    [g0.playSize, g0.playRound, g0.playLeft <= 1, g0.pinRight <= 1],
+    [[40, 40], '50%', true, true],
+    'The round auto-scroll button at the far left, pin at the far right',
   );
-  // 中区以大按钮为界的两半等宽（大按钮正中，上面 geo.play 已量）。
   assert.equal(
-    await js(
-      `(()=>{const [a,b]=[...controlbar.querySelectorAll('.cb-half')].map(e=>e.getBoundingClientRect().width);return Math.abs(a-b)<1;})()`,
-    ),
+    await js(`document.querySelector('#controlbar [data-id="play"]').matches('.cb-round.run')`),
     true,
-    'Two equal halves around the big button',
+    'Round primary button',
   );
-  // 大按钮叫「自动滚动」，图标表达自动滚动；运行中换成暂停图标（见下）。
+  const ids = () =>
+    js(
+      `[...controlbar.querySelector('.cb-row').children].flatMap(e=>e.matches('.cb-tools')?[...e.children]:[e]).filter(e=>!e.matches('.cb-pop')&&!e.hidden).map(e=>e.dataset.id||(e.matches('.cb-sep')?'|':e.className))`,
+    );
+  assert.deepEqual(
+    await ids(),
+    [
+      'play',
+      'scrollRate',
+      'mode',
+      'sections',
+      'single',
+      'loop',
+      '|',
+      'prevBook',
+      'toStart',
+      'toEnd',
+      'nextBook',
+      '|',
+      'pin',
+    ],
+    'Auto-scroll at the left; scroll speed, scroll mode, fold mode, single file, loop | previous, start, end, next | pin; no ⋯ while everything fits',
+  );
+  // 中间留空：自动滚动与右边的按钮之间有一大段空白。
+  assert.ok(
+    await js(
+      `(()=>{const p=document.querySelector('#controlbar [data-id="play"]').getBoundingClientRect(),s=document.querySelector('#controlbar [data-id="scrollRate"]').getBoundingClientRect();return s.left-p.right>100;})()`,
+    ),
+    'Empty space in the middle',
+  );
+  // 自动滚动叫「自动滚动」，图标表达自动滚动；运行中换成暂停图标（见下）。
   assert.deepEqual(
     [await js(`${B('play')}.querySelector('use').getAttribute('href')`), await label('play')],
     ['#i-autoscroll', 'Auto-scroll'],
@@ -143,52 +162,32 @@ try {
     'No status lines',
   );
   assert.equal(await js(`${B('mode')}.dataset.value`), 'mixed', 'Mixed by default');
-  // 字幕按钮作用于文件栏显示的文件：这段音频没有字幕，变灰。
-  assert.deepEqual(
-    [await js(`${B('subs')}.disabled`), await js(`${B('subs')}.title`), await js(`${B('subs')}.dataset.control`)],
-    [true, 'No subtitles', 'subs'],
-  );
   assert.equal(
     await js(
       `[...controlbar.querySelectorAll('.cb-btn')].filter(b=>!b.closest('.cb-pop')).every(b=>!b.textContent.trim()||b.matches('.cb-rate'))`,
     ),
     true,
-    'Icons only, except the rate numbers',
+    'Icons only, except the rate number',
   );
   // 速率按钮与其他图标按钮同宽，只显示一位小数（不带「×」，提示里带）。
   assert.deepEqual(
     await js(
-      `['scrollRate','playRate','volume','mediaNext'].map(id=>Math.round(${B('scrollRate')}.ownerDocument.querySelector('#controlbar [data-id="'+id+'"]').getBoundingClientRect().width))`,
+      `['scrollRate','mode','sections','single','loop','prevBook','toStart','toEnd','nextBook','pin'].map(id=>Math.round(document.querySelector('#controlbar [data-id="'+id+'"]').getBoundingClientRect().width))`,
     ),
-    [36, 36, 36, 36],
-    'Rate buttons as wide as the others',
+    Array(10).fill(36),
+    'Every button 36px wide, the rate button too',
   );
-  assert.deepEqual(
-    [await text('scrollRate'), await text('playRate'), await label('scrollRate')],
-    ['1.0', '1.0', 'Scroll speed 1.0×'],
-  );
+  assert.deepEqual([await text('scrollRate'), await label('scrollRate')], ['1.0', 'Scroll speed 1.0×']);
   assert.equal(
     await js(`[...controlbar.querySelectorAll('.cb-btn')].every(b=>b.getAttribute('aria-label')&&b.title)`),
     true,
     'Every button has a tooltip and a name',
   );
-  // 文件栏的行容器：在三区那一行的上方、同宽（内容见 filebar.browser.mjs）；hidden 时不占高度，三区那一行不动。
-  const fileRow = () =>
-    js(
-      `(()=>{const f=filebar.getBoundingClientRect(),z=controlbar.querySelector('.cb-zones').getBoundingClientRect(),b=controlbar.getBoundingClientRect();return {inBar:filebar.parentElement===controlbar&&filebar.nextElementSibling===controlbar.querySelector('.cb-zones'),hidden:filebar.hidden,h:Math.round(f.height),above:f.bottom<=z.top,same:Math.abs(f.left-z.left)<=1&&Math.abs(f.width-z.width)<=1,bar:Math.round(b.height),zones:[Math.round(z.left),Math.round(z.width),Math.round(innerHeight-z.bottom)].join()};})()`,
-    );
-  const f0 = await fileRow();
-  assert.ok(
-    f0.inBar && !f0.hidden && f0.above && f0.same && f0.h >= 30,
-    'File bar row above, same width: ' + JSON.stringify(f0),
+  // 文件行的容器：始终占位（44px），在控制行上方、同宽（内容见 filebar.browser.mjs / mediapanel.browser.mjs）。
+  assert.equal(
+    await js('filebar.parentElement===controlbar&&filebar.nextElementSibling===controlbar.querySelector(".cb-row")'),
+    true,
   );
-  await shot('controlbar-filebar');
-  await js(`filebar.hidden=true`);
-  const f1 = await fileRow();
-  assert.ok(f1.h === 0 && f1.bar < f0.bar - 30, 'A hidden file bar row takes no height: ' + JSON.stringify(f1));
-  assert.equal(f1.zones, f0.zones, 'The three zones stay put');
-  await js(`filebar.hidden=false`);
-  assert.equal((await fileRow()).bar, f0.bar);
   await shot('controlbar-800');
   await closeBar();
   assert.deepEqual(await js('cbEvents'), [true, false], "Hiding dispatches 'controlbar' (false)");
@@ -408,19 +407,18 @@ try {
   // ---- 位置稳定。切换模式、数字位数变化、按钮禁用，所有控件的位置和尺寸不变；右区不随模式禁用，影音模式下滚动速率禁用。
   const base = await rects();
   await js(`${B('mode-comic')}.click()`);
-  // 上一个 / 下一个媒体跳过被折叠的页（media/driver.mjs）：漫画模式下媒体都被折叠、又没有当前曲目，没有可去的媒体而变灰；
-  // 右区其余照常可用（不按模式禁用）。
+  // 漫画模式：没有按钮被禁用（折叠随时可以退出）。
   assert.deepEqual(
-    await disabled([...RIGHT, 'scrollRate', 'mode', 'sections', 'play', 'single', 'loop']),
-    ['mediaPrev', 'mediaNext'],
-    'Comic: only the media steps grey out (every media is folded); folding can be left',
+    await disabled(['scrollRate', 'mode', 'sections', 'play', 'single', 'loop', 'pin']),
+    [],
+    'Comic: nothing greys out; folding can be left',
   );
   assert.equal(await rects(), base, 'Comic mode moves nothing');
   await js(`${B('mode-media')}.click()`);
-  assert.deepEqual(await disabled([...RIGHT, 'scrollRate', 'play', 'loop']), ['scrollRate'], 'Media: scroll speed');
+  assert.deepEqual(await disabled(['scrollRate', 'play', 'loop']), ['scrollRate'], 'Media: scroll speed');
   assert.equal(await rects(), base, 'Media mode moves nothing');
   await js(`${B('mode-mixed')}.click()`);
-  assert.deepEqual(await disabled([...RIGHT, 'scrollRate', 'play', 'loop']), [], 'Mixed: nothing');
+  assert.deepEqual(await disabled(['scrollRate', 'play', 'loop']), [], 'Mixed: nothing');
   // 循环：一个三态按钮（单文件 / 本书〔默认〕/ 跨书），点击轮换，每态一个图标，提示写明当前态；没有"不循环"。
   const loopState = () =>
     js(`[${B('loop')}.querySelector('use').getAttribute('href'),${B('loop')}.title,${B('loop')}.dataset.loop]`);
@@ -461,7 +459,7 @@ try {
   assert.equal(await rects(), base, 'Disabled buttons keep their place');
   assert.ok(await js(`toPage('03 b.wav')`));
 
-  // ---- 速率、音量的小面板：悬停弹出在按钮上方，经过空隙、移到面板上不收起，移开收起；同一时间只有一个；滚轮直接调整。
+  // ---- 速率的小面板：悬停弹出在按钮上方，经过空隙、移到面板上不收起，移开收起；滚轮、方向键直接调整。
   await openBar();
   {
     const [x, y] = await center('#controlbar [data-id="scrollRate"]');
@@ -484,23 +482,8 @@ try {
     await delay(400);
     assert.equal(await isOpen('scrollRate'), true, 'Stays open over the panel');
     await shot('controlbar-dial');
-    const [vx, vy] = await center('#controlbar [data-id="volume"]');
-    await move(vx, vy);
-    await wait(() => isOpen('volume'), 'volume panel');
-    assert.equal(await isOpen('scrollRate'), false, 'One panel at a time');
-    assert.equal(await js(`!!${pop('volume')}.querySelector('.dial-mute')`), true, 'Volume panel has mute');
-    // 静音按钮的图标表示当前状态：有声音时不带 ×，静音时带 ×（提示写点击后的动作）。
-    const muteLook = () =>
-      js(
-        `(()=>{const m=${pop('volume')}.querySelector('.dial-mute');return [m.querySelector('use').getAttribute('href'),m.getAttribute('aria-pressed'),m.title];})()`,
-      );
-    assert.deepEqual(await muteLook(), ['#i-volume', 'false', 'Mute'], 'Sound on: no ×');
-    await js(`${pop('volume')}.querySelector('.dial-mute').click()`);
-    assert.deepEqual(await muteLook(), ['#i-volume-x', 'true', 'Unmute'], 'Muted: ×');
-    await js(`${pop('volume')}.querySelector('.dial-mute').click()`);
-    assert.deepEqual(await muteLook(), ['#i-volume', 'false', 'Mute']);
-    await move(vx, vy - 300);
-    await wait(async () => !(await isOpen('volume')), 'leaving closes');
+    await move(x, y - 300);
+    await wait(async () => !(await isOpen('scrollRate')), 'leaving closes');
   }
   await openBar();
   await wheel('#controlbar [data-id="scrollRate"]', -100);
@@ -509,41 +492,23 @@ try {
   await wheel('#controlbar [data-id="scrollRate"]', 100);
   assert.equal(await text('scrollRate'), '0.9');
   await wait(() => js(`localStorage.getItem('mv2:scrollRate')==='0.9'`), 'scroll rate saved');
-  await wheel('#controlbar [data-id="volume"]', 100);
-  assert.equal(await js(`el('03 b.wav').volume`), 0.95, 'Wheel down on the volume: 5% lower');
-  await js(`${B('volume')}.click()`);
-  assert.deepEqual(
-    await js(
-      `[el('03 b.wav').muted,${B('volume')}.getAttribute('aria-pressed'),${B('volume')}.querySelector('use').getAttribute('href')]`,
-    ),
-    [true, 'true', '#i-volume-x'],
-    'Clicking the icon mutes',
-  );
-  await js(`${B('volume')}.click()`);
-  assert.equal(await js(`el('03 b.wav').muted`), false);
   // 键盘聚焦同样弹出；方向键逐档调整（不滚动正文），Esc 收起。
   await key('Shift', 'ShiftLeft', 16);
-  await js(`${B('playRate')}.focus()`);
-  await wait(() => isOpen('playRate'), 'keyboard focus opens');
+  await js(`${B('scrollRate')}.focus()`);
+  await wait(() => isOpen('scrollRate'), 'keyboard focus opens');
   await key('ArrowUp', 'ArrowUp', 38);
-  assert.equal(await text('playRate'), '1.1', 'Arrow up: 0.1 faster');
+  assert.equal(await text('scrollRate'), '1.0', 'Arrow up: 0.1 faster');
   const top0 = await js('reader.scrollTop');
   await key('ArrowDown', 'ArrowDown', 40);
-  assert.equal(await text('playRate'), '1.0');
+  assert.equal(await text('scrollRate'), '0.9');
   assert.equal(await js('reader.scrollTop'), top0, 'Arrow keys on the button do not scroll');
   await key('Escape', 'Escape', 27);
-  await wait(async () => !(await isOpen('playRate')), 'Esc closes');
+  await wait(async () => !(await isOpen('scrollRate')), 'Esc closes');
+  await js(`${B('scrollRate')}.click()`);
   await js('reader.focus()');
 
-  // ---- 播放速率作用于所有媒体（含之后才加载的），变速不变调。
-  await openBar();
-  {
-    const [x, y] = await center('#controlbar [data-id="playRate"]');
-    await move(x, y);
-    await wait(() => isOpen('playRate'));
-    await tap('.dial-pop[data-for="playRate"] .dial-preset[data-value="1.5"]');
-  }
-  assert.equal(await text('playRate'), '1.5');
+  // ---- 播放速率作用于所有媒体（含之后才加载的），变速不变调（调节的界面在媒体功能面板里）。
+  await js('mvCtx.transport.setPlayRate(1.5)');
   assert.deepEqual(
     await js(`[...new Set([...reader.querySelectorAll('video,audio')].map(m=>m.playbackRate+','+m.preservesPitch))]`),
     ['1.5,true'],
@@ -573,21 +538,21 @@ try {
   await storage('singleFile', true);
   await storage('sectionsImage', true);
   await storage('sectionsMedia', true);
-  await storage('playRate', 0.75); // 旧版本的档位：读入时取整到 0.1
+  await storage('playRate', 0.75); // 不是 0.1 档上的值：读入时取整（播放速率的界面在媒体功能面板里，mediapanel.browser.mjs）
   const state = () =>
     js(
-      `[${B('mode-media')}.getAttribute('aria-pressed'),${B('scrollRate')}.textContent,${B('loop')}.dataset.loop,${B('single')}.getAttribute('aria-pressed'),String(${B('sections')}.classList.contains('exit')),${B('playRate')}.textContent,el('03 b.wav').playbackRate]`,
+      `[${B('mode-media')}.getAttribute('aria-pressed'),${B('scrollRate')}.textContent,${B('loop')}.dataset.loop,${B('single')}.getAttribute('aria-pressed'),String(${B('sections')}.classList.contains('exit')),mvCtx.transport.playRate,el('03 b.wav').playbackRate]`,
     );
-  assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', '0.8', 0.8], 'Synced from another window');
+  assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', 0.8, 0.8], 'Synced from another window');
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Deck'`), 'reloaded');
   await js(helpers);
   assert.ok(await js(`toPage('03 b.wav')`));
   await wait(() => js(`el('03 b.wav')?.readyState>=1`));
-  assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', '0.8', 0.8], 'Remembered after reloading');
+  assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', 0.8, 0.8], 'Remembered after reloading');
   for (const k of ['playMode', 'scrollRate', 'loopMode', 'singleFile', 'sectionsImage', 'sectionsMedia', 'playRate'])
     await storage(k, null);
-  assert.deepEqual(await state(), ['false', '1.0', 'book', 'false', 'false', '1.0', 1], 'Back to the defaults');
+  assert.deepEqual(await state(), ['false', '1.0', 'book', 'false', 'false', 1, 1], 'Back to the defaults');
   await js('reader.focus()');
 
   // ---- Shift+空格 = 自动滚动；影音模式下运行状态与它播放的媒体一致（漫画、混合模式的自动滚动见 transport.browser.mjs）。
@@ -759,45 +724,6 @@ try {
     assert.deepEqual(await playing(), []);
   }
 
-  // ---- 上一个 / 下一个媒体：没有当前曲目时按页序找（两端相接），滚到居中，只定位、不选中；自动滚动运行中切过去接着播放；
-  // 有当前曲目时在播放列表里切换（不滚动，保持播放）。
-  await stopTrack();
-  await js(`${B('mode-media')}.click()`);
-  assert.ok(await js(`toPage('02 a.wav')`));
-  await openBar();
-  // 影音模式下图片被折叠、内容不满一屏，02 停在书首而不在视窗中线上：落焦到它（与跳到它的操作一样）。
-  await js(`mvCtx.media.land(mvCtx.current.pages.findIndex(p=>p.name==='02 a.wav'))`);
-  assert.deepEqual(await disabled(['mediaPrev', 'mediaNext']), [], 'Both ends wrap around');
-  await js(`${B('mediaNext')}.click()`);
-  await wait(() => centred('03 b.wav'), 'next media centred');
-  assert.deepEqual(await playing(), [], 'Not running: only moves');
-  assert.equal(await js(`!!reader.querySelector('.page.media.selected')`), false, 'Not selected either');
-  await js(`${B('mediaPrev')}.click()`);
-  await wait(() => centred('02 a.wav'), 'previous media centred');
-  await js(`${B('mediaPrev')}.click()`);
-  await wait(() => centred('05 clip.webm'), 'previous before the first: the last media');
-  await js(`${B('mediaNext')}.click()`);
-  await wait(() => centred('02 a.wav'), 'next after the last: the first media');
-  await key(' ', 'Space', 32, { modifiers: 8 });
-  await wait(async () => (await playing()).join() === '02 a.wav');
-  await js(`${B('mediaNext')}.click()`);
-  await wait(async () => {
-    const p = await playing();
-    return p.join() === '03 b.wav' && (await centred('03 b.wav'));
-  }, 'running: plays the next one');
-  await key(' ', 'Space', 32);
-  await wait(async () => !(await playing()).length);
-  await stopTrack();
-  // 有当前曲目：在播放列表里切换，不滚动。
-  assert.ok(await js(`toPage('02 a.wav')`));
-  await tap('#reader .page[data-name="02 a.wav"] .mv-play');
-  await wait(async () => (await playing()).join() === '02 a.wav');
-  const top2 = await js('reader.scrollTop');
-  await js(`${B('mediaNext')}.click()`);
-  await wait(async () => (await playing()).join() === '03 b.wav', 'the next item of the play list');
-  assert.equal(await js('reader.scrollTop'), top2, 'Switching within the play list does not scroll');
-  await stopTrack();
-
   // ---- 任何模式下单个媒体的播放键都是后台播放：播完按播放列表接续（本书循环），与滚动模式无关
   // （漫画模式下视频、音频被折叠，没有播放键，这里用影音模式）。
   await js(`${B('mode-media')}.click()`);
@@ -813,61 +739,74 @@ try {
   await stopTrack();
   await js(`${B('mode-mixed')}.click()`);
 
-  // ---- 窄窗口：一行 → 左、右区各自把次要按钮收进本区末尾的「⋯」（仍一行；左区留上一本 / 下一本，右区留上一个 / 下一个媒体）→ 两行
-  // （中区一行，左、右区并排一行）。任何宽度都不超过两行、不横向溢出，控件都在栏内。
+  // ---- 窄窗口：不换行、高度不变（BAR_H）；一行放不下时按 书首、书尾、单文件、循环、滚动速率、折叠模式、滚动模式、上一本、下一本 的顺序依次收进「⋯」
+  // （连同它的小面板）；自动滚动与固定从不收起；一组全被收起时它旁边的分隔线不显示。任何宽度都不横向溢出，控件都在栏内。
   const layoutAt = () =>
-    js(`(()=>{const b=controlbar.getBoundingClientRect(),items=[...controlbar.querySelectorAll('.cb-btn,.cb-sep')].filter(e=>!e.closest('.cb-pop')&&!e.closest('#filebar')),z=[...controlbar.querySelectorAll('.cb-zone')].map(e=>Math.round(e.getBoundingClientRect().top)),ids=s=>[...controlbar.querySelector(s).children].filter(e=>!e.matches('.cb-pop')).map(e=>e.dataset.id||'|'),pop=id=>[...(document.querySelector('#controlbar [data-id="'+id+'"]')?.popoverTargetElement?.children??[])].filter(e=>e.matches('.cb-btn')).map(e=>e.dataset.id);
-      return {inWindow:b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight,fits:controlbar.scrollWidth<=controlbar.clientWidth&&controlbar.querySelector('.cb-zones').scrollWidth<=controlbar.querySelector('.cb-zones').clientWidth,inside:items.every(e=>{const r=e.getBoundingClientRect();return r.left>=b.left-.5&&r.right<=b.right+.5&&r.top>=b.top-.5&&r.bottom<=b.bottom+.5;}),
-        play:Math.round(Math.abs((p=>p.left+p.width/2)(document.querySelector('#controlbar [data-id="play"]').getBoundingClientRect())-(b.left+b.width/2))),tier:controlbar.classList.contains('stacked')?'stacked':controlbar.classList.contains('compact')?'compact':'row',rows:new Set(z).size,midOnTop:z[1]<z[0]&&z[0]===z[2],h:Math.round(controlbar.querySelector('.cb-zones').getBoundingClientRect().height),
-        left:ids('.cb-left'),right:ids('.cb-right'),moreL:pop('moreLeft'),moreR:pop('moreRight')};})()`);
-  const FULL = {
-      left: ['prevBook', 'toStart', 'toEnd', 'nextBook', '|', 'scrollRate'],
-      right: ['mediaPrev', 'mediaNext', '|', 'playRate', 'subs', 'volume'],
-      moreL: [],
-      moreR: [],
-    },
-    COMPACT = {
-      left: ['prevBook', 'nextBook', 'moreLeft'],
-      right: ['mediaPrev', 'mediaNext', 'moreRight'],
-      moreL: ['toStart', 'toEnd', 'scrollRate'],
-      moreR: ['playRate', 'subs', 'volume'],
-    };
-  for (const [w, tier] of [
-    [1280, 'row'],
-    [900, 'row'],
-    [800, 'row'],
-    [680, 'row'],
-    [640, 'compact'],
-    [560, 'compact'],
-    [480, 'compact'],
-    [440, 'stacked'],
-    [420, 'stacked'],
-    [360, 'stacked'],
+    js(`(()=>{const b=controlbar.getBoundingClientRect(),row=controlbar.querySelector('.cb-row'),items=[...row.querySelectorAll('.cb-btn,.cb-sep')].filter(e=>!e.closest('.cb-pop')&&!e.hidden),
+      mb=document.querySelector('#controlbar [data-id="more"]'),pr=id=>document.querySelector('#controlbar [data-id="'+id+'"]')?.getBoundingClientRect();
+      return {h:Math.round(b.height),rowH:Math.round(row.getBoundingClientRect().height),fileH:Math.round(filebar.getBoundingClientRect().height),inWindow:b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight,
+        fits:controlbar.scrollWidth<=controlbar.clientWidth&&row.scrollWidth<=row.clientWidth,
+        inside:items.every(e=>{const r=e.getBoundingClientRect();return r.left>=b.left-.5&&r.right<=b.right+.5&&r.top>=b.top-.5&&r.bottom<=b.bottom+.5;}),
+        oneLine:new Set(items.filter(e=>e.matches('.cb-btn')).map(e=>Math.round(e.getBoundingClientRect().top+e.getBoundingClientRect().height/2))).size===1,
+        play:[Math.round(pr('play').left-row.getBoundingClientRect().left),Math.round(pr('play').width)],pin:Math.round(row.getBoundingClientRect().right-pr('pin').right),
+        ids:items.map(e=>e.dataset.id||'|'),more:!mb.hidden,moreIds:[...(mb.popoverTargetElement?.children??[])].filter(e=>e.matches('.cb-btn')).map(e=>e.dataset.id),
+        widths:[...new Set(items.filter(e=>e.matches('.cb-btn')&&e.dataset.id!=='play').map(e=>Math.round(e.getBoundingClientRect().width)))]};})()`);
+  const ORDER = ['toStart', 'toEnd', 'single', 'loop', 'scrollRate', 'sections', 'mode', 'prevBook', 'nextBook'];
+  const GROUPS = [
+    ['scrollRate', 'mode', 'sections', 'single', 'loop'],
+    ['prevBook', 'toStart', 'toEnd', 'nextBook'],
+  ];
+  // 一道分隔线只在两侧都有按钮时显示。
+  const expectedIds = (hidden) => {
+    const [a, b] = GROUPS.map((g) => g.filter((id) => !hidden.includes(id)));
+    return [
+      'play',
+      ...a,
+      ...(a.length && b.length ? ['|'] : []),
+      ...b,
+      ...(a.length || b.length ? ['|'] : []),
+      ...(hidden.length ? ['more'] : []),
+      'pin',
+    ];
+  };
+  // [窗口宽度, 被收起的个数]：行内宽度 = 窗口宽度 - 34（总控栏离两边各 8px，边框与内边距共 18px），全部显示要 448px。
+  for (const [w, n] of [
+    [1400, 0],
+    [700, 0],
+    [482, 0],
+    [481, 2],
+    [420, 3],
+    [360, 5],
+    [300, 6],
+    [260, 7],
+    [240, 8],
   ]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
     await wait(async () => (await W()) === w);
     await closeBar().catch(() => {});
     await openBar();
     const f = await layoutAt();
-    const one = tier !== 'stacked';
+    const hidden = ORDER.slice(0, n);
     assert.deepEqual(
-      [f.inWindow, f.fits, f.inside, f.tier, f.rows, f.left, f.right, f.moreL, f.moreR],
-      [true, true, true, tier, one ? 1 : 2, ...Object.values(tier === 'row' ? FULL : COMPACT)],
-      w + 'px: ' + JSON.stringify(f),
+      [f.h, f.rowH, f.fileH, f.inWindow, f.fits, f.inside, f.oneLine, f.play, f.pin <= 1, f.widths],
+      [108, 44, 44, true, true, true, true, [0, 40], true, [36]],
+      w + 'px: always two rows of 44px, one line, nothing overflows: ' + JSON.stringify(f),
     );
-    assert.ok(
-      one ? f.h <= 48 && f.play <= 1 : f.midOnTop && f.h <= 96,
-      w + 'px rows (the zones, without the file bar row): ' + JSON.stringify(f),
+    assert.deepEqual(f.ids, expectedIds(hidden), w + 'px: ' + JSON.stringify(f));
+    assert.deepEqual(
+      [f.more, f.moreIds],
+      [n > 0, GROUPS.flat().filter((id) => hidden.includes(id))],
+      w + 'px: the ⋯ button only when something is folded away, holding exactly those buttons',
     );
     await shot('controlbar-' + w);
-    if (tier === 'row') continue;
+    if (!n || w < 300) continue; // 更窄时收起的按钮比窗口还宽，弹出层放不下一排
     // 「⋯」悬停即展开（不用点），紧贴在按钮正上方（与折叠模式、速率的小面板同一种定位），移开收起。
-    const more = `document.querySelector('#controlbar [data-id="moreRight"]').popoverTargetElement`;
-    const [mx, my] = await center('#controlbar [data-id="moreRight"]');
+    const more = `document.querySelector('#controlbar [data-id="more"]').popoverTargetElement`;
+    const [mx, my] = await center('#controlbar [data-id="more"]');
     await move(mx, my);
     await wait(() => js(`${more}.matches(':popover-open')`), 'more opens on hover');
     const at = await js(
-      `(()=>{const r=${more}.getBoundingClientRect(),b=document.querySelector('#controlbar [data-id="moreRight"]').getBoundingClientRect();return {inside:r.left>=0&&r.right<=innerWidth&&r.top>=0,gap:Math.round(b.top-r.bottom),centre:Math.round(Math.abs(r.left+r.width/2-(b.left+b.width/2))),edge:r.right>=innerWidth-5,over:r.left<=b.left&&r.right>=b.right};})()`,
+      `(()=>{const r=${more}.getBoundingClientRect(),b=document.querySelector('#controlbar [data-id="more"]').getBoundingClientRect();return {inside:r.left>=0&&r.right<=innerWidth&&r.top>=0,gap:Math.round(b.top-r.bottom),centre:Math.round(Math.abs(r.left+r.width/2-(b.left+b.width/2))),edge:r.right>=innerWidth-5||r.left<=5,over:r.left<=b.left&&r.right>=b.right};})()`,
     );
     // 按钮居中，靠窗口边缘时夹在窗口内（仍盖住按钮的正上方）。
     assert.ok(
@@ -877,20 +816,20 @@ try {
     await shot('controlbar-' + w + '-more');
     await move(mx, my - 300);
     await wait(async () => !(await js(`${more}.matches(':popover-open')`)), w + 'px: leaving closes the ⋯ pop-up');
-    await tap('#controlbar [data-id="moreRight"]');
+    await tap('#controlbar [data-id="more"]');
     await wait(() => js(`${more}.matches(':popover-open')`), 'clicking also opens it');
     await key('Escape', 'Escape', 27);
     await wait(async () => !(await js(`${more}.matches(':popover-open')`)), 'Esc closes it');
   }
-  // 「⋯」里的速率按钮照常使用：悬停弹出小面板（在「⋯」上方），点档位不收起「⋯」。
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 640, height: 800, deviceScaleFactor: 1, mobile: false });
-  await wait(async () => (await W()) === 640);
+  // 「⋯」里的按钮照常使用：速率按钮悬停弹出小面板（在「⋯」上方），点档位不收起「⋯」；收起的按钮仍受禁用规则约束。
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+  await wait(async () => (await W()) === 360);
   await closeBar().catch(() => {});
   await openBar();
   {
-    await tap('#controlbar [data-id="moreLeft"]');
-    const more = `document.querySelector('#controlbar [data-id="moreLeft"]').popoverTargetElement`;
-    await wait(() => js(`${more}.matches(':popover-open')`), 'left ⋯ opens');
+    await tap('#controlbar [data-id="more"]');
+    const more = `document.querySelector('#controlbar [data-id="more"]').popoverTargetElement`;
+    await wait(() => js(`${more}.matches(':popover-open')`), '⋯ opens');
     const [x, y] = await center('#controlbar [data-id="scrollRate"]');
     await move(x, y);
     await wait(() => isOpen('scrollRate'), 'rate panel from the ⋯ pop-up');
@@ -912,11 +851,41 @@ try {
       async () => !(await js(`${more}.matches(':popover-open')`)) && !(await isOpen('scrollRate')),
       'Esc closes both',
     );
+    // 「⋯」里的书首 / 书尾（已在首尾时变灰）与单文件开关照常工作。
+    await tap('#controlbar [data-id="more"]');
+    await wait(() => js(`${more}.matches(':popover-open')`), '⋯ opens again');
+    await js(`${B('single')}.click()`);
+    assert.equal(await js('mvCtx.transport.single'), true, 'A folded-away switch still works');
+    await js(`${B('single')}.click()`);
+    assert.equal(await js('mvCtx.transport.single'), false);
+    await key('Escape', 'Escape', 27);
   }
   await wide();
   await closeBar().catch(() => {});
 
-  // ---- 只有图片的书：右区（字幕除外）全部禁用，影音模式下大按钮也禁用、空格没有效果；混合模式下空格开始滚动。循环仍可切换。
+  // ---- 图片文件下（文件行没有媒体）与媒体文件下总控栏的高度都是 BAR_H：任何宽度都一样（文件行的内容见 filebar.browser.mjs）。
+  for (const [w, page] of [
+    [1400, '01.svg'],
+    [700, '01.svg'],
+    [360, '01.svg'],
+    [700, '03 b.wav'],
+  ]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
+    await wait(async () => (await W()) === w);
+    assert.ok(await js(`toPage('${page}')`));
+    await closeBar().catch(() => {});
+    await openBar();
+    const f = await layoutAt();
+    assert.deepEqual(
+      [f.h, f.rowH, f.fileH, f.fits, f.inside],
+      [108, 44, 44, true, true],
+      w + 'px on ' + page + ': ' + JSON.stringify(f),
+    );
+  }
+  await wide();
+  await closeBar().catch(() => {});
+
+  // ---- 只有图片的书：没有按钮被禁用；影音模式下自动滚动先切到有媒体的书（空格同）；混合模式下空格开始滚动。循环仍可切换。
   await js(
     `(async()=>{const root=await navigator.storage.getDirectory(),pics=await root.getDirectoryHandle('Pics');window.showDirectoryPicker=async()=>pics;document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`,
   );
@@ -924,14 +893,9 @@ try {
   await js('reader.focus();reader.scrollTop=300');
   await openBar();
   assert.deepEqual(
-    await disabled([...RIGHT, 'play', 'loop']),
-    MEDIA_ONLY,
-    'No media: the whole right zone is disabled',
-  );
-  assert.deepEqual(
-    [await js(`${B('subs')}.disabled`), await label('subs')],
-    [true, 'Subtitles'],
-    'Subtitles greyed out on an image',
+    await disabled(['scrollRate', 'play', 'loop', 'mode', 'sections', 'single']),
+    [],
+    'No media: nothing greys out',
   );
   await js(`${B('mode-comic')}.click()`);
   assert.deepEqual(await disabled(['loop', 'play']), [], 'Comic mode without media: loop and auto-scroll work');
@@ -974,11 +938,7 @@ try {
   await wait(() => js(`bookTitle.textContent==='Tunes'`), 'audio book');
   await openBar();
   await js(`${B('mode-comic')}.click()`);
-  assert.deepEqual(
-    await disabled(['play', 'playRate', 'volume']),
-    [],
-    'Comic mode without images: the big button stays available',
-  );
+  assert.deepEqual(await disabled(['play']), [], 'Comic mode without images: the big button stays available');
   assert.equal(await label('play'), 'Auto-scroll');
   await js('reader.focus()');
   await key(' ', 'Space', 32, { modifiers: 8 });
@@ -1007,7 +967,7 @@ try {
   );
   await js('reader.focus()');
   t.pass(
-    'control bar layout (one row, left 5 / middle 5 / right 5 with volume last, equal halves around the big button, rate buttons as wide as icons, auto-scroll button centred, icons with tooltips, no status lines), file bar row (above, same width, no height when hidden, shows and hides with the bar, controlbar event), scroll mode cycle button (accent icon, click cycles, hover pop-up with all three, pick one, arrow keys), fold mode (icon-only multiple-choice section switches with checks, exit button and exit item, greyed-out image switch with reason and notice), stable positions (modes, number widths, disabled buttons), disabling (right zone only without media, scroll speed in media mode, auto-scroll always available), mute button icon shows the state, three-state loop button (icons, tooltips, saved, old cross-book preference), narrow windows (1280 / 900 / 800 / 680 one row, 640 / 560 / 480 ⋯ pop-ups with the big button still centred, 440 / 420 / 360 two rows, ⋯ pop-ups right above on hover, rate panel inside ⋯), rate / volume panels (hover, gap, focus, one at a time, wheel, arrow keys, Esc, click to reset / mute), playback speed for all media incl. later ones, synced and remembered preferences, Space and own play buttons drive auto-scroll, no edge pop-out over a control, running follows playback, book loop in media mode, next media after the view, previous / next media (page order, wrapping), comic mode plays one file, panel states (selected not dimmed and no outline, unselected dimmed, playing accent progress, equaliser, reduced motion), subtitle containers, last path segment as the file name, blank panel areas drag-scroll',
+    'control bar skeleton (two rows of 44px, 108px high on every width and file type, file row container above the control row with the same width, bottom gap, centred, controlbar event), control row (round auto-scroll button at the far left, the rest right-aligned with empty space between, two groups separated by lines, pin last, every button 36px, rate button as wide as icons, icons with tooltips, no status lines), scroll mode cycle button (accent icon, click cycles, hover pop-up with all three, pick one, arrow keys), fold mode (icon-only multiple-choice section switches with checks, exit button and exit item, greyed-out image switch with reason and notice), stable positions (modes, number widths, disabled buttons), disabling (scroll speed in media mode only, auto-scroll always available), three-state loop button (icons, tooltips, saved), narrow windows (1400 / 700 / 482 everything, 481 / 420 / 360 / 300 / 240 folded into ⋯ in the fixed order, one line, no overflow, separators hidden next to an empty group, ⋯ pop-up right above on hover, rate panel and switches inside ⋯), rate panel (hover, gap, focus, wheel, arrow keys, Esc, click to reset), playback speed for all media incl. later ones, synced and remembered preferences, Space and own play buttons drive auto-scroll, no edge pop-out over a control, running follows playback, book loop in media mode, comic mode plays one file, panel states (selected not dimmed and no outline, unselected dimmed, playing accent progress, equaliser, reduced motion), subtitle containers, last path segment as the file name, blank panel areas drag-scroll',
   );
 } finally {
   await t.close();

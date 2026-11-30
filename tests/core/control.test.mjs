@@ -1,4 +1,4 @@
-// 总控栏的纯逻辑（src/core/control.mjs）：模式归一化、速率的范围 / 档位 / 显示、循环的三态、各模式下的禁用规则。
+// 总控栏的纯逻辑（src/core/control.mjs）：模式归一化、速率的范围 / 档位 / 显示、循环的三态、各模式下的禁用规则、控制行的排布与窄窗口时的收起方案。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -11,11 +11,10 @@ import {
   rateLabel,
   RATE_STEP,
   disabledControls,
-  RIGHT,
-  MEDIA_ONLY,
-  ZONES,
-  KEEP,
-  arrange,
+  ROW,
+  COLLAPSE,
+  ROW_SIZE,
+  rowPlan,
   LOOPS,
   loopOf,
 } from '../../src/core/control.mjs';
@@ -83,28 +82,14 @@ test('速率的显示：一位小数、不带单位；提示与面板里带「×
       assert.equal(rateText(v).length, 3, k + ' ' + v + ': the same width for every value');
 });
 
-test('禁用规则：右区不随模式禁用，书里没有媒体时右区（字幕除外）全部；影音模式滚动速率；大按钮始终可用', () => {
-  const off = (mode, hasMedia) => [...disabledControls({ mode, hasMedia })].sort();
-  assert.deepEqual(MEDIA_ONLY, ['mediaPrev', 'mediaNext', 'playRate', 'volume']);
-  assert.deepEqual(RIGHT, ['mediaPrev', 'mediaNext', 'playRate', 'subs', 'volume']);
-  assert.deepEqual(off('comic', true), []);
-  assert.deepEqual(off('mixed', true), []);
-  assert.deepEqual(off('media', true), ['scrollRate']);
-  assert.deepEqual(off('mixed', false), [...MEDIA_ONLY].sort());
-  assert.deepEqual(
-    off('media', false),
-    [...MEDIA_ONLY, 'scrollRate'].sort(),
-    'No media in media mode: auto-scroll stays',
-  );
-  assert.deepEqual(off('comic', false), [...MEDIA_ONLY].sort());
-  // 本书没有媒体但有当前曲目（后台播放的文件在别的书里）：右区照常可用。
-  assert.deepEqual([...disabledControls({ mode: 'comic', hasMedia: false, hasTrack: true })], []);
-  assert.deepEqual([...disabledControls({ mode: 'media', hasMedia: false, hasTrack: true })], ['scrollRate']);
-  // 中区的开关（滚动模式、区段折叠、自动滚动、单文件、循环）任何模式、有无媒体都可用
+test('禁用规则：只有影音模式下的滚动速率；自动滚动与其余按钮任何模式都可用', () => {
+  const off = (mode) => [...disabledControls({ mode })];
+  assert.deepEqual(off('comic'), []);
+  assert.deepEqual(off('mixed'), []);
+  assert.deepEqual(off('media'), ['scrollRate']);
   for (const mode of ['comic', 'mixed', 'media'])
-    for (const hasMedia of [true, false])
-      for (const id of ['mode', 'sections', 'play', 'single', 'loop'])
-        assert.ok(!disabledControls({ mode, hasMedia }).has(id), mode + ' ' + id);
+    for (const id of ['mode', 'sections', 'play', 'single', 'loop', 'prevBook', 'toStart', 'toEnd', 'nextBook', 'pin'])
+      assert.ok(!disabledControls({ mode }).has(id), mode + ' ' + id);
 });
 
 test('循环：单文件 / 本书（默认）/ 跨书三态（按这个顺序轮换），其余为本书循环', () => {
@@ -113,39 +98,76 @@ test('循环：单文件 / 本书（默认）/ 跨书三态（按这个顺序轮
   for (const v of [null, undefined, '', 'none', true, 3]) assert.equal(loopOf(v), 'book');
 });
 
-test('三区排布：左 5、中 5、右 5（音量在右区末尾、字幕右边），左右对称；中区没有单独的退出折叠', () => {
-  const ids = (z) => ZONES[z].filter((id) => id !== '|');
-  assert.deepEqual(ids('left'), ['prevBook', 'toStart', 'toEnd', 'nextBook', 'scrollRate']);
-  assert.deepEqual(ZONES.mid, ['mode', 'sections', 'play', 'single', 'loop']);
-  assert.equal(ZONES.mid.indexOf('play'), 2, 'The big button in the middle: two on each side');
-  assert.deepEqual(ids('right'), ['mediaPrev', 'mediaNext', 'playRate', 'subs', 'volume']);
-  assert.equal(ZONES.left.indexOf('|'), 4);
-  assert.equal(ZONES.right.indexOf('|'), 2);
-  assert.equal(ids('left').length, ids('right').length, 'Symmetric');
-  assert.equal(ids('left').length + ZONES.mid.length + ids('right').length, 15);
-  const every = [...ids('left'), ...ZONES.mid, ...ids('right')];
+test('控制行排布：最左自动滚动，右边两组按钮、固定在最右；没有媒体控件', () => {
+  assert.equal(ROW.run, 'play');
+  assert.deepEqual(ROW.groups, [
+    ['scrollRate', 'mode', 'sections', 'single', 'loop'],
+    ['prevBook', 'toStart', 'toEnd', 'nextBook'],
+  ]);
+  assert.equal(ROW.pin, 'pin');
+  const every = [ROW.run, ...ROW.groups.flat(), ROW.pin];
   assert.equal(new Set(every).size, every.length, 'Each control appears once');
-  for (const gone of ['crossBook', 'order', 'popout', 'foldExit']) assert.ok(!every.includes(gone), gone + ' removed');
+  for (const gone of ['mediaPrev', 'mediaNext', 'playRate', 'subs', 'volume', 'foldExit'])
+    assert.ok(!every.includes(gone), gone + ' removed');
 });
 
-test('窄窗口：左区留上一本 / 下一本，右区留上一个 / 下一个媒体，其余收进本区的「⋯」；中区不收', () => {
-  assert.deepEqual(arrange('left', false), { row: ZONES.left, more: [] });
-  assert.deepEqual(arrange('left', true), {
-    row: ['prevBook', 'nextBook', 'more'],
-    more: ['toStart', 'toEnd', 'scrollRate'],
-  });
-  assert.deepEqual(arrange('right', true), {
-    row: ['mediaPrev', 'mediaNext', 'more'],
-    more: ['playRate', 'subs', 'volume'],
-  });
-  assert.deepEqual(arrange('mid', true), { row: ZONES.mid, more: [] });
-  assert.deepEqual(KEEP, { left: ['prevBook', 'nextBook'], right: ['mediaPrev', 'mediaNext'] });
-  // 收起前后每个控件仍只出现一次
-  for (const z of ['left', 'right']) {
-    const { row, more } = arrange(z, true);
-    assert.deepEqual(
-      [...row.filter((id) => id !== 'more'), ...more].sort(),
-      ZONES[z].filter((id) => id !== '|').sort(),
-    );
+test('收起顺序：书首、书尾、单文件、循环、滚动速率、折叠模式、滚动模式、上一本、下一本；自动滚动与固定从不收起', () => {
+  assert.deepEqual(COLLAPSE, [
+    'toStart',
+    'toEnd',
+    'single',
+    'loop',
+    'scrollRate',
+    'sections',
+    'mode',
+    'prevBook',
+    'nextBook',
+  ]);
+  const items = ROW.groups.flat();
+  assert.deepEqual([...COLLAPSE].sort(), [...items].sort(), 'Every button but the two fixed ones');
+  assert.ok(!COLLAPSE.includes('play') && !COLLAPSE.includes('pin'));
+});
+
+test('收起方案：宽度够时全显示；不够时按顺序收进「⋯」，「⋯」只在有按钮被收起时出现', () => {
+  const { BTN, ROUND, SEP, GAP, SPACE } = ROW_SIZE;
+  // 全部显示所需的宽度：圆形按钮 + 空 + 10 个按钮（含固定）+ 两道分隔线，之间的间距
+  const full = ROUND + SPACE + 10 * BTN + 2 * SEP + (10 + 2 - 1) * GAP;
+  const all = rowPlan(full);
+  assert.deepEqual([[...all.hidden], all.more, all.seps], [[], false, [true, true]]);
+  assert.deepEqual([...rowPlan(2000).hidden], []);
+  // 少一点点：先收书首（连同「⋯」占位，还要再收一个才放得下）
+  const one = rowPlan(full - 1);
+  assert.deepEqual([...one.hidden], ['toStart', 'toEnd'], 'Two go: the ⋯ button takes one slot');
+  assert.equal(one.more, true);
+  // 收起的顺序是 COLLAPSE 的前缀，越窄收得越多
+  let last = 0;
+  for (let w = full; w >= 0; w -= 5) {
+    const p = rowPlan(w);
+    assert.deepEqual([...p.hidden], COLLAPSE.slice(0, p.hidden.size), 'A prefix of the order at ' + w);
+    assert.ok(p.hidden.size >= last, 'Narrower hides more');
+    last = p.hidden.size;
+    assert.equal(p.more, p.hidden.size > 0);
   }
+  // 极窄：能收的都收了仍放不下就到此为止，自动滚动与固定仍在
+  const tiny = rowPlan(0);
+  assert.deepEqual([...tiny.hidden].sort(), [...COLLAPSE].sort());
+  assert.ok(!tiny.hidden.has('play') && !tiny.hidden.has('pin'));
+});
+
+test('收起方案：一组全被收起时它旁边的分隔线不显示', () => {
+  const { BTN, ROUND, SEP, GAP, SPACE } = ROW_SIZE;
+  const seps = (hiddenCount) => {
+    // 刚好放下「剩下的按钮 + ⋯ + 固定」所需的宽度
+    const shown = 10 - hiddenCount + 1;
+    return rowPlan(ROUND + SPACE + shown * BTN + 2 * SEP + (shown + 2 - 1) * GAP).seps;
+  };
+  // 第二组（上一本 … 下一本）只剩两端的按钮时两道分隔线都在
+  assert.deepEqual(seps(2), [true, true]);
+  // 第一组（滚动速率 … 循环）收到一个不剩时，它与第二组之间的分隔线不显示，最后一道仍在
+  const g1Gone = rowPlan(ROUND + SPACE + 4 * BTN + 2 * SEP + (4 + 2 - 1) * GAP); // ⋯、固定、上一本、下一本
+  assert.deepEqual([...g1Gone.hidden], COLLAPSE.slice(0, 7));
+  assert.deepEqual(g1Gone.seps, [false, true]);
+  // 只剩「⋯」与固定时两道分隔线都不显示
+  const none = rowPlan(0);
+  assert.deepEqual(none.seps, [false, false]);
 });
