@@ -3,9 +3,24 @@ import assert from 'node:assert/strict';
 import { openBrowser, answerConfirm } from './harness.mjs';
 
 const t = await openBrowser({ name: 'shelf' });
-const { cdp, js, wait, delay, origin } = t;
+const { cdp, js, wait, delay, origin, shot } = t;
 try {
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
+  await shot('hero');
+  // 空书架：说明下一步怎么做，并给出与页头「添加」同一动作的按钮；书库为空时只有说明。
+  await js(`barTitle.click()`);
+  await wait(() => js('shelf.open'));
+  assert.deepEqual(
+    await js(
+      `(()=>{const e=document.querySelector('#books .shelf-empty');return [e.querySelector('p').textContent,e.querySelector('button')?.dataset.act,e.querySelector('button')?.textContent]})()`,
+    ),
+    ['书架还是空的。点「添加」选择文件夹，或把文件夹拖进窗口。', 'folder', '添加'],
+  );
+  await shot('shelf-empty');
+  await js(`document.querySelector('[data-view="library"]').click()`);
+  await wait(() => js(`document.querySelector('#books .shelf-empty p')?.textContent.startsWith('书库是空的。')`));
+  assert.equal(await js(`document.querySelector('#books .shelf-empty button')`), null);
+  await js(`document.querySelector('[data-view="shelf"]').click(); shelf.close()`);
   // 造书：每本书的图片颜色不同，封面摘要因此不同。
   await js(`window.mk=async(root,name,n,color)=>{let d=await navigator.storage.getDirectory();for(const part of root.split('/'))d=await d.getDirectoryHandle(part,{create:true});d=await d.getDirectoryHandle(name,{create:true});
     for(let i=1;i<=n;i++){const w=await (await d.getFileHandle(i+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="'+(400+i)+'"><rect width="100%" height="100%" fill="'+color+'"/></svg>');await w.close();}};

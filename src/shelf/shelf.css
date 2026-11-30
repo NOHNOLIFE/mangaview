@@ -991,7 +991,7 @@ button.tag[aria-pressed='true'] {
   padding: 72px 16px;
   color: var(--faint);
 }
-.shelf-empty .i {
+.shelf-empty > .i {
   width: 44px;
   height: 44px;
   stroke-width: 1.4;

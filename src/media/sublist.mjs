@@ -17,7 +17,7 @@ import { onClosed, backdropClose } from '../ui/dialog.mjs';
 extend({
   slTitle: ['Subtitle list', '字幕列表', '字幕リスト', '자막 목록'],
   slSearch: ['Search subtitles', '搜索字幕', '字幕を検索', '자막 검색'],
-  slNone: ['No matching subtitles', '没有匹配的字幕', '一致する字幕はありません', '일치하는 자막이 없습니다'],
+  slNone: ['No matching subtitles', '没有符合条件的字幕', '該当する字幕はありません', '일치하는 자막이 없습니다'],
 });
 // ROW：行高（像素，与 sublist.css 一致）；OVER：可见范围上下多画的行数；CALM：用户操作过之后多久内不自动跟随播放滚动（毫秒）。
 const ROW = 44,

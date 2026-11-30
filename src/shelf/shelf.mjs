@@ -32,9 +32,19 @@ extend({
     'ブラウザーの保存領域が {p}% 使用されています。不要になった本の記録を削除してください（主に表紙としおりのサムネイルが容量を使います）。',
     '브라우저 저장 공간이 {p}% 찼습니다. 더 이상 필요 없는 책 기록을 삭제하세요(표지와 책갈피 썸네일이 대부분을 차지합니다).',
   ],
-  emptyShelf: ['Your shelf is empty', '书架还是空的', '本棚は空です', '책장이 비어 있습니다'],
+  emptyShelf: [
+    'Your shelf is empty. Click Add, or drop a folder into the window.',
+    '书架还是空的。点「添加」选择文件夹，或把文件夹拖进窗口。',
+    '本棚は空です。「追加」を押すか、フォルダーをウィンドウにドロップしてください。',
+    '책장이 비어 있습니다. 「추가」를 누르거나 폴더를 창에 끌어다 놓으세요.',
+  ],
   noBooks: ['No matching books', '没有符合条件的书', '該当する本がありません', '일치하는 책 없음'],
-  emptyLibrary: ['The library is empty', '书库是空的', 'ライブラリは空です', '서고가 비어 있습니다'],
+  emptyLibrary: [
+    'The library is empty. Books you aren’t reading now can be kept here: choose “Move to library” on a book.',
+    '书库是空的。暂时不读的书可以放这里：在书上选「移入书库」。',
+    'ライブラリは空です。今は読まない本をここに置けます。本の「ライブラリへ移動」を選んでください。',
+    '서고가 비어 있습니다. 지금 읽지 않는 책을 여기에 둘 수 있습니다. 책에서 「서고로 이동」을 선택하세요.',
+  ],
   emptyExpired: ['No missing books', '没有过期书籍', '見つからない本はありません', '찾을 수 없는 책이 없습니다'],
 });
 
@@ -188,6 +198,13 @@ export function install(ctx) {
           t(filteredOut ? 'noBooks' : ({ library: 'emptyLibrary', expired: 'emptyExpired' }[S.view] ?? 'emptyShelf')),
         ),
       );
+      if (!filteredOut && S.view === 'shelf') {
+        const add = make('button', 'primary');
+        add.type = 'button';
+        add.dataset.act = 'folder';
+        add.append(icon('folder-plus'), make('span', '', t('add')));
+        empty.append(add);
+      }
       if (filteredOut && filtering()) {
         const c = make('button', '', t('clearFilters'));
         c.type = 'button';
