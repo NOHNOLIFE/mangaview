@@ -1,4 +1,4 @@
-// 顶栏名称区按钮、全屏界面标题行、缩略图栏（媒体格子的大小、音频格子的样子、不画视窗区域、点媒体定位）、文件详情框、书签列表里的区段书签小图。
+// 顶栏名称区按钮、全屏界面标题行、缩略图栏（媒体格子的大小、音频格子的样子、不画视窗区域、点媒体定位）、文件详情框、书签列表里的书签（各占一格）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -56,10 +56,10 @@ try {
     await mvMedia.write(dir,'06 Long title words Long title words Long title words Long title words Long title words Long title words part 012.wav',mvMedia.wav({seconds:3}));
     window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js("bookTitle.textContent==='Cards'"), 'book opened');
-  // 书签直接写进记录后重新载入：03 song.wav 上一个普通书签（2 秒）和一个区段（5–9 秒），图片上一个跨页区段（01.svg → 04.svg），03 上次播到 4 秒。
+  // 书签直接写进记录后重新载入：03 song.wav 上两个书签（2 秒、5 秒），01.svg 上一个书签，03 上次播到 4 秒。
   await js(
     "import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Cards');" +
-      "b.bookmarks=[{id:'i3',page:'01.svg',f:.5,created:1,end:{page:'04.svg',f:.5,created:2}},{id:'a1',page:'03 song.wav',t:2,created:3,name:'song-A'},{id:'b2',page:'03 song.wav',t:5,created:4,name:'song-B',end:{page:'03 song.wav',t:9,created:5}}];" +
+      "b.bookmarks=[{id:'i3',page:'01.svg',f:.5,created:1},{id:'a1',page:'03 song.wav',t:2,created:2,name:'song-A'},{id:'b2',page:'03 song.wav',t:5,created:3,name:'song-B'}];" +
       "b.mediaPos=[{page:'03 song.wav',t:4}];await library('put',b);})",
   );
   await cdp('Page.reload');
@@ -211,7 +211,7 @@ try {
     icon: '#i-music',
     meta: false,
     bar: true,
-    marks: 'mark,start,end',
+    marks: 'mark,mark',
     pin: true,
     note: true,
     inert: true,
@@ -285,23 +285,15 @@ try {
   await wait(() => js('!card()'));
   await js('preview.scrollTop=0');
 
-  // ==== 6. 书签面板：起点和区段书签各占一格、按位置排序，视频、音频书签悬停显示详情框，当前书签另有指针 ====
+  // ==== 6. 书签面板：每个书签占一格、按位置排序，视频、音频书签悬停显示详情框，当前书签另有指针 ====
   await js('reader.scrollTop=0');
   await delay(150);
   await click(300, 400, 'right');
   await wait(() => js("!document.querySelector('.bm-panel').hidden"));
   assert.deepEqual(
-    await js(
-      "[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>e.dataset.id+('end' in e.dataset?':end':'')+(e.matches('.sec-start,.sec-end')?'+':''))",
-    ),
-    ['i3+', 'a1', 'b2+', 'b2:end+', 'i3:end+'],
-    'Start and section bookmark as separate items in position order; bookmarks inside a section between them',
-  );
-  assert.deepEqual(
-    await js(
-      "(()=>{const [i,s]=document.querySelectorAll('.bm-panel .bm-item[data-id=\"i3\"]'),a=s.getBoundingClientRect(),b=i.getBoundingClientRect();return {start:!!i.querySelector('.bm-mk.start'),end:!!s.querySelector('.bm-mk.end'),del:s.querySelector('.bm-del').getAttribute('aria-label'),same:Math.abs(a.width-b.width)<0.5&&Math.abs(a.height-b.height)<0.5,label:s.getAttribute('aria-label')}})()",
-    ),
-    { start: true, end: true, del: 'Delete section bookmark', same: true, label: 'Section bookmark · Page 4' },
+    await js("[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>e.dataset.id)"),
+    ['i3', 'a1', 'b2'],
+    'One item per bookmark in position order',
   );
   const pinAt = () =>
     js(
@@ -332,50 +324,37 @@ try {
     'No tooltip on media bookmarks',
   );
   await shot('filecard-panel');
-  r = await rect('document.querySelector(\'.bm-panel .bm-item[data-id="b2"]:not([data-end]) .bm-thumb\')');
+  r = await rect('document.querySelector(\'.bm-panel .bm-item[data-id="b2"] .bm-thumb\')');
   await move(r.right - 6, r.top + 10);
   await wait(async () => (await noteOf()) === 'Bookmark 0:05 · song-B');
   assert.ok(Math.abs((await pinAt()) - 5 / 12) < 0.02);
-  assert.equal(await hotOf(), 'mv-span.hot,mv-mk.start,mv-mk.end', 'The bar highlights this section');
-  // 悬停起点：起点和区段书签两项一起以区段配色高亮（描边有过渡，等它到位）。
-  await wait(
-    () =>
-      js(
-        "[...document.querySelectorAll('.bm-panel .bm-item[data-id=\"b2\"] > .bm-thumb')].every(e=>getComputedStyle(e).boxShadow.startsWith('rgb(90, 180, 255) 0px 0px 0px 2px'))",
-      ),
-    'both items highlighted in the section colour',
-  );
-  r = await rect('document.querySelector(\'.bm-panel .bm-item[data-id="b2"][data-end] .bm-thumb\')');
-  await move(r.right - 6, r.top + 10);
-  await wait(
-    async () => (await noteOf()) === 'Section bookmark 0:09 · song-B',
-    'the section bookmark item shows the section end',
-  );
-  assert.ok(Math.abs((await pinAt()) - 9 / 12) < 0.02);
+  assert.equal(await hotOf(), 'mv-mk.mark', 'The bar highlights this bookmark');
   r = await rect('document.querySelector(\'.bm-panel .bm-item[data-id="i3"] .bm-thumb\')');
   await move(r.right - 6, r.top + 10);
   await wait(() => js('!card()'), 'image bookmarks show no card');
-  // 点区段书签那一项：跳到区段书签。
-  r = await rect('document.querySelector(\'.bm-panel .bm-item[data-id="i3"][data-end] .bm-thumb\')');
+  // 点图片书签那一项：跳到它所在的页（先把阅读区滚到别处）。
+  await js('reader.scrollTop=reader.scrollHeight');
+  await wait(() => js("!centred('01.svg')"));
+  r = await rect('document.querySelector(\'.bm-panel .bm-item[data-id="i3"] .bm-thumb\')');
   await click(r.x, r.y + 4);
   await wait(
     () =>
       js(
-        "document.querySelector('.bm-panel').hidden&&(n=>Math.abs((reader.scrollTop+reader.clientHeight/2-n.offsetTop)/n.offsetHeight-.5)<.02)(node('04.svg'))",
+        "document.querySelector('.bm-panel').hidden&&(n=>Math.abs((reader.scrollTop+reader.clientHeight/2-n.offsetTop)/n.offsetHeight-.5)<.02)(node('01.svg'))",
       ),
-    'jumped to the section end',
+    'jumped to the image bookmark',
   );
 
-  // ==== 7. 全屏书签：起点和区段书签各是一项，方向键以项为单位；详情框在对话框之上 ====
+  // ==== 7. 全屏书签：每个书签一项，方向键以项为单位；详情框在对话框之上 ====
   await js('reader.focus()');
   await tap('c');
   await wait(() => js("shelfOverview.open&&!shelfOverview.classList.contains('closing')"));
   await delay(200);
   assert.deepEqual(
     await js(
-      "[...document.querySelectorAll('#shelfOverview .ov-mark')].map(e=>e.dataset.id+('end' in e.dataset?':end':'')+(e.querySelector('.bm-del')?'/del':''))",
+      "[...document.querySelectorAll('#shelfOverview .ov-mark')].map(e=>e.dataset.id+(e.querySelector('.bm-del')?'/del':''))",
     ),
-    ['i3', 'a1', 'b2', 'b2:end', 'i3:end'],
+    ['i3', 'a1', 'b2'],
   );
   r = await rect('document.querySelector(\'#shelfOverview .ov-mark[data-id="a1"]\')');
   await move(r.x + 1, r.y + 1);
@@ -393,12 +372,6 @@ try {
     'arrow keys move item by item',
   );
   await wait(async () => (await noteOf()) === 'Bookmark 0:05 · song-B', 'keyboard selection shows the card');
-  await tap('ArrowRight');
-  await wait(
-    async () => (await noteOf()) === 'Section bookmark 0:09 · song-B',
-    'the section bookmark is an item of its own',
-  );
-  await tap('ArrowLeft');
   await tap('ArrowLeft');
   await tap('ArrowLeft');
   await wait(() => js("document.querySelector('#shelfOverview .ov-mark.sel')?.dataset.id==='i3'&&!card()"));
@@ -464,7 +437,7 @@ try {
   await js('slow.remove()');
 
   t.pass(
-    'name area is one big button (shelf icon, no selection, full title tooltip), no shelf button in the toolbar, full-screen title row (layout, wide orange shelf button, close; no key hints), strip without the viewport area, media tiles at the full-screen cell ratio, audio tiles like audio bookmarks, clicking media thumbnails centres the file without selecting or playing, image thumbnails by offset, file details card (strip, bookmark panel, full-screen bookmarks and thumbnails; name, type, progress, marks, pointer for the bookmark; beside the item, above dialogs, gone on leave; unknown duration not read), start and section bookmark as separate items in position order in bookmark lists with their own delete buttons',
+    'name area is one big button (shelf icon, no selection, full title tooltip), no shelf button in the toolbar, full-screen title row (layout, wide orange shelf button, close; no key hints), strip without the viewport area, media tiles at the full-screen cell ratio, audio tiles like audio bookmarks, clicking media thumbnails centres the file without selecting or playing, image thumbnails by offset, file details card (strip, bookmark panel, full-screen bookmarks and thumbnails; name, type, progress, marks, pointer for the bookmark; beside the item, above dialogs, gone on leave; unknown duration not read), one item per bookmark in position order in bookmark lists',
   );
 } finally {
   await t.close();
