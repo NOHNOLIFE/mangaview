@@ -17,7 +17,6 @@ await browserTest(
   async ({ js, wait, delay, cdp }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     assert.equal(await js(`import('./src/reader/limits.mjs').then(m=>m.limits.strip)`), LIMIT, 'The served limit');
-    await js(`localStorage.setItem('mv2:autoplay','false')`);
     await js(`(async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Steps',{create:true});
       const media=${JSON.stringify(MEDIA)};
       for(let i=0;i<${N};i++){

@@ -11,7 +11,6 @@ await browserTest(
   { name: 'controlpin', media: true, autoplay: true, lang: 'en-US' },
   async ({ js, wait, delay, tap, move, key, cdp, shot }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false'), 'the empty state');
-    await js(`localStorage.setItem('mv2:autoplay','false')`);
     await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Deck',{create:true});
       const svg=(c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});
       await mvMedia.write(dir,'01.svg',svg('teal'));await mvMedia.write(dir,'02.svg',svg('#345'));

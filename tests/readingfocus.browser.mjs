@@ -9,7 +9,6 @@ await browserTest(
   { name: 'readingfocus', media: true, autoplay: true, lang: 'en-US' },
   async ({ js, wait, delay, cdp, tap, move, key, shot }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false'), 'the empty state');
-    await js(`localStorage.setItem('mv2:autoplay','false')`);
     // 书首、书尾各是一个音频（无法居中），中间是高图、视频、音频。
     await js(`(async()=>{const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('Focus',{create:true});
       const svg=(w,h,c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});

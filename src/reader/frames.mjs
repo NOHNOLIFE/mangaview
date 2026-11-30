@@ -30,7 +30,7 @@ const frameKey = (book, page) => {
 // 播放位置的画面（视频文件的小图跟随播放位置，见 installFrames 的 keep）：{blob,w,h,stamp,t（秒）,at（写入时间，毫秒）}。
 const posKey = (book, page) => book.id + ':vp:' + page.name;
 
-// 视频页的缩略图（缩略图栏、全屏缩略图、画中画列表的详情框）与封面共用截帧的实现（ctx.frames）：
+// 视频页的缩略图（缩略图栏、全屏缩略图、播放器面板的列表的详情框）与封面共用截帧的实现（ctx.frames）：
 // - 文件的小图按优先级取：播放位置的画面（posKey，keep 写入）> 时间最早的书签的缩略图（书签模块生成，键为 ctx.marks.thumbKey；
 //   书签还没有缩略图时按书签时间自己截一张）> posterFrame（片长约 10% 处；虚拟书里带时间范围的页取范围起点 a 处）。书的封面不用播放位置的画面（get 只按书签 / 10% 处，
 //   fp.src 不因播放位置失效）。
@@ -39,7 +39,7 @@ const posKey = (book, page) => book.id + ':vp:' + page.name;
 // - 播不了、没有画面的记下当时的大小 + 修改时间（page.vfail；播放器已记为播不了的 page.bad 同样对待），文件没变就不再尝试；
 //   读不到（找不到、超时）不记录，只在本次会话内不再重试。
 // - 截帧（打开视频文件、定位、截取）同一时间只做一个（slot），分三档排队，每次取最高档里最早的：
-//   'point' 指向的（画中画列表里悬停 / 键盘选中的项的详情框，want）：立即、插队，正在播放也截；作废（signal）时没开始的丢掉；
+//   'point' 指向的（播放器面板的列表里悬停 / 键盘选中的项的详情框，want）：立即、插队，正在播放也截；作废（signal）时没开始的丢掉；
 //   'show' 可见的（缩略图栏、全屏缩略图的格子 show，书架里可见的卡片封面）：正在播放时也截，但与上一张之间至少隔 GAP 毫秒；正文在读图时让路；
 //   'back' 后台补全（看不见的书的封面，shelf/covercache.mjs）：只在安静时（空闲、没有媒体在播放、正文没在读图）；轮到时不安静就不等，
 //   返回 BUSY（调用方用 quiet() 等到安静再来，不占着自己的队列）。读文件、定位都有超时（FRAME_MS）。
@@ -249,7 +249,7 @@ export function installFrames(ctx) {
       signal,
     );
   }
-  // 已有的画面（不读文件、不生成；画中画开着时页内占位、详情框先用）：{url,w,h}，没有为 null。
+  // 已有的画面（不读文件、不生成；播放器面板开着时页内占位、详情框先用）：{url,w,h}，没有为 null。
   async function cached(book, page) {
     const m = firstMark(book, page);
     return (

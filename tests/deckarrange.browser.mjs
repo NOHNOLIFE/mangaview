@@ -8,7 +8,7 @@ import { browserTest } from './harness.mjs';
 await browserTest(
   { name: 'deckarrange', media: true, autoplay: true, lang: 'en-US', size: '1000,800' },
   async ({ js, wait, delay, move, shot }) => {
-    await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:deckPin',JSON.stringify('bar'))`);
+    await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('bar'))`);
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     // 三本书：Zed（z1 z2 z10）、Alpha（a1 a2）、Mid（m1），都是 30 秒的音频；按 Zed、Alpha、Mid 的先后添加。
     const addBook = (name, files, button) =>

@@ -16,7 +16,7 @@
   line-height: 18px;
   pointer-events: none;
 }
-/* 顶部的缩略图（只有画中画的播放列表的详情框带，filecard.mjs thumb）：固定高度，视频画面完整显示在黑底上，音频的图为方形居中；
+/* 顶部的缩略图（只有播放器面板的播放列表的详情框带，filecard.mjs thumb）：固定高度，视频画面完整显示在黑底上，音频的图为方形居中；
    还没有画面时是类型图标。 */
 .fc-thumb {
   position: relative;

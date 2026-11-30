@@ -15,7 +15,6 @@ const t = await openBrowser({
 const { cdp, js, wait, origin } = t;
 try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('mv2:autoplay','false');` });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   const CLIP = '01 clip.webm',

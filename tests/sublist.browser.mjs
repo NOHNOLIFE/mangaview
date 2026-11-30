@@ -44,7 +44,6 @@ await browserTest(
       await mvMedia.write(dir,'03 song.lrc',new Blob(['[00:00.00]Lyric one\\n[00:03.00]Lyric two\\n']));
       await mvMedia.write(dir,'04 bare.wav',mvMedia.wav({seconds:30,freq:330}));
       await mvMedia.write(dir,'05 end.svg',new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1800"><rect width="100%" height="100%" fill="teal"/></svg>'],{type:'image/svg+xml'}));
-      localStorage.setItem('mv2:autoplay','false');
       window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
     await wait(() => js(`bookTitle.textContent==='Cues'`), 'book opened');
     const center = (expr) =>
@@ -82,7 +81,7 @@ await browserTest(
     await at(CLIP, 0.2);
     await wait(() => js(`cueEl(${N(CLIP)})?.textContent==='Alpha one'`), 'first cue again');
 
-    // ---- 当前曲目：单击字幕打开字幕列表（在主窗口，top layer），高亮并选中当前一条，焦点在搜索框；不改变播放 / 暂停、不翻屏。
+    // ---- 当前曲目：单击字幕打开字幕列表（在阅读界面，top layer），高亮并选中当前一条，焦点在搜索框；不改变播放 / 暂停、不翻屏。
     await click(...(await center(`cueEl(${N(CLIP)})`)));
     await wait(() => js('!!state()'), 'the list opens');
     assert.deepEqual(await js('state()'), { rows: 4, on: 'Alpha one', sel: 'Alpha one', focus: true });
@@ -153,7 +152,7 @@ await browserTest(
     );
 
     // ---- 右键横向拖动（像滑动屏幕）：命中范围与左键的快进 / 快退相同（画面上任何地方，字幕文字上也一样）；
-    // 向左拖松手时跳到下一条、向右拖跳到上一条的开始时间（一次一条），提示在主窗口的浮层里；不算单击（不打开列表、不播放），
+    // 向左拖松手时跳到下一条、向右拖跳到上一条的开始时间（一次一条），提示在阅读区的浮层里；不算单击（不打开列表、不播放），
     // 不弹书签面板；Esc 取消。左键在字幕文字上横向拖动是快进 / 快退。
     const mouse = (type, x, y, button = 'left') =>
       cdp('Input.dispatchMouseEvent', {

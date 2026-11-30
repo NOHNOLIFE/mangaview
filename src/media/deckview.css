@@ -60,7 +60,7 @@
 .mv-screen.audio > audio {
   display: none;
 }
-/* 字幕：离内容区底部留出间距（max(20px, 8%)；浮出的功能栏盖在内容区上时让到它上面，--dock-h），字号随内容区宽度，与主窗口放大后的字幕协调。 */
+/* 字幕：离内容区底部留出间距（max(20px, 8%)；浮出的功能栏盖在内容区上时让到它上面，--dock-h），字号随内容区宽度，与阅读界面放大后的字幕协调。 */
 .mv-screen.video > .mv-subs {
   position: absolute;
   z-index: 1;
@@ -129,8 +129,8 @@
   margin: 0;
   color: var(--text);
 }
-/* 提示浮层（hud.mjs，与主窗口同一个组件、同一套样式，media.css .mv-hud）：内容区中上部；字号按内容区宽度缩小（内部尺寸随之按比例），
-   内容区宽约 470px 以上时与主窗口一样大，最小 11px。 */
+/* 提示浮层（hud.mjs，与阅读界面同一个组件、同一套样式，media.css .mv-hud）：内容区中上部；字号按内容区宽度缩小（内部尺寸随之按比例），
+   内容区宽约 470px 以上时与阅读界面一样大，最小 11px。 */
 .deck-stage > .mv-hud {
   position: absolute;
   z-index: 3;

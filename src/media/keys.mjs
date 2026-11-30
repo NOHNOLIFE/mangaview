@@ -3,7 +3,7 @@
 // 不是当前曲目的随之成为当前曲目）；否则有当前曲目就播放 / 暂停它，没有则开始自动滚动。Shift+空格固定是自动滚动的开关。
 // 按住快退 / 快进的推进（S.hold）是同一份逻辑：长按 A / D 与文件栏、音频卡片时间处的快退 / 快进按钮（seekbar.mjs makeTime）共用，
 // 按下立即走一步（core/model.mjs seekStep：最初 2 秒），按住每 250 毫秒再走一步，步长随按住的时间递增；提示浮层显示累计偏移与目标时间，
-// 显示在操作发生处的浮层里（hud 参数，hud.mjs；默认主窗口的）：画中画面板里的按键、时间处的按钮传入面板自己的浮层。
+// 显示在操作发生处的浮层里（hud 参数，hud.mjs；默认阅读界面的）：播放器面板里的按键、时间处的按钮传入面板自己的浮层。
 import { clock, seekStep, nudge } from '../core/model.mjs';
 import { volumeKey } from '../core/mediakeys.mjs';
 import { spaceAction } from '../core/selection.mjs';
@@ -56,7 +56,7 @@ export function install(ctx, S) {
   };
   S.hold = hold;
   // 长按 A / D / ← / →（reader/keys.mjs 的长按翻页键，经 ctx.pageHold 交到这里）：文件栏显示的媒体（当前文件，规则见 core/selection.mjs）快退 / 快进；
-  // 文件栏显示的是图片时无功能。start(d, 播放器?, 提示浮层?)：画中画面板传入当前曲目的播放器与面板自己的浮层。
+  // 文件栏显示的是图片时无功能。start(d, 播放器?, 提示浮层?)：播放器面板传入当前曲目的播放器与面板自己的浮层。
   ctx.pageHold = {
     start: (d, p = S.current(), hud) => hold.start(p, d, hud),
     stop: () => hold.stop(),

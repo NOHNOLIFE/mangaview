@@ -58,7 +58,7 @@ export function pickCheck(el) {
   el.append(check);
   return el;
 }
-// 鼠标点击不夺键盘焦点（键盘照常能聚焦）：画中画、音频卡片上不该把焦点从正文抢走的按钮。返回 el。
+// 鼠标点击不夺键盘焦点（键盘照常能聚焦）：播放器面板、音频卡片上不该把焦点从正文抢走的按钮。返回 el。
 export function keepFocus(el) {
   el.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') e.preventDefault();

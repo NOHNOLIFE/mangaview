@@ -13,9 +13,6 @@ const t = await openBrowser({
 const { cdp, js, wait, delay, shot, tap, settled } = t;
 try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');`,
-  });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   // 页面里的工具：卡片与音频的图（art）的状态、位置，以及颜色的亮度。

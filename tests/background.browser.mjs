@@ -1,4 +1,4 @@
-// 后台播放（media/track.mjs、queue.mjs、driver.mjs）：当前曲目离开视窗、切书继续播放，播完按播放列表接续且主窗口不滚动、不跳转，
+// 后台播放（media/track.mjs、queue.mjs、driver.mjs）：当前曲目离开视窗、切书继续播放，播完按播放列表接续且正文不滚动、不跳转，
 // 回到视窗时画面无缝回到页里；同一时间只有一个媒体在播放；文件栏的「定位」；移除到没有可接续项时停止；播放列表的模型（跨书的项、追加、过滤、两端跨书、收藏列表）；画面交给外部容器与收回（ctx.media.stage）；
 // 播放列表的类型、移除、循环范围（单文件、跨书）；点击媒体不启动自动滚动、空格的智能规则；自动播放的视频离开视窗即暂停并取消。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
@@ -15,7 +15,7 @@ try {
 
   // 测试里经 ctx 调用接口：ctx 不暴露到全局，这里在它被赋上 fileBar 时记下（只在测试页里）。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');
+    source: `
     Object.defineProperty(Object.prototype,'fileBar',{configurable:true,set(v){Object.defineProperty(this,'fileBar',{value:v,writable:true,configurable:true,enumerable:true});window.mvCtx=this;}});`,
   });
   await cdp('Page.navigate', { url: t.origin });
@@ -110,10 +110,10 @@ try {
   await wait(async () => (await fbName()) === '02 song', 'file bar shows the track');
   assert.equal(await js(`!!filebar.querySelector('.fb-name > .name-btn')`), true, 'The name is a follow button');
   await onlyOne('song away');
-  // ---- 播完按列表接续：下一项（视频）在停放处播放，主窗口不滚动、不跳转。
+  // ---- 播完按列表接续：下一项（视频）在停放处播放，正文不滚动、不跳转。
   const top = await js('reader.scrollTop');
   await wait(() => js(`!!elOf('04 clip.webm')&&!elOf('04 clip.webm').paused`), 'the list goes on with the video');
-  assert.equal(await js('reader.scrollTop'), top, 'The main window does not scroll');
+  assert.equal(await js('reader.scrollTop'), top, 'The reading view does not scroll');
   assert.deepEqual(await js(`[track(),elOf('04 clip.webm').parentNode.id,!P('02 song.wav')]`), [
     '04 clip.webm',
     'mv-park',
@@ -151,7 +151,7 @@ try {
     'locate centres the file',
   );
   assert.equal(await js(`!elOf('05 b.wav').paused`), true, 'Locating does not interrupt');
-  await js(`mvCtx.media.follow.set(false)`); // 点文件名是打开跟随：之后的跨书接续不要把主窗口带走
+  await js(`mvCtx.media.follow.set(false)`); // 点文件名是打开跟随：之后的跨书接续不要把阅读界面带走
   // ---- 移除列表的全部项：最后移除当前曲目时没有可接续项，停止播放、取消当前曲目，文件栏回到视窗中心所在的页。
   await js(`mvClearQueue()`);
   await wait(() => js(`on().length===0&&track()===null`), 'stopped');
@@ -246,14 +246,14 @@ try {
     'single file loop: replays after the end',
   );
   assert.equal(await js('track()'), '02 song.wav', 'Single file: replays itself');
-  // 跨书：列表播完进入阅读列表里末项所在书的下一本有媒体的书（跳过 Gamma），它不在列表里：列表换成那本，主窗口不切书。
+  // 跨书：列表播完进入阅读列表里末项所在书的下一本有媒体的书（跳过 Gamma），它不在列表里：列表换成那本，不切书。
   await js(`mvCtx.media.queue.setScope('books');mvCtx.media.queue.play(mvCtx.media.queue.items()[1],{time:1.2})`);
   await wait(() => js(`track()==='05 b.wav'&&!elOf('05 b.wav').paused`), 'last item');
   await wait(() => js(`track()==='02 tune.wav'&&!elOf('02 tune.wav').paused`), 'cross-book: on to Beta');
   assert.deepEqual(
     await js(`[bookTitle.textContent,names().join()]`),
     ['Alpha', 'Beta:02 tune.wav'],
-    'The list is now Beta; the main window stays in Alpha',
+    'The list is now Beta; the reading view stays in Alpha',
   );
   await onlyOne('cross-book');
   // 文件行的播放行与媒体功能面板：本书没有媒体但有当前曲目时可用，停止后播放行消失（文件行回到图片的名称行）、面板收起。

@@ -1,4 +1,4 @@
-// 主窗口的播放（media/shell.mjs、track.mjs、driver.mjs）：视频全屏跟随当前曲目（含别的书里的视频），当前文件不随滚动、切书改变
+// 阅读界面的播放（media/shell.mjs、track.mjs、driver.mjs）：视频全屏跟随当前曲目（含别的书里的视频），当前文件不随滚动、切书改变
 // （暂停的当前曲目仍是文件栏、长按 D 作用的对象，阅读焦点是图片时也是空格的对象；空格播放阅读焦点所在的视频、音频；没有当前曲目时跟随视窗中心），字幕字号。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -13,9 +13,6 @@ try {
     if (!opts.hold) await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
   };
 
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');`,
-  });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   const svg = `const svg=(w,h,c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});`;
@@ -113,7 +110,7 @@ try {
   );
   await wait(() => js(`!document.fullscreenElement`), 'page fullscreen left');
   await wait(() => js(`Math.abs(reader.scrollTop-${top0})<2`), 'back at the reading position');
-  // 别的书里的视频：临时挂到阅读区里铺满显示，主窗口不切书；点击它播放 / 暂停（不翻屏）；退出后回到停放处、继续播放。
+  // 别的书里的视频：临时挂到阅读区里铺满显示，不切书；点击它播放 / 暂停（不翻屏）；退出后回到停放处、继续播放。
   await js(`mvCtx.media.queue.play({book:mvCtx.current,page:mvCtx.current.pages[1]})`);
   await playing('02 clip.webm');
   await js(`mvCtx.media.fullscreen(P('02 clip.webm'))`);
@@ -246,7 +243,7 @@ try {
     'Audio card: ' + JSON.stringify(card),
   );
   t.pass(
-    'playback in the main window: fullscreen follows the current track (next video, audio leaves, a video from another book), the current file stays on a paused track scrolled away or in another book (file bar, Space resumes it, hold D), the centre page only without a track, larger subtitles',
+    'playback in the reading view: fullscreen follows the current track (next video, audio leaves, a video from another book), the current file stays on a paused track scrolled away or in another book (file bar, Space resumes it, hold D), the centre page only without a track, larger subtitles',
   );
 } finally {
   await t.close();

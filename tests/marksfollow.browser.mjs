@@ -13,9 +13,7 @@ await browserTest(
   // 书签格子约 325px 高：窗口要高到列表放得下居中的一格和它上面完整的一格。
   { name: 'marksfollow', media: true, autoplay: true, lang: 'en-US', size: '1000,1400', serve },
   async ({ js, wait, delay, cdp, move, key, shot }) => {
-    await js(
-      `localStorage.setItem('mv2:focusMode','false');localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:preview','false');`,
-    );
+    await js(`localStorage.setItem('mv2:focusMode','false');localStorage.setItem('mv2:preview','false');`);
     await cdp('Page.reload');
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     // 20 张图（p00…p19）和 p10 之后的一个 120 秒音频（p10a.wav）。

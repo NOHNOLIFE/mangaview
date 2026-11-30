@@ -4,7 +4,7 @@
 //   列表已浮出、指针在列表上时不受此限（「全部隐藏」时列表底部一行的按钮就在这个高度范围内：从右缘上部浮出后沿列表移下去即可点到）。标题行的「固定」在「底部和播放列表固定」段（deckview.mjs，根元素的 .list-pinned）时停靠在右侧、只占功能栏以上的高度
 //   （根元素的 .side-docked，内容区在它左边、相应变窄；功能栏占满宽度在其下方）；面板太窄（内容区留不出 core/deck.mjs STAGE_MIN，docks）时
 //   固定也不停靠，按收起时的方式浮出。
-// - 宽度：拖动左边缘的调宽手柄（.deck-grip，role="separator"，与主窗口缩略图栏的手柄同一手感；聚焦后 ← → 每次 16px）调节，停靠与浮出共用一个宽度，
+// - 宽度：拖动左边缘的调宽手柄（.deck-grip，role="separator"，与阅读界面的缩略图栏的手柄同一手感；聚焦后 ← → 每次 16px）调节，停靠与浮出共用一个宽度，
 //   布局类偏好 'deckSide'（SIDE_KEY，install 登记；core/deck.mjs sideWidth 归一化），松手（键盘调宽为松开按键或失去焦点）时保存；拖动的上限见 sideRoom（停靠时不会因此变成浮出）。
 //   宽度经根元素的 --side 给样式（decklist.css）。
 // - 「已完全显示」：.deck-side 上的 .revealed——停靠时始终成立；浮出时淡入结束（transitionend，或超时兜底）才加上，开始收起即去掉。
@@ -22,7 +22,7 @@
 //   合并进度条开着时（merge.mjs），与前 / 后一项在同一个合并段里的项左侧有一条连续的细线（.join-up / .join-down），属于同一段的相邻项连成一条。
 // - 底部一行（.deck-side-foot）：「全部隐藏」时 deckview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
-// - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
+// - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，正文不跳转）。
 // - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.thumbed()，放不下时退回 title）。
 // playlist(ctx, {root, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band, box), hide(), pin(), width(), lang(), destroy()}；
 // 浮出的状态机见 ui/peeker.mjs；busy() 为真时列表不收起（底部一行的弹出层开着），check() 在它变化后补收起；

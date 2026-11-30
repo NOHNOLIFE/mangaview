@@ -11,7 +11,7 @@ import { install as picks } from './overview-pick.mjs';
 // 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标；按文件名搜索、按类型过滤；
 // 多选与编辑（右键点选、批量操作菜单、虚拟书的拖动排序，overview-pick.mjs）；虚拟书的书名前带虚拟书标识（ui/virtmark.mjs）；
 // 编辑（移动、移除、添加）使页表变了时（'marks'）按页名对应新旧格子：还在的原地保留（只改序号与位置），没了的撤掉，选中项与阅读位置留在原来的页上；
-// 视频、音频的格子上按中键在画中画里打开并播放（ui/middle.mjs middle，不关闭全屏缩略图）。
+// 视频、音频的格子上按中键进入播放器模式并播放（ui/middle.mjs middle，不关闭全屏缩略图）。
 // 显示模式（偏好 ovPagesView，ui/viewmode.mjs）：全图显示与填充都是规整网格，瀑布流按页面比例排。
 // 网格：列宽不小于 MIN_COL；格子比例取本书已知页面比例的中位数（限制在 0.7 ~ 1.6），打开期间不变，图片加载不会挪动格子。
 // 全图显示：比格子高出 TALL 倍以上的长条页只显示顶部（裁切、底部渐隐），其余按比例完整显示；填充：等比放大铺满格子（长条页同样取顶部）。
@@ -491,7 +491,7 @@ export function install(ctx, { sheet }) {
     const node = e.target.closest('.ov-item');
     if (node) choose(+node.dataset.i);
   });
-  // 中键：视频、音频的格子在画中画里打开并播放（ui/middle.mjs middle），全屏缩略图不关闭。
+  // 中键：视频、音频的格子进入播放器模式并播放（ui/middle.mjs middle），全屏缩略图不关闭。
   middle(
     grid,
     (el) => {

@@ -27,9 +27,6 @@ try {
   const size = (width, height = 900) =>
     cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await size(1280);
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');`,
-  });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   await js(`window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
@@ -654,7 +651,7 @@ try {
   );
 
   // ---- 文件名：视频、音频的文件名在面板头部、是跟随按钮（与播放器面板的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，文件名旁有图钉，
-  // aria-pressed 表示跟随开着，提示写「跟随：开 / 关」再加完整路径；点击或 Enter 开 / 关，打开的那一刻主窗口定位到这个文件（不中断播放）。
+  // aria-pressed 表示跟随开着，提示写「跟随：开 / 关」再加完整路径；点击或 Enter 开 / 关，打开的那一刻正文定位到这个文件（不中断播放）。
   // 图片的文件名是文件行里的普通文字（可选中、不可点）。
   const nameLook = () =>
     js(

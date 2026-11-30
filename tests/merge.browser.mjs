@@ -8,7 +8,7 @@ import { browserTest } from './harness.mjs';
 await browserTest(
   { name: 'merge', media: true, autoplay: true, lang: 'zh-CN', size: '1000,800' },
   async ({ js, wait, delay, shot, tap, click }) => {
-    await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
+    await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     // c1..c6：2、2、1、6、1.5、2.8 秒。
     await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('Clips',{create:true});

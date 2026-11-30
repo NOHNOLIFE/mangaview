@@ -1,4 +1,4 @@
-/* 合并进度条的选项弹出层（deckmerge.mjs）：播放器面板与主窗口的媒体功能面板（mediapanel.mjs）共用；按钮上的读时长小进度在 deckview.css / mediapanel.css。
+/* 合并进度条的选项弹出层（deckmerge.mjs）：播放器面板与媒体功能面板（mediapanel.mjs）共用；按钮上的读时长小进度在 deckview.css / mediapanel.css。
    弹出层是 popover（top layer），竖排：说明、时长预设一排、「强制切分」开关、读取时长的说明。 */
 .deck-pop.deck-merge-pop:popover-open {
   display: flex;

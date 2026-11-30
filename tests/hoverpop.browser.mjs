@@ -38,7 +38,7 @@ await browserTest({ name: 'hoverpop' }, async ({ js, cdp, wait }) => {
   assert.ok((await alive()) >= 300);
   await js(`document.getElementById('hpBox').remove()`);
   await wait(async () => (await alive()) === 0, 'removed pops are collected');
-  // 3. Esc：主窗口里收起全部打开着的弹层（嵌套的里外两层）。
+  // 3. Esc：阅读界面里收起全部打开着的弹层（嵌套的里外两层）。
   await js(
     `(()=>{window.A=mk(document,'a');const inner=mk(document,'in');A.p.append(inner.b);window.IN=inner;A.h.show();IN.h.show();})()`,
   );

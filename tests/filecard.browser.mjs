@@ -45,7 +45,7 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
-  await js("localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:shelfmarks','false')");
+  await js("localStorage.setItem('mv2:shelfmarks','false')");
   await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Cards',{create:true});
     const svg=(w,h,c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});
     await mvMedia.write(dir,'01.svg',svg(600,900,'teal'));

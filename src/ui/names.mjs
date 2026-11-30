@@ -20,7 +20,7 @@ export function fileName(page) {
   return n;
 }
 // 视频、音频的文件名按钮（文件栏、媒体功能面板的头部、播放器标题行共用，同一个按钮）：文件名 + 图钉图标是一个按钮，点击开 / 关「跟随」
-// （media/follow.mjs 的 follow，即 ctx.media.follow；开着时当前曲目每次变化主窗口自动跳到它所在的页）：aria-pressed 表示开着，
+// （media/follow.mjs 的 follow，即 ctx.media.follow；开着时当前曲目每次变化正文自动跳到它所在的页）：aria-pressed 表示开着，
 // 提示写「跟随：开 / 关」再换行加完整路径，图钉开着时是强调色、关着时变暗（style.css .follow-pin）。文字不可选中。
 // follow 为 null（还没装好）时只是没有动作的按钮。
 // 默认建 .name-btn（style.css）；button 给出时填进这个按钮（媒体功能面板的头部有自己的样式，换页时重填）。
