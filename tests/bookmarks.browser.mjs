@@ -151,15 +151,9 @@ try {
   await tap('F', true);
   await wait(async () => (await center())[0] === 10);
   assert.deepEqual(await center(), [10, 0.25]);
-  // 长按 Shift+F 是「标记范围」：只转给 ctx.range.mark（第二批提供），没有它时什么都不做；不添加书签、不弹对话框。
+  // 长按 Shift+F 是「标记范围」：只转给 ctx.range.mark（这里换成桩；真实的行为在 range 测试里），不添加书签、不弹对话框。
   await js('notice.textContent=""');
-  await key('F', 'keyDown', true);
-  await delay(700);
-  await key('F', 'keyUp', true);
-  await delay(200);
-  assert.equal(await text(), '');
-  assert.equal((await marks()).length, 3);
-  await js('mvCtx.range={mark:()=>{window.__ranged=(window.__ranged??0)+1;}}');
+  await js('mvCtx.range={...mvCtx.range,mark:()=>{window.__ranged=(window.__ranged??0)+1;}}');
   await key('F', 'keyDown', true);
   await delay(700);
   await key('F', 'keyUp', true);

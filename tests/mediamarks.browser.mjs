@@ -228,13 +228,10 @@ try {
   );
   assert.deepEqual(th, [240, 135, 'image/webp']);
 
-  // ---- 「标记范围」：长按 Shift+F 与播放器上的按钮只转给 ctx.range.mark（第二批提供），不添加书签；进度条上只有书签的圆点。
+  // ---- 「标记范围」：长按 Shift+F 与播放器上的按钮只转给 ctx.range.mark（这里换成桩；真实的行为在 range 测试里），不添加书签；进度条上只有书签的圆点。
   await toPageReady('03 long.wav');
   await at('03 long.wav', 9);
-  await hold(true);
-  await delay(200);
-  assert.equal(await text(), '', 'Without ctx.range nothing happens');
-  await js(`mvCtx.range={mark:p=>{(window.__ranged??=[]).push(p?.page?.name??null);}}`);
+  await js(`mvCtx.range={...mvCtx.range,mark:p=>{(window.__ranged??=[]).push(p?.page?.name??null);}}`);
   await hold(true);
   await wait(() => js('window.__ranged?.length===1'), 'Shift+F hands over to ctx.range.mark');
   await js(`${ctl('03 long.wav', 'section')}.click()`);

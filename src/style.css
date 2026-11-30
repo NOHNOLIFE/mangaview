@@ -24,7 +24,6 @@
   --ok: #7fd8a6;
   --warn: #ffb35c;
   --danger: #ff6672;
-  --sec: #5ab4ff; /* 区段书签（起点与终点）：书签列表、缩略图角标与区段范围、页内刻度、进度条标记统一用它 */
   --virt: #b08cff; /* 虚拟书的标识与「标记范围」：角标、书名处的图标、播放列表的细线、前置标记、片段标记 */
   --pick: #2f7dff; /* 书架多选：选中的描边、罩层、打勾圆标与批量按钮上的选中数；与强调色（正在读、当前项）区分 */
   --pick-ink: #fff;
@@ -1003,7 +1002,7 @@ h2 {
   --hint-line: rgba(0, 0, 0, 0.12);
   --hint-track: rgba(0, 0, 0, 0.14);
   --hint-accent: #c8431f;
-  --hint-sec: #1d6fc2;
+  --hint-virt: #6a42d6;
   --hint-shadow: 0 10px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 /* 长按进度环：长按 G / Enter 添加书签、长按翻页键切书共用（ui/dom.mjs 的 holdRing，即 ctx.ring）。 */
@@ -1060,12 +1059,12 @@ h2 {
   height: 22px;
   color: var(--hint-accent);
 }
-/* 长按添加区段书签（.sec）：进度环与图标用区段配色。 */
-.hold.sec .hold-ring .fill {
-  stroke: var(--hint-sec);
+/* 长按标记范围（.virt）：进度环与图标用 --virt 配色（亮色提示上深一档）。 */
+.hold.virt .hold-ring .fill {
+  stroke: var(--hint-virt);
 }
-.hold.sec .hold-dial .i {
-  color: var(--hint-sec);
+.hold.virt .hold-dial .i {
+  color: var(--hint-virt);
 }
 .hold.done .fill {
   stroke-dashoffset: 0;

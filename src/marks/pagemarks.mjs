@@ -1,5 +1,5 @@
 import { pageMarks, sig } from './list.mjs';
-// 页上的书签标记：缩略图的角标（缩略图栏、全屏缩略图共用），以及缩略图栏上按页内位置画的细标记。每页的标记汇总见 list.mjs 的 pageMarks。
+// 页上的书签标记：缩略图的角标（缩略图栏、全屏缩略图共用），以及缩略图栏上按页内位置画的细标记与前置标记（标记范围）。每页的标记汇总见 list.mjs 的 pageMarks。
 export function install(ctx, S) {
   const { view, make, icon } = ctx;
   // 角标：一个书签图标，书签多于一个时带数量。绝对定位叠在缩略图一角，不改变排布。
@@ -59,7 +59,19 @@ export function install(ctx, S) {
         r.el.remove();
         bar.delete(name);
       }
+    drawFront(book, s, ok);
   }
+  // 前置标记（标记范围，ctx.range.front()）：在它所在的页内的落点（图片按页内位置，媒体在页的上沿）画一道 --virt 的横线。
+  const mark = make('div', 'pv-front');
+  mark.setAttribute('aria-hidden', 'true');
+  function drawFront(book, s, ok) {
+    const f = ctx.range?.front(),
+      i = ok && f && f.book === book ? book.pages.indexOf(f.page) : -1;
+    if (i < 0) return mark.remove();
+    mark.style.top = s[i] + (f.f ?? 0) * (s[i + 1] - s[i]) + 'px';
+    if (!mark.isConnected) layer.append(mark);
+  }
+  ctx.on('range', () => drawBar());
   ctx.on('layout', () => drawBar());
   ctx.on('marks', (book) => {
     if (book === ctx.current) drawBar();

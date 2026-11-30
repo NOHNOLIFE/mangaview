@@ -45,6 +45,20 @@
   background: none;
   border: 0;
 }
+/* 前置标记（标记范围，marks.mjs drawBar）：进度条上方括号的前半「[」，--virt 色，不接收指针。 */
+.mv-front {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  width: 6px;
+  height: 14px;
+  margin: -7px 0 0 -2px;
+  box-sizing: border-box;
+  border: 2px solid var(--virt);
+  border-right: 0;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+  pointer-events: none;
+}
 /* 标记的提示（popover，浮在最上层，不受面板裁切）。 */
 .mv-tip {
   position: fixed;

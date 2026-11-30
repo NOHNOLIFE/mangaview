@@ -1,4 +1,4 @@
-// 文件行与选中媒体：文件行（一行 44px：图片是居中的文件名 + 右端的「添加书签」「添加区段书签」「设置为封面」；视频、音频是 播放键 + 进度条 + 时间，时间悬停时换成快退 / 快进）、
+// 文件行与选中媒体：文件行（一行 44px：图片是居中的文件名 + 右端的「添加书签」「标记范围」「设置为封面」；视频、音频是 播放键 + 进度条 + 时间，时间悬停时换成快退 / 快进）、
 // 媒体功能面板（悬停或聚焦播放键 / 时间弹出：字幕、书签、全屏、文件名定位等，各控件的细节见 mediapanel.browser.mjs）、当前文件（选中的媒体，否则视窗中心所在的页）、
 // 各宽度下一行不溢出（进度条让出宽度、时间最窄时收起、图片文件名省略中间）、选中 / 未选中的外观（未选中视频的压暗、视窗中心与悬停的视频）、阶梯音柱、书签标记、设置为封面、视频全屏（居中、不混入其他页）、只在显示时更新。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
@@ -115,7 +115,7 @@ try {
     s.row.bottom <= s.zones.top + 1 && Math.abs(s.row.width - s.zones.width) < 1,
     'File row above the three zones, same width',
   );
-  // 图片：文件名在行的正中（不带扩展名，完整路径在提示），右端三个按钮：添加书签、添加区段书签、设置为封面；没有播放行，没有固定、画中画、全屏。
+  // 图片：文件名在行的正中（不带扩展名，完整路径在提示），右端三个按钮：添加书签、标记范围、设置为封面；没有播放行，没有固定、画中画、全屏。
   assert.deepEqual([s.name, s.title], ['01', '01.svg']);
   assert.deepEqual([s.headShown, s.lineShown], [true, false], 'The name row, not the playback row');
   assert.equal(s.head.height, 44, 'One row of 44px');
@@ -142,7 +142,7 @@ try {
     'No subtitles, fullscreen, picture-in-picture or pin button in the row',
   );
   assert.equal(await js('mvCtx.fileBar.addHead'), undefined, 'The title-row registry is gone');
-  // 添加区段书签用普通颜色（与添加书签相同），不用区段蓝。
+  // 标记范围的按钮用普通颜色（与添加书签相同）；有前置标记时图标的左半边才是 --virt（见 range 测试）。
   assert.equal(
     await js(`getComputedStyle(filebar.querySelector('.fb-head [data-slot="section"] .i')).color`),
     await js(`getComputedStyle(filebar.querySelector('.fb-head [data-slot="bookmark"] .i')).color`),

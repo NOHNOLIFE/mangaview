@@ -70,10 +70,10 @@ extend({
     '볼륨 높이기, Shift: 다음 미디어',
   ],
   hkTipMark: [
-    'Next bookmark, *hold*: add, Shift: reverse / section',
-    '跳转书签，*长按*添加书签；Shift 反向 / 区段书签',
-    '次のしおり、*長押し*で追加；Shift で逆方向／区間しおり',
-    '다음 책갈피, *길게*: 추가; Shift: 반대로 / 구간 책갈피',
+    'Next bookmark, *hold*: add, Shift: reverse / mark range',
+    '跳转书签，*长按*添加书签；Shift 反向 / 标记范围',
+    '次のしおり、*長押し*で追加；Shift で逆方向／範囲をマーク',
+    '다음 책갈피, *길게*: 추가; Shift: 반대로 / 범위 표시',
   ],
   hkTipShift: [
     "W S ↑ ↓: books; Q E ; ': media; F, Enter: reverse; Space: auto-scroll",

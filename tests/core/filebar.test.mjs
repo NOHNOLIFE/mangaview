@@ -11,7 +11,7 @@ test('文件行显示什么：图片是文件名 + 按钮，视频、音频是�
   assert.equal(rowOf('other'), 'none');
 });
 
-test('右端的按钮：只有图片有（书签、区段、封面）；视频、音频的在媒体功能面板里', () => {
+test('右端的按钮：只有图片有（书签、标记范围、封面）；视频、音频的在媒体功能面板里', () => {
   assert.deepEqual(buttonsOf('image'), ['bookmark', 'section', 'cover']);
   assert.deepEqual(buttonsOf('video'), []);
   assert.deepEqual(buttonsOf('audio'), []);

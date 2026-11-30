@@ -306,7 +306,7 @@ try {
   assert.equal(await js(`${MP('rate')}.textContent`), '1.0');
   await closePanel();
 
-  // ---- 标记：书签（视频的当前时间）、区段书签（需要先有书签：点开起点选择）、封面；与文件行同一个组件。
+  // ---- 标记：书签（视频的当前时间）、标记范围、封面；与文件行同一个组件。
   await openPanel();
   assert.equal((await btnState('cover')).disabled, false, 'A video can be the cover');
   await js(`el(${JSON.stringify(LONG)}).currentTime=1`);

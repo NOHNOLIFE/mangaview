@@ -1,10 +1,11 @@
-// 播放器上的书签：进度条上的书签标记、「添加书签」「标记范围」按钮（音频卡片与文件栏）。由 marks/bookmarks.mjs 安装（S 为书签模块的共享对象）。
+// 播放器上的书签：进度条上的书签标记与前置标记（标记范围，.mv-front）、「添加书签」「标记范围」按钮（音频卡片与文件栏）。由 marks/bookmarks.mjs 安装（S 为书签模块的共享对象）。
 // 进度条标记只依赖进度条元素本身（drawBar / wireBar：给一个进度条和它的书、页、时长、定位函数（以及可选的时间轴，core/timeline.mjs）就能画、能交互），
 // 不依赖它所在的面板；标记的提示建在进度条所在的文档里。
 import { clock } from '../core/model.mjs';
-import { EMPTY, ownLine, length, files, sig as sigOf } from '../core/timeline.mjs';
+import { EMPTY, ownLine, length, files, at as axisAt, sig as sigOf } from '../core/timeline.mjs';
 import { layoutBar } from '../core/barmarks.mjs';
 import { list, isMedia } from '../marks/list.mjs';
+import { lit, rangePop } from '../marks/rangepop.mjs';
 const GAP = 3; // 合并进度条上不同文件之间的缝（像素）
 const NEAR = 9; // 指针离标记这么多像素以内算指向它（挤在一起时取最近的）
 export function install(ctx, S) {
@@ -35,10 +36,14 @@ export function install(ctx, S) {
           ? [{ book, page, items: mine }]
           : []
         : files(tl).map((f) => ({ ...f, items: itemsOf(f.book, f.page) }));
+    const front = ctx.range?.front(),
+      fronts = front?.t == null ? [] : groups.filter((g) => g.book === front.book && g.page === front.page);
     const sig =
       sigOf(tl) +
       '|' +
-      groups.map((g) => g.items.map((x) => [x.bm.id, x.bm.t, S.name(g.book, x.bm)].join(',')).join(';')).join('/');
+      groups.map((g) => g.items.map((x) => [x.bm.id, x.bm.t, S.name(g.book, x.bm)].join(',')).join(';')).join('/') +
+      '|' +
+      (fronts.length ? front.t : '');
     if (layer._sig === sig) return;
     layer._sig = sig;
     hot(layer, null);
@@ -69,6 +74,14 @@ export function install(ctx, S) {
       }
       const el = make('i', 'mv-sep');
       el.style.left = at(n.left);
+      out.push(el);
+    }
+    // 前置标记（标记范围）：落在这条轴上它所在文件的 span 里时画一个方括号的前半（--virt），不接收指针。
+    for (const g of fronts) {
+      const u = axisAt(tl, g.book, g.page, front.t);
+      if (u == null || !L) continue;
+      const el = make('i', 'mv-front');
+      el.style.left = at((u / L) * 100);
       out.push(el);
     }
     const track = bar.querySelector('.mv-track');
@@ -215,6 +228,15 @@ export function install(ctx, S) {
       label: 'rangeMark',
       order: 21,
       click: (p) => ctx.safe(S.markRange)(p),
+      // 有前置标记时图标左半边亮起，悬停 / 聚焦弹出「跳到前置标记」「取消标记」（marks/rangepop.mjs）。
+      state: (p, api, b) => {
+        if (!b._range) {
+          b._range = true;
+          rangePop(ctx, b);
+        }
+        lit(ctx, b);
+        return {};
+      },
     });
   }
   Object.assign(S, { drawPlayer, drawBar, attachPlayer });

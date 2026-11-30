@@ -1,10 +1,11 @@
 // 文件行：总控栏上面的一行（行容器是 ctx.controlBar.fileRow，即 #filebar，高度恒为一行 44px，与总控栏一起弹出 / 收起、同宽），作用于当前文件
 // （ctx.media.target()：有当前曲目时就是它——播放或暂停、在不在视窗里、在不在本书都一样；没有当前曲目时是阅读焦点所在的页，
 // 规则见 core/selection.mjs fileTarget；长按 A / D 作用于同一个对象；空格作用于阅读焦点，见 spaceAction）。行里显示什么由文件类型决定（core/filebar.mjs rowOf）：
-// - 图片：文件名在行的正中（可选中复制，过长省略中间），右端是三个按钮「添加书签」「添加区段书签」「设置为封面」
-//   （前两个是 media/trackbar.mjs 的组件按钮，设置为封面是 ctx.actions.setCover）；
+// - 图片：文件名在行的正中（可选中复制，过长省略中间），右端是三个按钮「添加书签」「标记范围」「设置为封面」
+//   （前两个是 media/trackbar.mjs 的组件按钮，设置为封面是 ctx.actions.setCover），虚拟书的页上末尾多一个「在原书中显示」（trackbar.mjs 的 markKit）；
+//   有前置标记（标记范围，ctx.range）时「标记范围」的图标左半边亮起，进度条上标出它的位置；
 // - 视频、音频（阅读焦点在媒体上，或有后台播放的当前曲目）：[播放键] [进度条，占满] [时间]，不显示文件名与按钮。播放键是圆形主按钮（.cb-round.media，
-//   与控制行正中的「自动滚动」同大小同造型，等同媒体自己的播放键）；进度条有书签与区段标记、悬停预览，合并进度条开着时显示当前曲目所在的合并段；
+//   与控制行正中的「自动滚动」同大小同造型，等同媒体自己的播放键）；进度条有书签标记、悬停预览，合并进度条开着时显示当前曲目所在的合并段；
 //   时间是「轴上的位置 / 轴总长」，悬停或键盘聚焦时原位换成「快退」「快进」。
 //   悬停或键盘聚焦播放键 / 时间时弹出媒体功能面板（media/mediapanel.mjs）：画面的去向（画中画、全屏）、上一个 / 下一个媒体、音量、播放速率、
 //   书签与封面、循环范围、影音折叠模式、合并进度条、字幕；原来标题行右端与总控栏右区的媒体按钮都在那里。
@@ -136,9 +137,15 @@ export function install(ctx) {
   ctx.on('marks', (book) => {
     if (!showing()) return;
     redraw(book);
-    bar.states(); // 图片区段是否可用（ctx.marks.sectionable）随书签 / 排序的更新途径变化
+    bar.states();
   });
   ctx.on('synced', (book, keys) => keys.includes('bookmarks') && redraw(book));
+  // 前置标记（标记范围）变了：「标记范围」按钮的亮起、进度条上的标记。
+  ctx.on('range', () => {
+    if (!showing()) return;
+    bar.marks();
+    bar.states();
+  });
   ctx.on('fold', () => showing() && bar.states());
   ctx.on('select', () => showing() && bar.states()); // 换书：书签按钮能不能用（只给当前书添加）随之变化
   ctx.on('lang', () => {
