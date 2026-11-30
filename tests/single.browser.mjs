@@ -1,87 +1,11 @@
 // 单文件模式：每页占满一屏、按窗口完整显示；进入 / 退出停在同一页；各种翻页方式；书签、缩略图联动；媒体页；窗口调整；位置记忆。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { MEDIA_FIXTURES } from './media-fixtures.mjs';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/single.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-single-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile, { autoplay: true });
-let ws,
-  id = 0;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(50);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+
+const t = await openBrowser({ name: 'single', autoplay: true, media: true, lang: 'en-US', open: false });
+const { cdp, js, wait, delay, shot, origin } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
   const key = async (key, code, vk, opts = {}) => {
     const text = key.length === 1 ? key : undefined;
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, text, ...opts });
@@ -127,17 +51,14 @@ try {
   const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
   const record = async (title) => (await records()).find((b) => b.title === title);
 
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   const size = (width, height) =>
     cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await size(800, 900);
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});localStorage.setItem('mv2:autoplay','true');window.wheelOn=0;{const a=EventTarget.prototype.addEventListener,r=EventTarget.prototype.removeEventListener;EventTarget.prototype.addEventListener=function(t,f,o){if(t==='wheel'&&o&&o.passive===false&&this.id==='reader')wheelOn++;return a.call(this,t,f,o)};EventTarget.prototype.removeEventListener=function(t,f,o){if(t==='wheel'&&this.id==='reader')wheelOn--;return r.call(this,t,f,o)};}`, // 自动播放默认关闭，这里测开启时的行为
+    source: `localStorage.setItem('mv2:autoplay','true');window.wheelOn=0;{const a=EventTarget.prototype.addEventListener,r=EventTarget.prototype.removeEventListener;EventTarget.prototype.addEventListener=function(t,f,o){if(t==='wheel'&&o&&o.passive===false&&this.id==='reader')wheelOn++;return a.call(this,t,f,o)};EventTarget.prototype.removeEventListener=function(t,f,o){if(t==='wheel'&&this.id==='reader')wheelOn--;return r.call(this,t,f,o)};}`, // 自动播放默认关闭，这里测开启时的行为
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
-  await js(MEDIA_FIXTURES);
   // probe：视窗中心所在的页、它在视窗里的上沿与高度、中心处的页内位置；drawn：图片（object-fit）实际画出的区域；frame：等一帧。
   const helpers = `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
@@ -553,18 +474,9 @@ try {
   assert.equal((await js('frame().then(probe)')).name, '07.svg', 'Synced from another window: same page');
   await storage(true);
   assert.equal(await aligned(), '07.svg');
-
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: single file: entering / leaving keeps the page, whole-page display (tall, wide, small, fit), keys / clicks / wheel / drag turn pages, first / last page, engine interface, media pages, thumbnails and docking, resizing, bookmarks across modes, remembered position',
+  t.pass(
+    'single file: entering / leaving keeps the page, whole-page display (tall, wide, small, fit), keys / clicks / wheel / drag turn pages, first / last page, engine interface, media pages, thumbnails and docking, resizing, bookmarks across modes, remembered position',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }
