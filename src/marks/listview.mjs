@@ -10,7 +10,9 @@ export const BROWSE = 1500, // 手动滚动列表后这段时间内不自动定�
 // 项的键：书 + 书签 id（区段书签那一项加 /end），折叠块以它第一个书签为键。
 export const ikey = (book, e) => {
   const f = e?.fold?.[0];
-  return e ? book.id + (f ? '/fold/' + f.x.bm.id + (f.end ? '/end' : '') : '/' + e.x.bm.id + (e.end ? '/end' : '')) : null;
+  return e
+    ? book.id + (f ? '/fold/' + f.x.bm.id + (f.end ? '/end' : '') : '/' + e.x.bm.id + (e.end ? '/end' : ''))
+    : null;
 };
 // 最近书签 r（{id, end}）是不是这一项（在折叠块里时是这个折叠块）。
 export const isNear = (r) => {

@@ -190,7 +190,7 @@ try {
   await js('reader.scrollTop=0');
   await tap();
   await wait(async () => (await center())[1] === 3);
-  assert.equal(await text(), 'Bookmark 1 / 1');
+  await wait(async () => (await text()) === 'Bookmark 1 / 1', 'the jump notice replaces the arrange notice');
   assert.equal(await js('document.getElementById("shelfmarks").hidden'), true);
 
   // 开启：左侧常驻列表，正文让出宽度；按书架顺序分组。
