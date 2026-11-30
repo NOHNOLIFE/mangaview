@@ -140,12 +140,12 @@ export function neighbors(n) {
 }
 // 上一本 / 下一本（总控栏按钮、Shift+W / S、PageUp / PageDown、书首 / 书尾处再按）：当前书不在阅读列表里时，从它按排序应在的位置走到最近的一本。
 // 有折叠规则生效（ctx.fold.on，reader/fold.mjs）时只在符合的书（ctx.fold.fits）之间切换，到头回绕；
-// 找不到别的书（其余的书都被整本折叠）时弹确认框「是否退出折叠模式」，确认即退出折叠（不切书）。
+// 找不到别的书（其余的书都被整本折叠）时弹确认框「是否退出……模式」，确认即退出图片 / 影音模式（切回混合，不切书）。
 export async function step(d) {
   if (ctx.fold.on) {
     const next = ctx.fold.next(d);
     if (next) select(next);
-    else if (await ctx.confirm(t('foldOthers'), { ok: t('foldExit') })) ctx.fold.exit();
+    else if (await ctx.confirm(ctx.fold.text('others'), { ok: ctx.fold.text('exit') })) ctx.fold.exit();
     return;
   }
   const next = stepBook(readingList(), current, d, ctx.orderBooks);

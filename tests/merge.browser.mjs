@@ -44,16 +44,16 @@ await browserTest(
       'only the played c1 is known',
     );
     await js(`G().set({on:false})`);
-    // 画中画面板（装进普通容器）：按钮行里「影音折叠模式」旁就是合并按钮（pipmerge.mjs）。
+    // 画中画面板（装进普通容器）：按钮行里「循环范围」旁就是合并按钮（pipmerge.mjs）。
     await js(`(async()=>{window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:560px;height:480px;z-index:50';
       document.body.append(box);window.view=mvCtx.pip.mount(box);await view.ready;
       const b=box.querySelector('.pip-tools [data-id="merge"]'),p=box.querySelector('.pip-merge-pop');
       window.mb={button:b,pop:p,open:()=>p.matches(':popover-open')};})()`);
     await js('frame().then(frame)');
     assert.equal(
-      await js(`box.querySelector('.pip-tools [data-id="sections"]').nextElementSibling===mb.button`),
+      await js(`box.querySelector('.pip-tools [data-id="scope"]').nextElementSibling===mb.button`),
       true,
-      'The merge button beside the audio & video fold mode',
+      'The merge button beside the scope button',
     );
 
     // 打开：按钮按下并弹出选项；未知的时长逐个读取（按钮上有进度），读完重算。
@@ -154,14 +154,27 @@ await browserTest(
     assert.equal((await js(`G().timelineOf({book,page:pg('c4.wav')})`)).index, 2);
     await js('Q().toggle()');
 
-    // 区段：开着音视频区段时只有有区段的项参与，项的时间轴是它的区段（实际时间）。
-    await js(`(async()=>{const {emit}=await import('./src/core/events.mjs');
-      book.bookmarks=[{id:'s1',page:'c5.wav',t:0.2,created:1,name:'s',end:{page:'c5.wav',t:1,created:2}},{id:'s2',page:'c6.wav',t:0.5,created:3,name:'s',end:{page:'c6.wav',t:2.5,created:4}}];
-      emit('marks',book);mvCtx.transport.setSectionsMedia(true);G().set({force:false});})()`);
-    await wait(async () => (await js(`tl('c5.wav')`))?.s?.length === 2, 'sections segment');
-    assert.deepEqual(await js(`tl('c5.wav')`), { i: 0, n: 1, s: ['c5.wav:0.2-1', 'c6.wav:0.5-2.5'] });
-    assert.equal(await js(`tl('c1.wav')`), null, 'folded items are not part of it');
-    await js('mvCtx.transport.setSectionsMedia(false)');
+    // 时间范围：页带 a / b 时，项的时间轴是这一段（实际时间），时长（段的长度）按范围算；没有范围的项照旧是整个文件。
+    await js(
+      `(()=>{Object.assign(pg('c5.wav'),{a:0.2,b:1});Object.assign(pg('c6.wav'),{a:0.5,b:2.5});G().set({force:false,minutes:10});})()`,
+    );
+    await wait(
+      async () => (await js(`tl('c5.wav')`))?.s?.includes('c5.wav:0.2-1'),
+      'the ranges are part of the merged timeline',
+    );
+    assert.deepEqual(await js(`tl('c5.wav')`), { i: 2, n: 3, s: ['c5.wav:0.2-1', 'c6.wav:0.5-2.5'] });
+    assert.deepEqual(
+      await js(`tl('c1.wav')`),
+      { i: 0, n: 3, s: ['c1.wav:0-2', 'c2.wav:0-2', 'c3.wav:0-1'] },
+      'Items without a range are whole files',
+    );
+    // 定位：合并轴上的位置换算成范围内的实际时间。
+    await js(`G().seek({book,page:pg('c6.wav')},1)`);
+    await wait(
+      async () => (await js(`track()==='c6.wav'`)) && Math.abs((await js(`timeOf('c6.wav')`)) - 1) < 0.3,
+      'a seek inside the range',
+    );
+    await js(`delete pg('c5.wav').a;delete pg('c5.wav').b;delete pg('c6.wav').a;delete pg('c6.wav').b`);
 
     // 关掉：没有合并时间轴，偏好保存为关；按钮恢复。
     await js(`G().set({on:false})`);
@@ -172,7 +185,7 @@ await browserTest(
     return (
       'merged progress bar: lengths read only while on with the panel open (progress on the button), segments without and with forced cuts, timelineOf / seek across files, the next file prepared (gap ' +
       gap +
-      ' ms), single-file loop loops the segment (and at a forced cut), sections, list lines, saved preferences'
+      ' ms), single-file loop loops the segment (and at a forced cut), page time ranges, list lines, saved preferences'
     );
   },
 );

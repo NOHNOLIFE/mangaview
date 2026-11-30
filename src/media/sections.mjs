@@ -1,70 +1,14 @@
-// 影音折叠模式（媒体一侧）：开关状态 S.only（即 ctx.transport.sectionsMedia「影音折叠模式」，偏好由 reader/transport.mjs 登记、跨窗口同步）、
-// 一个媒体内只播放它的区段、全书各媒体的区段（sectionMap）。图片折叠模式（sectionsImage）只管图片（折叠，reader/fold.mjs），不影响这里；
-// 「整个处在图片区段之内的媒体整段播放」的规则已取消。
-// 本窗口打开某个开关而本书没有那一类区段时提示「本书没有区段书签」（两个开关共用这条文案）。
-// 区段规则在 core/sections.mjs（sectionStart / sectionStep），区段来自 bookmarks.mjs（ctx.marks.ranges / mediaRanges）。
-// 只显示区段书签范围的进度条（core/timeline.mjs）：开着影音折叠模式且该媒体有自己的区段时，进度条只显示区段的并集（secOf 给出这些区段，没有为空数组），
-// 定位（点击、拖动、快进 / 快退、跳字幕、书签）落在区段书签范围外时取到范围内（secAim，timeline.mjs 的 snap）。
-import { extend } from '../core/lang.mjs';
-import { sectionStep, sectionStart, EPS } from '../core/sections.mjs';
-import { imageSpans } from '../core/engine.mjs';
-import { union } from '../core/sections.mjs';
-import { ofRanges, snap } from '../core/timeline.mjs';
-import { say } from '../ui/dom.mjs';
+// 媒体页的时间范围（媒体一侧）：页记录上的 a / b（秒，省略为文件开头 / 结尾，core/timeline.mjs clipOf）。带范围的页，它自己的时间轴就是 [a, b]，
+// 始终生效、没有开关：
+// - 进度条只显示这一段（seekbar.mjs 经 ownLine），时间显示为「范围内已播 / 范围总长」；定位（点击、拖动、快进 / 快退、跳字幕、书签）落在范围外时
+//   取到范围内（clipAim，core/timeline.mjs 的 snap）。
+// - 起播、播放位置记忆、单文件循环都在范围内（clipStart：不在范围内从 a 起，player.mjs start、position.mjs resume）；
+//   播到 b 即算这个媒体播完（clipTick：暂停并照常接续；b 就是文件末尾时由 ended 事件接续），在范围之前的拉回 a。
+// 另：当前曲目所在的页被折叠（'fold'，reader/fold.mjs）时，自动滚动、W / S、自动播放开始的媒体暂停并取消。
+import { clipOf, startIn, snap, ownLine, EPS } from '../core/timeline.mjs';
 
-extend({
-  mvNoSections: [
-    'This book has no section bookmarks',
-    '本书没有区段书签',
-    'この本には区間しおりがありません',
-    '이 책에는 구간 책갈피가 없습니다',
-  ],
-});
 export function install(ctx, S) {
-  const { t } = ctx;
-  Object.defineProperty(S, 'only', { get: () => !!ctx.transport.sectionsMedia }); // 与总控的开关同一份，不抄一份
-  // 本窗口打开开关而本书没有那一类区段时提示（别的窗口同步过来的不提示）。
-  ctx.on('transport', (key, local) => {
-    const tr = ctx.transport,
-      book = ctx.current;
-    if (key === 'sectionsImage') {
-      if (local && tr.sectionsImage && book && ctx.marks && !imageSpans(ctx.marks.list(book)).length)
-        say(t('mvNoSections'));
-      return;
-    }
-    if (key !== 'sectionsMedia') return;
-    S.refreshAll();
-    intoSections();
-    if (local && S.only && book && !sectionMap(book)) say(t('mvNoSections'));
-  });
-  // 开启影音折叠模式、区段书签变化（本窗口或别的窗口）时：当前曲目有自己的区段而当前时间在区段书签范围外（播放中或暂停），
-  // 定位到当前时间之后最近的区段起点，后面没有则回到第一个区段（sectionStart）；不算播完、不触发接续。
-  function intoSections() {
-    const p = S.track;
-    if (!p || !S.only || p.state === 'failed') return;
-    p.ranges = null;
-    const rs = rangesOf(p),
-      now = S.api.time(p) ?? 0;
-    if (!rs.length || rs.some((r) => r.a <= now && now < r.b - EPS)) return;
-    const s = sectionStart(rs, now);
-    p.sec = rs.findIndex((r) => r.a === s);
-    S.moveTo(p, s, { snap: false, own: true });
-  }
-  const touched = (book) => book === S.track?.book && intoSections();
-  ctx.on('marks', touched);
-  ctx.on('synced', (book, keys) => keys?.includes?.('bookmarks') && touched(book));
-  // 新成为当前曲目的媒体（'track'）：开着影音折叠模式且有自己的区段时从第一个区段的起点开始播放，不读播放位置记忆（player.mjs start 经 secFresh 取一次）；
-  // 暂停后继续播放同一个当前曲目从原处接着。
-  let fresh = null;
-  ctx.on('media', (k) => {
-    if (k === 'track') fresh = S.track;
-  });
-  S.secFresh = (p) => {
-    const f = fresh === p;
-    if (f) fresh = null;
-    return f;
-  };
-  // 当前曲目所在的页被折叠（'fold'，reader/fold.mjs）：后台播放的（by 'user'）照常播放（与滚出视窗相同，页节点回收时它停放）；
+  // 当前曲目所在的页被折叠：后台播放的（by 'user'）照常播放（与滚出视窗相同，页节点回收时它停放）；
   // 其余（自动滚动、W / S、自动播放开始的）暂停并取消。
   ctx.on('fold', () => {
     const p = S.track;
@@ -73,44 +17,31 @@ export function install(ctx, S) {
     p.wantPlay = false;
     S.release(p);
   });
-  // ---- 影音折叠模式：一个媒体内只播放它的区段（ctx.marks.ranges，秒）的并集（嵌套、交叉的合并成一段，不重复播放），
-  // 区段末尾跳到下一个区段，最后一个播完视为该媒体播完。
-  const rangesOf = (p) => (p.ranges ??= union(ctx.marks.ranges(p.book, p.page)));
-  function sectionTick(p) {
+  // 这个播放器的媒体的时间范围 {a, b}（没有为 null；时长以元素读到的为准，没读到用页记录上的）。
+  const clip = (p) => (p?.page ? clipOf(p.page, p.el ? S.api.duration(p) : p.page.d) : null);
+  // 起播或恢复的位置：t 在范围内就是它，否则从范围开头起。
+  const clipStart = (p, t) => startIn(clip(p), t);
+  // 播放中每次进度更新时调用：播到 b 即播完（暂停、清记忆、照常接续）；落在范围之前的拉回起点。
+  function clipTick(p) {
     if (p.el.paused || p.el.seeking || p.state !== 'ready') return;
-    const rs = rangesOf(p);
-    if (!rs.length) {
-      p.sec = null;
-      return;
-    }
-    const r = sectionStep(rs, p.el.currentTime, p.sec ?? null);
-    p.sec = r.k;
-    if (r.seek != null) S.moveTo(p, r.seek, { snap: false, own: true });
-    else if (r.done) {
+    const c = clip(p);
+    if (!c) return;
+    const t = p.el.currentTime;
+    if (t >= c.b - EPS) {
       p.done = true;
       S.forget(p.page);
       p.el.pause();
       S.remember(p, 0);
       S.render(p);
       S.finished(p);
-    }
+    } else if (t < c.a - EPS) S.selfSeek(p, c.a);
   }
-  // 影音折叠模式开着时全书各媒体的区段（页名 → 区段的 Map）；开关关闭或本书没有任何媒体区段时为 null。
-  const sectionMap = (book) => {
-    if (!S.only || !ctx.marks) return null;
-    const m = ctx.marks.mediaRanges(book);
-    return [...m.values()].some((r) => r.length) ? m : null;
-  };
-  // 进度条只显示区段书签范围时用的区段（seekbar.mjs paintBar、makeBar；p 可以只是 {book, page}）：不是这种进度条时为空数组。
-  const secOf = (p) => (S.only && p?.book && p.page ? rangesOf(p) : []);
-  // 从 from 定位到 to：进度条只显示区段书签范围时返回 {t: 范围内的目标（core/timeline.mjs snap）, k: 它所在的区段序号}，否则为 null。
-  // 调用方写入时间前把 p.sec 设为 k、标为自己的定位（selfSeek），落在区段末尾时 sectionTick 照常接到下一段或播完。
-  function secAim(p, from, to) {
-    const rs = secOf(p);
-    if (!rs.length) return null;
-    const t = snap(ofRanges(p.book, p.page, rs), p.book, p.page, from, to),
-      k = rs.findIndex((r) => r.a <= t && t <= r.b);
-    return { t, k: k < 0 ? null : k };
+  // 从 from 定位到 to：有时间范围时返回范围内的落点（core/timeline.mjs snap），否则为 null。
+  function clipAim(p, from, to) {
+    const c = clip(p);
+    if (!c) return null;
+    if (!Number.isFinite(c.b)) return Math.max(c.a, to); // 终点未知（时长还没读到）：只保证不早于起点
+    return snap(ownLine(p.book, p.page, p.el ? S.api.duration(p) : p.page.d), p.book, p.page, from, to);
   }
-  Object.assign(S, { rangesOf, sectionTick, sectionMap, secOf, secAim });
+  Object.assign(S, { clipOf: clip, clipStart, clipTick, clipAim });
 }

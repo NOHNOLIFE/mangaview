@@ -2,7 +2,7 @@
 // 全屏书签、选择起点（以及播放列表）。
 // 内容：文件名（不带路径，类型图标在首行开头，最多两行，放不下时省略中间、保留结尾：ui/names.mjs 的 midLines / fitLines）、
 // 一条进度条，滑块在上次播放的位置（正在播放时为强调色、实时更新），条上画出该文件的全部书签与区段（进度条是 ctx.player.seekBar / paintBar，
-// 标记是 ctx.marks.drawBar，与播放器同一画法，开着影音折叠模式时同样只显示区段书签范围）；不读文件，时长未知时不画进度条。宽度固定（filecard.css），不随名称长短变化。
+// 标记是 ctx.marks.drawBar，与播放器同一画法，页带时间范围时同样只显示这一段）；不读文件，时长未知时不画进度条。宽度固定（filecard.css），不随名称长短变化。
 // 书签上弹出的（mark）：同一文件的各书签内容相同，只是进度条上方另有一个朝下的三角（.fc-pin）指着这个书签的时间（区段书签那一端则指在它的时间上），
 // 它这一对标记高亮，并在最下一行显示它的时间和名称。
 // 不可交互（inert、不接收指针）、不挡住所指的格子（优先放在右侧，其次左侧、下方、上方），夹在窗口内；popover（top layer），在 <dialog> 之上；
@@ -27,7 +27,6 @@
 import { shownName, pageKind, isAvPage, clock } from '../core/model.mjs';
 import { midLines, fitLines } from '../ui/names.mjs';
 import { audioArt } from './art.mjs';
-import { union } from '../core/sections.mjs';
 import { EMPTY, ownLine, length, toAxis } from '../core/timeline.mjs';
 
 const GAP = 8,
@@ -133,8 +132,8 @@ export function install(ctx) {
         pos = ctx.player?.position?.(book, page) ?? { t: 0, d: page.d ?? null, playing: false },
         d = Number.isFinite(pos.d) && pos.d > 0 ? pos.d : null,
         now = Math.max(0, pos.t || 0),
-        // 进度条按这个文件自己的时间轴画（开着影音折叠模式且有区段时只含区段书签范围，core/timeline.mjs ownLine）；进度条、指针都用它。
-        tl = d ? ownLine(book, page, d, ctx.transport.sectionsMedia ? union(ctx.marks.ranges(book, page)) : []) : EMPTY;
+        // 进度条按这个文件自己的时间轴画（页带时间范围时只含这一段，core/timeline.mjs ownLine）；进度条、指针都用它。
+        tl = d ? ownLine(book, page, d) : EMPTY;
       if (full && pic) picture(book, page, kind);
       if (full) {
         const name = shownName(page);

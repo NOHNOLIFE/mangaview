@@ -1,7 +1,7 @@
-// 折叠（reader/fold.mjs、规则 core/fold.mjs、排版 reader/view.mjs）：图片 / 影音模式与图片 / 影音折叠模式把要跳过的页折成一行折叠行（上下留白、没有背景，
-// 小图、「+N」、悬停显示强调色的「退出折叠」胶囊按钮），缩略图栏里连续被折叠的页合成一个折叠块（小图叠放、「×N」）；
-// 进入 / 退出 / 切换折叠即停止自动滚动；跳到被折叠的页落在折叠行上；规则变化后阅读位置不变、视野内有过渡；上一本 / 下一本与开始自动滚动只在符合的书之间；
-// 影音折叠模式下媒体的进度条只显示区段书签范围内（点击、定位只落在范围内，时间按范围内的算）；超长的书窗口化时折叠行的位置与书坐标一致。
+// 折叠（reader/fold.mjs、规则 core/fold.mjs、排版 reader/view.mjs）：图片 / 影音模式把要跳过的页折成一行折叠行（上下留白、没有背景，
+// 小图、「+N」、悬停显示强调色的「退出图片模式 / 退出影音模式」胶囊按钮，文字随模式），缩略图栏里连续被折叠的页合成一个折叠块（小图叠放、「×N」）；
+// 进入 / 退出 / 切换折叠即停止自动滚动；跳到被折叠的页落在折叠行上；规则变化后阅读位置不变、视野内有过渡；上一本 / 下一本与开始自动滚动只在符合的书之间
+// （其余的书都被整本折叠时按模式提示 / 确认）；已移除的两个折叠模式开关不再存在；超长的书窗口化时折叠行的位置与书坐标一致。
 // 独立临时配置 + OPFS 里现场生成的测试图与媒体（tests/media-fixtures.mjs），不碰任何真实数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -21,10 +21,13 @@ await browserTest(
       () => js('document.readyState==="complete"&&!!window.mvCtx&&document.querySelector("#empty")?.hidden===false'),
       'reloaded',
     );
-    await js(
-      `mvCtx.transport.setSectionsImage(true);mvCtx.transport.setSectionsMedia(true);window.seen=[];mvCtx.on('transport',f=>seen.push(f));mvCtx.transport.setSectionsImage(false);mvCtx.transport.setSectionsMedia(false)`,
+    // 折叠只由滚动模式决定：两个折叠模式开关（偏好、setter、getter）已不存在。
+    assert.deepEqual(
+      await js(
+        `import('./src/core/prefs.mjs').then(m=>[mvCtx.transport.setSectionsImage,mvCtx.transport.setSectionsMedia,mvCtx.transport.sectionsImage,mvCtx.transport.sectionsMedia,m.prefs.has('sectionsImage'),m.prefs.has('sectionsMedia'),m.prefs.has('playMode')])`,
+      ),
+      [null, null, null, null, false, false, true],
     );
-    assert.deepEqual(await js('seen'), ['sectionsImage', 'sectionsMedia'], 'Each switch reports itself only');
     // 建书：files 为 [文件名, 'svg:宽x高' | 'wav:秒' | 'webm:秒']。
     await js(`window.addBook=async(name,files)=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle(name,{create:true});
     for(const [f,spec] of files){const [k,v]=spec.split(':');let blob;
@@ -54,7 +57,7 @@ await browserTest(
     const imgH = Math.round((W * 1400) / 600);
 
     // ---- 图片模式：视频、音频折叠，3–4 页共用一行，6 页一行。
-    assert.equal(await js('mvCtx.fold.on'), false, 'Mixed mode without sections folds nothing');
+    assert.equal(await js('mvCtx.fold.on'), false, 'Mixed mode folds nothing');
     await js(`${T}.setMode('comic')`);
     await wait(async () => (await heights())[3] === 0, 'folded in comic mode');
     const hs = await heights();
@@ -198,7 +201,7 @@ await browserTest(
     const mid2 = await js(`${V}.top+reader.clientHeight/2`);
     assert.ok(Math.abs(mid2 - (st[2] + 40)) <= 1, 'A slide to a folded page lands on its row: ' + mid2);
     assert.equal(await js('mvCtx.media.focus()?.i'), 4, 'Landing on a folded page focuses the page after its row');
-    // 折叠行：悬停显示「退出折叠」，点击退出（模式回到混合，两个区段开关关闭）。
+    // 折叠行：悬停显示「退出图片模式」，点击退出（模式回到混合）。
     const y4 = await js(`${V}.panes[0].starts[4]-${V}.top`);
     const exit = await js(
       `(()=>{const b=reader.querySelector('.fold-row .fold-exit').getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];})()`,
@@ -217,7 +220,7 @@ await browserTest(
       await js(
         `(()=>{const b=reader.querySelector('.fold-row .fold-exit'),s=getComputedStyle(b);return [s.backgroundColor,b.textContent,!!b.querySelector('svg'),parseFloat(s.borderRadius)>=12];})()`,
       ),
-      ['rgb(255, 154, 127)', '退出折叠', true, true],
+      ['rgb(255, 154, 127)', '退出图片模式', true, true],
       'On hover the exit button is an accent pill with an icon and text',
     );
     await click(exit[0], exit[1]);
@@ -255,92 +258,28 @@ await browserTest(
       false,
       true,
     ]);
-
-    // ---- 图片 / 影音折叠模式：一个区段书签都没有时全部折叠，这本书不符合。
-    await js(`${T}.setMode('mixed');${T}.setSectionsImage(true);${T}.setSectionsMedia(true)`);
-    await wait(async () => (await rows()).length === 1, 'everything folded without sections');
-    assert.equal(await js('mvCtx.fold.fits(mvCtx.current)'), false);
-    await wait(() => js('!foldNote.hidden'), 'the note for a fully folded book');
-    // 给 06（4 秒的音频）加两个区段 1–2 s、3–3.5 s：只有它保留，进度条按区段折叠。
-    await js(
-      `(()=>{const b=mvCtx.current;b.bookmarks=[{id:'s1',page:'06 b.wav',t:1,created:1,end:{page:'06 b.wav',t:2,created:2}},{id:'s2',page:'06 b.wav',t:3,created:3,end:{page:'06 b.wav',t:3.5,created:4}}];mvCtx.emit('marks',b);})()`,
+    assert.equal(
+      await js(`reader.querySelector('.fold-row .fold-exit')?.textContent`),
+      '退出影音模式',
+      'The exit button names the mode (Media mode here)',
     );
-    await wait(async () => (await rows()).length === 2, 'the audio with sections stays');
-    assert.equal(await js('foldNote.hidden'), true, 'The note goes away once something is left');
-    assert.deepEqual(await js('[0,1,2,3,4,5,6].map(i=>mvCtx.fold.hidden(i))'), [
-      true,
-      true,
-      true,
-      true,
-      true,
-      false,
-      true,
-    ]);
-    assert.equal(await js('mvCtx.fold.fits(mvCtx.current)'), true);
+
+    // ---- 当前曲目所在的页被折叠：后台播放的照常；其余暂停并取消。
+    await js(`${T}.setMode('mixed')`);
+    await wait(() => js('!mvCtx.fold.on'), 'mixed again');
     await js(`${V}.jump({i:5,f:0.5});mvCtx.media.land(5)`);
     const card = `reader.querySelector('.page[data-name="06 b.wav"]')`;
     await wait(() => js(`${card}?.querySelector('audio')?.readyState>=1`), 'the audio card is ready');
     const p = `mvCtx.player.list().find(p=>p.page.name==='06 b.wav')`;
-    await wait(
-      () => js(`${card}.querySelector('.mv-clock').textContent==='0:00 / 0:01'`),
-      'the time is within the sections (1.5 s)',
-    );
-    assert.equal(
-      await js(`${card}.querySelectorAll('.mv-marks .mv-sep').length`),
-      1,
-      'One divider between the two sections',
-    );
-    assert.deepEqual(
-      await js(`[...${card}.querySelectorAll('.mv-marks .mv-mk')].map(m=>Math.round(parseFloat(m.style.left)))`),
-      [0, 67, 67, 100],
-      'Section marks drawn on the section timeline',
-    );
-    // 点进度条 50%：区段时间 0.75 s → 实际 1.75 s；90%：1.35 s → 3.35 s。
-    const bar = await js(
-      `(()=>{const r=${card}.querySelector('.mv-bar').getBoundingClientRect();return [r.left,r.width,r.top+r.height/2];})()`,
-    );
-    await click(bar[0] + bar[1] * 0.5, bar[2]);
-    await wait(() => js(`Math.abs(${p}.el.currentTime-1.75)<0.02`), 'a click lands inside the first section');
-    await click(bar[0] + bar[1] * 0.9, bar[2]);
-    await wait(() => js(`Math.abs(${p}.el.currentTime-3.35)<0.02`), 'a click lands inside the second section');
-    // 定位到区段之外：向前取下一段的起点，向后在区段时间轴上接着退。
-    await js(`(()=>{const q=${p};mvCtx.player.api.seek(q,1.5);mvCtx.player.api.seek(q,2.6);})()`);
-    await wait(() => js(`Math.abs(${p}.el.currentTime-3)<0.02`), 'forward into the gap goes to the next section');
-    await js(`mvCtx.player.api.seek(${p},2.5)`);
-    await wait(
-      () => js(`Math.abs(${p}.el.currentTime-1.5)<0.02`),
-      'backward into the gap carries on in the previous section',
-    );
-    // 起播位置：新成为当前曲目时从第一个区段的起点开始（不读播放位置）；暂停后继续从原处接着。
-    await js(`${p}.el.currentTime=3.2`);
-    await wait(() => js(`Math.abs(${p}.el.currentTime-3.2)<0.02`), 'positioned in the second section');
     const play = async () => {
       const [x, y] = await js(
         `(()=>{const r=${card}.querySelector('.mv-play').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
       );
       await click(x, y);
     };
+    await js('Promise.allSettled(document.getAnimations().map(a=>a.finished)).then(()=>frame())'); // 折叠的过渡结束、卡片到位
     await play();
     await wait(() => js(`mvCtx.media.track()===${p}&&!${p}.el.paused`), 'the audio plays as the current track');
-    const t1 = await js(`${p}.el.currentTime`);
-    assert.ok(t1 >= 1 && t1 < 1.8, 'A new current track starts at its first section: ' + t1);
-    await js(`mvCtx.player.api.pause(${p});mvCtx.player.api.seek(${p},3.2)`);
-    await wait(() => js(`${p}.el.paused&&Math.abs(${p}.el.currentTime-3.2)<0.02`), 'paused at 3.2 s');
-    await play();
-    await wait(() => js(`!${p}.el.paused`), 'resumed');
-    assert.ok((await js(`${p}.el.currentTime`)) >= 3.15, 'Resuming the same track carries on where it was');
-    await js(`mvCtx.player.api.pause(${p})`);
-    // 区段变了、当前时间落在区段之外：定位到之后最近的区段起点，不算播完。
-    await wait(() => js(`${p}.el.paused`), 'paused');
-    const at = await js(`${p}.el.currentTime`);
-    await js(
-      `(()=>{const b=mvCtx.current;b.bookmarks[1]={id:'s2',page:'06 b.wav',t:${at + 0.2},created:3,end:{page:'06 b.wav',t:3.9,created:4}};mvCtx.emit('marks',b);})()`,
-    );
-    await wait(() => js(`Math.abs(${p}.el.currentTime-${at + 0.2})<0.02`), 'moved into the changed section');
-    assert.equal(await js(`mvCtx.media.track()===${p}&&${p}.el.paused`), true, 'Still the paused current track');
-    // 当前曲目所在的页被折叠：后台播放的照常；其余暂停并取消。
-    await play();
-    await wait(() => js(`!${p}.el.paused`), 'playing again');
     assert.equal(await js(`${p}.by`), 'user');
     await js(`${T}.setMode('comic')`);
     await wait(() => js('mvCtx.fold.hidden(5)'), 'the audio folded');
@@ -350,23 +289,9 @@ await browserTest(
     await wait(() => js('!mvCtx.fold.hidden(5)'), 'unfolded');
     await js(`mvCtx.media.track().by='auto';${T}.setMode('comic')`);
     await wait(() => js('mvCtx.media.track()===null'), 'a track started by the app is dropped when folded');
-    await js(`${T}.setMode('mixed');${T}.setSectionsImage(false);${T}.setSectionsMedia(false)`);
+    await js(`${T}.setMode('mixed')`);
     await js(`${V}.jump({i:5,f:0.5})`);
-    await wait(() => js(`${card}?.querySelector('.mv-clock').textContent.endsWith(' / 0:04')`), 'the full bar again');
-
-    // ---- 两个开关互不相干：图片区段只折叠图片，音视频区段只折叠没有自己区段的媒体。
-    await js(`${T}.setSectionsImage(true)`);
-    await wait(
-      () => js('[0,1,4,6].every(i=>mvCtx.fold.hidden(i))&&![2,3,5].some(i=>mvCtx.fold.hidden(i))'),
-      'image sections fold only images (none here)',
-    );
-    await js(`${T}.setSectionsImage(false);${T}.setSectionsMedia(true)`);
-    await wait(
-      () => js('[2,3].every(i=>mvCtx.fold.hidden(i))&&![0,1,4,5,6].some(i=>mvCtx.fold.hidden(i))'),
-      'media sections fold only media without sections',
-    );
-    await js(`${T}.setSectionsMedia(false)`);
-    await wait(() => js('!mvCtx.fold.on'), 'off');
+    await wait(() => js(`${card}?.querySelector('.mv-clock').textContent.endsWith(' / 0:04')`), 'the full bar');
 
     // ---- 上一本 / 下一本与开始自动滚动只在符合的书之间。
     await js(`addBook('Pics',[['a.svg','svg:600x900'],['b.svg','svg:600x900']])`);
@@ -389,7 +314,7 @@ await browserTest(
     await js(`${T}.start()`);
     assert.notEqual(await js('mvCtx.current.title'), 'Snd', 'Starting moves to a book that fits');
     await js(`${T}.stop()`);
-    // 进入、退出、切换折叠（滚动模式、区段开关，本窗口或别的窗口同步过来的）即停止自动滚动。
+    // 进入、退出、切换折叠（滚动模式，本窗口或别的窗口同步过来的）即停止自动滚动。
     const runs = () => js(`${T}.running`);
     await js(`${T}.start()`);
     assert.equal(await runs(), true);
@@ -397,9 +322,9 @@ await browserTest(
     assert.equal(await runs(), false, 'Changing the scroll mode stops auto-scroll');
     await js(`${T}.start()`);
     assert.equal(await runs(), true);
-    await js(`${T}.setSectionsImage(true)`);
-    assert.equal(await runs(), false, 'Turning a section switch on stops auto-scroll');
-    await js(`${T}.setSectionsImage(false);${T}.setMode('comic')`);
+    await js(`${T}.setMode('media')`);
+    assert.equal(await runs(), false, 'Entering a folding mode stops auto-scroll');
+    await js(`${T}.setMode('comic')`);
     await js(`${T}.start()`);
     assert.equal(await runs(), true);
     await js(
@@ -407,28 +332,27 @@ await browserTest(
     );
     assert.equal(await js(`[${T}.mode,${T}.running]+''`), 'mixed,false', 'So does a change synced from another window');
     await js(`${T}.setMode('comic')`);
-    // 两个折叠模式都开、而任何书都没有区段书签（Mix 的已删掉）：所有书都被整本折叠。
-    await js(
-      `(()=>{const b=[...mvCtx.books.values()].find(b=>b.title==='Mix');b.bookmarks=[];mvCtx.emit('marks',b);})()`,
-    );
-    await js(`${T}.setMode('mixed');${T}.setSectionsImage(true);${T}.setSectionsMedia(true)`);
+    // 其余的书都被整本折叠（读列表里只剩 Snd，它没有图片）：图片模式下这本书整本被折叠。
+    await js(`window.rl0=mvCtx.readingList;`);
+    await js(`mvCtx.select([...mvCtx.books.values()].find(b=>b.title==='Snd'));mvCtx.readingList=()=>[mvCtx.current]`);
+    await js(`${T}.setMode('comic')`);
     const before = await js('mvCtx.current.title');
-    // 当前书整本被折叠：阅读区中央的说明与「退出折叠」按钮。
+    // 当前书整本被折叠：阅读区中央的说明与「退出图片模式」按钮（影音模式下是「退出影音模式」）。
     await wait(() => js('!foldNote.hidden'), 'the note for a fully folded book');
     assert.deepEqual(
       await js(
         `(()=>{const r=foldNote.getBoundingClientRect(),m=reader.getBoundingClientRect();return [foldNote.querySelector('p').textContent,foldNote.querySelector('button').textContent,
       Math.abs(r.left+r.width/2-(m.left+m.width/2))<=1,Math.abs(r.top+r.height/2-(m.top+m.height/2))<=1];})()`,
       ),
-      ['内容已被折叠，请退出折叠模式或者切换书', '退出折叠', true, true],
+      ['内容已被折叠，请退出图片模式或切换书', '退出图片模式', true, true],
       'A note with an exit button in the middle of the reading area',
     );
     // 手动切书找不到别的书：确认框，取消不切书、不退出；确认即退出折叠。
     await js('void mvCtx.step(1)'); // 等确认框的回答：不等它的 Promise
     await wait(() => js('confirmBox.open'), 'the confirm box');
     assert.deepEqual(await js(`[confirmText.textContent,confirmBox.querySelector('.cf-ok').textContent]`), [
-      '其他书的内容均被折叠。是否退出折叠模式？',
-      '退出折叠',
+      '其他书的内容均被折叠。是否退出图片模式？',
+      '退出图片模式',
     ]);
     await js(`confirmBox.querySelector('.cf-cancel').click()`);
     await wait(() => js('!confirmBox.open'), 'cancelled');
@@ -437,34 +361,57 @@ await browserTest(
     await js('notice.textContent=""');
     assert.equal(await js(`${T}.start()`), false, 'Nothing to start');
     assert.equal(await js(`${T}.running`), false);
-    await wait(() => js(`notice.textContent==='其他书均被折叠，请先退出折叠模式'`), 'the notice when starting');
+    await wait(() => js(`notice.textContent==='其他书均被折叠，请先退出图片模式'`), 'the notice when starting');
     assert.equal(await js('!!confirmBox.open'), false, 'No confirm box for automatic switching');
     await js('void mvCtx.step(-1)');
     await wait(() => js('confirmBox.open'), 'the confirm box again');
     await js(`confirmBox.querySelector('.cf-ok').click()`);
-    await wait(() => js(`!mvCtx.fold.on&&foldNote.hidden`), 'confirming exits folding and the note goes away');
+    await wait(
+      () => js(`!mvCtx.fold.on&&foldNote.hidden&&${T}.mode==='mixed'`),
+      'confirming exits folding and the note goes away',
+    );
     assert.equal(await js('mvCtx.current.title'), before, 'Without switching books');
     // 说明里的按钮同样退出折叠。
-    await js(`${T}.setSectionsImage(true)`);
+    await js(`${T}.setMode('comic')`);
     await wait(() => js('!foldNote.hidden'), 'the note again');
     await js(`foldNote.querySelector('button').click()`);
     await wait(() => js(`!mvCtx.fold.on&&foldNote.hidden`), 'the note button exits folding');
-    await js(`${T}.setSectionsImage(false);${T}.setSectionsMedia(false)`);
-    // 自动滚动跨书接续时其余的书都被整本折叠（跨书循环，只有 Pics 有图片区段）：到书末提示 foldNone 并停止，不从头再来、不静默结束。
+    // 影音模式下的文案：Pics 只有图片，其余的书（读列表里只剩 Snd 与 Pics）里 Snd 符合，所以只在 Pics 一本时才整本被折叠。
     await js(
-      `(()=>{const b=[...mvCtx.books.values()].find(b=>b.title==='Pics');b.bookmarks=[{id:'p1',page:'a.svg',f:0,created:1,end:{page:'b.svg',f:1,created:2}}];mvCtx.emit('marks',b);mvCtx.select(b);})()`,
+      `mvCtx.select([...mvCtx.books.values()].find(b=>b.title==='Pics'));mvCtx.readingList=()=>[mvCtx.current];${T}.setMode('media')`,
+    );
+    await wait(() => js('!foldNote.hidden'), 'the note in media mode');
+    assert.deepEqual(
+      await js(`[foldNote.querySelector('p').textContent,foldNote.querySelector('button').textContent]`),
+      ['内容已被折叠，请退出影音模式或切换书', '退出影音模式'],
+    );
+    await js('void mvCtx.step(1)');
+    await wait(() => js('confirmBox.open'), 'the confirm box in media mode');
+    assert.deepEqual(await js(`[confirmText.textContent,confirmBox.querySelector('.cf-ok').textContent]`), [
+      '其他书的内容均被折叠。是否退出影音模式？',
+      '退出影音模式',
+    ]);
+    await js(`confirmBox.querySelector('.cf-cancel').click()`);
+    await wait(() => js('!confirmBox.open'), 'cancelled');
+    await js('notice.textContent=""');
+    assert.equal(await js(`${T}.start()`), false);
+    await wait(() => js(`notice.textContent==='其他书均被折叠，请先退出影音模式'`), 'the notice in media mode');
+    await js(`mvCtx.fold.exit()`);
+    // 自动滚动跨书接续时其余的书都被整本折叠（跨书循环，读列表里只有 Pics 与没有图片的 Snd）：到书末提示并停止，不从头再来、不静默结束。
+    await js(
+      `(()=>{const b=[...mvCtx.books.values()].find(b=>b.title==='Pics'),s=[...mvCtx.books.values()].find(b=>b.title==='Snd');mvCtx.select(b);mvCtx.readingList=()=>[b,s];})()`,
     );
     await wait(() => js(`bookTitle.textContent==='Pics'`), 'Pics');
-    await js(`${T}.setLoop('books');${T}.setScrollRate(4);${T}.setMode('comic');${T}.setSectionsImage(true)`);
+    await js(`${T}.setLoop('books');${T}.setScrollRate(4);${T}.setMode('comic')`);
     await wait(() => js(`mvCtx.fold.fits(mvCtx.current)&&!mvCtx.fold.next(1)`), 'only Pics fits');
     await js('notice.textContent=""');
     assert.equal(await js(`${T}.start()`), true, 'Starts in the book that fits');
     await wait(
-      () => js(`notice.textContent==='其他书均被折叠，请先退出折叠模式'&&!${T}.running`),
+      () => js(`notice.textContent==='其他书均被折叠，请先退出图片模式'&&!${T}.running`),
       'at the end of the book: the notice and a stop',
     );
     assert.equal(await js('bookTitle.textContent'), 'Pics', 'Stays in the book');
-    await js(`${T}.setLoop('book');${T}.setScrollRate(1);mvCtx.fold.exit()`);
+    await js(`${T}.setLoop('book');${T}.setScrollRate(1);mvCtx.fold.exit();mvCtx.readingList=window.rl0`);
 
     // ---- 超长的书（窗口化）：影音模式下大段图片折成一行，折叠行与页的位置都与书坐标一致，跳转落在折叠行上。
     const N = 60;
@@ -514,6 +461,6 @@ await browserTest(
       c.every(([, d]) => Math.abs(d) <= 1),
       'Pages match book coordinates after unfolding',
     );
-    return 'comic / media / fold-mode folding into rows (12px margins, no background, accent exit pill), fold tiles in the thumbnail bar and full-screen thumbnails (stack, ×N, caption, click lands on the row), ctx.fold.hidden for any book and ctx.fold.tile, jumps onto rows, exit, auto-scroll stops on any folding change (local or synced), a note with an exit button for a fully folded book, a confirm box (manual) or a notice (automatic) when every other book is folded, steady reading position with a transition, stepping and starting among matching books, the section timeline on the progress bar, and fold rows in a windowed book';
+    return 'comic / media mode folding into rows (12px margins, no background, accent exit pill naming the mode), fold tiles in the thumbnail bar and full-screen thumbnails (stack, ×N, caption, click lands on the row), ctx.fold.hidden for any book and ctx.fold.tile, jumps onto rows, exit, auto-scroll stops on any folding change (local or synced), a note with an exit button for a fully folded book, a confirm box (manual) or a notice (automatic) when every other book is folded, steady reading position with a transition, background playback surviving folding, stepping and starting among matching books, and fold rows in a windowed book';
   },
 );

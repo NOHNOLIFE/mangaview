@@ -5,15 +5,13 @@ import { FOLD_H, foldOn, folded, runsOf, fits, runAt, unfolded, collapse } from 
 const K = { i: 'image', v: 'video', a: 'audio' },
   kinds = (s) => [...s].map((c) => K[c]),
   list = (h) => [...h].join('');
-const span = (ai, af, bi, bf) => ({ a: { i: ai, f: af }, b: { i: bi, f: bf } });
 
-test('folding is on in comic and media modes, or with either section switch', () => {
+test('folding is on in comic and media modes only, no other switch folds', () => {
   assert.equal(foldOn('mixed'), false);
-  assert.equal(foldOn(undefined, false, false), false);
+  assert.equal(foldOn(undefined), false);
   assert.equal(foldOn('comic'), true);
   assert.equal(foldOn('media'), true);
-  assert.equal(foldOn('mixed', true, false), true);
-  assert.equal(foldOn('mixed', false, true), true);
+  assert.equal(foldOn('mixed', true, true), false, 'Extra arguments (the removed section switches) change nothing');
 });
 
 test('comic mode folds video and audio, media mode folds images, mixed folds nothing by type', () => {
@@ -21,27 +19,6 @@ test('comic mode folds video and audio, media mode folds images, mixed folds not
   assert.equal(list(folded({ kinds: k, mode: 'comic' })), '001110');
   assert.equal(list(folded({ kinds: k, mode: 'media' })), '110001');
   assert.equal(list(folded({ kinds: k, mode: 'mixed' })), '000000');
-});
-
-test('image sections fold images outside every image section; media sections fold media without their own', () => {
-  const k = kinds('iiiviaiv'),
-    spans = [span(1, 0.5, 4, 0.2)],
-    own = new Set([5]);
-  // 图片区段只管图片：0、6 整页在区段外折叠；1、4 部分在区段内整页保留；媒体（3、5、7）不管，即使 3 整个在区段内。
-  assert.equal(list(folded({ kinds: k, sectionsImage: true, spans, own })), '10000010');
-  // 音视频区段只管媒体：没有自己区段的 3、7 折叠（整个在图片区段内也折叠），图片不管。
-  assert.equal(list(folded({ kinds: k, sectionsMedia: true, spans, own })), '00010001');
-  // 两个都开：取并。
-  assert.equal(list(folded({ kinds: k, sectionsImage: true, sectionsMedia: true, spans, own })), '10010011');
-  // 终点正好在页首的不算这一页；停在一点的区段保留那一页。
-  assert.equal(list(folded({ kinds: kinds('iii'), sectionsImage: true, spans: [span(0, 0.2, 1, 0)] })), '011');
-  assert.equal(list(folded({ kinds: kinds('iii'), sectionsImage: true, spans: [span(1, 0.3, 1, 0.3)] })), '101');
-  // 没有那一类区段：那一类全部折叠。
-  assert.equal(list(folded({ kinds: k, sectionsImage: true })), '11101010');
-  assert.equal(list(folded({ kinds: k, sectionsMedia: true })), '00010101');
-  assert.equal(list(folded({ kinds: k, sectionsImage: true, sectionsMedia: true })), '11111111');
-  // 与模式同时生效：图片模式下有区段的媒体也折叠；own 里的图片页不算。
-  assert.equal(list(folded({ kinds: k, mode: 'comic', sectionsMedia: true, own: new Set([5, 0]) })), '00010101');
 });
 
 test('fits: at least one page stays', () => {

@@ -1,7 +1,7 @@
 /* 折叠（reader/fold.mjs，排版在 view.mjs）：正文里连续被折叠的一段共用一行折叠行（高 FOLD_H = 80px，core/fold.mjs）：
    上下各留 --fold-pad（FOLD_PAD = 12px，fold.mjs 设在 #reader 上）与相邻的未折叠内容分开，没有背景与边线；
    一行紧凑的小图（宽 34px，间距 4px，左右内边距 12px，与 fold.mjs 的 CELL / GAP / PAD 一致），不换行，放不下的数量显示为「+N」；
-   行不可操作（点击照常翻屏），悬停该行或键盘聚焦到按钮时最右端显示强调色的「退出折叠」胶囊按钮（图标 + 文字）。
+   行不可操作（点击照常翻屏），悬停该行或键盘聚焦到按钮时最右端显示强调色的「退出……模式」胶囊按钮（图标 + 文字）。
    折叠块（.fold-tile，fold.mjs 的 tile）：缩略图栏、全屏缩略图、书签列表共用；一叠错开的小图 + 右下角「×N」，带说明时下方「已折叠」。 */
 .fold-row {
   position: absolute;
@@ -69,7 +69,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-/* 「退出折叠」：平时透明（仍占位，行的排布不变），悬停该行或键盘聚焦时是强调色底的胶囊按钮。 */
+/* 「退出……模式」：平时透明（仍占位，行的排布不变），悬停该行或键盘聚焦时是强调色底的胶囊按钮。 */
 .fold-row > .fold-exit {
   flex: none;
   display: inline-flex;
@@ -178,7 +178,7 @@
 #preview .fold-slot:hover .fold-tile {
   border-color: var(--accent);
 }
-/* 整本被折叠时的说明（fold.mjs 的 #foldNote）：阅读区中央（与授权提示同一套居中方式），深色底、文字 + 强调色的「退出折叠」按钮。 */
+/* 整本被折叠时的说明（fold.mjs 的 #foldNote）：阅读区中央（与授权提示同一套居中方式），深色底、文字 + 强调色的「退出……模式」按钮。 */
 .fold-note {
   position: fixed;
   z-index: 3;
@@ -202,15 +202,6 @@
   color: var(--text);
   font-size: 14px;
   line-height: 1.5;
-}
-.fold-note-hint {
-  margin: -6px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.fold-note-hint[hidden] {
-  display: none;
 }
 .fold-note-exit {
   display: inline-flex;

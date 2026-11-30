@@ -94,8 +94,7 @@
   position: relative;
 }
 .pip-item,
-.pip-group,
-.pip-fold {
+.pip-group {
   position: absolute;
   left: 0;
   right: 0;
@@ -103,18 +102,6 @@
   display: flex;
   align-items: center;
   height: 32px;
-}
-/* 折叠行（影音折叠模式开着时连续被折叠的项）：一行弱化的文字「已折叠 N 项」，不可操作（没有悬停高亮、按钮）。 */
-.pip-fold {
-  padding: 0 10px 0 36px;
-  overflow: hidden;
-  color: var(--faint);
-  font-size: 12px;
-  font-style: italic;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: default;
-  user-select: none;
 }
 /* 书名小标题：小字、弱化，单行末尾省略（作品名省略末尾），可选中；行尾的「整本书置顶」「整本书置底」同项的按钮（悬停 / 聚焦时显示）。 */
 .pip-group {
@@ -143,6 +130,21 @@
 .pip-item > .mid-name {
   flex: 1 1 auto;
   justify-content: flex-start;
+}
+/* 时间范围：文件名后的小字（有范围的项，名字让出多余的宽度，范围占满到行尾；放不下时名字先省略）。 */
+.pip-range {
+  display: none;
+  flex: 1 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pip-item.ranged > .mid-name {
+  flex: 0 1 auto;
+}
+.pip-item.ranged > .pip-range {
+  display: block;
 }
 /* 标记位：固定宽度（各行的文件名对齐）；有书签时是缩略图的书签角标（pagemarks.mjs badge，.mk 样式见 marks/bookmarks.css，这里只改定位），
    没有时是类型图标，两者在同一个位置。 */

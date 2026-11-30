@@ -3,14 +3,13 @@
 // 读文件经 ctx.source(书, 页)（限时 limits.read），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
 // 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.mjs 调用）。
-// 所有「设置当前时间」都经 moveTo（含区段吸附与 p.sec / selfSeek 的标记）。壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 driver.mjs（finished）。
+// 所有「设置当前时间」都经 moveTo（含时间范围的吸附，sections.mjs）。壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 driver.mjs（finished）。
 import { withTimeout } from '../core/async.mjs';
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
 import { fileStamp } from '../reader/thumbs.mjs';
 import { midName } from '../ui/names.mjs';
 import { limits } from '../reader/limits.mjs';
-import { sectionStart } from '../core/sections.mjs';
 import { POS_EVERY } from './position.mjs';
 
 extend({
@@ -35,17 +34,14 @@ export function install(ctx, S) {
   const { t, make, icon } = ctx,
     { failedPages, fitter } = S;
   // 定位到 t 秒（所有「设置当前时间」都经这里，返回实际落点）。
-  // snap（默认）：开着影音折叠模式且该媒体有区段时，落点取到区段书签范围内（sections.mjs secAim）并同步 p.sec，标为自己引起的 seeking（不清 p.sec）；
-  //   没挂上源的顺带挂上源。snap 为 false 的由调用方自己算好落点（区段之间的接续、接手时的起点）。
-  // own：标为自己引起的 seeking（seeking 事件里不清 p.sec）。
+  // snap（默认）：该媒体带时间范围时，落点取到范围内（sections.mjs clipAim）；没挂上源的顺带挂上源。
+  //   snap 为 false 的由调用方自己算好落点（接手时的起点、回到范围起点）。
   // 没挂上源（不是 ready）的只记位置，挂上源后按它定位；最后刷新进度。
-  function moveTo(p, t, { snap = true, own = false } = {}) {
+  function moveTo(p, t, { snap = true } = {}) {
     if (!Number.isFinite(t)) return t;
-    const aim = snap ? S.secAim(p, S.api.time(p), t) : null;
-    if (aim) t = aim.t;
+    const aim = snap ? S.clipAim(p, S.api.time(p), t) : null;
+    if (aim != null) t = aim;
     if (p.state === 'ready') {
-      if (aim) p.sec = aim.k;
-      if (aim || own) p.selfSeek = true;
       p.el.currentTime = t;
     } else {
       S.rest(p.page, t);
@@ -55,7 +51,7 @@ export function install(ctx, S) {
     return t;
   }
   const seek = (p, t) => void moveTo(p, t);
-  const selfSeek = (p, t) => void moveTo(p, t, { snap: false, own: true });
+  const selfSeek = (p, t) => void moveTo(p, t, { snap: false });
   function events(p) {
     const { el, page } = p;
     el.addEventListener('loadedmetadata', () => {
@@ -133,14 +129,10 @@ export function install(ctx, S) {
     });
     el.addEventListener('timeupdate', () => {
       S.progress(p);
-      if (S.only) S.sectionTick(p);
+      S.clipTick(p);
       S.notify(p, 'time');
     });
     for (const type of ['durationchange', 'emptied']) el.addEventListener(type, () => S.notify(p, type));
-    el.addEventListener('seeking', () => {
-      if (p.selfSeek) p.selfSeek = false;
-      else p.sec = null;
-    }); // 手动定位到区段书签范围外不强行跳回
     el.addEventListener('seeked', () => {
       S.progress(p);
       S.notify(p, 'time');
@@ -255,21 +247,16 @@ export function install(ctx, S) {
     if (S.track === p && p.by !== 'scroll') S.release(p); // 后台播放的文件打不开：取消当前曲目（自动滚动的由它自己跳过）
   }
   // 开始播放：源还没挂上时先挂上，读到元数据后再播。浏览器拦截自动出声时不提示（等用户自己点）。
-  // 开着影音折叠模式（S.only）且这个媒体有区段时：新成为当前曲目的（sections.mjs secFresh）从第一个区段的起点开始、不读播放位置记忆；
-  // 其余（暂停后继续同一个当前曲目等）在区段书签范围内就从原处接着，否则从当前时间之后的第一个区段起点开始（core/sections.mjs sectionStart）。
+  // 带时间范围的媒体：当前时间在范围内就从原处接着，否则从范围的起点开始（sections.mjs clipStart）。
   // 同一时间只播一个：别的媒体等着挂上源再播的请求（wantPlay）一并取消，快速连续切换时先请求的那个不会在源挂上后又抢回来。
   function start(p) {
     p.userPaused = false;
     p.done = false;
     for (const q of S.all()) if (q !== p) q.wantPlay = false;
     if (p.state === 'ready') {
-      const rs = S.only ? S.rangesOf(p) : [];
-      const first = S.secFresh(p);
-      if (rs.length) {
-        const now = p.el.currentTime,
-          s = first ? rs[0].a : sectionStart(rs, now);
-        if (Math.abs(s - now) > 0.01) selfSeek(p, s);
-      }
+      const now = p.el.currentTime,
+        s = S.clipStart(p, now);
+      if (Math.abs(s - now) > 0.01) selfSeek(p, s);
     }
     if (p.state === 'ready') {
       // 同一时间只播一个：调用时就暂停其他媒体。只靠 play 事件的话，连续快速开始两个时先到的事件会把后开始的那个暂停。

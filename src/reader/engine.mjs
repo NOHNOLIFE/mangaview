@@ -2,7 +2,7 @@
 // 与 W / S 同一套，规则在 core/engine.mjs 的 stride），位置经运动器（ctx.motion）写入；单文件模式下按页推进。
 // - 图片：只匀速向下滚动（ctx.transport.scrollRate，1.0× = 每秒视窗高度的 10%），不停靠、不播放媒体（视频、音频由折叠收起，reader/fold.mjs）。
 // - 混合：同样滚动；视窗中线到达停靠媒体的上沿即带着当前速度滑到它居中处（书首、书尾夹到尽头）停住、落焦（ctx.media.land），
-//   经 ctx.media.run 播放（'scroll'，折叠模式、播放位置记忆照常），播完接着往下滚；紧挨的下一页也是停靠媒体时播完直接滑到它接着播。
+//   经 ctx.media.run 播放（'scroll'，折叠、播放位置记忆照常），播完接着往下滚；紧挨的下一页也是停靠媒体时播完直接滑到它接着播。
 //   开始运行时先播 ctx.media.run.first() 给出的媒体（阅读焦点是能播放的媒体时是它，在播放的接着播），没有则直接滚动；
 //   遇到媒体之前不打断后台播放（当前曲目照常播放）。它播放的媒体成为当前曲目（顶掉原来的，画面在页内），但不读写播放列表。
 //   运行中暂停 = 暂停滚动或暂停正在播放的媒体；正在播放的媒体被滚出视窗就从新位置继续滚动（媒体作为当前曲目照常播放，播完不再接续）；
@@ -10,26 +10,25 @@
 // - 影音：不匀速滚动，从阅读焦点（能播放的媒体）或视窗中线往下找下一个停靠媒体滑过去（远的先定位到它前半屏再滑入）、落焦并播放，播完再去下一个。
 //   窗口在后台时没有动画帧：播完的事件（ctx.engine.ended，media/driver.mjs 转来）照样接着走，运动器直接定位并播放。
 //   运行中的上一个 / 下一个媒体（ctx.engine.goto，media/driver.mjs）滑到那个媒体播放，之后照常接着走。
-// - 折叠模式（两个开关）：长条里区段书签范围外的页由折叠收起（reader/fold.mjs），图片照常连续滚动（不跳段、不停留）；被折叠的页不停靠；
-//   开着影音折叠模式时只停在有自己区段的媒体（停靠媒体的规则在 autoscroll.mjs，区段筛选在 media/driver.mjs 的 allowed），媒体内只播区段。
+// - 图片模式、影音模式下不属于这个模式的页由折叠收起（reader/fold.mjs）；被折叠的页不停靠（停靠媒体的规则在 autoscroll.mjs）；
+//   媒体页带时间范围（a / b）时只播这一段（media/sections.mjs）。
 // - 循环（ctx.transport.loop，没有"不循环"）：到了尽头（书末，影音模式没有下一个停靠媒体）本书循环回到书首（滑过去，影音模式滑到第一个停靠媒体）；
 //   跨书循环进入阅读列表（ctx.readingList，与上一本 / 下一本一致）里之后第一本符合的书（ctx.fold.fits），
-//   直接定位到书首（影音模式：第一个停靠媒体），最后一本之后回到第一本；折叠生效而别的书都被整本折叠时提示「其他书籍均被折叠，请先退出折叠模式」
-//   （foldNone）并停止；单文件循环反复播放停下来播的那个媒体（开着影音折叠模式时反复播它的区段），图片按本书循环。
+//   直接定位到书首（影音模式：第一个停靠媒体），最后一本之后回到第一本；折叠生效而别的书都被整本折叠时提示
+//   （ctx.fold.text('none')）并停止；单文件循环反复播放停下来播的那个媒体（带时间范围的反复播这一段），图片按本书循环。
 // - 用户手动滚动、翻屏、拖动、别的跳转不停止运行：停 QUIET 毫秒不推进，再从新位置接着走；正文重排的校正不算挪动。
 //   窗口在后台时没有动画帧，滚动随之暂停，回到前台从原处继续（媒体照常播放）。用户切到别的书照常运行；切到不符合的书即停止。
 // - 单文件模式（ctx.single）：不连续滚动，按页推进（规则在 core/engine.mjs 的 pagePlan / pageAfter）：图片模式每页停留
 //   pageInterval（1.0× = 5 秒，间隔 = 5 秒 ÷ 滚动速率）后换到下一页，跳过视频、音频页；混合模式图片按间隔，媒体页停下播放、播完再换页；
-//   影音模式只经过停靠媒体；开着图片折叠模式时图片只经过区段书签范围内的页。手动翻页不打断运行，从新的一页重新计时；暂停后继续从当前页重新计时；
+//   影音模式只经过停靠媒体。手动翻页不打断运行，从新的一页重新计时；暂停后继续从当前页重新计时；
 //   停留时间按动画帧累计，窗口在后台时随之暂停。书末的循环与长条相同。运行中进入或退出单文件模式不停止，下一帧按新的方式接着走。
-import { scrollSpeed, MAX_DT, pageInterval, pagePlan, pageAfter, imageSpans, nextBook, WAIT } from '../core/engine.mjs';
+import { scrollSpeed, MAX_DT, pageInterval, pagePlan, pageAfter, nextBook, WAIT } from '../core/engine.mjs';
 import { pageKind } from '../core/model.mjs';
 import { stop as stopFling } from '../ui/dragscroll.mjs';
-import { walker, docks, installSteps } from './autoscroll.mjs';
+import { walker, docks } from './autoscroll.mjs';
 import { say } from '../ui/dom.mjs';
 
 export function install(ctx) {
-  installSteps(ctx);
   const M = () => ctx.media.run;
   let mode = null, // 正在运行的驱动器名，未运行为 null
     walk = null, // 长条里的步进（autoscroll.mjs walker）
@@ -44,11 +43,8 @@ export function install(ctx) {
     playing = null; // 单文件模式下停下来播放的 {i, page, since}
   const skip = new Set(); // 单文件模式：已播过的媒体页序号（回到书首、换书时不重播）
 
-  // 图片区段：只有单文件模式按页推进时用（只经过图片区段书签范围内的页，本书没有图片区段时图片都不经过，与折叠的规则一致）；
-  // 长条里不按图片区段跳段（区段书签范围外由折叠收起）。媒体一侧只看影音折叠模式，见 media/driver.mjs 的 allowed。
-  const imageSections = (items) => (ctx.transport.sectionsImage ? imageSpans(items) : null);
   const isImage = (pg) => pageKind(pg) === 'image';
-  // 这本书在当前模式与折叠模式下有没有可看的内容（开始、跨书循环、用户切书）：一律看折叠的 fits。
+  // 这本书在当前模式下有没有可看的内容（开始、跨书循环、用户切书）：一律看折叠的 fits。
   const fits = (book) => !!book?.pages.length && ctx.fold.fits(book);
 
   function tick(now) {
@@ -103,18 +99,16 @@ export function install(ctx) {
     elapsed = 0;
     if (r.type === 'play') playPage(book, r.i);
   }
-  // 单文件模式每页的处理：停靠媒体停下播放；图片模式不经过视频、音频，影音模式不经过图片；开着图片折叠模式时只经过图片区段书签范围内的页。
+  // 单文件模式每页的处理：停靠媒体停下播放；图片模式不经过视频、音频，影音模式不经过图片。
   function planOf(book) {
-    const items = ctx.marks.list(book) ?? [],
-      spans = imageSections(items),
-      ok = docks(ctx, book, mode),
+    const ok = docks(ctx, book, mode),
       stops = new Set(),
       away = new Set();
     book.pages.forEach((pg, i) => {
       if (ok(i)) stops.add(i);
       else if (mode === 'comic' ? !isImage(pg) : mode === 'media') away.add(i);
     });
-    return { spans, stops, away };
+    return { stops, away };
   }
   function playPage(book, i) {
     playing = { i, page: book.pages[i], since: performance.now() };
@@ -144,7 +138,7 @@ export function install(ctx) {
     const list = ctx.readingList(book),
       to = nextBook(list, book, true, fits);
     if ((!to || to === book) && ctx.fold.on && list.some((b) => b !== book)) {
-      say(ctx.t('foldNone'));
+      say(ctx.fold.text('none'));
       return finish();
     }
     if (!to) return finish();

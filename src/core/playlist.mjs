@@ -1,7 +1,10 @@
 // 播放列表（含整理顺序、置顶 / 置底、收藏）的纯逻辑，不碰界面和存储（media/queue*.mjs 调用，tests/core/playlist.test.mjs 覆盖）。
-// 区段播放、折叠与「没有当前曲目时的上一个 / 下一个媒体」在 core/sections.mjs。
+// 时间范围的播放（起播、定位、播完）在 core/timeline.mjs 与 media/sections.mjs，「没有当前曲目时的上一个 / 下一个媒体」在 core/sections.mjs。
+import { clock } from './model.mjs';
+import { clipOf } from './timeline.mjs';
+
 // ---- 播放列表（后台播放，media/queue.mjs）：有序的项（书 + 文件，可以跨书），只在本窗口内存里。
-// 下面的函数按项在列表里的序号工作：ok[k] 为第 k 项可接续（没有被过滤、播得了、没有被折叠），cur 为当前曲目的序号
+// 下面的函数按项在列表里的序号工作：ok[k] 为第 k 项可接续（没有被过滤、播得了），cur 为当前曲目的序号
 // （不在列表里时可以是两项之间的小数，如 1.5 表示在第 1、2 项之间）。
 // 循环范围（设置类偏好 'playScope'）：'file' 单文件 | 'list' 列表（默认）| 'books' 跨书，都循环；不认识的值读作列表。
 export const SCOPES = ['file', 'list', 'books'];
@@ -21,8 +24,13 @@ export const passes = ({ types = [], marked = false }, kind, n = 0) => typeOk(ty
 // 有没有过滤生效。
 export const filtering = ({ types = [], marked = false }) => types.length > 0 || !!marked;
 // 一项的书签情况：m 为该页的书签汇总（marks/list.mjs pageMarks 的一项，没有为 undefined）。
-// 'section' 有生效的区段书签 | 'mark' 有书签 | 'none' 没有。
-export const markKind = (m) => (m?.start || m?.end ? 'section' : m?.n ? 'mark' : 'none');
+// 'mark' 有书签 | 'none' 没有。
+export const markKind = (m) => (m?.n ? 'mark' : 'none');
+// 带时间范围的项在文件名后显示的范围（如 1:20–3:45，起点省略为 0:00、终点未知时只有「起点–」）；没有范围为空串。
+export function rangeText(page) {
+  const c = clipOf(page);
+  return c ? clock(c.a) + '–' + (Number.isFinite(c.b) ? clock(c.b) : '') : '';
+}
 // 一本书里能放进列表的页：kinds 为各页的类型（'image' | 'video' | 'audio'），skip(i) 为不列入的页（播不了的）；返回按页序的页序号。
 export function mediaOf(kinds, skip = () => false) {
   const out = [];

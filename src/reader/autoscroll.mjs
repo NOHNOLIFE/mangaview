@@ -3,7 +3,7 @@
 // 书末的处理（自动滚动交给调用方循环、跨书，W / S 停住）、别人挪动后的短暂停顿（只有自动滚动）。
 // - 图片模式只匀速滚动；混合模式在图片上匀速滚动，中线进入停靠媒体即滑到它居中处（带着当前速度，不停顿），先落焦、到位后播放；
 //   影音模式不匀速滚动，朝方向找下一个停靠媒体滑过去、落焦并播放。
-// - 停靠媒体（stopsOf 的页）：能播放、过了媒体一侧的区段筛选（ctx.media.run.allowed：开着影音折叠模式且本书有区段时要有自己的区段），且没有被折叠（ctx.fold.hidden）。
+// - 停靠媒体（stopsOf 的页）：能播放，且没有被折叠（ctx.fold.hidden）。
 // - 自动滚动停在媒体上等它播完（'scroll'）：播完、播不了或被滚出视窗就接着走（紧挨的停靠媒体直接滑过去，影音模式去下一个），在视窗里被别处暂停即停止运行；
 //   单文件循环重播它。窗口在后台时（没有动画帧）播完由 ended(页) 接着走（media/driver.mjs 转来），运动器直接定位。
 // - W / S 停在媒体上：滑动到位即播放（'walk'，有后台曲目在播放时只落焦），停留 DWELL 后仍按住就接着走，不等播完；松开后播完不自动切。
@@ -16,24 +16,11 @@ import { travel, stopsOf, stride, chained, parked, leaving, DWELL, WAIT } from '
 
 export const QUIET = 250;
 
-// 每本书媒体一侧的区段筛选（ctx.media.run.allowed，按页名）：书签变化、切书、开关变化时重取。
-let cache = null;
-function allowed(ctx, book) {
-  if (cache?.book !== book) cache = { book, ok: ctx.media.run.allowed(book) };
-  return cache.ok;
-}
-export function installSteps(ctx) {
-  for (const type of ['marks', 'synced', 'select', 'transport']) ctx.on(type, () => (cache = null));
-}
 // 第 i 页（媒体）是不是停靠媒体（见文件开头）；mode 为图片模式时没有停靠媒体。fold：看不看折叠（只有当前书有折叠结果）。
 export function docks(ctx, book, mode = ctx.transport.mode, fold = book === ctx.current) {
   if (mode === 'comic') return () => false;
-  const ok = allowed(ctx, book),
-    run = ctx.media.run;
-  return (i) => {
-    const pg = book.pages[i];
-    return run.playable(pg) && ok(pg) && !(fold && ctx.fold.hidden(i));
-  };
+  const run = ctx.media.run;
+  return (i) => run.playable(book.pages[i]) && !(fold && ctx.fold.hidden(i));
 }
 // 这一帧的几何（书坐标的中线）：中线范围 lo..hi 与停靠媒体的停靠点；版面还没排好时为 null。
 export function geometry(ctx, book = ctx.current, mode = ctx.transport.mode) {

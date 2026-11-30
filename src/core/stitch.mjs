@@ -1,6 +1,6 @@
 // 合并进度条（画中画的「合并进度条」，media/merge.mjs）的拼装规则，纯函数，不碰界面和存储（tests/core/stitch.test.mjs 覆盖）。
-// 输入是播放列表里当前生效的各项（过滤之后、去掉被折叠的项之后，按列表顺序）各自的时间轴：项 k 为它实际播放的时间段 [{a, b}]（秒，按起点排序、
-// 互不重叠：整个文件为 [{a: 0, b: 时长}]，开着影音折叠模式且它有自己的区段时为区段的并集），时长未知为 null；目标时长 T（秒）。
+// 输入是播放列表里当前生效的各项（过滤之后，按列表顺序）各自的时间轴：项 k 为它实际播放的时间段 [{a, b}]（秒，按起点排序、
+// 互不重叠：整个文件为 [{a: 0, b: 时长}]，带时间范围的页为 [{a, b}] 这一段），时长未知为 null；目标时长 T（秒）。
 // 输出若干「段」，每段是一条合并进度条：{spans: [{index, a, b}], alone}——index 为生效列表里的序号，[a, b] 为该项的实际时间（秒），
 // 各 span 首尾相接；alone 为真表示这一段就是某一项自己完整的时间轴（与不合并时相同，进度条照旧）。长度未知的项单独成段，span 为 {index, a: 0, b: null}。
 // - 不强制切分：长度 ≥ T 的项、长度未知的项各自单独成段，并把列表断开；两个断点之间的一串短项按顺序分组（相邻的整数个项，不跳项、不重排），
@@ -20,7 +20,7 @@ export const OVER = 1.2,
   GROUP_MAX = 256;
 // 一项的时间轴总长（秒），未知为 null。
 export const lengthOf = (ranges) => (ranges ? ranges.reduce((s, r) => s + Math.max(0, r.b - r.a), 0) : null);
-// 一项时间轴上的一段 [from, to)（从它自己的起点算的秒数）换成实际时间的 span（跨过区段之间的空隙时为多个）。
+// 一项时间轴上的一段 [from, to)（从它自己的起点算的秒数）换成实际时间的 span（跨过时间段之间的空隙时为多个）。
 export function slice(ranges, from, to, index) {
   const out = [];
   let o = 0;
@@ -128,7 +128,7 @@ export function stitch(items, T, { force = false } = {}) {
   return segs;
 }
 // 按（项，时间）查所在的段：返回 find(index, t) → 段序号（该项不在任何段里为 -1）。t 落在某个 span 里取它；
-// 落在两个 span 之间（区段之间的空隙）取后面那个；在最后一个之后取最后一个。切点处属于后一段。
+// 落在两个 span 之间（空隙）取后面那个；在最后一个之后取最后一个。切点处属于后一段。
 export function finder(segs) {
   const by = new Map();
   segs.forEach((seg, n) => {

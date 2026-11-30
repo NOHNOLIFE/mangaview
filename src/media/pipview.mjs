@@ -5,7 +5,6 @@
 //   标题行与播放行是与文件栏同一个组件（trackbar.mjs，作用于当前曲目）：标题行（文件名居中：点击 / Enter 让主窗口定位到当前曲目，
 //   完整路径在悬停提示里；右端是「添加书签」「添加区段书签」与「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
 //   + 进度条（书签与区段标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态的轮换按钮 ui/cycle.mjs）、
-//   影音折叠模式（直接开关 ctx.transport.sectionsMedia，与总控栏「折叠模式」弹出层里的「影音折叠模式」是同一个偏好，提示相同）、
 //   合并进度条（pipmerge.mjs mergeButton：开关与选项的弹出层）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
 //   有任何过滤生效时显示为按下）、整理书籍顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
 //   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
@@ -138,7 +137,7 @@ const PIN = 'pipPin',
 const hrefs = STYLES.map((s) => new URL(s, import.meta.url).href);
 
 export function install(ctx) {
-  const { t, fmt, make, icon } = ctx;
+  const { t, make, icon } = ctx;
   const Q = () => ctx.media.queue,
     M = () => ctx.media;
   ctx.prefs.add(PIN);
@@ -149,7 +148,6 @@ export function install(ctx) {
   };
   ctx.on('media', (key) => each((v) => v.media(key)));
   ctx.on('queue', (key) => each((v) => v.queue(key)));
-  ctx.on('transport', (field) => field === 'sectionsMedia' && each((v) => v.states()));
   ctx.on('marks', (book) => each((v) => v.marks(book)));
   // 换书：书签按钮能不能用（只给当前书添加）随之变化。
   ctx.on('select', () => each((v) => v.states()));
@@ -239,23 +237,19 @@ export function install(ctx) {
       cls: 'icon-btn',
     });
     keepFocus(scopeCycle.button);
-    // 按钮行：中组（上一个、下一个、循环范围、影音折叠模式、合并进度条、音量）居中，右组（过滤、整理、收藏列表）在右端。
+    // 按钮行：中组（上一个、下一个、循环范围、合并进度条、音量）居中，右组（过滤、整理、收藏列表）在右端。
     const B = {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
       next: btn('next', 'skip-forward', 'cbMediaNext', () => Q().next()),
       scope: scopeCycle.button,
-      sections: btn('sections', 'sec-media', 'cbSecMedia', () =>
-        ctx.transport.setSectionsMedia(!ctx.transport.sectionsMedia),
-      ),
       filter: btn('filter', 'filter', 'pipFilter', () => {}),
       books: btn('sortBooks', 'sort-books', 'pipSortBooks', () => {}),
       files: btn('sortFiles', 'sort-files', 'pipSortFiles', () => {}),
       fav: btn('fav', 'star', 'pipFav', () => {}),
     };
-    // 合并进度条（pipmerge.mjs）：紧挨「影音折叠模式」，弹出层放在面板根元素里。
+    // 合并进度条（pipmerge.mjs）：紧挨「循环范围」，弹出层放在面板根元素里。
     const mg = mergeButton(ctx, { root });
-    delete B.sections.dataset.label; // 提示是名称 + 说明，在 states 里写
-    toolsMid.append(B.prev, B.next, B.scope, B.sections, mg.button, vol.button);
+    toolsMid.append(B.prev, B.next, B.scope, mg.button, vol.button);
     toolsEnd.append(B.filter, B.books, B.files, B.fav);
     tools.append(toolsMid, toolsEnd);
     // 过滤的二级按钮：弹出层里的开关，点了不收起（keep-pop）。
@@ -451,10 +445,6 @@ export function install(ctx) {
       press(filterBtn.audio, q.types.includes('audio'));
       press(filterBtn.video, q.types.includes('video'));
       press(filterBtn.marked, q.marked);
-      press(B.sections, ctx.transport.sectionsMedia);
-      // 影音折叠模式：提示 = 名称 + 说明（与总控栏折叠模式弹出层里的影音开关一致）。
-      const secText = fmt('cbNamed', { name: t('cbSecMedia'), text: t('cbSecMediaTip') });
-      setLabel(B.sections, secText);
       // 整理：书籍顺序要有两本以上的书，文件顺序要有两项以上。
       const n = L.info();
       B.books.disabled = n.books < 2;
@@ -553,7 +543,7 @@ export function install(ctx) {
       states,
       marks(book) {
         bar.marks(book);
-        bar.states(); // 图片区段是否可用（ctx.marks.sectionable）随书签 / 排序的更新途径变化
+        bar.states(); // 书签变化后按钮的可用状态随之更新
       },
       lang() {
         labels();

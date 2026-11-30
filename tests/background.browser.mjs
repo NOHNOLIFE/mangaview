@@ -338,7 +338,7 @@ try {
   assert.deepEqual(await steps(-1), ['Alpha:05 b.wav'], 'The previous book: its last item that can go on');
   assert.deepEqual(await js(`names().join()`), 'Alpha:02 song.wav,Alpha:04 clip.webm,Alpha:05 b.wav');
   await js(`mvCtx.media.queue.setTypes([]);mvCtx.media.queue.setScope('list')`);
-  // 只含书签与每项的书签情况（书签、区段书签）。
+  // 只含书签与每项的书签情况（有书签的项就是 mark，不区分区段书签）。
   await js(`mvCtx.media.queue.setMarked(true)`);
   assert.deepEqual(
     await js(
@@ -352,7 +352,7 @@ try {
   );
   assert.deepEqual(
     await js(`[mvCtx.media.queue.items().map(x=>x.page.name+':'+x.marks+':'+x.filtered),qev.includes('list')]`),
-    [['02 song.wav:section:false', '04 clip.webm:none:true', '05 b.wav:mark:false'], true],
+    [['02 song.wav:mark:false', '04 clip.webm:none:true', '05 b.wav:mark:false'], true],
     'Marks per item; bookmarked ones pass the filter',
   );
   await js(`mvCtx.media.queue.setMarked(false)`);
