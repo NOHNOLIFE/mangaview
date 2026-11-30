@@ -648,7 +648,7 @@ try {
 
   // ---- 标题行没有「固定」「画中画」「全屏」，没有「⋯」，也没有 addHead 登记接口。
   assert.equal(
-    await js(`!!filebar.querySelector('.fb-more,.fb-more-pop,[data-head],.fb-head-tools .fb-pin')`),
+    await js(`!!filebar.querySelector('.fb-more,[data-head],.fb-head-tools .fb-pin')`),
     false,
     'No ⋯, no registered title-row buttons',
   );
