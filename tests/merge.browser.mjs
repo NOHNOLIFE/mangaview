@@ -156,7 +156,7 @@ await browserTest(
 
     // 区段：开着音视频区段时只有有区段的项参与，项的时间轴是它的区段（实际时间）。
     await js(`(async()=>{const {emit}=await import('./src/core/events.mjs');
-      book.bookmarks=[{id:'s1',name:'c5.wav',t:0.2,at:1,label:'s',end:{name:'c5.wav',t:1,at:2}},{id:'s2',name:'c6.wav',t:0.5,at:3,label:'s',end:{name:'c6.wav',t:2.5,at:4}}];
+      book.bookmarks=[{id:'s1',page:'c5.wav',t:0.2,created:1,name:'s',end:{page:'c5.wav',t:1,created:2}},{id:'s2',page:'c6.wav',t:0.5,created:3,name:'s',end:{page:'c6.wav',t:2.5,created:4}}];
       emit('marks',book);mvCtx.transport.setSectionsMedia(true);G().set({force:false});})()`);
     await wait(async () => (await js(`tl('c5.wav')`))?.s?.length === 2, 'sections segment');
     assert.deepEqual(await js(`tl('c5.wav')`), { i: 0, n: 1, s: ['c5.wav:0.2-1', 'c6.wav:0.5-2.5'] });

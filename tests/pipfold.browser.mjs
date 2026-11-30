@@ -32,8 +32,8 @@ await browserTest(
     await js('view.ready.then(frame).then(frame)');
     // 区段：Zed 的 z2（0.2–1 秒）、Alpha 的 a2（0.2–1 秒）；Mid 没有区段。
     await js(`(async()=>{const {emit}=await import('./src/core/events.mjs');
-      const z=bookOf('Zed');z.bookmarks=[{id:'s1',name:'z2.wav',t:0.2,at:1,label:'s',end:{name:'z2.wav',t:1,at:2}}];emit('marks',z);
-      const a=bookOf('Alpha');a.bookmarks=[{id:'s2',name:'a2.wav',t:0.2,at:3,label:'s',end:{name:'a2.wav',t:1,at:4}}];emit('marks',a);})()`);
+      const z=bookOf('Zed');z.bookmarks=[{id:'s1',page:'z2.wav',t:0.2,created:1,name:'s',end:{page:'z2.wav',t:1,created:2}}];emit('marks',z);
+      const a=bookOf('Alpha');a.bookmarks=[{id:'s2',page:'a2.wav',t:0.2,created:3,name:'s',end:{page:'a2.wav',t:1,created:4}}];emit('marks',a);})()`);
     await js(`(()=>{const b=bookOf('Zed');Q().play({book:b,page:b.pages.find(p=>p.name==='z1.wav')});})()`);
     await wait(() => js(`track()==='z1.wav'&&Q().playing()`), 'z1 plays');
     for (const t of ['Alpha', 'Mid']) await js(`Q().addBook(bookOf('${t}'))`);

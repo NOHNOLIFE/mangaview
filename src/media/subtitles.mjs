@@ -4,7 +4,7 @@
 // - 配对只看文件名，在导入、刷新列目录时顺带完成（sources.mjs，记在 page.subs）；解析在 core/subtitles.mjs。
 // - 只在该媒体第一次要显示字幕时（字幕开着、播放器挂上源）读字幕文件，解析结果在会话内缓存（CACHE 条），
 //   之后每次挂上源只取文件的大小和修改时间，变了才重读；读不到时简短提示，不影响播放。
-// - 开关全局记住（偏好 'subs'，跨窗口同步）；选择按媒体记在书目记录的 book.subPick=[{id:页名,f:字幕文件名}]（按条目合并，见 merge.mjs），
+// - 开关全局记住（偏好 'subs'，跨窗口同步）；选择按媒体记在书目记录的 book.subPick=[{page:页名,f:字幕文件名}]（按条目合并，见 merge.mjs），
 //   没选过的默认取与媒体完全同名的，其次按文件名顺序第一个（model.mjs defaultSub）。
 // - 显示在面板（shell.mjs）建好的字幕容器 p.subs（.mv-subs）里：视频叠在画面底部（全屏同样显示），音频在卡片里始终占位 4 行的字幕区。
 // 时间更新：timeupdate，视频播放中另用 requestVideoFrameCallback 逐帧；定位、变速、影音折叠模式的区段跳转后立即刷新；卸载源时清空。
@@ -16,7 +16,7 @@ import { extend } from '../core/lang.mjs';
 import { fileOf, defaultSub } from '../core/model.mjs';
 import { subsOf, subFile } from '../core/sidecars.mjs';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
-import { upsertById } from './position.mjs';
+import { upsertByPage } from './position.mjs';
 import { sublist } from './sublist.mjs';
 import { menuKeys } from '../ui/hoverpop.mjs';
 import { say } from '../ui/dom.mjs';
@@ -47,12 +47,12 @@ export function install(ctx) {
   function chosen(p) {
     const list = subsOf(p.page);
     if (!list.length) return null;
-    const e = p.book.subPick.find((x) => x?.id === p.page.name);
+    const e = p.book.subPick.find((x) => x?.page === p.page.name);
     return list.includes(e?.f) ? e.f : defaultSub(fileOf(p.page), list);
   }
   function choose(p, file) {
     const book = p.book,
-      next = upsertById(book.subPick, new Set(book.pages.map((x) => x.name)), p.page.name, { f: file });
+      next = upsertByPage(book.subPick, new Set(book.pages.map((x) => x.name)), p.page.name, { f: file });
     if (next) {
       book.subPick = next;
       ctx.persist(book);

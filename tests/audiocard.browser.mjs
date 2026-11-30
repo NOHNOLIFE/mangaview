@@ -129,7 +129,7 @@ try {
   const album = await record('Album');
   // 书签：第五张图（供「设置封面」选用，缩略图按测试图生成），以及 03 b.wav 里 2 秒处的音频书签。
   await js(`${store}.then(async({library,thumbs})=>{const b=(await library('getAll')).find(b=>b.title==='Album');
-    b.bookmarks=[{id:'m1',name:'05.svg',f:.5,at:1},{id:'m2',name:'03 b.wav',t:2,at:2,label:'03 b-Bookmark1'}];await library('put',b);
+    b.bookmarks=[{id:'m1',page:'05.svg',f:.5,created:1},{id:'m2',page:'03 b.wav',t:2,created:2,name:'03 b-Bookmark1'}];await library('put',b);
     const {makeThumb}=await import('./src/reader/thumbs.mjs'),dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Album');
     const th=await makeThumb(await (await dir.getFileHandle('05.svg')).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(album.id)}+':bm:m1');})`);
   await cdp('Page.reload');

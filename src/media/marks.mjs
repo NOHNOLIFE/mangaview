@@ -27,7 +27,7 @@ export function install(ctx, S) {
       itemsOf = (bk, pg) => {
         if (!bk?.bookmarks?.length) return [];
         if (!sorted.has(bk)) sorted.set(bk, list(bk));
-        return sorted.get(bk).filter((x) => x.i >= 0 && isMedia(x.bm) && x.bm.name === pg.name);
+        return sorted.get(bk).filter((x) => x.i >= 0 && isMedia(x.bm) && x.bm.page === pg.name);
       };
     const own = !tl,
       mine = d && page ? itemsOf(book, page) : [],

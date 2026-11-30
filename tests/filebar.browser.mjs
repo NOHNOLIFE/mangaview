@@ -238,7 +238,7 @@ try {
   await tap('#filebar [data-slot="bookmark"]');
   await wait(() => js(`fb().marks===1`), 'bookmark mark on the file bar progress');
   assert.deepEqual(
-    await js(`import('./src/reader/session.mjs').then(s=>s.current.bookmarks.map(b=>[b.name,typeof b.t]))`),
+    await js(`import('./src/reader/session.mjs').then(s=>s.current.bookmarks.map(b=>[b.page,typeof b.t]))`),
     [[LONG, 'number']],
     'Bookmark added to the selected video',
   );

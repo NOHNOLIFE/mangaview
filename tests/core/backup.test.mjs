@@ -4,38 +4,38 @@ import { mergeMarks, unionById, BY_ID, parse, merge, replace, strip, BackupError
 
 test('合并备份：书签取并集，区段书签补缺（嵌套、交叉的也并入），本机的保留', () => {
   const mine = [
-    { id: 'a', name: '1', f: 0.5, end: { name: '2', f: 0.5 } },
-    { id: 'b', name: '3', f: 0.2 },
+    { id: 'a', page: '1', f: 0.5, end: { page: '2', f: 0.5 } },
+    { id: 'b', page: '3', f: 0.2 },
   ];
   const theirs = [
-    { id: 'a', name: '1', f: 0.5, end: { name: '4', f: 0.1 } },
-    { id: 'b', name: '3', f: 0.2, end: { name: '4', f: 0.9 } },
-    { id: 'c', name: '0', f: 0.1, end: { name: '1', f: 0.9 } },
-    { id: 'd', name: '5', f: 0.1, end: { name: '5', f: 0.8 } },
-    { id: 'e', name: '9', f: 0.1, end: { name: '9', f: 0.5 } },
+    { id: 'a', page: '1', f: 0.5, end: { page: '4', f: 0.1 } },
+    { id: 'b', page: '3', f: 0.2, end: { page: '4', f: 0.9 } },
+    { id: 'c', page: '0', f: 0.1, end: { page: '1', f: 0.9 } },
+    { id: 'd', page: '5', f: 0.1, end: { page: '5', f: 0.8 } },
+    { id: 'e', page: '9', f: 0.1, end: { page: '9', f: 0.5 } },
   ];
   const out = mergeMarks(
     mine.map((m) => ({ ...m })),
     theirs,
   );
   const get = (id) => out.find((m) => m.id === id);
-  assert.deepEqual(get('a').end, { name: '2', f: 0.5 }, '本机已有的区段书签不被覆盖');
-  assert.deepEqual(get('b').end, { name: '4', f: 0.9 }, '本机没有区段书签的同一个书签补上');
-  assert.deepEqual(get('c').end, { name: '1', f: 0.9 }, '与已有区段交叉的区段书签照常并入（区段可以交叉）');
-  assert.equal(get('c').name, '0');
-  assert.deepEqual(get('d').end, { name: '5', f: 0.8 });
-  assert.deepEqual(get('e').end, { name: '9', f: 0.5 }, '位置无法换算（页不存在）时照常保留');
+  assert.deepEqual(get('a').end, { page: '2', f: 0.5 }, '本机已有的区段书签不被覆盖');
+  assert.deepEqual(get('b').end, { page: '4', f: 0.9 }, '本机没有区段书签的同一个书签补上');
+  assert.deepEqual(get('c').end, { page: '1', f: 0.9 }, '与已有区段交叉的区段书签照常并入（区段可以交叉）');
+  assert.equal(get('c').page, '0');
+  assert.deepEqual(get('d').end, { page: '5', f: 0.8 });
+  assert.deepEqual(get('e').end, { page: '9', f: 0.5 }, '位置无法换算（页不存在）时照常保留');
   assert.equal(out.length, 5);
 });
 test('合并备份：媒体的区段书签与已有区段嵌套、交叉时照常并入', () => {
   const mine = [
-    { id: 'i1', name: '1.jpg', f: 0.2, end: { name: '2.jpg', f: 0.5 } },
-    { id: 'a1', name: 'a.webm', t: 10, end: { name: 'a.webm', t: 20 } },
+    { id: 'i1', page: '1.jpg', f: 0.2, end: { page: '2.jpg', f: 0.5 } },
+    { id: 'a1', page: 'a.webm', t: 10, end: { page: 'a.webm', t: 20 } },
   ];
   const incoming = [
-    { id: 'a2', name: 'a.webm', t: 15, end: { name: 'a.webm', t: 30 } },
-    { id: 'b1', name: 'b.webm', t: 15, end: { name: 'b.webm', t: 30 } },
-    { id: 'a3', name: 'a.webm', t: 25, end: { name: 'a.webm', t: 28 } },
+    { id: 'a2', page: 'a.webm', t: 15, end: { page: 'a.webm', t: 30 } },
+    { id: 'b1', page: 'b.webm', t: 15, end: { page: 'b.webm', t: 30 } },
+    { id: 'a3', page: 'a.webm', t: 25, end: { page: 'a.webm', t: 28 } },
   ];
   const out = mergeMarks(structuredClone(mine), incoming);
   assert.deepEqual(
@@ -108,6 +108,27 @@ test('导入校验：格式、版本、书目的结构；通过后书带上标�
   assert.equal('roots' in data.books[0], false);
   assert.deepEqual(data.books[0].sources, [{ key: '' }]);
 });
+test('导入 2.2.16 改名前的备份：书签与排序字段转成新名', async () => {
+  const data = await parse(
+    backup({
+      books: [
+        {
+          id: 'a',
+          pages: [{ name: '1.png' }],
+          sortOverride: 'nameDesc',
+          bookmarks: [{ id: 'm', name: '1.png', f: 0.5, at: 3, end: { name: '1.png', f: 0.9, at: 4 } }],
+          mediaPos: [{ id: 'v.mp4', t: 2 }],
+        },
+      ],
+    }),
+  );
+  const [b] = data.books;
+  assert.equal(b.sort, 'nameDesc');
+  assert.deepEqual(b.bookmarks, [
+    { id: 'm', page: '1.png', f: 0.5, created: 3, end: { page: '1.png', f: 0.9, created: 4 } },
+  ]);
+  assert.deepEqual(b.mediaPos, [{ page: 'v.mp4', t: 2 }]);
+});
 test('导出前去掉句柄与会话标记', () => {
   const out = strip({ id: 'a', roots: [1], sources: [{ key: 'k', title: 'T', dir: {}, missing: true }], pages: [] });
   assert.deepEqual(out, { id: 'a', sources: [{ key: 'k', title: 'T' }], pages: [] });
@@ -145,7 +166,7 @@ function fake() {
 }
 test('合并导入：书目与缩略图各一个事务，本机的书只并入标签、书签，按 id 合并的设置取并集、其余覆盖', async () => {
   const { ls, log, env } = fake();
-  env.books.set('mine', { id: 'mine', tags: ['x'], bookmarks: [{ id: 'm1', name: '1', f: 0 }] });
+  env.books.set('mine', { id: 'mine', tags: ['x'], bookmarks: [{ id: 'm1', page: '1', f: 0 }] });
   ls.set('mv2:shelfPresets', JSON.stringify([{ id: 'p1', name: 'Mine' }]));
   ls.set('mv2:last', '"keep"');
   const thumbs = [

@@ -70,7 +70,7 @@ await browserTest(
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
     await wait(() => js(`mvCtx.current.bookmarks.length===1`), 'bookmark added');
     assert.deepEqual(
-      await js(`mvCtx.current.bookmarks.map(b=>[b.name,typeof b.t])`),
+      await js(`mvCtx.current.bookmarks.map(b=>[b.page,typeof b.t])`),
       [['01 head.wav', 'number']],
       'The bookmark goes to the focused audio, not the image at the centre',
     );

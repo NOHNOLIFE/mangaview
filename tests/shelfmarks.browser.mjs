@@ -391,7 +391,7 @@ try {
     `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).map(b=>[b.id,b.bookmarks]))`,
   );
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');for(const b of await library('getAll')){
-    b.bookmarks=[...b.bookmarks,...Array.from({length:20},(_,k)=>({id:b.title+k,name:(k>>1)+'.svg',f:k%2?.75:.25,at:k+10}))];await library('put',b);}})()`);
+    b.bookmarks=[...b.bookmarks,...Array.from({length:20},(_,k)=>({id:b.title+k,page:(k>>1)+'.svg',f:k%2?.75:.25,created:k+10}))];await library('put',b);}})()`);
   await cdp('Page.reload');
   await wait(() =>
     js(`bookTitle.textContent==='Alpha'&&document.querySelectorAll('#shelfmarks .bm-item').length===42`),
@@ -555,7 +555,7 @@ try {
   await wait(async () => (await count()) === 2);
   assert.deepEqual(
     await js(
-      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>!b.title).bookmarks.map(m=>[m.name,Math.round(m.f*100)/100]))`,
+      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>!b.title).bookmarks.map(m=>[m.page,Math.round(m.f*100)/100]))`,
     ),
     [
       ['P/0.svg (2)', 0.5],

@@ -1,6 +1,6 @@
 // 多窗口写入合并（纯逻辑，core/books.mjs 的保存 persist / persistFields 与接收其他窗口改动 pull 共用，tests/core/merge.test.mjs 覆盖）。
 // 每本书只记“本窗口所知的存储版本”各字段的指纹（base），不保留整本副本。保存时在同一个读写事务里读出存储中的最新记录：
-// 本窗口没改过的字段沿用存储中的值；两边都改过的字段，带 id 的条目数组（如书签）按条目合并，基本类型数组（如标签）按集合合并，其余以本窗口为准。
+// 本窗口没改过的字段沿用存储中的值；两边都改过的字段，带 id 的条目数组（如书签；按页名记的 mediaPos、subPick 以 page 为键）按条目合并，基本类型数组（如标签）按集合合并，其余以本窗口为准。
 // 字段名一律不写死：新增的字段自动参与合并，不认识的字段原样保留。页面列表等由磁盘推导的数据冲突时以后写的为准，刷新时会重新得出。
 // 指纹分两种：s 区分句柄等对象本身（本窗口换成同名文件夹的新句柄也算改动），l 只看内容（存储读出的句柄总是新对象，按种类和名称比较）。
 const ids = new WeakMap();
@@ -102,16 +102,20 @@ export function print(v) {
   return { l, s: pack(a, b) };
 }
 const NONE = print(undefined);
+// 条目的键：带 id 的取 id（书签）；按页名记的（播放位置 mediaPos、字幕选择 subPick）没有 id，取页名 page。
+const idOf = (x) => x.id ?? x.page;
 const keyed = (v) =>
   Array.isArray(v) &&
-  v.every((x) => x && typeof x === 'object' && plain(x) && (typeof x.id === 'string' || typeof x.id === 'number')) &&
-  new Set(v.map((x) => x.id)).size === v.length;
+  v.every(
+    (x) => x && typeof x === 'object' && plain(x) && (typeof idOf(x) === 'string' || typeof idOf(x) === 'number'),
+  ) &&
+  new Set(v.map(idOf)).size === v.length;
 const flat = (v) => Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object');
 function field(v) {
   const f = print(v);
   if (Array.isArray(v) && v.length) {
     if (flat(v)) f.v = [...v];
-    else if (keyed(v)) f.e = new Map(v.map((x) => [x.id, print(x)]));
+    else if (keyed(v)) f.e = new Map(v.map((x) => [idOf(x), print(x)]));
   }
   return f;
 }
@@ -138,20 +142,20 @@ function union(base, mine, theirs) {
 }
 // 条目合并（按 id）：顺序沿用存储中的，本窗口新增的接在后面；任一边删除的不再加回；两边都改了同一条时以本窗口为准。
 function entries(base, mine, theirs) {
-  const mm = new Map(mine.map((x) => [x.id, x])),
+  const mm = new Map(mine.map((x) => [idOf(x), x])),
     out = [],
     seen = new Set();
   for (const x of theirs) {
-    const m = mm.get(x.id),
-      was = base.get(x.id);
+    const m = mm.get(idOf(x)),
+      was = base.get(idOf(x));
     if (!m) {
       if (!was) out.push(x);
       continue;
     }
-    seen.add(x.id);
+    seen.add(idOf(x));
     out.push(!was || print(m).s !== was.s || print(x).l === print(m).l ? m : x);
   }
-  for (const m of mine) if (!seen.has(m.id) && !base.has(m.id)) out.push(m);
+  for (const m of mine) if (!seen.has(idOf(m)) && !base.has(idOf(m))) out.push(m);
   return out;
 }
 // 保存：mine 是内存中的书，theirs 是存储中的最新记录。返回要写入的记录 out，

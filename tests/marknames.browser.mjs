@@ -75,31 +75,31 @@ try {
   // ==== 1. 写入书签：24 个图片书签（每页两个）、一个图片区段，以及媒体书签（含 .pbf 导入的） ====
   const rec = await record();
   const imgMarks = pics.flatMap(([name], i) => [
-    { id: 'i' + i + 'a', name, f: 0.25, at: 1 },
-    { id: 'i' + i + 'b', name, f: 0.75, at: 1 },
+    { id: 'i' + i + 'a', page: name, f: 0.25, created: 1 },
+    { id: 'i' + i + 'b', page: name, f: 0.75, created: 1 },
   ]);
-  imgMarks[2].end = { name: '02.svg', f: 0.5, at: 1 }; // 01.svg@.25 → 02.svg@.5
+  imgMarks[2].end = { page: '02.svg', f: 0.5, created: 1 }; // 01.svg@.25 → 02.svg@.5
   await patch('Names', {
     bookmarks: [
       ...imgMarks,
-      { id: 's5', name: 'song.wav', t: 5, at: 2, label: 'Bookmark2', end: { name: 'song.wav', t: 8, at: 2 } },
-      { id: 's2', name: 'song.wav', t: 2, at: 2, label: 'Bookmark1' },
-      { id: 's3', name: 'song.wav', t: 3, at: 2, label: 'Verse', pbfName: 'Verse', from: 'pbf' },
-      { id: 'c1', name: 'clip.webm', t: 1, at: 2, label: 'Bookmark1' },
+      { id: 's5', page: 'song.wav', t: 5, created: 2, name: 'Bookmark2', end: { page: 'song.wav', t: 8, created: 2 } },
+      { id: 's2', page: 'song.wav', t: 2, created: 2, name: 'Bookmark1' },
+      { id: 's3', page: 'song.wav', t: 3, created: 2, name: 'Verse', pbfName: 'Verse', from: 'pbf' },
+      { id: 'c1', page: 'clip.webm', t: 1, created: 2, name: 'Bookmark1' },
     ],
   });
   // 图片书签的缩略图（正常添加时截取，这里直接按测试图生成）。
   await js(`(async()=>{const {thumbs}=await import('./src/core/store.mjs'),{makeThumb}=await import('./src/reader/thumbs.mjs');
     const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Names');
-    for(const m of ${JSON.stringify(imgMarks)}){const th=await makeThumb(await (await dir.getFileHandle(m.name)).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(rec.id)}+':bm:'+m.id);
-      if(m.end){const e=await makeThumb(await (await dir.getFileHandle(m.end.name)).getFile(),{width:240});await thumbs('put',{blob:e.blob,w:e.w,h:e.h},${JSON.stringify(rec.id)}+':bm:'+m.id+':end');}}})()`);
+    for(const m of ${JSON.stringify(imgMarks)}){const th=await makeThumb(await (await dir.getFileHandle(m.page)).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(rec.id)}+':bm:'+m.id);
+      if(m.end){const e=await makeThumb(await (await dir.getFileHandle(m.end.page)).getFile(),{width:240});await thumbs('put',{blob:e.blob,w:e.w,h:e.h},${JSON.stringify(rec.id)}+':bm:'+m.id+':end');}}})()`);
   await reload();
   // 媒体书签的名称读入后原样保留（不改写、不额外保存字段）。
   assert.deepEqual(
     Object.fromEntries(
       (await record()).bookmarks
         .filter((m) => Number.isFinite(m.t))
-        .map((m) => [m.id, [m.label ?? null, m.pbfName ?? null, m.bare ?? false]]),
+        .map((m) => [m.id, [m.name ?? null, m.pbfName ?? null, m.bare ?? false]]),
     ),
     {
       s5: ['Bookmark2', null, false],
@@ -281,7 +281,7 @@ try {
 
   // ==== 4. 就地重命名（书签面板）：F2 / 铅笔按钮，回车确认、Esc 取消，清空恢复默认 ====
   const marksOf = async () =>
-    Object.fromEntries((await record()).bookmarks.map((m) => [m.id, [m.label ?? null, !!m.named]]));
+    Object.fromEntries((await record()).bookmarks.map((m) => [m.id, [m.name ?? null, !!m.named]]));
   const editor = () =>
     js(
       `(()=>{const i=document.activeElement;return i?.classList.contains('bm-edit')?[i.value,i.placeholder,i.closest('[data-id]').dataset.id]:null;})()`,
@@ -361,7 +361,7 @@ try {
     (m) => !['s2', 's3', 's5', 'c1'].includes(m.id) && Number.isFinite(m.t),
   );
   assert.deepEqual(
-    [added.name, added.label, added.named ?? false, added.bare ?? false],
+    [added.page, added.name, added.named ?? false, added.bare ?? false],
     ['song.wav', 'Bookmark4', false, false],
   );
 
@@ -525,7 +525,7 @@ try {
   await delay(300);
   assert.equal(await js(`document.querySelector('#preview .mv-tile.audio').classList.contains('has-cover')`), false);
 
-  // ==== 9. 备份：名称相关的字段（label / named / pbfName）随书目导出，替换导入后保留 ====
+  // ==== 9. 备份：名称相关的字段（name / named / pbfName）随书目导出，替换导入后保留 ====
   await js(`document.querySelector('[data-act="settings"]').click()`);
   await wait(() => js('document.getElementById("settings").open'));
   await js(
@@ -536,7 +536,7 @@ try {
     Object.fromEntries(
       b.bookmarks
         .filter((m) => ['s3', 's5', 'i3a'].includes(m.id))
-        .map((m) => [m.id, [m.label, m.named ?? false, m.pbfName ?? null]]),
+        .map((m) => [m.id, [m.name, m.named ?? false, m.pbfName ?? null]]),
     );
   const want = { s3: ['Verse', false, 'Verse'], s5: ['Chorus', true, null], i3a: ['Dock name', true, null] };
   assert.deepEqual(pick(data.books.find((b) => b.title === 'Names')), want, 'Exported');

@@ -40,7 +40,7 @@ try {
   await go(origin + 'blank', 'true');
   const [a, b] = await js(`(async()=>{const {library,thumbs}=await ${store};const all=await library('getAll');
     const a=all.find(x=>x.title==='Alpha'),b=all.find(x=>x.title==='Beta');
-    a.tags=['action','color'];a.bookmarks=[{id:'m1',name:'1.svg',f:.5}];await library('put',a);b.tags=['drama'];await library('put',b);
+    a.tags=['action','color'];a.bookmarks=[{id:'m1',page:'1.svg',f:.5}];await library('put',a);b.tags=['drama'];await library('put',b);
     const c=new OffscreenCanvas(4,6);c.getContext('2d').fillRect(0,0,4,6);await thumbs('put',{blob:await c.convertToBlob({type:'image/png'}),w:4,h:6},a.id+':bm:m1');
     localStorage.setItem('mv2:last',JSON.stringify(a.id));localStorage.setItem('mv2:pos:'+b.id,JSON.stringify({name:'1.svg',f:.25}));localStorage.setItem('mv2:edgeRight','false');
     return [a.id,b.id];})()`);
@@ -133,7 +133,7 @@ try {
   for (const k of ['dir', 'handle', 'missing']) assert.ok(!keys.has(k), '导出不应包含 ' + k);
   const alpha = data.books.find((x) => x.id === a);
   assert.deepEqual(alpha.tags, ['action', 'color']);
-  assert.deepEqual(alpha.bookmarks, [{ id: 'm1', name: '1.svg', f: 0.5 }]);
+  assert.deepEqual(alpha.bookmarks, [{ id: 'm1', page: '1.svg', f: 0.5 }]);
   assert.deepEqual(
     alpha.pages.map((p) => p.name),
     ['0.svg', '1.svg', '2.svg'],
@@ -149,8 +149,8 @@ try {
   // 4. 另一个源 = 新的空配置：预置一本同 id 的本机书和一本只在本机的书，然后合并导入。
   await go(other + 'blank', 'true');
   const g = await js(`(async()=>{const {library}=await ${store};const g=crypto.randomUUID();
-    await library('put',{id:${JSON.stringify(a)},title:'Alpha',pages:[{name:'0.svg'}],sortOverride:null,place:'library',tags:['local','action'],bookmarks:[{id:'m0',name:'0.svg',f:0},{id:'m1',name:'1.svg',f:.9}],added:1});
-    await library('put',{id:g,title:'Gamma',pages:[{name:'x.svg'}],sortOverride:null,place:'shelf',tags:[],bookmarks:[],added:2});
+    await library('put',{id:${JSON.stringify(a)},title:'Alpha',pages:[{name:'0.svg'}],sort:null,place:'library',tags:['local','action'],bookmarks:[{id:'m0',page:'0.svg',f:0},{id:'m1',page:'1.svg',f:.9}],added:1});
+    await library('put',{id:g,title:'Gamma',pages:[{name:'x.svg'}],sort:null,place:'shelf',tags:[],bookmarks:[],added:2});
     localStorage.setItem('mv2:last',JSON.stringify(g));localStorage.setItem('mv2:pos:'+${JSON.stringify(a)},JSON.stringify({name:'0.svg',f:.9}));
     localStorage.setItem('mv2:custom','1');localStorage.setItem('mv2:autoCheck','true');return g;})()`);
   await go(other);

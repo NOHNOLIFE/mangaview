@@ -1,10 +1,10 @@
 // 页面排序：按书自己的排序或全局默认排序重排页面（arrange），工具栏「排序」的选择对话框。
 // 对话框的选项（跟随默认排序、文件名正序 / 反序、修改时间正序 / 反序、打乱顺序）由 ui/sortmenu.mjs 的 sortItem 建出（图标 + 短描述，
-// 与书架、播放列表的整理顺序同一组件），当前的排序按下（aria-pressed）；它是持续生效的排序（书的 sortMode），不是一次性的整理。
+// 与书架、播放列表的整理顺序同一组件），当前的排序按下（aria-pressed）；它是持续生效的排序（书的 sort），不是一次性的整理。
 // 页序或排序变了即派发 'marks'（书签的更新途径）：图片区段只在文件名正序下生效（marks/list.mjs 的 sectionable），区段覆盖的页也随页序变化，
 // 折叠、缩略图上的标记、书签列表据此重算。当前书切到别的排序（本书的排序或默认排序导致）时提示图片区段在这里无法使用（marks/bookmarks.mjs 的 secSorted），
 // 切回文件名正序不提示。对话框里文件名正序以外的选项右侧带限制图标（「跟随默认排序」看默认排序是不是文件名正序），底部一行小字说明。
-import { folderSort, needsSort, sortMode } from '../core/model.mjs';
+import { ownSort, needsSort, orderOf } from '../core/model.mjs';
 import { sortPlan, applySort, missingTimes } from '../core/sortplan.mjs';
 import { emit } from '../core/events.mjs';
 import { readMissingTimes, dirOf } from '../core/sources.mjs';
@@ -38,11 +38,11 @@ export const sortRequests = new WeakMap();
 export async function arrange(book, manual = false, anchor) {
   const plan = sortPlan(book, defaultSort, manual),
     { mode } = plan;
-  book.sortOverride = plan.override;
+  book.sort = plan.own;
   const request = Symbol();
   sortRequests.set(book, request);
   const active = () =>
-    sortRequests.get(book) === request && books.has(book.id) && mode === (folderSort(book) ?? defaultSort.mode);
+    sortRequests.get(book) === request && books.has(book.id) && mode === (ownSort(book) ?? defaultSort.mode);
   if (plan.times) {
     if (book === current) {
       if (!manual) reloadView(anchor); // 导入已改变页表，不能让旧视图一直等待读盘。
@@ -56,7 +56,7 @@ export async function arrange(book, manual = false, anchor) {
     else if ($('notice').textContent === t('readingTimes')) $('notice').textContent = '';
   }
   if (book === current && anchor === undefined) anchor = here();
-  const was = sortMode(book),
+  const was = orderOf(book),
     changed = applySort(book, plan, defaultSort, dirOf(book));
   if (book === current) {
     reloadView(anchor);
@@ -76,7 +76,7 @@ export const sortOptions = modal({
 let scope = 'folder'; // 对话框里改的是哪一个：'folder' 当前这本书，'global' 默认排序（没有当前书时只能是 'global'）
 export function showSortChoices() {
   const global = scope === 'global';
-  const selected = global ? defaultSort.mode : (folderSort(current) ?? 'default');
+  const selected = global ? defaultSort.mode : (ownSort(current) ?? 'default');
   const def = sortOptions.querySelector('[data-mode="default"]');
   def.hidden = global;
   def.querySelector('.sort-limit').hidden = defaultSort.mode === 'nameAsc';
@@ -111,7 +111,7 @@ export function install() {
       if (!value?.mode) return;
       defaultSort = value;
       if (sortOptions.open) showSortChoices();
-      if (current && folderSort(current) === null && needsSort(current, defaultSort)) safe(arrange)(current);
+      if (current && ownSort(current) === null && needsSort(current, defaultSort)) safe(arrange)(current);
     },
     { mode: 'nameAsc', revision: 0 },
   );
@@ -132,9 +132,9 @@ export function install() {
       defaultSort = { mode, revision: crypto.randomUUID() };
       put('defaultSort', defaultSort);
       // 未打开的书在选中时再应用默认值，不为了修改偏好遍历硬盘。
-      if (current && folderSort(current) === null) await arrange(current);
+      if (current && ownSort(current) === null) await arrange(current);
     } else if (current) {
-      current.sortOverride = mode === 'default' ? null : mode;
+      current.sort = mode === 'default' ? null : mode;
       await arrange(current, mode !== 'default');
     }
   });

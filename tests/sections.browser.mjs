@@ -41,9 +41,9 @@ try {
   const thumbKeys = () => js(`${store}.then(({thumbs})=>thumbs('getAllKeys'))`);
   const marks = async () =>
     (await record()).bookmarks.map((b) => [
-      b.name,
+      b.page,
       +b.f.toFixed(2), // 两位：滚动位置取整带来的千分之一误差随阅读区宽度变化
-      ...(b.end ? [[b.end.name, +b.end.f.toFixed(2)]] : []),
+      ...(b.end ? [[b.end.page, +b.end.f.toFixed(2)]] : []),
     ]);
   const text = () => js(`document.getElementById('notice').textContent`);
   const said = async (msg) => {
@@ -578,7 +578,7 @@ try {
     const b = await record(),
       k = await thumbKeys();
     return b.bookmarks.map((m) => [
-      m.name,
+      m.page,
       k.includes(b.id + ':bm:' + m.id),
       k.includes(b.id + ':bm:' + m.id + ':end'),
     ]);
@@ -594,7 +594,7 @@ try {
   await wait(() => js(`getComputedStyle(document.querySelector('.bm-item:nth-child(5) .bm-del')).opacity==='1'`));
   p = await rect('.bm-item:nth-child(5) .bm-del');
   await click(p.x, p.y);
-  await wait(async () => !(await record()).bookmarks.find((m) => m.name === '8.svg').end);
+  await wait(async () => !(await record()).bookmarks.find((m) => m.page === '8.svg').end);
   assert.deepEqual(await keysOf(), [
     ['2.svg', true, true],
     ['3.svg', true, false],
@@ -634,7 +634,7 @@ try {
     await js(
       `sortOptions.querySelector('[data-scope="folder"]').click();sortOptions.querySelector('[data-mode="${mode}"]').click()`,
     );
-    await wait(async () => (await record()).sortMode === mode);
+    await wait(async () => (await record()).ordered === mode);
     await js('reader.focus()');
     await delay(200);
   };
@@ -905,8 +905,8 @@ try {
   );
   const data = JSON.parse(await wait(() => js('window.savedDone&&window.saved.text()')));
   const sb = data.books.find((b) => b.title === 'Sections'),
-    endMark = sb.bookmarks.find((m) => m.name === '8.svg');
-  assert.deepEqual([endMark.name, endMark.end.name], ['8.svg', '15.svg']);
+    endMark = sb.bookmarks.find((m) => m.page === '8.svg');
+  assert.deepEqual([endMark.page, endMark.end.page], ['8.svg', '15.svg']);
   assert.ok(sb.customCover?.bm);
   const dkeys = data.thumbs.map((x) => x.key);
   assert.ok(
@@ -925,7 +925,7 @@ try {
   await wait(() => js('!window.before&&document.readyState==="complete"'));
   await wait(async () => {
     const b = await record();
-    return b && b.customCover && b.bookmarks.some((m) => m.end?.name === '15.svg');
+    return b && b.customCover && b.bookmarks.some((m) => m.end?.page === '15.svg');
   });
   const back = await thumbKeys();
   assert.ok(

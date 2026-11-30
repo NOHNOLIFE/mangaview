@@ -116,7 +116,7 @@ await browserTest(
 
     // ---- 书签跳转（F）：跳到书中、书尾附近的书签，落在书签处（视窗中心 = 书签的页与页内位置）。
     await js(
-      `(async()=>{const b=mvCtx.current;b.bookmarks=[{id:'m1',name:b.pages[20].name,f:0.6,at:1},{id:'m2',name:b.pages[70].name,f:0.3,at:2}];await mvCtx.persist(b);mvCtx.emit('marks',b);})()`,
+      `(async()=>{const b=mvCtx.current;b.bookmarks=[{id:'m1',page:b.pages[20].name,f:0.6,created:1},{id:'m2',page:b.pages[70].name,f:0.3,created:2}];await mvCtx.persist(b);mvCtx.emit('marks',b);})()`,
     );
     for (const [n, f] of [
       [21, 0.6],

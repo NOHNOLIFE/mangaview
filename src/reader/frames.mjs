@@ -3,11 +3,17 @@ import { withTimeout, idle } from '../core/async.mjs';
 import { getThumb, forget, fileStamp } from './thumbs.mjs';
 import { FRAME_MS, frameOf, grabFrame, posterFrame } from './grab.mjs';
 // 视频画面的小图与调度（ctx.frames）：截取本身在 grab.mjs，缓存与存取在 thumbs.mjs。
-// 用哪个画面：该视频时间最早的媒体书签（{name,t}，t 为秒），没有时为 null。来源标记（src）变了就重新生成。
+// 用哪个画面：该视频时间最早的媒体书签（{page,t}，t 为秒），没有时为 null。来源标记（src）变了就重新生成。
 function firstMark(book, page) {
   let m = null;
   for (const x of book.bookmarks || [])
-    if (x && x.name === page.name && Number.isFinite(x.t) && (!m || x.t < m.t || (x.t === m.t && x.at < m.at))) m = x;
+    if (
+      x &&
+      x.page === page.name &&
+      Number.isFinite(x.t) &&
+      (!m || x.t < m.t || (x.t === m.t && x.created < m.created))
+    )
+      m = x;
   return m;
 }
 const frameSrc = (book, page) => {

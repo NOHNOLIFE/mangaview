@@ -32,7 +32,7 @@ try {
     js(
       `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last'))))`,
     );
-  const marks = async () => (await record()).bookmarks.map((b) => [b.name, +b.f.toFixed(3)]);
+  const marks = async () => (await record()).bookmarks.map((b) => [b.page, +b.f.toFixed(3)]);
   const text = () => js(`document.getElementById('notice').textContent`);
   const codes = {
     f: ['KeyF', 70, 'f'],
@@ -281,7 +281,7 @@ try {
   await js(
     `sortOptions.querySelector('[data-scope="folder"]').click();sortOptions.querySelector('[data-mode="nameDesc"]').click()`,
   );
-  await wait(async () => (await record()).sortMode === 'nameDesc');
+  await wait(async () => (await record()).ordered === 'nameDesc');
   await js('reader.focus()');
   await js('reader.scrollTop=0');
   await tap();

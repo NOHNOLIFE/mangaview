@@ -330,7 +330,7 @@ try {
     'Bookmarked only: no bookmarks yet',
   );
   await js(
-    `(async()=>{const b=bookOf('Alpha');window.oldMarks=b.bookmarks;b.bookmarks=[{id:'qm1',name:'05 b.wav',t:0.5,at:1,label:'x'},{id:'qm3',name:'05 b.wav',t:1.5,at:4,label:'v'},{id:'qm2',name:'02 song.wav',t:0.2,at:2,label:'y',end:{name:'02 song.wav',t:1,at:3,label:'z'}}];qev=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
+    `(async()=>{const b=bookOf('Alpha');window.oldMarks=b.bookmarks;b.bookmarks=[{id:'qm1',page:'05 b.wav',t:0.5,created:1,name:'x'},{id:'qm3',page:'05 b.wav',t:1.5,created:4,name:'v'},{id:'qm2',page:'02 song.wav',t:0.2,created:2,name:'y',end:{page:'02 song.wav',t:1,created:3,name:'z'}}];qev=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   assert.deepEqual(
     await js(`[mvCtx.media.queue.items().map(x=>x.page.name+':'+x.marks+':'+x.filtered),qev.includes('list')]`),

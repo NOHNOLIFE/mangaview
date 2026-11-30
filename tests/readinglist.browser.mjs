@@ -19,7 +19,7 @@ try {
   const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
   await wait(async () => (await records()).length === 6);
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll');
-    for(const b of all){if('DE'.includes(b.title))b.place='library';if('AD'.includes(b.title))b.bookmarks=[{id:'m'+b.title,name:'0.svg',f:.5,at:1}];await library('put',b);}
+    for(const b of all){if('DE'.includes(b.title))b.place='library';if('AD'.includes(b.title))b.bookmarks=[{id:'m'+b.title,page:'0.svg',f:.5,created:1}];await library('put',b);}
     await library('put',{id:'x-expired',title:'X',place:'shelf',added:1,pages:[{name:'0.svg'}],sources:[{key:'',title:'X'}],tags:[],bookmarks:[]});
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='A').id));})()`);
   await cdp('Page.reload');
@@ -145,7 +145,7 @@ try {
     const c=new OffscreenCanvas(240,340),g=c.getContext('2d');g.fillStyle='#596';g.fillRect(0,0,240,340);const blob=await c.convertToBlob({type:'image/webp'});
     const recs=[];for(let i=0;i<2000;i++){const id='bulk'+String(i).padStart(4,'0'),name='N'+String(i).padStart(4,'0');
       const b={...structuredClone(z),id,title:name,name:null,added:i,place:i%2?'library':'shelf',sources:z.sources.map(s=>({...s,title:name})),bookmarks:[]};
-      if(i%20<3)for(let k=0;k<3;k++){b.bookmarks.push({id:id+'m'+k,name:z.pages[k].name,f:.5,at:k});await thumbs('put',{blob,w:240,h:340},id+':bm:'+id+'m'+k);}
+      if(i%20<3)for(let k=0;k<3;k++){b.bookmarks.push({id:id+'m'+k,page:z.pages[k].name,f:.5,created:k});await thumbs('put',{blob,w:240,h:340},id+':bm:'+id+'m'+k);}
       recs.push(library('put',b));}
     await Promise.all(recs);localStorage.setItem('mv2:shelfView','"all"');localStorage.setItem('mv2:last',JSON.stringify('bulk1000'));})()`);
   await cdp('Page.reload');

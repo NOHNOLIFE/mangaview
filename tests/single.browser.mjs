@@ -372,7 +372,7 @@ try {
   await press('f', { hold: true });
   await delay(750);
   await up(...KEYS.f);
-  const mark = await wait(async () => (await record('Single')).bookmarks.find((b) => b.name === '01 tall.svg'));
+  const mark = await wait(async () => (await record('Single')).bookmarks.find((b) => b.page === '01 tall.svg'));
   assert.ok(mark.f > 0 && mark.f < 1, 'Bookmark has an in-page position');
   await press('end');
   await press('f');

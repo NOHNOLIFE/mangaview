@@ -18,18 +18,18 @@ test('书签名称：「书签N」，序号为该文件内已有序号的最大�
   assert.equal(numberOf('书签x'), 0);
   assert.equal(numberOf(undefined), 0);
   const marks = [
-    { name: 'a.mp4', t: 1, label: '书签2' },
-    { name: 'a.mp4', t: 2, label: 'Bookmark5' },
-    { name: 'a.mp4', t: 3, label: 'mine' },
-    { name: 'b.mp4', t: 1, label: '书签9' },
-    { name: 'a.mp4', f: 0.5, label: '书签8' },
+    { page: 'a.mp4', t: 1, name: '书签2' },
+    { page: 'a.mp4', t: 2, name: 'Bookmark5' },
+    { page: 'a.mp4', t: 3, name: 'mine' },
+    { page: 'b.mp4', t: 1, name: '书签9' },
+    { page: 'a.mp4', f: 0.5, name: '书签8' },
   ];
   assert.equal(nextNumber(marks, 'a.mp4'), 6, 'Only media bookmarks of the same file count');
   assert.equal(nextNumber([], 'a.mp4'), 1);
   assert.equal(autoName('书签', 6), '书签6');
-  assert.equal(defaultName(marks, { name: 'a.mp4', t: 9, pbfName: 'Hi' }, '书签'), 'Hi', 'The .pbf name as it is');
+  assert.equal(defaultName(marks, { page: 'a.mp4', t: 9, pbfName: 'Hi' }, '书签'), 'Hi', 'The .pbf name as it is');
   assert.equal(defaultName(marks, marks[1], '书签'), '书签3', 'Not counting itself');
-  assert.equal(nameOf({ label: 'x' }), 'x');
+  assert.equal(nameOf({ name: 'x' }), 'x');
   assert.equal(nameOf({}), '');
   assert.equal(nameOf(null), '');
 });

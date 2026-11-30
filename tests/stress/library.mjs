@@ -201,9 +201,9 @@ async function generate(o) {
           const mid = id + 'm' + k;
           b.bookmarks.push({
             id: mid,
-            name: pages[Math.floor(((k + 0.5) * pages.length) / o.marks)].name,
+            page: pages[Math.floor(((k + 0.5) * pages.length) / o.marks)].name,
             f: 0.4,
-            at: now - k,
+            created: now - k,
           });
           th.push({ key: id + ':bm:' + mid, value: { blob: shots[(i + k) % 64], w: 320, h: 206 } });
         }

@@ -41,7 +41,14 @@ try {
   const store = `import('./src/core/store.mjs')`;
   const record = () => js(`${store}.then(async({library})=>(await library('getAll')).find(b=>b.title==='Layers'))`);
   // 02 long.wav（60 秒）里：A 5–50 包含 B 10–20，B 包含 C 12–15；D 40–55 与 A 交叉；E 30.5、F 31 两个挤在一起的普通书签；G 45。
-  const sec = (id, t, e) => ({ id, name: A, t, at: 1, label: id, ...(e ? { end: { name: A, t: e, at: 2 } } : {}) });
+  const sec = (id, t, e) => ({
+    id,
+    page: A,
+    t,
+    created: 1,
+    name: id,
+    ...(e ? { end: { page: A, t: e, created: 2 } } : {}),
+  });
   const marks = [
     sec('A', 5, 50),
     sec('B', 10, 20),

@@ -203,7 +203,7 @@ try {
 
   // 优先用时间最早的书签：没有书签缩略图时按书签时间截一张（来源记为该书签）；书签缩略图存在时直接用它。
   await js(
-    `record('Clips').then(b=>{b.bookmarks=[{id:'m2',name:'01 dark.webm',t:1.1,at:2},{id:'m1',name:'01 dark.webm',t:.7,at:1},{id:'i1',name:'02.svg',f:.5,at:3}];return putRec(b);})`,
+    `record('Clips').then(b=>{b.bookmarks=[{id:'m2',page:'01 dark.webm',t:1.1,created:2},{id:'m1',page:'01 dark.webm',t:.7,created:1},{id:'i1',page:'02.svg',f:.5,created:3}];return putRec(b);})`,
   );
   await open();
   await wait(() => js(`bookTitle.textContent==='Clips'`));

@@ -21,8 +21,8 @@ await browserTest(
     );
     // 区段 s：00.svg 到 01.svg；d 在区段内；a、b、c 在区段外（图片区段开着时被折叠）。
     await js(`import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Folds');
-    b.bookmarks=[{id:'s',name:'00.svg',f:.2,at:1,end:{name:'01.svg',f:.8,at:2}},{id:'d',name:'01.svg',f:.5,at:3},
-      {id:'a',name:'04.svg',f:.5,at:4},{id:'b',name:'05.svg',f:.5,at:5},{id:'c',name:'08.svg',f:.5,at:6}];
+    b.bookmarks=[{id:'s',page:'00.svg',f:.2,created:1,end:{page:'01.svg',f:.8,created:2}},{id:'d',page:'01.svg',f:.5,created:3},
+      {id:'a',page:'04.svg',f:.5,created:4},{id:'b',page:'05.svg',f:.5,created:5},{id:'c',page:'08.svg',f:.5,created:6}];
     await library('put',b);localStorage.setItem('mv2:last',JSON.stringify(b.id));localStorage.setItem('mv2:shelfmarks','true');})`);
     await cdp('Page.reload');
     await wait(
@@ -127,7 +127,7 @@ await browserTest(
     assert.equal(await js('mvCtx.marks.sectionHint(mvCtx.current)'), hint);
     assert.equal(
       await js(
-        `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Folds').bookmarks[0].end.name)`,
+        `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Folds').bookmarks[0].end.page)`,
       ),
       '01.svg',
       'The section bookmark is kept',

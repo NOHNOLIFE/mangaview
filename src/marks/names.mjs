@@ -2,17 +2,17 @@ import { extend, languageList, translate } from '../core/lang.mjs';
 import { clock, fileOf, stem } from '../core/model.mjs';
 import { isMedia } from './list.mjs';
 // 书签的名称与位置文案（书签项的读屏说明、提示、搜索）。
-// 名称存为完整字符串 bm.label：媒体书签都有名称（应用内新增为「书签N」，.pbf 导入为 .pbf 里的原名，原名为空时为「书签N」，见 pbf.mjs），
+// 名称存为完整字符串 bm.name（bm.page 才是它所在的页名）：媒体书签都有名称（应用内新增为「书签N」，.pbf 导入为 .pbf 里的原名，原名为空时为「书签N」，见 pbf.mjs），
 // 图片书签只有手动改过才有。named：用户手动改过的名称（不被 .pbf 覆盖）；pbfName：.pbf 里的原名（跟随 .pbf 改名时比较它）。
 // N 接着同一个媒体文件里已有的最大序号；「书签」按创建时的界面语言。所在的文件名不进名称，由书签列表项最底下的文件名条显示（tile.mjs）。
-// 读取名称一律经 nameOf / ctx.marks.name，不各自读 label。
+// 读取名称一律经 nameOf / ctx.marks.name，不各自直接读 bm.name。
 extend({
   bmWord: ['Bookmark', '书签', 'しおり', '책갈피'],
   bmRename: ['Rename bookmark', '重命名书签', 'しおりの名前を変更', '책갈피 이름 바꾸기'],
 });
 const WORDS = languageList.map((l) => translate('bmWord', l));
 // ---- 纯逻辑（tests/core/names.test.mjs）----
-export const nameOf = (bm) => (typeof bm?.label === 'string' ? bm.label : '');
+export const nameOf = (bm) => (typeof bm?.name === 'string' ? bm.name : '');
 // 文件名去掉路径和扩展名。
 export const pathStem = (file) =>
   stem(
@@ -20,17 +20,17 @@ export const pathStem = (file) =>
       .split('/')
       .pop(),
   );
-// 书签所在媒体的 <文件名>：page 为它所在的页（已不存在时为 null 或 undefined，按页名推断）。
-export const fileStem = (page, name) => pathStem(page ? fileOf(page) : name);
+// 书签所在媒体的 <文件名>：page 为它所在的页（已不存在时为 null 或 undefined，按书签记下的页名 pageName 推断）。
+export const fileStem = (page, pageName) => pathStem(page ? fileOf(page) : pageName);
 // 「书签N」里的 N（任一语言的「书签」都算），不是这种格式为 0。
-export function numberOf(label) {
-  if (typeof label !== 'string') return 0;
-  for (const w of WORDS) if (label.startsWith(w) && /^\d+$/.test(label.slice(w.length))) return +label.slice(w.length);
+export function numberOf(name) {
+  if (typeof name !== 'string') return 0;
+  for (const w of WORDS) if (name.startsWith(w) && /^\d+$/.test(name.slice(w.length))) return +name.slice(w.length);
   return 0;
 }
 // 同一个媒体文件里已有序号的最大值加一。
-export const nextNumber = (marks, name) =>
-  marks.reduce((n, m) => (m?.name === name && isMedia(m) ? Math.max(n, numberOf(m.label)) : n), 0) + 1;
+export const nextNumber = (marks, page) =>
+  marks.reduce((n, m) => (m?.page === page && isMedia(m) ? Math.max(n, numberOf(m.name)) : n), 0) + 1;
 export const autoName = (word, n) => word + n;
 // 媒体书签的默认名称：有 .pbf 原名的为原名，否则按应用内规则编号（不算它自己）。
 export function defaultName(marks, bm, word) {
@@ -39,7 +39,7 @@ export function defaultName(marks, bm, word) {
     word,
     nextNumber(
       marks.filter((m) => m !== bm),
-      bm.name,
+      bm.page,
     ),
   );
 }
@@ -52,7 +52,7 @@ export function install(ctx, S) {
   // 清空名称时恢复的默认名称（输入框的占位文字也用它）：媒体书签为自动名称，图片书签为「第 N 页」。
   function fallback(book, bm) {
     if (!isMedia(bm)) {
-      const i = book.pages.findIndex((p) => p.name === bm.name);
+      const i = book.pages.findIndex((p) => p.name === bm.page);
       return i < 0 ? t('bmGone') : fmt('bmPage', { n: i + 1 });
     }
     if (!bm.named) return nameOf(bm);
@@ -63,14 +63,14 @@ export function install(ctx, S) {
     const v = String(value ?? '').trim();
     if (v) {
       if (v === nameOf(bm)) return false;
-      bm.label = v;
+      bm.name = v;
       bm.named = true;
     } else if (!bm.named) return false;
     else if (isMedia(bm)) {
-      bm.label = defaultName(book.bookmarks, bm, word());
+      bm.name = defaultName(book.bookmarks, bm, word());
       delete bm.named;
     } else {
-      delete bm.label;
+      delete bm.name;
       delete bm.named;
     }
     await ctx.persist(book);
@@ -82,7 +82,7 @@ export function install(ctx, S) {
     const m = end ? x.bm.end : x.bm,
       i = end ? x.e : x.i,
       n = end ? '' : nameOf(x.bm),
-      media = isMedia(m) ? ' · ' + fileStem(book.pages[i], m.name) : '';
+      media = isMedia(m) ? ' · ' + fileStem(book.pages[i], m.page) : '';
     if (i < 0) return t('bmGone') + media + (n ? ' · ' + n : '');
     return fmt('bmPage', { n: i + 1 }) + (media ? media + ' · ' + clock(m.t) : '') + (n ? ' · ' + n : '');
   }
