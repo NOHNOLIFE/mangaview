@@ -3,14 +3,12 @@
 import { languageList } from './core/lang.mjs';
 import { natural } from './core/model.mjs';
 import { library, thumbs } from './core/store.mjs';
-import { snap } from './core/merge.mjs';
-import { source, mergeKeys, down, isLive, isLoose } from './core/sources.mjs';
+import { source, mergeKeys, down } from './core/sources.mjs';
 import { t, fmt, title, lang, langPref } from './core/locale.mjs';
 import { listeners, emit } from './core/events.mjs';
-import { normalize } from './core/normalize.mjs';
 import { expired, looseLost, lostSources, probeAll } from './core/status.mjs';
 import { prefs, prefix, get, put, dropKey, resetPrefs } from './core/prefs.mjs';
-import { books, bases, persist, persistFields, pull, joinLoose } from './core/books.mjs';
+import { books, persist, persistFields, pull, load } from './core/books.mjs';
 import {
   main,
   shelf,
@@ -26,16 +24,16 @@ import {
   holdRing,
 } from './ui/dom.mjs';
 import { confirm } from './ui/confirm.mjs';
-import { getThumb, saveThumb, makeThumb, dropThumbs, installFrames } from './reader/thumbs.mjs';
+import { getThumb, saveThumb, makeThumb, installFrames } from './reader/thumbs.mjs';
 import { current, view, createView, select, step, readingList, readRatio, flush } from './reader/session.mjs';
-import { localize, toolsState, updateProgress, accessState, setLang, markProbed } from './reader/shell.mjs';
+import { localize, toolsState, accessState, setLang, markProbed } from './reader/shell.mjs';
 import { actions } from './reader/actions.mjs';
 import { showBar, bindBar } from './reader/toolbar.mjs';
 import { toStart, toEnd, atStart, atEnd } from './reader/tap.mjs';
 import { relink, relinkAll, rebuild } from './shelf/relink.mjs';
 import { relocate } from './shelf/pick.mjs';
 import { refreshAll } from './shelf/refresh.mjs';
-import { discard, remove } from './shelf/remove.mjs';
+import { remove } from './shelf/remove.mjs';
 import { install as prefsSync } from './core/prefs.mjs';
 import { install as bookStore } from './core/books.mjs';
 import { install as session } from './reader/session.mjs';
@@ -104,7 +102,6 @@ const ctx = {
   persist,
   persistFields,
   pull,
-  normalize,
   flush,
   // ---- 正文与阅读区外壳（reader/）
   view,
@@ -112,7 +109,6 @@ const ctx = {
   shelf,
   source,
   toolsState,
-  updateProgress,
   showBar: (open) => showBar(open),
   toStart,
   toEnd,
@@ -125,7 +121,6 @@ const ctx = {
   looseLost,
   lostSources,
   isDown: down,
-  isLive,
   // ---- 导入、恢复、刷新、删除（shelf/）
   relink,
   relinkAll,
@@ -133,13 +128,11 @@ const ctx = {
   mergeKeys,
   relocate,
   refreshAll,
-  discard,
   remove,
   // ---- 文案与界面小工具（core/locale.mjs、reader/shell.mjs、ui/dom.mjs）
   get lang() {
     return lang;
   },
-  setLang,
   t,
   fmt,
   title,
@@ -166,7 +159,6 @@ const ctx = {
   getThumb,
   saveThumb,
   makeThumb,
-  dropThumbs,
   // ---- 登记点。keys：{down(e)→true 表示已处理, up(e), blur()}；settings：设置面板条目，见下方 settings 描述；on / emit：模块间的事件
   keys: [],
   settings: [],
@@ -237,30 +229,7 @@ ctx.settings.push(
     set: (v) => put('edgeRight', v),
   },
 );
-try {
-  for (const b of await library('getAll')) {
-    try {
-      const base = snap(b),
-        old = b.added == null;
-      books.set(b.id, normalize(b));
-      bases.set(b, base);
-      if (old) persist(b);
-    } catch (e) {
-      console.warn(e);
-    }
-  }
-} catch {
-  notice('storage');
-} // 旧记录补上的添加时间写回，排序才稳定
-{
-  const albums = [...books.values()].filter(isLoose);
-  if (albums.length > 1)
-    try {
-      await joinLoose(albums);
-    } catch (e) {
-      console.warn(e);
-    }
-}
+await load();
 // 功能模块：各自导出 install(ctx)，按依赖顺序安装。
 windows(ctx);
 shelfUI(ctx);
