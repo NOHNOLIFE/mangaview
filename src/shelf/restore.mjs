@@ -13,6 +13,7 @@ import { planRestore } from './restoreplan.mjs';
 import { relink, relinkAll, rebuild } from './relink.mjs';
 import { defaultKey } from './bookcover.mjs';
 import { relocate } from './pick.mjs';
+import { onClosed } from '../ui/dialog.mjs';
 
 extend({
   sameMedia: [
@@ -261,9 +262,8 @@ export function install(ctx, S) {
     });
     dlg.showModal();
   }
-  // 关闭后释放候选文件夹封面的对象地址（close 事件异步派发：期间已重新打开就不释放）。
-  $('restore').addEventListener('close', () => {
-    if ($('restore').open) return;
+  // 关闭后释放候选文件夹封面的对象地址。
+  onClosed($('restore'), () => {
     for (const u of urls) URL.revokeObjectURL(u);
     urls = [];
   });

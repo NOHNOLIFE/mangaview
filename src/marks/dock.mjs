@@ -2,6 +2,7 @@ import { cached, folds, key, endKey, FOLD_TILE } from './list.mjs';
 import { markGrid, isNear, NARROW } from './listview.mjs';
 import { layout, cell, groupOf } from '../core/tilegrid.mjs';
 import { openDialog, setLabel } from '../ui/dom.mjs';
+import { toggle } from '../panels/settings.mjs';
 // 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书的顺序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
 // 列表只为可见范围建分组与格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）：书签再多，节点数、读缩略图也只与可见范围成正比；
 // 切书只改高亮（当前书、最近书签）并定位；阅读位置变化（正文滚动、媒体的播放时间）时当前标记跟随，只改前后两个格子，它不在可见范围时列表滚过去（follow）；
@@ -368,13 +369,6 @@ export function install(ctx, S) {
       return first ? { book, id: first.bm.id, end: false } : null;
     },
   };
-  ctx.settings.push({
-    id: 'edgeLeft',
-    group: 'reading',
-    label: 'smEdgeLeft',
-    type: 'toggle',
-    get: () => ctx.get('edgeLeft', true),
-    set: (v) => ctx.put('edgeLeft', !!v),
-  });
+  toggle(ctx, { id: 'edgeLeft', group: 'reading', label: 'smEdgeLeft' });
   Object.assign(S, { dock, renderDock, markDock, reveal, shelfBooks, emptyKey, pinned: () => pinned });
 }

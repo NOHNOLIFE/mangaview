@@ -4,6 +4,7 @@ import { pageKind, at } from '../core/model.mjs';
 import { expired } from '../core/status.mjs';
 import { install as bookCover, COVER_RATIO, customKey } from './bookcover.mjs';
 import { addIcons } from '../ui/icons.mjs';
+import { dialogHeader, onClosed } from '../ui/dialog.mjs';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
 // 「设置为封面」（ctx.actions.setCover，书签面板的小按钮；可用与否见 ctx.canSetCover）：不必先有书签，直接以当前画面作自定义封面。
 // 书的当前封面（音频的图用）见 bookcover.mjs，在这里一并安装。
@@ -41,19 +42,16 @@ export function install(ctx) {
       '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="14.5" cy="8.5" r="1.6"/><path d="m4 17 4.5-4.5 4 4 2-2L20 19"/>',
   });
   const dialog = make('dialog', 'cover-pick'),
-    title = make('h2'),
     name = make('span', 'cp-name'),
     hint = make('p', 'cp-hint empty'),
     grid = make('div', 'cp-grid'),
     foot = make('div', 'cp-foot'),
     resetBtn = make('button');
-  title.id = 'coverTitle';
   dialog.setAttribute('aria-labelledby', 'coverTitle');
-  const head = make('header'),
+  const { head, title, sync } = dialogHeader({ id: 'coverTitle', onClose: () => dialog.close() }),
     heading = make('div', 'cp-title');
   heading.append(title, name);
-  const shut = ctx.iconButton('close', '', () => dialog.close());
-  head.append(heading, shut);
+  head.prepend(heading);
   foot.append(resetBtn);
   dialog.append(head, hint, grid, foot);
   document.body.append(dialog);
@@ -61,11 +59,9 @@ export function install(ctx) {
   function open(b) {
     if (!b || dialog.open) return;
     book = b;
-    title.textContent = t('coverSet');
+    sync(t('coverSet'));
     name.textContent = ctx.title(b);
     name.title = ctx.title(b);
-    shut.title = t('close');
-    shut.setAttribute('aria-label', t('close'));
     resetBtn.textContent = t('coverReset');
     resetBtn.disabled = !b.customCover;
     // 音频书签没有画面，不列出；视频书签用书签时间点的画面。
@@ -93,7 +89,7 @@ export function install(ctx) {
       }),
     );
     dialog.showModal();
-    (grid.querySelector('.current') || grid.firstChild || shut).focus();
+    (grid.querySelector('.current') || grid.firstChild || head.querySelector('.icon-btn')).focus();
   }
   // 保存为这本书的自定义封面（bm：所用书签的 id，直接取当前画面时为 null）；书架卡片、音频的图随 'cover' 事件更新。
   async function apply(b, th, bm) {
@@ -186,9 +182,8 @@ export function install(ctx) {
     dialog.close();
     if (b) ctx.safe(reset)(b);
   };
-  dialog.addEventListener('close', () => {
-    if (dialog.open) return;
-    /* close 事件异步派发：期间已重新打开就不清理 */ book = null;
+  onClosed(dialog, () => {
+    book = null;
     grid.replaceChildren();
   });
   ctx.pickCover = open;
