@@ -170,7 +170,7 @@ export function install(ctx, S) {
     quiet = true;
     setTimeout(() => (quiet = false));
   });
-  bb.addEventListener('focus', (e) => quiet && e.stopImmediatePropagation());
+  bb.addEventListener('focusin', (e) => quiet && e.stopImmediatePropagation());
   morePop(bb, $('bulkPop'));
   S.drawBulk = drawBulk;
 }

@@ -310,7 +310,7 @@ try {
   await wait(() => js(`document.querySelectorAll('#shelfmarks .bm-item').length===2`));
   assert.equal((await center())[0], 'Beta', 'Deleting does not switch books');
 
-  // 工具栏：顶部居中于阅读区（不压在常驻书签列表上），放不下时换行；书名行在工具栏下方。
+  // 工具栏：顶部居中于阅读区（不压在常驻书签列表上），放不下时次要按钮收进「⋯」；书名行是面板里的下一行。
   await js('tab.click()');
   await wait(() => js('!bar.hidden'));
   await js('Promise.all([...bar.getAnimations(),...barTitle.getAnimations()].map(a=>a.finished)).then(()=>true)');
@@ -321,24 +321,52 @@ try {
     bar.left >= rd.left + 7 && bar.right <= rd.right - 7 && Math.abs(bar.x - rd.x) <= 1,
     'Toolbar is centred over the reader: ' + JSON.stringify([bar, rd]),
   );
+  // 常驻书签栏让阅读区变窄：栏上可见的按钮都在面板范围内；被收起的按钮不在栏上，而在「⋯」弹层里（弹层打开时可用、也在窗口内）。
   assert.equal(
     await js(
-      `[...bar.querySelectorAll('.tb')].filter(b=>!b.hidden).every(b=>{const r=b.getBoundingClientRect(),o=bar.getBoundingClientRect();return r.left>=o.left&&r.right<=o.right&&r.bottom<=o.bottom;})`,
+      `[...bar.querySelectorAll('.bar-tools > .tb')].filter(b=>!b.hidden).every(b=>{const r=b.getBoundingClientRect(),o=bar.getBoundingClientRect();return r.left>=o.left&&r.right<=o.right&&r.bottom<=o.bottom;})`,
     ),
     true,
-    'Buttons stay inside the toolbar',
+    'Visible buttons stay inside the toolbar',
   );
+  assert.equal(
+    await js(`bar.querySelectorAll('.bar-tools > .tb[data-id="github"],.bar-tools > .tb[data-act="help"]').length`),
+    0,
+    'Collapsed buttons left the tool row',
+  );
+  assert.equal(
+    await js(`!!bar.querySelector('.bar-tools > .bar-more')`),
+    true,
+    'A "more" button holds the collapsed ones',
+  );
+  await js(`bar.querySelector('.bar-more').click()`);
+  await wait(() => js(`bar.querySelector('.bar-more-pop').matches(':popover-open')`), 'the more menu opens');
+  assert.equal(
+    await js(
+      `(()=>{const p=bar.querySelector('.bar-more-pop'),bs=[...p.querySelectorAll('.tb')],r=p.getBoundingClientRect();return bs.length>0&&bs.every(b=>{const q=b.getBoundingClientRect();return q.width>0&&q.left>=r.left&&q.right<=r.right&&q.top>=r.top&&q.bottom<=r.bottom&&q.right<=innerWidth&&q.bottom<=innerHeight;});})()`,
+    ),
+    true,
+    'Collapsed buttons are available inside the more menu',
+  );
+  await js(`bar.querySelector('.bar-more-pop').hidePopover()`);
   // 书架书签和缩略图栏的按钮相邻，左右顺序与侧栏位置一致。
   assert.equal(
     await js(`document.querySelector('#bar [data-act="shelfmarks"]').nextElementSibling.dataset.act`),
     'preview',
   );
-  assert.ok(head.top >= bar.bottom && Math.abs(head.x - rd.x) <= 1, 'Title row sits under the toolbar');
+  assert.ok(
+    head.top >= (await box('#bar .bar-tools')).bottom - 1 &&
+      head.bottom <= bar.bottom &&
+      head.left >= bar.left &&
+      head.right <= bar.right &&
+      Math.abs(head.x - rd.x) <= 1,
+    'Title row is the second row of the toolbar panel: ' + JSON.stringify([head, bar]),
+  );
   await shot('toolbar-over-dock');
   await mouse('mouseMoved', bar.x, bar.y);
   await mouse('mouseMoved', 400, 600);
   await wait(() => js('bar.hidden'));
-  assert.equal(await js('getComputedStyle(barTitle).display'), 'none', 'Title hides with the toolbar');
+  assert.equal(await js('barTitle.getClientRects().length'), 0, 'Title hides with the toolbar panel');
   // 专注模式（默认开）：鼠标不在列表上时内容透明但仍占位，底色是侧栏的中性深色（底色 A，比阅读区暗一档，不取画面边缘颜色）；悬停时恢复。
   const opacity = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).opacity`);
   await wait(async () => (await opacity('#shelfmarks .sm-list')) === '0');

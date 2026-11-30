@@ -215,6 +215,9 @@ await browserTest(
       ),
       ['', 0, false, 'bulkBtn', true],
     );
+    // 焦点回到按钮（focusin）不把菜单再弹出来：稍等后仍是收起的。
+    await delay(300);
+    assert.equal(await js(`bulkPop.matches(':popover-open')`), false, 'Exit-select does not reopen the batch menu');
     // 4. 切换页签、关闭书架时退出多选。
     await rclick('A');
     await js(`document.querySelector('[data-view="library"]').click()`);
