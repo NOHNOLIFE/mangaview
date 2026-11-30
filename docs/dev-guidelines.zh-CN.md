@@ -280,20 +280,20 @@
   - `src/shelf/`：书架；子模块之间经 `shelf.mjs` 建立的共享对象 `S` 互相调用
     - `actions.mjs`：卡片上的操作按钮（置顶、编辑标签 / 恢复、移入书库 / 书架、评分、更多）与「更多」菜单（悬停即弹出，含删除）。
     - `add.mjs`：添加对话框。
-    - `addlist.mjs`：添加对话框里待添加项的纯逻辑。
-    - `bookcover.mjs`：书的当前封面（`ctx.bookCover` / `ctx.coverBg`），供音频的图使用。
+    - `addlist.mjs`：添加对话框里待添加项的纯逻辑，以及拖放共用的小工具（`hasFiles`、`dragCounter`、`itemsOfDrop`：在 drop 事件里同步取出句柄）。
+    - `bookcover.mjs`：书的当前封面（`ctx.bookCover` / `ctx.coverBg`），供音频的图使用；封面的缩略图键（`defaultKey` / `customKey` / `coverKey`）、显示签名（`coverSig`）与卡片高宽比（`COVER_RATIO`）在这里统一定义，写入封面缩略图后调 `ctx.coverChanged(书 id)`。
     - `bulk.mjs`：批量操作菜单（悬停 / 聚焦 / 点击即展开；对象为多选的书或当前列表的全部书：复制书名、移动到顶部、移入书架 / 书库等；多选时另有删除已选书籍、退出多选）与移动书籍。
     - `card.mjs`：书卡片的内容与封面显示（左下角一行的书签数与评分角标、多选的选中样式，取不到封面图时的文字封面）。
     - `cover.mjs`：自定义封面（用书签设置 / 重置封面，以当前画面「设置为封面」的动作 `ctx.actions.setCover`）。
-    - `covercache.mjs`：默认封面与识别指纹的后台生成（含视频的书的封面在安静时补上）。
+    - `covercache.mjs`：默认封面与识别指纹的后台生成（含视频的书的封面在安静时补上）；后台扫描的调度见 `sweep.mjs`。
     - `criteria.mjs`：筛选条件的纯逻辑，评分的取值、显示与配色（`rateColor`）。
     - `drop.mjs`：拖放导入（拖入覆盖层的三块区域）。
     - `filter.mjs`：筛选状态与持久化、按条件匹配书（`ctx.matchFilter`）。
     - `filterbar.mjs`：筛选界面。
-    - `import.mjs`：导入：建书或并入已有的书、添加为单个作品、导入结果的提示。
+    - `import.mjs`：导入：建书或并入已有的书、添加为单个作品、导入结果的提示；三种导入方式（多个作品、单个作品、散图图集）的共同入口 `importAs`，添加对话框与拖放都经它。
     - `layout.mjs`：列表布局（显示模式：全图显示 / 填充 / 瀑布流，虚拟列表）与焦点。
     - `order.mjs`：书的顺序的纯逻辑：位次（`rank`）与显示顺序、整理（只在所选的书原有的位置之间重排）、移到最前、一次性排序的比较函数。
-    - `pairing.mjs`：恢复的配对规则与添加时的自动接回（`ctx.autoMatch`）。
+    - `pairing.mjs`：恢复的配对规则、添加时的自动接回（`autoMatch`）与媒体文件大小（`page.size`）的后台记录（`installSizes`）；直接 import 使用，不经 ctx。
     - `pick.mjs`：系统选择框入口与回退的 `<input>`。
     - `picks.mjs`：多选与书架预设的纯逻辑：Shift 选一段、预设的应用计划、书与顺序是否已修改、读入时的归一化。
     - `presetmenu.mjs`：预设菜单与按钮状态（搜索预设、书架预设共用）：应用并停留、「已修改」、用当前内容更新，头部一行的保存、空白预设、退出预设（纯图标），改名、删除、搜索。
@@ -303,15 +303,17 @@
     - `relink.mjs`：把源接到文件夹上、合并作品的查找与重建。
     - `remove.mjs`：删除书。
     - `rename.mjs`：书名编辑。
-    - `restore.mjs`：恢复流程与对话框。
+    - `restore.mjs`：恢复流程（执行）与对话框。
+    - `restoreplan.mjs`：恢复一本书时「怎么恢复」的决定（纯逻辑，`planRestore`）。
     - `select.mjs`：多选：右键点选、Shift+右键选一段、Esc 取消，何时退出与选中状态的保持。
     - `shelf.css`：书架的样式。
     - `shelf.mjs`：书架的唯一入口：建立共享对象 `S`、装配子模块、重画、列表页签、显示模式切换。
     - `shelfsets.mjs`：书架预设：保存书架里有哪些书和它们的顺序、切换时移动书架 / 书库的归属（先确认）并排好顺序、空白预设（书架里的书移到书库）、跨窗口同步。
     - `sort.mjs`：书的顺序（`ctx.orderBooks`）与「整理顺序」菜单（一次性排序，含按文件夹时间整理前的读取）、移动到顶部；读文件夹时间也给播放列表用（`ctx.readFolderTimes`）。
     - `storage.mjs`：存储空间检查。
+    - `sweep.mjs`：书架后台逐本检查（封面、指纹、媒体文件大小）共用的时间片（`slicer`）、变化后合并触发（`wake`）与读盘串行队列（`queue`）。
     - `tags.mjs`：标签。
-    - `util.mjs`：书架各模块共用的小工具。
+    - `util.mjs`：书架各模块共用的小工具（`$` 转出 `ui/dom.mjs` 的、弹出层定位 `anchor`）。
   - `src/ui/`：通用界面小工具
     - `confirm.mjs`：自绘确认框（`ctx.confirm`）：模态、多行文字在框内滚动、Enter / Esc / 点遮罩、危险操作的样式与默认焦点、关闭后焦点复原。
     - `cycle.css`：轮换按钮的样式（图标始终强调色、弹出的一排图标按钮）。

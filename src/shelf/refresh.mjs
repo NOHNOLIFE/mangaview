@@ -93,7 +93,7 @@ async function sync(list, ask) {
     out.added += added;
     out.removed += removed;
   }
-  ctx.pbf?.check(list); // 配对的 PotPlayer 书签随文件夹检查一起看大小和修改时间，有变化才读（pbf.mjs）
+  ctx.pbf.check(list); // 配对的 PotPlayer 书签随文件夹检查一起看大小和修改时间，有变化才读（pbf.mjs）
   return out;
 }
 let refreshing = null;
@@ -116,7 +116,7 @@ export function refreshAll(manual) {
     const first = current && books.has(current.id) ? current : null;
     if (first) sum(await sync([first], manual));
     // 其余的书：多个窗口同时开着时，只由持有后台磁盘任务的窗口检查一次（windows.mjs）；手动刷新照常检查全部。
-    if (manual || (await (ctx.disk?.check() ?? true))) {
+    if (manual || (await ctx.disk.check())) {
       if (!manual)
         await new Promise((ok) =>
           window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 2000 }) : setTimeout(ok, 300),
@@ -127,7 +127,7 @@ export function refreshAll(manual) {
           manual,
         ),
       );
-      ctx.disk?.done();
+      ctx.disk.done();
     }
     ctx.redrawShelf();
     emit('books');

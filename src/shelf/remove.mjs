@@ -35,7 +35,7 @@ export async function remove(book) {
 // 其他窗口先停止写入，清空后自动重新载入（windows.mjs）。
 export async function clearAll() {
   if (!books.size || !(await ctx.confirm(t('confirmClear'), { danger: true }))) return;
-  await ctx.hold?.();
+  await ctx.hold();
   try {
     for (const book of books.values()) sortRequests.delete(book);
     flush();
@@ -48,7 +48,7 @@ export async function clearAll() {
     for (const id of ids) dropKey('pos:' + id);
     ctx.redrawShelf();
   } finally {
-    ctx.reloadOthers?.('clear');
+    ctx.reloadOthers('clear');
   }
 }
 export function install(c) {

@@ -4,6 +4,16 @@
 // 被淘汰的地址会失效）；这里只记各书封面的签名，封面变了（设置 / 重置、默认封面重新生成、别的窗口换了封面）时派发
 // ctx.emit('cover', book)，已显示的背景随之更新。
 // ctx.coverBg(el, book)：把封面设为元素的背景（CSS 变量 --cover 与 .has-cover），并在封面变化时自动更新。
+// 封面的缩略图键、显示签名与卡片的高宽比在这里统一定义（covercache / cover / restore 与卡片都引用）：
+// 写入封面缩略图的地方（covercache.mjs 生成默认封面、cover.mjs 设置自定义封面）写完后显式调 ctx.coverChanged(书 id)。
+export const COVER_RATIO = 1.42; // 卡片默认的高 : 宽
+export const defaultKey = (id) => id + ':cover',
+  customKey = (id) => id + ':custom';
+// 卡片显示的那份封面：有自定义封面用自定义的。
+export const coverKey = (b) => (b.customCover ? customKey(b.id) : defaultKey(b.id));
+// 封面缩略图键 → 书 id；别的键为 null。
+export const bookOfKey = (key) => /^(.*):(cover|custom)$/.exec(key)?.[1] ?? null;
+// 封面签名：显示的是哪幅画（自定义封面的设置时间、文字封面、默认封面取自哪页哪个画面来源），变了就要重取。
 export const coverSig = (b) =>
   b.customCover
     ? 'c' + b.customCover.at
@@ -15,10 +25,10 @@ export const coverSig = (b) =>
 export function install(ctx) {
   const sigs = new Map(); // 书 id → 最近一次取封面时的签名
   async function load(b) {
-    const custom = b.customCover ? await ctx.getThumb(b.id + ':custom').catch(() => null) : null;
+    const custom = b.customCover ? await ctx.getThumb(customKey(b.id)).catch(() => null) : null;
     if (custom) return custom.url;
     if (b.fp?.text) return null;
-    return (await ctx.getThumb(b.id + ':cover').catch(() => null))?.url ?? null;
+    return (await ctx.getThumb(defaultKey(b.id)).catch(() => null))?.url ?? null;
   }
   function bookCover(b) {
     if (!b) return Promise.resolve(null);
@@ -40,17 +50,11 @@ export function install(ctx) {
       }),
     );
   }
-  // 封面缩略图的写入都经 ctx.saveThumb（默认封面的后台生成、设置自定义封面）：在这里得知封面换了。
-  const save = ctx.saveThumb;
-  ctx.saveThumb = async (key, th) => {
-    await save(key, th);
-    const m = /^(.*):(cover|custom)$/.exec(key);
-    if (m) changed(m[1]);
-  };
+  // 别的窗口换了封面缩略图：本窗口也通知各处重取。
   ctx.on('thumbs', (keys) => {
     for (const k of keys) {
-      const m = /^(.*):(cover|custom)$/.exec(k);
-      if (m) changed(m[1]);
+      const id = bookOfKey(k);
+      if (id) changed(id);
     }
   });
   ctx.on('synced', (b, keys) => {

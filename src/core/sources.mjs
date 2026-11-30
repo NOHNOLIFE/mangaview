@@ -420,7 +420,7 @@ export function looseFiles(files, odd = null) {
 // 同一个文件经由不同的上级文件夹拖入时就是这样）；否则要求相对目录、文件名、修改时间相同（大小已知时也要相同）。
 // 已有的那页接上新的句柄或本次会话的文件（这也是备份导入后重新拖入散图即可恢复的方式）；只是同名的不同图片两张都保留，页名加序号区分。
 // 只比较句柄和元数据，不读图片内容。传入的页对象本身放进图集（回退模式下与本次会话的 File 绑定）。返回 Map(原页名 → 图集中的页名)。
-const sameEntry = async (a, b) =>
+export const sameEntry = async (a, b) =>
   a === b || (!!a.isSameEntry && (await timed(a, () => a.isSameEntry(b)).catch(() => false)));
 const related = (a = '', b = '') => !a || !b || a === b || a.endsWith('/' + b) || b.endsWith('/' + a);
 async function meta(p) {

@@ -1,7 +1,16 @@
 // 导入：把扫描到的文件夹建成书或并入引用它的书（add），添加为单个作品（addMerged），导入结果的提示。
 // 选择入口见 pick.mjs、添加对话框见 add.mjs、拖放见 drop.mjs；把源接到文件夹上的做法见 relink.mjs。
 import { natural, clipEnd } from '../core/model.mjs';
-import { mergeKeys, isLoose, addLooseSubs } from '../core/sources.mjs';
+import {
+  mergeKeys,
+  isLoose,
+  addLooseSubs,
+  skipped,
+  handleGroups,
+  fileGroups,
+  looseImages,
+  looseFiles,
+} from '../core/sources.mjs';
 import { t, fmt, title } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books, persist } from '../core/books.mjs';
@@ -9,7 +18,9 @@ import { normalize } from '../core/normalize.mjs';
 import { $, shelf, notice } from '../ui/dom.mjs';
 import { current, select } from '../reader/session.mjs';
 import { toolsState } from '../reader/shell.mjs';
-import { sameDir, relink, relinkAll, findMerged, rebuild } from './relink.mjs';
+import { sourceMatches, relink, linkBatch, findMerged, rebuild } from './relink.mjs';
+import { autoMatch } from './pairing.mjs';
+import { split } from './addlist.mjs';
 import { topRank } from './order.mjs';
 let ctx;
 // 新添加和重复添加（已有记录、再次导入）的书都排到列表最前：位次（order.mjs）取比所有书都靠前的值，随这次保存一起写入。
@@ -19,13 +30,25 @@ const front = () => topRank(books.values());
 // 同一个文件夹还可以是任意多本合并作品中的一卷：导入它时，这些书里的这一卷也按最新内容更新。
 // 找不到时再看过期书或缺失的卷：文件夹名和封面摘要都一致时接回原记录，标签、书签和进度随之恢复。
 // 句柄卡住（见 sources.mjs timed）时按不同处理：卡住的旧源随之算作缺失，可被新文件夹接回。
-async function refsTo(dir, title) {
+async function refsTo(group) {
   const out = [];
   for (const b of books.values())
-    for (const s of b.sources) if (s.title === title && (await sameDir(s.dir, dir))) out.push({ book: b, source: s });
+    for (const s of b.sources) if (await sourceMatches(s, group)) out.push({ book: b, source: s });
   return out;
 }
-// later：合并作品中的卷先记下，整批导入完后每本书只排序保存一次（一次导入很多卷时不反复写整本书的记录）。
+// 这个文件夹对应的已有记录：hits 是 { book, source, merged }（引用它的源，再加过期书、缺失的卷里同名同封面的）；
+// single 是其中要并入的那本单文件夹书（一个文件夹只接回一本单文件夹书；引用它的书优先）。
+async function matchGroup(group) {
+  const refs = await refsTo(group),
+    auto = await autoMatch(group),
+    hits = [
+      ...refs.map((r) => ({ book: r.book, source: r.source, merged: !!r.source.key })),
+      ...auto.map((p) => ({ book: p.book, source: p.source, merged: p.merged })),
+    ],
+    single = hits.findLast((h, i) => !h.merged && i < refs.length) ?? hits.find((h) => !h.merged);
+  return { hits, single: single?.book };
+}
+// later：合并作品中的卷先记下（linkBatch），整批导入完后每本书只排序保存一次（一次导入很多卷时不反复写整本书的记录）。
 async function addGroup(group, place = 'shelf', later = null) {
   let book;
   // 只有字幕（之后单独加入散图图集的）：与图集里已有的媒体配对，不新建图集；一个也没配上时不算添加。
@@ -35,19 +58,15 @@ async function addGroup(group, place = 'shelf', later = null) {
     await persist(book);
     return book;
   }
-  const vol = (b, s) => {
-    if (!later) return relink(b, group, s);
-    if (!later.has(b)) later.set(b, []);
-    later.get(b).push({ cand: group, source: s });
-  };
   if (group.dir) {
-    for (const r of await refsTo(group.dir, group.title))
-      if (r.source.key) await vol(r.book, r.source);
-      else book = r.book;
-    // 过期书或合并作品中缺失的卷：同名同封面的接回（一个文件夹只接回一本单文件夹书，但可同时接回多本合并作品中的卷）。
-    for (const p of (await ctx.autoMatch?.(group)) ?? [])
-      if (p.merged) await vol(p.book, p.source);
-      else book ??= p.book;
+    // 引用它的书，以及过期书或合并作品中缺失的卷（同名同封面的接回）：一个文件夹只接回一本单文件夹书，但可同时接回多本合并作品中的卷。
+    const { hits, single } = await matchGroup(group);
+    book = single;
+    for (const h of hits)
+      if (h.merged) {
+        if (later) later.add(h.book, group, h.source);
+        else await relink(h.book, group, h.source);
+      }
   }
   // 散图（title 为 null）一律加入唯一的散图图集，没有时新建。
   if (!group.title && !(book = [...books.values()].find(isLoose))) {
@@ -66,9 +85,9 @@ async function addGroup(group, place = 'shelf', later = null) {
   return book;
 }
 // 书架页正显示「书库」时导入到书库，其他情况导入到书架。书架页开着时不切换正在读的书，只提示导入结果。
-export const importPlace = () => (shelf.open && ctx.shelfView?.() === 'library' ? 'library' : 'shelf');
+export const importPlace = () => (shelf.open && ctx.shelfView() === 'library' ? 'library' : 'shelf');
 // odd：导入时跳过的、浏览器播不了的媒体文件（sources.mjs skipped），在导入结果里说明数量和扩展名；刷新不提示。
-export const oddText = (odd) =>
+const oddText = (odd) =>
   odd?.n
     ? fmt('unsupportedN', {
         n: odd.n,
@@ -92,14 +111,14 @@ function imported(list, place, odd) {
       bad ? 8000 : undefined,
     );
   else if (bad) notice(null, bad, 8000);
-  ctx.pbf?.check(list); // 后台读取配对的 PotPlayer 书签（pbf.mjs）
+  ctx.pbf.check(list); // 后台读取配对的 PotPlayer 书签（pbf.mjs）
   ctx.redrawShelf();
   emit('books');
 }
 export async function add(groups, place = importPlace(), odd = null) {
   const list = [],
     quiet = shelf.open && !!current,
-    later = new Map();
+    later = linkBatch();
   notice('scanning');
   for await (const group of groups) {
     const book = await addGroup(group, place, later);
@@ -107,7 +126,7 @@ export async function add(groups, place = importPlace(), odd = null) {
     if (!list.includes(book)) list.push(book);
     if (list.length === 1 && !quiet && current !== book) select(book);
   }
-  for (const [b, links] of later) if (books.has(b.id)) await relinkAll(b, links);
+  await later.flush();
   imported(list, place, odd);
   return list;
 }
@@ -138,17 +157,10 @@ export async function addMerged(roots, groups, place = importPlace(), odd = null
   }
   const order = mergeKeys(folders);
   // 先按普通导入的规则更新引用这些文件夹的书、接回缺失的卷（单文件夹书与合并作品可以共用一个源）；每本书只排序保存一次。
-  const links = new Map(),
-    push = (b, cand, source) => {
-      if (!links.has(b)) links.set(b, []);
-      links.get(b).push({ cand, source });
-    };
-  for (const { group } of order) {
-    if (!group.dir) continue;
-    for (const r of await refsTo(group.dir, group.title)) push(r.book, group, r.source);
-    for (const p of (await ctx.autoMatch?.(group)) ?? []) push(p.book, group, p.source);
-  }
-  for (const [b, list] of links) await relinkAll(b, list);
+  const links = linkBatch();
+  for (const { group } of order)
+    if (group.dir) for (const h of (await matchGroup(group)).hits) links.add(h.book, group, h.source);
+  await links.flush();
   let book = await findMerged(roots, folders);
   if (book) {
     book.place = place;
