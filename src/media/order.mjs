@@ -4,23 +4,15 @@
 //   自动播放（'auto'）、W / S（'walk'）开始的播完即停。
 // - 候选媒体（candidates：上一个 / 下一个媒体用）：当前书里可播放的媒体，开着影音折叠模式且书里有区段时没有自己区段的跳过。
 // - 待接手的播放请求（S.queued：自动滚动要播放的页，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
-import { pageKind } from '../core/model.mjs';
 
 export function install(ctx, S) {
-  const { players, failedPages } = S;
+  const { players } = S;
   // ---- 候选媒体：当前书里可播放的媒体（图片、播不了的跳过），按当前页序；开着影音折叠模式且书里有媒体区段时，
   // 没有自己区段的媒体也跳过（withSec：S.sectionMap 的结果）。
   function candidates(book, withSec) {
     const out = [];
     book.pages.forEach((pg, i) => {
-      const k = pageKind(pg);
-      if (
-        (k === 'video' || k === 'audio') &&
-        !pg.bad &&
-        !failedPages.has(pg) &&
-        (!withSec || withSec.get(pg.name)?.length)
-      )
-        out.push(i);
+      if (S.playable(pg) && (!withSec || withSec.get(pg.name)?.length)) out.push(i);
     });
     return out;
   }

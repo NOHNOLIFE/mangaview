@@ -22,7 +22,7 @@ extend({
 export function install(ctx, S) {
   const { t } = ctx,
     { times } = S;
-  S.only = !!ctx.transport.sectionsMedia;
+  Object.defineProperty(S, 'only', { get: () => !!ctx.transport.sectionsMedia }); // 与总控的开关同一份，不抄一份
   // 本窗口打开开关而本书没有那一类区段时提示（别的窗口同步过来的不提示）。
   ctx.on('transport', (key, local) => {
     const tr = ctx.transport,
@@ -33,7 +33,6 @@ export function install(ctx, S) {
       return;
     }
     if (key !== 'sectionsMedia') return;
-    S.only = tr.sectionsMedia;
     S.refreshAll();
     intoSections();
     if (local && S.only && book && !sectionMap(book)) ctx.notice(null, t('mvNoSections'));

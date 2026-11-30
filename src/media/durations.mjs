@@ -5,9 +5,9 @@
 // - 读取只在合并进度条开着、且画中画面板开着时进行（merge.mjs 决定，need / stop）：逐个串行（同一时间只打开一个文件），
 //   取文件（ctx.source，限时 limits.read）后用一个不在文档里的静音媒体元素（preload=metadata）只读元数据，读完即释放源与对象 URL；
 //   两个文件之间稍停（GAP），不与正文读图、播放抢硬盘。顺序从当前曲目附近开始向两边扩展（need 的 center）。
-// - 读不出时长的（打不开、超时、时长不是有限数）本次会话记为未知，不反复重试；页上记着播不了的（page.bad）不读。
+// - 读不出时长的（打不开、超时、时长不是有限数）本次会话记为未知，不反复重试；播不了的（playable：页上记着播不了的、本次会话打不开的）不读。
 // - 读到的时长去抖后保存（当前书经 ctx.view.hooks.measured，别的书经 ctx.persist）。
-// 接口（merge.mjs 用）：durations(ctx, {changed}) → {known(页) → 秒 | null, need([{book, page}], center), stop(), busy()}；
+// 接口（merge.mjs 用）：durations(ctx, {changed, playable?}) → {known(页) → 秒 | null, need([{book, page}], center), stop(), busy()}；
 // changed() 在读到一个时长（或确定读不出）之后调用。
 import { withTimeout } from '../core/async.mjs';
 import { pageKind } from '../core/model.mjs';
@@ -43,7 +43,7 @@ async function probe(file, kind) {
   }
 }
 
-export function durations(ctx, { changed = () => {} } = {}) {
+export function durations(ctx, { changed = () => {}, playable = (page) => !page.bad } = {}) {
   const failed = new WeakSet(); // 本次会话读不出时长的页
   let queue = [],
     running = false;
@@ -63,7 +63,7 @@ export function durations(ctx, { changed = () => {} } = {}) {
   }
   async function read(book, page) {
     const have = knownLength(page);
-    if (have != null || failed.has(page) || page.bad) return have;
+    if (have != null || failed.has(page) || !playable(page)) return have;
     let d = null;
     try {
       const file = await withTimeout(
@@ -82,7 +82,7 @@ export function durations(ctx, { changed = () => {} } = {}) {
     }
     return d;
   }
-  const wanted = (e) => knownLength(e.page) == null && !failed.has(e.page) && !e.page.bad;
+  const wanted = (e) => knownLength(e.page) == null && !failed.has(e.page) && playable(e.page);
   async function pump() {
     if (running) return;
     running = true;

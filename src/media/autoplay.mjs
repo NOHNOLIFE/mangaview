@@ -67,8 +67,7 @@ export function install(ctx, S) {
     if (!book || !allowed() || ctx.transport.running || starts.length !== book.pages.length + 1) return null;
     const videos = [];
     book.pages.forEach((pg, i) => {
-      if (pageKind(pg) === 'video' && !pg.bad && !S.failedPages.has(pg))
-        videos.push({ mid: (starts[i] + starts[i + 1]) / 2 });
+      if (pageKind(pg) === 'video' && S.playable(pg)) videos.push({ mid: (starts[i] + starts[i + 1]) / 2 });
     });
     if (!videos.length) return null;
     const top = ctx.view.top,

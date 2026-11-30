@@ -39,7 +39,7 @@
 //   否则阅读焦点所在的页的播放器）：书签快捷键、右键书签面板。
 // - 自动滚动开始时先播哪个、空格作用于哪个（pick：阅读焦点是能播放的视频、音频时是它的播放器，否则为 null）。
 import { extend } from '../core/lang.mjs';
-import { pageKind, at } from '../core/model.mjs';
+import { pageKind, isAv, at } from '../core/model.mjs';
 import { selectAfter, focusAt, fileTarget, markTarget } from '../core/selection.mjs';
 
 extend({
@@ -89,7 +89,6 @@ export function install(ctx, S) {
   function awayOf(p) {
     if (!p.away) {
       p.away = make('button', 'mv-away');
-      p.away.type = 'button';
       p.away.append(make('span', 'mv-away-text'));
       p.away.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -326,7 +325,7 @@ export function install(ctx, S) {
     if (i < 0) return null;
     const page = book.pages[i],
       kind = pageKind(page),
-      player = kind === 'video' || kind === 'audio' ? S.find(book, page) : null;
+      player = isAv(kind) ? S.find(book, page) : null;
     return { book, page, i, kind, player };
   }
   // 显示：焦点所在的媒体页节点带 .mv-focus；焦点变了派发 'focus'，当前文件随之更新。每帧至多一次（focusSoon）。
@@ -340,7 +339,7 @@ export function install(ctx, S) {
       i = focusIndex(),
       page = i >= 0 ? book.pages[i] : null,
       kind = page && pageKind(page),
-      node = ((kind === 'video' || kind === 'audio') && ctx.view.panes?.[0]?.slots?.get(i)) || null;
+      node = (isAv(kind) && ctx.view.panes?.[0]?.slots?.get(i)) || null;
     if (node !== marked) {
       marked?.classList.remove('mv-focus');
       marked = node;
@@ -370,8 +369,6 @@ export function install(ctx, S) {
       own = !!tr && tr.book === ctx.current && inView(tr);
     return usable(markTarget(tr, { inBook: own, inView: own }, own || !ctx.current ? null : focusFile()?.player));
   }
-  // 能播放的视频、音频（没有记为播不了）。
-  const playable = (page) => ['video', 'audio'].includes(pageKind(page)) && !page.bad && !S.failedPages.has(page);
   // ---- 全屏的当前曲目不在正文里：页节点临时挂到阅读区里（铺满窗口），取下时媒体元素先回停放处（同一任务内，不中断）。
   function lift(p) {
     if (!p || hosted(p) || p.lifted) return;
@@ -390,7 +387,7 @@ export function install(ctx, S) {
   // 阅读焦点是能播放的视频、音频时为它的播放器，否则为 null。
   const pick = () => {
     const f = ctx.current ? focusFile() : null;
-    return f?.player && f.player.state !== 'failed' && playable(f.page) ? f.player : null;
+    return f?.player && f.player.state !== 'failed' && S.playable(f.page) ? f.player : null;
   };
   Object.assign(S, {
     hosted,

@@ -28,6 +28,7 @@
 // track 当前曲目、显示位置与当前文件；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接；
 // queue 播放列表；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装）。
+import { isAvPage } from '../core/model.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { install as volume } from './volume.mjs';
 import { install as order } from './order.mjs';
@@ -66,7 +67,7 @@ export function install(ctx) {
   // queued 待接手的播放请求、track 当前曲目（track.mjs）、api 播放器对外的操作；
   // volume / muted（volume.mjs）、only（sections.mjs）由各子模块维护。函数由各子模块安装时登记，经 S 互相调用。
   // S 的全部成员（按安装的子模块登记，函数调用时才取，所以子模块之间不必关心安装先后）：
-  //   状态与登记：players times controls decorators failedPages queued track api；all() find(书, 页)；
+  //   状态与登记：players times controls decorators failedPages queued track api；all() find(书, 页) playable(页)；
   //   volume.mjs：volume muted setVolume setMuted volIcon；order.mjs：candidates finished claim claimNow fresh；
   //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos remember；hud.mjs：hud makeHud；
   //   tile.mjs：tile；shell.mjs：button build layoutControls fitter makeBar makeTime paintBar timeWidth sizeTime progress render decorate refreshAll
@@ -84,6 +85,8 @@ export function install(ctx) {
     queued: null, // 自动滚动要播放的页 {page,time,play,hop,by}：该页的播放器出现在视窗里时接手
     track: null,
   };
+  // 能播放的视频、音频页：是影音类型，没有记为播不了（page.bad），本次会话里也没打不开过。各处判断「能不能停下来播放」都经它。
+  S.playable = (page) => isAvPage(page) && !page.bad && !S.failedPages.has(page);
   // 全部活着的播放器：正文里的，加上停放中的当前曲目（只有它可以不在正文里）。
   S.all = () => {
     const out = [...players.values()],

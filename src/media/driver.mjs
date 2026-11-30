@@ -15,7 +15,7 @@
 //   都不是时在本书里按页序滑到上一个 / 下一个媒体居中、落焦（ctx.motion，两端相接，被折叠的跳过），不播放、不选中。
 // - 播放速率 ctx.transport.playRate 作用于所有媒体元素（含之后加载的），变速不变调（preservesPitch 保持默认）。
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）；变化时派发 ctx.emit('media', 字段名)。
-import { pageKind } from '../core/model.mjs';
+import { isAvPage } from '../core/model.mjs';
 import { stepIn } from '../core/playlist.mjs';
 
 export function install(ctx, S) {
@@ -75,7 +75,7 @@ export function install(ctx, S) {
   const playerAt = (page) => [...players.values()].find((p) => p.page === page && p.book === ctx.current);
   const run = {
     // 能否停下来播放：视频、音频，且没有记为播不了。
-    playable: (page) => ['video', 'audio'].includes(pageKind(page)) && !page.bad && !S.failedPages.has(page),
+    playable: (page) => S.playable(page),
     allowed, // 媒体一侧的区段筛选（见上），停靠媒体用（reader/autoscroll.mjs docks）
     // 开始运行时先播哪一个：阅读焦点是能播放的媒体就是它（在播放的接着播；刚播完的当前曲目除外）；否则为 null（直接滚动）。
     first() {
@@ -211,7 +211,7 @@ export function install(ctx, S) {
     volIcon: () => S.volIcon(),
     step,
     canStep: (d) => (queueMode() ? ctx.media.queue.canStep(d) : target(d) != null),
-    hasMedia: (book) => !!book?.pages.some((pg) => ['video', 'audio'].includes(pageKind(pg))),
+    hasMedia: (book) => !!book?.pages.some(isAvPage),
     // 有没有当前曲目（总控栏右区的禁用规则用）。
     hasTrack: () => !!S.track,
     run,

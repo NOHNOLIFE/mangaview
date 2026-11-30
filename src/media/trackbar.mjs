@@ -22,6 +22,7 @@
 //   names：{head, name, tools, line, play, time} 各元素另带的类名；button(id, 图标, 文案 key, 动作) → 按钮元素；
 //   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)、locate(文件)；playable(文件)：播放键可用与否（默认要有播放器）；
 //   after()：按钮点击之后（宿主重画）。
+import { isAv } from '../core/model.mjs';
 import { fileName } from '../reader/view.mjs';
 import { length, sig, has } from '../core/timeline.mjs';
 import { extend } from '../core/lang.mjs';
@@ -58,7 +59,6 @@ export function trackBar(
   };
   let tg = null; // 显示的文件 {book, page, kind, player}
   const player = () => tg?.player ?? null;
-  const isMedia = (f) => f?.kind === 'video' || f?.kind === 'audio';
 
   // ---- DOM
   const head = make('div', 'tb-head ' + names.head),
@@ -114,7 +114,7 @@ export function trackBar(
       shownPage = tg?.page ?? null;
       if (shownPage) {
         const f = tg;
-        name.replaceChildren(fileName(f.page, isMedia(f) && locate ? () => locate(f) : null));
+        name.replaceChildren(fileName(f.page, isAv(f?.kind) && locate ? () => locate(f) : null));
       } else name.replaceChildren();
     }
     if (tg?.kind !== shownKind) {
@@ -135,7 +135,7 @@ export function trackBar(
     time.sync(p);
     line.classList.toggle('playing', on);
     line.classList.toggle('sec-only', !!p?.node?.classList.contains('sec-only'));
-    line.classList.toggle('tb-void', !p || !isMedia(tg));
+    line.classList.toggle('tb-void', !p || !isAv(tg?.kind));
     for (const id of MARKS) {
       const b = buttons[id],
         c = control(id),

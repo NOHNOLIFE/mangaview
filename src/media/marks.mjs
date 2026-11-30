@@ -138,7 +138,6 @@ export function install(ctx, S) {
     }
     function marker(u, s, kind, tip, file, sec) {
       const b = make('button', 'mv-mk ' + kind);
-      b.type = 'button';
       b.setAttribute('aria-label', tip);
       b.style.left = pct(u);
       b.dataset.t = s;

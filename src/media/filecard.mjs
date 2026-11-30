@@ -24,7 +24,7 @@
 //   （ctx.frames：播放位置的画面 > 最早的书签 > 片长约 10% 处；已有的直接用，没有时按「指向的」一档立即生成（插队，正在播放也生成），
 //   生成中显示类型图标占位，完成后就地换上；指向别的项或收起时没开始的请求作废），音频是它的图（art.mjs）。
 //   小图变了（'thumbs' 事件，含别的窗口）时正显示的详情框就地换上新的。其他详情框不带图。
-import { shownName, pageKind, clock } from '../core/model.mjs';
+import { shownName, pageKind, isAvPage, clock } from '../core/model.mjs';
 import { midLines, fitLines } from '../reader/view.mjs';
 import { audioArt } from './art.mjs';
 import { union } from '../core/sections.mjs';
@@ -33,7 +33,7 @@ import { whole, ofRanges, length, toAxis } from '../core/timeline.mjs';
 const GAP = 8,
   EDGE = 4,
   TICK = 250; // 正在播放时刷新进度的间隔（毫秒）
-const isMedia = (page) => !!page && pageKind(page) !== 'image';
+const isAv = (page) => !!page && isAvPage(page);
 
 export function install(ctx) {
   const { t, make, icon } = ctx;
@@ -79,7 +79,7 @@ export function install(ctx) {
       (a.mark?.id ?? null) === (b.mark?.id ?? null) &&
       !!a.mark?.end === !!b.mark?.end;
     function show(el, info, box = null) {
-      if (!el?.isConnected || !info?.book || !isMedia(info.page)) return hide();
+      if (!el?.isConnected || !info?.book || !isAv(info.page)) return hide();
       const next = { el, book: info.book, page: info.page, mark: info.mark ?? null, box };
       if (cur && same(cur, next) && card?.matches(':popover-open')) {
         cur.box = box;
@@ -245,7 +245,7 @@ export function install(ctx) {
           return;
         }
         const info = target?.nodeType === 1 ? resolve(target) : null;
-        if (info?.el && isMedia(info.page)) show(info.el, info, box);
+        if (info?.el && isAv(info.page)) show(info.el, info, box);
         else if (cur?.box === box) hide();
       };
       const recheck = () => {
