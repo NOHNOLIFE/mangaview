@@ -5,7 +5,7 @@
 // 「删除已选书籍 N」（先确认（ctx.confirm，危险操作），只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选书籍 N」），
 // 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。
 import { extend } from '../core/lang.mjs';
-import { $, say } from '../ui/dom.mjs';
+import { $, say, copy } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { discardAll } from './remove.mjs';
 
@@ -113,7 +113,7 @@ export function install(ctx, S) {
       acts.append(el);
       n++;
     };
-    if (list.length) btn('copy', fmt('bulkCopy', { n: list.length }), () => ctx.copy(list.map(ctx.title).join('\n')));
+    if (list.length) btn('copy', fmt('bulkCopy', { n: list.length }), () => copy(list.map(ctx.title).join('\n')));
     if (list.length) btn('to-top', fmt('bulkTop', { n: list.length }), () => S.toTop(list));
     const removeItem = () =>
       btn('trash', fmt('bulkRemove', { n: list.length }), () => removePicked(S.pickedBooks()), 'danger');

@@ -5,23 +5,10 @@ import { thumbs } from './core/store.mjs';
 import { source } from './core/sources.mjs';
 import { t, fmt, title, lang } from './core/locale.mjs';
 import { listeners, emit } from './core/events.mjs';
-import { expired, lostSources, probeAll } from './core/status.mjs';
+import { expired, probeAll } from './core/status.mjs';
 import { prefs, prefix, get, put } from './core/prefs.mjs';
 import { books, persist, load } from './core/books.mjs';
-import {
-  main,
-  shelf,
-  make,
-  icon,
-  iconButton,
-  safe,
-  sayKey,
-  fade,
-  showing,
-  settled,
-  copy,
-  holdRing,
-} from './ui/dom.mjs';
+import { main, shelf, make, icon, iconButton, safe, sayKey, fade, showing, settled, holdRing } from './ui/dom.mjs';
 import { confirm } from './ui/confirm.mjs';
 import { getThumb, saveThumb, makeThumb } from './reader/thumbs.mjs';
 import { installFrames } from './reader/frames.mjs';
@@ -30,7 +17,6 @@ import { localize, accessState, markProbed } from './reader/shell.mjs';
 import { actions } from './reader/actions.mjs';
 import { bindBar } from './reader/toolbar.mjs';
 import { refreshAll } from './shelf/refresh.mjs';
-import { remove } from './shelf/remove.mjs';
 import { install as prefsSync } from './core/prefs.mjs';
 import { install as bookStore } from './core/books.mjs';
 import { install as session } from './reader/session.mjs';
@@ -46,7 +32,7 @@ import { install as folderRefresh } from './shelf/refresh.mjs';
 import { install as bookRemove } from './shelf/remove.mjs';
 import { install as actionTable } from './reader/actions.mjs';
 import { install as dragScroll } from './ui/dragscroll.mjs';
-import { install as tapInput } from './reader/nav.mjs';
+import { install as readerNav } from './reader/nav.mjs';
 import { install as keyInput } from './reader/keys.mjs';
 import { install as windows } from './core/windows.mjs';
 import { install as shelfUI } from './shelf/shelf.mjs';
@@ -92,9 +78,6 @@ const ctx = {
   actions,
   // ---- 书的状态（core/status.mjs）
   expired,
-  lostSources,
-  // ---- 刷新、删除（shelf/）
-  remove,
   // ---- 文案与界面小工具（core/locale.mjs、reader/shell.mjs、ui/dom.mjs）
   get lang() {
     return lang;
@@ -107,7 +90,6 @@ const ctx = {
   icon,
   iconButton,
   safe,
-  copy,
   confirm, // ui/confirm.mjs：自绘确认框，不用浏览器原生的 confirm
   ring,
   fade,
@@ -134,7 +116,7 @@ const ctx = {
   matchFilter: () => true, // 书架页（shelf/）：是否符合书架页的筛选条件
   drawShelf() {}, // 书架页（shelf/）：重绘书架页
   redrawShelf() {
-    if (shelf.open) ctx.drawShelf();
+    ctx.drawShelf(); // 书架没打开时 draw 什么也不做
   },
 };
 // 其余成员由各模块安装时添加：
@@ -160,7 +142,7 @@ bookRemove(ctx);
 actionTable(ctx);
 bindBar();
 dragScroll();
-tapInput(ctx);
+readerNav(ctx);
 keyInput(ctx);
 // 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}，各模块在 install 里登记到 ctx.settings；
 // 开关用 panels/settings.mjs 的 toggle 登记（偏好与条目一处完成）。

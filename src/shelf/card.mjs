@@ -4,6 +4,7 @@
 import { extend } from '../core/lang.mjs';
 import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
 import { $ } from '../ui/dom.mjs';
+import { lostSources } from '../core/status.mjs';
 import { kindIcon } from '../core/model.mjs';
 import { COVER_RATIO, coverKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.mjs';
 import { readRatio as readOf } from '../reader/session.mjs';
@@ -95,7 +96,7 @@ export function install(ctx, S) {
       ctx.title(b),
       pagesOf(b),
       [...kindsOf(b)].join(),
-      ctx.expired(b) ? 'x' : Math.round(readRatio(b) * 100) + '/' + ctx.lostSources(b),
+      ctx.expired(b) ? 'x' : Math.round(readRatio(b) * 100) + '/' + lostSources(b),
       tagsOf(b).join('\x01'),
       b.place,
       b === ctx.current,
@@ -180,7 +181,7 @@ export function install(ctx, S) {
       pick.append(bar);
     }
     if (b === ctx.current) pick.append(make('span', 'badge', t('nowReading')));
-    const lost = ex ? 0 : ctx.lostSources(b);
+    const lost = ex ? 0 : lostSources(b);
     if (lost) {
       const w = make('span', 'part');
       w.title = fmt('partN', { n: lost });

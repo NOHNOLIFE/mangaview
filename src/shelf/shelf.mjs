@@ -8,7 +8,7 @@
 // 「改完之后」的收尾（重画并通知）统一经 S.changed，单本书的变化经 S.cardChanged，键盘输入引起的重画经 S.drawSoon（每帧至多一次）。
 import { extend } from '../core/lang.mjs';
 import { addIcons } from '../ui/icons.mjs';
-import { $, say } from '../ui/dom.mjs';
+import { $, say, copy } from '../ui/dom.mjs';
 import { listOf } from '../core/reading.mjs';
 import { viewButton } from '../ui/viewmode.mjs';
 import { install as sorting } from './sort.mjs';
@@ -267,7 +267,7 @@ export function install(ctx) {
   ctx.drawShelf = draw;
   ctx.shelfView = () => S.view;
   ctx.clearFilters = clearFilters;
-  ctx.actions.copy = () => ctx.copy(filtered().map(ctx.title).join('\n'));
+  ctx.actions.copy = () => copy(filtered().map(ctx.title).join('\n'));
 
   tags(ctx, S);
   restore(ctx, S);
