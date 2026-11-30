@@ -1,5 +1,5 @@
 // 文件详情框（可复用）：视频、音频在列表里悬停或键盘聚焦时立即弹出，取代 title 提示。用于缩略图栏、全屏缩略图、书签面板、书架书签、
-// 全屏书签、选择起点（以及播放列表）。
+// 全屏书签（以及播放列表）。
 // 内容：文件名（不带路径，类型图标在首行开头，最多两行，放不下时省略中间、保留结尾：ui/names.mjs 的 midLines / fitLines）、
 // 一条进度条，滑块在上次播放的位置（正在播放时为强调色、实时更新），条上画出该文件的全部书签（进度条是 ctx.player.seekBar / paintBar，
 // 标记是 ctx.marks.drawBar，与播放器同一画法，页带时间范围时同样只显示这一段）；不读文件，时长未知时不画进度条。宽度固定（filecard.css），不随名称长短变化。
@@ -83,7 +83,7 @@ export function install(ctx) {
       if (!card) build();
       cur = next;
       render(true);
-      // 重新放进 top layer：之后才打开的对话框（全屏界面、选择起点）也盖不住它。
+      // 重新放进 top layer：之后才打开的对话框（全屏界面、对话框）也盖不住它。
       if (card.matches(':popover-open')) card.hidePopover();
       card.showPopover();
       fit();

@@ -407,7 +407,7 @@ async function overviewMarks(word, max) {
     await H.until(() => shelfOverview.open);
     await H.frame();
   });
-  // 列表只建可见范围（2.2.6 起）：结果数取位置文字里的总数（书签数，不含区段书签那一项），另记文档里的格子数。
+  // 列表只建可见范围（2.2.6 起）：结果数取位置文字里的总数（书签数），另记文档里的格子数。
   const results = () => +(/\/\s*(\d+)/.exec(shelfOverview.querySelector('.ov-pos').textContent)?.[1] ?? 0);
   const sections = shelfOverview.querySelectorAll('.ov-sec').length,
     items = shelfOverview.querySelectorAll('.ov-item').length,

@@ -56,7 +56,7 @@ test('without forced cuts: adjacent whole items, closest to T, at most 1.2 T', (
   // 允许略超（≤ 1.2T）：20 + 15 = 35。
   assert.deepEqual(shape(stitch([W(20), W(15)], 30)), [[0, 1]]);
   assert.deepEqual(shape(stitch([W(20), W(17)], 30)), [[0], [1]]);
-  // 区段：项的时间轴是区段的并集，span 为实际时间。
+  // 带时间范围的项：项的时间轴是各时间段的并集，span 为实际时间。
   const s = stitch(
     [
       [
@@ -160,7 +160,7 @@ test('finding the segment by item and time', () => {
   assert.equal(find(1, 30), 2, 'a cut belongs to the next segment');
   assert.equal(find(1, 99), 2);
   assert.equal(find(5, 0), -1);
-  // 区段之间的空隙：取后面那个 span 的段。
+  // 时间段之间的空隙：取后面那个 span 的段。
   const s2 = stitch(
       [
         [

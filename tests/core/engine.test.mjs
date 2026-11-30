@@ -333,7 +333,7 @@ test('mixed mode: a media page right after the one that finished is positioned d
   assert.deepEqual(chained(stops, 2), { type: 'play', i: 3, to: 1600 });
   // 第 3 页之后隔着图片（第 4、5 页）：照常滚动
   assert.equal(chained(stops, 3), null);
-  // 下一页是媒体但不在要播的里（影音折叠模式下没有区段、播不了被跳过）：照常
+  // 下一页是媒体但不在要播的里（影音模式下播不了的被跳过）：照常
   assert.equal(chained(stops, 3, new Set()), null);
   assert.equal(chained(stops, 2, new Set([3])), null);
   // 最后一个媒体之后：照常（书末由 next 处理）

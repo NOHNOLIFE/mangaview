@@ -106,7 +106,7 @@ test('循环：单文件 / 本书（默认）/ 跨书三态（按这个顺序轮
   for (const v of [null, undefined, '', 'none', true, 3]) assert.equal(loopOf(v), 'book');
 });
 
-test('控制行排布：自动滚动在正中，左半边是切书与书首 / 书尾 + 滚动速率、滚动模式，右半边是单文件模式、循环、自动播放 + 固定；没有折叠模式与媒体控件', () => {
+test('控制行排布：自动滚动在正中，左半边是切书与书首 / 书尾 + 滚动速率、滚动模式，右半边是单文件模式、循环、自动播放 + 固定；没有媒体控件', () => {
   assert.equal(ROW.run, 'play');
   assert.deepEqual(ROW.left, ['prevBook', 'toStart', 'toEnd', 'nextBook']);
   assert.deepEqual(ROW.midLeft, ['scrollRate', 'mode']);

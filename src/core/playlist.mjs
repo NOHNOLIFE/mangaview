@@ -133,7 +133,7 @@ export const timeOrder =
     if (kx && x !== y) return desc ? y - x : x - y;
     return tie(a, b);
   };
-// 整理书籍顺序：同一本书的项归并成连续的一段（段内保持原来的先后），各段按 cmp(书a, 书b) 排列，相同时按在列表里第一次出现的先后。
+// 整理书的顺序：同一本书的项归并成连续的一段（段内保持原来的先后），各段按 cmp(书a, 书b) 排列，相同时按在列表里第一次出现的先后。
 export function groupBooks(items, cmp) {
   const groups = new Map();
   for (const x of items) {

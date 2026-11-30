@@ -369,8 +369,8 @@
     width: auto;
   }
 }
-/* 搜索框旁的「过滤」：类型开关（图片 / 视频 / 音频）在它正上方的二级弹出层里（ui/hoverpop.mjs，popover，不参与标题行的布局），
-   开着的类型高亮（.icon-btn[aria-pressed]），有类型开着时「过滤」也显示为按下。 */
+/* 搜索框旁的「筛选」：类型开关（图片 / 视频 / 音频）在它正上方的二级弹出层里（ui/hoverpop.mjs，popover，不参与标题行的布局），
+   开着的类型高亮（.icon-btn[aria-pressed]），有类型开着时「筛选」也显示为按下。 */
 .ov-kinds {
   padding: 4px;
 }

@@ -1,5 +1,5 @@
 // 自动滚动（上半）：图片模式只匀速滚动、混合模式的滚动与停下播放、暂停与继续、书末的循环（本书 / 跨书）、手动操作不打断运行、低速不卡住。
-// 折叠模式、未运行时的自动播放、单文件模式 × 运行见 transportfold.browser.mjs（拆成两个文件，并行时不拖长总时间）。
+// 图片 / 影音模式的折叠、未运行时的自动播放、单文件模式 × 运行见 transportfold.browser.mjs（拆成两个文件，并行时不拖长总时间）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';

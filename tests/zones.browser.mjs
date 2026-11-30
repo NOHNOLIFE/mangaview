@@ -121,7 +121,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   assert.deepEqual([z.names.slice(0, 5), z.cur], [['Five', 'Four', 'Tri', 'Duo', 'Solo'], 2]);
   z = await pick('Solo');
   assert.deepEqual([z.names.slice(0, 5), z.cur], [['Tri', 'Duo', 'Solo', 'Five', 'Four'], 2], 'Wraps round at the end');
-  // 与「下一本」同一规则：折叠规则生效时只放符合的书（图片折叠模式下整本被折叠的书不在其中）。
+  // 与「下一本」同一规则：折叠规则生效时只放符合的书（图片模式下整本被折叠的书不在其中）。
   await js(`mvCtx.select([...mvCtx.books.values()].find(b=>b.title==='Tri'))`);
   await wait(() => js(`bookTitle.textContent==='Tri'`), 'Tri');
   // 书尾：露出底部保险区「已看完」；进度到末页即 100%，与保险区无关。

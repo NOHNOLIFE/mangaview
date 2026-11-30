@@ -126,7 +126,7 @@ try {
     await ready(name);
   };
 
-  // 一本混排的书：图片、两段视频、两段音频（音频长一些，测试「剩余不足 5 秒清除位置」和区段）。
+  // 一本混排的书：图片、两段视频、两段音频（音频长一些，测试「剩余不足 5 秒清除位置」）。
   await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Media',{create:true});
     const svg=(w,h,c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});
     await mvMedia.write(dir,'01.svg',svg(600,900,'teal'));
@@ -141,7 +141,7 @@ try {
   // 添加书签的步骤里不让自动播放插手（由 media.browser.mjs 覆盖）；跳转书签时再打开。
   await js(`localStorage.setItem('mv2:autoplay','false')`);
 
-  // ---- 总控栏上的播放顺序、循环、折叠模式按钮（设置类偏好，持久化，跨窗口同步）；面板上只有与该文件有关的按钮。
+  // ---- 总控栏上的循环（设置类偏好，持久化，跨窗口同步）；音频卡片上只有与该文件有关的按钮。
   await toPageReady('03 long.wav');
   assert.deepEqual(
     await js(`[...node('03 long.wav').querySelectorAll('[data-control]')].map(b=>b.dataset.control).sort()`),

@@ -10,12 +10,11 @@ import { install as origin } from './origin.mjs';
 import { install as dock } from './dock.mjs';
 import { install as playerMarks } from '../media/marks.mjs';
 import { install as pageMarkers } from './pagemarks.mjs';
-// 书签：book.bookmarks=[{id,page,f,created,end?,name?}]：page 是书签所在页的页名（引用 book.pages[].name，重新排序后仍有效），name 是书签的显示名，
+// 书签：book.bookmarks=[{id,page,f,created,name?}]：page 是书签所在页的页名（引用 book.pages[].name，重新排序后仍有效），name 是书签的显示名，
 // created 是创建时间（毫秒时间戳）。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
 // 媒体（视频、音频）书签记录时间点而不是页内位置：{id,page,t(秒，毫秒精度),created,name,named?,pbfName?,from?}。
 // 名称（names.mjs）：name 为完整的名称字符串，媒体书签都有，图片书签只在手动改名后有；named：手动改过；pbfName：.pbf 里的原名（pbf.mjs）；from：来源（'pbf'）。
-// 旧存档里的 end 字段（区段书签的终点）不再读写，也不转换。
-// 「标记范围」取代了区段书签：入口（长按 Shift+F / Shift+Enter、书签面板与文件行的按钮）调用 ctx.marks.markRange，它转给 ctx.range.mark（marks/range.mjs，规则在 core/range.mjs，
+// 每个书签都是单个的位置（没有终点）。范围由「标记范围」定出（两次触发，随即添加到虚拟书）：入口（长按 Shift+F / Shift+Enter、书签面板与文件行的按钮）调用 ctx.marks.markRange，它转给 ctx.range.mark（marks/range.mjs，规则在 core/range.mjs，
 // 添加对话框在 marks/addto.mjs）；虚拟书的页上还有「在原书中显示」（origin.mjs）。
 // 本文件是书签功能的入口：文案、图标、按顺序安装各子模块（共享对象 S 上登记彼此要用的函数与状态），登记跨子模块的事件，对外提供 ctx.marks。
 // 共享对象 S 的成员（提供者 → 成员；各子模块按下面的顺序安装，后装的成员在使用处才取，安装时只有先装的可用）：
@@ -157,8 +156,6 @@ export function install(ctx) {
   // originLook(书, 页) → {shown, why, label}、showOrigin(书, 页, 播放器?)：「在原书中显示」按钮的状态与动作（origin.mjs，按钮在 media/trackbar.mjs 的 markKit 里）。
   // 折叠块（全屏书架书签用）：hides(book) 这本书里所在页被折叠的项（判断函数，没有折叠为 null）、folds(项, hides) 合并、
   // foldItem(book, 一串项, 类名) 列表里的折叠块（tile.mjs）。
-  // 下面标「待统筹删除」的成员是区段书签退役后别组的文件还在用的，只留一个不起作用的版本：entries（原样返回）、spans（空）、ranges（空数组）、
-  // mediaRanges（空表）、sectionable（真）、sectionHint（空串）、canSection（真）。
   ctx.marks = {
     list,
     pages: pageMarks,

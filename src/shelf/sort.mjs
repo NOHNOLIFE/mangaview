@@ -3,7 +3,7 @@
 // - 整理顺序（工具条的排序按钮）：按添加时间、文件夹时间或名称把对象排好一次——多选时是已选的书，否则是当前列表里筛选出的全部书；
 //   只在这些书原有的位置之间重排。按文件夹时间整理时先读完还没有文件夹时间的书（只读文件元数据，串行，显示进度），读完后一次排好，
 //   其间列表不动；再次整理即放弃上一次未完成的。
-//   读文件夹时间的 readTimes 也给播放列表的「整理书籍顺序 · 文件夹时间」用（ctx.readFolderTimes(书, active)）。
+//   读文件夹时间的 readTimes 也给播放列表的「整理书的顺序 · 文件夹时间」用（ctx.readFolderTimes(书, active)）。
 // - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）、移入书架 / 书库（S.move，卡片按钮与批量操作菜单）；重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
 import { natural } from '../core/model.mjs';
 import { readMissingTimes } from '../core/sources.mjs';

@@ -8,7 +8,7 @@
 //   画中画在「标记范围」之后、「固定」之前：setTools 的 {origin: 'mark'}）。
 //   两个按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
 //   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）。
-// - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签与区段标记、悬停预览 peek.mjs）、
+// - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签标记、悬停预览 peek.mjs）、
 //   时间（seekbar.mjs makeTime：「轴上的位置 / 轴总长」，悬停换成快退 / 快进，提示在宿主给的浮层里）。
 //   没有播放器、或文件不是视频 / 音频时带 .tb-void（文件栏据此只隐藏、不让位）；播放中带 .playing。
 // - 进度条的时间轴（core/timeline.mjs）：显示的是当前曲目、且 ctx.media.merge?.timelineOf?.(播放器) 返回含它的 {spans} 时用这条
@@ -226,7 +226,7 @@ export function trackBar(
     kit.states();
     layoutTools();
   }
-  // 进度与时间；时间轴变了（读到时长、区段变化、合并段变化）时按轴长重设时间的宽度、重画书签标记。返回时间轴是否变了。
+  // 进度与时间；时间轴变了（读到时长、时间范围变化、合并段变化）时按轴长重设时间的宽度、重画书签标记。返回时间轴是否变了。
   function progress() {
     const p = player(),
       text = P().paintBar(seek, p);
