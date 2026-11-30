@@ -16,7 +16,6 @@ export function install(ctx, S) {
   const needs = (...a) => S.needs(...a);
   const queue = (...a) => S.queue(...a);
   const ensureCover = (...a) => S.ensureCover(...a);
-  const picOf = (...a) => S.picOf(...a);
   const picFresh = (...a) => S.picFresh(...a);
   const relayoutSoon = (...a) => S.relayoutSoon(...a);
   const mark = (...a) => S.mark(...a);
@@ -32,7 +31,7 @@ export function install(ctx, S) {
       ? 'c' + b.customCover.at
       : [
           b.fp?.cover?.hash ?? '',
-          picOf(b.fp) ?? '',
+          b.fp?.pic ?? '',
           b.fp?.src ?? '',
           b.fp?.text ? 't' + ctx.title(b) : '',
           ctx.expired(b) || picFresh(b) ? '' : '~',

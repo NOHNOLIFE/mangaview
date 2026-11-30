@@ -1,7 +1,8 @@
 import { extend } from '../core/lang.mjs';
 import { forget, grabFrame, frameOf } from '../reader/thumbs.mjs';
 import { pageKind, at } from '../core/model.mjs';
-import { install as bookCover } from './bookcover.mjs';
+import { expired } from '../core/status.mjs';
+import { install as bookCover, COVER_RATIO, customKey } from './bookcover.mjs';
 import { addIcons } from '../ui/icons.mjs';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
 // 「设置为封面」（ctx.actions.setCover，书签面板的小按钮；可用与否见 ctx.canSetCover）：不必先有书签，直接以当前画面作自定义封面。
@@ -26,14 +27,12 @@ extend({
     '기본 표지로 되돌렸습니다',
   ],
 });
-// 封面按卡片的默认比例（高:宽 = 1.42，shelf.mjs）从书签所在的图上截取：整宽，以书签的页内位置为中心；图比这更矮就取整张。尺寸未知时取整张。
-const RATIO = 1.42;
-export function cropFor(page, f) {
+// 封面按卡片的默认比例（高:宽 = COVER_RATIO，bookcover.mjs）从书签所在的图上截取：整宽，以书签的页内位置为中心；图比这更矮就取整张。尺寸未知时取整张。
+function cropFor(page, f) {
   if (!page?.w || !page?.h) return null;
-  const h = Math.min(page.h, Math.round(page.w * RATIO));
+  const h = Math.min(page.h, Math.round(page.w * COVER_RATIO));
   return { x: 0, y: Math.round(Math.min(page.h - h, Math.max(0, f * page.h - h / 2))), w: page.w, h };
 }
-export const customKey = (book) => book.id + ':custom';
 export function install(ctx) {
   const { t, make, notice } = ctx;
   bookCover(ctx);
@@ -47,10 +46,9 @@ export function install(ctx) {
     hint = make('p', 'cp-hint empty'),
     grid = make('div', 'cp-grid'),
     foot = make('div', 'cp-foot'),
-    resetBtn = make('button', '');
+    resetBtn = make('button');
   title.id = 'coverTitle';
   dialog.setAttribute('aria-labelledby', 'coverTitle');
-  resetBtn.type = 'button';
   const head = make('header'),
     heading = make('div', 'cp-title');
   heading.append(title, name);
@@ -71,18 +69,17 @@ export function install(ctx) {
     resetBtn.textContent = t('coverReset');
     resetBtn.disabled = !b.customCover;
     // 音频书签没有画面，不列出；视频书签用书签时间点的画面。
-    const items = (ctx.marks?.list(b) ?? []).filter(
-      (x) => !(ctx.marks.isMedia(x.bm) && x.i >= 0 && pageKind(b.pages[x.i]) === 'audio'),
-    );
+    const items = ctx.marks
+      .list(b)
+      .filter((x) => !(ctx.marks.isMedia(x.bm) && x.i >= 0 && pageKind(b.pages[x.i]) === 'audio'));
     // 有书签时不需要说明（点选即可）；没有书签时提示先添加。
     hint.textContent = items.length ? '' : t('coverNone');
     hint.hidden = !!items.length;
-    dialog.style.setProperty('--bm-ar', ctx.shelfmarks?.ratio() ?? '.75');
+    dialog.style.setProperty('--bm-ar', ctx.shelfmarks.ratio());
     grid.replaceChildren(
       ...items.map((x) => {
         const btn = make('button', 'cp-item' + (b.customCover?.bm === x.bm.id ? ' current' : '')),
           img = make('img');
-        btn.type = 'button';
         img.alt = '';
         img.draggable = false;
         btn.setAttribute('aria-label', ctx.marks.where(b, x));
@@ -101,17 +98,18 @@ export function install(ctx) {
   // 保存为这本书的自定义封面（bm：所用书签的 id，直接取当前画面时为 null）；书架卡片、音频的图随 'cover' 事件更新。
   async function apply(b, th, bm) {
     if (!ctx.books.has(b.id)) return; // 期间这本书已被删除
-    await ctx.saveThumb(customKey(b), th);
+    await ctx.saveThumb(customKey(b.id), th);
     b.customCover = { bm, r: th.h / th.w, at: Date.now() };
     await ctx.persist(b);
-    ctx.refreshCard?.(b);
+    ctx.coverChanged(b.id);
+    ctx.refreshCard(b);
     notice('coverDone');
   }
   // 源文件可读时按封面尺寸从书签位置重新截取，读不到（过期、句柄失效、图片已不存在）时用现有的书签缩略图。
   async function choose(b, x) {
     let th = null;
     const page = x.i >= 0 ? b.pages[x.i] : null;
-    if (page && !ctx.expired(b))
+    if (page && !expired(b))
       try {
         const file = await ctx.source(b, page);
         th = ctx.marks.isMedia(x.bm)
@@ -150,7 +148,7 @@ export function install(ctx) {
       b,
       page,
       f,
-      player: kind === 'video' ? ctx.player?.list().find((p) => p.book === b && p.page === page) : null,
+      player: kind === 'video' ? ctx.player.list().find((p) => p.book === b && p.page === page) : null,
     };
   }
   // 以当前画面作封面：图片按封面比例、以视窗中心为准截取（与用书签设封面同一套截取，cropFor）；视频取当前帧（播放器还没画面时按它的播放位置从文件截取）。
@@ -177,10 +175,10 @@ export function install(ctx) {
     if (!b.customCover) return;
     delete b.customCover;
     await ctx.persist(b);
-    forget(customKey(b));
-    await ctx.thumbs('delete', customKey(b));
+    forget(customKey(b.id));
+    await ctx.thumbs('delete', customKey(b.id));
     ctx.coverChanged(b.id);
-    ctx.refreshCard?.(b);
+    ctx.refreshCard(b);
     notice('coverResetDone');
   }
   resetBtn.onclick = () => {

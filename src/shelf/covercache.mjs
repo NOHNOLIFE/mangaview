@@ -1,82 +1,16 @@
-// 封面缓存（后台）：为每本书生成默认封面的压缩小图和识别用的指纹（封面摘要、合并作品各卷的摘要、媒体文件大小）；
+// 封面缓存（后台）：为每本书生成默认封面的压缩小图和识别用的指纹（封面摘要、合并作品各卷的摘要）；
 // 串行读盘，多个窗口时只由持有后台磁盘任务的窗口进行。卡片上的显示见 card.mjs。
-// 逐本检查的扫描（sweep / sweepSizes / sweepFrames）按时间片进行：连续占用主线程约 SLICE 毫秒就让出、空闲时继续（ctx.disk.turn() 常立即返回，
-// 不让出的话上万本书的一轮检查会在一个任务里跑完）。
+// 逐本检查的扫描（sweep / sweepFrames）按时间片、由 sweep.mjs 统一调度；媒体文件大小的后台记录在 pairing.mjs。
 import { fileOf, nameOrder, pageKind } from '../core/model.mjs';
-import { keyOf, dirOf } from '../core/sources.mjs';
-import { digest } from './util.mjs';
+import { keyOf, dirOf, down } from '../core/sources.mjs';
+import { expired } from '../core/status.mjs';
+import { digest } from '../core/match.mjs';
+import { defaultKey } from './bookcover.mjs';
+import { slicer, queue, onSweep, wake } from './sweep.mjs';
 
 export function install(ctx, S) {
   const { books } = ctx;
-  // ---- 封面缓存：只存压缩 WebP，过期书也能显示；串行读取，不与阅读抢硬盘。
-  let chain = Promise.resolve();
-  const queue = (fn) => (chain = chain.then(fn).catch(() => {}));
-  // 恢复与识别用：含媒体的书记下各媒体文件的精确大小（page.size，只读文件元数据，不读内容）。
-  // 后台空闲时逐个读取，不阻塞导入；读不到的本次会话不再重试。
-  const isMedia = (p) => pageKind(p) !== 'image',
-    tried = new WeakSet();
-  const unsized = (b) =>
-    !ctx.expired(b) && b.pages.some((p) => isMedia(p) && !Number.isFinite(p.size) && !tried.has(p));
-  const idle = () =>
-    new Promise((r) =>
-      window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 2000 }) : setTimeout(r, 50),
-    );
-  // 时间片：每个扫描一个；tick() 在本片用满时等到空闲再继续，rest() 在等过真正的异步操作（读盘）之后重新计时。
-  const SLICE = 10;
-  const slicer = () => {
-    let at = performance.now();
-    return {
-      async tick() {
-        if (performance.now() - at < SLICE) return;
-        await idle();
-        at = performance.now();
-      },
-      rest() {
-        at = performance.now();
-      },
-    };
-  };
-  let sizing = false,
-    resize = false;
-  async function sweepSizes() {
-    if (sizing) {
-      resize = true;
-      return;
-    }
-    sizing = true;
-    resize = false;
-    const slice = slicer();
-    try {
-      for (const b of [...books.values()]) {
-        await slice.tick();
-        if (!books.has(b.id) || !unsized(b)) continue;
-        await ctx.disk.turn();
-        if (!books.has(b.id) || !unsized(b)) continue;
-        await queue(async () => {
-          let n = 0;
-          for (const p of b.pages) {
-            if (!isMedia(p) || Number.isFinite(p.size) || tried.has(p)) continue;
-            await idle();
-            if (!books.has(b.id)) return;
-            tried.add(p);
-            try {
-              p.size = (await ctx.source(b, p)).size;
-              n++;
-            } catch (e) {
-              if (e?.name === 'TimeoutError' || e?.name === 'NotAllowedError') break;
-            }
-          }
-          if (n && books.has(b.id)) await ctx.persist(b);
-        });
-        slice.rest();
-      }
-    } finally {
-      sizing = false;
-      if (resize) setTimeout(sweepSizes, 800);
-    }
-  }
-  setTimeout(sweepSizes, 4000);
-  ctx.on('books', () => setTimeout(sweepSizes, 1200));
+  // ---- 封面缓存：只存压缩 WebP，过期书也能显示；读盘串行（sweep.mjs 的 queue），不与阅读抢硬盘。
   // 封面页取「文件名」正序（按路径，与当前排序无关）的第一张：单文件夹书即文件名自然顺序的第一张（与 match.mjs coverName 一致），
   // 合并作品即第一个可见卷的第一张。结果按页表缓存，后台检查数千本书时不必每次重新比较全部文件名。
   const firstPage = (b, pages) => {
@@ -108,7 +42,7 @@ export function install(ctx, S) {
     const m = bySource(b);
     return b.sources
       .map((s) => [s, m.get(s.key) && firstPage(b, m.get(s.key))])
-      .filter(([s, p]) => p && s.fp?.name !== fileOf(p) && !ctx.isDown(b, s));
+      .filter(([s, p]) => p && s.fp?.name !== fileOf(p) && !down(b, s));
   };
   const needsFp = (b) => staleFp(b).length > 0;
   // 识别用的指纹（book.fp.cover）：首个文件（不论类型）的文件名、精确大小、头部 64KB 摘要。
@@ -137,7 +71,6 @@ export function install(ctx, S) {
       }) ?? null
     );
   };
-  const picOf = (fp) => fp?.pic ?? (fp?.thumb ? fp.cover?.name : undefined); // 旧记录没有 pic：画面就取自指纹页
   const fpFresh = (b) => {
     const p = coverPage(b);
     return !p || (b.fp?.cover?.name === p.name && !!b.fp.cover.hash);
@@ -145,30 +78,28 @@ export function install(ctx, S) {
   const picFresh = (b) => {
     const q = picPage(b);
     if (!q) return !coverPage(b) || !!b.fp?.text;
-    return !!b.fp?.thumb && picOf(b.fp) === q.name && (pageKind(q) !== 'video' || b.fp.src === ctx.frames?.src(b, q));
+    return !!b.fp?.thumb && b.fp.pic === q.name && (pageKind(q) !== 'video' || b.fp.src === ctx.frames.src(b, q));
   };
   const needs = (b, visible) =>
     !fpFresh(b) || needsFp(b) || (!picFresh(b) && (visible || pageKind(picPage(b) ?? { name: '' }) !== 'video'));
   // visible：true 卡片可见（视频按「可见」档截帧），'back' 后台补全（「后台」档：轮到时不安静就返回 'busy'，什么也不改），false 不为视频截帧。
   async function ensureCover(b, visible = false) {
-    if (!books.has(b.id) || ctx.expired(b) || !needs(b, !!visible)) return;
+    if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
     await ctx.disk.turn(); // 多个窗口时只由一个窗口生成，其他窗口等书目同步过来后直接显示
-    if (!books.has(b.id) || ctx.expired(b) || !needs(b, !!visible)) return;
+    if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
     const page = coverPage(b);
     let file = null;
     if (page && !fpFresh(b)) {
       file = await ctx.source(b, page);
       const hash = await digest(file);
       if (!books.has(b.id)) return;
-      const { media, ...old } = b.fp ?? {};
-      if (old.thumb && old.pic == null && old.cover) old.pic = old.cover.name;
-      b.fp = { ...old, cover: { name: page.name, size: file.size, hash } };
+      b.fp = { ...b.fp, cover: { name: page.name, size: file.size, hash } };
     }
     for (let tries = 0; tries < 3 && !picFresh(b); tries++) {
       const q = picPage(b),
         kind = q && pageKind(q);
       if (!q) {
-        await ctx.thumbs('delete', b.id + ':cover');
+        await ctx.thumbs('delete', defaultKey(b.id));
         b.fp = { cover: b.fp?.cover, text: true };
         delete b.coverRatio;
         break;
@@ -177,14 +108,15 @@ export function install(ctx, S) {
       const th =
         kind === 'image'
           ? await ctx.makeThumb(q === page && file ? file : await ctx.source(b, q), { width: 320 })
-          : await ctx.frames?.get(b, q, { tier: visible === 'back' ? 'back' : 'show' });
+          : await ctx.frames.get(b, q, { tier: visible === 'back' ? 'back' : 'show' });
       if (!books.has(b.id)) return; // 生成期间这本书已被删除
-      if (th === ctx.frames?.BUSY) {
+      if (th === ctx.frames.BUSY) {
         if (file) await ctx.persist(b); // 指纹已更新
         return 'busy';
       }
       if (!th) continue; // 播不了的视频已记下（page.vfail），换下一个有画面的页
-      await ctx.saveThumb(b.id + ':cover', th);
+      await ctx.saveThumb(defaultKey(b.id), th);
+      ctx.coverChanged(b.id);
       b.fp = { cover: b.fp?.cover, thumb: true, pic: q.name, ...(kind === 'video' && { src: th.src }) };
       b.coverRatio = th.h / th.w;
     }
@@ -216,7 +148,7 @@ export function install(ctx, S) {
         for (const b of [...books.values()]) {
           await slice.tick();
           await ctx.disk.turn();
-          if (needs(b, false) && !ctx.expired(b)) {
+          if (needs(b, false) && !expired(b)) {
             await queue(() => ensureCover(b));
             slice.rest();
           }
@@ -226,7 +158,7 @@ export function install(ctx, S) {
       sweeping = false;
     }
   }
-  ctx.on('books', () => setTimeout(sweep, 600));
+  onSweep('covers', sweep);
   ctx.on('select', (b) => {
     if (b) queue(() => ensureCover(b));
   });
@@ -238,11 +170,11 @@ export function install(ctx, S) {
   const framed = new Set();
   const frameSig = (b) => {
     const q = picPage(b);
-    return b.id + '|' + (q?.name ?? '') + '|' + (q ? ctx.frames?.src(b, q) : '');
+    return b.id + '|' + (q?.name ?? '') + '|' + (q ? ctx.frames.src(b, q) : '');
   };
   const wantsFrame = (b) =>
-    !!ctx.frames?.quiet &&
-    !ctx.expired(b) &&
+    !!ctx.frames.quiet &&
+    !expired(b) &&
     !b.customCover &&
     !picFresh(b) &&
     pageKind(picPage(b) ?? { name: '' }) === 'video' &&
@@ -279,12 +211,12 @@ export function install(ctx, S) {
       if (refilm) setTimeout(sweepFrames, 800);
     }
   }
-  ctx.on('books', () => setTimeout(sweepFrames, 1500));
-  ctx.on('marks', () => setTimeout(sweepFrames, 1500)); // 最早的书签变了：封面的画面来源随之变
+  onSweep('frames', sweepFrames);
+  ctx.on('books', () => wake('covers', 'frames'));
+  ctx.on('marks', () => wake('frames')); // 最早的书签变了：封面的画面来源随之变
   setTimeout(sweepFrames, 3000);
   S.queue = queue;
   S.needs = needs;
   S.ensureCover = ensureCover;
-  S.picOf = picOf;
   S.picFresh = picFresh;
 }

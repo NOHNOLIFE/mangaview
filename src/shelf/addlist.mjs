@@ -1,7 +1,7 @@
 // 添加对话框（add.mjs）的待添加项，纯逻辑，不含界面。待添加项只记句柄，确认后才扫描，选入时不读盘。
 // 项：{ kind: 'directory' | 'file', name, handle }；没有 File System Access API 时（回退的 <input>）为
 // { kind, name, files: File[] }：一次文件夹选择是一个文件夹项（webkitRelativePath 的第一段是它的名称），选中的每个文件各是一项。
-import { timed } from '../core/sources.mjs';
+import { sameEntry } from '../core/sources.mjs';
 import { kindOf, isPbf } from '../core/model.mjs';
 
 // 文件选择框接受的类型：图片、视频、音频，PotPlayer 书签，以及外挂字幕（字幕按原样交给导入流程）。
@@ -44,14 +44,10 @@ const sig = (it) =>
     .map((f) => (f.webkitRelativePath || f.name) + ':' + f.size + ':' + f.lastModified)
     .sort()
     .join('|');
-// 是否同一个文件夹 / 文件：句柄用 isSameEntry（经 timed 限时，卡住按不同处理），名称不同的一定不同，不必再问。
+// 是否同一个文件夹 / 文件：句柄用 isSameEntry（sources.mjs 的 sameEntry 经 timed 限时，卡住按不同处理），名称不同的一定不同，不必再问。
 export async function same(a, b) {
   if (a.kind !== b.kind || a.name !== b.name) return false;
-  if (a.handle && b.handle)
-    return (
-      a.handle === b.handle ||
-      (!!a.handle.isSameEntry && (await timed(a.handle, () => a.handle.isSameEntry(b.handle)).catch(() => false)))
-    );
+  if (a.handle && b.handle) return sameEntry(a.handle, b.handle);
   if (a.files && b.files) return sig(a) === sig(b);
   return false;
 }
@@ -86,3 +82,21 @@ export function split(list) {
   return { handles, files, dirs: handles.filter((h) => h.kind === 'directory') };
 }
 export const hasFolder = (list) => list.some((it) => it.kind === 'directory');
+// ---- 拖放（添加对话框与整个窗口的拖放共用）
+export const hasFiles = (e) => !!e.dataTransfer?.types.includes('Files');
+// 拖进 / 拖出的计数：dragenter、dragleave 会随经过的子元素成对多次触发，计数回到 0 才算真正离开。
+export function dragCounter() {
+  let n = 0;
+  return {
+    enter: () => ++n,
+    leave: () => (--n <= 0 ? ((n = 0), true) : false), // true：已经离开
+    reset: () => (n = 0),
+  };
+}
+// 拖放事件里的内容 → 待添加项。必须在 drop 事件里同步调用：句柄要在这时取出，之后 dataTransfer 就不可用了；没有 getAsFileSystemHandle 时退回 File。
+export function itemsOfDrop(e) {
+  const entries = [...e.dataTransfer.items].filter((x) => x.kind === 'file');
+  if (entries.length && entries[0].getAsFileSystemHandle)
+    return Promise.all(entries.map((x) => x.getAsFileSystemHandle())).then((l) => l.filter(Boolean).map(fromHandle));
+  return Promise.resolve(fromFiles([...e.dataTransfer.files]));
+}

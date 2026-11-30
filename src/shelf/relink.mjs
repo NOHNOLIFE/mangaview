@@ -1,7 +1,7 @@
 // 把书的源接到文件夹上（导入、刷新、恢复共用）：link / relink / relinkAll，
 // 合并作品的查找（findMerged，按句柄或相对路径）与按新的扫描结果重建（rebuild）。
 import {
-  timed,
+  sameEntry,
   applyNames,
   pairFrom,
   reconnect,
@@ -16,8 +16,31 @@ import { books } from '../core/books.mjs';
 import { forgetPages } from '../reader/thumbs.mjs';
 import { current, here } from '../reader/session.mjs';
 import { arrange } from '../reader/sort.mjs';
-export const sameDir = async (a, b) =>
-  !!a?.isSameEntry && !!b && (a === b || (await timed(a, () => a.isSameEntry(b)).catch(() => false)));
+// 同一个文件夹（句柄）；sameEntry 经 timed 限时，卡住按不同处理。
+export const sameDir = async (a, b) => !!a && !!b && sameEntry(a, b);
+// 记录里的源是否就是这个扫描到的文件夹：标题相同且是同一个目录。
+export const sourceMatches = (source, group) => source.title === group.title && sameDir(source.dir, group.dir);
+// 一批接回项按书分组收集，最后每本书只排序保存一次：add(书, 候选, 源)，flush() 返回涉及的书数。
+export function linkBatch() {
+  const per = new Map();
+  return {
+    add(book, cand, source) {
+      if (!per.has(book)) per.set(book, []);
+      per.get(book).push({ cand, source });
+    },
+    async flush() {
+      for (const [b, links] of per) if (books.has(b.id)) await relinkAll(b, links);
+      return per.size;
+    },
+  };
+}
+// 接回后的收尾：文件夹时间待重新计算，整理页序（保持阅读位置），通知书目变了。
+async function finish(book, before) {
+  delete book.folderTime;
+  settle(book);
+  await arrange(book, false, before);
+  emit('books');
+}
 // 把书的一个源接到（新的）文件夹上：保留仍存在的页面及其尺寸，追加新图，去掉已不存在的图。
 // links：[{cand,source}]，同一本书的多个源一次处理完再排序保存。
 function link(book, cand, s) {
@@ -49,10 +72,7 @@ export async function relinkAll(book, links) {
     if (cand.dir && s) link(book, cand, s);
     else await addLoose(book, cand.pages, cand.subs);
   } // 无源：加入散图图集
-  delete book.folderTime;
-  settle(book);
-  await arrange(book, false, before);
-  emit('books');
+  await finish(book, before);
 }
 // 只比较目录句柄；记录里的源没有句柄（备份导入后尚未接回，或回退模式导入）时按相对路径比较。
 export async function findMerged(roots, folders) {
@@ -85,7 +105,7 @@ export async function rebuild(book, order) {
   forgetPages(book.id + ':');
   for (const { group: g } of order)
     for (const s of old)
-      if (![...hit.values()].includes(s) && s.title === g.title && (await sameDir(s.dir, g.dir))) {
+      if (![...hit.values()].includes(s) && (await sourceMatches(s, g))) {
         hit.set(g, s);
         break;
       }
@@ -112,8 +132,5 @@ export async function rebuild(book, order) {
     if (book.parked) book.parked = book.parked.filter(keep);
   }
   book.sources = next;
-  delete book.folderTime;
-  settle(book);
-  await arrange(book, false, before);
-  emit('books');
+  await finish(book, before);
 }

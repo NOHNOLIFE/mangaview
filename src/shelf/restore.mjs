@@ -1,9 +1,18 @@
-// 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）与确认对话框。只接回已有记录，不新增书；配对规则见 pairing.mjs。
-import { isLoose, allPages, keyOf } from '../core/sources.mjs';
-import { norm, grade, assign } from '../core/match.mjs';
+// 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）与确认对话框。只接回已有记录，不新增书；配对规则见 pairing.mjs，怎么恢复的决定见 restoreplan.mjs。
+import { isLoose, allPages, keyOf, mergeKeys, down } from '../core/sources.mjs';
+import { grade, assign } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
-import { install as pairing } from './pairing.mjs';
-import { $ } from './util.mjs';
+import { t, fmt, title as bookTitle } from '../core/locale.mjs';
+import { emit } from '../core/events.mjs';
+import { books } from '../core/books.mjs';
+import { expired, looseLost } from '../core/status.mjs';
+import { $, notice, make, safe } from '../ui/dom.mjs';
+import { getThumb, makeThumb } from '../reader/thumbs.mjs';
+import { candidates, coverFile, prepare, slotsOf, allSlots, pairs, apply, installSizes } from './pairing.mjs';
+import { planRestore } from './restoreplan.mjs';
+import { relink, relinkAll, rebuild } from './relink.mjs';
+import { defaultKey } from './bookcover.mjs';
+import { relocate } from './pick.mjs';
 
 extend({
   sameMedia: [
@@ -14,12 +23,11 @@ extend({
   ],
 });
 export function install(ctx, S) {
-  const { books, t, fmt, notice, make, safe } = ctx;
   const draw = (...a) => S.draw(...a);
+  installSizes(ctx);
   // ---- 恢复：以源（文件夹）为单位。待恢复的“槽”是过期书的每个源，以及其他书中暂时找不到的卷；
   // 单文件夹书按整本书的名称和封面摘要匹配，合并作品按每一卷的名称和封面摘要匹配。用户选的文件夹作为源，可同时恢复所有引用它的书。
   // 先按文件夹名找，再比对封面摘要；改过名的文件夹用“页数相近 + 封面文件大小相同”筛出后再算摘要。
-  const { candidates, coverFile, candHash, candSizes, sized, slotsOf, allSlots, pairs, apply } = pairing(ctx);
   async function pickRoot() {
     if (!window.showDirectoryPicker) {
       notice('needFsa');
@@ -35,7 +43,7 @@ export function install(ctx, S) {
     notice(null, parts.join(' · ') || t('noMatch'));
   }
   const stillExpired = (slots) =>
-    [...new Set(slots.map((x) => x.book))].filter((b) => books.has(b.id) && ctx.expired(b)).length;
+    [...new Set(slots.map((x) => x.book))].filter((b) => books.has(b.id) && expired(b)).length;
   async function restoreBatch() {
     const dir = await pickRoot();
     if (!dir) return;
@@ -49,7 +57,7 @@ export function install(ctx, S) {
       maybe = matched.filter((p) => p.level === 1);
     const done = (await apply(sure)) + (await looseBack(dir));
     draw();
-    ctx.emit('books');
+    emit('books');
     if (!maybe.length) return summary(done, 0, stillExpired(slots));
     openRestore({
       title: t('reviewTitle'),
@@ -67,113 +75,109 @@ export function install(ctx, S) {
   }
   // 恢复只接回已有的记录，不新增书：所选文件夹里对不上任何记录的文件夹一律忽略。散图图集按相对目录 + 文件名逐页找回。
   async function looseBack(dir) {
-    const lb = [...books.values()].find(ctx.looseLost);
-    return lb && (await ctx.relocate(lb, dir, true)) ? 1 : 0;
+    const lb = [...books.values()].find(looseLost);
+    return lb && (await relocate(lb, dir, true)) ? 1 : 0;
   }
   async function restoreOne(b) {
     const dir = await pickRoot();
     if (!dir) return;
     if (isLoose(b)) {
-      const n = (await ctx.relocate(b, dir, true)) ? 1 : 0,
+      const n = (await relocate(b, dir, true)) ? 1 : 0,
         more = await apply(assign(await pairs(allSlots(), await candidates(dir))).filter((p) => p.level === 2));
       draw();
-      ctx.emit('books');
+      emit('books');
       if (n + more) summary(n + more, 0, 0);
       else notice('noMatch');
       return;
     }
     const cands = await candidates(dir);
-    if (!cands.length) return notice('noImages');
     let mine = slotsOf(b);
     if (!mine.length) mine = slotsOf(b, null, true);
-    const others = allSlots().filter((x) => x.book !== b);
-    if (!mine.length) return notice('noMatch');
+    const others = allSlots().filter((x) => x.book !== b),
+      merged = !!mine[0]?.merged;
+    // 比较（读候选的封面摘要、媒体大小）只在有候选、有槽时做；怎么恢复由 planRestore 决定，这里只执行。
+    let graded, matched;
+    if (cands.length && mine.length) {
+      if (merged) matched = assign(await pairs(mine, cands));
+      else {
+        graded = [];
+        for (const c of cands) {
+          await prepare(c, b);
+          graded.push({ book: b, source: mine[0].source, merged: false, cand: c, ...grade(b, c) });
+        }
+      }
+    }
+    const plan = planRestore({
+      book: b,
+      dir,
+      cands,
+      mine,
+      graded,
+      matched,
+      expired: expired(b),
+      lost: b.sources.filter((s) => down(b, s)),
+    });
+    if (plan.kind === 'none') return notice(plan.note);
     // 同一个文件夹也可能是其他过期书或缺失的卷：完全匹配的一并接回。
     const extra = async () => {
       await apply(assign(await pairs(others, cands)).filter((p) => p.level === 2));
       await looseBack(dir);
-      ctx.emit('books');
+      emit('books');
     };
-    if (!mine[0].merged) {
-      const x = mine[0],
-        ps = [];
-      for (const c of cands) {
-        if (b.fp?.cover?.hash) await candHash(c);
-        if (sized(b)) await candSizes(c);
-        ps.push({ book: b, source: x.source, merged: false, cand: c, ...grade(b, c) });
-      }
-      ps.sort((p, q) => q.score - p.score);
-      // 都不匹配时，以所选文件夹本身（或唯一的子文件夹）作为强制恢复的对象。
-      const best = ps[0].level ? ps[0] : (ps.find((p) => p.cand.dir === dir) ?? (ps.length === 1 ? ps[0] : null));
-      if (!best) return notice('noMatch');
-      const done = async () => {
-        await ctx.relink(b, best.cand, x.source);
-        await extra();
-        draw();
-        summary(1, 0, 0);
-      };
-      if (best.level === 2) return done();
+    const finish = async () => {
+      await extra();
+      draw();
+      summary(1, 0, 0);
+    };
+    if (plan.kind === 'sure') {
+      await relink(b, plan.best.cand, plan.best.source);
+      return finish();
+    }
+    if (plan.kind === 'force')
+      // 没有完全匹配时都要确认：可能匹配的直接确认，都不匹配时强制恢复到所选文件夹本身（或唯一的子文件夹）。
       return openRestore({
         title: t('restoreTitle'),
         hint: t('forceHint'),
-        go: t(best.level ? 'restore' : 'forceRestore'),
-        rows: [best],
-        onGo: done,
+        go: t(plan.best.level ? 'restore' : 'forceRestore'),
+        rows: [plan.best],
+        async onGo() {
+          await relink(b, plan.best.cand, plan.best.source);
+          await finish();
+        },
       });
-    }
     // 合并作品：逐卷匹配；完全匹配的直接接回，可能匹配的勾选确认。一卷都对不上时：整本过期才可以按所选文件夹重建（相对路径相同的卷保留书签和进度）；
     // 只缺一卷时可以把所选文件夹强制接到这一卷，其他卷不动；缺多卷时不猜，提示没有匹配。
-    const matched = assign(await pairs(mine, cands)),
-      sure = matched.filter((p) => p.level === 2),
-      maybe = matched.filter((p) => p.level === 1);
-    if (!matched.length) {
-      if (ctx.expired(b)) {
-        const row = {
-          book: b,
-          cand: { title: dir.name, dir, names: cands.flatMap((c) => c.names), path: dir.name, cover: cands[0] },
-          same: norm(dir.name) === norm(b.title),
-          cover: null,
-        };
-        return openRestore({
-          title: t('restoreTitle'),
-          hint: t('forceMergedHint'),
-          go: t('forceRestore'),
-          rows: [row],
-          async onGo() {
-            await ctx.rebuild(b, ctx.mergeKeys(cands));
-            await extra();
-            draw();
-            summary(1, 0, 0);
-          },
-        });
-      }
-      const lost = b.sources.filter((s) => ctx.isDown(b, s)),
-        cand = cands.find((c) => c.dir === dir) ?? (cands.length === 1 ? cands[0] : null);
-      if (lost.length !== 1 || !cand) return notice('noMatch');
-      const x = mine.find((x) => x.source === lost[0]),
-        row = { book: b, source: x.source, merged: true, cand, ...grade(x.t, cand) };
+    if (plan.kind === 'forceMerged')
+      return openRestore({
+        title: t('restoreTitle'),
+        hint: t('forceMergedHint'),
+        go: t('forceRestore'),
+        rows: [plan.row],
+        async onGo() {
+          await rebuild(b, mergeKeys(cands));
+          await finish();
+        },
+      });
+    if (plan.kind === 'forceVolume')
       return openRestore({
         title: t('restoreTitle'),
         hint: t('forceVolumeHint'),
         go: t('forceVolume'),
-        rows: [row],
+        rows: [plan.row],
         async onGo() {
-          await ctx.relinkAll(b, [{ cand, source: x.source }]);
-          await extra();
-          draw();
-          summary(1, 0, 0);
+          await relinkAll(b, [{ cand: plan.cand, source: plan.source }]);
+          await finish();
         },
       });
-    }
-    await apply(sure);
+    await apply(plan.sure);
     await extra();
     draw();
-    if (!maybe.length) return summary(1, 0, 0);
+    if (!plan.maybe.length) return summary(1, 0, 0);
     openRestore({
       title: t('reviewTitle'),
       hint: t('reviewHint'),
       go: t('restoreSelected'),
-      rows: maybe,
+      rows: plan.maybe,
       checks: true,
       async onGo(chosen) {
         await apply(chosen);
@@ -225,9 +229,9 @@ export function install(ctx, S) {
         row.append(
           side(
             t('oldRecord'),
-            ctx.title(p.book) + (vol ? ' · ' + vol.title : ''),
+            bookTitle(p.book) + (vol ? ' · ' + vol.title : ''),
             [pages(n), vol ? vol.path : p.book.path].filter(Boolean).join(' · '),
-            async () => (await ctx.getThumb(p.book.id + ':cover'))?.url,
+            async () => (await getThumb(defaultKey(p.book.id)))?.url,
           ),
           make('span', 'arrow', '→'),
           side(
@@ -235,7 +239,7 @@ export function install(ctx, S) {
             p.cand.title,
             [pages(p.cand.names.length), p.cand.path].filter(Boolean).join(' · '),
             async () => {
-              const th = await ctx.makeThumb(await coverFile(p.cand.cover ?? p.cand), { width: 120 });
+              const th = await makeThumb(await coverFile(p.cand.cover ?? p.cand), { width: 120 });
               const u = URL.createObjectURL(th.blob);
               urls.push(u);
               return u;
@@ -257,6 +261,12 @@ export function install(ctx, S) {
     });
     dlg.showModal();
   }
+  // 关闭后释放候选文件夹封面的对象地址（close 事件异步派发：期间已重新打开就不释放）。
+  $('restore').addEventListener('close', () => {
+    if ($('restore').open) return;
+    for (const u of urls) URL.revokeObjectURL(u);
+    urls = [];
+  });
   ctx.restoreOne = restoreOne;
   ctx.restoreBatch = restoreBatch;
   $('restoreAllBtn').onclick = safe(() => restoreBatch());

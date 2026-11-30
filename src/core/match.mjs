@@ -1,8 +1,13 @@
-// 过期书与候选文件夹的匹配。浏览器拿不到磁盘绝对路径，文件夹又常以 001.jpg 这类通用文件名编号，
+// 过期书与候选文件夹的匹配（含封面摘要 digest）。浏览器拿不到磁盘绝对路径，文件夹又常以 001.jpg 这类通用文件名编号，
 // 所以以“文件夹名 + 封面（首张图）内容摘要”为主要依据，文件名重合度只在缺少封面摘要时辅助判断。
 import { natural, kindOf } from './model.mjs';
 export const norm = (s) => (s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 // 封面固定取文件名自然顺序的第一张，与当前排序（包括乱序）无关，保证换机后仍能对上。
+// 封面摘要：首张图前 64KB 的 SHA-256 加文件大小，只读一小段，不读整张大图。
+export async function digest(file) {
+  const buf = await crypto.subtle.digest('SHA-256', await file.slice(0, 65536).arrayBuffer());
+  return [...new Uint8Array(buf).slice(0, 12)].map((x) => x.toString(16).padStart(2, '0')).join('') + ':' + file.size;
+}
 export const coverName = (names) => names.reduce((a, b) => (a == null || natural(b, a) < 0 ? b : a), null);
 export function overlap(a, b) {
   const A = new Set(a);
