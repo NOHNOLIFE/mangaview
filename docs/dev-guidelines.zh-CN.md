@@ -308,7 +308,8 @@
     - `refresh.mjs`：刷新与检查。
     - `relink.mjs`：把源接到文件夹上、合并作品的查找与重建。
     - `remove.mjs`：删除书。
-    - `restore.mjs`：恢复流程（执行）与对话框。
+    - `restore.mjs`：恢复流程（全部恢复、单本恢复的执行）。
+    - `restoredialog.mjs`：恢复确认对话框（`openRestore`）：旧记录与新文件夹的配对列表、勾选、匹配理由，关闭后释放封面地址。
     - `restoreplan.mjs`：恢复一本书时「怎么恢复」的决定（纯逻辑，`planRestore`）。
     - `select.mjs`：多选：右键点选、Shift+右键选一段、Esc 取消，何时退出与选中状态的保持。
     - `setlogic.mjs`：书架预设的纯逻辑：预设的应用计划、书与顺序是否已修改、读入时的归一化。

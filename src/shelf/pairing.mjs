@@ -62,11 +62,11 @@ export async function prepare(c, t) {
 // 槽：{book,source,merged,t}，t 是供 grade 比较的 {title,pages,fp}。
 // want(title)：只要名称相符的槽（普通导入时用，避免为大量无关的书构造比较对象）；all：不论是否缺失（定位原文件）。
 export function slotsOf(b, want, all = false) {
-  const ex = all || expired(b);
   // 散图图集没有源，不按文件夹匹配：它的恢复是按相对目录 + 文件名逐页找回（restore.mjs → pick.mjs relocate）。
   if (isLoose(b)) return [];
+  let ex = all; // 名称不符的先剔除，过期与否（遍历全部源）只在有名称相符的源时才算
   return b.sources
-    .filter((s) => (ex || down(b, s)) && (!want || want(s.key ? s.title : b.title)))
+    .filter((s) => (!want || want(s.key ? s.title : b.title)) && ((ex ??= expired(b)) || down(b, s)))
     .map((s) =>
       s.key
         ? {

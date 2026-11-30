@@ -161,6 +161,7 @@ const shell = [
     'src/shelf/relink.mjs',
     'src/shelf/remove.mjs',
     'src/shelf/restore.mjs',
+    'src/shelf/restoredialog.mjs',
     'src/shelf/restoreplan.mjs',
     'src/shelf/select.mjs',
     'src/shelf/setlogic.mjs',
