@@ -36,7 +36,7 @@ import {
   arrange,
   LOOPS,
 } from '../core/control.mjs';
-import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
+import { make, icon, setIcon, setLabel, openDialog, pickCheck } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
 import { edgeReveal, leaveWatch, atEdge } from './edge.mjs';
@@ -236,11 +236,10 @@ export function install(ctx) {
   const sections = btn('sections', 'sections', () => t(anySec() ? 'cbSecExit' : 'cbSections'), null, 'cb-secs'),
     secPop = make('div', 'cb-pop cb-sec-pop'),
     secItems = SECS.map(([id, name, label, get, set, tip]) => {
-      const b = make('button', 'cb-btn cb-sec-item'),
-        check = icon('check');
+      const b = make('button', 'cb-btn cb-sec-item');
       b.dataset.id = id;
-      check.classList.add('pick-check');
-      b.append(icon(name), check);
+      b.append(icon(name));
+      pickCheck(b);
       b.addEventListener('click', () => {
         if (b.getAttribute('aria-disabled') === 'true') ctx.notice(null, nameOnlyHint());
         else T()[set](!T()[get]);

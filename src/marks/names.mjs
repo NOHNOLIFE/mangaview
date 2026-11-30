@@ -1,5 +1,5 @@
 import { extend, languageList, translate } from '../core/lang.mjs';
-import { clock, fileOf } from '../core/model.mjs';
+import { clock, fileOf, stem } from '../core/model.mjs';
 import { isMedia } from './list.mjs';
 // 书签的名称与位置文案（书签项的读屏说明、提示、搜索）。
 // 名称存为完整字符串 bm.label：媒体书签都有名称（应用内新增为「书签N」，.pbf 导入为 .pbf 里的原名，原名为空时为「书签N」，见 pbf.mjs），
@@ -14,13 +14,12 @@ const WORDS = languageList.map((l) => translate('bmWord', l));
 // ---- 纯逻辑（tests/core/names.test.mjs）----
 export const nameOf = (bm) => (typeof bm?.label === 'string' ? bm.label : '');
 // 文件名去掉路径和扩展名。
-export function pathStem(file) {
-  const base = String(file ?? '')
+export const pathStem = (file) =>
+  stem(
+    String(file ?? '')
       .split('/')
       .pop(),
-    dot = base.lastIndexOf('.');
-  return dot > 0 ? base.slice(0, dot) : base;
-}
+  );
 // 书签所在媒体的 <文件名>：page 为它所在的页（已不存在时为 null 或 undefined，按页名推断）。
 export const fileStem = (page, name) => pathStem(page ? fileOf(page) : name);
 // 「书签N」里的 N（任一语言的「书签」都算），不是这种格式为 0。

@@ -17,6 +17,7 @@ import {
   splitTail,
   kindOf,
   pageKind,
+  avOf,
   isContent,
   unplayable,
   videoWidth,
@@ -213,4 +214,14 @@ test('媒体时间、快进步长与音量步进', () => {
   for (let i = 0; i < 7; i++) v = nudge(v, -1);
   assert.equal(v, 0.65);
   assert.equal(nudge(undefined, -1), 0.95);
+});
+
+test('avOf：视频、音频页的序号，页表变了重取', () => {
+  const book = { pages: [{ name: 'a.jpg' }, { name: 'b.mp4' }, { name: 'c.png' }, { name: 'd.mp3' }] };
+  assert.deepEqual(avOf(book), [1, 3]);
+  assert.equal(avOf(book), avOf(book), '页表不变时取缓存');
+  book.pages = [...book.pages, { name: 'e.webm' }];
+  assert.deepEqual(avOf(book), [1, 3, 4]);
+  book.pages = [...book.pages.slice(0, 4), { name: 'f.jpg' }];
+  assert.deepEqual(avOf(book), [1, 3], '页数相同但页表换了也重取');
 });

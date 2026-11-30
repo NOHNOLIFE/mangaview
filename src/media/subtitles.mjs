@@ -18,6 +18,7 @@ import { subsOf, subFile } from '../core/sidecars.mjs';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
 import { upsertById } from './position.mjs';
 import { sublist } from './sublist.mjs';
+import { menuKeys } from '../ui/hoverpop.mjs';
 
 extend({
   mvSubs: ['Subtitles', '字幕', '字幕', '자막'],
@@ -199,16 +200,7 @@ export function install(ctx) {
     if (e.newState === 'open') menu.querySelector('[aria-checked=true]')?.focus({ preventScroll: true });
     else owner = null;
   });
-  menu.addEventListener('keydown', (e) => {
-    const items = [...menu.querySelectorAll('button')],
-      i = items.indexOf(document.activeElement),
-      n = items.length;
-    const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
-    if (j == null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    items[j].focus();
-  });
+  menuKeys(menu, 'button');
   // 再点一次按钮即收起：按下时菜单已为它打开的，这次点击只收起（不再打开）。
   document.addEventListener(
     'pointerdown',

@@ -27,7 +27,7 @@ export function pairPbf(names, pbfs) {
     out = new Map(),
     rest = [];
   for (const n of media) {
-    const s = low(n.slice(0, n.length - extOf(n).length - 1));
+    const s = stemOf(n);
     if (!stems.has(s)) stems.set(s, []);
     stems.get(s).push(n);
   }
@@ -48,7 +48,7 @@ export function pairPbf(names, pbfs) {
 // 几个媒体的主文件名都能接上时只配最长的那个（ep1.part2.srt 配 ep1.part2.mp4 而不是 ep1.mp4）；主文件名相同的几个媒体共用。
 // 返回 Map(媒体文件名 → [字幕文件名，按文件名顺序])。
 export const isSub = (name) => typeof name === 'string' && /\.(srt|vtt|ass|ssa|lrc)$/i.test(name);
-const stemOf = (name) => name.slice(0, name.length - extOf(name).length - 1).toLowerCase();
+const stemOf = (name) => stem(name).toLowerCase();
 export function pairSubs(names, subs) {
   const stems = new Map(),
     out = new Map();
@@ -110,6 +110,18 @@ export const pageKind = (p) => kindOf(fileOf(p)) ?? 'image';
 // 视频或音频（能放进播放器的类型）；能不能真的播放还要看页记录的探测结果，由播放器一侧判断（media 的 S.playable）。
 export const isAv = (kind) => kind === 'video' || kind === 'audio';
 export const isAvPage = (p) => isAv(pageKind(p));
+// 一本书里视频、音频页的序号（页的类型只按扩展名，页表不变就不变；页表换了或页数变了重取）：几何、上一个 / 下一个媒体每帧都要问，
+// 不必每次对全书的页判断类型。
+const avPages = new WeakMap();
+export function avOf(book) {
+  let c = avPages.get(book);
+  if (c?.pages !== book.pages || c.n !== book.pages.length) {
+    const idx = [];
+    book.pages.forEach((p, i) => isAvPage(p) && idx.push(i));
+    avPages.set(book, (c = { pages: book.pages, n: book.pages.length, idx }));
+  }
+  return c.idx;
+}
 // 类型对应的图标名：音频 music、视频 film、图片 photo；各处的类型图标都取它。
 export const kindIcon = (kind) => (kind === 'audio' ? 'music' : kind === 'video' ? 'film' : 'photo');
 // 目录路径逐段自然比较（'' 为根）：父目录在其子目录之前。
@@ -170,8 +182,8 @@ export function cellRatio(pages) {
     .sort((x, y) => x - y);
   return Math.min(1.6, Math.max(0.7, r.length ? r[r.length >> 1] : 1.4));
 }
-// 去掉扩展名（与 splitTail 认的扩展名一致）：文件栏、音频卡片的标题不带扩展名。
-export const stem = (name) => name.replace(/\.[^./\s]{1,8}$/, '');
+// 去掉扩展名（与 splitTail 认的扩展名一致；以点开头的 .hidden 不算）：文件栏、音频卡片的标题不带扩展名；配对用的主文件名（stemOf）也取它。
+export const stem = (name) => name.replace(/(?<=.)\.[^./\s]{1,8}$/, '');
 // 只为可见项创建元素；累计高度同时用于虚拟窗口、长图内跳转和续读。
 // 媒体页：视频的宽度规则与图片相同、高度按帧比例（尺寸未知时按 16:9），高于 cap（阅读视窗高度）时等比缩小到正好一屏；
 // 音频在正文里是固定高度的卡片（AUDIO_H：上下各 24px 的空白、文件名、4 行字幕区、控件，样式在 media/shell.css）。
