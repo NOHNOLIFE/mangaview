@@ -7,33 +7,11 @@
 //   那个文档要有 cycle.css 与图标 sprite（画中画按 media/pipview.mjs 的 STYLES 注入）。
 // cycle({id, states: [{value, icon}], get(), set(值), label(值) → 「功能：状态」, cls?, popCls?, button?}) → {button, pop, sync(), hide()}
 //   id 为按钮的 data-id（弹出层里各项为 id + '-' + 值），按钮的 data-value 为当前值；cls / popCls 是按钮、弹出层另加的类名（沿用宿主的按钮样式）；
-//   button 给出时用这个已有的按钮（如 index.html 里带 id 的工具按钮），不另建。
+//   button 给出时用这个已有的按钮（如 index.html 里带 id 的工具按钮），不另建；不给就自建（类名 'cycle-btn ' + cls）。
+// 轮换的顺序 step 在 core/cycle.mjs（纯函数，node 里可测）。
+import { step } from '../core/cycle.mjs';
 import { hoverPop } from './hoverpop.mjs';
-
-// 建元素、图标（同 ui/dom.mjs 的 make / icon；不引入 dom.mjs，这个模块在 node 里也能载入，纯函数 step 由 tests/core/cycle.test.mjs 覆盖）。
-const make = (tag, cls) => {
-  const el = document.createElement(tag);
-  el.className = cls;
-  return el;
-};
-function icon(name) {
-  const NS = 'http://www.w3.org/2000/svg',
-    svg = document.createElementNS(NS, 'svg'),
-    use = document.createElementNS(NS, 'use');
-  svg.setAttribute('class', 'i');
-  svg.setAttribute('aria-hidden', 'true');
-  use.setAttribute('href', '#i-' + name);
-  svg.append(use);
-  return svg;
-}
-
-// 下一个状态：d 为 ±1，两端相接；不认识的当前值从第一个算起。
-export function step(values, v, d = 1) {
-  const i = values.indexOf(v),
-    n = values.length;
-  if (i < 0) return values[0];
-  return values[(i + (d < 0 ? n - 1 : 1)) % n];
-}
+import { make, icon, setLabel } from './dom.mjs';
 
 export function cycle({ id, states, get, set, label, cls = '', popCls = '', button = null }) {
   const values = states.map((s) => s.value),
@@ -43,7 +21,6 @@ export function cycle({ id, states, get, set, label, cls = '', popCls = '', butt
     button.classList.add('cycle-btn', ...cls.split(' ').filter(Boolean));
     button.replaceChildren();
   } else button = make('button', ('cycle-btn ' + cls).trim());
-  button.type = 'button';
   button.dataset.id = id;
   button.setAttribute('aria-haspopup', 'true');
   button.setAttribute('aria-expanded', 'false');
@@ -52,7 +29,6 @@ export function cycle({ id, states, get, set, label, cls = '', popCls = '', butt
   pop.setAttribute('role', 'group');
   const items = states.map((s) => {
     const b = make('button', 'cycle-item');
-    b.type = 'button';
     b.dataset.id = id + '-' + s.value;
     b.dataset.value = s.value;
     b.append(icon(s.icon));
@@ -89,13 +65,10 @@ export function cycle({ id, states, get, set, label, cls = '', popCls = '', butt
     const use = button.querySelector('use'),
       href = '#i-' + (iconOf.get(v) ?? states[0].icon);
     if (use.getAttribute('href') !== href) use.setAttribute('href', href);
-    if (button.title !== text) button.title = text;
-    if (button.getAttribute('aria-label') !== text) button.setAttribute('aria-label', text);
+    setLabel(button, text);
     button.dataset.value = v;
     for (const b of items) {
-      const t = label(b.dataset.value);
-      if (b.title !== t) b.title = t;
-      if (b.getAttribute('aria-label') !== t) b.setAttribute('aria-label', t);
+      setLabel(b, label(b.dataset.value));
       b.setAttribute('aria-pressed', String(b.dataset.value === v));
     }
     if (button.disabled) h.hide();

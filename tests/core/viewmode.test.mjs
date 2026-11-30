@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, LOOK, modeOf } from '../../src/ui/viewmode.mjs';
-import { step } from '../../src/ui/cycle.mjs';
+import { MODES, LOOK, modeOf } from '../../src/core/viewmode.mjs';
+import { step } from '../../src/core/cycle.mjs';
 
 test('显示模式：三种，轮换按钮按 全图 → 填充 → 瀑布流 的顺序', () => {
   assert.deepEqual(MODES, ['fit', 'fill', 'masonry']);

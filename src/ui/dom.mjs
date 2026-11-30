@@ -24,8 +24,7 @@ export function icon(name) {
 }
 export function iconButton(name, label, action, className = '') {
   const el = make('button', 'icon-btn ' + className);
-  el.title = label;
-  el.setAttribute('aria-label', label);
+  setLabel(el, label);
   el.append(icon(name));
   el.onclick = safe(action);
   return el;
