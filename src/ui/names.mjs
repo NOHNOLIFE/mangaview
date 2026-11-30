@@ -10,7 +10,7 @@ export function midName(name) {
   el.append(head, b);
   return el;
 }
-// 一个文件的文件名（文件栏、画中画标题行共用，两处同一表现）：只显示最末一段、不带扩展名，过长省略中间（midName），完整路径在 title；
+// 一个文件的文件名（文件栏、播放器标题行共用，两处同一表现）：只显示最末一段、不带扩展名，过长省略中间（midName），完整路径在 title；
 // 可选中复制的文字（图片的文件名）。视频、音频的文件名是跟随按钮（followName）。
 export function fileName(page) {
   const full = shownName(page),
@@ -19,7 +19,7 @@ export function fileName(page) {
   n.dataset.nodrag = '';
   return n;
 }
-// 视频、音频的文件名按钮（文件栏、媒体功能面板的头部、画中画标题行共用，同一个按钮）：文件名 + 图钉图标是一个按钮，点击开 / 关「跟随」
+// 视频、音频的文件名按钮（文件栏、媒体功能面板的头部、播放器标题行共用，同一个按钮）：文件名 + 图钉图标是一个按钮，点击开 / 关「跟随」
 // （media/follow.mjs 的 follow，即 ctx.media.follow；开着时当前曲目每次变化主窗口自动跳到它所在的页）：aria-pressed 表示开着，
 // 提示写「跟随：开 / 关」再换行加完整路径，图钉开着时是强调色、关着时变暗（style.css .follow-pin）。文字不可选中。
 // follow 为 null（还没装好）时只是没有动作的按钮。
@@ -63,7 +63,7 @@ export function fitLines(el) {
   const text = el.lastChild,
     name = el.mvName;
   text.textContent = name;
-  const s = el.ownerDocument.defaultView.getComputedStyle(el),
+  const s = getComputedStyle(el),
     lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2,
     max = el.mvLines * lh + 1;
   if (!el.offsetWidth || el.offsetHeight <= max) return;

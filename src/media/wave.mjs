@@ -7,7 +7,7 @@
 //   随机漂移的频谱轮廓，不是几种固定节奏；之后又读到声音即回到真实音频。
 //   AudioContext 不接输出设备（sinkId none，不支持时照常创建），第一次要取真实音频时排到空闲时创建（requestIdleCallback，
 //   带超时，没有时 setTimeout；每轮播放只排一次），不在动画帧里同步创建（打开输出设备要几十毫秒），在那之前用随机波形。
-// - 只在显示中（选中、没有字幕、在卡片里——画面在画中画里时不算）、在视窗内（IntersectionObserver）、正在播放且窗口可见时
+// - 只在显示中（选中、没有字幕、在卡片里——画面在播放器里时不算）、在视窗内（IntersectionObserver）、正在播放且窗口可见时
 //   取数据、逐帧绘制；停下即断开旁路。暂停时停在最后一帧（从没画过时是静止的形状），系统设了减少动态效果时是静止的形状。
 // - 当前的方式写在 .mv-bars 的 data-wave：'live' 真实音频、'random' 随机波形、'still' 静止。
 // wave(播放器, .mv-bars) → {kick()}：状态可能变了时调用（shell.mjs render；页节点的类变化、可见性、尺寸变化自己监听）。
@@ -147,7 +147,6 @@ function noise() {
 }
 
 export function wave(p, bars) {
-  const win = bars.ownerDocument.defaultView;
   let on = false, // 显示中
     visible = false, // 在视窗内
     frame = 0,
@@ -173,7 +172,7 @@ export function wave(p, bars) {
     const n = Math.max(1, Math.floor((w + GAP) / (BAR + GAP)));
     if (bars.children.length !== n) {
       const list = [];
-      for (let i = 0; i < n; i++) list.push(bars.children[i] ?? bars.ownerDocument.createElement('i'));
+      for (let i = 0; i < n; i++) list.push(bars.children[i] ?? document.createElement('i'));
       bars.replaceChildren(...list);
       levels = Array.from({ length: n }, (_, i) => levels[i] ?? 0);
       cells = Array(n).fill(-1);
@@ -203,7 +202,7 @@ export function wave(p, bars) {
     paint();
   }
   function tick(now) {
-    frame = win.requestAnimationFrame(tick);
+    frame = requestAnimationFrame(tick);
     const dt = Math.min(100, last ? now - last : 16);
     last = now;
     if (source === undefined) {
@@ -229,25 +228,25 @@ export function wave(p, bars) {
     setMode(live ? 'live' : 'random');
     paint();
   }
-  // 排到空闲时（带超时；没有 requestIdleCallback 时 setTimeout），返回取消函数。用柱子所在窗口的，随它一起停。
+  // 排到空闲时（带超时；没有 requestIdleCallback 时 setTimeout），返回取消函数。
   function later(fn) {
-    if (win.requestIdleCallback) {
-      const id = win.requestIdleCallback(fn, { timeout: 500 });
-      return () => win.cancelIdleCallback(id);
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(fn, { timeout: 500 });
+      return () => window.cancelIdleCallback(id);
     }
-    const id = win.setTimeout(fn, 50);
-    return () => win.clearTimeout(id);
+    const id = setTimeout(fn, 50);
+    return () => clearTimeout(id);
   }
   function start() {
     if (frame) return;
     source = undefined;
     loudAt = -Infinity;
     last = 0;
-    frame = win.requestAnimationFrame(tick);
+    frame = requestAnimationFrame(tick);
   }
   function stop() {
     if (!frame) return;
-    win.cancelAnimationFrame(frame);
+    cancelAnimationFrame(frame);
     frame = 0;
     pending?.();
     pending = null;
@@ -266,8 +265,7 @@ export function wave(p, bars) {
         c.contains('mv-nosubs') &&
         !c.contains('mv-out') &&
         bars.isConnected &&
-        !!p.card?.contains(bars) &&
-        p.node.ownerDocument === bars.ownerDocument;
+        !!p.card?.contains(bars);
     if (show !== on) {
       on = show;
       if (on) {
@@ -282,8 +280,7 @@ export function wave(p, bars) {
       }
     }
     if (on) layout();
-    const run =
-      on && visible && c.contains('playing') && !reduce.matches && bars.ownerDocument.visibilityState !== 'hidden';
+    const run = on && visible && c.contains('playing') && !reduce.matches && document.visibilityState !== 'hidden';
     if (run) return start();
     stop();
     setMode('still');

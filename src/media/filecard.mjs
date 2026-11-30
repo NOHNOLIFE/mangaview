@@ -19,11 +19,11 @@
 // - show(el, {book, page, mark?})：为 el 弹出（列表自己管理选中项时用，如全屏界面里键盘移动的选中）；内容相同时不重画。
 // - hide()：收起。
 // - current()：当前所指的元素，没有为 null。
-// - within(窗口, {thumb?})：另一个窗口（画中画）里的详情框，接口同上（popover 建在那个文档里，按那个窗口的大小摆放）；窗口小到放不下时不弹出，
-//   退回元素上的 title 提示（完整路径）。thumb 为真时（只有画中画的播放列表用）详情框顶部另有一张缩略图：视频是缩略图栏的同一张画面
+// - within(窗口, {thumb?})：窗口参数已不起作用（全应用只有一个窗口），只看 thumb：为假即上面这一个；为真（只有播放器的播放列表用）取另一个
+//   详情框，接口同上，窗口小到放不下时不弹出，退回元素上的 title 提示（完整路径），顶部另有一张缩略图：视频是缩略图栏的同一张画面
 //   （ctx.frames：播放位置的画面 > 最早的书签 > 片长约 10% 处；已有的直接用，没有时按「指向的」一档立即生成（插队，正在播放也生成），
 //   生成中显示类型图标占位，完成后就地换上；指向别的项或收起时没开始的请求作废），音频是它的图（art.mjs）。
-//   小图变了（'thumbs' 事件，含别的窗口）时正显示的详情框就地换上新的。其他详情框不带图。
+//   小图变了（'thumbs' 事件）时正显示的详情框就地换上新的。其他详情框不带图。
 import { shownName, pageKind, isAvPage, clock } from '../core/model.mjs';
 import { midLines, fitLines } from '../ui/names.mjs';
 import { audioArt } from './art.mjs';
@@ -36,11 +36,10 @@ const isAv = (page) => !!page && isAvPage(page);
 
 export function install(ctx) {
   const { t, make, icon } = ctx;
-  const live = new Set(); // 各窗口的详情框（主窗口一份，画中画窗口各一份）
-  // 一个窗口里的详情框。fallback：窗口小到放不下（会盖住所指的元素或超出窗口）时不弹出，改在元素上设 title（画中画窗口用）。
-  // thumb：顶部带缩略图（画中画的播放列表）。
-  function instance(win, fallback = false, thumb = false) {
-    const doc = win.document;
+  const live = new Set(); // 全部详情框（普通的一个，带缩略图的一个）
+  // 一个详情框。fallback：窗口小到放不下（会盖住所指的元素或超出窗口）时不弹出，改在元素上设 title（播放器用）。
+  // thumb：顶部带缩略图（播放器的播放列表）。
+  function instance(fallback = false, thumb = false) {
     let card = null,
       pic = null,
       head = null,
@@ -69,7 +68,7 @@ export function install(ctx) {
         card.append(parts.bar);
       }
       card.append(note);
-      doc.body.append(card);
+      document.body.append(card);
     }
     const same = (a, b) =>
       a.el === b.el && a.book === b.book && a.page === b.page && (a.mark?.id ?? null) === (b.mark?.id ?? null);
@@ -201,8 +200,8 @@ export function install(ctx) {
     function place() {
       if (!cur) return false;
       const r = cur.el.getBoundingClientRect(),
-        W = win.innerWidth,
-        H = win.innerHeight;
+        W = window.innerWidth,
+        H = window.innerHeight;
       if (!cur.el.isConnected || !r.width || r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) {
         hide();
         return true;
@@ -234,7 +233,7 @@ export function install(ctx) {
           if (cur?.box === box) hide();
           return;
         }
-        const info = target?.nodeType === 1 ? resolve(target) : null;
+        const info = target instanceof Element ? resolve(target) : null;
         if (info?.el && isAv(info.page)) show(info.el, info, box);
         else if (cur?.box === box) hide();
       };
@@ -264,27 +263,27 @@ export function install(ctx) {
       // 面板（box 或它的祖先）的进场动画、过渡结束即复查。
       if (ready) {
         const settle = (e) => {
-          if ((over || inside) && e.target.nodeType === 1 && e.target.contains(box)) recheck();
+          if ((over || inside) && e.target instanceof Element && e.target.contains(box)) recheck();
         };
-        for (const type of ['animationend', 'transitionend']) doc.addEventListener(type, settle, true);
+        for (const type of ['animationend', 'transitionend']) document.addEventListener(type, settle, true);
       }
       return { recheck };
     }
     // 按下指针（点击跳转、拖动滚动）即收起；滚动时跟着所指的元素走（每帧至多一次）。
-    doc.addEventListener('pointerdown', hide, true);
-    doc.addEventListener(
+    document.addEventListener('pointerdown', hide, true);
+    document.addEventListener(
       'scroll',
       () => {
         if (cur && !frame)
-          frame = win.requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
             frame = 0;
             place();
           });
       },
       { capture: true, passive: true },
     );
-    win.addEventListener('blur', hide);
-    win.addEventListener('resize', hide);
+    addEventListener('blur', hide);
+    addEventListener('resize', hide);
     const it = {
       attach,
       show: (el, info) => show(el, info),
@@ -307,7 +306,6 @@ export function install(ctx) {
       },
     };
     live.add(it);
-    if (win !== window) win.addEventListener('pagehide', () => live.delete(it), { once: true });
     return it;
   }
   ctx.on('lang', () => {
@@ -319,19 +317,16 @@ export function install(ctx) {
   ctx.on('thumbs', (keys) => {
     for (const it of live) it.thumbs(keys);
   });
-  const main = instance(window);
-  const others = new WeakMap();
+  const main = instance();
+  let withThumb = null;
   ctx.fileCard = {
     attach: main.attach,
     show: main.show,
     hide: main.hide,
     current: main.current,
-    // 另一个窗口（画中画）里的详情框：同样的接口，放不下时退回 title 提示；thumb 为真时带缩略图（第一次取用时决定）。
-    within(win, { thumb = false } = {}) {
-      if (win === window) return main;
-      let it = others.get(win);
-      if (!it) others.set(win, (it = instance(win, true, thumb)));
-      return it;
+    // 带缩略图的详情框（播放器的播放列表）：同样的接口，放不下时退回 title 提示；thumb 为假即上面这一个。窗口参数不起作用。
+    within(_win, { thumb = false } = {}) {
+      return thumb ? (withThumb ??= instance(true, true)) : main;
     },
   };
 }

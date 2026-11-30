@@ -12,7 +12,7 @@
 //   icon 菜单里未选中的预设行的图标名；
 //   changed() 预设或当前项变了之后（重画相关界面）；empty 没有预设时的说明（文案 key）；updateLabel 更新按钮的文案 key；
 //   idle 没有当前预设时按钮的提示（文案 key）；now 有当前预设时的提示（文案 key，{s} 为名称）。
-// 另有一组可选项，供与书架不同的宿主（画中画的收藏列表，在另一个窗口里）使用：
+// 另有一组可选项，供与书架不同的宿主（播放器的收藏列表）使用：
 //   place(pop, btn) 弹出层的定位（默认 anchor：按钮下方）；菜单开着时每次重画后也会调用；
 //   keys 为真时是键盘操作模式：↑ ↓ 在按钮间移动、菜单里的按键不外传、重画后焦点回到第一个可用按钮；
 //   tryApply(p) 代替 apply：先应用，返回 false 表示失败（菜单保持打开，菜单里写 gone 的文案 key）；成功才收起；
@@ -263,7 +263,7 @@ export function presetMenu(ctx, btn, pop, o) {
     pop.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const list = [...pop.querySelectorAll('button:not(:disabled)')],
-          i = list.indexOf(pop.ownerDocument.activeElement),
+          i = list.indexOf(document.activeElement),
           n = list.length;
         if (n) list[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus();
         e.preventDefault();

@@ -1,11 +1,11 @@
-// 标题行 + 播放行：文件栏（reader/filebar.mjs）与画中画功能栏（media/deckview.mjs）共用的同一个组件。
+// 标题行 + 播放行：文件栏（reader/filebar.mjs）与播放器功能栏（media/deckview.mjs）共用的同一个组件。
 // - 标题行（.tb-head）：文件名在行的正中（只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
 //   视频、音频的文件名是跟随按钮（ui/names.mjs followName：文件名 + 图钉，点击 / Enter 开 / 关跟随，即 ctx.media.follow，媒体功能面板的头部是同一个按钮），
 //   图片是可选中的文字 fileName），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：
 //   一律以「添加书签」「标记范围」开头（作用于这里显示的文件，沿用 ctx.player.add 的登记：点击调用登记的 click(播放器)，
 //   登记带 state 时按它的 disabled / icon / label；图标取登记的 icon），之后是宿主经 setTools 放入的按钮
-//   （文件栏的图片行：设置为封面；画中画：「固定」的三段按钮），「在原书中显示」排在标记一组的末尾（文件栏的图片行在设置为封面之后，
-//   画中画在「标记范围」之后、「固定」之前：setTools 的 {origin: 'mark'}）。
+//   （文件栏的图片行：设置为封面；播放器：「固定」的三段按钮），「在原书中显示」排在标记一组的末尾（文件栏的图片行在设置为封面之后，
+//   播放器在「标记范围」之后、「固定」之前：setTools 的 {origin: 'mark'}）。
 //   两个按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
 //   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）。
 // - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签标记、悬停预览 peek.mjs）、
@@ -15,8 +15,8 @@
 //   （合并进度条，media/merge.mjs），否则是播放器自己的（整个文件，页带时间范围时是那一段）。'media' 事件的 'merge' 到来时
 //   宿主调用 refresh 重新取。定位：目标在这个文件里照旧定位，在别的文件里交给 ctx.media.merge.seek(span, t)（拖动中只移动滑块、松开才切）；
 //   书签标记画出轴上所有文件的，点击别的文件上的标记同样经 merge.seek。播放越过 span 边界由播放一侧负责，这里只跟着显示。
-// - 两处的差异作为参数传入：所在文档（元素先在主文档建好、由宿主放进去）、按钮的样子（button 工厂）、各元素另带的类名（names）、
-//   宿主的显示时机（live() 为假时进度条与时间不响应）、提示浮层（hud）。组件不依赖主文档的全局委托，状态只在宿主调用 refresh / states / progress 时更新。
+// - 两处的差异作为参数传入：按钮的样子（button 工厂）、各元素另带的类名（names）、
+//   宿主的显示时机（live() 为假时进度条与时间不响应）、提示浮层（hud）。状态只在宿主调用 refresh / states / progress 时更新。
 // - 「添加书签」「标记范围」两个按钮与虚拟书的页上才出现的「在原书中显示」按钮的建立与状态是 markKit（trackBar 与总控栏的媒体功能面板 media/mediapanel.mjs 共用，规则只写这一处）：
 //   有前置标记（ctx.range.front()，在这本书里）时「标记范围」的图标左半边亮起，悬停 / 聚焦弹出「跳到前置标记」「取消标记」（marks/rangepop.mjs）；
 //   「在原书中显示」（ctx.marks.showOrigin，marks/origin.mjs）只在虚拟书的页上出现，原书不可用时 aria-disabled 并说明原因。
