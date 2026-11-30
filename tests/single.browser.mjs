@@ -35,7 +35,13 @@ try {
     await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
     await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
   };
-  const wheel = (x, y, deltaY) => mouse('mouseWheel', x, y, { deltaX: 0, deltaY });
+  const wheel = (x, y, deltaY, extra = {}) => mouse('mouseWheel', x, y, { deltaX: 0, deltaY, ...extra });
+  // 一串滚轮事件：时间戳按虚拟时钟每 gap 毫秒一个（应用按事件时间判断「同一次滑动」和翻页间隔）。机器忙时真实的到达间隔会拉长，
+  // 一次触控板滑动就被拆成几次、快转的间隔也变宽，翻的页数随机器忙闲变化。
+  const spin = async (x, y, deltaY, count, gap) => {
+    const t0 = await js('(performance.timeOrigin+performance.now())/1000');
+    for (let i = 0; i < count; i++) await wheel(x, y, deltaY, { timestamp: t0 + (i * gap) / 1000 });
+  };
   // 按住拖动：steps 步、每步约 16ms；pause 为松手前停住的毫秒数（停住则没有惯性）。
   async function drag(x, y, dy, { steps = 10, pause = 0 } = {}) {
     await mouse('mouseMoved', x, y);
@@ -210,20 +216,14 @@ try {
   assert.equal(await aligned(), '01 tall.svg', 'One wheel notch up: previous file');
   await delay(400);
   const idx = () => js('probe()').then((p) => NAMES.indexOf(p.name));
-  for (let i = 0; i < 8; i++) {
-    await wheel(v0.left + v0.width / 2, cy, 100);
-    await delay(15);
-  }
+  await spin(v0.left + v0.width / 2, cy, 100, 8, 15);
   await aligned();
   const spun = (await idx()) - 1;
   assert.ok(spun >= 1 && spun <= 2, 'A fast spin of the wheel turns at most a couple of pages: ' + spun);
   await delay(400);
   // 触控板式的连续小位移：一次滑动只翻一页。
   const before = await idx();
-  for (let i = 0; i < 20; i++) {
-    await wheel(v0.left + v0.width / 2, cy, 12);
-    await delay(10);
-  }
+  await spin(v0.left + v0.width / 2, cy, 12, 20, 10);
   await aligned();
   assert.equal((await idx()) - before, 1, 'One touchpad swipe turns one page');
   await delay(400);

@@ -12,7 +12,7 @@ const t = await openBrowser({
   lang: 'en-US',
   open: false,
 });
-const { cdp, js, wait, delay, shot, move, click, tap } = t;
+const { cdp, js, wait, delay, shot, move, click, tap, settled } = t;
 try {
   const key = async (key, code, vk, opts = {}) => {
     const text = key.length === 1 ? key : undefined;
@@ -164,7 +164,7 @@ try {
   assert.equal(s.play, 'Play');
   assert.match(s.time, /^0:00 \/ 0:04$/);
   // 视频画面内没有浮动控件：只有画面、字幕容器和大播放键。
-  await delay(300);
+  await settled();
   let v = await js(`look(${JSON.stringify(LONG)})`);
   assert.deepEqual([v.shell, v.title, v.controls], [false, false, 0], 'No controls inside the video picture');
   assert.deepEqual(
@@ -211,7 +211,7 @@ try {
   // ---- 文件栏的播放键：等同媒体自己的播放键，选中并播放；选中后不压暗、没有大播放键、没有描边。
   await tap('#filebar .fb-play');
   await wait(() => js(`look(${JSON.stringify(LONG)}).playing`), 'plays from the file bar');
-  await delay(300); // 过渡结束
+  await settled(); // 过渡结束
   v = await js(`look(${JSON.stringify(LONG)})`);
   assert.deepEqual([v.selected, v.dim, v.big, v.after, v.outline], [true, 'none', '0', 'none', 'none']);
   await wait(() => js(`fb().play==='Pause'`), 'pause icon');
@@ -219,7 +219,7 @@ try {
   await wait(() => js(`!fb().time.startsWith('0:00 ')`), 'time moves');
   await tap('#filebar .fb-play');
   await wait(() => js(`!look(${JSON.stringify(LONG)}).playing`), 'paused');
-  await delay(300); // 过渡结束
+  await settled(); // 过渡结束
   v = await js(`look(${JSON.stringify(LONG)})`);
   assert.deepEqual([v.selected, v.dim, v.big], [true, 'none', '0'], 'Paused media stays selected, not dimmed');
   s = await js('fb()');
@@ -330,7 +330,7 @@ try {
   );
   await tap('#filebar .fb-play');
   await wait(() => js(`look('03 song.wav').playing`), 'audio plays from the file bar');
-  await delay(300); // 过渡结束
+  await settled(); // 过渡结束
   a = await js(`look('03 song.wav')`);
   assert.deepEqual(
     [a.selected, a.dim, a.big, a.ring],

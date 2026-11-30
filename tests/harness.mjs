@@ -25,6 +25,7 @@
 // 工具：origin、port（浏览器的远程调试端口，要连画中画窗口等别的页面目标时用）、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明, 时限毫秒 = 10000)（轮询到真值）、
 //   delay(ms)、shot(name)（设了环境变量 MV_SHOTS=目录 时截图存进去）、click(x, y)、tap(选择器)（真实鼠标点击元素中心）、
 //   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）、
+//   settled()（等页面里的过渡 / 动画结束，样式快照前用）、dwell(t, 表达式, 动作)（边缘悬停弹出的停留时间，见下）、
 //   reopen()（真正关闭当前标签页、在新标签页里继续，旧页面不会留在后退缓存里；重新装好初始化脚本，不自动打开首页）。
 // 素材缓存：服务器的 /__fixture/<键> 把页面里现场录制的视频存进 tests/.last/fixtures（见 media-fixtures.mjs 的 webm），
 //   同样参数的素材只在第一次运行时按真实时间录制。
@@ -226,7 +227,18 @@ export async function openBrowser({
       await attach(target);
       await setup();
     };
-    return { origin, port, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, reopen, close };
+    // 过渡 / 动画结束（页面里没有在跑的有限动画）：样式快照前用它，不用固定的 delay(300)——机器忙时过渡会拖长，取到的是中间值。
+    const settled = async () => {
+      await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      await wait(
+        () =>
+          js(
+            "document.getAnimations().every(a=>a.playState!=='running'||a.effect?.getComputedTiming().iterations===Infinity)",
+          ),
+        'animations and transitions finish',
+      );
+    };
+    return { origin, port, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, reopen, close, settled };
   } catch (e) {
     await close();
     throw e;

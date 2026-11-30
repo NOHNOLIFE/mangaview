@@ -10,7 +10,7 @@ const t = await openBrowser({
   lang: 'en-US',
   open: false,
 });
-const { cdp, js, wait, delay, shot, tap } = t;
+const { cdp, js, wait, delay, shot, tap, settled } = t;
 try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
@@ -56,7 +56,7 @@ try {
     await js(`toPage('03 b.wav')`);
     await tap('#reader .page[data-name="03 b.wav"] .mv-play');
     await wait(() => js(`node('03 b.wav').classList.contains('playing')`), 'playing');
-    await delay(400); // 等过渡结束
+    await settled(); // 等过渡结束
     const all = await lookAll(),
       on = all['03 b.wav'];
     assert.deepEqual(
@@ -103,7 +103,7 @@ try {
     for (const type of ['mousePressed', 'mouseReleased'])
       await cdp('Input.dispatchMouseEvent', { type, button: 'right', clickCount: 1, x, y });
     await wait(() => js(`!document.querySelector('.bm-panel').hidden`), 'panel');
-    await delay(250); // 等弹出动画（缩放）结束
+    await settled(); // 等弹出动画（缩放）结束
   };
   const closePanel = async () => {
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -293,7 +293,7 @@ try {
   await wait(() => js(`bookTitle.textContent==='Tunes'`), 'tunes');
   await wait(async () => !!(await record('Tunes'))?.fp?.text, 'text cover');
   await js(`toPage('03 b.wav')`);
-  await delay(300);
+  await settled();
   const plain = await lookAll();
   for (const [n, o] of Object.entries(plain)) {
     assert.deepEqual([o.art.cover, o.art.note, o.image], [false, 'block', 'none'], n);
@@ -321,7 +321,7 @@ try {
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86 });
   const ovTile = 'document.querySelector(\'#overview .ov-item[data-i="1"] .mv-tile.audio\')';
   await wait(() => js(`overview.open&&!!${ovTile}`), 'full-screen thumbnails');
-  await delay(300);
+  await settled();
   const ov = await js(
     `(t=>({look:artLook(t),tile:box(t),badge:box(t.querySelector('.mv-badge')),name:box(t.querySelector('.mid-name'))}))(${ovTile})`,
   );

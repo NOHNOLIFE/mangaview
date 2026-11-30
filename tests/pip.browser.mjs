@@ -218,7 +218,8 @@ try {
   t0 = await js(`elOf('02 song.wav').currentTime`);
   await key('z', 'KeyZ', 90);
   await wait(() => js(`!!pq('.pip-screen audio')`), 'Z opens with the track');
-  await delay(300);
+  // 播放时间向前走到 t0 之后才算「没有中断」；固定等 300 ms 在机器忙时可能还没走出一帧。
+  await wait(() => js(`elOf('02 song.wav').currentTime>${t0}`), 'the time moves on in the window');
   assert.deepEqual(
     await js(`[elOf('02 song.wav').paused,elOf('02 song.wav').currentTime>${t0},loads]`),
     [false, true, 0],
