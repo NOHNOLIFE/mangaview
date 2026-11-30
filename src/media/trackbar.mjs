@@ -3,7 +3,7 @@
 //   视频、音频的文件名是按钮，点击 / Enter 调用宿主的 locate 定位，图片是可选中的文字），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：
 //   一律以「添加书签」「添加区段书签」开头（作用于这里显示的文件，沿用 ctx.player.add 的登记：点击调用登记的 click(播放器)，
 //   登记带 state 时按它的 disabled / icon / label；图标取登记的 icon），之后是宿主经 setTools 放入的按钮
-//   （文件栏：设置为封面、全屏、登记的按钮、固定；画中画：「固定」的三段按钮）。
+//   （文件栏的图片行：设置为封面；画中画：「固定」的三段按钮）。
 //   两个书签按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
 //   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）；
 //   图片的「添加区段书签」在 ctx.marks.canSection 为假（图片区段只在文件名正序下有效）时，原因是 ctx.marks.sectionHint(书)。
@@ -16,6 +16,7 @@
 //   书签标记画出轴上所有文件的，点击别的文件上的标记同样经 merge.seek。播放越过 span 边界由播放一侧负责，这里只跟着显示。
 // - 两处的差异作为参数传入：所在文档（元素先在主文档建好、由宿主放进去）、按钮的样子（button 工厂）、各元素另带的类名（names）、
 //   宿主的显示时机（live() 为假时进度条与时间不响应）、提示浮层（hud）。组件不依赖主文档的全局委托，状态只在宿主调用 refresh / states / progress 时更新。
+// - 「添加书签」「添加区段书签」两个按钮的建立与状态是 markKit（trackBar 与总控栏的媒体功能面板 media/mediapanel.mjs 共用，规则只写这一处）。
 // trackBar(ctx, {names, button, target, live?, press, playable?, locate?, hud?, after?}) →
 //   {head, name, tools, line, play, seek, time, buttons: {bookmark, section}, setTools(按钮数组), refresh() → 文件或类型是否变了,
 //    states(), progress() → 时间轴是否变了, marks(书?), lang(), file()}。
@@ -43,6 +44,65 @@ const LOOK = {
   section: { icon: 'bm-section', label: 'secAdd' },
 };
 const MARKS = ['bookmark', 'section'];
+
+// 两个书签按钮（添加书签、添加区段书签）：button(id, 图标, 文案 key, 动作) 建按钮，file() 为作用的文件 {book, page, kind, player} 或 null，
+// after() 在点击之后调用。按钮带 .tb-mark 与 data-slot（id）；states() 按文件重画图标、提示与可用状态。
+// 暂时不能用的不用原生 disabled（它吞掉悬停与点击）：aria-disabled + 原因（data-why），点击只弹出这句原因：文件不在当前书里（tbOtherBook）；
+// 图片的区段书签在 ctx.marks.sectionable 为假时（图片区段只在文件名正序下有效）原因是 ctx.marks.sectionHint(书)。
+export function markKit(ctx, { button, file, after = null }) {
+  const { t } = ctx;
+  const P = () => ctx.player;
+  const setKey = (b, key) => {
+    if (b.dataset.label != null) b.dataset.label = key;
+    setLabel(b, t(key));
+  };
+  const control = (id) =>
+    P()
+      ?.controls()
+      .find((c) => c.id === id);
+  const buttons = {};
+  for (const id of MARKS) {
+    const b = button(id, LOOK[id].icon, LOOK[id].label, () => {
+      if (b.dataset.why) return say(b.dataset.why); // 暂时不能用：只说明原因
+      control(id)?.click?.(file()?.player ?? undefined, P().api, b);
+      after?.();
+    });
+    b.classList.add('tb-mark');
+    b.dataset.slot = id;
+    buttons[id] = b;
+  }
+  function states() {
+    const tg = file(),
+      p = tg?.player ?? null,
+      failed = p?.state === 'failed';
+    for (const id of MARKS) {
+      const b = buttons[id],
+        c = control(id),
+        s = (p && c?.state?.(p, P().api, b)) || {};
+      const off = !tg || failed || !c;
+      // 暂时不能用的原因（空串为可用）：不在当前书里；图片的区段书签不是文件名正序。
+      let why = '';
+      if (!off && tg.book && ctx.current && tg.book !== ctx.current) why = t('tbOtherBook');
+      else if (!off && id === 'section' && tg.kind === 'image' && ctx.marks?.sectionable?.(tg.book) === false)
+        why = ctx.marks.sectionHint?.(tg.book) || t('secOnlyName');
+      b.disabled = off || !!s.disabled;
+      if (why) {
+        b.dataset.why = why;
+        b.setAttribute('aria-disabled', 'true');
+      } else {
+        delete b.dataset.why;
+        b.removeAttribute('aria-disabled');
+      }
+      setIcon(b, s.icon ?? c?.icon ?? LOOK[id].icon);
+      setKey(b, s.label ?? LOOK[id].label);
+      if (why) {
+        if (b.title !== why) b.title = why;
+        if (b.getAttribute('aria-label') !== why) b.setAttribute('aria-label', why);
+      }
+    }
+  }
+  return { buttons, states };
+}
 
 export function trackBar(
   ctx,
@@ -74,21 +134,8 @@ export function trackBar(
   seek.jump = (span, s) => M()?.merge?.seek?.(span, s);
   const time = P().timeBox(() => (live() ? player() : null), 'tb-time ' + names.time, hud);
   line.append(play, seek.bar, time.box);
-  const control = (id) =>
-    P()
-      ?.controls()
-      .find((c) => c.id === id);
-  const buttons = {};
-  for (const id of MARKS) {
-    const b = button(id, LOOK[id].icon, LOOK[id].label, () => {
-      if (b.dataset.why) return say(b.dataset.why); // 暂时不能用：只说明原因
-      control(id)?.click?.(player() ?? undefined, P().api, b);
-      after?.();
-    });
-    b.classList.add('tb-mark');
-    b.dataset.slot = id;
-    buttons[id] = b;
-  }
+  const kit = markKit(ctx, { button, file: () => tg, after });
+  const buttons = kit.buttons;
   function setTools(nodes) {
     tools.replaceChildren(buttons.bookmark, buttons.section, ...nodes);
   }
@@ -135,31 +182,7 @@ export function trackBar(
     line.classList.toggle('playing', on);
     line.classList.toggle('sec-only', !!p?.node?.classList.contains('sec-only'));
     line.classList.toggle('tb-void', !p || !isAv(tg?.kind));
-    for (const id of MARKS) {
-      const b = buttons[id],
-        c = control(id),
-        s = (p && c?.state?.(p, P().api, b)) || {};
-      const off = !tg || failed || !c;
-      // 暂时不能用的原因（空串为可用）：不在当前书里；图片的区段书签不是文件名正序。
-      let why = '';
-      if (!off && tg.book && ctx.current && tg.book !== ctx.current) why = t('tbOtherBook');
-      else if (!off && id === 'section' && tg.kind === 'image' && ctx.marks?.sectionable?.(tg.book) === false)
-        why = ctx.marks.sectionHint?.(tg.book) || t('secOnlyName');
-      b.disabled = off || !!s.disabled;
-      if (why) {
-        b.dataset.why = why;
-        b.setAttribute('aria-disabled', 'true');
-      } else {
-        delete b.dataset.why;
-        b.removeAttribute('aria-disabled');
-      }
-      setIcon(b, s.icon ?? c?.icon ?? LOOK[id].icon);
-      setKey(b, s.label ?? LOOK[id].label);
-      if (why) {
-        if (b.title !== why) b.title = why;
-        if (b.getAttribute('aria-label') !== why) b.setAttribute('aria-label', why);
-      }
-    }
+    kit.states();
   }
   // 进度与时间；时间轴变了（读到时长、区段变化、合并段变化）时按轴长重设时间的宽度、重画书签标记。返回时间轴是否变了。
   function progress() {

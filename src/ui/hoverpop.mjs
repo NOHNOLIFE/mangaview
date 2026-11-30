@@ -14,6 +14,8 @@
 //   卡片随虚拟列表增删，浮层只有一个）；浮层上的监听只挂一次，按钮的监听挂在按钮自己身上、随按钮回收。行为同 morePop（悬停、键盘聚焦、
 //   点击即弹出，点击不收起）；换到另一个按钮时先收起再按新按钮弹出，fill(按钮) 在弹出前按按钮重画内容（尺寸随之确定再定位），after(按钮) 在弹出后调用。
 //   hide(true) 收起并把焦点还给按钮，这次聚焦不再弹出（Esc、选了浮层里的项之后）。
+//   opts.hold()：返回真时浮层不收起（浮层里有不在它的 DOM 里的嵌套弹层开着，如字幕菜单；它收起后调用返回的 check() 让浮层按指针与焦点的位置决定是否收起）。
+//   按钮也可以是容器（如文件行的时间：聚焦它里面的按钮等同聚焦它）。
 // Esc 的监听每个窗口只挂一个（模块级，不随实例增加）：主窗口里收起全部打开着的浮层，别的窗口里收起按钮在那个窗口的；
 // 实例只在打开期间登记在 open 里，收起后不再被任何长期存在的对象引用（随卡片等宿主一起回收）。
 const CLOSE = 220; // 指针离开后多久收起（毫秒）
@@ -41,7 +43,7 @@ export function placeAbove(btn, pop) {
 }
 
 // 浮层的状态与收起规则；me.btn 是当前的按钮（共用浮层时随弹出换）。
-function popCore(pop, { fill, after } = {}) {
+function popCore(pop, { fill, after, hold } = {}) {
   pop.popover = 'manual';
   pop.classList.add('hover-pop');
   let timer = 0,
@@ -54,9 +56,10 @@ function popCore(pop, { fill, after } = {}) {
   const hovered = (o) => !!o.btn?.matches(':hover') || o.pop.matches(':hover');
   const within = () => {
     const a = active();
-    return (!!me.btn && a === me.btn && me.btn.matches(':focus-visible')) || pop.contains(a);
+    return (!!me.btn && !!a && me.btn.contains(a) && a.matches(':focus-visible')) || pop.contains(a);
   };
-  const busy = () => hovered(me) || within() || inner().some((o) => hovered(o) || o.pop.contains(active()));
+  const busy = () =>
+    hovered(me) || within() || !!hold?.() || inner().some((o) => hovered(o) || o.pop.contains(active()));
   function show(btn = me.btn) {
     clearTimeout(timer);
     if (!btn || btn.disabled || !btn.isConnected) return;
@@ -110,8 +113,8 @@ function popCore(pop, { fill, after } = {}) {
     });
     btn.addEventListener('pointerleave', leave(btn));
     btn.addEventListener('focusout', blur(btn));
-    btn.addEventListener('focus', () => {
-      if (muted !== btn && btn.matches(':focus-visible')) show(btn);
+    btn.addEventListener('focusin', (e) => {
+      if (muted !== btn && e.target.matches(':focus-visible')) show(btn);
     });
   }
   pop.addEventListener('pointerenter', (e) => {
@@ -169,6 +172,7 @@ export function sharedPop(pop, opts) {
     },
     show: (btn) => c.show(btn),
     hide: (refocus) => c.hide(refocus),
+    check: c.me.check,
     open: c.open,
     owner: () => (c.open() ? c.me.btn : null),
   };

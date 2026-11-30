@@ -3,9 +3,11 @@
 //   弹出层与按钮在同一个文档里）。提示与 aria-label 写明当前状态（「合并进度条：30 分钟」「…（强制切分）」）。
 //   正在读时长时按钮右上角一个小进度（已知 / 总数，data-pending），选项里同时有一行说明。
 // - 选项（选了立即生效，弹出层不收起）：目标时长的预设（10、20、30、60、90、120、180 分钟，当前的按下），「强制切分」开关（默认关）。
-// - 装好即登记「画中画面板开着」（ctx.media.merge.watch：允许读时长），destroy 时注销。合并的状态变了、换了语言时由面板（pipview.mjs）调用 refresh 重画。
-// mergeButton(ctx, {root}) → {button, pop, refresh(lang), open(), hide(), destroy()}：root 为面板的根元素（弹出层放在它里面）；
-// open() 弹出层是否开着（功能栏据此不收起）。
+// - 装好即登记「画中画面板开着」（ctx.media.merge.watch：允许读时长），destroy 时注销；主窗口的媒体功能面板传 watch: false，不登记
+//   （读时长只在画中画面板开着时进行）。合并的状态变了、换了语言时由面板（pipview.mjs、mediapanel.mjs）调用 refresh 重画。
+// 样式在 pipmerge.css（主文档的 index.html 与画中画的 STYLES 都带上）。
+// mergeButton(ctx, {root, watch?, cls?}) → {button, pop, refresh(lang), open(), hide(), destroy()}：root 为面板的根元素（弹出层放在它里面）；
+// cls 是按钮另带的类名（默认 icon-btn 的，宿主给自己的）；open() 弹出层是否开着（功能栏据此不收起）。
 import { extend } from '../core/lang.mjs';
 import { MINUTES } from '../core/stitch.mjs';
 import { setLabel, keepFocus } from '../ui/dom.mjs';
@@ -35,10 +37,10 @@ extend({
     '길이 읽는 중 {k} / {n}',
   ],
 });
-export function mergeButton(ctx, { root }) {
+export function mergeButton(ctx, { root, watch = true, cls = '' }) {
   const { t, fmt, make, icon } = ctx;
   const M = () => ctx.media.merge;
-  const button = ctx.iconButton('merge-bar', t('pipMerge'), () => {
+  const toggle = () => {
     const m = M();
     if (m.on) {
       m.set({ on: false });
@@ -47,7 +49,8 @@ export function mergeButton(ctx, { root }) {
       m.set({ on: true });
       h.show();
     }
-  });
+  };
+  const button = ctx.iconButton('merge-bar', t('pipMerge'), toggle, cls);
   button.dataset.id = 'merge';
   keepFocus(button);
   const pop = make('div', 'pip-pop pip-merge-pop'),
@@ -68,7 +71,7 @@ export function mergeButton(ctx, { root }) {
   pop.append(head, mins, force, note);
   root.append(pop);
   const h = hoverPop(button, pop, () => refresh());
-  const unwatch = M().watch();
+  const unwatch = watch ? M().watch() : () => {};
 
   function refresh(lang = false) {
     const m = M(),

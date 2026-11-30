@@ -1,36 +1,46 @@
-/* 文件栏（filebar.mjs）：总控栏里三区那一行上方的一到两行（行容器 #filebar 的位置、分隔线见 controlbar.css）。
-   标题行与播放行是与画中画共用的组件（media/trackbar.mjs，共同样式在 media/trackbar.css），这里只给尺寸：
-   标题行：文件名（视频、音频是点击定位的按钮 .name-btn（style.css），图片是可选中的文字）在行的正中，右端是按钮区（.fb-head-tools：
-   两个书签按钮、本模块的封面 / 全屏或「⋯」与其他模块经 ctx.fileBar.addHead 放入的按钮；「⋯」的弹出层 .fb-more-pop）。
-   播放行（只在视频、音频时显示）：播放键、进度条（与音频卡片共用 .mv-bar，shell.css；占满剩余宽度）、时间（.mv-tbox，悬停换成快退 / 快进）。
-   当前曲目还没有播放器时它们留空（.tb-void 只隐藏、不让位）；总控栏固定时图片也保留这一行，同样留空（高度不随文件类型变化）。播放与暂停只在播放键图标和进度条颜色上有区别。 */
+/* 文件行（filebar.mjs）：总控栏上面的一行（行容器 #filebar 的位置、分隔线见 controlbar.css），高度恒为一行（--bar-row，44px），不换行。
+   标题行与播放行是与画中画共用的组件（media/trackbar.mjs，共同样式在 media/trackbar.css），按文件类型只显示其中之一：
+   - 图片（.fb-head）：文件名（可选中的文字）在行的正中，右端是三个按钮（添加书签、添加区段书签、设置为封面，.fb-head-tools）；
+   - 视频、音频（.fb-line）：圆形播放键（.cb-round.media，controlbar.css）、进度条（与音频卡片共用 .mv-bar，shell.css；占满剩余宽度）、
+     时间（.mv-tbox，悬停换成快退 / 快进）；窄到放不下进度条的最小宽度时收起时间（.no-time，core/filebar.mjs timeFits）。
+   当前曲目还没有播放器时整行留空（.tb-void 只隐藏、不让位）。播放与暂停只在播放键图标和进度条颜色上有区别。
+   悬停播放键 / 时间弹出的媒体功能面板在 media/mediapanel.css。 */
+#filebar > .fb-head,
+#filebar > .fb-line {
+  box-sizing: border-box;
+  height: var(--bar-row);
+}
 .fb-head {
-  height: 28px;
   padding: 0 4px;
 }
 #filebar .fb-name {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
 }
-#filebar .fb-name > .name-btn {
-  height: 24px;
-}
 .fb-head-tools .cb-btn {
-  width: 32px;
-  height: 28px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
 }
 .fb-head-tools .cb-btn .i {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 .fb-line {
-  gap: 4px;
+  gap: 10px;
+  padding: 0 4px;
 }
 .fb-line .mv-bar {
   flex: 1 1 auto;
   min-width: 40px;
 }
+#filebar .fb-line.no-time .fb-time {
+  display: none;
+}
 #filebar .fb-line.tb-void > * {
   visibility: hidden;
+}
+/* 播放键沿用圆形主按钮的样子（controlbar.css .cb-round.media）：去掉画中画播放键（trackbar.css .tb-play）的描边。 */
+#filebar .fb-play.tb-play {
+  border: 0 !important;
 }

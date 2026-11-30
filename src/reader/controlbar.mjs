@@ -442,7 +442,7 @@ export function install(ctx) {
     auto = false; // 由底缘弹出（或指针进过栏）：指针离开后自动收起；按 T 打开的不随指针移动收起
   const leaving = leaveWatch({
     leave: LEAVE,
-    inside: (e) => bar.contains(e.target) || nearBottom(e),
+    inside: (e) => bar.contains(e.target) || nearBottom(e) || !!e.target.closest?.('.mv-subs-pop'), // 字幕菜单（媒体面板里点开的，在 body 上）算在栏里
     idle: () => !bar.matches(':hover') && !bar.querySelector(':focus-visible'),
     close: () => show(false),
   });
