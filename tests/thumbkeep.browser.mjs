@@ -1,16 +1,15 @@
-// 视频的小图与封面、中键（reader/thumbs.mjs 的 ctx.frames、shelf/covercache.mjs 的 sweepFrames、ui/middle.mjs 的 middle）：
-// - 截帧分三档：画中画列表的详情框（指向的）正在播放也立即生成、作废的请求不做；缩略图栏（可见的）正在播放也生成、两张之间留间隔；
+// 视频的小图与封面（reader/thumbs.mjs 的 ctx.frames、shelf/covercache.mjs 的 sweepFrames）：
+// - 截帧分三档：播放器面板列表的详情框（指向的）正在播放也立即生成、作废的请求不做；缩略图栏（可见的）正在播放也生成、两张之间留间隔；
 //   看不见的含视频的书的封面（后台）只在没有媒体播放时生成；
 // - 当前曲目是视频时暂停、切换曲目时把当前画面存为该文件的小图（接近纯黑的不存、30 秒内不重复写），缩略图栏与详情框随之换上，书的封面不变；
 //   过期后封面照常显示；
-// - 中键：正文、缩略图栏、全屏缩略图里的视频、音频在画中画里打开并播放（主窗口不滚动），不触发中键自动滚动；图片上照旧。
 // 独立临时配置 + OPFS 测试数据，音频、视频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 
 await browserTest(
   { name: 'thumbkeep', size: '1000,1000', media: true, autoplay: true, lang: 'en-US' },
-  async ({ js, wait, delay, cdp, shot, key }) => {
+  async ({ js, wait, delay, cdp, shot }) => {
     // 记下截帧（应用自己打开视频文件，preload 为 auto、不在文档里）的时刻。
     await cdp('Page.addScriptToEvaluateOnNewDocument', {
       source: `window.grabs=[];const d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
@@ -19,17 +18,16 @@ await browserTest(
     await cdp('Page.reload');
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
-    const gesture = (expression) => cdp('Runtime.evaluate', { expression, awaitPromise: true, userGesture: true });
     await js(`window.store=()=>import('./src/core/store.mjs');
       window.rec=k=>store().then(({thumbs})=>thumbs('get',k));
       window.book=t=>[...mvCtx.books.values()].find(b=>b.title===t);
       window.pg=(t,n)=>book(t).pages.find(p=>p.name===n);
       window.Q=()=>mvCtx.media.queue;
       window.track=()=>Q().track()?.page.name??null;
-      window.W=()=>mvCtx.deck.window();window.D=()=>W()?.document??null;
+      window.W=()=>window;window.D=()=>window.box??null;
       window.rowOf=n=>[...(D()?.querySelectorAll('.deck-item')??[])].find(r=>r.item.page.name===n)??null;
       window.over=n=>rowOf(n).dispatchEvent(new (W().PointerEvent)('pointerover',{bubbles:true,pointerType:'mouse'}));
-      window.cardImg=()=>D()?.querySelector('.fc:popover-open .fc-thumb > img.fc-frame')??null;
+      window.cardImg=()=>document.querySelector('.fc:popover-open .fc-thumb > img.fc-frame');
       window.stripFrame=n=>document.querySelector('#preview .page[data-name="'+CSS.escape(n)+'"] .mv-tile>img.mv-frame');
       window.el=n=>mvCtx.player.list().find(p=>p.page.name===n)?.el??null;
       window.openBook=async t=>{const s=await import('./src/reader/session.mjs');s.select(book(t));};
@@ -76,13 +74,15 @@ await browserTest(
     await js(`openBook('Clips')`);
     await wait(() => js(`bookTitle.textContent==='Clips'`), 'back to Clips');
 
-    // 指向的：画中画列表里悬停视频项，正在播放也立即生成画面，生成中是占位，完成后就地换上。
-    await gesture('mvCtx.deck.entry(mvCtx.media.target())');
-    await wait(() => js('!!rowOf("02 v.webm")'), 'the play list in picture-in-picture');
+    // 指向的：播放器面板的列表里悬停视频项，正在播放也立即生成画面，生成中是占位，完成后就地换上。
+    await js(
+      `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:540px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);`,
+    );
+    await wait(() => js('!!rowOf("02 v.webm")'), 'the play list in the player');
     await wait(() => js(`D().querySelector('.deck-side')?.classList.contains('revealed')`), 'the list is shown');
     assert.equal(await js(`rec('${clips}:vt:02 v.webm').then(r=>!!r)`), false);
     await js('over("02 v.webm")');
-    await wait(() => js(`!!D().querySelector('.fc:popover-open .fc-thumb')`), 'the file card');
+    await wait(() => js(`!!document.querySelector('.fc:popover-open .fc-thumb')`), 'the file card');
     await wait(() => js('cardImg()?.complete&&cardImg().naturalWidth>0'), 'the frame comes while the audio plays');
     assert.equal(await js('Q().playing()'), true, 'Still playing');
     assert.ok(await js(`(async()=>!!(await rec('${clips}:vt:02 v.webm'))?.blob)()`), 'The frame is kept');
@@ -179,79 +179,7 @@ await browserTest(
       'The cover does not follow the play position',
     );
 
-    // 中键：正文里的视频在画中画里打开并播放（窗口没开就打开），主窗口不滚动；不触发中键自动滚动。
-    await js(
-      `window.__md=[];document.addEventListener('mousedown',e=>{if(e.button===1)__md.push(e.defaultPrevented);})`,
-    );
-    const middle = async (x, y) => {
-      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      await cdp('Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        button: 'middle',
-        buttons: 4,
-        clickCount: 1,
-        x,
-        y,
-      });
-      await cdp('Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        button: 'middle',
-        buttons: 0,
-        clickCount: 1,
-        x,
-        y,
-      });
-    };
-    const mid = (sel) =>
-      js(
-        `(()=>{const r=${sel}.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+Math.min(r.height/2,80))];})()`,
-      );
-    await js('mvCtx.deck.close()');
-    await wait(() => js('!W()'), 'picture-in-picture closed');
-    await js(`openBook('Clips')`);
-    await wait(() => js(`bookTitle.textContent==='Clips'`), 'Clips again');
-    await js(`mvCtx.view.jump({i:2,f:0.5})`);
-    await wait(() => js(`!!reader.querySelector('.page[data-name="02 v.webm"]')`), 'the video page');
-    await delay(400);
-    const top = await js('reader.scrollTop');
-    const [vx, vy] = await mid(`reader.querySelector('.page[data-name="02 v.webm"]')`);
-    await middle(vx, vy);
-    await wait(
-      () => js('!!W()&&track()==="02 v.webm"&&Q().playing()&&mvCtx.media.stage.where()==="out"'),
-      'plays in picture-in-picture',
-    );
-    assert.equal(await js('Q().track().by'), 'user');
-    assert.equal(await js('reader.scrollTop'), top, 'The main window does not scroll');
-    assert.deepEqual(await js('__md'), [true], 'No middle-click auto-scroll on media');
-    // 图片上照旧（不接手）。
-    await js(`(()=>{const n=reader.querySelector('.page[data-name="00.svg"]');n&&n.scrollIntoView();})()`);
-    await delay(300);
-    const [ix, iy] = await mid(`reader.querySelector('.page[data-name="00.svg"]')`);
-    await middle(ix, iy);
-    await delay(300);
-    assert.deepEqual(await js('[__md.at(-1),track()]'), [false, '02 v.webm'], 'Images are left alone');
-    // 缩略图栏：已开着的画中画直接换成它。
-    await wait(() => js(`!!document.querySelector('#preview .page[data-name="03 w.webm"]')`), 'strip tile');
-    const [sx, sy] = await mid(`document.querySelector('#preview .page[data-name="03 w.webm"]')`);
-    await middle(sx, sy);
-    await wait(
-      () => js('track()==="03 w.webm"&&Q().playing()&&mvCtx.media.stage.where()==="out"'),
-      'strip: plays in picture-in-picture',
-    );
-    // 全屏缩略图：不关闭。
-    await js('reader.focus()');
-    await key('v');
-    await wait(
-      () => js(`document.querySelector('#overview').open&&!!document.querySelector('#overview .ov-item[data-i="4"]')`),
-      'full-screen thumbnails',
-    );
-    await delay(400);
-    const [ox, oy] = await mid(`document.querySelector('#overview .ov-item[data-i="4"]')`);
-    await middle(ox, oy);
-    await wait(() => js('track()==="04 dark.webm"&&Q().playing()'), 'full-screen thumbnails: plays');
-    assert.equal(await js(`document.querySelector('#overview').open`), true, 'Full-screen thumbnails stay open');
-    assert.equal(await js('__md.at(-1)'), true);
-    await js('Q().toggle()');
+    await js('view.destroy();box.remove()');
 
     // 过期后封面照常显示（后台生成的封面已持久化）。
     await js(
@@ -273,6 +201,6 @@ await browserTest(
       'the expired book keeps its cover',
     );
     await shot('thumbkeep-expired');
-    return 'frames: pointed (now, while playing; cancelled requests dropped), visible (while playing, spaced), background covers only when quiet; position frames on pause / switch (not dark, not twice in 30 s) shown in the strip and file card, covers unchanged and kept when expired; middle click plays in picture-in-picture from the reader, strip and full-screen thumbnails';
+    return 'frames: pointed (now, while playing; cancelled requests dropped), visible (while playing, spaced), background covers only when quiet; position frames on pause / switch (not dark, not twice in 30 s) shown in the strip and file card, covers unchanged and kept when expired';
   },
 );

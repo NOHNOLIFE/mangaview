@@ -1,5 +1,5 @@
 // 虚拟书的标识（ui/virtmark.mjs，样式 ui/virtmark.css）：书架卡片的角标、阅读区首尾保险区的封面、书详情框、顶部工具栏书名前、
-// 书架书签栏与全屏书架书签的分组、画中画播放列表（书名小标题与项左侧的细线）；普通的书都没有。另有：批量删除原书时虚拟书里的引用页一并移除。
+// 书架书签栏与全屏书架书签的分组、播放器播放列表（书名小标题与项左侧的细线）；普通的书都没有。另有：批量删除原书时虚拟书里的引用页一并移除。
 // 独立临时配置 + OPFS 里现场生成的测试图与极短音频，不读取任何真实数据。
 import assert from 'node:assert/strict';
 import { browserTest, answerConfirm } from './harness.mjs';
@@ -199,14 +199,12 @@ await browserTest(
     await wait(() => js('!shelfOverview.open'), 'closed');
     await js(`document.querySelector('#bar [data-act="shelfmarks"]').click()`);
 
-    // ---- 画中画的播放列表：虚拟书的书名小标题前有标识，它的项左侧一道 --virt 细线。
-    await cdp('Runtime.evaluate', {
-      expression: `(()=>{const b=[...mvCtx.books.values()].find(x=>x.title==='Src A');mvCtx.deck.entry({book:b,page:b.pages.find(p=>p.name==='a.wav'),kind:'audio'});})()`,
-      userGesture: true,
-    });
-    await wait(() => js('!!mvCtx.deck.window()'), 'the picture-in-picture window');
+    // ---- 播放器面板的播放列表：虚拟书的书名小标题前有标识，它的项左侧一道 --virt 细线。
+    await js(
+      `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:540px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);const b=[...mvCtx.books.values()].find(x=>x.title==='Src A');mvCtx.media.queue.play({book:b,page:b.pages.find(p=>p.name==='a.wav')});`,
+    );
     await vm(`return mvCtx.media.queue.addBook(byTitle('Mix'))`);
-    const deck = (code) => js(`(()=>{const W=mvCtx.deck.window(),D=W.document;${code}})()`);
+    const deck = (code) => js(`(()=>{const W=window,D=box;${code}})()`);
     await wait(() => deck('return D.querySelectorAll(".deck-group").length===2'), 'both book headings');
     await settled();
     const list =
@@ -229,7 +227,7 @@ await browserTest(
       ],
       'Items of the virtual book have the --virt line, others do not',
     );
-    await js('mvCtx.deck.close()');
+    await js('view.destroy();box.remove()');
 
     // ---- 批量删除原书：多选 Src A、Src B 删除，确认框数出受影响的虚拟书，确认后虚拟书里来自它们的页（连同书签）一并移除。
     await open('Plain');

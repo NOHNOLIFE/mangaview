@@ -1,4 +1,4 @@
-// 画中画面板里的播放列表（deckview.mjs 装配；数据与操作都是 ctx.media.queue 的同一份）：窗口右侧的一栏。
+// 播放器面板里的播放列表（deckview.mjs 装配；数据与操作都是 ctx.media.queue 的同一份）：面板右侧的一栏。
 // - 显示：不固定时收起，鼠标靠近面板右缘（reader/edge.mjs 的 EDGE，按面板的矩形算）停留片刻即浮在内容上淡入（占满面板的高度），移开稍等淡出；
 //   键盘聚焦列表或按 ↑ ↓ 时也浮出。指针在功能栏所在的高度范围内（面板下部，不论功能栏是否已浮出）时靠近右缘不触发（保证功能栏最右的按钮点得到）；
 //   列表已浮出、指针在列表上时不受此限（「全部隐藏」时列表底部一行的按钮就在这个高度范围内：从右缘上部浮出后沿列表移下去即可点到）。标题行的「固定」在「底部和播放列表固定」段（deckview.mjs，根元素的 .list-pinned）时停靠在右侧、只占功能栏以上的高度
@@ -18,13 +18,13 @@
 //   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
 //   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
 //   虚拟书（ctx.virtual.is）：书名小标题前带它的标识（ui/virtmark.mjs 的 virtMark，.deck-virt，--virt 色），它的项（.virt）左侧一道 --virt 细线；
-//   这个窗口不载入 ui/virtmark.css，两者的样式都写在 decklist.css。
+//   播放器面板里的这两处样式写在 decklist.css（不依赖 ui/virtmark.css 的位置规则）。
 //   合并进度条开着时（merge.mjs），与前 / 后一项在同一个合并段里的项左侧有一条连续的细线（.join-up / .join-down），属于同一段的相邻项连成一条。
 // - 底部一行（.deck-side-foot）：「全部隐藏」时 deckview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
-// - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.within(窗口, {thumb})，放不下时退回 title）。
-// playlist(ctx, {win, root, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band, box), hide(), pin(), width(), lang(), destroy()}；
+// - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.within(window, {thumb})，放不下时退回 title）。
+// playlist(ctx, {root, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band, box), hide(), pin(), width(), lang(), destroy()}；
 // 浮出的状态机见 ui/peeker.mjs；busy() 为真时列表不收起（底部一行的弹出层开着），check() 在它变化后补收起；
 // pin() 在「固定」切换后调用；hover 的 band 为指针在功能栏的高度范围内、box 为面板的矩形（调用方缓存，指针移动时不读布局）；over(e) 为指针在已显示的列表上；info() → {n 项数, books 书的本数}；
 // width() 为列表的当前宽度。
@@ -57,7 +57,7 @@ const ROW = 32, // 行高（与 decklist.css 一致）
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 decklist.css 的淡入长）
   KEY_STEP = 16; // 调宽手柄聚焦时 ← → 每次调整的宽度
 
-export function playlist(ctx, { win, root, busy = () => false }) {
+export function playlist(ctx, { root, busy = () => false }) {
   const { t, make, icon } = ctx;
   const Q = () => ctx.media.queue;
   const side = make('div', 'deck-side'),
@@ -91,7 +91,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     root.classList.toggle('side-docked', on);
     unbox();
     settle();
-    win.requestAnimationFrame(() => paintRows());
+    requestAnimationFrame(() => paintRows());
   }
   function setWidth(w) {
     width = sideWidth(w);
@@ -133,7 +133,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
   grip.addEventListener('keyup', saveWidth);
   grip.addEventListener('blur', saveWidth);
   // 宽度在别的窗口改了：各窗口独立（布局类偏好），这里不跟随。面板尺寸变了：重新判断是否停靠。
-  const panelSize = new win.ResizeObserver(() => dock());
+  const panelSize = new ResizeObserver(() => dock());
   panelSize.observe(root);
   // 「已完全显示」（.revealed）：停靠时立即成立；浮出时等淡入结束，收起时立即去掉。文件详情框只在它成立时弹出（fileCard.attach 的 ready）：
   // 成立的那一刻补弹指针所在的项（cardHook.recheck）或键盘刚选中的项（keyCard）。
@@ -172,12 +172,12 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     peek.want(false, 0);
     dock();
     settle();
-    win.requestAnimationFrame(() => paintRows());
+    requestAnimationFrame(() => paintRows());
   }
   // 列表的矩形（指针移动时用）：尺寸或布局变了才重取，平时不读布局。
   let sideBox = null;
   const unbox = () => (sideBox = null);
-  const sideSize = new win.ResizeObserver(unbox);
+  const sideSize = new ResizeObserver(unbox);
   sideSize.observe(side);
   // 指针移动（deckview.mjs 在面板上转发）：靠近右缘或停在浮出的列表上时浮出，否则收起；band（指针在功能栏的高度范围内）时右缘不触发。
   // over(e)：列表已浮出（或停靠）且指针在它上面。
@@ -200,7 +200,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     sel = -1, // 选中项（悬停与键盘共用）
     hovering = false,
     scrolled = 0; // 用户上次滚动列表的时间
-  const card = ctx.fileCard.within(win, { thumb: true });
+  const card = ctx.fileCard.within(window, { thumb: true });
   // 行元素（空的，内容由 paintRows 的 fill 写入；vrows 会把滚出范围的行留作备用）。
   function itemRow() {
     const r = make('div', 'deck-item'),
@@ -380,7 +380,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
   let scrollFrame = 0;
   list.addEventListener('scroll', () => {
     if (!scrollFrame)
-      scrollFrame = win.requestAnimationFrame(() => {
+      scrollFrame = requestAnimationFrame(() => {
         scrollFrame = 0;
         paintRows();
       });
@@ -401,7 +401,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     },
     { ready: isRevealed },
   );
-  const sizes = new win.ResizeObserver(() => {
+  const sizes = new ResizeObserver(() => {
     paintRows();
     if (docked() !== side.classList.contains('revealed') && !peek.shown()) settle();
   });
@@ -414,7 +414,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     relist();
     if (now === lastTrack) return;
     lastTrack = now;
-    if (!hovering && Date.now() - scrolled > FOLLOW) win.requestAnimationFrame(() => reveal(false));
+    if (!hovering && Date.now() - scrolled > FOLLOW) requestAnimationFrame(() => reveal(false));
   }
   // 行上按钮的文字随 deckview.mjs 的 labels()（data-label）更新。
   const lang = () => {

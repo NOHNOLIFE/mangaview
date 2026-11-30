@@ -1,6 +1,6 @@
 // 字幕上的操作与音频卡片的音柱：字幕样式（无底色、白字黑描边）、单击字幕打开字幕列表（高亮、搜索、键盘与点击跳转、随播放更新、Esc / 点外面关闭、
 // 上千条的虚拟列表）、右键横向拖动跳到上一条 / 下一条（没有字幕时提示缺少字幕）、左键在字幕上横向拖动快进 / 快退、不是当前曲目时照旧；音频卡片的字幕纵向居中；
-// 没有字幕的音频的音柱（铺满字幕区、播放中跳动、暂停与减少动态效果时静止、不可见或在画中画里时停止、取不到真实音频时退回随机波形且照常播放）。
+// 没有字幕的音频的音柱（铺满字幕区、播放中跳动、暂停与减少动态效果时静止、不可见或在播放器面板里时停止、取不到真实音频时退回随机波形且照常播放）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 现场生成，字幕在测试页里现场构造，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -322,7 +322,7 @@ await browserTest(
     await esc();
     await wait(() => js('!dlg().open'), 'closed');
 
-    // ---- 音柱：没有字幕的音频选中并播放时铺满字幕区、跳动；暂停、减少动态效果时静止；滚出视窗、搬进画中画时停止。
+    // ---- 音柱：没有字幕的音频选中并播放时铺满字幕区、跳动；暂停、减少动态效果时静止；滚出视窗、搬进播放器面板时停止。
     assert.ok(await js(`toPage(${N(BARE)})`));
     await wait(() => js(`el(${N(BARE)})?.readyState>=1`), 'bare metadata');
     await tap(`#reader .page[data-name="${BARE}"] .mv-card .mv-play`);
@@ -364,11 +364,11 @@ await browserTest(
     assert.equal(await paused(BARE), false, 'Still playing in the background');
     assert.ok(await js(`toPage(${N(BARE)})`));
     await wait(async () => /^(live|random)$/.test(await wave()), 'moves again in view');
-    // 搬进外部容器（画中画）：停止。
+    // 搬进外部容器（播放器面板）：停止。
     await js(
       `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:300px;height:200px';document.body.append(box);mvCtx.media.stage.take(box)`,
     );
-    await wait(async () => (await wave()) === 'still', 'stops while in picture-in-picture');
+    await wait(async () => (await wave()) === 'still', 'stops while in the player');
     await js(`mvCtx.media.stage.drop();box.remove()`);
     await wait(async () => /^(live|random)$/.test(await wave()), 'moves again back in the page');
     // 取不到真实音频（captureStream 抛错）：退回随机波形，照常出声播放。
@@ -410,7 +410,7 @@ await browserTest(
       'right-button sideways drag anywhere on the picture jumps one cue like swiping a screen (left: next, right: previous) with the hint (none before the first, a missing-subtitles hint without subtitles, Esc cancels, not a click, no bookmark panel; an upright right drag does not scroll, a plain right click still opens the panel); a left drag on the cue seeks; audio card cue centred; ' +
       'bars across the subtitle area moving while playing (' +
       mode +
-      ' in this browser), still when paused / reduced motion, stopped out of view and in picture-in-picture, random without capture and playback unaffected'
+      ' in this browser), still when paused / reduced motion, stopped out of view, random without capture and playback unaffected'
     );
   },
 );

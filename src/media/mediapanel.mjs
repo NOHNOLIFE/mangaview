@@ -21,18 +21,17 @@
 // 键盘：焦点在触发处时按 ↑ 进入面板（面板里 Esc 收起）。
 // mediaPanel(ctx, {host, trigger?}) → {pop, attach(元素, 'play' | 'time'), show(触发处), hide(), open(), sync()}：host 为放面板的容器（总控栏里，指针在面板上不算离开总控栏）。
 import { extend } from '../core/lang.mjs';
-import { panelBox, headIcon, disabledOf, RATE_PRESETS, PANEL_H } from '../core/mediapanel.mjs';
-import { RATES, RATE_STEP, rateOf, stepRate, rateText, rateLabel } from '../core/control.mjs';
+import { panelBox, headIcon, disabledOf, PANEL_H } from '../core/mediapanel.mjs';
 import { make, icon, setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { followName, fitLines } from '../ui/names.mjs';
 import { isAv } from '../core/model.mjs';
 import { sharedPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { SCOPES } from '../core/playlist.mjs';
-import { dial, slider, wheelOn, arrows, volumeModel } from '../reader/controlbar-dial.mjs';
+import { slider, wheelOn, arrows, volumeModel } from '../reader/controlbar-dial.mjs';
 import { markKit } from './trackbar.mjs';
 import { mergeButton } from './deckmerge.mjs';
-import { SCOPE_ICON, SCOPE_LABEL } from './deckview.mjs';
+import { SCOPE_ICON, SCOPE_LABEL, rateDial } from './deckview.mjs';
 
 extend({
   mpPanel: ['Media controls', '媒体功能', 'メディア操作', '미디어 기능'],
@@ -45,8 +44,7 @@ extend({
 export function mediaPanel(ctx, { host }) {
   const { t } = ctx;
   const M = () => ctx.media,
-    Q = () => ctx.media.queue,
-    T = () => ctx.transport;
+    Q = () => ctx.media.queue;
   const file = () => {
     const tg = M()?.target?.() ?? null;
     return tg && isAv(tg.kind) ? tg : null;
@@ -134,29 +132,9 @@ export function mediaPanel(ctx, { host }) {
     cls: 'icon-btn mp-btn',
   });
   keepFocus(scope.button);
-  // 播放速率：显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件（dial）；小面板放在本面板里（嵌套弹层，开着时本面板不收起）。
-  const rate = dial({
-    id: 'mp-rate',
-    cls: 'cb-rate mp-rate',
-    label: () => t('mpRate') + ' ' + rateLabel(T().playRate),
-    face: (b) => {
-      b.textContent = rateText(T().playRate);
-    },
-    click: () => T().setPlayRate(1),
-    nudge: (d) => T().setPlayRate(stepRate(T().playRate, d, 'play')),
-    slider: {
-      min: RATES.play.min,
-      max: RATES.play.max,
-      step: RATE_STEP,
-      get: () => T().playRate,
-      set: (v) => T().setPlayRate(rateOf(v, 'play')),
-      text: rateLabel,
-    },
-    presets: RATE_PRESETS.map((v) => ({ value: v, text: rateLabel(v) })),
-  });
-  keepFocus(rate.button);
+  // 播放速率：显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件（deckview.mjs rateDial，播放器面板共用）；小面板放在本面板里（嵌套弹层，开着时本面板不收起）。
+  const rate = rateDial(ctx, { id: 'mp-rate', cls: 'cb-rate mp-rate' });
   pop.append(rate.pop);
-  rate.sync(); // 面板还没打开过时按钮也有数字、名称与提示
   const merge = mergeButton(ctx, { root: pop, watch: false, cls: 'mp-btn' });
   merge.button.dataset.id = 'mp-merge';
   const subs = btn('subs', 'subtitles', 'mvSubs', () => {

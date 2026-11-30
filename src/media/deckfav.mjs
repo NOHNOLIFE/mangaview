@@ -1,8 +1,8 @@
-// 画中画面板按钮行最右的「收藏列表」按钮与菜单（deckview.mjs 装配；数据是 ctx.media.queue.favorites，见 queue.mjs 与 queuefav.mjs）。
+// 播放器面板按钮行最右的「收藏列表」按钮与菜单（deckview.mjs 装配；数据是 ctx.media.queue.favorites，见 queue.mjs 与 queuefav.mjs）。
 // 菜单与书架的预设是同一份实现（ui/presetmenu.mjs，开发约定「预设行为一致」）：头部三个纯图标按钮「保存当前列表」「空白列表」「退出收藏列表」、
 // 已收藏的列表（点击即载入并播放，当前的打勾、列表被改动后标出「已修改」并可「用当前列表更新」，可改名、删除）、多于 6 个时的搜索框。
-// 这里只是它的适配器，并补上画中画窗口的几处不同：
-// - 菜单是 popover，建在面板所在的文档里；贴着按钮弹出（上方放得下放上方，否则放在空间大的一侧，限高、菜单里滚动），右沿与按钮对齐、夹在窗口内（用菜单所在窗口的尺寸）。
+// 这里只是它的适配器，并补上播放器面板里的几处不同：
+// - 菜单是 popover；贴着按钮弹出（上方放得下放上方，否则放在空间大的一侧，限高、菜单里滚动），右沿与按钮对齐、夹在窗口内。
 // - 键盘操作模式：↑ ↓ 在按钮之间移动焦点；菜单里的按键不传到面板的按键处理（不会切换播放、移动列表的选中项）。
 // - 提示写在菜单里（一项都找不到时说明「收藏的列表已不存在」，列表不变），不弹到主窗口的通知条；保存成功不另行提示。
 // - 「空白列表」清空播放列表（queue.clear()：停止后台播放、取消当前曲目、脱离当前收藏），不确认（不删除任何书）；列表为空时置灰。
@@ -38,10 +38,9 @@ const GAP = 6,
 
 // 贴着按钮：上方放得下放上方，否则放在空间大的一侧（限高、菜单里滚动）；右沿与按钮对齐，夹在窗口内。
 function place(menu, button) {
-  const win = menu.ownerDocument.defaultView,
-    r = button.getBoundingClientRect(),
-    W = win.innerWidth,
-    H = win.innerHeight,
+  const r = button.getBoundingClientRect(),
+    W = innerWidth,
+    H = innerHeight,
     above = r.top - GAP - EDGE,
     below = H - r.bottom - GAP - EDGE;
   menu.style.maxHeight = '';

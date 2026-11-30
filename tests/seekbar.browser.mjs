@@ -1,7 +1,7 @@
-// 进度条组件（media/trackbar.mjs）与悬停预览（media/peek.mjs）：文件栏与画中画的标题行 + 播放行是同一个组件（两个书签按钮开头），
+// 进度条组件（media/trackbar.mjs）与悬停预览（media/peek.mjs）：文件栏与播放器的标题行 + 播放行是同一个组件（两个书签按钮开头），
 // 悬停预览（视频的画面 + 时间，指向书签标记时让位给标记的提示，离开即释放隐藏的 <video>；音频的图 + 字幕 + 时间），
 // 合并进度条的时间轴（用一个替身 ctx.media.merge：时间为轴上的位置 / 轴总长，不同文件之间的分隔，标记按轴上的位置，
-// 点到别的文件交给 merge.seek，同一文件里照常定位，画中画同样）。
+// 点到别的文件交给 merge.seek，同一文件里照常定位，播放器同样）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -109,7 +109,7 @@ await browserTest(
     await move(640, 120);
     await wait(async () => !(await js('pop()')) && !(await js('peek()')).open, 'released again');
 
-    // ---- 画中画面板（装进普通容器）：同一个组件，标题行右端是两个书签按钮 + 「固定」，进度条同样是合并的。
+    // ---- 播放器面板（装进普通容器）：同一个组件，标题行右端是两个书签按钮 + 「固定」，进度条同样是合并的。
     await js(
       `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:420px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);`,
     );
@@ -121,8 +121,8 @@ await browserTest(
       await js(
         `[[...box.querySelectorAll('.deck-head.tb-head .deck-head-end > [data-id]')].map(b=>b.dataset.id),+(box.querySelector('.deck-line.tb-line .mv-track')?.dataset.gaps||0),box.querySelectorAll('.deck-line .mv-mk.mark').length]`,
       ),
-      [['bookmark', 'section', 'pin'], 1, 1],
-      'PiP: the same rows; the merged axis with the mark',
+      [['bookmark', 'section', 'pin', 'exit'], 1, 1],
+      'Player: the same rows; the merged axis with the mark',
     );
     await shot('seekbar-deck');
     // 合并关闭（timelineOf 不再给出）：回到这个文件自己的轴。
@@ -166,6 +166,6 @@ await browserTest(
     await shot('seekbar-peek-audio');
     await move(640, 880);
     await wait(async () => !(await js('pop()')), 'gone');
-    return 'file bar and PiP share the title / playback rows (two bookmark buttons first), hover preview (video frame fetched after a dwell and cached, above the pointer, yields to the mark tip, released on leaving; audio picture + subtitle + time), merged time line (axis length, file separator, marks on the axis, other files through merge.seek, own file seeks normally, back to the own axis)';
+    return 'file bar and player share the title / playback rows (two bookmark buttons first), hover preview (video frame fetched after a dwell and cached, above the pointer, yields to the mark tip, released on leaving; audio picture + subtitle + time), merged time line (axis length, file separator, marks on the axis, other files through merge.seek, own file seeks normally, back to the own axis)';
   },
 );
