@@ -4,11 +4,6 @@ import { library, updateMany } from './store.mjs';
 import { snap, merge, changes, adopt, refresh } from './merge.mjs';
 import { emit } from './events.mjs';
 import { normalize } from './normalize.mjs';
-import { notice } from '../ui/dom.mjs';
-import { forget, forgetPages } from '../reader/thumbs.mjs';
-import { current, reloadView, successorOf, leave } from '../reader/session.mjs';
-import { toolsState } from '../reader/shell.mjs';
-import { sortRequests } from '../reader/sort.mjs';
 let ctx;
 export const books = new Map();
 // 已从 books 中移除（删除、清空、备份替换）的书不再写入：后台任务（封面、文件夹时间、排序）晚到的保存不会把刚删的记录写回。
@@ -31,7 +26,7 @@ export async function load() {
         console.warn(e);
       }
   } catch {
-    notice('storage');
+    ctx.notice('storage');
   }
 }
 // 保存的唯一实现（persist / persistFields 都经它）：每 CHUNK 本书共用一个读写事务（依次进行），读出存储中的记录，按 merge 的规则合并后写回。
@@ -77,7 +72,7 @@ function save(list, keys) {
       }
       for (const [b, k] of took) followed(b, k);
     },
-    () => notice('storage'),
+    () => ctx.notice('storage'),
   );
 }
 export const persist = (book) => save([book]);
@@ -118,28 +113,15 @@ export async function pull(ids) {
     emit('books');
   }
 }
-// 别的窗口改过的字段已换进内存：页面列表变了才重排正文；各模块按 'synced' 事件（书, 字段名）更新受影响的界面。
-function followed(book, keys) {
-  if (book === current) {
-    if (keys.some((k) => ['pages', 'sources', 'parked'].includes(k))) reloadView();
-    toolsState();
-  }
-  emit('synced', book, keys);
-}
-// 别的窗口删除了这本书：从内存移除（之后不会写回）；正在读它时提示，并与本窗口删除一样切到阅读列表里原顺序的下一本（没有则上一本，
-// 列表空了回到书架页；session.mjs 的 successorOf / leave）。gone：同一批被删除的书，切书时跳过。
+// 别的窗口改过的字段已换进内存：各模块按 'synced' 事件（书, 字段名）更新受影响的界面（阅读区一侧见 reader/bookevents.mjs）。
+const followed = (book, keys) => emit('synced', book, keys);
+// 别的窗口删除了这本书：从内存移除（之后不会写回）。移除前派发 'removing'（书, gone：同一批被删除的书），此时书还在 books 里，
+// 阅读区据此算好接班书；移除后派发 'removed'（书, gone），阅读区清缓存、切书并提示（reader/bookevents.mjs）。
 function vanish(book, gone) {
   if (books.get(book.id) !== book) return;
-  const was = book === current,
-    next = was ? successorOf(book, gone) : null;
-  sortRequests.delete(book);
+  emit('removing', book, gone);
   books.delete(book.id);
-  forget(book.id + ':');
-  forgetPages(book.id + ':');
-  if (was) {
-    leave(next);
-    setTimeout(() => notice('removedElsewhere'));
-  } // 延后：保存这本书的操作自己的提示（如“已添加书签”）不会盖掉它
+  emit('removed', book, gone);
 }
 export function install(c) {
   ctx = c;

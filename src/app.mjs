@@ -35,6 +35,7 @@ import { remove } from './shelf/remove.mjs';
 import { install as prefsSync } from './core/prefs.mjs';
 import { install as bookStore } from './core/books.mjs';
 import { install as session } from './reader/session.mjs';
+import { install as bookEvents } from './reader/bookevents.mjs';
 import { install as readerShell } from './reader/shell.mjs';
 import { install as pageSort } from './reader/sort.mjs';
 import { install as sidePanel } from './reader/panel.mjs';
@@ -176,6 +177,7 @@ prefs.sync('edgeLeft');
 pageSort();
 bookStore(ctx);
 session(ctx);
+bookEvents(ctx); // 须在其余模块之前：书目事件先到阅读区
 sidePanel(ctx);
 importer(ctx);
 filePick();

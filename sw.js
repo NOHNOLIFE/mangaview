@@ -104,6 +104,7 @@ const shell = [
     'src/panels/settings.mjs',
     'src/reader/actions.mjs',
     'src/reader/autoscroll.mjs',
+    'src/reader/bookevents.mjs',
     'src/reader/controlbar-dial.mjs',
     'src/reader/controlbar.css',
     'src/reader/controlbar.mjs',

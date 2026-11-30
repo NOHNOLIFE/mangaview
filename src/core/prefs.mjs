@@ -2,8 +2,6 @@
 // 别的窗口的改动（storage 事件），还原默认设置（resetPrefs）。
 import { isFrozen } from './store.mjs';
 import { emit } from './events.mjs';
-import { notice } from '../ui/dom.mjs';
-import { flush } from '../reader/session.mjs';
 let ctx;
 export const prefix = 'mv2:';
 // 偏好（界面设置与布局）：「还原默认设置」只清除这些键，再重新载入页面，各模块按默认值重新安装。
@@ -60,7 +58,7 @@ export function put(key, value) {
   try {
     localStorage.setItem(prefix + key, JSON.stringify(value));
   } catch {
-    notice('storage');
+    ctx.notice('storage');
   }
 }
 export function dropKey(key) {
@@ -69,7 +67,7 @@ export function dropKey(key) {
   try {
     localStorage.removeItem(prefix + key);
   } catch {
-    notice('storage');
+    ctx.notice('storage');
   }
 }
 export function install(c) {
@@ -96,14 +94,14 @@ export function install(c) {
 }
 // 其他窗口先停止写入，本窗口清除偏好后连同它们一起重新载入（windows.mjs）。
 export async function resetPrefs() {
-  flush();
+  ctx.flush();
   await ctx.hold?.();
   try {
     for (const key of Object.keys(localStorage))
       if (key.startsWith(prefix) && isPref(key.slice(prefix.length))) localStorage.removeItem(key);
     sessionStorage.setItem(prefix + 'reset', '1');
   } catch {
-    notice('storage');
+    ctx.notice('storage');
     ctx.reloadOthers?.('reset');
     return;
   }
