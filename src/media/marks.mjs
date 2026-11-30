@@ -1,22 +1,19 @@
-// 播放器上的书签：进度条上的书签标记与区段、「添加书签」「添加区段书签」按钮（音频卡片与文件栏）。由 marks/bookmarks.mjs 安装（S 为书签模块的共享对象）。
+// 播放器上的书签：进度条上的书签标记、「添加书签」「标记范围」按钮（音频卡片与文件栏）。由 marks/bookmarks.mjs 安装（S 为书签模块的共享对象）。
 // 进度条标记只依赖进度条元素本身（drawBar / wireBar：给一个进度条和它的书、页、时长、定位函数（以及可选的时间轴，core/timeline.mjs）就能画、能交互），
 // 不依赖它所在的面板；标记的提示建在进度条所在的文档里。
 import { clock } from '../core/model.mjs';
-import { union } from '../core/sections.mjs';
 import { EMPTY, ownLine, length, files, sig as sigOf } from '../core/timeline.mjs';
 import { layoutBar } from '../core/barmarks.mjs';
 import { list, isMedia } from '../marks/list.mjs';
 const GAP = 3; // 合并进度条上不同文件之间的缝（像素）
 const NEAR = 9; // 指针离标记这么多像素以内算指向它（挤在一起时取最近的）
 export function install(ctx, S) {
-  const { t, make } = ctx;
-  // ---- 进度条上的书签：按时间位置画出时间轴上各文件的全部书签。普通书签是轨道上的圆点；起点与区段书签是一对方括号，各在自己的时间点上（不连线、不分层）。
-  // 指针指向某个标记（标记挤在一起时取最近的）：只高亮它这一对（区段的两个方括号，两者之间的一段在轨道上以区段配色显示），
-  // 提示两端的时间与名称；点击跳到该标记的时间。键盘聚焦标记同样。
-  // 进度条按时间轴画（core/timeline.mjs）：tl 省略时是这个文件自己的——开着影音折叠模式（ctx.transport.sectionsMedia）且它有区段时为区段并集
-  // （与 seekbar.mjs makeBar 同一映射），否则整个文件；宿主可传入别的时间轴（合并进度条，trackbar.mjs），这时画出轴上所有文件的标记。
+  const { make } = ctx;
+  // ---- 进度条上的书签：按时间位置画出时间轴上各文件的全部书签，每个是轨道上的圆点。
+  // 指针指向某个标记（标记挤在一起时取最近的）：高亮它并提示时间与名称；点击跳到该标记的时间。键盘聚焦标记同样。
+  // 进度条按时间轴画（core/timeline.mjs）：tl 省略时是这个文件自己的（带时间范围的页只有范围那一段），宿主可传入别的时间轴
+  // （合并进度条，trackbar.mjs），这时画出轴上所有文件的标记。
   // 落在 span 之外的标记不画；同一文件相邻的 span 之间画分隔（.mv-sep，样式在 trackbar.css），不同文件之间不画线、轨道留一道小缝（虚线的样子）。
-  // 整个文件的轴上，区段的并集以外变暗（.mv-dim，开着影音折叠模式时才显示，见 media.css）。
   // seek(t, {book, page})：点击标记时定位（第二个参数是标记所在的文件）。
   function drawBar(bar, book, page, d, seek, tl = null) {
     let layer = bar.querySelector(':scope>.mv-marks');
@@ -30,11 +27,8 @@ export function install(ctx, S) {
         return sorted.get(bk).filter((x) => x.i >= 0 && isMedia(x.bm) && x.bm.page === pg.name);
       };
     const own = !tl,
-      mine = d && page ? itemsOf(book, page) : [],
-      secs = mine.filter((x) => x.live),
-      all = union(secs.map((x) => ({ a: x.bm.t, b: x.bm.end.t })));
-    const folded = own && !!ctx.transport?.sectionsMedia && all.length > 0; // 自己的轴只含区段书签范围
-    if (own) tl = page ? ownLine(book, page, d, folded ? all : []) : EMPTY;
+      mine = d && page ? itemsOf(book, page) : [];
+    if (own) tl = page ? ownLine(book, page, d, []) : EMPTY;
     const L = length(tl),
       groups = own
         ? page && L
@@ -44,22 +38,13 @@ export function install(ctx, S) {
     const sig =
       sigOf(tl) +
       '|' +
-      groups
-        .map((g) =>
-          g.items.map((x) => [x.bm.id, x.bm.t, x.live ? x.bm.end.t : '', S.name(g.book, x.bm)].join(',')).join(';'),
-        )
-        .join('/');
+      groups.map((g) => g.items.map((x) => [x.bm.id, x.bm.t, S.name(g.book, x.bm)].join(',')).join(';')).join('/');
     if (layer._sig === sig) return;
     layer._sig = sig;
     hot(layer, null);
     const built = layoutBar(
       tl,
-      groups.map((g) => ({
-        book: g.book,
-        page: g.page,
-        items: g.items.map((x) => ({ t: x.bm.t, end: x.live ? x.bm.end.t : null, id: x.bm.id })),
-      })),
-      { dim: own && !folded && secs.length ? all : null, d },
+      groups.map((g) => ({ book: g.book, page: g.page, items: g.items.map((x) => ({ t: x.bm.t, id: x.bm.id })) })),
     );
     const out = [],
       marks = [];
@@ -70,29 +55,20 @@ export function install(ctx, S) {
           x = g.items[n.k],
           nm = S.name(g.book, x.bm),
           name = nm ? ' · ' + nm : '',
-          tip =
-            n.kind === 'mark'
-              ? clock(x.bm.t) + name
-              : n.kind === 'start'
-                ? t('secStart') + ' ' + clock(x.bm.t) + ' – ' + clock(x.bm.end.t) + name
-                : t('secEnd') + ' ' + clock(x.bm.end.t) + ' · ' + t('secStart') + ' ' + clock(x.bm.t) + name,
-          b = make('button', 'mv-mk ' + n.kind);
+          tip = clock(x.bm.t) + name,
+          b = make('button', 'mv-mk mark');
         b.setAttribute('aria-label', tip);
         b.style.left = at(n.left);
         b.dataset.t = n.t;
         b.dataset.tip = tip;
         b._file = { book: g.book, page: g.page };
         b._pct = n.left; // 指针最近的判断用（不读布局）
-        b._kind = n.kind;
-        if (n.sec) b.dataset.sec = n.sec;
         marks.push(b);
         out.push(b);
         continue;
       }
-      const el = make('i', 'mv-' + n.type);
+      const el = make('i', 'mv-sep');
       el.style.left = at(n.left);
-      if (n.type !== 'sep') el.style.width = at(n.width);
-      if (n.sec) el.dataset.sec = n.sec;
       out.push(el);
     }
     const track = bar.querySelector('.mv-track');
@@ -143,24 +119,22 @@ export function install(ctx, S) {
       Math.round(Math.min(doc.defaultView.innerWidth - w - 4, Math.max(4, r.left + r.width / 2 - w / 2))) + 'px';
     tipEl.style.top = Math.round(r.top - h - 6 < 4 ? r.bottom + 6 : r.top - h - 6) + 'px';
   }
-  // 指向 / 聚焦的标记（null 为没有）：区段的一对（两个方括号和两者之间的一段）一起高亮，普通书签只高亮它自己。
+  // 指向 / 聚焦的标记（null 为没有）：只高亮它自己。
   function hot(layer, b) {
     if (layer._hot === b) return;
     layer._hot = b;
-    const id = b?.dataset.sec ?? null;
-    for (const el of layer.children)
-      el.classList.toggle('hot', !!b && (el === b || (id != null && el.dataset.sec === id)));
+    for (const el of layer.children) el.classList.toggle('hot', !!b && el === b);
     tip(b, layer.ownerDocument);
   }
-  // 离指针最近的标记：圆点按到它的距离，方括号按到它那一竖的距离；NEAR 像素以外为 null。
+  // 离指针最近的标记：按到它的距离；NEAR 像素以外为 null。
   function nearest(layer, e) {
     let best = null,
       gap = NEAR;
-    const box = layer.getBoundingClientRect(),
-      rows = {}; // 每种标记的纵向范围只读一次（同一种标记的大小一样），不逐标记读布局
+    const box = layer.getBoundingClientRect();
+    let r = null; // 标记的纵向范围只读一次（所有标记大小一样），不逐标记读布局
     for (const b of layer._marks ?? []) {
-      const r = (rows[b._kind] ??= b.getBoundingClientRect()),
-        cx = box.left + (b._pct / 100) * box.width, // 标记所在的时间点（方括号那一竖、圆点的中心）
+      r ??= b.getBoundingClientRect();
+      const cx = box.left + (b._pct / 100) * box.width, // 标记所在的时间点（圆点的中心）
         dy = e.clientY < r.top ? r.top - e.clientY : e.clientY > r.bottom ? e.clientY - r.bottom : 0,
         g = Math.hypot(e.clientX - cx, dy);
       if (g < gap) {
@@ -236,11 +210,11 @@ export function install(ctx, S) {
       click: (p) => ctx.safe(S.add)(p),
     });
     player.add({
-      id: 'section',
+      id: 'section', // 内部 id 沿用（别组的文件按它找按钮）
       icon: 'bm-section',
       label: 'rangeMark',
       order: 21,
-      click: (p) => ctx.safe(S.addSection)(p),
+      click: (p) => ctx.safe(S.markRange)(p),
     });
   }
   Object.assign(S, { drawPlayer, drawBar, attachPlayer });

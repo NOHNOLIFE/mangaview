@@ -1,37 +1,35 @@
 import { extend } from '../core/lang.mjs';
-import { list, entries, folds, isMedia, key, mediaRanges, pageMarks, sig, spans, sectionable } from './list.mjs';
+import { list, folds, isMedia, key, pageMarks, sig } from './list.mjs';
 import { install as names } from './names.mjs';
 import { install as tiles } from './tile.mjs';
 import { install as rename } from './rename.mjs';
 import { install as snaps } from './snap.mjs';
 import { install as panel } from './panel.mjs';
 import { install as actions } from './actions.mjs';
-import { install as startPick } from './startpick.mjs';
 import { install as dock } from './dock.mjs';
 import { install as playerMarks } from '../media/marks.mjs';
 import { install as pageMarkers } from './pagemarks.mjs';
-import { say } from '../ui/dom.mjs';
 // 书签：book.bookmarks=[{id,page,f,created,end?,name?}]：page 是书签所在页的页名（引用 book.pages[].name，重新排序后仍有效），name 是书签的显示名，
 // created 是创建时间（毫秒时间戳）。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
-// 媒体（视频、音频）书签记录时间点而不是页内位置：{id,page,t(秒，毫秒精度),created,name,named?,pbfName?,from?,end?}。
+// 媒体（视频、音频）书签记录时间点而不是页内位置：{id,page,t(秒，毫秒精度),created,name,named?,pbfName?,from?}。
 // 名称（names.mjs）：name 为完整的名称字符串，媒体书签都有，图片书签只在手动改名后有；named：手动改过；pbfName：.pbf 里的原名（pbf.mjs）；from：来源（'pbf'）。
-// end：区段书签（终点，见 sections.mjs），记录的内容与书签相同 {page,f|t,created}，缩略图键为 `${book.id}:bm:${id}:end`；它不是独立的书签，
-// 不计数、不是 F / Enter 的停靠点；列表里与起点各占一项，按位置排序（list.mjs 的 entries，tile.mjs）。配对只在同一坐标系里：图片为「页序 + 页内位置」（可跨页），每个媒体文件各自按时间。
+// 旧存档里的 end 字段（区段书签的终点）不再读写，也不转换。
+// 「标记范围」取代了区段书签：入口（长按 Shift+F / Shift+Enter、书签面板与文件行的按钮）调用 ctx.marks.markRange，它转给 ctx.range?.mark（第二批提供）。
 // 本文件是书签功能的入口：文案、图标、按顺序安装各子模块（共享对象 S 上登记彼此要用的函数与状态），登记跨子模块的事件，对外提供 ctx.marks。
 // 共享对象 S 的成员（提供者 → 成员；各子模块按下面的顺序安装，后装的成员在使用处才取，安装时只有先装的可用）：
-// - 本文件：sectionHint(book)、thumbed(keys)；panel / dock 之外各模块经 S.changed 通知列表与其他界面重画。
+// - 本文件：thumbed(keys)；panel / dock 之外各模块经 S.changed 通知列表与其他界面重画。
 // - names.mjs：where、name、fresh、fallback、rename。
 // - tile.mjs：tile、tileSig、face、named、cards、itemOf、ratio、hides、foldItem、foldSig（列表项、折叠块；listview.mjs 的 markGrid 用）。
 // - rename.mjs：edit、editItem、editing、later。
 // - snap.mjs：snap、shoot、dropThumb、paint、mediaBadge、release。
-// - panel.mjs：panel、render、followPanel、close、panelThumbs；actions.mjs：last（最近一次跳到的书签）、goTo、add、addSection、drop、dropEnd、
-//   changed、jumpTo、nearest、cancel、canSection；startpick.mjs：pickStart。
+// - panel.mjs：panel、render、followPanel、close、panelThumbs；actions.mjs：last（最近一次跳到的书签）、goTo、add、markRange、drop、
+//   changed、jumpTo、nearest、cancel。
 // 安装顺序里隐含的依赖（改顺序前先看这里；其余 S 成员都在事件或点击时才取，那时已全部装好）：
 // - 安装时就读 S 的：panel.mjs 与 dock.mjs 调用 S.cards（tile.mjs 提供），所以 tile 先于 panel、dock；
 // - 本文件最后建 ctx.marks 时按值取 S.face、S.named、S.where、S.name、S.edit、S.release、S.changed、S.hides、S.foldItem、S.badge，
-//   提供者（tile、names、rename、snap、actions、pagemarks）都要在它之前装好；S.drawBar 由最后装的 media/marks.mjs 提供（它也补上 S.canSection 的播放器一侧），所以 ctx.marks 里用转发函数延迟取。
+//   提供者（tile、names、rename、snap、actions、pagemarks）都要在它之前装好；S.drawBar 由最后装的 media/marks.mjs 提供，所以 ctx.marks 里用转发函数延迟取。
 // - dock.mjs（panel、actions 之后）：dock、renderDock、markDock、reveal、shelfBooks、emptyKey、pinned、dockThumbs；
-//   media/marks.mjs：drawPlayer、drawBar、canSection 的播放器一侧；pagemarks.mjs：badge。
+//   media/marks.mjs：drawPlayer、drawBar、attachPlayer；pagemarks.mjs：badge。
 extend({
   smOpenLabel: ['Full screen', '全屏书签', '全画面で表示', '전체 화면'],
   bmAdd: ['Add bookmark', '添加书签', 'しおりを追加', '책갈피 추가'],
@@ -72,20 +70,7 @@ extend({
   bmGone: ['File missing', '文件已不存在', 'ファイルなし', '파일 없음'],
   bmDelete: ['Delete bookmark', '删除书签', 'しおりを削除', '책갈피 삭제'],
   rangeMark: ['Mark range', '标记范围', '範囲をマーク', '범위 표시'],
-  secKeep: [
-    'Keep holding to add a section bookmark',
-    '继续按住添加区段书签',
-    '押し続けると区間しおりを追加',
-    '계속 누르면 구간 책갈피 추가',
-  ],
-  secAdded: ['Section bookmark added', '已添加区段书签', '区間しおりを追加しました', '구간 책갈피를 추가했습니다'],
-  secUpdated: ['Section end updated', '已更新区段书签', '区間しおりを更新しました', '구간 책갈피를 업데이트했습니다'],
-  secNone: [
-    'No bookmark before this point to pair with — add a bookmark first',
-    '前面没有可配对的书签，请先添加书签',
-    'この位置より前に組になるしおりがありません。先にしおりを追加してください',
-    '앞쪽에 짝지을 책갈피가 없습니다. 먼저 책갈피를 추가하세요',
-  ],
+  rangeKeep: ['Keep holding to mark a range', '继续按住标记范围', '押し続けると範囲をマーク', '계속 누르면 범위 표시'],
   bmFolded: ['{n} bookmarks folded', '已折叠 {n} 个书签', '{n} 件のしおりを折りたたみ', '책갈피 {n}개 접힘'],
   // 跨书的折叠块（书架书签栏）：n 个书签，m 本书。
   bmFoldedBooks: [
@@ -100,8 +85,7 @@ extend({
     'しおりはすべて折りたたまれた部分にあります',
     '책갈피가 모두 접힌 내용 안에 있습니다',
   ],
-  secDelete: ['Delete section bookmark', '删除区段书签', '区間しおりを削除', '구간 책갈피 삭제'],
-  secStart: ['Section start', '区段起点', '区間の始点', '구간 시작'],
+  // secEnd：文件详情框（media/filecard.mjs）还在用的旧文案，待统筹在全部合并后删。
   secEnd: ['Section bookmark', '区段书签', '区間しおり', '구간 책갈피'],
   smEmpty: [
     'No bookmarks in the current list yet — hold F or Enter while reading to add one',
@@ -125,19 +109,13 @@ extend({
 });
 export function install(ctx) {
   const S = {}; // 子模块之间共享的函数与状态，各子模块在安装时登记自己的成员（S.last：最近一次跳到的书签，见 actions.mjs）
-  // 图片区段因排序不可用时的原因与解决办法（悬停提示、点击 / 快捷键的提示共用一句）；可用时为空串。
-  S.sectionHint = (book) => (!book || sectionable(book) ? '' : ctx.t('secOnlyName'));
   names(ctx, S);
   tiles(ctx, S);
   rename(ctx, S);
   snaps(ctx, S);
   panel(ctx, S);
   actions(ctx, S);
-  startPick(ctx, S);
   ctx.on('select', () => {
-    // 打开一本不是文件名正序、又有图片区段书签的书：提醒一次图片区段在这里无法使用（切换排序时的提醒在 reader/sort.mjs）。
-    const b = ctx.current;
-    if (b && !sectionable(b) && b.bookmarks?.some((m) => m.end && !isMedia(m))) say(ctx.t('secOnlyName'));
     S.cancel();
     S.close();
     if (S.last?.book !== ctx.current) S.last = null;
@@ -168,27 +146,23 @@ export function install(ctx) {
   dock(ctx, S);
   playerMarks(ctx, S);
   pageMarkers(ctx, S);
-  // ranges(book,page)：一个媒体内生效的区段（秒）；entries(list 的结果)：列表里的项（区段书签单独一项，按位置排序）；
   // face / named / where / name：书签格子的内容、名称、位置说明、名称文字（全屏书架书签、设置封面共用）。
   // edit(item,book,bm,after)：就地重命名（rename.mjs）；release(格子)：列表摘下格子时停止它的懒截图（snap.mjs）。
-  // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签与区段（media/marks.mjs，文件详情框也用它）；
+  // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签（media/marks.mjs，文件详情框也用它）；
   // attachPlayer(ctx.player)：把进度条标记与「添加书签」按钮登记到播放器（media.mjs 建好 ctx.player 后调用）。
   // changed(book)：书签在别处（如 .pbf 导入，pbf.mjs）增改后，更新面板、书架书签列表和其他界面。
-  // sectionable(book)：这本书的图片区段当前是否有效（只在文件名正序下，list.mjs）；sectionHint(book)：不可用时的原因与办法（一句话，可用时为空串），
-  // 图片区段的各入口（添加区段书签、总控栏的图片折叠模式开关）悬停提示与点击提示都用它；canSection(播放器?)：此刻能不能添加区段书签（对象是图片且不是文件名正序时不能）。
+  // markRange(播放器?)：标记范围（第一批只转给 ctx.range?.mark）。
   // 折叠块（全屏书架书签用）：hides(book) 这本书里所在页被折叠的项（判断函数，没有折叠为 null）、folds(项, hides) 合并、
-  // foldItem(book, 一串项, 类名, 带字样) 列表里的折叠块（tile.mjs）。
+  // foldItem(book, 一串项, 类名) 列表里的折叠块（tile.mjs）。
+  // 下面标「待统筹删除」的成员是区段书签退役后别组的文件还在用的，只留一个不起作用的版本：entries（原样返回）、spans（空）、ranges（空数组）、
+  // mediaRanges（空表）、sectionable（真）、sectionHint（空串）、canSection（真）。
   ctx.marks = {
     list,
-    entries,
     pages: pageMarks,
     sig,
     badge: S.badge,
-    spans,
     thumbKey: key,
     isMedia,
-    mediaRanges,
-    ranges: (book, page) => mediaRanges(book).get(page.name) ?? [],
     face: S.face,
     named: S.named,
     drawBar: (...a) => S.drawBar(...a),
@@ -198,11 +172,17 @@ export function install(ctx) {
     edit: S.edit,
     release: S.release,
     changed: S.changed,
-    sectionable,
-    sectionHint: S.sectionHint,
-    canSection: (player) => S.canSection(player),
+    markRange: (player) => S.markRange(player),
     hides: S.hides,
     folds,
     foldItem: S.foldItem,
+    // ---- 待统筹删除 ----
+    entries: (items) => items,
+    spans: () => [],
+    ranges: () => [],
+    mediaRanges: () => new Map(),
+    sectionable: () => true,
+    sectionHint: () => '',
+    canSection: () => true,
   };
 }

@@ -151,20 +151,20 @@ try {
   await tap('F', true);
   await wait(async () => (await center())[0] === 10);
   assert.deepEqual(await center(), [10, 0.25]);
-  // 长按 Shift+F 添加区段书签：弹出「选择起点」，只列出这里之前的书签（正好在这里的不算）；Esc 取消，什么都不改。
+  // 长按 Shift+F 是「标记范围」：只转给 ctx.range.mark（第二批提供），没有它时什么都不做；不添加书签、不弹对话框。
   await js('notice.textContent=""');
   await key('F', 'keyDown', true);
   await delay(700);
   await key('F', 'keyUp', true);
-  await wait(() => js(`!!document.querySelector('.start-pick')?.open`));
-  assert.deepEqual(
-    await js(`[...document.querySelectorAll('.start-pick .stp-item')].map(b=>b.getAttribute('aria-label'))`),
-    ['Page 4'],
-  );
-  await key('Escape', 'keyDown');
-  await key('Escape', 'keyUp');
-  await wait(() => js(`!document.querySelector('.start-pick').open`));
+  await delay(200);
   assert.equal(await text(), '');
+  assert.equal((await marks()).length, 3);
+  await js('mvCtx.range={mark:()=>{window.__ranged=(window.__ranged??0)+1;}}');
+  await key('F', 'keyDown', true);
+  await delay(700);
+  await key('F', 'keyUp', true);
+  await wait(() => js('window.__ranged===1'));
+  assert.equal((await marks()).length, 3, 'Marking a range adds no bookmark');
 
   // 右键在鼠标处打开面板，“添加书签”按钮正好在鼠标下。
   const mouse = (type, x, y, button = 'none') =>
@@ -338,7 +338,7 @@ try {
   await js(act);
   await wait(() => js('document.querySelector(".bm-panel").hidden'));
   t.pass(
-    'toolbar action, hold F to add with thumbnail, G unbound, duplicate guard, tap to cycle, Shift reverse, context panel, click to jump (no hover jump), leave / outside click / Esc, delete, reorder, missing images',
+    'toolbar action, hold F to add with thumbnail, hold Shift+F forwards to ctx.range.mark, G unbound, duplicate guard, tap to cycle, Shift reverse, context panel, click to jump (no hover jump), leave / outside click / Esc, delete, reorder, missing images',
   );
 } finally {
   await t.close();

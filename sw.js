@@ -66,8 +66,6 @@ const shell = [
     'src/marks/pbf.mjs',
     'src/marks/rename.mjs',
     'src/marks/snap.mjs',
-    'src/marks/startpick.css',
-    'src/marks/startpick.mjs',
     'src/marks/tile.mjs',
     'src/media/art.css',
     'src/media/art.mjs',

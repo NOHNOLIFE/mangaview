@@ -1,6 +1,6 @@
 // 书签格子的文字布局与全屏缩略图里音频的比例（端到端，独立临时配置 + OPFS 里现场生成的测试图、音频、视频，不读用户的书库或浏览器配置）：
 // 媒体书签最底下是文件名条（与缩略图里音频的文件名条同一段代码与样式），其上一行左端是书签名、右端是类型角标（位置同缩略图的角标），
-// 与页码、区段标记、铅笔 / 删除按钮互不重叠，就地改名的输入框盖住书签名那一行；书签面板、书架书签栏、全屏书签（三种显示模式）、设置封面逐处核对。
+// 与页码、铅笔 / 删除按钮互不重叠，就地改名的输入框盖住书签名那一行；书签面板、书架书签栏、全屏书签（三种显示模式）、设置封面逐处核对。
 // 全屏缩略图、全屏书签的瀑布流里音频按封面图的比例（没有封面时是占位图的正方形），封面换了原地重排、选中项不跳。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -39,10 +39,10 @@ await browserTest(
       () => js(`document.querySelector('#reader [data-name="01.svg"] img')?.naturalHeight===1120`),
       'the book',
     );
-    // 书签：两个音频书签（一个带区段、名称很长）、一个视频书签、一个没改名和一个改过名的图片书签。
+    // 书签：两个音频书签（一个名称很长）、一个视频书签、一个没改名和一个改过名的图片书签。
     await js(`import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Tiles');b.bookmarks=[
       {id:'s1',page:${JSON.stringify(SONG)},t:2,created:2,name:'Bookmark1'},
-      {id:'s2',page:${JSON.stringify(SONG)},t:5,created:2,name:'A rather long bookmark name here',end:{page:${JSON.stringify(SONG)},t:8,created:2}},
+      {id:'s2',page:${JSON.stringify(SONG)},t:5,created:2,name:'A rather long bookmark name here'},
       {id:'c1',page:'clip.webm',t:1,created:2,name:'Bookmark1'},
       {id:'i1',page:'01.svg',f:0.5,created:1},{id:'i2',page:'02.svg',f:0.5,created:1,name:'Named',named:true}];await library('put',b);})`);
     await cdp('Page.reload');
@@ -58,7 +58,7 @@ await browserTest(
     // 页面里的几何工具：格子里各部分的矩形；两两不重叠。
     await js(`window.R=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height};};
       window.cell=(item,holder=item)=>{const q=s=>holder.querySelector(':scope>'+s);return {h:R(holder),strip:R(q('.mv-fname')),row:R(q('.bm-row')),
-        name:R(q('.bm-row>.bm-name')),badge:R(q('.bm-row>.bm-type')),n:R(q('.ov-n')),mk:R(q('.bm-mk')),ren:R(item.querySelector('.bm-ren')),del:R(item.querySelector('.bm-del')),
+        name:R(q('.bm-row>.bm-name')),badge:R(q('.bm-row>.bm-type')),n:R(q('.ov-n')),ren:R(item.querySelector('.bm-ren')),del:R(item.querySelector('.bm-del')),
         text:q('.mv-fname')?.textContent??null,label:q('.bm-row>.bm-name')?.textContent??null,strips:holder.querySelectorAll('.mv-strip').length,
         font:q('.mv-fname')&&getComputedStyle(q('.mv-fname')).font,bstyle:(b=>b&&[b.font,b.backgroundColor,b.color,b.borderRadius].join())(holder.querySelector('.bm-type')&&getComputedStyle(holder.querySelector('.bm-type'))),bg:q('.mv-fname')&&getComputedStyle(q('.mv-fname')).backgroundColor};};`);
     const thumb = await js(
@@ -102,7 +102,6 @@ await browserTest(
         name: c.name,
         badge: c.badge,
         n: c.n,
-        mk: c.mk,
         ren: c.ren,
         del: c.del,
       }).filter(([, r]) => r && r.w > 0);
@@ -114,11 +113,10 @@ await browserTest(
       LABEL = { s1: 'Bookmark1', s2: 'A rather long bookmark name here', c1: 'Bookmark1' };
     async function checkList(root, holderSel, where, inset) {
       const cells = await js(
-        `[...document.querySelectorAll('${root}')].filter(e=>['s1','s2','c1'].includes(e.dataset.id)).map(e=>({id:e.dataset.id,end:'end' in e.dataset,...cell(e,${holderSel})}))`,
+        `[...document.querySelectorAll('${root}')].filter(e=>['s1','s2','c1'].includes(e.dataset.id)).map(e=>({id:e.dataset.id,...cell(e,${holderSel})}))`,
       );
-      assert.equal(cells.length, 4, where + ': three media bookmarks and one section end');
-      for (const c of cells)
-        check({ ...c, file: FILE[c.id] }, LABEL[c.id], where + ' ' + c.id + (c.end ? ' end' : ''), inset);
+      assert.equal(cells.length, 3, where + ': three media bookmarks');
+      for (const c of cells) check({ ...c, file: FILE[c.id] }, LABEL[c.id], where + ' ' + c.id, inset);
       // 名称过长时省略，不挤出角标。
       const long = cells.find((c) => c.id === 's2');
       assert.ok(long.name.r <= long.badge.l - 2, where + ' long name ends before the badge');

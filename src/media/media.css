@@ -1,8 +1,7 @@
 /* 视频、音频的其他样式：进度条上的书签标记（marks.mjs）、缩略图栏 / 全屏缩略图 / 书架封面里的占位（art.mjs mediaTile）、提示浮层（hud.mjs）。壳的样式在 shell.css。 */
-/* 进度条上的书签标记（marks.mjs drawBar）：普通书签是轨道上的圆点；起点与区段书签是一对方括号（[ ]），各在自己的时间点上，不连线、不分层。
+/* 进度条上的书签标记（marks.mjs drawBar）：轨道上的圆点。
    浮在进度条之上，不改变壳的布局；标记本身不接收指针（指向哪一个由 marks.mjs 按离指针的距离判断），可以用键盘聚焦。
-   指向 / 聚焦的一对高亮（.hot），这时两者之间的一段（.mv-span）在轨道上以区段配色显示，提示在 .mv-tip；
-   开着影音折叠模式时各区段常显（半透明，即所有区段的并集），并集以外变暗（.mv-dim）。 */
+   指向 / 聚焦的高亮（.hot），提示在 .mv-tip。 */
 .mv-mk {
   position: absolute;
   top: 50%;
@@ -33,29 +32,6 @@
   background: var(--accent);
   border: 1.5px solid #fff;
 }
-/* 方括号的那一竖正对它的时间点：起点 [ 向后开口，区段书签 ] 向前开口。 */
-.mv-mk.start,
-.mv-mk.end {
-  width: 6px;
-  height: 14px;
-  margin: -7px 0 0 -1px;
-}
-.mv-mk.end {
-  margin-left: -5px;
-}
-.mv-mk.start::before,
-.mv-mk.end::before {
-  inset: 0;
-  border: 0 solid var(--sec);
-  border-width: 3px 0 3px 3px;
-}
-.mv-mk.end::before {
-  border-width: 3px 3px 3px 0;
-}
-.mv-mk.hot::before {
-  border-color: #fff;
-  filter: drop-shadow(0 0 3px var(--sec));
-}
 .mv-mk.mark.hot::before {
   background: #fff;
   border-color: var(--accent);
@@ -65,40 +41,9 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-:is(.mv-mk.start, .mv-mk.end):focus-visible {
-  outline-color: var(--sec);
-}
 .mv-mk:not(:disabled):hover {
   background: none;
   border: 0;
-}
-.mv-span,
-.mv-dim {
-  position: absolute;
-  top: 50%;
-  height: 4px;
-  margin-top: -2px;
-  pointer-events: none;
-}
-/* 区段（两个方括号之间的一段，在轨道上）：区段配色，平时不显示，指向 / 聚焦这一对时实色，影音折叠模式开着时常显（半透明）。 */
-.mv-span {
-  border-radius: 2px;
-  background: var(--sec);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.mv-span.hot {
-  opacity: 1;
-}
-.sec-only .mv-span:not(.hot) {
-  opacity: 0.6;
-}
-.mv-dim {
-  display: none;
-  background: rgba(0, 0, 0, 0.62);
-}
-.sec-only .mv-dim {
-  display: block;
 }
 /* 标记的提示（popover，浮在最上层，不受面板裁切）。 */
 .mv-tip {

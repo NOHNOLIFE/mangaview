@@ -3,8 +3,6 @@
 // 列表由若干组组成（书架书签按书分组，书签面板只有一组），每组是一个盒子：上内边距 + 组头（head）+ 格子区 + 下内边距，组与组之间隔 space。
 // 格子区两种排法：等大的格子（列数与 CSS 的 repeat(auto-fill, minmax(min, 1fr)) 或固定 cols 列相同，行高 = 列宽 × ratio）；
 // 瀑布流（masonry(k) 给出第 k 项的高宽比，没有时用 ratio；高度取整，每项放进当前最短的一列）。
-// 横条（band(k) 为真的项，书签列表的折叠块）：两种排法里都独占一行、占满整个宽度、高度为 bandH，之后的项从它下面另起一行
-// （瀑布流里各列都从它下面接着排）。
 // 坐标：组的 y、h 是在列表里的位置与高度；格子的 x、y 是在所在组盒子里的位置（含内边距与组头），top 是在列表里的上沿。
 
 // 书签格子的最小宽度（书架书签栏、缩略图栏的单列格子）与左右两侧栏拖宽度的共同下限：刚好放下一列最窄的格子——
@@ -20,68 +18,43 @@ export function columns(width, { min = 0, cols = 0, gap = 0 } = {}) {
 }
 
 // counts：每组的项数；o：{width 列表内容宽度, min | cols, gap 格子间距, ratio 格子的高宽比, pad [上, 右, 下, 左] 组的内边距,
-// head 组头高度, space 组间距, masonry 瀑布流时为 (k) => 第 k 项的高宽比, band (k) => 第 k 项是不是横条, bandH 横条的高度}。
-// 项按组依次编号（k 从 0 起，跨组连续）。有瀑布流或横条时逐项记下位置（m），否则按行列算。
+// head 组头高度（数，或 (g) => 第 g 组的组头高度：没有书名小标题的组为 0）, space 组间距, masonry 瀑布流时为 (k) => 第 k 项的高宽比}。
+// 项按组依次编号（k 从 0 起，跨组连续）。有瀑布流时逐项记下位置（m），否则按行列算。
 export function layout(counts, o) {
   const gap = o.gap ?? 0,
     [pt, pr, pb, pl] = o.pad ?? [0, 0, 0, 0],
-    head = o.head ?? 0,
     space = o.space ?? 0,
     full = Math.max(0, o.width - pl - pr),
     { n, w } = columns(full, o),
     h = w * o.ratio,
     total = counts.reduce((a, c) => a + c, 0),
-    band = o.band ?? null,
-    bandH = o.bandH ?? h,
-    m =
-      o.masonry || band
-        ? {
-            x: new Float64Array(total),
-            y: new Float64Array(total),
-            h: new Float64Array(total),
-            w: new Float64Array(total),
-          }
-        : null,
+    m = o.masonry
+      ? {
+          x: new Float64Array(total),
+          y: new Float64Array(total),
+          h: new Float64Array(total),
+          w: new Float64Array(total),
+        }
+      : null,
     groups = [];
   let y = 0,
     start = 0;
-  for (const c of counts) {
+  counts.forEach((c, g) => {
     let ih = 0;
     if (m) {
-      // hs：各列已排到的高度（下一项的上沿）；等大格子时 col 为当前行已放的项数，行的上沿是 hs[0]。
+      // hs：各列已排到的高度（下一项的上沿）。
       const hs = new Float64Array(n);
-      let col = 0,
-        bottom = 0;
+      let bottom = 0;
       for (let j = 0; j < c; j++) {
         const k = start + j;
-        if (band?.(k)) {
-          const top = o.masonry ? Math.max(...hs) : col ? hs[0] + h + gap : hs[0];
-          m.x[k] = 0;
-          m.y[k] = top;
-          m.w[k] = full;
-          m.h[k] = bandH;
-          hs.fill(top + bandH + gap);
-          col = 0;
-        } else if (o.masonry) {
-          let q0 = 0;
-          for (let q = 1; q < n; q++) if (hs[q] < hs[q0] - 0.5) q0 = q;
-          const kh = Math.round(w * (o.masonry(k) || o.ratio));
-          m.x[k] = q0 * (w + gap);
-          m.y[k] = hs[q0];
-          m.w[k] = w;
-          m.h[k] = kh;
-          hs[q0] += kh + gap;
-        } else {
-          if (col === n) {
-            hs.fill(hs[0] + h + gap);
-            col = 0;
-          }
-          m.x[k] = col * (w + gap);
-          m.y[k] = hs[0];
-          m.w[k] = w;
-          m.h[k] = h;
-          col++;
-        }
+        let q0 = 0;
+        for (let q = 1; q < n; q++) if (hs[q] < hs[q0] - 0.5) q0 = q;
+        const kh = Math.round(w * (o.masonry(k) || o.ratio));
+        m.x[k] = q0 * (w + gap);
+        m.y[k] = hs[q0];
+        m.w[k] = w;
+        m.h[k] = kh;
+        hs[q0] += kh + gap;
         bottom = Math.max(bottom, m.y[k] + m.h[k]);
       }
       ih = bottom;
@@ -89,12 +62,12 @@ export function layout(counts, o) {
       const rows = Math.ceil(c / n);
       ih = rows * h + (rows - 1) * gap;
     }
-    const top = pt + head;
+    const top = pt + (typeof o.head === 'function' ? o.head(g) : (o.head ?? 0));
     groups.push({ y, h: top + ih + pb, start, n: c, top, left: pl });
     y += top + ih + pb + space;
     start += c;
-  }
-  return { n, w, h, gap, m, mono: !!m && !o.masonry, groups, total, height: groups.length ? y - space : 0 };
+  });
+  return { n, w, h, gap, m, groups, total, height: groups.length ? y - space : 0 };
 }
 
 // 第 k 项所在的组（二分）。
@@ -128,7 +101,7 @@ export function cell(L, k, g = groupOf(L, k)) {
   return { g, j, x: x + G.left, y: y + G.top, w, h, top: G.y + G.top + y };
 }
 
-// 与 [lo, hi]（列表坐标）相交的组与项：{groups, items}，都按顺序。等大格子按行算，不逐项比较；带横条的等大格子各项的下沿随序号不减，二分找起点。
+// 与 [lo, hi]（列表坐标）相交的组与项：{groups, items}，都按顺序。等大格子按行算，不逐项比较。
 export function range(L, lo, hi) {
   const groups = [],
     items = [];
@@ -144,17 +117,6 @@ export function range(L, lo, hi) {
     const G = L.groups[g],
       base = G.y + G.top;
     groups.push(g);
-    if (L.mono) {
-      let p = G.start,
-        q = G.start + G.n;
-      while (p < q) {
-        const mid = (p + q) >> 1;
-        if (base + L.m.y[mid] + L.m.h[mid] < lo) p = mid + 1;
-        else q = mid;
-      }
-      for (let k = p; k < G.start + G.n && base + L.m.y[k] <= hi; k++) items.push(k);
-      continue;
-    }
     if (L.m) {
       for (let k = G.start; k < G.start + G.n; k++) {
         const y = base + L.m.y[k];
@@ -188,7 +150,7 @@ export function near(L, k, d, far = false, view = 0) {
     }
   if (!ahead.length) return k;
   const closest = (list, f) => list.reduce((a, b) => (f(b) < f(a) ? b : a))[0];
-  if (L.m && !L.mono) {
+  if (L.m) {
     const same = ahead.filter((a) => Math.abs(a[1] - cx) < c.w / 2);
     if (same.length) return closest(same, (a) => Math.abs(a[2] - target));
   }

@@ -18,7 +18,7 @@
   user-select: none;
   animation: bm-pop 0.16s var(--ease);
 }
-/* 顶部：「添加书签」「添加区段书签」两个等宽的中等图标按钮（区段按钮用区段配色），右边一个小的「设置为封面」按钮。 */
+/* 顶部：「添加书签」「标记范围」两个等宽的中等图标按钮（标记范围按钮用区段配色），右边一个小的「设置为封面」按钮。 */
 .bm-top {
   display: flex;
   flex: none;
@@ -83,7 +83,7 @@
   position: relative;
 }
 .bm-item {
-  --hl: var(--accent); /* 悬停、聚焦、成对高亮与当前标记的描边色，区段的两项改用区段配色（.sec-start / .sec-end） */
+  --hl: var(--accent); /* 悬停、聚焦与当前标记的描边色 */
   position: relative;
   min-width: 0;
   cursor: pointer;
@@ -95,10 +95,14 @@
 .sm-book > .bm-fold {
   position: absolute;
 }
-/* 折叠块（tile.mjs foldItem）：所在页被折叠的一串书签合成的一项，独占一行的矮横条（高度由脚本按 list.mjs 的 FOLD_TILE 设定），
-   中间是 reader/fold.mjs 的折叠块（ctx.fold.tile：一叠小图 + 数量角标），没有额外的底色；悬停、聚焦一圈描边，当前标记（.active）略缩小 + 双色描边。 */
+/* 折叠块（tile.mjs foldItem）：所在页被折叠的一串书签合成的一项，与书签一样占一格，
+   中间是 reader/fold.mjs 的折叠块（ctx.fold.tile：一叠小图 + 数量角标，与缩略图列表里的同一个），没有额外的底色；
+   小图的尺寸固定、不随格子放大，高度不超过一格、明显小于未折叠的书签图；悬停、聚焦一圈描边，当前标记（.active）略缩小 + 双色描边。 */
 .bm-fold {
   display: flex;
+  height: auto;
+  aspect-ratio: var(--bm-ar, 0.75); /* 高度与书签格子相同（格子的高度由缩略图的宽高比决定） */
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
   min-width: 0;
@@ -131,38 +135,12 @@
   justify-content: center;
   background: none;
 }
-/* 全屏书架书签里整本被折叠的书（overview-marks.mjs，连续的若干本合成一组，每本一格）：普通格子大小，折叠块在上、书名在下（最多两行，省略末尾）。 */
-.ov-item.ov-foldbook {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 4px;
-  padding: 4px;
-}
-.ov-foldbook > .fold-tile {
-  flex: 1;
-  min-height: 0;
-  height: auto;
-}
-.ov-foldname {
+.bm-fold > .fold-tile,
+.ov-item.ov-fold > .fold-tile {
   flex: none;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  padding: 0 2px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.ov-item.ov-foldbook.sel > .ov-foldname {
-  color: var(--text);
-}
-/* 不能用的「添加区段书签」（图片、不是文件名正序，panel.mjs）：变暗但仍可悬停、点击（点击提示原因）。 */
-.bm-add[aria-disabled='true'] {
-  opacity: 0.45;
+  width: min(100%, 96px);
+  height: 72px;
+  max-height: 100%;
 }
 .bm-thumb {
   position: relative;
@@ -257,7 +235,7 @@
   padding-bottom: 44px; /* 图标居中在名称和类型角标之上，不被盖住 */
 }
 /* 视频、音频书签（tile.mjs fileLine）：最底下是文件名条，其上一行（.bm-row，与缩略图的类型角标同一高度）左端是书签名，右端是类型角标；
-   书签名过长省略末尾，与角标之间留空，不重叠。页码（全屏书签）再往上一行，铅笔 / 删除按钮与区段标记在上沿，互不重叠。 */
+   书签名过长省略末尾，与角标之间留空，不重叠。页码（全屏书签）再往上一行，铅笔 / 删除按钮在上沿，互不重叠。 */
 .bm-row {
   position: absolute;
   z-index: 1;
@@ -294,7 +272,7 @@
   margin-left: auto;
 }
 /* 窄格子（书签面板常见的 70–90px、书架书签栏拖到最窄时的 106px，不宽于 110px）：这一行收紧边距，角标省去类型图标，把宽度让给书签名；
-   铅笔 / 删除按钮略小，不碰左上角的区段标记。书签面板、书架书签栏按排布算出的格子宽度给列表加 .bm-narrow（格子很多，不用逐格的容器查询），
+   铅笔 / 删除按钮略小。书签面板、书架书签栏按排布算出的格子宽度给列表加 .bm-narrow（格子很多，不用逐格的容器查询），
    设置封面的格子按容器查询。 */
 .cp-item.filed {
   container: bm-cell / inline-size;
@@ -377,15 +355,9 @@
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
     center/32% no-repeat;
 }
-/* 悬停、聚焦与成对高亮（.mate）：贴边的一圈描边。生效区段的两项（.sec-start / .sec-end）用区段配色，悬停或聚焦其中一项时两项一起高亮。
+/* 悬停与聚焦：贴边的一圈描边。
    .active：当前标记（离阅读位置最近的书签，右键书签面板与书架书签列表一致），与悬停区分开、一眼能找到：格子缩小一圈，白色细线外再加粗描边，
-   留边处衬上高亮色（密集布局里的强调用缩小 + 描边：缩小让出的位置正好容下描边，不压到相邻的格子）；悬停在它上面时仍是这个样子。
-   作为当前标记的区段两项之一时用区段配色、只标那一项。 */
-.bm-item.sec-start,
-.bm-item.sec-end {
-  --hl: var(--sec);
-}
-.bm-item.mate > .bm-thumb,
+   留边处衬上高亮色（密集布局里的强调用缩小 + 描边：缩小让出的位置正好容下描边，不压到相邻的格子）；悬停在它上面时仍是这个样子。 */
 .bm-item:not(.gone):hover > .bm-thumb,
 .bm-item:focus-within > .bm-thumb {
   box-shadow:
@@ -531,7 +503,7 @@ body.shelfmarks {
 .sm-book.current {
   background: rgba(255, 122, 89, 0.08);
 }
-/* 跨书的折叠块（dock.mjs，不属于任何一本书）：独占一组、只有一个横条，没有书的衬底。 */
+/* 跨书的折叠块（dock.mjs，不属于任何一本书）：独占一组、只有一格，没有书的衬底。 */
 .sm-book.sm-folds {
   background: none;
 }
@@ -543,7 +515,7 @@ body.shelfmarks {
   box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.5);
   pointer-events: none;
 }
-/* 书架书签栏的格子：直角、不描边，相邻格子之间一道暗色细线（同缩略图栏）。悬停、键盘选中与成对高亮（.mate）用叠加在格子上的一层
+/* 书架书签栏的格子：直角、不描边，相邻格子之间一道暗色细线（同缩略图栏）。悬停与键盘选中用叠加在格子上的一层
    （::before：内描边 + 淡色提亮），不改变格子的尺寸与位置，也不压到相邻的格子；铅笔 / 删除按钮在它之上。
    当前标记（.active）仍是缩小 + 双色描边（缩小让出的边正好容下外圈描边），不叠这一层，与悬停区分开。 */
 .sm-book > .bm-item > .bm-thumb {
@@ -562,7 +534,7 @@ body.shelfmarks {
     inset 0 -1px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
-.sm-book > .bm-item:is(.mate, :not(.gone):hover, :focus-within):not(.active)::before {
+.sm-book > .bm-item:is(:not(.gone):hover, :focus-within):not(.active)::before {
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 2px var(--hl);
 }
@@ -609,45 +581,7 @@ body.shelfmarks {
   outline: none;
 }
 
-/* 区段书签（bookmarks.mjs 的 i-bm-start / i-bm-end，tile.mjs）：列表里起点和区段书签是同样大小的两项，按位置排列，
-   左上角各带一个互相呼应的区段配色标记；平时不描边，悬停 / 选中任意一项时两项一起以区段配色高亮（.mate），作为最近书签（.active）时只高亮那一项。 */
-.bm-mk {
-  position: absolute;
-  z-index: 1;
-  left: 3px;
-  top: 3px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  background: rgba(10, 10, 12, 0.82);
-  color: var(--sec);
-  pointer-events: none;
-}
-.bm-mk .i {
-  width: 14px;
-  height: 14px;
-  stroke-width: 2;
-}
-/* 暂不生效的区段（页序改变使区段书签排到起点前）：区段书签那一项变灰，仍可删除。 */
-.bm-item.off > .bm-thumb > :is(img, .bm-ph),
-.bm-item.off > .bm-thumb.empty::before,
-.ov-mark.off > :is(img, .bm-ph) {
-  filter: grayscale(1);
-  opacity: 0.4;
-}
-/* 全屏书架书签：选中区段的一项时两项一起高亮（区段配色）。 */
-.ov-mark:is(.sec-start, .sec-end):is(.sel, .mate) {
-  box-shadow:
-    0 0 0 3px var(--sec),
-    0 8px 22px rgba(0, 0, 0, 0.55);
-}
-.ov-mark.mate:not(.sel) {
-  z-index: 1;
-}
-
-/* 缩略图上的书签角标（缩略图栏、全屏缩略图共用，pagemarks.mjs 的 badge）：一个书签图标（有区段书签时为区段配色），多个书签时带数量。 */
+/* 缩略图上的书签角标（缩略图栏、全屏缩略图共用，pagemarks.mjs 的 badge）：一个书签图标，多个书签时带数量。 */
 .mk {
   position: absolute;
   z-index: 2;
@@ -672,9 +606,6 @@ body.shelfmarks {
   height: 13px;
   stroke-width: 2.1;
 }
-.mk .i.sec {
-  color: var(--sec);
-}
 .mk b {
   padding: 0 1px 0 2px;
   color: #fff;
@@ -695,7 +626,7 @@ body.shelfmarks {
   right: 0;
   z-index: 2;
 }
-/* 页内位置的细标记，贴在缩略图左侧：普通书签一道横线；起点 ┌ 与区段书签 └ 是一对方括号（区段配色），一头一尾。 */
+/* 页内位置的细标记，贴在缩略图左侧：一道横线。 */
 .pv-mk .tick {
   position: absolute;
   left: 0;
@@ -705,26 +636,4 @@ body.shelfmarks {
   border-radius: 0 2px 2px 0;
   background: var(--accent);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
-}
-/* 嵌套的区段按层级（--lv，0–2）向内缩进一级。 */
-.pv-mk .tick.start,
-.pv-mk .tick.end {
-  left: calc(var(--lv, 0) * 5px);
-  width: 10px;
-  height: 9px;
-  margin-top: -1.5px;
-  border: 0 solid var(--sec);
-  border-width: 3px 0 0 3px;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
-}
-.pv-mk .tick.end {
-  margin-top: -7.5px;
-  border-width: 0 0 3px 3px;
-}
-.pv-mk .tick.hot {
-  border-color: #fff;
-  filter: drop-shadow(0 0 3px var(--sec));
 }

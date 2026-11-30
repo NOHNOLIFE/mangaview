@@ -17,3 +17,4 @@
 
 - 2.2.16：书签 `name` / `label` / `at` → `page` / `name` / `created`；`mediaPos`、`subPick` 条目的 `id` → `page`；书的 `sortOverride` / `sortMode` → `sort` / `ordered`。
 - 2.2.17：删除上述改名的读入转换（旧字段名的记录不再识别）。
+- 2.2.18：区段书签退役，书签上的 `end` 字段不再读写（旧存档里带 `end` 的书签按普通书签读入，不转换）。

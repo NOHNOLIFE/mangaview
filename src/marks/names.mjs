@@ -78,10 +78,10 @@ export function install(ctx, S) {
     return true;
   }
   // 书签所在位置的说明（读屏、提示）：第 N 页，媒体另带所在的文件名（不含路径和扩展名）、时间点和名称。
-  function where(book, x, end = false) {
-    const m = end ? x.bm.end : x.bm,
-      i = end ? x.e : x.i,
-      n = end ? '' : nameOf(x.bm),
+  function where(book, x) {
+    const m = x.bm,
+      i = x.i,
+      n = nameOf(m),
       media = isMedia(m) ? ' · ' + fileStem(book.pages[i], m.page) : '';
     if (i < 0) return t('bmGone') + media + (n ? ' · ' + n : '');
     return fmt('bmPage', { n: i + 1 }) + (media ? media + ' · ' + clock(m.t) : '') + (n ? ' · ' + n : '');

@@ -1,80 +1,53 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layoutBar, GAP_MIN } from '../../src/core/barmarks.mjs';
-import { whole, ofRanges } from '../../src/core/timeline.mjs';
+import { whole } from '../../src/core/timeline.mjs';
 
 const B = { id: 'b' },
   p1 = { name: '1.webm' },
   p2 = { name: '2.webm' };
 const join = (...ls) => ({ spans: ls.flatMap((l) => l.spans) });
+// 一个文件的若干时间段（页带时间范围、轴上有分隔时的样子），不依赖时间轴模块的构造函数。
+const parts = (book, page, ...ranges) => ({ spans: ranges.map(([a, b]) => ({ book, page, a, b })) });
 
 test('an empty axis lays out nothing', () => {
   assert.deepEqual(layoutBar({ spans: [] }, []), { L: 0, gaps: [], nodes: [] });
 });
 
-test('plain bookmarks sit at their time as a percentage of the axis; marks outside the spans are dropped', () => {
+test('bookmarks sit at their time as a percentage of the axis; marks outside the spans are dropped', () => {
   const tl = whole(B, p1, 200),
     r = layoutBar(tl, [
       {
         book: B,
         page: p1,
         items: [
-          { t: 50, end: null, id: 'x' },
-          { t: 250, end: null, id: 'y' },
+          { t: 50, id: 'x' },
+          { t: 250, id: 'y' },
         ],
       },
     ]);
   assert.equal(r.L, 200);
-  assert.deepEqual(r.nodes, [{ type: 'mark', kind: 'mark', left: 25, t: 50, g: 0, k: 0 }]);
+  assert.deepEqual(r.nodes, [{ type: 'mark', left: 25, t: 50, g: 0, k: 0 }]);
 });
 
-test('a section bookmark gives a span and a start and an end mark', () => {
-  const tl = whole(B, p1, 100),
-    r = layoutBar(tl, [{ book: B, page: p1, items: [{ t: 10, end: 30, id: 's' }] }]);
-  assert.deepEqual(r.nodes, [
-    { type: 'span', left: 10, width: 20, sec: 's' },
-    { type: 'mark', kind: 'start', left: 10, t: 10, sec: 's', g: 0, k: 0 },
-    { type: 'mark', kind: 'end', left: 30, t: 30, sec: 's', g: 0, k: 0 },
-  ]);
-});
-
-test('on a folded axis, a section end outside the ranges is placed at the nearest edge and its mark is dropped', () => {
-  const tl = ofRanges(B, p1, [{ a: 10, b: 20 }]),
-    r = layoutBar(tl, [{ book: B, page: p1, items: [{ t: 12, end: 40, id: 's' }] }]);
-  assert.deepEqual(
-    r.nodes.map((n) => [n.type, n.kind ?? '']),
-    [
-      ['span', ''],
-      ['mark', 'start'],
-    ],
-  );
-  assert.equal(r.nodes[0].width, 80);
-});
-
-test('dimmed blocks cover what lies outside the section union', () => {
-  const tl = whole(B, p1, 100),
-    r = layoutBar(tl, [], {
-      dim: [
-        { a: 10, b: 20 },
-        { a: 50, b: 60 },
-      ],
-      d: 100,
-    });
-  assert.deepEqual(r.nodes, [
-    { type: 'dim', left: 10 - 10, width: 10 },
-    { type: 'dim', left: 20, width: 30 },
-    { type: 'dim', left: 60, width: 40 },
-  ]);
+test('on an axis made of a time range, marks outside the range are not drawn and those inside are shifted', () => {
+  const tl = parts(B, p1, [10, 30]),
+    r = layoutBar(tl, [
+      {
+        book: B,
+        page: p1,
+        items: [
+          { t: 5, id: 'a' },
+          { t: 20, id: 'b' },
+          { t: 50, id: 'c' },
+        ],
+      },
+    ]);
+  assert.deepEqual(r.nodes, [{ type: 'mark', left: 50, t: 20, g: 0, k: 1 }]);
 });
 
 test('separators within one file are lines; between files they leave a gap unless a side is too short', () => {
-  const tl = join(
-      ofRanges(B, p1, [
-        { a: 0, b: 10 },
-        { a: 20, b: 30 },
-      ]),
-      whole(B, p2, 20),
-    ),
+  const tl = join(parts(B, p1, [0, 10], [20, 30]), whole(B, p2, 20)),
     r = layoutBar(tl, []);
   assert.deepEqual(r.nodes, [{ type: 'sep', left: 25 }]);
   assert.deepEqual(r.gaps, [(20 / 40) * 100]);
@@ -85,8 +58,8 @@ test('separators within one file are lines; between files they leave a gap unles
 test('marks are grouped by file on a joined axis', () => {
   const tl = join(whole(B, p1, 10), whole(B, p2, 10)),
     r = layoutBar(tl, [
-      { book: B, page: p1, items: [{ t: 5, end: null, id: 'a' }] },
-      { book: B, page: p2, items: [{ t: 5, end: null, id: 'b' }] },
+      { book: B, page: p1, items: [{ t: 5, id: 'a' }] },
+      { book: B, page: p2, items: [{ t: 5, id: 'b' }] },
     ]);
   assert.deepEqual(
     r.nodes.map((n) => [n.g, n.left]),

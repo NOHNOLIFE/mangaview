@@ -68,7 +68,7 @@ export function pbfId(page, ms) {
 }
 // 把一个 .pbf 的条目合并进书签列表（只增不删）。marks：书的全部书签；page：配对媒体的页名；done：之前处理过的条目（毫秒）；
 // word：编号命名用的「书签」一词（names.mjs）。
-// 同一个媒体里与已有书签（含区段书签的终点）相差不到 NEAR 秒的视为同一个，不重复添加；同一个 .pbf 里几条都对上同一个书签时只按第一条（按 id 对上的优先）。
+// 同一个媒体里与已有书签相差不到 NEAR 秒的视为同一个，不重复添加；同一个 .pbf 里几条都对上同一个书签时只按第一条（按 id 对上的优先）。
 // 名称：新书签为 .pbf 里的名称，.pbf 没给名称的按应用内规则编号（「书签N」）；.pbf 里的原名另存为 pbfName。
 // 对上的书签来自 .pbf 时跟随 .pbf 改名（比较 pbfName），用户手动改过名称的（named）只更新 pbfName；
 // 应用内添加、还没有 .pbf 名称的书签补上名称。没对上、但以前处理过的条目是在应用内删掉的，不再加回。
@@ -116,7 +116,7 @@ export function mergePbf(marks, page, entries, done = [], now = Date.now(), { wo
       }
       continue;
     }
-    if (was.has(e.ms) || mine.some((m) => Number.isFinite(m.end?.t) && Math.abs(m.end.t - t) < NEAR)) continue;
+    if (was.has(e.ms)) continue;
     const m = { id, page, t, created: now, name: nameFor(pbfName), pbfName, from: 'pbf' };
     added.push(m);
     claimed.add(m);
