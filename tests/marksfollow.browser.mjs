@@ -109,7 +109,16 @@ await browserTest(
     await delay(100);
     await js('window.top0=dl().scrollTop');
     await at('p13.svg', 0.5);
-    await wait(async () => (await active()) === 'm13_14', 'right after a manual scroll');
+    // 并行时偶发超时（原因未明）：失败时带上当时的状态，便于下次定位。
+    await wait(async () => (await active()) === 'm13_14', 'right after a manual scroll').catch(async (e) => {
+      throw Error(
+        e.message +
+          ' / ' +
+          (await js(
+            `JSON.stringify({active:act(dl()),built:dl().querySelectorAll('.bm-item').length,top:dl().scrollTop,top0:window.top0,reader:mvCtx.view.top})`,
+          )),
+      );
+    });
     await delay(300);
     assert.equal(await js('dl().scrollTop===top0'), true, 'Not scrolled right after a manual scroll');
     await delay(1300);
