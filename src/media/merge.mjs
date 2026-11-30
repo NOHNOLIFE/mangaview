@@ -71,7 +71,7 @@ export function install(ctx, S) {
   function model() {
     if (!pref.on) return null;
     if (M) return M;
-    const list = S.routeItems?.() ?? [],
+    const list = S.routeItems(),
       secs = new Map();
     const ranges = list.map(({ book, page }) => {
       if (S.only) {
@@ -130,7 +130,7 @@ export function install(ctx, S) {
   // ---- 读时长：合并开着且画中画面板开着（有按钮在用，或真实的画中画窗口开着）时。
   let watchers = 0,
     kickTimer = 0;
-  const reading = () => pref.on && (watchers > 0 || !!ctx.pip?.window?.());
+  const reading = () => pref.on && (watchers > 0 || !!ctx.pip.window());
   function kickSoon() {
     if (!kickTimer) kickTimer = setTimeout(kick, 0);
   }
@@ -258,7 +258,7 @@ export function install(ctx, S) {
     // 预备期间音量、速率可能变了（它不在 S.all() 里，没跟着改）。
     w.el.volume = S.volume;
     w.el.muted = S.muted;
-    w.el.defaultPlaybackRate = w.el.playbackRate = ctx.transport?.playRate ?? 1;
+    w.el.defaultPlaybackRate = w.el.playbackRate = ctx.transport.playRate;
     return w;
   };
 

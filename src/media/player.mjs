@@ -32,19 +32,10 @@ const META = 20000;
 export function install(ctx, S) {
   const { t, make, icon } = ctx,
     { times, failedPages, fitter } = S;
-  const progress = (...a) => S.progress(...a),
-    render = (...a) => S.render(...a),
-    sizeTime = (...a) => S.sizeTime(...a),
-    decorate = (...a) => S.decorate(...a),
-    button = (...a) => S.button(...a),
-    remember = (...a) => S.remember(...a),
-    finished = (...a) => S.finished(...a),
-    sectionTick = (...a) => S.sectionTick(...a),
-    rangesOf = (...a) => S.rangesOf(...a);
   // 定位：开着影音折叠模式且该媒体有区段时，目标落在区段书签范围外的取到范围内（sections.mjs secAim）。
   function seek(p, s) {
     if (!Number.isFinite(s)) return;
-    const aim = S.secAim?.(p, S.api.time(p), s);
+    const aim = S.secAim(p, S.api.time(p), s);
     if (aim) {
       s = aim.t;
       if (p.state === 'ready') {
@@ -58,7 +49,7 @@ export function install(ctx, S) {
       times.set(p.page, s);
       if (p.state === 'idle') load(p);
     }
-    progress(p, s);
+    S.progress(p, s);
   }
   function events(p) {
     const { el, page } = p;
@@ -71,7 +62,7 @@ export function install(ctx, S) {
       if (d != null && page.d !== d) {
         page.d = d;
         changed = true;
-        S.onDuration?.(p); // 合并进度条按时长重算（merge.mjs）
+        S.onDuration(p); // 合并进度条按时长重算（merge.mjs）
       }
       if (page.bad) {
         delete page.bad;
@@ -86,10 +77,10 @@ export function install(ctx, S) {
         ctx.view.sized(page, el.videoWidth, el.videoHeight);
       else if (changed) ctx.view.hooks.measured();
       if (p.time > 0 && (!d || p.time < d - 0.5)) el.currentTime = p.time;
-      sizeTime(p);
-      render(p);
-      decorate(p); // 进度条上的书签标记要用到时长
-      S.notify?.(p, 'meta');
+      S.sizeTime(p);
+      S.render(p);
+      S.decorate(p); // 进度条上的书签标记要用到时长
+      S.notify(p, 'meta');
       if (p.wantPlay) {
         p.wantPlay = false;
         start(p);
@@ -108,47 +99,47 @@ export function install(ctx, S) {
       p.userPaused = false;
       p.hop = false;
       p.by ??= 'user'; // 不经本应用开始的（如系统媒体键）按后台播放对待
-      render(p);
+      S.render(p);
       clearInterval(p.posEvery);
       p.posEvery = setInterval(() => {
-        if (p.state === 'ready' && !el.paused) remember(p, el.currentTime);
+        if (p.state === 'ready' && !el.paused) S.remember(p, el.currentTime);
       }, POS_EVERY);
-      S.notify?.(p, 'play');
+      S.notify(p, 'play');
     });
     el.addEventListener('pause', () => {
       clearInterval(p.posEvery);
-      if (p === S.track) ctx.frames?.keep?.(p);
+      if (p === S.track) ctx.frames.keep(p);
       if (p.state === 'ready' && !p.done) {
         p.time = el.currentTime;
         times.set(page, p.time);
-        remember(p, p.time);
+        S.remember(p, p.time);
       }
-      render(p);
-      S.notify?.(p, 'pause');
+      S.render(p);
+      S.notify(p, 'pause');
     });
     el.addEventListener('ended', () => {
       clearInterval(p.posEvery);
       p.done = true;
       p.time = 0;
       times.delete(page);
-      remember(p, 0);
-      render(p);
-      S.notify?.(p, 'ended');
-      finished(p);
+      S.remember(p, 0);
+      S.render(p);
+      S.notify(p, 'ended');
+      S.finished(p);
     });
     el.addEventListener('timeupdate', () => {
-      progress(p);
-      if (S.only) sectionTick(p);
-      S.notify?.(p, 'time');
+      S.progress(p);
+      if (S.only) S.sectionTick(p);
+      S.notify(p, 'time');
     });
-    for (const type of ['durationchange', 'emptied']) el.addEventListener(type, () => S.notify?.(p, type));
+    for (const type of ['durationchange', 'emptied']) el.addEventListener(type, () => S.notify(p, type));
     el.addEventListener('seeking', () => {
       if (p.selfSeek) p.selfSeek = false;
       else p.sec = null;
     }); // 手动定位到区段书签范围外不强行跳回
     el.addEventListener('seeked', () => {
-      progress(p);
-      S.notify?.(p, 'time');
+      S.progress(p);
+      S.notify(p, 'time');
     });
     if (p.shell) fitter.observe(p.shell);
   }
@@ -189,13 +180,13 @@ export function install(ctx, S) {
     clearTimeout(p.timer);
     if (p.state === 'idle') return;
     clearInterval(p.posEvery);
-    if (p === S.track) ctx.frames?.keep?.(p); // 卸载前截下当前画面（之后元素就没有画面了）
+    if (p === S.track) ctx.frames.keep(p); // 卸载前截下当前画面（之后元素就没有画面了）
     if (p.state === 'ready') {
       if (!p.el.paused) p.el.pause();
       if (!p.done) {
         p.time = p.el.currentTime;
         times.set(p.page, p.time);
-        remember(p, p.time);
+        S.remember(p, p.time);
       }
     }
     p.el.removeAttribute('src');
@@ -206,7 +197,7 @@ export function install(ctx, S) {
     }
     if (p.state !== 'failed') p.state = 'idle';
     p.wantPlay = false;
-    render(p);
+    S.render(p);
   }
   function dispose(p) {
     unload(p);
@@ -230,7 +221,7 @@ export function install(ctx, S) {
       ctx.view.hooks.measured();
     }
     const bad = why === 'decode' || why === 'known',
-      retry = button(
+      retry = S.button(
         'refresh',
         t('mvRetry'),
         () => {
@@ -255,11 +246,11 @@ export function install(ctx, S) {
     );
     p.fail.hidden = false;
     p.node.classList.add('mv-failed');
-    render(p);
-    S.changed?.(); // 运行状态（driver.mjs）：等着播放的媒体打不开
+    S.render(p);
+    S.changed(); // 运行状态（driver.mjs）：等着播放的媒体打不开
     if (p.hop) {
       p.hop = false;
-      finished(p);
+      S.finished(p);
     } // 自动切到的媒体播不了：跳过它，接着找下一个
     if (S.track === p && p.by !== 'scroll') S.release(p); // 后台播放的文件打不开：取消当前曲目（自动滚动的由它自己跳过）
   }
@@ -272,8 +263,8 @@ export function install(ctx, S) {
     p.done = false;
     for (const q of S.all()) if (q !== p) q.wantPlay = false;
     if (p.state === 'ready') {
-      const rs = S.only ? rangesOf(p) : [];
-      const first = S.secFresh?.(p);
+      const rs = S.only ? S.rangesOf(p) : [];
+      const first = S.secFresh(p);
       if (rs.length) {
         const now = p.el.currentTime,
           s = first ? rs[0].a : sectionStart(rs, now);
@@ -295,7 +286,7 @@ export function install(ctx, S) {
     p.selfSeek = true;
     p.el.currentTime = s;
     p.time = s;
-    progress(p, s);
+    S.progress(p, s);
   }
   Object.assign(S, { seek, events, load, unload, dispose, start, selfSeek });
 }

@@ -128,7 +128,7 @@ export function install(ctx, S) {
         // 画不了时退回缩略图
       }
     }
-    Promise.resolve(ctx.frames?.cached?.(p.book, p.page))
+    Promise.resolve(ctx.frames.cached(p.book, p.page))
       .then((th) => {
         if (!th?.url || p.stillAt !== token || p.away !== away) return;
         const img = new Image();
@@ -177,7 +177,7 @@ export function install(ctx, S) {
     players.set(node, p);
     node._dispose = () => letGo(p);
     seat(p);
-    if (p.art) ctx.coverBg?.(p.art, p.book); // 停放期间封面可能换了（'cover' 事件只更新文档里的）
+    if (p.art) ctx.coverBg(p.art, p.book); // 停放期间封面可能换了（'cover' 事件只更新文档里的）
     S.render(p);
   }
   // 正文回收当前曲目的页：媒体元素先移到停放处（仍在文档里，不中断），页的内容收进不在文档里的节点。
@@ -210,19 +210,19 @@ export function install(ctx, S) {
     p ??= null;
     if (p === old) return;
     old?.node.classList.remove('selected');
-    if (old) ctx.frames?.keep?.(old);
+    if (old) ctx.frames.keep(old);
     S.track = p;
     p?.node.classList.add('selected');
     const wasOut = stage.where === 'out';
     if (!stay) stage.where = !page && !S.full && stage.want === 'out' && stage.out && p?.by === 'user' ? 'out' : 'page';
-    S.follow?.(old, p); // 视频全屏跟随当前曲目（shell.mjs）
+    S.follow(old, p); // 视频全屏跟随当前曲目（shell.mjs）
     if (old) {
       seat(old);
       if (!hosted(old)) S.dispose(old);
       else if (!old.visible && (old.state === 'loading' || old.state === 'ready')) S.unload(old);
     }
     if (p) seat(p);
-    S.markNow?.(); // 当前文件随之变化：立即派发，总控栏、文件栏与 .selected 同步
+    S.markNow(); // 当前文件随之变化：立即派发，总控栏、文件栏与 .selected 同步
     ctx.emit('media', 'track');
     if (wasOut || stage.where === 'out') changed();
   }
@@ -348,7 +348,7 @@ export function install(ctx, S) {
     }
     if (seen.book === (book ?? null) && seen.i === i) return;
     seen = { book: book ?? null, i };
-    S.mark?.();
+    S.mark();
     ctx.emit('media', 'focus');
   }
   const focusSoon = () => {
@@ -400,7 +400,6 @@ export function install(ctx, S) {
     playerOf,
     letGo,
     unpark,
-    seat,
     select,
     release,
     after,

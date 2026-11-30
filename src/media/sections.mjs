@@ -22,12 +22,7 @@ extend({
 export function install(ctx, S) {
   const { t } = ctx,
     { times } = S;
-  const selfSeek = (...a) => S.selfSeek(...a),
-    remember = (...a) => S.remember(...a),
-    render = (...a) => S.render(...a),
-    finished = (...a) => S.finished(...a),
-    refreshAll = (...a) => S.refreshAll(...a);
-  S.only = !!ctx.transport?.sectionsMedia;
+  S.only = !!ctx.transport.sectionsMedia;
   // 本窗口打开开关而本书没有那一类区段时提示（别的窗口同步过来的不提示）。
   ctx.on('transport', (key, local) => {
     const tr = ctx.transport,
@@ -39,7 +34,7 @@ export function install(ctx, S) {
     }
     if (key !== 'sectionsMedia') return;
     S.only = tr.sectionsMedia;
-    refreshAll();
+    S.refreshAll();
     intoSections();
     if (local && S.only && book && !sectionMap(book)) ctx.notice(null, t('mvNoSections'));
   });
@@ -54,7 +49,7 @@ export function install(ctx, S) {
     if (!rs.length || rs.some((r) => r.a <= now && now < r.b - EPS)) return;
     const s = sectionStart(rs, now);
     p.sec = rs.findIndex((r) => r.a === s);
-    if (p.state === 'ready') selfSeek(p, s);
+    if (p.state === 'ready') S.selfSeek(p, s);
     else {
       p.time = s;
       times.set(p.page, s);
@@ -86,7 +81,7 @@ export function install(ctx, S) {
   });
   // ---- 影音折叠模式：一个媒体内只播放它的区段（ctx.marks.ranges，秒）的并集（嵌套、交叉的合并成一段，不重复播放），
   // 区段末尾跳到下一个区段，最后一个播完视为该媒体播完。
-  const rangesOf = (p) => (p.ranges ??= union(ctx.marks?.ranges?.(p.book, p.page) ?? []));
+  const rangesOf = (p) => (p.ranges ??= union(ctx.marks.ranges(p.book, p.page)));
   function sectionTick(p) {
     if (p.el.paused || p.el.seeking || p.state !== 'ready') return;
     const rs = rangesOf(p);
@@ -96,21 +91,21 @@ export function install(ctx, S) {
     }
     const r = sectionStep(rs, p.el.currentTime, p.sec ?? null);
     p.sec = r.k;
-    if (r.seek != null) selfSeek(p, r.seek);
+    if (r.seek != null) S.selfSeek(p, r.seek);
     else if (r.done) {
       p.done = true;
       p.time = 0;
       times.delete(p.page);
       p.el.pause();
-      remember(p, 0);
-      render(p);
-      finished(p);
+      S.remember(p, 0);
+      S.render(p);
+      S.finished(p);
     }
   }
   // 影音折叠模式开着时全书各媒体的区段（页名 → 区段的 Map）；开关关闭或本书没有任何媒体区段时为 null。
   const sectionMap = (book) => {
     if (!S.only || !ctx.marks) return null;
-    const m = ctx.marks.mediaRanges?.(book) ?? new Map();
+    const m = ctx.marks.mediaRanges(book);
     return [...m.values()].some((r) => r.length) ? m : null;
   };
   // 进度条只显示区段书签范围时用的区段（shell.mjs paintBar、makeBar；p 可以只是 {book, page}）：不是这种进度条时为空数组。

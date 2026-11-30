@@ -25,8 +25,6 @@ const SETTLE = 300;
 export function install(ctx, S) {
   const { main, get, put } = ctx,
     { players } = S;
-  const start = (...a) => S.start(...a),
-    inView = (...a) => S.inView(...a);
   let armed = false;
   // 自动播放、W / S 开始、用户尚未接手的当前曲目：离开视窗、切书即取消。
   const passing = (p) => p?.by === 'auto' || p?.by === 'walk';
@@ -39,34 +37,34 @@ export function install(ctx, S) {
   // 滚动、重排后：自动播放的当前曲目中线离开视窗即暂停并取消；其余播放器中线离开视窗后清掉手动暂停、播完的标记（当前曲目除外）。
   function watch() {
     const tr = S.track;
-    if (passing(tr) && !inView(tr) && S.full !== tr) {
+    if (passing(tr) && !S.inView(tr) && S.full !== tr) {
       drop(tr);
       S.after({ type: 'view', inView: false, full: false });
     }
     for (const p of players.values()) {
-      if (p === S.track || S.full === p || inView(p)) continue;
+      if (p === S.track || S.full === p || S.inView(p)) continue;
       p.wantPlay = false;
       p.userPaused = false;
       p.done = false;
     }
   }
   let settleTimer = 0;
-  const allowed = () => get('autoplay', false) === true && ctx.transport?.mode !== 'comic';
+  const allowed = () => get('autoplay', false) === true && ctx.transport.mode !== 'comic';
   function settled() {
-    if (!allowed() || !armed || document.hidden || ctx.transport?.running) return;
+    if (!allowed() || !armed || document.hidden || ctx.transport.running) return;
     if (S.all().some((p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay)) return;
     const p = S.pick();
     if (!p || p.kind !== 'video' || p.userPaused || p.done || p === S.track) return;
     p.by = 'auto';
     S.select(p, 'play');
-    start(p);
+    S.start(p);
   }
   // 翻屏的落点：从当前位置翻 d 屏（step 像素）后有视频进入播放范围时为该视频居中的位置（书坐标，ctx.view.top），否则为 null（照常翻屏）。
   // 只在未运行、混合 / 影音模式、自动播放开启时对齐；播不了的视频不算。
   function align(d, step) {
     const book = ctx.current,
       starts = ctx.view.panes?.[0]?.starts ?? [];
-    if (!book || !allowed() || ctx.transport?.running || starts.length !== book.pages.length + 1) return null;
+    if (!book || !allowed() || ctx.transport.running || starts.length !== book.pages.length + 1) return null;
     const videos = [];
     book.pages.forEach((pg, i) => {
       if (pageKind(pg) === 'video' && !pg.bad && !S.failedPages.has(pg))

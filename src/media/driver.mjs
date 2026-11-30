@@ -21,26 +21,15 @@ import { stepIn } from '../core/playlist.mjs';
 export function install(ctx, S) {
   const { main } = ctx,
     { players, times } = S;
-  const start = (...a) => S.start(...a),
-    current = (...a) => S.current(...a),
-    fileTarget = (...a) => S.target(...a),
-    pick = (...a) => S.pick(...a),
-    select = (...a) => S.select(...a),
-    claimNow = (...a) => S.claimNow(...a),
-    candidates = (...a) => S.candidates(...a),
-    sectionMap = (...a) => S.sectionMap(...a),
-    savedPos = (...a) => S.savedPos(...a),
-    inView = (...a) => S.inView(...a),
-    align = (...a) => S.align(...a);
   // 媒体一侧的区段规则（影音折叠模式的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
   // allowed(书) → (页) => 是否过筛选：开着影音折叠模式时要有自己的区段（与折叠的规则一致，本书没有媒体区段时都不过）；
   // head(页) 有自己区段时第一个区段的起点（秒），否则 0。
   const allowed = (book) => {
     if (!S.only) return () => true;
-    const m = sectionMap(book);
+    const m = S.sectionMap(book);
     return (page) => !!m?.get(page.name)?.length;
   };
-  const head = (page) => sectionMap(ctx.current)?.get(page.name)?.[0]?.a ?? 0;
+  const head = (page) => S.sectionMap(ctx.current)?.get(page.name)?.[0]?.a ?? 0;
   const on = (p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay;
   const playerOf = (el) => S.playerOf(el?.closest?.('.page'));
   const pause = (p) => {
@@ -76,10 +65,10 @@ export function install(ctx, S) {
       return;
     }
     p.by = 'user';
-    S.fresh?.(p);
-    select(p, 'press');
-    S.ensure?.(p);
-    start(p);
+    S.fresh(p);
+    S.select(p, 'press');
+    S.ensure(p);
+    S.start(p);
   }
 
   // ---- 混合模式的驱动器（reader/engine.mjs）用：媒体按页（page 对象）指称，只看当前书、正文里的播放器。
@@ -90,7 +79,7 @@ export function install(ctx, S) {
     allowed, // 媒体一侧的区段筛选（见上），停靠媒体用（reader/autoscroll.mjs docks）
     // 开始运行时先播哪一个：阅读焦点是能播放的媒体就是它（在播放的接着播；刚播完的当前曲目除外）；否则为 null（直接滚动）。
     first() {
-      const p = pick();
+      const p = S.pick();
       return p && !(p === S.track && p.done) ? p.page : null;
     },
     // 播放这一页的媒体（已滚到视窗中央）：正在播放的不动；否则从记住的位置播放（开着影音折叠模式时从区段开始，见 player.mjs start）。
@@ -100,18 +89,18 @@ export function install(ctx, S) {
     play(page, by = 'scroll', fresh = false) {
       const from = fresh && ctx.fold.on ? head(page) : null;
       const p = playerAt(page);
-      if (p && (on(p) || (p.state === 'ready' && inView(p)))) {
+      if (p && (on(p) || (p.state === 'ready' && S.inView(p)))) {
         p.by = by;
-        select(p, 'play');
+        S.select(p, 'play');
         if (on(p)) return;
         if (from != null) S.seek(p, from);
-        start(p);
+        S.start(p);
         return;
       }
-      const time = from ?? times.get(page) ?? savedPos(ctx.current, page);
+      const time = from ?? times.get(page) ?? S.savedPos(ctx.current, page);
       S.queued = { page, time, play: true, hop: by === 'scroll', by };
-      claimNow();
-      requestAnimationFrame(claimNow);
+      S.claimNow();
+      requestAnimationFrame(() => S.claimNow());
     },
     // 有后台曲目（'user'）正在播放（W / S 落到媒体时只落焦、不播放）。
     busy: () => !!S.track && S.track.by === 'user' && on(S.track),
@@ -119,7 +108,7 @@ export function install(ctx, S) {
     state(page) {
       if (S.queued?.page === page && S.queued.play) return 'wait';
       const p = playerAt(page);
-      if (!p || !inView(p)) return 'away';
+      if (!p || !S.inView(p)) return 'away';
       if (p.state === 'failed') return 'failed';
       if (on(p)) return 'playing';
       if (p.done || (p.state === 'ready' && p.el.ended)) return 'done'; // 'pause' 先于 'ended' 到达
@@ -133,8 +122,8 @@ export function install(ctx, S) {
     markedPage = null,
     frame = 0;
   function mark() {
-    const tg = fileTarget(),
-      p = current() ?? null,
+    const tg = S.target(),
+      p = S.current() ?? null,
       page = tg?.page ?? null;
     if (p === marked && page === markedPage) return;
     marked = p;
@@ -161,7 +150,7 @@ export function install(ctx, S) {
   // ---- 媒体元素的事件（player.mjs 经 S.notify 转来）
   S.notify = (p, type) => {
     if (type === 'play') {
-      select(p, 'play', { stay: true });
+      S.select(p, 'play', { stay: true });
       later();
       ctx.emit('media', 'state');
     } else if (type === 'pause' || type === 'ended' || type === 'emptied') {
@@ -182,8 +171,8 @@ export function install(ctx, S) {
   function target(d) {
     const book = ctx.current;
     if (!book) return null;
-    const list = candidates(book, sectionMap(book)).filter((i) => !ctx.fold.hidden(i)), // 被折叠的跳过
-      p = current(),
+    const list = S.candidates(book, S.sectionMap(book)).filter((i) => !ctx.fold.hidden(i)), // 被折叠的跳过
+      p = S.current(),
       cur = p && p.book === book ? book.pages.indexOf(p.page) : (S.focusFile()?.i ?? ctx.view.position()?.i ?? 0); // 滑动中是正在滑向的那一页
     return stepIn(list, cur, d);
   }
@@ -193,7 +182,7 @@ export function install(ctx, S) {
     const book = ctx.current,
       i = target(d);
     if (i == null || !book) return;
-    if (ctx.transport.running) return ctx.engine?.goto(i);
+    if (ctx.transport.running) return ctx.engine.goto(i);
     if (S.full) S.leaveFull();
     ctx.motion.to({ i, f: 0.5 }, { focus: i, owner: 'media' });
   }
@@ -206,7 +195,7 @@ export function install(ctx, S) {
       if (p) press(p, from);
     },
     // 当前文件（文件栏）：{book, page, i, kind, player}，见 track.mjs target。
-    target: () => fileTarget(),
+    target: () => S.target(),
     // 视频全屏（文件栏的全屏按钮）：再按一次退出；isFull(p) 是否正在全屏。
     fullscreen: (p) => S.fullscreen(p),
     isFull: (p) => !!p && S.full === p,
@@ -226,7 +215,7 @@ export function install(ctx, S) {
     // 有没有当前曲目（总控栏右区的禁用规则用）。
     hasTrack: () => !!S.track,
     run,
-    align: (d, step) => align(d, step),
+    align: (d, step) => S.align(d, step),
   };
   Object.defineProperties(ctx.media, Object.getOwnPropertyDescriptors(bar));
   Object.assign(S, { press, mark: later, markNow: mark, on, pause });

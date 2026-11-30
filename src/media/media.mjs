@@ -65,7 +65,16 @@ export function install(ctx) {
   // times 会话内的播放位置、controls / decorators 登记的按钮与装饰、failedPages 打不开的页、
   // queued 待接手的播放请求、track 当前曲目（track.mjs）、api 播放器对外的操作；
   // volume / muted（volume.mjs）、only（sections.mjs）由各子模块维护。函数由各子模块安装时登记，经 S 互相调用。
-  // 播放器 p 上的 by：谁开始播放它——'user' 后台播放、'scroll' 自动滚动、'auto' 自动播放；hop：播放列表或自动滚动自动切到的（播不了即跳过）。
+  // S 的全部成员（按安装的子模块登记，函数调用时才取，所以子模块之间不必关心安装先后）：
+  //   状态与登记：players times controls decorators failedPages queued track api；all() find(书, 页)；
+  //   volume.mjs：volume muted setVolume setMuted volIcon；order.mjs：candidates finished claim claimNow fresh；
+  //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos remember；hud.mjs：hud makeHud；
+  //   tile.mjs：tile；shell.mjs：button build layoutControls fitter makeBar makeTime paintBar timeWidth sizeTime progress render decorate refreshAll
+  //   fullscreen leaveFull follow full；player.mjs：seek events load unload dispose start selfSeek；
+  //   track.mjs：stage hosted host lift unlift playerOf letGo unpark select release after stop inView focusFile land focusSoon target current here pick；
+  //   autoplay.mjs：align；keys.mjs：hold；driver.mjs：press mark markNow on pause changed notify；
+  //   queue.mjs：proceed ensure routeItems playItem；merge.mjs：onDuration mergeNext takeWarm；marks.mjs（书签模块安装）：drawPlayer drawBar。
+  // 播放器对象 p 的全部字段在 shell.mjs build() 里一次声明（含 by、hop 等的含义）。
   const S = {
     players: new Map(), // 正文里的媒体页节点 → 播放器
     times: new WeakMap(), // 本次会话里各媒体的播放位置（页对象 → 秒），卸载源之后回来从这里继续
@@ -85,27 +94,14 @@ export function install(ctx) {
   const find = (book, page) => S.all().find((q) => q.book === book && q.page === page) ?? null;
   S.find = find;
   const { players, times, controls, decorators } = S;
-  const start = (...a) => S.start(...a),
-    seek = (...a) => S.seek(...a),
-    build = (...a) => S.build(...a),
-    tile = (...a) => S.tile(...a),
-    claim = (...a) => S.claim(...a),
-    load = (...a) => S.load(...a),
-    unload = (...a) => S.unload(...a),
-    current = (...a) => S.current(...a),
-    layoutControls = (...a) => S.layoutControls(...a),
-    refreshAll = (...a) => S.refreshAll(...a),
-    decorate = (...a) => S.decorate(...a),
-    progress = (...a) => S.progress(...a),
-    savedPos = (...a) => S.savedPos(...a);
   // 播放器对外的操作（供书签等使用）。
   const api = {
-    play: (p) => start(p),
+    play: (p) => S.start(p),
     pause: (p) => {
       p.userPaused = true;
       p.el.pause();
     },
-    seek: (p, s) => seek(p, s),
+    seek: (p, s) => S.seek(p, s),
     duration: (p) => (Number.isFinite(p.el.duration) ? p.el.duration : (p.page.d ?? null)),
     time: (p) => (p.state === 'ready' ? p.el.currentTime : p.time),
   };
@@ -125,28 +121,28 @@ export function install(ctx) {
   // 停放中的当前曲目的页回到正文：放回页里（track.mjs host），不重新加载。当前曲目不可见时也不卸载源（后台播放）。
   ctx.view.hooks.media = (node, book, page, kind, k, visible) => {
     if (k) {
-      if (!node.firstChild) node.append(tile(page, kind));
+      if (!node.firstChild) node.append(S.tile(page, kind));
       return;
     }
     let p = players.get(node);
     if (!p) {
       const tr = S.track;
       if (tr && players.get(tr.node) !== tr && tr.book === book && tr.page === page) S.host((p = tr), node);
-      else p = build(node, book, page, kind);
+      else p = S.build(node, book, page, kind);
     }
     p.visible = visible;
-    S.mark?.();
-    S.focusSoon?.();
-    if (visible && S.queued?.page === page) claim(p);
+    S.mark();
+    S.focusSoon();
+    if (visible && S.queued?.page === page) S.claim(p);
     if (visible) {
-      if (p.state === 'idle') load(p);
-    } else if (p !== S.track && (p.state === 'loading' || p.state === 'ready')) unload(p);
+      if (p.state === 'idle') S.load(p);
+    } else if (p !== S.track && (p.state === 'loading' || p.state === 'ready')) S.unload(p);
   };
   autoplay(ctx, S);
 
   // 画面的点击与横向拖动（ctx.media.tap、ctx.media.surface）在 surface.mjs。
   ctx.media = {
-    current: () => current(),
+    current: () => S.current(),
     here: () => S.here(),
     // 当前曲目的播放器（没有为 null；画中画面板用，与当前文件无关）。
     track: () => S.track,
@@ -162,7 +158,7 @@ export function install(ctx) {
       if (!Number.isFinite(s)) return;
       times.set(page, s);
       const p = find(book, page);
-      if (p && p.state !== 'failed') seek(p, s);
+      if (p && p.state !== 'failed') S.seek(p, s);
     },
   };
   keys(ctx, S);
@@ -175,7 +171,7 @@ export function install(ctx) {
   ctx.player = {
     add(c) {
       controls.push(c);
-      for (const p of S.all()) layoutControls(p);
+      for (const p of S.all()) S.layoutControls(p);
     },
     controls: () => controls,
     seekBar: (get) => S.makeBar(get),
@@ -191,14 +187,14 @@ export function install(ctx) {
         }
     },
     refresh() {
-      refreshAll();
+      S.refreshAll();
     },
     list: () => S.all(),
     // 某个文件的播放进度 {t, d, playing}（文件详情框用，不读文件）：有播放器时是它的实时值，否则是本次会话记下的或保存的位置、页记录里的时长（未知为 null）。
     position(book, page) {
       const p = find(book, page);
       if (p) return { t: api.time(p) || 0, d: api.duration(p), playing: p.state === 'ready' && !p.el.paused };
-      return { t: times.get(page) ?? savedPos(book, page), d: page.d ?? null, playing: false };
+      return { t: times.get(page) ?? S.savedPos(book, page), d: page.d ?? null, playing: false };
     },
     api,
   };
@@ -210,7 +206,7 @@ export function install(ctx) {
     for (const p of S.all())
       if (p.book === book) {
         p.ranges = null;
-        decorate(p);
+        S.decorate(p);
       }
   };
   ctx.on('marks', refreshBook);
@@ -219,9 +215,9 @@ export function install(ctx) {
     if (keys.includes('mediaPos'))
       for (const p of S.all())
         if (p.book === book && p.state !== 'ready') {
-          p.time = savedPos(book, p.page);
+          p.time = S.savedPos(book, p.page);
           times.set(p.page, p.time);
-          progress(p);
+          S.progress(p);
         }
   });
 }

@@ -8,10 +8,6 @@ import { pageKind } from '../core/model.mjs';
 
 export function install(ctx, S) {
   const { players, failedPages } = S;
-  const proceed = (...a) => S.proceed(...a);
-  const seek = (...a) => S.seek(...a),
-    start = (...a) => S.start(...a),
-    inView = (...a) => S.inView(...a);
   // ---- 候选媒体：当前书里可播放的媒体（图片、播不了的跳过），按当前页序；开着影音折叠模式且书里有媒体区段时，
   // 没有自己区段的媒体也跳过（withSec：S.sectionMap 的结果）。
   function candidates(book, withSec) {
@@ -33,8 +29,8 @@ export function install(ctx, S) {
     const now = performance.now();
     if (lastFinish?.p === p && now - lastFinish.at < 800) return;
     lastFinish = { p, at: now }; // 区段播完与 ended 可能先后到达
-    if (p.by === 'user') return proceed(p);
-    if (p.by === 'scroll' && p.book === ctx.current) ctx.engine?.ended?.(p.page);
+    if (p.by === 'user') return S.proceed(p);
+    if (p.by === 'scroll' && p.book === ctx.current) ctx.engine.ended(p.page);
   }
   // 要播放的页的播放器在视窗里时接手：成为当前曲目，定位到指定时间，play 为真则播放，否则只挂上源停在该画面。
   // fresh：后台播放（by 'user'）不在播放列表里时替换列表（queue.mjs）。
@@ -46,15 +42,15 @@ export function install(ctx, S) {
     p.by = q.by ?? 'user';
     S.select(p, q.hop ? 'switch' : 'play');
     p.hop = !!q.hop;
-    seek(p, q.time);
+    S.seek(p, q.time);
     if (q.play) {
-      if (q.fresh) S.ensure?.(p);
-      start(p);
+      if (q.fresh) S.ensure(p);
+      S.start(p);
     }
   }
   function claimNow() {
     if (!S.queued) return;
-    for (const p of players.values()) if (p.page === S.queued?.page && inView(p)) claim(p);
+    for (const p of players.values()) if (p.page === S.queued?.page && S.inView(p)) claim(p);
   }
   ctx.on('select', () => {
     S.queued = null;
