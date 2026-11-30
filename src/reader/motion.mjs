@@ -1,4 +1,4 @@
-// 正文的运动器（ctx.motion，tap.mjs 安装）：单书内的一切跳转与推进都经它写正文的位置（书坐标的 ctx.view.top），同一时间只有一个运动。
+// 正文的运动器（ctx.motion，nav.mjs 安装）：单书内的一切跳转与推进都经它写正文的位置（书坐标的 ctx.view.top），同一时间只有一个运动。
 // - 滑动 to(位置, {focus, far, instant, owner, done, cancel, now})：位置是页内位置 {i, f}（该点到视窗中线；被折叠的页落在它的折叠行中央，
 //   view.onRow）或书坐标的视窗顶部（数字）。返回目标的视窗顶部（书坐标），
 //   没有打开的书为 null。曲线在 core/engine.mjs（glidePlan / slideStep / approach）：近处整段滑过去；远处（超过 SLIDE_FAR 屏，far 为 false 时不限，翻屏）

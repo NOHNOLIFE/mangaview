@@ -2,7 +2,7 @@
 // 做法：不另盖一层，正文每页占满一屏（view.mjs 的 single 布局：槽高 = 视窗高度，图片按窗口完整显示，视频、音频面板在槽内居中），
 // 阅读位置、书签跳转、播放器、缩略图联动、当前媒体的判定都沿用长条的实现。这里负责：
 // - 进入 / 退出（view.setSingle，停在同一页），状态变化（含别的窗口）时跟随；
-// - 翻页：flip(d) 供翻屏（tap.mjs 的 screenStep：A / D / ← / →、点击左右半屏）、W / S / ↑ / ↓、Page Up / Page Down（keys.mjs）使用；
+// - 翻页：flip(d) 供翻屏（nav.mjs 的 screenStep：A / D / ← / →、点击左右半屏）、W / S / ↑ / ↓、Page Up / Page Down（keys.mjs）使用；
 //   滚轮一格一页，连续滚动不会一次翻过多页；
 // - 吸附：自由滚动（拖动与惯性、中键自动滚动、滚动条）停下后对齐到最近的整页。
 //   不用 CSS scroll-snap：mandatory 吸附会把拖动、惯性、按住滚动逐帧设置的 scrollTop 立即拉回整页，
@@ -104,15 +104,11 @@ export function install(ctx) {
     stop();
     view.scrollTo(top, !reduced.matches);
   }
-  main.addEventListener(
-    'scroll',
-    () => {
-      if (!view.single) return;
-      clearTimeout(timer);
-      timer = setTimeout(settle, SETTLE);
-    },
-    { passive: true },
-  );
+  view.onScroll(() => {
+    if (!view.single) return;
+    clearTimeout(timer);
+    timer = setTimeout(settle, SETTLE);
+  });
   ctx.single = {
     get active() {
       return view.single;

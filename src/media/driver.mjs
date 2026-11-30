@@ -192,7 +192,7 @@ export function install(ctx, S) {
   // 滚动后当前文件可能变了（视窗中心换了一页）。
   main.addEventListener('scroll', later, { passive: true });
 
-  // ---- 翻屏对齐（reader/tap.mjs、keys.mjs 的 A / D / ← / → 经 ctx.media.align）：翻 d 屏（step 像素）后有视频进入播放范围时为该视频居中的位置
+  // ---- 翻屏对齐（reader/nav.mjs、keys.mjs 的 A / D / ← / → 经 ctx.media.align）：翻 d 屏（step 像素）后有视频进入播放范围时为该视频居中的位置
   // （书坐标，ctx.view.top），否则为 null（照常翻屏）。只在未运行、混合 / 影音模式、自动播放开启时对齐（S.autoplayOn，autoplay.mjs）；播不了的视频不算。
   function align(d, step) {
     const book = ctx.current,

@@ -481,18 +481,7 @@ export function install(ctx) {
     const r = main.getBoundingClientRect();
     return e.clientX >= r.left && e.clientX <= r.right && !e.target?.closest?.('#panel, #shelfmarks');
   };
-  let scrollFrame = 0;
-  main.addEventListener(
-    'scroll',
-    () => {
-      if (showing() && !scrollFrame)
-        scrollFrame = requestAnimationFrame(() => {
-          scrollFrame = 0;
-          syncScroll();
-        });
-    },
-    { passive: true },
-  );
+  ctx.view.onScroll(() => showing() && syncScroll());
   new ResizeObserver(() => {
     if (showing()) fit();
   }).observe(main); // 窗口缩放、侧栏停靠时阅读区宽度变化

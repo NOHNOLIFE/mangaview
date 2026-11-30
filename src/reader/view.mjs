@@ -55,6 +55,8 @@ export class Reader {
     this.goal = null; // 运动器正在滑向的视窗顶部（reader/motion.mjs；缩略图栏直接对准它）
     this.go = null; // 运动器的跳转（reader/motion.mjs 接上，fromPreview 用）
     this.span = 0; // 正文长条在 DOM 里的高度
+    this.scrollSubs = new Set(); // onScroll 的订阅
+    this.scrolled = false;
     // 两个保险区（见类前的「保险区」）：不在视窗里时 mvShown 为假，下次进入视窗时重填。
     this.zones = ['top', 'end'].map((which) => {
       const z = document.createElement('div');
@@ -78,6 +80,7 @@ export class Reader {
           this.held = null;
         this.previousTop = top;
         this.follow();
+        this.scrolled = true;
         this.schedule();
         hooks.progress();
       },
@@ -488,7 +491,17 @@ export class Reader {
       this.frame = requestAnimationFrame(() => {
         this.frame = 0;
         this.paint();
+        if (this.scrolled) {
+          this.scrolled = false;
+          for (const fn of this.scrollSubs) fn();
+        }
       });
+  }
+  // 正文滚动的订阅：用户滚动（或运动器、惯性带动的滚动，不含换窗）之后，每帧至多调用一次 fn（在这一帧的重画之后），
+  // 其余模块不必各自在 #reader 上挂 scroll 监听。返回取消订阅的函数。
+  onScroll(fn) {
+    this.scrollSubs.add(fn);
+    return () => this.scrollSubs.delete(fn);
   }
   // 一段被折叠的页 [a, b)：正文里是一行折叠行（.fold-row，内容由 hooks.row 填充），缩略图栏里是一个折叠块（.fold-slot，hooks.tile），
   // 位置与段首页相同（reader/fold.mjs）。
