@@ -78,7 +78,7 @@ export function install(ctx, S) {
     };
   }
   // 当前曲目上、有字幕时被按到的字幕文字（没有为 null）。
-  const cueAt = (el, p) => (p === S.track && ctx.media.subs?.cues(p) ? (el.closest('.mv-cue') ?? null) : null);
+  const cueAt = (el, p) => (p === S.track && ctx.media.subs.cues(p) ? (el.closest('.mv-cue') ?? null) : null);
   // 点击：属于某块画面时按它的规则播放 / 暂停（字幕文字上是打开字幕列表），返回 true。
   function click(target) {
     const el = elOf(target),
@@ -126,7 +126,7 @@ export function install(ctx, S) {
   // 当前曲目没有（或关着）字幕时只提示缺少字幕。
   function cueSession(p, el, hud, fixed) {
     let dir = 0;
-    const cuesOf = () => ctx.media.subs?.cues(p) ?? null;
+    const cuesOf = () => ctx.media.subs.cues(p) ?? null;
     const goal = () => {
       const cues = cuesOf(),
         i = cues ? cueStep(cues, api.time(p), dir) : -1;

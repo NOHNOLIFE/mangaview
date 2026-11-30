@@ -20,7 +20,8 @@
 import { extend } from '../core/lang.mjs';
 import { shownName, stem, clock } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
-import { EMPTY, whole, ofRanges, length, toAxis, fromAxis } from '../core/timeline.mjs';
+import { EMPTY, ownLine, length, toAxis, fromAxis } from '../core/timeline.mjs';
+import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { audioArt } from './art.mjs';
 import { wave } from './wave.mjs';
@@ -46,28 +47,13 @@ const BTN = 32,
 
 export function install(ctx, S) {
   const { t, make, icon } = ctx,
-    { players, times, controls, decorators, api } = S;
-  const savedPos = (...a) => S.savedPos(...a),
-    events = (...a) => S.events(...a),
-    seek = (...a) => S.seek(...a),
-    press = (...a) => S.press(...a),
-    rangesOf = (...a) => S.rangesOf(...a);
+    { players, controls, decorators, api } = S;
   // 壳里的按钮：鼠标点击不夺焦点（否则之后按空格会再点一次它），键盘仍可 Tab 聚焦；不参与拖动滚动。
   function button(name, label, action, cls = '') {
-    const b = ctx.iconButton(name, label, action, cls);
+    const b = keepFocus(ctx.iconButton(name, label, action, cls));
     b.dataset.nodrag = '';
-    b.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') e.preventDefault();
-    });
     return b;
   }
-  const setIcon = (b, name) => b.querySelector('use').setAttribute('href', '#i-' + name);
-  const setLabel = (b, label) => {
-    if (b.title !== label) {
-      b.title = label;
-      b.setAttribute('aria-label', label);
-    }
-  };
 
   // ---- 播放器。node 为正文里的页节点；为 null 时（播放列表接续到不在正文里的文件）建在一个不在文档里的节点上，
   // 之后该页出现在正文里时由 track.mjs host 放进去。
@@ -92,14 +78,42 @@ export function install(ctx, S) {
       url: null,
       stamp: null,
       timer: 0,
-      time: times.get(page) ?? savedPos(book, page),
+      time: S.resume(book, page),
       wantPlay: false,
       userPaused: false,
       done: false,
       narrow: null,
       extra: new Map(),
-      by: null,
-      visible: false,
+      by: null, // 谁开始播放它：'user' 后台播放、'scroll' 自动滚动、'auto' 自动播放、'walk' W / S（driver.mjs）
+      visible: false, // 与视窗相交（media.mjs hooks.media 维护）
+      // ---- 以下字段由各模块之后写入，这里一次声明（谁写谁读见注释）。
+      hop: false, // 播放列表或自动滚动自动切到的，播不了即跳过（driver.mjs claim、player.mjs fail）
+      sec: null, // 开着影音折叠模式时当前所在的区段序号（player.mjs seek、sections.mjs、keys.mjs）
+      selfSeek: false, // 下一次 seeking 是自己引起的，不清 sec（player.mjs、keys.mjs）
+      ranges: null, // 这个媒体的区段书签并集（sections.mjs rangesOf 的缓存，书签变化时置空）
+      _line: null, // 进度条自己的时间轴的缓存（shell.mjs lineOf）
+      posEvery: 0, // 播放中定时记位置的定时器（player.mjs）
+      away: null, // 画面在外部容器时页内的占位按钮（track.mjs）
+      screen: null, // 画面在外部容器时的 .mv-screen（track.mjs）
+      stillAt: 0, // 占位底下那一帧的序号（track.mjs still）
+      lifted: false, // 全屏时临时挂在阅读区里（track.mjs lift）
+      subs: null, // 字幕容器 .mv-subs（下面建；subtitles.mjs 读写）
+      big: null, // 未选中时中央的大播放键（下面建）
+      fail: null, // 播不了时的占位（下面建；player.mjs fail）
+      // 音频卡片独有（shell(p) 与下面的 build 填入，视频为 null）：
+      card: null,
+      art: null,
+      wave: null,
+      shell: null, // 卡片上的控件行
+      bar: null,
+      fill: null,
+      knob: null,
+      timeEl: null,
+      clockEl: null,
+      play: null,
+      more: null,
+      pop: null,
+      moreH: null,
     };
     host.classList.add('media', kind);
     p.subs = make('div', 'mv-subs');
@@ -140,8 +154,8 @@ export function install(ctx, S) {
     host.append(p.fail);
     el.volume = S.volume;
     el.muted = S.muted;
-    el.defaultPlaybackRate = el.playbackRate = ctx.transport?.playRate ?? 1;
-    events(p);
+    el.defaultPlaybackRate = el.playbackRate = ctx.transport.playRate;
+    S.events(p);
     if (node) {
       node._dispose = () => S.letGo(p); // 正文回收这一页：当前曲目停放，其余释放（track.mjs）
       players.set(node, p);
@@ -155,7 +169,7 @@ export function install(ctx, S) {
     const s = make('div', 'mv-shell'),
       { bar, fill, knob } = makeBar(() => p),
       clockEl = makeTime(() => p, 'mv-time');
-    const play = button('play', t('mvPlay'), () => press(p, 'page'), 'mv-play');
+    const play = button('play', t('mvPlay'), () => S.press(p, 'page'), 'mv-play');
     const more = button('more', t('mvMore'), () => {}, 'mv-more'),
       pop = make('div', 'mv-pop');
     pop.dataset.nodrag = '';
@@ -248,7 +262,7 @@ export function install(ctx, S) {
       if (r.span.page === p.page && r.span.book === p.book) {
         away = null;
         parts.hold = null;
-        return seek(p, r.t);
+        return S.seek(p, r.t);
       }
       away = r;
       if (!commit) {
@@ -257,7 +271,7 @@ export function install(ctx, S) {
       }
       away = null;
       parts.hold = null;
-      (parts.jump ?? ctx.media?.merge?.seek)?.(r.span, r.t);
+      (parts.jump ?? ctx.media.merge.seek)(r.span, r.t);
     }
     const to = (e, commit = false) => {
       const p = get(),
@@ -282,7 +296,7 @@ export function install(ctx, S) {
         r = away;
       away = null;
       parts.hold = null;
-      if (p && r) (parts.jump ?? ctx.media?.merge?.seek)?.(r.span, r.t);
+      if (p && r) (parts.jump ?? ctx.media.merge.seek)(r.span, r.t);
     });
     bar.addEventListener('keydown', (e) => {
       const p = get(),
@@ -318,7 +332,7 @@ export function install(ctx, S) {
       rs = d ? S.secOf(p) : [],
       c = p._line;
     if (c && c.d === d && c.rs === rs) return c.tl;
-    const tl = rs.length ? ofRanges(p.book, p.page, rs) : whole(p.book, p.page, d);
+    const tl = ownLine(p.book, p.page, d, rs);
     p._line = { d, rs, tl };
     return tl;
   }
@@ -326,10 +340,12 @@ export function install(ctx, S) {
   // 画进度：parts 为 makeBar 的结果（播放器自己的就是 p），p 为作用的播放器（null 为空），at 为指定的时间（拖动、定位时）。
   // 位置与时间都是时间轴上的（见 makeBar）。
   function paintBar(parts, p, at) {
-    const tl = p ? lineFor(parts, p) : EMPTY,
-      total = length(tl),
-      t = p ? (at ?? api.time(p)) : 0,
-      now = parts.hold ?? (p ? (toAxis(tl, p.book, p.page, t) ?? 0) : 0),
+    return paintLine(parts, p ? lineFor(parts, p) : EMPTY, p?.book, p?.page, p ? (at ?? api.time(p)) : 0);
+  }
+  // 按时间轴 tl 画进度：位置是 page 这个文件里的时间 t（page 为空画在开头）；文件详情框这类没有播放器的地方直接用它。
+  function paintLine(parts, tl, book, page, t) {
+    const total = length(tl),
+      now = parts.hold ?? (page ? (toAxis(tl, book, page, t) ?? 0) : 0),
       f = total ? Math.min(1, Math.max(0, now / total)) : 0,
       text = clock(now) + ' / ' + (total ? clock(total) : '-:--');
     parts.axis = tl; // 画的是哪条时间轴（宿主据此重画标记、按轴长设时间的宽度）
@@ -520,7 +536,7 @@ export function install(ctx, S) {
   }
   // 进度条上的标记、区段常显 / 变暗（sec-only）随书签、设置变化重画；只显示区段书签范围的进度随之重画。
   function decorate(p) {
-    p.node.classList.toggle('sec-only', S.only && rangesOf(p).length > 0);
+    p.node.classList.toggle('sec-only', S.only && S.rangesOf(p).length > 0);
     for (const fn of decorators)
       try {
         fn(p);
@@ -528,11 +544,6 @@ export function install(ctx, S) {
         console.warn(e);
       }
     progress(p);
-  }
-  // 登记的按钮的状态变了（字幕开关等）：音频卡片上的重画，文件栏随 'media' 事件（'controls'）重画。
-  function refreshControls() {
-    for (const p of S.all()) renderControls(p);
-    ctx.emit('media', 'controls');
   }
   function refreshAll() {
     for (const p of S.all()) {
@@ -554,22 +565,18 @@ export function install(ctx, S) {
   });
   Object.assign(S, {
     button,
-    setLabel,
     build,
-    extraButton,
     layoutControls,
     fitter,
     makeBar,
-    lineOf,
     makeTime,
     paintBar,
+    paintLine,
     timeWidth,
     sizeTime,
     progress,
-    renderControls,
     render,
     decorate,
-    refreshControls,
     refreshAll,
     fullscreen,
     leaveFull,

@@ -39,7 +39,7 @@ export function install(ctx, S) {
   let pref = mergeOf(ctx.get(KEY, null));
   ctx.prefs.sync(KEY, (v) => apply(mergeOf(v), false));
   const Q = () => ctx.media.queue;
-  const D = durations(ctx, { changed: () => dirty(true) });
+  const D = durations(ctx, { changed: () => dirty(true), playable: S.playable });
 
   // ---- 派发
   let queued = false,
@@ -71,7 +71,7 @@ export function install(ctx, S) {
   function model() {
     if (!pref.on) return null;
     if (M) return M;
-    const list = S.routeItems?.() ?? [],
+    const list = S.routeItems(),
       secs = new Map();
     const ranges = list.map(({ book, page }) => {
       if (S.only) {
@@ -130,7 +130,7 @@ export function install(ctx, S) {
   // ---- 读时长：合并开着且画中画面板开着（有按钮在用，或真实的画中画窗口开着）时。
   let watchers = 0,
     kickTimer = 0;
-  const reading = () => pref.on && (watchers > 0 || !!ctx.pip?.window?.());
+  const reading = () => pref.on && (watchers > 0 || !!ctx.pip.window());
   function kickSoon() {
     if (!kickTimer) kickTimer = setTimeout(kick, 0);
   }
@@ -157,7 +157,7 @@ export function install(ctx, S) {
 
   // ---- 重算的时机
   ctx.on('queue', (k) => k === 'list' && dirty());
-  ctx.on('transport', (k) => k === 'sectionsMedia' && queueMicrotask(() => dirty())); // S.only 在同一事件里更新（sections.mjs）
+  ctx.on('transport', (k) => k === 'sectionsMedia' && dirty());
   const touches = (book) => !!M?.list.some((e) => e.book === book) || (pref.on && !M);
   ctx.on('marks', (book) => S.only && touches(book) && dirty());
   ctx.on('synced', (book, keys) => keys?.some?.((x) => x === 'bookmarks' || x === 'pages') && touches(book) && dirty());
@@ -240,9 +240,8 @@ export function install(ctx, S) {
   function warmUp({ book, page, time }) {
     if (S.find(book, page) || (warm?.book === book && warm.page === page)) return;
     dropWarm();
-    const kind = pageKind(page);
-    if ((kind !== 'video' && kind !== 'audio') || page.bad) return;
-    warm = S.build(null, book, page, kind);
+    if (!S.playable(page)) return;
+    warm = S.build(null, book, page, pageKind(page));
     warm.time = time;
     S.load(warm);
   }
@@ -258,7 +257,7 @@ export function install(ctx, S) {
     // 预备期间音量、速率可能变了（它不在 S.all() 里，没跟着改）。
     w.el.volume = S.volume;
     w.el.muted = S.muted;
-    w.el.defaultPlaybackRate = w.el.playbackRate = ctx.transport?.playRate ?? 1;
+    w.el.defaultPlaybackRate = w.el.playbackRate = ctx.transport.playRate;
     return w;
   };
 

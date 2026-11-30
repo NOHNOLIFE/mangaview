@@ -11,10 +11,12 @@
 // - 字幕文字可以操作（手势在 surface.mjs，只对当前曲目）：单击打开字幕列表（sublist.mjs，在字幕所在的窗口里），横向拖动跳到上一条 / 下一条。
 //   为此对外提供 ctx.media.subs：cues(播放器) 它正在用的字幕（没有、关着、还没读到为 null），open(播放器, 字幕元素) 打开字幕列表（打开了返回 true）。
 //   字幕换了、关了、源被卸载时开着的列表随之关闭。
+import { withTimeout } from '../core/async.mjs';
 import { extend } from '../core/lang.mjs';
 import { fileOf, defaultSub } from '../core/model.mjs';
 import { subsOf, subFile } from '../core/sources.mjs';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
+import { upsertById } from './position.mjs';
 import { sublist } from './sublist.mjs';
 
 extend({
@@ -39,15 +41,6 @@ export function install(ctx) {
     state = new WeakMap(), // 播放器 → {box,cue,file,cues,loading,token,frame,sig}
     failed = new Set(), // 本次会话已提示过读不到的字幕
     list = sublist(ctx);
-  const limit = (p, ms) => {
-    let tm;
-    return Promise.race([
-      p,
-      new Promise((_, no) => {
-        tm = setTimeout(() => no(new DOMException('', 'TimeoutError')), ms);
-      }),
-    ]).finally(() => clearTimeout(tm));
-  };
   // ---- 选择：按媒体记住的，其次默认。
   function chosen(p) {
     const list = subsOf(p.page);
@@ -57,11 +50,16 @@ export function install(ctx) {
   }
   function choose(p, file) {
     const book = p.book,
-      names = new Set(book.pages.map((x) => x.name)),
-      next = (Array.isArray(book.subPick) ? book.subPick : []).filter((x) => x?.id !== p.page.name && names.has(x?.id));
-    next.push({ id: p.page.name, f: file });
-    book.subPick = next;
-    ctx.persist(book);
+      next = upsertById(
+        Array.isArray(book.subPick) ? book.subPick : [],
+        new Set(book.pages.map((x) => x.name)),
+        p.page.name,
+        { f: file },
+      );
+    if (next) {
+      book.subPick = next;
+      ctx.persist(book);
+    }
     for (const q of ctx.player.list()) if (q.book === book && q.page === p.page) show(q);
   }
   // ---- 容器：面板建好的 .mv-subs（shell.mjs），字幕模块只往里放一行 .mv-cue。
@@ -95,14 +93,15 @@ export function install(ctx) {
     });
     return s;
   }
+  // 逐帧刷新只在有字幕可显示时进行（没有字幕的视频不逐帧回调主线程）；字幕读完后 show 再调用一次。
   function frames(p) {
     const s = state.get(p),
       el = p.el;
-    if (!s || !el.requestVideoFrameCallback || s.frame) return;
+    if (!s || !s.cues?.length || !el.requestVideoFrameCallback || s.frame) return;
     const step = () => {
       s.frame = 0;
       draw(p);
-      if (!el.paused && !el.ended) s.frame = el.requestVideoFrameCallback(step);
+      if (!el.paused && !el.ended && s.cues?.length) s.frame = el.requestVideoFrameCallback(step);
     };
     s.frame = el.requestVideoFrameCallback(step);
   }
@@ -149,7 +148,7 @@ export function install(ctx) {
         stamp = f.lastModified + ':' + f.size;
       let hit = cache.get(key);
       if (hit?.stamp !== stamp) {
-        const text = decodeSubs(await limit(f.arrayBuffer(), READ), ctx.lang, navigator.languages ?? []);
+        const text = decodeSubs(await withTimeout(f.arrayBuffer(), READ), ctx.lang, navigator.languages ?? []);
         hit = { stamp, cues: parseSubs(text, file) };
       }
       cache.delete(key);
@@ -228,7 +227,6 @@ export function install(ctx) {
   );
   function item(label, checked, act) {
     const b = make('button', 'sp-item');
-    b.type = 'button';
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', String(checked));
     b.append(icon('check'), make('span', '', label));

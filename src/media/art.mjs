@@ -1,10 +1,20 @@
 // 音频的图：音频卡片右侧的小图、音频书签、缩略图栏 / 全屏缩略图里的音频小块三处共用。
+// 占位小块（mediaTile，即 ctx.mediaTile(页, 书?)）：缩略图栏、全屏缩略图里的视频、音频，固定样式，不读文件。两处大小、比例相同（全屏缩略图的格子比例，见 model.mjs cellRatio）。
+// 视频：类型图标 + 文件名（不带扩展名，完整文件名在文件详情框与 aria-label 里），类型与时长的角标在右下（之后叠上真实画面，见 reader/thumbs.mjs）。
+// 音频：与书签列表里的音频书签同一种样子（audioArt / typeBadge / fileStrip）：整块是音频的图，文件名在下沿的文件名条上，其上一行右端是音乐图标 + 时长；
+// 没有重命名、删除按钮，书签角标在右上。悬停 / 聚焦时显示的是文件详情框（filecard.mjs），不设 title。
 // 媒体书签和缩略图里的视频、音频是同一套格子文字：下沿是文件名条（fileStrip，与缩略图同一段代码与样式），其上一行右端是类型角标
 // （typeBadge：图标 + 时间点 / 时长；书签在这一行的左端另有书签名，marks/tile.mjs）。图片书签改过名时下沿是名称条（nameStrip）。
 // 所在的书有封面时显示书的当前封面（ctx.coverBg，自定义封面优先；封面换了经 'cover' 事件跟着变）；没有封面时是占位图：
 // 按文件名自动配色（同名同色）的浅色渐变 + 音符，由 art.css 现场画出，不用图片文件。
+import { extend } from '../core/lang.mjs';
 import { norm } from '../core/match.mjs';
 import { shownName, clock } from '../core/model.mjs';
+
+extend({
+  mvVideo: ['Video', '视频', '動画', '동영상'],
+  mvAudio: ['Audio', '音频', '音声', '오디오'],
+});
 // 占位图的配色：只看文件名（路径的最后一段，按标签配色的规则归一化），同名的文件颜色相同。
 // 与标签配色（match.mjs hue）同样按名称散列，另加一步混合，只差一个序号的文件（01.mp3 / 02.mp3）也互不相关；
 // h：主色相（0–359）；d：渐变另一端的色相偏移（±24–60）；a：渐变方向（度）。色相碰巧接近时，渐变的走向和方向通常也不同。
@@ -116,3 +126,17 @@ export async function artRatio(ctx, book) {
   return r;
 }
 export const knownRatio = (book) => (book ? byBook.get(book.id) : undefined);
+
+// 占位小块（见文件开头）：book 是页所在的书（音频的图要用它的封面），省略为当前书；name 是文件名元素（midName(stem(shownName(页)))，
+// 由 media.mjs 给出，使本文件不依赖界面层，核心测试可以直接加载）。
+export function mediaTile(ctx, page, kind, book, name) {
+  const { t, make, icon } = ctx,
+    el = make('div', 'mv-tile ' + kind);
+  el.setAttribute('aria-label', t(kind === 'video' ? 'mvVideo' : 'mvAudio') + ' · ' + shownName(page));
+  if (kind === 'audio') {
+    audioArt(ctx, el, book, page);
+    el.append(typeBadge(ctx, 'audio', page.d || undefined));
+    fileStrip(ctx, el, name);
+  } else el.append(icon('film'), name, typeBadge(ctx, 'video', page.d || undefined));
+  return el;
+}

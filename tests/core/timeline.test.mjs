@@ -4,6 +4,7 @@ import {
   EMPTY,
   whole,
   ofRanges,
+  ownLine,
   length,
   has,
   toAxis,
@@ -123,4 +124,18 @@ test('seeking outside the spans of a file lands inside them (sections)', () => {
   assert.equal(s(50, 49.99), 19.9, 'at least 2 × EPS back, not within EPS of the end');
   assert.equal(s(51, 2), 10, 'backward before the first span: its start');
   assert.equal(s(99, 70), 55, 'backward but still after the last span');
+});
+
+test('ownLine: 有区段时是区段并集，否则是整个文件（时长未知为空轴）', () => {
+  const book = { id: 'b' },
+    page = { name: 'a.mp4' };
+  assert.deepEqual(ownLine(book, page, 100), whole(book, page, 100));
+  assert.deepEqual(ownLine(book, page, 100, []), whole(book, page, 100));
+  const rs = [
+    { a: 5, b: 10 },
+    { a: 20, b: 30 },
+  ];
+  assert.deepEqual(ownLine(book, page, 100, rs), ofRanges(book, page, rs));
+  assert.equal(length(ownLine(book, page, 100, rs)), 15);
+  assert.deepEqual(ownLine(book, page, null), EMPTY);
 });

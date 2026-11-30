@@ -39,7 +39,7 @@
 //   否则阅读焦点所在的页的播放器）：书签快捷键、右键书签面板。
 // - 自动滚动开始时先播哪个、空格作用于哪个（pick：阅读焦点是能播放的视频、音频时是它的播放器，否则为 null）。
 import { extend } from '../core/lang.mjs';
-import { pageKind, at } from '../core/model.mjs';
+import { pageKind, isAv, at } from '../core/model.mjs';
 import { selectAfter, focusAt, fileTarget, markTarget } from '../core/selection.mjs';
 
 extend({
@@ -89,7 +89,6 @@ export function install(ctx, S) {
   function awayOf(p) {
     if (!p.away) {
       p.away = make('button', 'mv-away');
-      p.away.type = 'button';
       p.away.append(make('span', 'mv-away-text'));
       p.away.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -128,7 +127,7 @@ export function install(ctx, S) {
         // 画不了时退回缩略图
       }
     }
-    Promise.resolve(ctx.frames?.cached?.(p.book, p.page))
+    Promise.resolve(ctx.frames.cached(p.book, p.page))
       .then((th) => {
         if (!th?.url || p.stillAt !== token || p.away !== away) return;
         const img = new Image();
@@ -177,7 +176,7 @@ export function install(ctx, S) {
     players.set(node, p);
     node._dispose = () => letGo(p);
     seat(p);
-    if (p.art) ctx.coverBg?.(p.art, p.book); // 停放期间封面可能换了（'cover' 事件只更新文档里的）
+    if (p.art) ctx.coverBg(p.art, p.book); // 停放期间封面可能换了（'cover' 事件只更新文档里的）
     S.render(p);
   }
   // 正文回收当前曲目的页：媒体元素先移到停放处（仍在文档里，不中断），页的内容收进不在文档里的节点。
@@ -210,19 +209,19 @@ export function install(ctx, S) {
     p ??= null;
     if (p === old) return;
     old?.node.classList.remove('selected');
-    if (old) ctx.frames?.keep?.(old);
+    if (old) ctx.frames.keep(old);
     S.track = p;
     p?.node.classList.add('selected');
     const wasOut = stage.where === 'out';
     if (!stay) stage.where = !page && !S.full && stage.want === 'out' && stage.out && p?.by === 'user' ? 'out' : 'page';
-    S.follow?.(old, p); // 视频全屏跟随当前曲目（shell.mjs）
+    S.follow(old, p); // 视频全屏跟随当前曲目（shell.mjs）
     if (old) {
       seat(old);
       if (!hosted(old)) S.dispose(old);
       else if (!old.visible && (old.state === 'loading' || old.state === 'ready')) S.unload(old);
     }
     if (p) seat(p);
-    S.markNow?.(); // 当前文件随之变化：立即派发，总控栏、文件栏与 .selected 同步
+    S.markNow(); // 当前文件随之变化：立即派发，总控栏、文件栏与 .selected 同步
     ctx.emit('media', 'track');
     if (wasOut || stage.where === 'out') changed();
   }
@@ -326,7 +325,7 @@ export function install(ctx, S) {
     if (i < 0) return null;
     const page = book.pages[i],
       kind = pageKind(page),
-      player = kind === 'video' || kind === 'audio' ? S.find(book, page) : null;
+      player = isAv(kind) ? S.find(book, page) : null;
     return { book, page, i, kind, player };
   }
   // 显示：焦点所在的媒体页节点带 .mv-focus；焦点变了派发 'focus'，当前文件随之更新。每帧至多一次（focusSoon）。
@@ -340,7 +339,7 @@ export function install(ctx, S) {
       i = focusIndex(),
       page = i >= 0 ? book.pages[i] : null,
       kind = page && pageKind(page),
-      node = ((kind === 'video' || kind === 'audio') && ctx.view.panes?.[0]?.slots?.get(i)) || null;
+      node = (isAv(kind) && ctx.view.panes?.[0]?.slots?.get(i)) || null;
     if (node !== marked) {
       marked?.classList.remove('mv-focus');
       marked = node;
@@ -348,7 +347,7 @@ export function install(ctx, S) {
     }
     if (seen.book === (book ?? null) && seen.i === i) return;
     seen = { book: book ?? null, i };
-    S.mark?.();
+    S.mark();
     ctx.emit('media', 'focus');
   }
   const focusSoon = () => {
@@ -370,8 +369,6 @@ export function install(ctx, S) {
       own = !!tr && tr.book === ctx.current && inView(tr);
     return usable(markTarget(tr, { inBook: own, inView: own }, own || !ctx.current ? null : focusFile()?.player));
   }
-  // 能播放的视频、音频（没有记为播不了）。
-  const playable = (page) => ['video', 'audio'].includes(pageKind(page)) && !page.bad && !S.failedPages.has(page);
   // ---- 全屏的当前曲目不在正文里：页节点临时挂到阅读区里（铺满窗口），取下时媒体元素先回停放处（同一任务内，不中断）。
   function lift(p) {
     if (!p || hosted(p) || p.lifted) return;
@@ -390,7 +387,7 @@ export function install(ctx, S) {
   // 阅读焦点是能播放的视频、音频时为它的播放器，否则为 null。
   const pick = () => {
     const f = ctx.current ? focusFile() : null;
-    return f?.player && f.player.state !== 'failed' && playable(f.page) ? f.player : null;
+    return f?.player && f.player.state !== 'failed' && S.playable(f.page) ? f.player : null;
   };
   Object.assign(S, {
     hosted,
@@ -400,17 +397,14 @@ export function install(ctx, S) {
     playerOf,
     letGo,
     unpark,
-    seat,
     select,
     release,
     after,
     stop: () => setTrack(null, true), // 结束后台播放：外部容器的登记与显示位置不变
     inView,
-    centerIndex,
     focusFile,
     land,
     focusSoon,
-    playable,
     target,
     current,
     here,

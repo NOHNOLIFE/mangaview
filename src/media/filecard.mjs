@@ -24,16 +24,16 @@
 //   （ctx.frames：播放位置的画面 > 最早的书签 > 片长约 10% 处；已有的直接用，没有时按「指向的」一档立即生成（插队，正在播放也生成），
 //   生成中显示类型图标占位，完成后就地换上；指向别的项或收起时没开始的请求作废），音频是它的图（art.mjs）。
 //   小图变了（'thumbs' 事件，含别的窗口）时正显示的详情框就地换上新的。其他详情框不带图。
-import { shownName, pageKind, clock } from '../core/model.mjs';
+import { shownName, pageKind, isAvPage, clock } from '../core/model.mjs';
 import { midLines, fitLines } from '../reader/view.mjs';
 import { audioArt } from './art.mjs';
 import { union } from '../core/sections.mjs';
-import { whole, ofRanges, length, toAxis } from '../core/timeline.mjs';
+import { EMPTY, ownLine, length, toAxis } from '../core/timeline.mjs';
 
 const GAP = 8,
   EDGE = 4,
   TICK = 250; // 正在播放时刷新进度的间隔（毫秒）
-const isMedia = (page) => !!page && pageKind(page) !== 'image';
+const isAv = (page) => !!page && isAvPage(page);
 
 export function install(ctx) {
   const { t, make, icon } = ctx;
@@ -79,7 +79,7 @@ export function install(ctx) {
       (a.mark?.id ?? null) === (b.mark?.id ?? null) &&
       !!a.mark?.end === !!b.mark?.end;
     function show(el, info, box = null) {
-      if (!el?.isConnected || !info?.book || !isMedia(info.page)) return hide();
+      if (!el?.isConnected || !info?.book || !isAv(info.page)) return hide();
       const next = { el, book: info.book, page: info.page, mark: info.mark ?? null, box };
       if (cur && same(cur, next) && card?.matches(':popover-open')) {
         cur.box = box;
@@ -132,7 +132,9 @@ export function install(ctx) {
         kind = pageKind(page),
         pos = ctx.player?.position?.(book, page) ?? { t: 0, d: page.d ?? null, playing: false },
         d = Number.isFinite(pos.d) && pos.d > 0 ? pos.d : null,
-        now = Math.max(0, pos.t || 0);
+        now = Math.max(0, pos.t || 0),
+        // 进度条按这个文件自己的时间轴画（开着影音折叠模式且有区段时只含区段书签范围，core/timeline.mjs ownLine）；进度条、指针都用它。
+        tl = d ? ownLine(book, page, d, ctx.transport.sectionsMedia ? union(ctx.marks.ranges(book, page)) : []) : EMPTY;
       if (full && pic) picture(book, page, kind);
       if (full) {
         const name = shownName(page);
@@ -145,8 +147,8 @@ export function install(ctx) {
       if (parts) {
         parts.bar.hidden = !d;
         if (d) {
-          ctx.player.paintBar(parts, { el: { duration: d }, book, page }, Math.min(d, now));
-          if (full || !parts.bar.querySelector('.mv-marks')?._sig) ctx.marks?.drawBar(parts.bar, book, page, d, null);
+          ctx.player.paintLine(parts, tl, book, page, Math.min(d, now));
+          if (full || !parts.bar.querySelector('.mv-marks')?._sig) ctx.marks.drawBar(parts.bar, book, page, d, null);
         }
       }
       // 书签：指针指在它（或区段书签那一端）的时间上，它这一对标记高亮，最下一行是它的时间和名称。
@@ -156,10 +158,7 @@ export function install(ctx) {
       if (pin) {
         pin.hidden = at == null || !d;
         if (at != null && d) {
-          // 只显示区段书签范围的进度条（影音折叠模式，core/timeline.mjs 的区段并集）：指针按同一映射。
-          const rs = ctx.transport?.sectionsMedia ? union(ctx.marks?.ranges?.(book, page) ?? []) : [],
-            tl = rs.length ? ofRanges(book, page, rs) : whole(book, page, d),
-            L = length(tl);
+          const L = length(tl); // 指针按同一条时间轴
           pin.style.left = Math.min(100, Math.max(0, L ? ((toAxis(tl, book, page, at) ?? 0) / L) * 100 : 0)) + '%';
         }
         const layer = parts.bar.querySelector('.mv-marks');
@@ -245,7 +244,7 @@ export function install(ctx) {
           return;
         }
         const info = target?.nodeType === 1 ? resolve(target) : null;
-        if (info?.el && isMedia(info.page)) show(info.el, info, box);
+        if (info?.el && isAv(info.page)) show(info.el, info, box);
         else if (cur?.box === box) hide();
       };
       const recheck = () => {

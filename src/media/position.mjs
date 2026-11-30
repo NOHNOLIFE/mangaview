@@ -1,31 +1,52 @@
-// 播放位置记忆：会话内存在 S.times，持久化在书目记录的 book.mediaPos=[{id:页名,t:秒}]（按条目合并，见 merge.mjs）。
+// 播放位置记忆：会话内存在 S.times（页对象 → 秒），持久化在书目记录的 book.mediaPos=[{id:页名,t:秒}]（按条目合并，见 merge.mjs）。
+// 读写位置都经这里：resume(书, 页) 取要从哪里播（会话内的，否则保存的），rest(页, 秒, 播放器?) 记下会话内的位置（同时写播放器的 p.time，
+// 挂上源后按它定位），forget(页, 播放器?) 清掉（播完）；remember 才是持久化（去抖）。
 // 只在暂停、离开视窗、切书、关闭窗口时保存，播放中定时保存（player.mjs 的 play 事件）；播到结尾清除。
 // 播放位置：播放中至多每 POS_EVERY 毫秒记一次；记下后 POS_SAVE 毫秒内合并为一次写入。剩余不足 POS_END 秒视为播完，清除位置。
 export const POS_EVERY = 10000;
 const POS_SAVE = 1000,
   POS_END = 5;
 
+// 在按页名记的条目数组 [{id, ...}] 里更新一项（patch 为 null 时删除），同时清掉已不存在的页（names：书里全部页名的集合）。
+// 返回新数组；没有任何变化（该项已是这个值、没有要清的）返回 null。书签之外按页名记的数据（播放位置、字幕选择）共用。
+export function upsertById(list, names, id, patch) {
+  const old = list.find((x) => x?.id === id),
+    same = patch ? !!old && Object.keys(patch).every((k) => old[k] === patch[k]) : !old;
+  if (same && list.every((x) => names.has(x?.id))) return null;
+  const next = list.filter((x) => x?.id !== id && names.has(x?.id));
+  if (patch) next.push({ id, ...patch });
+  return next;
+}
+
 export function install(ctx, S) {
-  const { api } = S;
+  const { api, times } = S;
   // ---- 播放位置记忆：随书目记录保存（book.mediaPos，进入备份），已移除的媒体的位置在下次保存时一并清掉。
   const savedPos = (book, page) => {
     const e = Array.isArray(book.mediaPos) ? book.mediaPos.find((x) => x?.id === page.name) : null;
     return Number.isFinite(e?.t) && e.t > 0 ? e.t : 0;
   };
+  const resume = (book, page) => times.get(page) ?? savedPos(book, page);
+  const rest = (page, t, p = null) => {
+    times.set(page, t);
+    if (p) p.time = t;
+  };
+  const forget = (page, p = null) => {
+    times.delete(page);
+    if (p) p.time = 0;
+  };
   const dirtyBooks = new Set();
   let posTimer = 0;
   function remember(p, t) {
     const book = p.book,
-      name = p.page.name,
       d = api.duration(p),
-      list = Array.isArray(book.mediaPos) ? book.mediaPos : [];
-    const v = Number.isFinite(t) && t > 0.5 && !(d && d - t < POS_END) ? Math.round(t * 1000) / 1000 : 0;
-    const names = new Set(book.pages.map((x) => x.name)),
-      old = list.find((x) => x?.id === name),
-      stale = list.some((x) => !names.has(x?.id));
-    if (!stale && (v ? old?.t === v : !old)) return;
-    const next = list.filter((x) => x?.id !== name && names.has(x?.id));
-    if (v) next.push({ id: name, t: v });
+      v = Number.isFinite(t) && t > 0.5 && !(d && d - t < POS_END) ? Math.round(t * 1000) / 1000 : 0;
+    const next = upsertById(
+      Array.isArray(book.mediaPos) ? book.mediaPos : [],
+      new Set(book.pages.map((x) => x.name)),
+      p.page.name,
+      v ? { t: v } : null,
+    );
+    if (!next) return;
     book.mediaPos = next;
     dirtyBooks.add(book);
     clearTimeout(posTimer);
@@ -41,5 +62,5 @@ export function install(ctx, S) {
     for (const p of S.all()) if (p.state === 'ready') remember(p, p.el.currentTime);
     flushPos();
   });
-  Object.assign(S, { savedPos, remember });
+  Object.assign(S, { savedPos, resume, rest, forget, remember });
 }

@@ -174,7 +174,7 @@ export function install(ctx) {
         pageKey(book, page),
       );
     } else {
-      c.append(ctx.mediaTile?.(page) ?? ctx.icon(kind === 'video' ? 'film' : 'music'));
+      c.append(ctx.mediaTile?.(page, book) ?? ctx.icon(kind === 'video' ? 'film' : 'music'));
       if (kind === 'video') ctx.frames?.show?.(c, book, page, true);
     }
     return c;

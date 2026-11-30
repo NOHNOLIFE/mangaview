@@ -11,7 +11,7 @@
 //   取数据、逐帧绘制；停下即断开旁路。暂停时停在最后一帧（从没画过时是静止的形状），系统设了减少动态效果时是静止的形状。
 // - 当前的方式写在 .mv-bars 的 data-wave：'live' 真实音频、'random' 随机波形、'still' 静止。
 // wave(播放器, .mv-bars) → {kick()}：状态可能变了时调用（shell.mjs render；页节点的类变化、可见性、尺寸变化自己监听）。
-export const BAR = 6,
+const BAR = 6,
   GAP = 3,
   CELL = 6,
   QUIET = 1500;

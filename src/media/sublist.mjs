@@ -19,7 +19,7 @@ extend({
   slNone: ['No matching subtitles', '没有匹配的字幕', '一致する字幕はありません', '일치하는 자막이 없습니다'],
 });
 // ROW：行高（像素，与 sublist.css 一致）；OVER：可见范围上下多画的行数；CALM：用户操作过之后多久内不自动跟随播放滚动（毫秒）。
-export const ROW = 44,
+const ROW = 44,
   OVER = 6,
   CALM = 2500;
 

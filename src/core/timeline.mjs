@@ -1,7 +1,7 @@
 // 进度条的时间轴（纯函数，media/shell.mjs、media/marks.mjs、media/trackbar.mjs、media/peek.mjs、media/filecard.mjs 调用，
 // tests/core/timeline.test.mjs 覆盖）：进度条显示的是一条时间轴 {spans: [{book, page, a, b}]}，每个 span 是某个媒体页的一段实际时间 [a, b]（秒），
 // 各 span 首尾相接；轴上的位置 u（秒）↔（文件, 时间 t）互相换算，总长 = Σ(b − a)。
-// 三种情况都用它表示：整个文件（whole，一个 span）、开着影音折叠模式且文件有自己的区段（ofRanges，区段并集，多个 span、同一页）、
+// 三种情况都用它表示：整个文件（whole，一个 span；一个文件自己的轴由 ownLine 在整个文件与区段并集之间选）、开着影音折叠模式且文件有自己的区段（ofRanges，区段并集，多个 span、同一页）、
 // 合并进度条（ctx.media.merge.timelineOf，多个文件的 span，media/merge.mjs 产出）。
 // 同一个文件用页对象认（span.page === page；书给出时也要相同）。一个文件在一条轴上的各 span 按时间先后排列（区段并集、合并段都是这样）。
 // 定位落点（snap）：开着影音折叠模式时落在区段书签范围外的定位目标取到范围内（media/sections.mjs secAim；快进 / 快退的偏移按 toAxis 显示，media/keys.mjs）。
@@ -13,6 +13,9 @@ const of = (s, book, page) => s.page === page && (!book || !s.book || s.book ===
 export const whole = (book, page, d) => (d > 0 && Number.isFinite(d) ? { spans: [{ book, page, a: 0, b: d }] } : EMPTY);
 // 区段并集（[{a, b}]，按起点排序、互不重叠，core/sections.mjs 的 union）首尾相接。
 export const ofRanges = (book, page, rs) => ({ spans: rs.map((r) => ({ book, page, a: r.a, b: r.b })) });
+// 一个文件自己的时间轴：它有区段（rs 为区段并集，非空）时是区段的并集，否则是整个文件（时长 d 未知为空轴）。
+// 进度条、书签标记、文件详情框、快进 / 快退都按这条轴换算，规则只在这里。
+export const ownLine = (book, page, d, rs = []) => (rs.length ? ofRanges(book, page, rs) : whole(book, page, d));
 export const length = (tl) => (tl?.spans ?? []).reduce((n, s) => n + Math.max(0, s.b - s.a), 0);
 // 轴上有没有这个文件。
 export const has = (tl, book, page) => !!tl?.spans?.some((s) => of(s, book, page));

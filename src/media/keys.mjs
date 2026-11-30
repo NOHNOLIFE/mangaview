@@ -10,9 +10,6 @@ import { ofRanges, toAxis } from '../core/timeline.mjs';
 
 export function install(ctx, S) {
   const { api } = S;
-  const current = (...a) => S.current(...a),
-    setVolume = (...a) => S.setVolume(...a),
-    progress = (...a) => S.progress(...a);
   // 按住快退 / 快进：start(播放器, d, 提示浮层?)（d 为 ±1；播放器没挂上源时不响应，返回 false），stop() 松开。暂停中的也可以。
   let held = null;
   function tick() {
@@ -27,17 +24,11 @@ export function install(ctx, S) {
     let to = Math.max(0, from + d * seekStep(performance.now() - t0));
     if (end) to = Math.min(end, to);
     // 开着影音折叠模式且该媒体有区段：目标落在区段书签范围外的取到范围内，偏移与目标按区段的时间轴显示（与进度条一致，core/timeline.mjs）。
-    const aim = S.secAim(p, from, to),
-      tl = aim ? ofRanges(p.book, p.page, S.secOf(p)) : null,
+    const rs = S.secOf(p),
+      tl = rs.length ? ofRanges(p.book, p.page, rs) : null,
       on = (s) => (tl ? toAxis(tl, p.book, p.page, s) : s);
-    if (aim) {
-      to = aim.t;
-      p.sec = aim.k;
-      p.selfSeek = true;
-    }
-    el.currentTime = to;
+    to = S.moveTo(p, to);
     held.moved += on(to) - on(from);
-    progress(p, to);
     hud.show(
       d > 0 ? 'fast-forward' : 'rewind',
       (held.moved < 0 ? '−' : '+') + clock(Math.abs(held.moved)) + ' → ' + clock(on(to)),
@@ -66,7 +57,7 @@ export function install(ctx, S) {
   // 长按 A / D / ← / →（reader/keys.mjs 的长按翻页键，经 ctx.pageHold 交到这里）：文件栏显示的媒体（当前文件，规则见 core/selection.mjs）快退 / 快进；
   // 文件栏显示的是图片时无功能。start(d, 播放器?, 提示浮层?)：画中画面板传入当前曲目的播放器与面板自己的浮层。
   ctx.pageHold = {
-    start: (d, p = current(), hud) => hold.start(p, d, hud),
+    start: (d, p = S.current(), hud) => hold.start(p, d, hud),
     stop: () => hold.stop(),
   };
   // 空格（见文件开头），不滚动。
@@ -96,8 +87,8 @@ export function install(ctx, S) {
       if (!d) return false;
       e.preventDefault();
       if (e.shiftKey) {
-        if (!e.repeat) ctx.media.queue?.step(d);
-      } else setVolume(nudge(S.volume, d), true);
+        if (!e.repeat) ctx.media.queue.step(d);
+      } else S.setVolume(nudge(S.volume, d), true);
       return true;
     },
   });
