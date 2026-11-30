@@ -1,4 +1,5 @@
 // 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）。只接回已有记录，不新增书；配对规则见 pairing.mjs，怎么恢复的决定见 restoreplan.mjs，确认对话框见 restoredialog.mjs。
+// 虚拟书没有文件夹可恢复（restoreOne 只说明原因）。
 import { isLoose, mergeKeys, down, sourceOf } from '../core/sources.mjs';
 import { isStuck } from '../core/handles.mjs';
 import { grade, assign } from '../core/match.mjs';
@@ -119,6 +120,7 @@ export function install(ctx, S) {
     return lb && (await relocate(lb, dir, true)) ? 1 : 0;
   }
   async function restoreOne(b) {
+    if (ctx.virtual.is(b)) return sayKey('virtualGone'); // 虚拟书没有文件夹，原书恢复后内容自己回来
     const dir = await pickRoot();
     if (!dir) return;
     if (isLoose(b)) {

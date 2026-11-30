@@ -1,12 +1,14 @@
 // 删除书：discard 直接删除记录，remove 先确认（ctx.confirm，危险操作），discardAll 批量删除；clearAll 清空全部书目（同样先确认）。只删除记录，不动原文件。
 // 删除的是当前书时切到阅读列表里原顺序的下一本，没有则上一本，列表空了回到书架页（reader/session.mjs 的 successorOf / leave）。
+// 删除确认框里补一句引用这些书的虚拟书数（refsNote），确认后 dropOrigins 移除引用它们的页（shelf/virtual.mjs）。
 import { library, thumbs } from '../core/store.mjs';
-import { t, title } from '../core/locale.mjs';
+import { t, fmt, title } from '../core/locale.mjs';
 import { dropKey } from '../core/prefs.mjs';
 import { books } from '../core/books.mjs';
 import { dropThumbs } from '../reader/thumbs.mjs';
 import { current, setCurrent, select, flush, successorOf, leave } from '../reader/session.mjs';
 import { sortRequests } from '../reader/sort.mjs';
+import { affected, dropOrigins } from './virtual.mjs';
 import { extend } from '../core/lang.mjs';
 
 extend({
@@ -22,7 +24,24 @@ extend({
     'この本の記録・タグ・しおり・読書位置を削除しますか？ 元のファイルは削除されません。',
     '이 책의 기록, 태그, 책갈피, 읽기 위치를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
   ],
+  confirmRemoveRefs: [
+    'Content taken from this book in {n} virtual books will be removed from them too.',
+    '{n} 本虚拟书里来自这本书的内容会一并移除。',
+    '{n} 冊の仮想ブックにあるこの本からの内容も一緒に取り除かれます。',
+    '가상 책 {n}권에서 이 책의 내용도 함께 제거됩니다.',
+  ],
+  confirmRemoveRefsN: [
+    'Content taken from these books in {n} virtual books will be removed from them too.',
+    '{n} 本虚拟书里来自这些书的内容会一并移除。',
+    '{n} 冊の仮想ブックにあるこれらの本からの内容も一緒に取り除かれます。',
+    '가상 책 {n}권에서 이 책들의 내용도 함께 제거됩니다.',
+  ],
 });
+// 删除确认框里补一句：被删除的书的内容在几本虚拟书里，会一并移除（没有时为空）。
+export function refsNote(list) {
+  const n = affected(list).length;
+  return n ? '\n' + fmt(list.length > 1 ? 'confirmRemoveRefsN' : 'confirmRemoveRefs', { n }) : '';
+}
 let ctx;
 // 先从内存移除再删库，删除期间后台任务对这本书的保存会被 persist 忽略。next：删除当前书后要切到的书（批量删除时由 discardAll 先算好）。
 export async function discard(book, next) {
@@ -31,6 +50,7 @@ export async function discard(book, next) {
   const was = book === current;
   if (was && next === undefined) next = successorOf(book);
   books.delete(book.id);
+  dropOrigins(book.id); // 虚拟书里来自这本书的页一并移除
   if (was) leave(next);
   await library('delete', book.id);
   await dropThumbs(book.id);
@@ -43,7 +63,11 @@ export async function discardAll(list) {
   for (const b of list) if (books.has(b.id)) await discard(b, next);
 }
 export async function remove(book) {
-  if (!book || !(await ctx.confirm(t('confirmRemove') + '\n' + title(book), { ok: t('remove'), danger: true }))) return;
+  if (
+    !book ||
+    !(await ctx.confirm(t('confirmRemove') + '\n' + title(book) + refsNote([book]), { ok: t('remove'), danger: true }))
+  )
+    return;
   await discard(book);
   ctx.redrawShelf();
 }

@@ -30,3 +30,13 @@ test('书引用的文件夹句柄含合并作品的根文件夹，没有句柄�
     [a, b, root],
   );
 });
+test('虚拟书：全部页都失效才算过期，没有内容的不算；没有源也不算散图图集', () => {
+  const page = (name) => ({ name, file: name, ref: { book: 'A', page: name } });
+  assert.equal(expired({ virtual: true, sources: [], pages: [] }), false);
+  assert.equal(expired({ virtual: true, sources: [], pages: [page('1.png')] }), false);
+  assert.equal(expired({ virtual: true, sources: [], pages: [], parked: [page('1.png')] }), true);
+  assert.equal(expired({ virtual: true, sources: [], pages: [page('1.png')], parked: [page('2.png')] }), false);
+  assert.equal(looseLost({ virtual: true, sources: [], pages: [page('1.png')] }), false);
+  assert.equal(lostSources({ virtual: true, sources: [], pages: [] }), 0);
+  assert.deepEqual(handlesOf([{ virtual: true, sources: [] }]), []);
+});

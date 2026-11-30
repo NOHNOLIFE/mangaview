@@ -1,9 +1,11 @@
 // 书目（books：id → 书）与保存：persist 只写本窗口改过的字段（多窗口合并见 merge.mjs），persistFields 一批书只保存指定的几个字段，
 // pull 接收别的窗口写入的改动，load 启动时把存储中的书目读进内存。
+// 虚拟书（core/virtual.mjs）的引用查找在 install 里绑定到 books。
 import { library, updateMany } from './store.mjs';
 import { snap, merge, changes, adopt, refresh } from './merge.mjs';
 import { emit } from './events.mjs';
 import { normalize } from './normalize.mjs';
+import { bind } from './virtual.mjs';
 let ctx;
 export const books = new Map();
 // 已从 books 中移除（删除、清空、备份替换）的书不再写入：后台任务（封面、文件夹时间、排序）晚到的保存不会把刚删的记录写回。
@@ -125,5 +127,6 @@ function vanish(book, gone) {
 }
 export function install(c) {
   ctx = c;
+  bind((id) => books.get(id)); // 虚拟书的引用按 id 找原书（virtual.mjs）
   ctx.on('remoteBooks', ctx.safe(pull)); // 别的窗口写入了这些书（windows.mjs 转来）
 }

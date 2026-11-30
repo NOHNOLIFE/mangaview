@@ -62,6 +62,7 @@
 - 找不到文件夹的书永远不自动删除；只有用户明确操作才删除记录，且要先确认。
 - 刷新、权限被拒、硬盘未连接都不能造成书签、标签、进度、阅读位置丢失。
 - 一本书由 1..n 个"源"（文件夹）组成；同一个源可以属于多本书。刷新和恢复以源为单位，结果作用到所有引用它的书。全部源都找不到才算过期。
+- 虚拟书（`book.virtual`，规则在 `src/core/virtual.mjs`）是引用别的书里的页（`page.ref = {book, page}`，可带 `clip`、媒体的范围 `a` / `b`）的书，没有源、不复制文件，`ordered` 恒为 `'manual'`，完整页序是 `book.order`（页名数组）。引用只指向普通的书，不嵌套。读文件、字幕、`.pbf`、缩略图键都经 `origin(page)` 转到原页，不在各处自己解析 `ref`。原页暂时找不到（原书过期、源找不到、页不在页表里）的页由 `settleRefs` 移到 `book.parked`、记录保留，原书回来后回到原位；全部页都失效才算过期（没有内容的虚拟书不算过期）。改页表只经 `ctx.virtual`（`create` / `append` / `move` / `remove`），它统一保存、派发 `'marks'`；删除原书经 `dropOrigins` 移除引用它的页。新代码判断「有没有文件夹」用 `isLoose` / `isVirtual`，不用 `book.sources.length`。
 - 页面靠页名识别（书签的 `page`、播放位置 `mediaPos[].page`、阅读位置都依赖它），页名在一本书内必须唯一且稳定。页名只是内部标识：显示用 `shownName`，读文件用 `fileOf`，不要把页名直接当文件名。
 - 书的顺序是用户数据：每本书的位次（`rank`，`src/shelf/order.mjs`）决定它在书架、书库、全部、过期书籍各列表和阅读列表里的先后（`ctx.orderBooks`），只在明确的操作里改变（整理顺序、移动到顶部、移入书架 / 书库、重复添加、应用书架预设），不随后台任务或数据变化自动重排；新添加、移动、重复添加的书排在最前。需要读盘才能得到的排序依据（如文件夹时间）先读完再一次排好，读取期间列表不动。
 - 全应用只有一个散图图集，散图一律并入它，允许同名图片共存。判断是否同一个文件只用句柄（`isSameEntry`）或元数据，不读图片内容。
@@ -177,7 +178,7 @@
     - `merge.mjs`：多窗口写入的按字段 / 按条目合并。
     - `mergerules.mjs`：合并进度条里「段」上的纯规则：相邻项的连接（`linksOf`、`joinName`）、段内下一个 span（`nextSpan`）、强制切分时回到段首的判定（`cutBack`）。
     - `model.mjs`：页模型：按扩展名判断页的类型、一本书里的视频 / 音频页序号（`avOf`，缓存）、排版尺寸、文件名排序（`nameOrder`）、.pbf 与字幕的文件名配对。
-    - `normalize.mjs`：书目记录：新建（`newBook` / `folderSource`，建书记录只在这里，导入等处都用它）与读入存储时的类型防御（`normalize`，不做版本迁移）、清掉会话内的标记。
+    - `normalize.mjs`：书目记录：新建（`newBook` / `folderSource`，建书记录只在这里，导入等处都用它）与读入存储时的类型防御（`normalize`，不做版本迁移）、清掉会话内的标记；虚拟书只有手动顺序、坏的引用跳过。
     - `overflow.mjs`：一行放不下时把次要的项依次收进「⋯」的纯规则（`overflow`：总控栏的控制行、顶部工具栏共用）。
     - `pip.mjs`：画中画窗口的纯规则：入口的作用（显示 / 打开 / 关闭）、窗口尺寸（归一化、打开时请求的尺寸）、播放列表的行（书名小标题、折叠行）、可见范围与滚动位置、列表的宽度（上下限、拖动的上限）与能否停靠、「固定」的三段与切换时窗口尺寸的变化。
     - `playlist.mjs`：播放列表的纯逻辑（项、过滤、循环范围、播完后的接续、上一个 / 下一个、移除后的去向、整理顺序与置顶 / 置底、收藏列表的格式与默认名）、按时间整理的比较（`timeOrder`）。
@@ -190,16 +191,17 @@
     - `scrub.mjs`：横向拖动快进 / 快退的纯逻辑：方向判定（右键跳字幕同用）、位移与时间的换算（起步 2 秒与距离阈值、整秒、回差）。
     - `sections.mjs`：区段书签的规则：可选的起点、区段的并集、嵌套与交叉的分层（图片区段只在文件名正序下生效的规则在 `marks/list.mjs`）；影音折叠模式的区段播放（`sectionStart` / `sectionStep`）、播放列表的折叠（`folded`）、没有当前曲目时的上一个 / 下一个媒体（`stepIn`）。
     - `selection.mjs`：当前曲目（选中媒体）与阅读焦点的规则：成为当前曲目、取消，阅读焦点（落焦与保持，不落在被折叠的页上）、空格，当前文件与书签作用的对象。
-    - `sidecars.mjs`：同目录的附属文件：.pbf 与外挂字幕按文件名与媒体页配对、记在页上，读它们用的 File（`pbfFile` / `subFile`）。
+    - `sidecars.mjs`：同目录的附属文件：.pbf 与外挂字幕按文件名与媒体页配对、记在页上，读它们用的 File（`pbfFile` / `subFile`）；虚拟书的页沿用原页配对的字幕。
     - `sortplan.mjs`：页面排序的数据部分（纯逻辑）：这一次整理用哪种排序、要不要重排、有没有页缺修改时间（`sortPlan`），把结果落到书的记录上（`applySort`）；比较与乱序在 `model.mjs`，界面与读盘在 `reader/sort.mjs`。
-    - `sources.mjs`：书与源的规则：页与源的对应（`sourceOf` / `keyOf` / `allPages`）、取页的文件（`source`）、源是否可用（`down` / `settle`）、合并作品的 key（`mergeKeys`）；其余职责见 `handles` / `live` / `scan` / `sidecars` / `loose` / `rebind`。
-    - `status.mjs`：书的可用状态：过期、缺卷、缺页，启动 / 刷新前的句柄探测。
+    - `sources.mjs`：书与源的规则：页与源的对应（`sourceOf` / `keyOf` / `allPages`）、取页的文件（`source`，虚拟书的页转到原页）、源是否可用（`down` / `settle`）、合并作品的 key（`mergeKeys`）；其余职责见 `handles` / `live` / `scan` / `sidecars` / `loose` / `rebind`。
+    - `status.mjs`：书的可用状态：过期（虚拟书是全部页的引用都失效）、缺卷、缺页，启动 / 刷新前的句柄探测。
     - `stitch.mjs`：合并进度条的拼装规则：偏好的归一化（`mergeOf`、时长预设 `MINUTES`）、不强制切分时相邻短项的分组（`groups`，动态规划）、强制切分的切点（`cuts`，离文件头 / 尾不到 T/10 移到边界）、按（项，时间）查所在的段（`finder`）。
     - `store.mjs`：IndexedDB 存储（书目、缩略图）与写入通知。
     - `subtitles.mjs`：外挂字幕的解码与解析，某一时刻对应的一条、右键拖动的方向、上一条 / 下一条与搜索（字幕列表、右键横向拖动跳字幕用）。
     - `tilegrid.mjs`：分组格子列表的排布（等大格子 / 瀑布流，独占一行的横条即折叠块）、可见范围与上下导航的纯计算（书签面板、书架书签栏、全屏书架书签共用），格子最小宽度 `CELL_MIN` 与两侧栏拖宽的下限 `SIDE_MIN`。
     - `timeline.mjs`：进度条的时间轴（纯计算）：若干段首尾相接的（文件, 时间段），轴上位置与（文件, 时间）的互换、分隔、悬停预览的档（整个文件、开着影音折叠模式时区段书签范围的并集、合并进度条共用），定位落点（`snap`：落在区段书签范围外的定位目标取到范围内），一个文件自己的轴（`ownLine`：有区段时是区段并集，否则整个文件）。
     - `viewmode.mjs`：列表显示模式的纯规则：模式的轮换顺序（全图显示 / 填充 / 瀑布流）、不认识的值取默认、各模式的图标与文案 key（界面与轮换按钮在 `ui/viewmode.mjs`）。
+    - `virtual.mjs`：虚拟书的规则（纯逻辑）：判断（`isVirtual`）、引用的原页（`origin` / `originOf`）、完整页序与失效的页（`fullOf` / `settleRefs`）、添加的页记录与范围取在已有范围内（`makePages`）、移动 / 移除 / 删除原书时移除引用（`reorder` / `removePages` / `dropOrigin`）。
     - `windows.mjs`：多窗口协调：写入通知的转发、后台磁盘任务锁（`ctx.disk`）。
   - `src/marks/`：书签
     - `actions.mjs`：书签的数据操作与跳转：添加书签 / 区段书签（图片不是文件名正序时只提示原因）、删除、F / Enter 跳转（跳过被折叠的书签）、最近书签。
@@ -303,12 +305,12 @@
     - `panel.mjs`：右侧缩略图栏的开合与调宽（最小宽度与书架书签栏共用 `core/tilegrid.mjs` 的 `SIDE_MIN`）。
     - `session.mjs`：当前书与阅读位置、切书（其余的书都被整本折叠时确认是否退出折叠）、阅读范围（`readingList`）、上一本 / 下一本此刻会切到的书（`neighbor`）。
     - `shell.css`：页码浮标与授权提示的样式。
-    - `shell.mjs`：阅读区外壳的状态显示（书名、进度、提示条）与切换界面语言。
+    - `shell.mjs`：阅读区外壳的状态显示（书名、进度、提示条）、没有内容的虚拟书的空状态与切换界面语言。
     - `shrink.mjs`：图片在 Worker 里的解码与缩小（`shrinkOff`，Worker 不可用或解不了时为 null）、矢量图判断。
     - `single.css`：单文件模式的样式。
     - `single.mjs`：单文件模式：进入 / 退出、翻页、滚轮与吸附（`ctx.single`）。
-    - `sort.mjs`：页面排序与排序对话框（图片的区段书签与图片折叠模式不可用的排序带限制图标与说明，图片折叠模式开着时只能选文件名正序，切换排序时的提示，排序变化后派发 `'marks'`；排序计划与落实在 `core/sortplan.mjs`）。
-    - `thumbs.mjs`：缩略图的存取与会话缓存：生成（`makeThumb`，经 `shrink.mjs` 在 Worker 里解码、缩小）、封面与书签缩略图的内存缓存（`getThumb`，按字节 LRU）、页面小图的会话缓存。
+    - `sort.mjs`：页面排序与排序对话框（当前书是虚拟书时「本书」范围的选项不可用并说明原因，排序变化后派发 `'marks'`；排序计划与落实在 `core/sortplan.mjs`）。
+    - `thumbs.mjs`：缩略图的存取与会话缓存：生成（`makeThumb`，经 `shrink.mjs` 在 Worker 里解码、缩小）、封面与书签缩略图的内存缓存（`getThumb`，按字节 LRU）、页面小图的会话缓存（虚拟书的页按原页的键）。
     - `thumbworker.mjs`：图片的解码与缩小（Worker，不占主线程）：缩略图栏与全屏缩略图的小图、正文图顺手生成的小图、封面与书签的缩略图。
     - `toolbar.css`：顶部工具栏的样式。
     - `toolbar.mjs`：顶部工具栏：与总控栏同高同宽的两行面板 `#bar`，上行工具按钮（放不下时按 `COLLAPSE` 的顺序经 `core/overflow.mjs` 收进「⋯」，不换行），下行名称区（块级按钮，点击打开书架）；属于别的模块的按钮由那个模块经 `addToolButton` 登记（与它的 `ctx.actions` 条目一起）。
@@ -358,6 +360,7 @@
     - `sweep.mjs`：书架后台逐本检查（封面、指纹、媒体文件大小）共用的时间片（`slicer`）、变化后合并触发（`wake`）与读盘串行队列（`queue`）。
     - `tags.css`：标签与书名编辑对话框的样式。
     - `tags.mjs`：标签与书名编辑。
+    - `virtual.mjs`：虚拟书的界面一侧：`ctx.virtual`（`is` / `list` / `originOf` / `lost` / `create` / `append` / `move` / `remove` / `settle`）、引用失效与恢复后的重算（启动、`'books'`、`'synced'`）、删除原书时移除引用它的页（`affected` / `dropOrigins`）；规则在 `core/virtual.mjs`。
   - `src/ui/`：通用界面小工具
     - `banner.mjs`：提示条（横幅）：图标 + 一句话 + 按钮，样式 `style.css` 的 `.banner`；找不到文件夹的 `#access`、存储已升级的 `#dbUpgraded`、新版本就绪的 `#swUpdate` 共用。
     - `confirm.mjs`：自绘确认框（`ctx.confirm`）：模态、多行文字在框内滚动、Enter / Esc / 点遮罩、危险操作的样式与默认焦点、关闭后焦点复原。

@@ -135,18 +135,14 @@ export async function parse(file) {
   };
 }
 
-// 书签按 id 取并集。区段书签（bookmarks.mjs 的 end）：本机的同一个书签没有区段书签而备份里有时补上，本机已有的一律保留。
-// 区段可以嵌套、交叉（core/sections.mjs），并入的区段不与已有区段比较；暂不生效的照常并入。
+// 书签按 id 取并集，本机已有的一律保留。
 export function mergeMarks(marks, incoming) {
   const key = (m) => m?.id ?? JSON.stringify(m);
   const out = [...marks],
     byId = new Map(out.map((m) => [key(m), m]));
   for (const m of incoming) {
     const mine = byId.get(key(m));
-    if (mine) {
-      if (isObj(mine) && !mine.end && isObj(m?.end)) mine.end = m.end;
-      continue;
-    }
+    if (mine) continue;
     out.push(m);
     byId.set(key(m), m);
   }
@@ -171,7 +167,7 @@ export function unionById(mine, incoming) {
   const ids = new Set(a.map((x) => x?.id));
   return JSON.stringify([...a, ...b.filter((x) => !ids.has(x?.id))]);
 }
-// 合并：同 id 以本机记录为准，只并入标签和书签（含区段书签，见 mergeMarks）、补上自定义封面；阅读位置只补缺；
+// 合并：同 id 以本机记录为准（虚拟书也一样，页表不合并），只并入标签和书签（见 mergeMarks）、补上自定义封面；阅读位置只补缺；
 // 带 id 的预设与列表（BY_ID）按 id 取并集（unionById）；其余设置覆盖（mv2:last 除外）；缩略图只补缺。
 // 书目与缩略图各用一个事务写入。
 export async function merge(env, data) {

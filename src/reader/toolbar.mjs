@@ -5,6 +5,7 @@
 // - 下行（#barTitle，靠正文）：名称区，整行是一个块级按钮：书架图标、书名（过长省略末尾）、右端「当前页 / 总页数 · 进度」（内容由 shell.mjs 的 updateProgress 写入，
 //   按位数预留宽度，数字变化不推动书名）；点击或 Enter / 空格打开书架页（工具栏里没有单独的「书架」按钮，键盘另有 B）；按钮文字不可选中，完整书名在悬停提示里。
 //   阅读进度是面板底边内侧的一条细线（.bar-progress）。
+// 当前书是虚拟书时「刷新」按钮隐藏（它没有文件夹，select 事件）。
 // 底部总控栏见 controlbar.mjs；T 同时开关两者（keys.mjs）。
 import { extend } from '../core/lang.mjs';
 import { toggle } from '../panels/settings.mjs';
@@ -12,6 +13,7 @@ import { t } from '../core/locale.mjs';
 import { $, make, icon, fade, showing, openDialog } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { overflow } from '../core/overflow.mjs';
+import { isVirtual } from '../core/virtual.mjs';
 import { updateProgress } from './shell.mjs';
 import { edgeReveal, leaveWatch, cachedInset, atEdge } from './edge.mjs';
 extend({
@@ -229,5 +231,10 @@ export function install(ctx) {
     openShelf();
   });
   ctx.on('lang', tips);
+  // 虚拟书没有文件夹可刷新：工具栏的「刷新」只在别的书上出现（书架里的「刷新」检查全部书，照常）。
+  const refresh = bar.querySelector('.tb[data-act="refresh"]');
+  ctx.on('select', (book) => {
+    refresh.hidden = isVirtual(book);
+  });
   toggle(ctx, { id: 'edgeTop', group: 'edge', label: 'tbEdgeTop' });
 }

@@ -56,3 +56,29 @@ test('坏的源和字段跳过；暂存的页放回原位并按书的排序排�
     ['V1/1.png', 'V2/1.png'],
   );
 });
+test('虚拟书：没有源、只有手动顺序；坏的页跳过，时间范围不合理的去掉，暂存的页按完整页序放回', () => {
+  const page = (name, extra) => ({ name, file: name + '.png', ref: { book: 'A', page: name + '.png' }, ...extra });
+  const b = normalize({
+    id: 'v',
+    virtual: true,
+    sort: 'nameDesc',
+    ordered: 'nameAsc',
+    sources: [{ key: 'x' }],
+    roots: [1],
+    order: ['c', 'a', 'b'],
+    pages: [page('a'), page('b', { a: -3, b: 2 }), { name: 'bad', file: 'bad.png' }, page('m', { a: 10, b: 4 }), null],
+    parked: [page('c', { a: 'x' }), { name: 'd', file: 'd.png', ref: { book: 5 } }],
+  });
+  assert.deepEqual([b.virtual, b.ordered, b.sort, b.sources], [true, 'manual', null, []]);
+  assert.equal('roots' in b, false);
+  assert.equal('parked' in b, false);
+  assert.deepEqual(
+    b.pages.map((p) => p.name),
+    ['c', 'a', 'b', 'm'],
+    'The full order puts the parked page back',
+  );
+  assert.equal('a' in b.pages[0], false);
+  assert.equal('a' in b.pages[2] || 'b' in b.pages[3], false, 'A range that cannot hold is dropped');
+  assert.equal(b.pages[2].b, 2);
+  assert.equal(normalize({ id: 'p', pages: [{ name: 'p' }] }).virtual, undefined, 'An ordinary book stays as it is');
+});

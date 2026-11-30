@@ -6,6 +6,7 @@
 // 弹出时按书生成菜单项）：重命名、设置封面、复制书名、删除（危险色，排最后，remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
 // 已失效的书只有重命名、设置封面、删除。在「更多」上按回车 / 空格 / ↓ 时焦点进入菜单；菜单里方向键、Home / End、回车操作，
 // Esc 关闭后焦点回到「更多」（不因此再弹出）。
+// 虚拟书（ctx.virtual.is）没有「恢复」：过期时第一个按钮仍是「编辑标签」。
 import { extend } from '../core/lang.mjs';
 import { $, say, copy } from '../ui/dom.mjs';
 import { lostSources } from '../core/status.mjs';
@@ -110,12 +111,14 @@ export function install(ctx, S) {
   // ex：过期书；lost：找不到的源（卷）数。
   S.cardActions = (b, ex, lost) => {
     const tools = make('div', 'actions');
-    const first =
-      ex || lost
-        ? iconButton('link', t('restore'), () => S.restoreOne(live(b)))
-        : iconButton('tag', t('editTags'), () => S.editTags(live(b)));
+    // 虚拟书没有文件夹可恢复（失效的引用随原书回来）：按钮与普通的书一样。
+    const virtual = ctx.virtual.is(b),
+      first =
+        (ex || lost) && !virtual
+          ? iconButton('link', t('restore'), () => S.restoreOne(live(b)))
+          : iconButton('tag', t('editTags'), () => S.editTags(live(b)));
     let second;
-    if (ex) {
+    if (ex && !virtual) {
       second = make('span', 'slot'); // 空位：其余按钮的位置与其他状态相同
       second.setAttribute('aria-hidden', 'true');
     } else
@@ -152,5 +155,6 @@ export function install(ctx, S) {
   S.addToQueue = addToQueue;
   S.menuFor = () => (pop.open() ? menuFor : null);
   S.closeMenu = () => close(false);
-  S.actionKey = (b, ex, lost) => [ex ? 'x' : lost ? 'l' : 'ok', b.place, ctx.lang, queueable(b, ex)].join('|');
+  S.actionKey = (b, ex, lost) =>
+    [ex ? 'x' : lost ? 'l' : 'ok', b.place, ctx.lang, queueable(b, ex), ctx.virtual.is(b)].join('|');
 }

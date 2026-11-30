@@ -93,6 +93,7 @@ export const orderOf = (book) => book.ordered ?? 'nameAsc';
 // 本书自己的排序设置（book.sort）；null 表示跟随默认。它是「设置」，orderOf 是「结果」：设置变了、页表还没重排时两者不同。
 export const ownSort = (book) => book.sort ?? null;
 export function needsSort(book, defaults) {
+  if (book.virtual) return false; // 虚拟书只有手动顺序（virtual.mjs）
   const own = ownSort(book),
     mode = own ?? defaults.mode;
   return orderOf(book) !== mode || (own === null && mode === 'shuffle' && book.shuffleRevision !== defaults.revision);

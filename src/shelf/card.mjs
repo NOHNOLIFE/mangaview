@@ -1,9 +1,10 @@
 // 书卡片：卡片的内容（书名、进度、标签、书签数、类型角标、评分角标、多选的选中样式）、按内容摘要增量更新，以及封面的显示
 // （进入视窗时加载；取不到缩略图时一律退回作品名文字封面，如过期且没有封面图的书）。
 // 卡片的位置与挂载见 layout.mjs，卡片上的操作按钮与「更多」菜单见 actions.mjs，封面的后台生成见 covercache.mjs。
+// 点过期的虚拟书说明原因（virtualGone），不走恢复。
 import { extend } from '../core/lang.mjs';
 import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
-import { $ } from '../ui/dom.mjs';
+import { $, say } from '../ui/dom.mjs';
 import { lostSources } from '../core/status.mjs';
 import { kindIcon } from '../core/model.mjs';
 import { COVER_RATIO, coverKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.mjs';
@@ -125,7 +126,7 @@ export function install(ctx, S) {
     pick.onclick = safe(() => {
       const x = books.get(el.dataset.id);
       if (!x) return;
-      if (ctx.expired(x)) return restoreOne(x);
+      if (ctx.expired(x)) return ctx.virtual.is(x) ? say(t('virtualGone')) : restoreOne(x); // 虚拟书没有文件夹可恢复，原书恢复后内容自己回来
       ctx.select(x);
       shelf.close();
       ctx.main.focus();

@@ -1,27 +1,35 @@
 // 书目与源的规则：页与源的对应、取文件（source）、源是否可用（down / settle）、合并作品的 key。
 // 扫描与列目录见 scan.mjs，.pbf 与字幕配对见 sidecars.mjs，散图图集见 loose.mjs，页表与文件夹对上见 rebind.mjs，会话内的 File 见 live.mjs，句柄限时见 handles.mjs。
+// 虚拟书（isVirtual）没有源：它的页经 page.ref 转到原页取文件（source），不算散图图集（isLoose）。
 import { fileOf, compareDirs } from './model.mjs';
 import { timed, isStuck } from './handles.mjs';
 import { live } from './live.mjs';
+import { isVirtual, origin } from './virtual.mjs';
 
 // 书目与源：book.sources=[{key,title,path,dir,fp?,missing?}]，每个源是一个直接包含内容（图片、视频或音频）的文件夹。
 // 单文件夹书只有一个 key 为 '' 的源；合并作品（添加为单个作品）有多个源，key 为相对所选文件夹的路径，页名为“key/文件名”。
 // 部分源暂时找不到时，它们的页移到 book.parked（不显示、记录保留），找回后再移回。
 // 散图图集（全应用只有一本）没有源，文件句柄记在每页上；页另记 file（文件名）和 path（来自文件夹时的相对目录），允许同名图片共存（见 addLoose）。
+// 虚拟书（virtual.mjs）也没有源，它的页带 ref（原书与原页），取文件时转到原书的原页（source），不算散图图集。
 export const allPages = (book) => (book.parked?.length ? book.pages.concat(book.parked) : book.pages);
 export const keyOf = (page) => page.src ?? '';
 export const sourceOf = (book, page) => book.sources?.find((s) => s.key === keyOf(page));
 export const isMerged = (book) => !!book.sources?.some((s) => s.key);
 export const makePage = (key, name) => (key ? { name: key + '/' + name, src: key } : { name });
-export const isLoose = (book) => !book.sources?.length;
+export const isLoose = (book) => !isVirtual(book) && !book.sources?.length;
 // 页所在的目录，供「文件名」排序按路径比较（model.mjs nameOrder）：合并作品为卷的相对路径，散图为页记下的相对目录，单文件夹书为空。
 export const dirOf = (book) => {
   const m = new Map((book.sources ?? []).map((s) => [s.key, s.path ?? s.key]));
   return (p) => (p.src != null ? (m.get(p.src) ?? p.src) : (p.path ?? ''));
 };
 
-// 取页的文件：本次会话持有的 File（live.mjs），或经源文件夹 / 页上的句柄读取。
+// 取页的文件：本次会话持有的 File（live.mjs），或经源文件夹 / 页上的句柄读取；虚拟书的页转到原书的原页（引用失效时找不到文件）。
 export async function source(book, page) {
+  if (page.ref) {
+    const o = origin(page);
+    if (!o) throw new DOMException('', 'NotFoundError');
+    return source(o.book, o.page);
+  }
   const file = live.get(page);
   if (file) return file;
   const dir = sourceOf(book, page)?.dir;

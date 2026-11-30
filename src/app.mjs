@@ -31,6 +31,7 @@ import { install as filePick } from './shelf/pick.mjs';
 import { install as dropImport } from './shelf/drop.mjs';
 import { install as folderRefresh } from './shelf/refresh.mjs';
 import { install as bookRemove } from './shelf/remove.mjs';
+import { install as virtualBooks } from './shelf/virtual.mjs';
 import { install as actionTable } from './reader/actions.mjs';
 import { install as dragScroll } from './ui/dragscroll.mjs';
 import { install as readerNav } from './reader/nav.mjs';
@@ -124,7 +125,7 @@ const ctx = {
 };
 // 其余成员由各模块安装时添加：
 // - windows.mjs：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
-// - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
+// - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover；shelf/virtual.mjs：virtual（虚拟书）
 // - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；frames.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
 // - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；shelf/bookpeek.mjs：bookPeek（书详情框）；pip.mjs：pip（画中画窗口）
@@ -142,6 +143,7 @@ filePick();
 dropImport();
 folderRefresh(ctx);
 bookRemove(ctx);
+virtualBooks(ctx);
 actionTable(ctx);
 bindBar();
 dragScroll();
@@ -176,6 +178,7 @@ if (globalThis.__mvTest) globalThis.mvCtx = ctx; // 测试钩子：测试页先�
 
 await probeAll([...books.values()]);
 markProbed();
+ctx.virtual.settle(); // 引用失效的页（原书过期、找不到）移出页表，须在句柄探测之后、打开书之前
 select(books.get(get('last')) || books.values().next().value);
 accessState(true);
 (listeners.books ??= []).push(() => accessState(false));
