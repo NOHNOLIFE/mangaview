@@ -1,53 +1,13 @@
 // 多窗口端到端测试：同一个临时浏览器配置里开两个（以上）页面，每个页面是一个 CDP target。只用 OPFS 里自动生成的测试图片。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { answerConfirm } from './harness.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/windows.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-windows-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile);
-async function wait(check, tries = 150) {
-  let last;
-  for (let i = 0; i < tries; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(50);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser, answerConfirm } from './harness.mjs';
+
+// 浏览器、服务器、清理用 openBrowser（open: false：首页由下面的 connect 打开）；每个页面（含第一个）用自己的 connect 连接，错误带窗口名。
+const t = await openBrowser({ name: 'windows', lang: 'en-US', open: false });
+const { origin, port, wait, delay } = t;
 const sockets = [];
-let port;
 // 一个页面（CDP target）：cdp / js / 按键 / 鼠标。
 async function connect(target, name) {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -98,7 +58,7 @@ async function connect(target, name) {
   await cdp('Page.enable');
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});` + answerConfirm(true),
+    source: `try{Object.defineProperty(navigator,'languages',{value:['en-US']});}catch{}` + answerConfirm(true), // 第一个页面的语言已由 openBrowser 设好（不能重复定义）
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('!!document.querySelector("#bookTitle")&&document.readyState==="complete"'));
@@ -153,7 +113,6 @@ const hold = async (p) => {
 };
 let A, B, C;
 try {
-  port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
   const first = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
   A = await connect(first, 'A');
   await wait(() => A.js('document.querySelector("#empty")?.hidden===false'));
@@ -385,21 +344,13 @@ try {
 
   const errors = [A, B, C].flatMap((p) => p.errors);
   assert.deepEqual(errors, []);
-  console.log(
-    'PASS: two windows add a bookmark each and both show two, saves merge over the latest record and keep unknown fields, rename / move reflected within a second, settings sync while layout stays per window, deletions switch away and are never written back, background disk work runs in one window and is taken over, global operations reload other windows, database upgrade yields',
+  t.pass(
+    'two windows add a bookmark each and both show two, saves merge over the latest record and keep unknown fields, rename / move reflected within a second, settings sync while layout stays per window, deletions switch away and are never written back, background disk work runs in one window and is taken over, global operations reload other windows, database upgrade yields',
   );
 } finally {
-  for (const ws of sockets)
-    if (ws.readyState === 1) {
-      ws.send(JSON.stringify({ id: 999999, method: 'Browser.close' }));
-      break;
-    }
   for (const ws of sockets)
     try {
       ws.close();
     } catch {}
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }
