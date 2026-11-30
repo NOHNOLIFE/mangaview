@@ -856,6 +856,21 @@ button.tag[aria-pressed='true'] {
   width: 13px;
   height: 13px;
 }
+/* 虚拟书的角标（card.mjs，样式 ui/virtmark.css 的 .virt-corner）：封面左上角；「正在阅读」与缺卷提示让到它右边；选中时同样让位给操作按钮。 */
+.book .virt-corner {
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  top: 8px;
+  transition: opacity 0.15s;
+}
+.book .virt-corner ~ .badge,
+.book .virt-corner ~ .part {
+  left: 36px;
+}
+.book.active .virt-corner {
+  opacity: 0;
+}
 /* 卡片上固定五个按钮（actions.mjs），不换行；过期书的空位（.slot）与按钮同宽，其余按钮位置不随状态移动；卡片窄时一起等量收窄。 */
 .book .actions {
   position: absolute;

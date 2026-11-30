@@ -170,6 +170,14 @@
   box-shadow: 0 0 0 5px var(--accent);
   color: var(--accent-ink);
 }
+/* 虚拟书的标识（toolbar.mjs，ui/virtmark.mjs）：书名前，与书架图标同大。 */
+#barTitle > .bar-virt {
+  margin-right: -4px;
+}
+#barTitle > .bar-virt > .i {
+  width: 20px;
+  height: 20px;
+}
 #bookTitle {
   flex: 1;
   min-width: 0;

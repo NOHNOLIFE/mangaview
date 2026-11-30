@@ -313,10 +313,11 @@ In **Sort**, choose **This book** to set an order for the current book only, or 
 
 A virtual book is a book made of pages taken from other books (images, videos, audio, or a time range of a video or audio file): no files are copied, it only refers to the pages in the original books, and you arrange the order by hand. On the shelf it behaves like any other book (cover, tags, rating, bookmarks, reading position, shelf bookmarks and thumbnails all work), and you can rename it. It has no folder, so there is no **Refresh**, **Restore**, **Locate originals** or **Import .pbf** for it.
 
+- **Badge**: a virtual book carries a purple book icon (a book with a dashed outline): at the top left of its cover on the shelf, on the covers at the start and end of the reading area, before the book name in the top toolbar, in the picture-in-picture play list (before the book's sub-heading, with a thin purple line beside its items), and on its groups in the shelf bookmarks bar and the full-screen shelf bookmarks; the book's detail card reads “Virtual book · from N book(s)”.
 - **Adding content**: use *Mark range* to add everything between two places to a virtual book; a virtual book with no content shows an empty state with a hint on how to use *Mark range* in the reading area.
 - **Order**: manual only, arranged in the full-screen thumbnails; the reading area's **Sort** is unavailable for it (see *Sorting*).
 - **Originals unavailable**: pages that come from an original book are hidden for the time being while that book is missing or its files can't be found; their records stay and come back in place once the book is back. When all pages are hidden, the virtual book shows up under **Missing books** without a **Restore** button; clicking it explains why.
-- **Deleting an original**: the confirm box says “Content taken from this book in N virtual books will be removed from them too”; once confirmed, those pages and the bookmarks on them leave the virtual books. Deleting a virtual book does not touch the originals.
+- **Deleting an original** (also when deleting several selected books at once): the confirm box says “Content taken from this book in N virtual books will be removed from them too”; once confirmed, those pages and the bookmarks on them leave the virtual books. Deleting a virtual book does not touch the originals.
 - Virtual books go with backups (export and import) and stay in sync across windows.
 
 

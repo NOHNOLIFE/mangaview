@@ -4,6 +4,8 @@ import { extend } from '../core/lang.mjs';
 import { main, make } from '../ui/dom.mjs';
 import { view, select, neighbors } from './session.mjs';
 import { BAR_H } from './limits.mjs';
+import { virtMark } from '../ui/virtmark.mjs';
+import { isVirtual } from '../core/virtual.mjs';
 extend({
   zoneEnd: ['The end', '已看完', '読了', '다 읽음'],
   zonePrev: ['Previous book: {name}', '上一本：{name}', '前の本：{name}', '이전 책: {name}'],
@@ -24,6 +26,7 @@ let ctx;
 // 底部保险区里它的封面上沿带「已看完」，不被底部居中的页码浮标盖住），左边依次是往前的书、右边依次是往后的书（右边第 k 本 = 连按 k 次「下一本」会到的书，规则见
 // core/reading.mjs 的 around、session.mjs 的 neighbors；其余的书不够多时每本书只出现一次，短的一边补空位），按宽度能放几本放几本、不滚动不换行；
 // 点击其他书即切到那本。
+// 虚拟书的封面左下角带实底角标（ui/virtmark.mjs，样式 ui/virtmark.css）。
 // 封面图放在按钮里的子元素（.zone-cover）上（按钮悬停时的背景不会盖住它），没有封面图时是书名文字封面；不设 title，悬停 / 键盘聚焦弹出书详情框
 // （ctx.bookPeek，shelf/bookpeek.mjs；第一次填充时才接上）。进入视窗、书目、折叠规则、语言变化或宽度改变了能放几本时由 view 重新调用。
 function zone(el, book, which) {
@@ -49,6 +52,7 @@ function zone(el, book, which) {
     btn.setAttribute('aria-label', d && nth === 1 ? fmt(d < 0 ? 'zonePrev' : 'zoneNext', { name }) : name);
     pic.append(make('span', '', name)); // 没有封面图（文字封面、还没生成）时显示
     ctx.coverBg?.(pic, b);
+    if (isVirtual(b)) pic.append(virtMark('virt-corner'));
     btn.append(pic);
     if (d) btn.onclick = () => select(b);
     else {

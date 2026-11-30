@@ -1,6 +1,7 @@
 // 书详情框（可复用）：书的封面行（阅读区首尾保险区的封面、总控栏的上一本 / 下一本按钮）悬停或键盘聚焦时弹出，取代 title 提示。
 // 内容以图形为主（宽约 220px）：大封面（没有封面图时是书名文字封面）、书名（最多两行）、阅读进度条与百分比、一行图标 + 数字
 // （图片 / 视频 / 音频各多少、书签数，为 0 的不显示）、评分（与书架卡片的评分角标同一套显示）、标签（最多 3 个，其余写「+N」）、可选的一行说明 note。
+// 虚拟书在书名下多一行「虚拟书 · 来自 N 本书」（带 ui/virtmark.mjs 的标识；N 是引用的原书数，含暂时找不到的）。
 // 不为它读盘：封面用书架的缩略图缓存（ctx.coverBg），其余都是书目里已有的数据。
 // 做法比照 media/filecard.mjs：popover（top layer，在 <dialog> 之上），不可交互（inert、不接收指针），停留片刻才弹（键盘聚焦立即弹；
 // 已经弹出时在同一容器里换到别的项不再等待）；指针移开、焦点离开、按下指针、滚动、Esc、窗口失焦或改变大小即收起；
@@ -18,6 +19,18 @@ import { hue } from '../core/match.mjs';
 import { ratingOf, rateText, rateColor, tagsOf, KIND_LABEL } from './criteria.mjs';
 import { COVER_RATIO } from './bookcover.mjs';
 import { readRatio } from '../reader/session.mjs';
+import { extend } from '../core/lang.mjs';
+import { virtMark } from '../ui/virtmark.mjs';
+import { isVirtual } from '../core/virtual.mjs';
+
+extend({
+  bpVirtual: [
+    'Virtual book · from {n} book(s)',
+    '虚拟书 · 来自 {n} 本书',
+    '仮想ブック · {n} 冊から',
+    '가상 책 · {n}권에서',
+  ],
+});
 
 const DWELL = 320, // 指针停留多久才弹出（毫秒）
   GAP = 10,
@@ -31,11 +44,15 @@ function counts(book) {
   for (const p of book.pages) n[pageKind(p)]++;
   return n;
 }
+// 虚拟书引用了几本原书（可见的页与暂时失效的页都算）。
+const originCount = (book) =>
+  new Set([...book.pages, ...(book.parked ?? [])].map((p) => p.ref?.book).filter(Boolean)).size;
 export function install(ctx) {
   const { t, fmt, make, icon, title } = ctx;
   let card = null,
     cover,
     name,
+    virt,
     fill,
     pct,
     stats,
@@ -50,6 +67,8 @@ export function install(ctx) {
     card.setAttribute('aria-hidden', 'true');
     cover = make('div', 'bp-cover');
     name = make('div', 'bp-name');
+    virt = make('div', 'bp-virt');
+    virt.append(virtMark(), make('span'));
     const prog = make('div', 'bp-prog'),
       bar = make('span', 'bp-bar');
     fill = make('span', 'bp-fill');
@@ -59,7 +78,7 @@ export function install(ctx) {
     stats = make('div', 'bp-stats');
     tags = make('div', 'bp-tags');
     note = make('div', 'bp-note');
-    card.append(cover, name, prog, stats, tags, note);
+    card.append(cover, name, virt, prog, stats, tags, note);
     document.body.append(card);
   }
   const same = (a, b) => a.el === b.el && a.book === b.book && a.note === b.note;
@@ -101,6 +120,8 @@ export function install(ctx) {
     cover.replaceChildren(make('span', '', title(book))); // 没有封面图时显示书名
     ctx.coverBg(cover, book);
     name.textContent = title(book);
+    virt.hidden = !isVirtual(book);
+    if (!virt.hidden) virt.lastChild.textContent = fmt('bpVirtual', { n: originCount(book) });
     fill.style.width = Math.round(p * 100) + '%';
     pct.textContent = Math.round(p * 100) + '%';
     const parts = [];
