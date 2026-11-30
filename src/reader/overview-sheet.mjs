@@ -2,6 +2,8 @@
 // 内容与导航由各自的 hooks 提供（overview-pages.mjs、overview-marks.mjs）。
 import { viewButton, modeOf } from '../ui/viewmode.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
+import { openDialog } from '../ui/dom.mjs';
+import { kindIcon } from '../core/model.mjs';
 const ACTS = {
   arrowleft: 'left',
   a: 'left',
@@ -19,12 +21,8 @@ const ACTS = {
   enter: 'choose',
 };
 const plain = (e) => !e.ctrlKey && !e.metaKey && !e.altKey;
-// 类型开关：图标（photo 由 shelf.mjs 登记，film / music 由 media.mjs 登记）与文案 key。
-const KINDS = [
-    ['image', 'photo'],
-    ['video', 'film'],
-    ['audio', 'music'],
-  ],
+// 类型开关：图标（kindIcon：photo 由 shelf.mjs 登记，film / music 由 media.mjs 登记）与文案 key。
+const KINDS = ['image', 'video', 'audio'].map((k) => [k, kindIcon(k)]),
   KIND_LABEL = { image: 'kindImage', video: 'kindVideo', audio: 'kindAudio' };
 export function install(ctx) {
   const { t, make, main } = ctx;
@@ -110,7 +108,6 @@ export function install(ctx) {
     q.autocomplete = 'off';
     q.spellcheck = false;
     find.append(ctx.icon('search'), q);
-    clear.type = 'button';
     none.hidden = true;
     none.append(noneText, clear);
     clear.onclick = () => {
@@ -144,7 +141,7 @@ export function install(ctx) {
       },
       is: (e) => plain(e) && keys.includes(e.key.toLowerCase()),
       open(quiet = false) {
-        if (dialog.open || document.querySelector('dialog[open]')) return false;
+        if (dialog.open || openDialog()) return false;
         q.value = '';
         kinds.clear();
         syncKinds(); // 搜索词和类型只在一次打开期间有效（关闭后立即重新打开时 close 事件可能还没到）

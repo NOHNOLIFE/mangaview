@@ -8,7 +8,7 @@ import { addIcons } from '../ui/icons.mjs';
 //   缩略图与缩略图栏共用会话内存缓存（thumbs.mjs），再次打开、切书后回来都不必重读原图。
 // · 全屏书架书签：书架书签列表顶部的按钮，或快捷键 C / [。阅读列表里各书的书签按书分组。
 // 标题行的「显示模式」按钮（ui/viewmode.mjs）在全图显示（等大的格子、完整显示，默认）/ 填充（等大的格子、等比放大裁剪）/ 瀑布流之间轮换，
-// 两个界面各存各的（布局类偏好 ovPagesView / ovMarksView）；旧的共用偏好 ovLayout 为瀑布流时首次沿用，之后删掉旧键。
+// 两个界面各存各的（布局类偏好 ovPagesView / ovMarksView）。
 // 面板里 WASD / 方向键按网格行列（瀑布流按列）移动选中；鼠标移到哪格就选中哪格，悬停与键盘共用同一个选中样式（缩小 + 描边，不遮挡相邻格）。
 // 空格 / Enter 或点击跳过去并关闭。
 // 标题行的搜索框：输入即过滤，键盘选择只在结果内移动；打开时焦点仍在列表上，/ 或 Ctrl+F 聚焦搜索框，搜索框内 Esc 先清空并回到列表。
@@ -47,20 +47,11 @@ addIcons({
   overview:
     '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
 });
-// 两个全屏界面的显示模式偏好；旧版两者共用的 ovLayout（'grid' | 'masonry'）为瀑布流时首次沿用到两个新键，之后删掉旧键。
+// 两个全屏界面的显示模式偏好（各存各的）。
 const VIEW_KEYS = ['ovPagesView', 'ovMarksView'];
-function migrateView({ get, put, dropKey }) {
-  const old = get('ovLayout');
-  if (old == null) return;
-  if (old === 'masonry') for (const k of VIEW_KEYS) if (get(k) == null) put(k, 'masonry');
-  dropKey('ovLayout');
-}
 export function install(ctx) {
   const { t, make } = ctx;
-  ctx.dropKey('overview');
-  ctx.dropKey('smOverview'); // 旧版“鼠标移入上角打开”的两个开关已移除
   for (const k of VIEW_KEYS) ctx.prefs.add(k);
-  migrateView(ctx);
   const kit = sheets(ctx);
   const thumbs = pages(ctx, kit);
   const shelfSheet = shelfmarks(ctx, kit);
@@ -94,7 +85,7 @@ export function install(ctx) {
   ctx.on('lang', pvSync);
   // 缩略图栏里的视频、音频：悬停 / 聚焦时显示文件详情框（media/filecard.mjs），取代提示；浮出的缩略图栏淡入完成后才弹。
   const nav = document.getElementById('preview');
-  ctx.fileCard?.attach(
+  ctx.fileCard.attach(
     nav,
     (target) => {
       const node = target.closest('.page'),

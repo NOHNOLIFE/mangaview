@@ -107,14 +107,10 @@ test('禁用规则：右区不随模式禁用，书里没有媒体时右区（�
         assert.ok(!disabledControls({ mode, hasMedia }).has(id), mode + ' ' + id);
 });
 
-test('循环：单文件 / 本书（默认）/ 跨书三态（按这个顺序轮换）；旧偏好「跨书」开着读作跨书循环，其余为本书循环', () => {
+test('循环：单文件 / 本书（默认）/ 跨书三态（按这个顺序轮换），其余为本书循环', () => {
   assert.deepEqual(LOOPS, ['file', 'book', 'books']);
   for (const v of LOOPS) assert.equal(loopOf(v), v);
   for (const v of [null, undefined, '', 'none', true, 3]) assert.equal(loopOf(v), 'book');
-  assert.equal(loopOf(null, true), 'books', 'Old cross-book on');
-  assert.equal(loopOf(null, false), 'book');
-  assert.equal(loopOf(undefined, 'yes'), 'book');
-  assert.equal(loopOf('file', true), 'file', 'A saved loop mode wins over the old key');
 });
 
 test('三区排布：左 5、中 5、右 5（音量在右区末尾、字幕右边），左右对称；中区没有单独的退出折叠', () => {

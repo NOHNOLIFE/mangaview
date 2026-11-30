@@ -86,15 +86,16 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
     await idle();
     const frames = await js('R.stop()'),
       moving = frames.filter((f) => f.c > frames[0].c + 2),
-      ds = moving.slice(1).map((f, k) => f.c - moving[k].c);
+      // 按速度（像素 / 毫秒）而不是每帧位移比较：机器忙时帧间隔不均匀，每帧位移随之忽大忽小，速度只取决于曲线。
+      vs = moving.slice(1).map((f, k) => (f.c - moving[k].c) / Math.max(1, f.t - moving[k].t));
     assert.ok(
       moving[0].c >= g14.at - h / 2 - 80,
       'The first frame is already near the target: ' + [moving[0].c, g14.at],
     );
     assert.ok(moving.length >= 6, 'Then slides in over several frames: ' + moving.length);
     assert.ok(
-      ds.every((d, k) => d >= 0 && (!k || d <= ds[k - 1] + 1)),
-      'Only slowing down into it: ' + ds.map(Math.round),
+      vs.every((v, k) => v >= 0 && (!k || v <= vs[k - 1] * 1.25 + 0.05)),
+      'Only slowing down into it: ' + vs.map((v) => v.toFixed(2)),
     );
     assert.ok(near(await js('mid()'), g14.at), 'On the target');
   }

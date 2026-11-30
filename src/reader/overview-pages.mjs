@@ -62,8 +62,8 @@ export function install(ctx, { sheet }) {
       artR = knownRatio(b) ?? ART_RATIO;
       artFor(b);
       hays = [];
-      pm = ctx.marks?.pages(b) ?? new Map();
-      spans = ctx.marks?.spans(b) ?? [];
+      pm = ctx.marks.pages(b) ?? new Map();
+      spans = ctx.marks.spans(b) ?? [];
       return true;
     },
     show() {
@@ -132,7 +132,7 @@ export function install(ctx, { sheet }) {
       paint();
     },
     cleanup() {
-      ctx.fileCard?.hide();
+      ctx.fileCard.hide();
       for (const i of [...nodes.keys()]) drop(i);
       items = [];
       cols = [];
@@ -169,7 +169,7 @@ export function install(ctx, { sheet }) {
     const b = book;
     let tile = null; // 正在累积的折叠块（被折叠的页连续时同一个）
     items = pages.map((p, i) => {
-      const hid = !!ctx.fold?.hidden?.(i, b);
+      const hid = !!ctx.fold.hidden(i, b);
       if (!hid) tile = null;
       if ((ks.size && !ks.has(pageKind(p))) || (words.length && !words.every((x) => hayOf(i).includes(x)))) return null;
       if (hid && tile) {
@@ -272,7 +272,7 @@ export function install(ctx, { sheet }) {
       const kind = pageKind(page);
       if (kind !== 'image') {
         if (!node.firstChild.firstChild) node.firstChild.append(ctx.mediaTile(page, b));
-        if (kind === 'video') ctx.frames?.show(node.firstChild, b, page, visible);
+        if (kind === 'video') ctx.frames.show(node.firstChild, b, page, visible);
         return;
       }
       imageJob(
@@ -424,10 +424,10 @@ export function install(ctx, { sheet }) {
   function card(i) {
     const node = nodes.get(i),
       page = book?.pages[i];
-    if (node && page && !items[i]?.fold && pageKind(page) !== 'image') ctx.fileCard?.show(node, { book, page });
-    else ctx.fileCard?.hide();
+    if (node && page && !items[i]?.fold && pageKind(page) !== 'image') ctx.fileCard.show(node, { book, page });
+    else ctx.fileCard.hide();
   }
-  grid.addEventListener('pointerleave', () => ctx.fileCard?.hide());
+  grid.addEventListener('pointerleave', () => ctx.fileCard.hide());
   function reveal(i) {
     const it = items[i];
     if (!it) return;

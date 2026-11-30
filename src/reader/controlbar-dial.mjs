@@ -7,7 +7,7 @@
 // volumeDial(ctx, {cls, hud}) → {button, pop, sync()（音量、静音或语言变了时调用）, hide(), nudge(d)（逐档，d 为 ±1）}。
 import { extend } from '../core/lang.mjs';
 import { nudge as step } from '../core/model.mjs';
-import { make, icon } from '../ui/dom.mjs';
+import { make, icon, setIcon, setLabel } from '../ui/dom.mjs';
 import { hoverPop } from '../ui/hoverpop.mjs';
 
 extend({
@@ -31,7 +31,6 @@ export function arrows(btn, nudge) {
 //   slider:{min,max,step,get(),set(v),text(v)}, presets:[{value,text}], extra?（面板最前面的元素，如静音按钮）}
 export function dial(opt) {
   const btn = make('button', 'cb-btn cb-dial keep-pop ' + (opt.cls ?? ''));
-  btn.type = 'button';
   btn.dataset.id = opt.id;
   const pop = make('div', 'cb-pop dial-pop'),
     range = make('input', 'dial-range'),
@@ -44,7 +43,6 @@ export function dial(opt) {
   range.addEventListener('keydown', (e) => e.stopPropagation()); // 方向键只调这个滑杆，不翻屏
   for (const p of opt.presets) {
     const b = make('button', 'dial-preset', p.text);
-    b.type = 'button';
     b.dataset.value = p.value;
     b.addEventListener('click', () => opt.slider.set(p.value));
     presets.append(b);
@@ -88,16 +86,10 @@ export function dial(opt) {
 export function volumeDial(ctx, { cls = '', hud = null } = {}) {
   const M = () => ctx.media,
     { t } = ctx;
-  const setIcon = (b, name) => b.querySelector('use').setAttribute('href', '#i-' + name);
-  const setLabel = (b, text) => {
-    if (b.title !== text) b.title = text;
-    if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text);
-  };
   const set = (v) => M()?.setVolume(v, hud),
     toggleMute = () => M()?.setMuted(!M().muted),
     nudge = (d) => M() && set(step(M().muted ? 0 : M().volume, d));
   const mute = make('button', 'cb-btn dial-mute');
-  mute.type = 'button';
   mute.append(icon('volume-x'));
   mute.addEventListener('click', toggleMute);
   const level = () => (M() ? (M().muted ? 0 : Math.round(M().volume * 100)) : 100);

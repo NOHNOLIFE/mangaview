@@ -27,7 +27,7 @@
 //   上一本 / 下一本（session.mjs step）与开始自动滚动（transport.mjs start）用它。
 // - exit()：退出折叠：停止自动滚动，滚动模式切回混合，两个折叠模式都关；阅读位置不变。
 import { extend } from '../core/lang.mjs';
-import { pageKind, at } from '../core/model.mjs';
+import { pageKind, at, kindIcon } from '../core/model.mjs';
 import { imageSpans } from '../core/engine.mjs';
 import { stepWhere } from '../core/reading.mjs';
 import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../core/fold.mjs';
@@ -82,10 +82,11 @@ export function install(ctx) {
     marking = (r) => r.sectionsImage || r.sectionsMedia;
   // 当前规则下这本书的折叠结果 {hide, runs, sig, fits}；规则不生效时为 null。
   function result(book) {
-    const r = rules();
-    if (!book || !ruling(r)) return null;
+    const tr = ctx.transport;
+    if (!book || !foldOn(tr.mode, tr.sectionsImage, tr.sectionsMedia)) return null; // 每帧都会问（自动滚动的几何），不为它分配对象
     let c = cache.get(book);
     if (c && c.pages === book.pages && c.n === book.pages.length && c.version === version) return c;
+    const r = rules();
     let spans = [],
       own = new Set();
     if (marking(r) && ctx.marks) {
@@ -122,7 +123,6 @@ export function install(ctx) {
     for (let j = a; j < a + shown; j++) strip.append(cell(book, book.pages[j]));
     const more = ctx.make('span', 'fold-more', n > shown ? '+' + (n - shown) : '');
     const exit = ctx.make('button', 'fold-exit');
-    exit.type = 'button';
     exit.dataset.nodrag = '';
     exit.append(ctx.icon('unfold'), ctx.make('span', null, ctx.t('foldExit')));
     exit.onclick = () => ctx.fold.exit();
@@ -174,8 +174,8 @@ export function install(ctx) {
         pageKey(book, page),
       );
     } else {
-      c.append(ctx.mediaTile?.(page, book) ?? ctx.icon(kind === 'video' ? 'film' : 'music'));
-      if (kind === 'video') ctx.frames?.show?.(c, book, page, true);
+      c.append(ctx.mediaTile(page, book) ?? ctx.icon(kindIcon(kind)));
+      if (kind === 'video') ctx.frames.show(c, book, page, true);
     }
     return c;
   }
@@ -184,7 +184,7 @@ export function install(ctx) {
   function anchorNow() {
     const a = view.anchor();
     if (a || !view.folded || !ctx.current) return a;
-    const f = ctx.media?.focus?.();
+    const f = ctx.media.focus();
     if (f?.book === ctx.current && f.page && !view.folded.hide[f.i]) return { name: f.page.name, f: 0.5 };
     const s = view.panes[0].starts;
     if (s.length !== ctx.current.pages.length + 1) return null;
@@ -198,7 +198,7 @@ export function install(ctx) {
     const old = view.folded,
       s = view.panes[0].starts,
       n = book.pages.length,
-      focus = ctx.media?.focus?.();
+      focus = ctx.media.focus();
     let anchor, i;
     if (focus?.book === book && focus.i >= 0 && !old?.hide[focus.i] && s.length === n + 1) {
       i = focus.i;
@@ -258,7 +258,6 @@ export function install(ctx) {
   const note = ctx.make('div', 'fold-note'),
     noteText = ctx.make('p', 'fold-note-text'),
     noteExit = ctx.make('button', 'fold-note-exit');
-  noteExit.type = 'button';
   noteExit.onclick = () => ctx.fold.exit();
   note.id = 'foldNote';
   note.hidden = true;

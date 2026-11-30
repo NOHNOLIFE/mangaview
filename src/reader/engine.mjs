@@ -22,16 +22,14 @@
 //   pageInterval（1.0× = 5 秒，间隔 = 5 秒 ÷ 滚动速率）后换到下一页，跳过视频、音频页；混合模式图片按间隔，媒体页停下播放、播完再换页；
 //   影音模式只经过停靠媒体；开着图片折叠模式时图片只经过区段书签范围内的页。手动翻页不打断运行，从新的一页重新计时；暂停后继续从当前页重新计时；
 //   停留时间按动画帧累计，窗口在后台时随之暂停。书末的循环与长条相同。运行中进入或退出单文件模式不停止，下一帧按新的方式接着走。
-import { scrollSpeed, MAX_DT, pageInterval, pagePlan, pageAfter, imageSpans, nextBook } from '../core/engine.mjs';
+import { scrollSpeed, MAX_DT, pageInterval, pagePlan, pageAfter, imageSpans, nextBook, WAIT } from '../core/engine.mjs';
 import { pageKind } from '../core/model.mjs';
 import { stop as stopFling } from '../ui/dragscroll.mjs';
 import { walker, docks, installSteps } from './autoscroll.mjs';
 
-const WAIT = 30000; // 单文件模式等媒体开始播放的上限
-
 export function install(ctx) {
   installSteps(ctx);
-  const M = () => ctx.media?.run;
+  const M = () => ctx.media.run;
   let mode = null, // 正在运行的驱动器名，未运行为 null
     walk = null, // 长条里的步进（autoscroll.mjs walker）
     frame = 0,
@@ -58,7 +56,7 @@ export function install(ctx) {
     prev = now;
     const book = ctx.current;
     if (!book) return finish();
-    const single = !!ctx.single?.active;
+    const single = !!ctx.single.active;
     if (single !== flat) {
       // 进入 / 退出单文件模式（或刚开始）：从所在的位置按新的方式接着走
       if (flat != null) {
@@ -106,7 +104,7 @@ export function install(ctx) {
   }
   // 单文件模式每页的处理：停靠媒体停下播放；漫画模式不经过视频、音频，影音模式不经过图片；开着图片折叠模式时只经过图片区段书签范围内的页。
   function planOf(book) {
-    const items = ctx.marks?.list(book) ?? [],
+    const items = ctx.marks.list(book) ?? [],
       spans = imageSections(items),
       ok = docks(ctx, book, mode),
       stops = new Set(),
@@ -123,7 +121,7 @@ export function install(ctx) {
   }
   // 停下播放时：播完或播不了就换到下一页；在这一页被别处暂停即停止运行（与长条相同）。
   function watchPage(book) {
-    const s = M()?.state(playing.page) ?? 'away';
+    const s = M().state(playing.page) ?? 'away';
     if (s === 'playing' || (s === 'wait' && performance.now() - playing.since < WAIT)) return;
     if (s === 'paused') return finish();
     if (s === 'done' && ctx.transport.loop === 'file') {
@@ -157,7 +155,7 @@ export function install(ctx) {
     // 在 'select' 事件（清掉待接手的播放请求）之后；跨书不做动画
     queueMicrotask(() => {
       if (ctx.current !== to || !mode) return;
-      if (ctx.single?.active) firstPage();
+      if (ctx.single.active) firstPage();
       else if (mode === 'media') walk.first(true);
       else ctx.motion.to(0, { owner: 'auto', instant: true });
     });
@@ -174,7 +172,7 @@ export function install(ctx) {
     skip.clear();
     stopFling();
     cur = null;
-    if (ctx.single?.active) return firstPage(); // 单文件模式：直接到第一个要经过的页
+    if (ctx.single.active) return firstPage(); // 单文件模式：直接到第一个要经过的页
     walk.reset();
     if (mode === 'media') walk.first();
     else walk.go(0);
@@ -206,8 +204,8 @@ export function install(ctx) {
       ended: () => ended(ctx.current),
       stopped: finish,
     });
-    if (name !== 'comic' && !ctx.single?.active) {
-      const page = M()?.first();
+    if (name !== 'comic' && !ctx.single.active) {
+      const page = M().first();
       if (page) walk.hold(book.pages.indexOf(page));
     }
     frame = requestAnimationFrame(tick);
@@ -216,7 +214,7 @@ export function install(ctx) {
   function halt() {
     cancelAnimationFrame(frame);
     frame = 0;
-    if (walk?.playing || playing) M()?.pause();
+    if (walk?.playing || playing) M().pause();
     walk?.halt();
     mode = null;
     playing = null;
@@ -232,11 +230,11 @@ export function install(ctx) {
   // goto(i) 运行中的上一个 / 下一个媒体：滑到本书第 i 页的媒体并播放，之后照常接着走。
   ctx.engine = {
     ended(page) {
-      if (mode && !ctx.single?.active) walk?.ended(page);
+      if (mode && !ctx.single.active) walk?.ended(page);
     },
     goto(i) {
       if (!mode) return;
-      if (ctx.single?.active) ctx.motion.to({ i, f: 0.5 }, { focus: i });
+      if (ctx.single.active) ctx.motion.to({ i, f: 0.5 }, { focus: i });
       else walk.goto(i);
     },
   };

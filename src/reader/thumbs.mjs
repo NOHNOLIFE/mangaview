@@ -1,4 +1,5 @@
 import { thumbs } from '../core/store.mjs';
+import { withTimeout, idle } from '../core/async.mjs';
 // ---- 图片的解码与缩小放在 Worker 里（thumbworker.mjs），不占主线程：主线程解码、缩小一张漫画页要 20ms 以上，回读画布再要 10ms 左右，
 // 落在滚动、拖动当中就会掉帧。shrinkOff(file, {maxW, maxH, crop, quality, blobOnly}) → {bitmap, blob, w, h, tw, th}（见 thumbworker.mjs）；
 // Worker 不可用、解不了（矢量图）或 OFF_MS 内不回话时为 null，调用方退回主线程的 <img> 解码。offMain()：Worker 是否还可用。
@@ -363,13 +364,9 @@ export function installFrames(ctx) {
   addEventListener('focus', () => {
     checked.clear();
   });
-  const markKey = (book, m) => ctx.marks?.thumbKey?.(book, m) ?? book.id + ':bm:' + m.id;
-  const idle = (ms = 1000) =>
-    new Promise((r) =>
-      window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: ms }) : setTimeout(r, 100),
-    );
-  const playing = () => (ctx.player?.list?.() ?? []).some((p) => p.state === 'ready' && !p.el.paused);
-  const reading = () => !!ctx.view.busy?.();
+  const markKey = (book, m) => ctx.marks.thumbKey?.(book, m) ?? book.id + ':bm:' + m.id;
+  const playing = () => (ctx.player.list() ?? []).some((p) => p.state === 'ready' && !p.el.paused);
+  const reading = () => !!ctx.view.busy();
   // ---- 截帧的排程（见上）：jobs 里每项 {rank, fn, ok, no, signal}；drain 串行执行。
   const jobs = [];
   let draining = false,
@@ -409,7 +406,7 @@ export function installFrames(ctx) {
   // 能否开始：0 现在开始，正数为再等多少毫秒后重看，BUSY 为后台的不等。
   async function gate(job) {
     if (job.rank === RANK.point) return 0;
-    await idle();
+    await idle(1000, 100);
     if (jobs.some((j) => j.rank < job.rank)) return 1; // 等空闲期间来了更高档的
     if (job.rank === RANK.back) return playing() || reading() ? BUSY : 0;
     if (reading()) return 300;
@@ -449,7 +446,7 @@ export function installFrames(ctx) {
   // 等到安静（空闲、没有媒体在播放、正文没在读图），后台补全在排队前调用。
   async function quiet() {
     for (;;) {
-      await idle(2000);
+      await idle(2000, 100);
       if (!playing() && !reading()) return;
       await new Promise((r) => setTimeout(r, 800));
     }
@@ -459,25 +456,29 @@ export function installFrames(ctx) {
     if (book === ctx.current) ctx.view.hooks.measured();
     else ctx.safe(ctx.persist)(book);
   }
-  const timed = (p) => {
-    let t;
-    return Promise.race([
-      p,
-      new Promise((_, no) => {
-        t = setTimeout(() => no(new DOMException('', 'TimeoutError')), FRAME_MS);
-      }),
-    ]).finally(() => clearTimeout(t));
-  };
   const changed = (key) => ctx.emit('thumbs', [key]);
   // 取得（必要时生成）画面：返回所用缩略图的键，没有画面为 null，后台的轮到时不安静为 BUSY；signal 作废时抛出 AbortError。
   // pos：先看播放位置的画面（列表用；封面不用）。
-  async function produce(book, page, { tier = 'show', signal = null, pos = false } = {}) {
+  // 同一文件、同一档、同一种（没有 signal）的请求同时在途时合并：悬停、可见、封面几处先后要同一张时只查一次库、只截一次。
+  const flights = new Map();
+  function produce(book, page, opts = {}) {
+    if (opts.signal) return produceOnce(book, page, opts); // 作废只对发起的那个有效，不合并
+    const id = frameKey(book, page) + '|' + (opts.tier ?? 'show') + '|' + (opts.pos ? 1 : 0);
+    let p = flights.get(id);
+    if (!p) flights.set(id, (p = produceOnce(book, page, opts).finally(() => flights.delete(id))));
+    return p;
+  }
+  async function produceOnce(book, page, { tier = 'show', signal = null, pos = false } = {}) {
     const src = frameSrc(book, page),
       m = firstMark(book, page),
       key = frameKey(book, page),
       pk = posKey(book, page);
     let file = null;
-    const read = async () => (file ??= await timed(Promise.resolve().then(() => ctx.source(book, page))));
+    const read = async () =>
+      (file ??= await withTimeout(
+        Promise.resolve().then(() => ctx.source(book, page)),
+        FRAME_MS,
+      ));
     if (pos) {
       const rec = await thumbs('get', pk);
       if (rec?.blob) {

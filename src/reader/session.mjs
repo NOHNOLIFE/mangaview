@@ -1,5 +1,5 @@
 // 当前书与阅读位置：正文视图（view）、选书与切书（select / step）、阅读范围（readingList），
-// 阅读位置与页尺寸的保存（flush），正文首尾保险区的内容（zone）。
+// 阅读位置（停止滚动后写，POS_QUIET）与页尺寸的保存（flush），正文首尾保险区的内容（zone）。
 import { Reader } from './view.mjs';
 import { needsSort } from '../core/model.mjs';
 import { source } from '../core/sources.mjs';
@@ -25,6 +25,7 @@ export let current = null,
 export function setCurrent(book) {
   current = book;
 }
+const POS_QUIET = 400; // 滚动停了这么久才写阅读位置
 let posTimer, dimTimer, dirty, hudFrame;
 // 阅读位置所在的卷暂时找不到时，正文退回书首（anchor 为 null）：已保存的位置保留不动，卷找回后回到原处（here）。
 // 读者在缺失期间滚到别处阅读（anchor 不为 null）才覆盖为新位置。
@@ -64,7 +65,9 @@ export function createView() {
       }
     },
     progress() {
-      if (!posTimer) posTimer = setTimeout(savePos, 250);
+      // 阅读位置停止滚动后再写（持续滚动、自动滚动期间不写）；切书、离开页面时 flush 照常写。
+      clearTimeout(posTimer);
+      posTimer = setTimeout(savePos, POS_QUIET);
       if (!hudFrame)
         hudFrame = requestAnimationFrame(() => {
           hudFrame = 0;
@@ -116,9 +119,9 @@ export function readingList() {
   return ctx.orderBooks([...books.values()].filter((b) => inList(b, list) && !expired(b) && ctx.matchFilter(b)));
 }
 // 上一本 / 下一本按钮此刻会切到的书（与 step 同一规则；没有可切的书、或只会切回自己时为 null）。保险区的小封面用它。
-export function neighbor(d) {
+function neighbor(d) {
   if (!current) return null;
-  const next = ctx.fold?.on ? ctx.fold.next(d) : stepBook(readingList(), current, d, ctx.orderBooks);
+  const next = ctx.fold.on ? ctx.fold.next(d) : stepBook(readingList(), current, d, ctx.orderBooks);
   return next && next !== current ? next : null;
 }
 // 正文首尾的保险区（view.mjs 的「保险区」）：顶部中间是书名（单行，过长省略末尾，同作品名的规则；完整书名在提示里），底部中间是「已看完」；
@@ -128,7 +131,6 @@ function zone(el, book, which) {
   const side = (d) => {
     const b = neighbor(d),
       btn = ctx.make('button', 'zone-book ' + (d < 0 ? 'prev' : 'next'));
-    btn.type = 'button';
     btn.dataset.nodrag = '';
     if (!b) {
       btn.classList.add('none'); // 不显示，仍占位
@@ -156,7 +158,7 @@ function zone(el, book, which) {
 // 有折叠规则生效（ctx.fold.on，reader/fold.mjs）时只在符合的书（ctx.fold.fits）之间切换，到头回绕；
 // 找不到别的书（其余的书都被整本折叠）时弹确认框「是否退出折叠模式」，确认即退出折叠（不切书）。
 export async function step(d) {
-  if (ctx.fold?.on) {
+  if (ctx.fold.on) {
     const next = ctx.fold.next(d);
     if (next) select(next);
     else if (await ctx.confirm(t('foldOthers'), { ok: t('foldExit') })) ctx.fold.exit();

@@ -47,7 +47,7 @@ export function install(c) {
       showBar(!showing(bar));
       return;
     }
-    if (ctx.media?.tap(down.target)) return;
+    if (ctx.media.tap(down.target)) return;
     screenStep(e.clientX - r.left < main.clientWidth / 2 ? -1 : 1);
   });
   tap(nav, (e) => view.fromPreview(e.clientY - nav.getBoundingClientRect().top));

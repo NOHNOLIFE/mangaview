@@ -21,7 +21,8 @@
 //   收起后不做任何工作。
 import { extend } from '../core/lang.mjs';
 import { BUTTONS, DIRECT, buttonsOf, arrange } from '../core/filebar.mjs';
-import { make, icon } from '../ui/dom.mjs';
+import { make, icon, setIcon, setLabel } from '../ui/dom.mjs';
+import { isAv } from '../core/model.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { trackBar } from '../media/trackbar.mjs';
 
@@ -39,21 +40,15 @@ const LOOK = {
 };
 
 export function install(ctx) {
-  const row = ctx.controlBar?.fileRow;
+  const row = ctx.controlBar.fileRow;
   if (!row) return;
   const { t } = ctx;
   const M = () => ctx.media;
   const showing = () => ctx.controlBar.showing();
 
   // ---- DOM
-  const setIcon = (b, name) => b.querySelector('use').setAttribute('href', '#i-' + name);
-  const setLabel = (b, text) => {
-    if (b.title !== text) b.title = text;
-    if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text);
-  };
   function btn(cls, name, action) {
     const b = make('button', 'cb-btn ' + cls);
-    b.type = 'button';
     b.append(icon(name));
     if (action) b.addEventListener('click', action);
     return b;
@@ -129,8 +124,8 @@ export function install(ctx) {
     const changed = bar.refresh(),
       tg = bar.file();
     row.dataset.kind = tg?.kind ?? '';
-    const media = tg?.kind === 'video' || tg?.kind === 'audio';
-    line.hidden = !media && !ctx.controlBar.pinned?.();
+    const media = isAv(tg?.kind);
+    line.hidden = !media && !ctx.controlBar.pinned();
     shownKind = tg?.kind;
     states(false);
     if (changed) fit();
@@ -246,10 +241,10 @@ export function install(ctx) {
     icon: 'pin-bar',
     label: 'fbPin',
     order: 100,
-    click: () => ctx.controlBar.pin?.(!ctx.controlBar.pinned?.()),
-    state: () => ({ pressed: !!ctx.controlBar.pinned?.() }),
+    click: () => ctx.controlBar.pin(!ctx.controlBar.pinned()),
+    state: () => ({ pressed: !!ctx.controlBar.pinned() }),
   });
   refresh();
   // addHead：往标题行右端加按钮（见文件开头）；refresh()：立即按当前文件重画。
-  ctx.fileBar = { addHead, refresh: later };
+  ctx.fileBar = { addHead };
 }

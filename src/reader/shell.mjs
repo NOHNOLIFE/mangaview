@@ -41,20 +41,28 @@ export function toolsState() {
   updateProgress();
 }
 // 页码、进度环和工具栏进度条；flash 表示由滚动触发，短暂显示页码浮标。
+// 每次滚动都会调用：值没变就不写（同值的写入也会让样式失效）。
+const shown = {};
+function paint(key, value, write) {
+  if (shown[key] === value) return;
+  shown[key] = value;
+  write(value);
+}
 export function updateProgress(flash = false) {
   const pos = current && view.position(),
     ratio = pos ? pos.ratio : 0,
     d = pos ? String(pos.n).length : 0;
   // 名称区：当前页 / 总页数 · 进度（已到书尾时是 n / n）；按总页数的位数预留宽度，滚动中位数变化不推动书名。
-  $('bookMeta').textContent = pos
+  const meta = pos
     ? `${ctx?.atEnd?.() ? pos.n : pos.i + 1} / ${pos.n} · ${Math.round(ratio * 100)}%`
     : current
       ? `${current.pages.length} ${t('pages')}`
       : '';
-  $('bookMeta').dataset.room = pos ? `${'0'.repeat(d)} / ${'0'.repeat(d)} · 100%` : '';
-  $('pageNum').textContent = pos ? `${pos.i + 1} / ${pos.n}` : '';
-  $('barProgress').style.transform = `scaleX(${ratio})`;
-  $('ring').style.strokeDashoffset = String(100 - ratio * 100);
+  paint('meta', meta, (v) => ($('bookMeta').textContent = v));
+  paint('room', pos ? `${'0'.repeat(d)} / ${'0'.repeat(d)} · 100%` : '', (v) => ($('bookMeta').dataset.room = v));
+  paint('page', pos ? `${pos.i + 1} / ${pos.n}` : '', (v) => ($('pageNum').textContent = v));
+  paint('bar', ratio, (v) => ($('barProgress').style.transform = `scaleX(${v})`));
+  paint('ring', ratio, (v) => ($('ring').style.strokeDashoffset = String(100 - v * 100)));
   if (flash && pos) {
     $('hud').classList.add('show');
     clearTimeout(hudTimer);

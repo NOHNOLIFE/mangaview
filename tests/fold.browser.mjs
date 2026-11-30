@@ -15,24 +15,14 @@ await browserTest(
   async ({ js, wait, delay, move, click, shot }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     // 缩略图栏常驻（被折叠的页在那里变暗）。
-    // 旧偏好「只播放书签区段」读作两个区段开关都开，旧键删除。
-    await js(
-      `localStorage.setItem('mv2:preview','true');localStorage.setItem('mv2:sectionsOnly','true');location.reload()`,
-    );
+    await js(`localStorage.setItem('mv2:preview','true');location.reload()`);
     await delay(300);
     await wait(
       () => js('document.readyState==="complete"&&!!window.mvCtx&&document.querySelector("#empty")?.hidden===false'),
       'reloaded',
     );
-    assert.deepEqual(
-      await js(
-        `[mvCtx.transport.sectionsImage,mvCtx.transport.sectionsMedia,'sectionsOnly' in mvCtx.transport,localStorage.getItem('mv2:sectionsOnly')]`,
-      ),
-      [true, true, false, null],
-      'The old sections-only preference turns both switches on',
-    );
     await js(
-      `window.seen=[];mvCtx.on('transport',f=>seen.push(f));mvCtx.transport.setSectionsImage(false);mvCtx.transport.setSectionsMedia(false)`,
+      `mvCtx.transport.setSectionsImage(true);mvCtx.transport.setSectionsMedia(true);window.seen=[];mvCtx.on('transport',f=>seen.push(f));mvCtx.transport.setSectionsImage(false);mvCtx.transport.setSectionsMedia(false)`,
     );
     assert.deepEqual(await js('seen'), ['sectionsImage', 'sectionsMedia'], 'Each switch reports itself only');
     // 建书：files 为 [文件名, 'svg:宽x高' | 'wav:秒' | 'webm:秒']。
