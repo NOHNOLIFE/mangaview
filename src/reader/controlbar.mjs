@@ -38,6 +38,7 @@ import {
 import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
+import { edgeReveal, leaveWatch } from './edge.mjs';
 import { morePop, hoverPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { dial, volumeDial } from './controlbar-dial.mjs';
@@ -449,18 +450,15 @@ export function install(ctx) {
   }
 
   // ---- 弹出与收起（底缘停留弹出，离开收起；T 与工具栏一起开关；Esc 收起）
-  let showTimer = 0,
-    leaveTimer = 0,
-    open = false,
+  let open = false,
     auto = false; // 由底缘弹出（或指针进过栏）：指针离开后自动收起；按 T 打开的不随指针移动收起
-  const cancel = () => {
-      clearTimeout(showTimer);
-      showTimer = 0;
-    },
-    stay = () => {
-      clearTimeout(leaveTimer);
-      leaveTimer = 0;
-    };
+  const leaving = leaveWatch({
+    leave: LEAVE,
+    inside: (e) => bar.contains(e.target) || nearBottom(e),
+    idle: () => !bar.matches(':hover') && !bar.querySelector(':focus-visible'),
+    close: () => show(false),
+  });
+  const { stay } = leaving;
   function show(on, edge = false) {
     stay();
     if (!on && docked()) return; // 固定时常显
@@ -478,13 +476,9 @@ export function install(ctx) {
   }
   // 指针在浮出的侧栏（缩略图栏、书架书签栏）上时不算：否则总控栏盖住侧栏底部的格子（同工具栏的 overSide）。
   const nearBottom = (e) => {
+    if (!ctx.atEdge('bottom', e)) return false;
     const r = main.getBoundingClientRect();
-    return (
-      ctx.atEdge('bottom', e) &&
-      e.clientX >= r.left &&
-      e.clientX <= r.right &&
-      !e.target?.closest?.('#panel, #shelfmarks')
-    );
+    return e.clientX >= r.left && e.clientX <= r.right && !e.target?.closest?.('#panel, #shelfmarks');
   };
   let scrollFrame = 0;
   main.addEventListener(
@@ -530,28 +524,17 @@ export function install(ctx) {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && showing() && !docked()) show(false);
   });
-  document.addEventListener('pointermove', (e) => {
-    const mouse = e.pointerType === 'mouse' && !e.buttons;
-    const low = mouse && ctx.current && nearBottom(e) && !showing() && !openDialog() && ctx.get('edgeBottom', true);
-    if (!low) cancel();
-    else if (!showTimer)
-      showTimer = setTimeout(() => {
-        showTimer = 0;
-        if (ctx.current && !openDialog()) show(true, true);
-      }, DWELL);
-    if (showing() && e.pointerType === 'mouse' && !docked()) {
-      if (bar.contains(e.target)) auto = true;
-      if (!auto) return;
-      if (bar.contains(e.target) || nearBottom(e)) stay();
-      else if (!leaveTimer)
-        leaveTimer = setTimeout(() => {
-          leaveTimer = 0;
-          if (!bar.matches(':hover') && !bar.querySelector(':focus-visible')) show(false);
-        }, LEAVE);
-    }
+  edgeReveal(ctx, {
+    side: 'bottom',
+    dwell: DWELL,
+    allow: () => !!ctx.current && !showing() && !openDialog() && ctx.get('edgeBottom', true),
+    near: nearBottom,
+    open: () => show(true, true),
   });
-  document.addEventListener('pointerout', (e) => {
-    if (!e.relatedTarget) cancel();
+  document.addEventListener('pointermove', (e) => {
+    if (!showing() || e.pointerType !== 'mouse' || docked()) return;
+    if (bar.contains(e.target)) auto = true;
+    if (auto) leaving.watch(e);
   });
   // ---- 固定：停靠在阅读区底部常显，阅读区让出它的高度（--cbpin）。
   const PIN = 'cbPin';

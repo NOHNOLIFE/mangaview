@@ -1,11 +1,11 @@
 // 右侧缩略图栏的开合：常驻停靠 / 浮动弹出（preview），右缘呼出与移开收起，拖动调宽。
 import { get, put } from '../core/prefs.mjs';
-import { $, fade, showing } from '../ui/dom.mjs';
+import { $, fade, showing, openDialog } from '../ui/dom.mjs';
 import { current } from './session.mjs';
 import { SIDE_MIN } from '../marks/dock.mjs';
+import { edgeReveal } from './edge.mjs';
 let ctx;
 export let pinned = false;
-let edgeTimer = 0;
 // 临时弹出时浮在正文上方；常驻时停靠在右侧，正文让出宽度，不被遮挡。
 export function preview(open) {
   const panel = $('panel'),
@@ -31,10 +31,6 @@ export function togglePinned() {
 // 鼠标贴近右缘停留 SIDE_DWELL 毫秒即弹出缩略图栏，离开后自动收起；左侧书架书签相同。
 // 两侧栏拖宽度的下限是同一个 SIDE_MIN（书架书签栏单列格子的最小宽度，定义在 marks/dock.mjs）。
 const SIDE_DWELL = 150;
-function cancelEdge() {
-  clearTimeout(edgeTimer);
-  edgeTimer = 0;
-}
 let resizing = false;
 function setWidth(value) {
   const w = Math.max(SIDE_MIN, Math.min(innerWidth * 0.55, value));
@@ -45,22 +41,13 @@ const grip = $('grip');
 export function install(c) {
   ctx = c;
   pinned = get('preview', false);
+  edgeReveal(ctx, {
+    side: 'right',
+    dwell: SIDE_DWELL,
+    allow: () => !!current && !pinned && ctx.get('edgeRight', true) && !showing($('panel')) && !openDialog(),
+    open: () => preview(true),
+  });
   document.addEventListener('pointermove', (e) => {
-    const near =
-      e.pointerType === 'mouse' &&
-      !e.buttons &&
-      current &&
-      !pinned &&
-      get('edgeRight', true) &&
-      !showing($('panel')) &&
-      ctx.atEdge('right', e) &&
-      !document.querySelector('dialog[open]');
-    if (!near) cancelEdge();
-    else if (!edgeTimer)
-      edgeTimer = setTimeout(() => {
-        edgeTimer = 0;
-        if (!pinned && !document.querySelector('dialog[open]')) preview(true);
-      }, SIDE_DWELL);
     // 窄条在静止的指针下弹出时浏览器未必补发 pointerenter，之后也就没有 pointerleave：指针已离开窄条和右缘就直接收起。
     if (
       e.pointerType === 'mouse' &&
@@ -71,9 +58,6 @@ export function install(c) {
       !$('panel').contains(e.target)
     )
       preview(false);
-  });
-  document.addEventListener('pointerout', (e) => {
-    if (!e.relatedTarget) cancelEdge();
   });
   $('panel').onpointerleave = () => {
     if (!pinned && !resizing) preview(false);

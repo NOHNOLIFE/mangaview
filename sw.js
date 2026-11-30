@@ -102,6 +102,7 @@ const shell = [
     'src/reader/controlbar-dial.mjs',
     'src/reader/controlbar.css',
     'src/reader/controlbar.mjs',
+    'src/reader/edge.mjs',
     'src/reader/engine.mjs',
     'src/reader/filebar.css',
     'src/reader/filebar.mjs',

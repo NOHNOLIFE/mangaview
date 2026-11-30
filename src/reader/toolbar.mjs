@@ -3,8 +3,9 @@
 // 点击或 Enter / 空格打开书架页（工具栏里没有单独的「书架」按钮，键盘另有 B）；按钮文字不可选中，完整书名在悬停提示里。
 // 底部总控栏见 controlbar.mjs；T 同时开关两者（keys.mjs）。
 import { extend } from '../core/lang.mjs';
-import { $, fade, showing } from '../ui/dom.mjs';
+import { $, fade, showing, openDialog } from '../ui/dom.mjs';
 import { updateProgress } from './shell.mjs';
+import { edgeReveal, leaveWatch, cachedInset } from './edge.mjs';
 extend({
   tbEdgeTop: [
     'Show tools at the top edge',
@@ -71,9 +72,8 @@ export function install(ctx) {
     }
   };
   new ResizeObserver(edges).observe(bar);
-  const dialog = () => document.querySelector('dialog[open]');
   // 顶缘：窗口控件覆盖区（--top）以下的边缘触发区内。菜单按钮平时不可见，但位置仍在左上角（--top + 8px）。
-  const topInset = () => tab.getBoundingClientRect().top - 8;
+  const topInset = cachedInset(() => tab.getBoundingClientRect().top - 8);
   // 正在显示的侧栏（常驻或浮动弹出）顶部是它们的头部行（含“打开全屏”按钮），这一段不算顶缘，避免在按钮上停留时误弹工具栏。
   const sides = [$('panel'), $('shelfmarks')];
   const overSide = (x) =>
@@ -82,17 +82,15 @@ export function install(ctx) {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right;
     });
-  let edgeTimer = 0,
-    leaveTimer = 0,
-    auto = false;
-  const cancel = () => {
-      clearTimeout(edgeTimer);
-      edgeTimer = 0;
-    },
-    stay = () => {
-      clearTimeout(leaveTimer);
-      leaveTimer = 0;
-    };
+  let auto = false;
+  // 指针移开后延时收起（只收由边缘呼出的）；在工具栏上就保持。
+  const leaving = leaveWatch({
+    leave: LEAVE,
+    inside: (e) => toolbar.contains(e.target),
+    idle: () => !toolbar.matches(':hover') && !toolbar.querySelector(':focus-visible'),
+    close: () => ctx.showBar(false),
+  });
+  const { stay } = leaving;
   new MutationObserver(() => {
     if (bar.hidden) {
       auto = false;
@@ -103,37 +101,20 @@ export function install(ctx) {
     }
   }).observe(bar, { attributes: true, attributeFilter: ['hidden'] });
 
-  document.addEventListener('pointermove', (e) => {
-    const mouse = e.pointerType === 'mouse' && !e.buttons;
-    // 顶缘弹出工具栏
-    const near =
-      mouse &&
-      ctx.atEdge('top', e, topInset()) &&
-      bar.hidden &&
-      !dialog() &&
-      !overSide(e.clientX) &&
-      ctx.get('edgeTop', true);
-    if (!near) cancel();
-    else if (!edgeTimer)
-      edgeTimer = setTimeout(() => {
-        edgeTimer = 0;
-        if (bar.hidden && !dialog()) {
-          ctx.showBar(true);
-          auto = true;
-        }
-      }, DWELL);
-    // 面板在指针下方出现时浏览器未必补发 pointerenter，指针直接移走就收不到 pointerleave，这里兜底收起。
-    if (auto && !bar.hidden && e.pointerType === 'mouse') {
-      if (toolbar.contains(e.target)) stay();
-      else if (!leaveTimer)
-        leaveTimer = setTimeout(() => {
-          leaveTimer = 0;
-          if (!toolbar.matches(':hover') && !toolbar.querySelector(':focus-visible')) ctx.showBar(false);
-        }, LEAVE);
-    }
+  // 顶缘弹出工具栏
+  edgeReveal(ctx, {
+    side: 'top',
+    dwell: DWELL,
+    allow: () => bar.hidden && !openDialog() && ctx.get('edgeTop', true),
+    near: (e) => ctx.atEdge('top', e, topInset()) && !overSide(e.clientX),
+    open() {
+      ctx.showBar(true);
+      auto = true;
+    },
   });
-  document.addEventListener('pointerout', (e) => {
-    if (!e.relatedTarget) cancel();
+  // 面板在指针下方出现时浏览器未必补发 pointerenter，指针直接移走就收不到 pointerleave，这里兜底收起。
+  document.addEventListener('pointermove', (e) => {
+    if (auto && !bar.hidden && e.pointerType === 'mouse') leaving.watch(e);
   });
   // 名称区：打开书架。
   const openShelf = () => ctx.actions.shelf?.();
