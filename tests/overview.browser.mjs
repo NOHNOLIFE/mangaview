@@ -700,25 +700,15 @@ try {
   await wait(closed);
   assert.equal(await js('document.body.classList.contains("docked")'), true, 'Docked strip stays');
   // 两个侧栏的最小宽度一致（marks/dock.mjs 的 SIDE_MIN）：保存的过小宽度在读取时也被夹住。
-  // 同时：旧版共用的 ovLayout 为瀑布流时，还没有自己的值的界面沿用瀑布流，之后删掉旧键。
-  await js(
-    `localStorage.setItem('mv2:width','60');localStorage.setItem('mv2:shelfmarksWidth','60');localStorage.setItem('mv2:ovLayout','"masonry"');localStorage.removeItem('mv2:ovMarksView')`,
-  );
+  await js(`localStorage.setItem('mv2:width','60');localStorage.setItem('mv2:shelfmarksWidth','60');`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Short'`));
-  assert.deepEqual(
-    await js(`['ovLayout','ovPagesView','ovMarksView'].map(k=>localStorage.getItem('mv2:'+k))`),
-    [null, '"fit"', '"masonry"'],
-    'Old shared layout carried over once',
-  );
   assert.deepEqual(
     await js(
       'import("./src/marks/dock.mjs").then(m=>[document.getElementById("panel").offsetWidth,document.getElementById("shelfmarks").offsetWidth,m.SIDE_MIN,m.SIDE_MIN])',
     ).then((a) => [a[0] - a[2], a[1] - a[3]]),
     [0, 0],
   );
-  // 旧版的两个开关已不存在。
-  assert.equal(await js(`localStorage.getItem('mv2:overview')??localStorage.getItem('mv2:smOverview')`), null);
   // 全屏界面标题行的书架按钮 / B：书架盖在上层，全屏界面不关闭；书架里切书，全屏缩略图跟着换书；关闭书架回到全屏界面，焦点回到列表。
   const ovTop = (id) =>
     js(

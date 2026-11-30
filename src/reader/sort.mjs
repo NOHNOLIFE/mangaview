@@ -58,7 +58,6 @@ export async function arrange(book, manual = false, anchor) {
   if (!override && mode === 'shuffle') book.shuffleRevision = defaultSort.revision;
   else delete book.shuffleRevision;
   book.sortMode = mode;
-  delete book.random;
   if (book === current) {
     reloadView(anchor);
     savePos();

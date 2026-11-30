@@ -650,7 +650,7 @@ try {
   // ---- 偏好：全部登记为设置类（「还原默认设置」重置），持久化，别的窗口改动即时生效。
   assert.equal(
     await js(
-      `import('./src/core/prefs.mjs').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','sectionsImage','sectionsMedia'].every(k=>m.prefs.has(k))&&!m.prefs.has('crossBook')&&!m.prefs.has('sectionsOnly'))`,
+      `import('./src/core/prefs.mjs').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','sectionsImage','sectionsMedia'].every(k=>m.prefs.has(k)))`,
     ),
     true,
   );
@@ -670,26 +670,13 @@ try {
       `[${B('mode-media')}.getAttribute('aria-pressed'),${B('scrollRate')}.textContent,${B('loop')}.dataset.loop,${B('single')}.getAttribute('aria-pressed'),String(${B('sections')}.classList.contains('exit')),${B('playRate')}.textContent,el('03 b.wav').playbackRate]`,
     );
   assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', '0.8', 0.8], 'Synced from another window');
-  // 旧偏好：开着「跨书」的读作跨书循环；旧的跨书、循环、播放顺序键读入后删除，不报错。
-  await js(
-    `localStorage.removeItem('mv2:loopMode');localStorage.setItem('mv2:crossBook','true');localStorage.setItem('mv2:playLoop','true');localStorage.setItem('mv2:playOrder','"shuffle"')`,
-  );
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Deck'`), 'reloaded');
   await js(MEDIA_FIXTURES);
   await js(helpers);
   assert.ok(await js(`toPage('03 b.wav')`));
   await wait(() => js(`el('03 b.wav')?.readyState>=1`));
-  assert.deepEqual(
-    await state(),
-    ['true', '2.0', 'books', 'true', 'true', '0.8', 0.8],
-    'Remembered after reloading; the old cross-book switch reads as the cross-book loop',
-  );
-  assert.deepEqual(
-    await js(`['loopMode','crossBook','playLoop','playOrder'].map(k=>localStorage.getItem('mv2:'+k))`),
-    ['"books"', null, null, null],
-    'Old keys replaced',
-  );
+  assert.deepEqual(await state(), ['true', '2.0', 'file', 'true', 'true', '0.8', 0.8], 'Remembered after reloading');
   for (const k of ['playMode', 'scrollRate', 'loopMode', 'singleFile', 'sectionsImage', 'sectionsMedia', 'playRate'])
     await storage(k, null);
   assert.deepEqual(await state(), ['false', '1.0', 'book', 'false', 'false', '1.0', 1], 'Back to the defaults');

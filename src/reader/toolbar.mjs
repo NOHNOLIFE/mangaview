@@ -52,7 +52,6 @@ export function install(ctx) {
   const sync = () => {
     for (const el of bar.querySelectorAll('[data-optional]')) el.hidden = !ctx.actions[el.dataset.act];
   };
-  ctx.dropKey('toolbarColumns'); // 旧版的单列 / 双列设置
 
   // 按钮只显示图标（操作栏放不下时也只显示图标）：把（已本地化的）文字写进 title 作为悬停提示，切换语言时同步。
   const tips = () => {

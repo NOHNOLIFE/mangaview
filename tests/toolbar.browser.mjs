@@ -399,10 +399,10 @@ try {
   await move(400, height - 3);
   await delay(400);
   assert.equal(await js('controlbar.hidden'), true, 'edgeBottom off disables the bottom bar');
-  // 旧版的单列 / 双列设置被清除；面板避开窗口控件覆盖区（--top），窄窗口时换行，内容不超出面板和窗口。
-  await js(`localStorage.setItem('mv2:toolbarColumns','2');localStorage.removeItem('mv2:edgeBottom')`);
+  // 面板避开窗口控件覆盖区（--top），窄窗口时换行，内容不超出面板和窗口。
+  await js(`localStorage.removeItem('mv2:edgeBottom')`);
   await cdp('Page.reload');
-  await wait(() => js(`bookTitle.textContent==='Toolbar book'&&localStorage.getItem('mv2:toolbarColumns')===null`));
+  await wait(() => js(`bookTitle.textContent==='Toolbar book'`));
   await js('tab.click()');
   await wait(() => js('!bar.hidden'));
   await js(`document.documentElement.style.setProperty('--top','40px')`);

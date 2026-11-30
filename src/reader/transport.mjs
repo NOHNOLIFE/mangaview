@@ -2,8 +2,7 @@
 // - 设置类偏好（ctx.prefs.sync：跨窗口即时同步，「还原默认设置」重置）：模式 mode（'comic' 漫画 | 'mixed' 混合 | 'media' 影音，默认混合）、
 //   滚动速率 scrollRate、播放速率 playRate、单文件模式 single、循环 loop（键 'loopMode'：'file' 单文件 | 'book' 本书〔默认〕| 'books' 跨书，
 //   core/control.mjs loopOf；没有"不循环"）、两个折叠模式开关：图片折叠模式 sectionsImage、影音折叠模式 sectionsMedia（可只开一个或都开，规则见 core/fold.mjs）。
-//   各有 setXxx(值)。旧偏好「跨书」crossBook（开着读作跨书循环）、「循环」playLoop、「播放顺序」playOrder 读入后删除，不再使用；
-//   旧偏好 sectionsOnly（旧版的单个开关）为真时读作两个开关都开，读入后删除。
+//   各有 setXxx(值)。
 // - running：是否在自动滚动（总控栏的大按钮「自动滚动」处于运行状态），每个窗口独立、不记忆。
 // - 运行由各模式的驱动器完成：drive(模式, {start(), stop()}) 登记（漫画、混合在 reader/engine.mjs，影音在 media/driver.mjs）；
 //   start() / stop() / toggle() 调当前模式的驱动器，尚未登记驱动器的模式退回使用 'media' 驱动器。start() 返回 false 表示没有可运行的内容（running 保持 false）。
@@ -23,23 +22,15 @@ const FIELDS = {
   scrollRate: ['scrollRate', (v) => rateOf(v, 'scroll')],
   playRate: ['playRate', (v) => rateOf(v, 'play')],
   single: ['singleFile', (v) => v === true],
-  loop: ['loopMode', (v) => loopOf(v)],
+  loop: ['loopMode', loopOf],
   sectionsImage: ['sectionsImage', (v) => v === true],
   sectionsMedia: ['sectionsMedia', (v) => v === true],
 };
-const SECTIONS = ['sectionsImage', 'sectionsMedia'];
 
 export function install(ctx) {
   const { get, put } = ctx;
   const state = { running: false };
   for (const [field, [key, norm]] of Object.entries(FIELDS)) state[field] = norm(get(key, null));
-  // 旧偏好：开着「跨书」的读作跨书循环（写入新键），旧键删除。
-  if (get('loopMode', null) == null && get('crossBook', null) === true)
-    put('loopMode', (state.loop = loopOf(null, true)));
-  if (get('sectionsOnly', null) === true)
-    for (const f of SECTIONS) if (get(FIELDS[f][0], null) == null) put(FIELDS[f][0], (state[f] = true));
-  for (const old of ['crossBook', 'playLoop', 'playOrder', 'sectionsOnly'])
-    if (get(old, null) != null) ctx.dropKey(old);
   const drivers = new Map();
   let active = null; // 正在运行的驱动器名
   const effective = () => (drivers.has(state.mode) ? state.mode : 'media');

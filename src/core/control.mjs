@@ -9,7 +9,7 @@ export const RATES = {
   play: { min: 0.5, max: 3, presets: [0.8, 1, 1.2, 1.5, 2] },
 };
 export const RATE_STEP = 0.1;
-// 读入的速率：不是正数时为 1，按 0.1 取整并夹在范围内（旧版本存下的 0.25、1.75 等读入时随之取整）。
+// 读入的速率：不是正数时为 1，按 0.1 取整并夹在范围内。
 export function rateOf(v, kind) {
   const r = RATES[kind],
     n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
@@ -40,10 +40,9 @@ export function arrange(zone, compact) {
   return { row: [...keep, 'more'], more: all.filter((id) => id !== '|' && !keep.includes(id)) };
 }
 // 循环（总控栏的轮换按钮，设置类偏好 'loopMode'）：'file' 单文件循环、'book' 本书循环（默认）、'books' 跨书循环，没有"不循环"。
-// 点击按 LOOPS 的顺序轮换（滚动模式按 MODES 的顺序，轮换见 ui/cycle.mjs 的 step）。读入：合法值原样；否则看旧偏好「跨书」（crossBook，已不再使用）：
-// 开着为跨书循环，其余为本书循环。
+// 点击按 LOOPS 的顺序轮换（滚动模式按 MODES 的顺序，轮换见 ui/cycle.mjs 的 step）。读入：合法值原样，其余为本书循环。
 export const LOOPS = ['file', 'book', 'books'];
-export const loopOf = (v, crossBook = false) => (LOOPS.includes(v) ? v : crossBook === true ? 'books' : 'book');
+export const loopOf = (v) => (LOOPS.includes(v) ? v : 'book');
 // 变暗并禁用的控件（不隐藏、不移动）：书里没有视频、音频且没有当前曲目（后台播放的文件，可以在别的书里）时右区除字幕外全部
 // （上一个 / 下一个媒体、播放速率、音量）；影音模式下滚动速率。
 // 「自动滚动」大按钮任何模式、有无图片和媒体都可用（没有可看的内容时由开始时的检查提示）；右区不随滚动模式禁用；
