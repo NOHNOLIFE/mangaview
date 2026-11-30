@@ -425,11 +425,9 @@ try {
     `(async()=>{const b=bookOf('Alpha');window.oldMarks=b.bookmarks;b.bookmarks=[{id:'qm1',name:'05 b.wav',t:0.5,at:1,label:'x'},{id:'qm3',name:'05 b.wav',t:1.5,at:4,label:'v'},{id:'qm2',name:'02 song.wav',t:0.2,at:2,label:'y',end:{name:'02 song.wav',t:1,at:3,label:'z'}}];qev=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   assert.deepEqual(
-    await js(
-      `[mvCtx.media.queue.items().map(x=>x.page.name+':'+x.marks+':'+x.count+':'+x.filtered),qev.includes('list')]`,
-    ),
-    [['02 song.wav:section:1:false', '04 clip.webm:none:0:true', '05 b.wav:mark:2:false'], true],
-    'Marks and the bookmark count per item; bookmarked ones pass the filter',
+    await js(`[mvCtx.media.queue.items().map(x=>x.page.name+':'+x.marks+':'+x.filtered),qev.includes('list')]`),
+    [['02 song.wav:section:false', '04 clip.webm:none:true', '05 b.wav:mark:false'], true],
+    'Marks per item; bookmarked ones pass the filter',
   );
   await js(`mvCtx.media.queue.setMarked(false)`);
   // 收藏列表：只存没有被过滤的项，默认名为第一项所在的书名（跨书时注明本数）；改名、删除；别的窗口的改动经 storage 事件同步。

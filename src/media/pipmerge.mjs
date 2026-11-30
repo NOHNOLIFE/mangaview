@@ -57,7 +57,6 @@ export function mergeButton(ctx, { root }) {
     });
   const button = ctx.iconButton('merge-bar', t('pipMerge'), () => {
     const m = M();
-    if (!m) return;
     if (m.on) {
       m.set({ on: false });
       h.hide();
@@ -77,19 +76,19 @@ export function mergeButton(ctx, { root }) {
     const b = make('button', 'pip-merge-min', String(n));
     b.type = 'button';
     b.dataset.min = String(n);
-    b.addEventListener('click', () => M()?.set({ minutes: n }));
+    b.addEventListener('click', () => M().set({ minutes: n }));
     noSteal(b);
     mins.append(b);
   }
   force.type = 'button';
   force.append(icon('cut'), make('span'));
-  force.addEventListener('click', () => M()?.set({ force: !M()?.force }));
+  force.addEventListener('click', () => M().set({ force: !M().force }));
   noSteal(force);
   note.hidden = true;
   pop.append(head, mins, force, note);
   root.append(pop);
   const h = hoverPop(button, pop, () => refresh());
-  const unwatch = M()?.watch?.() ?? (() => {});
+  const unwatch = M().watch();
 
   const label = (el, s) => {
     if (el.title !== s) el.title = s;
@@ -97,7 +96,7 @@ export function mergeButton(ctx, { root }) {
   };
   function refresh(lang = false) {
     const m = M(),
-      on = !!m?.on,
+      on = m.on,
       p = on ? m.pending : null;
     button.setAttribute('aria-pressed', String(on));
     label(
@@ -111,10 +110,10 @@ export function mergeButton(ctx, { root }) {
     }
     if (lang || !head.textContent) head.textContent = t('pipMergeLength');
     for (const b of mins.children) {
-      b.setAttribute('aria-pressed', String(+b.dataset.min === (m?.minutes ?? 30)));
+      b.setAttribute('aria-pressed', String(+b.dataset.min === m.minutes));
       label(b, fmt('pipMergeMin', { n: b.dataset.min }));
     }
-    force.setAttribute('aria-pressed', String(!!m?.force));
+    force.setAttribute('aria-pressed', String(m.force));
     force.lastChild.textContent = t('pipMergeForce');
     label(force, t('pipMergeForceTip'));
     note.hidden = !p;

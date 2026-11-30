@@ -21,7 +21,6 @@ import {
   SIDE,
   SIDE_MIN,
   SIDE_MAX,
-  DOCK_MIN,
 } from '../../src/core/pip.mjs';
 
 test('入口：视频、音频成为当前曲目并在画中画显示，已在画中画的当前曲目再按即关闭；图片只开 / 关窗口', () => {
@@ -80,18 +79,18 @@ test('播放列表的行：跨多本书时每段连续的同一本书前有一�
   );
   assert.deepEqual(r.at, [1, 2, 4, 6]);
   assert.deepEqual(listRows([]), { rows: [], at: [] });
+  const f = [it('A', 1), { ...it('A', 2), folded: true }, { ...it('A', 3), folded: true }, it('B', 1)];
   assert.deepEqual(
-    listRows([{ b: 1 }, { b: 2 }], (x) => x.b).rows.map((x) => x.head ?? '-'),
-    [1, '-', 2, '-'],
-    'Custom book key',
+    listRows(f).rows.map((x) => (x.head ? 'h:' + x.head : x.fold ? 'f' + x.fold : x.i)),
+    ['h:A', 0, 'f2', 'h:B', 3],
+    'Folded items merge into one row',
   );
 });
 
-test('「固定」三段：底部固定（默认）→ 底部和播放列表固定 → 全部隐藏，循环切换；旧值 true 读作底部和播放列表固定', () => {
+test('「固定」三段：底部固定（默认）→ 底部和播放列表固定 → 全部隐藏，循环切换', () => {
   assert.deepEqual(PINS, ['bar', 'all', 'none']);
-  assert.equal(pinMode(true), 'all', 'The old pinned value');
-  assert.equal(pinMode(false), 'bar', 'The old unpinned value reads as the default');
-  for (const v of [null, undefined, 'x', 0, {}]) assert.equal(pinMode(v), 'bar', 'Default for ' + String(v));
+  for (const v of [null, undefined, 'x', 0, {}, true, false])
+    assert.equal(pinMode(v), 'bar', 'Default for ' + String(v));
   assert.equal(pinMode('none'), 'none');
   assert.equal(pinMode('all'), 'all');
   assert.deepEqual(pinParts('bar'), { dock: true, list: false });
@@ -102,78 +101,51 @@ test('「固定」三段：底部固定（默认）→ 底部和播放列表固�
 test('切换固定时窗口尺寸的变化：任意两段之间内容区保持不变，列表只在会停靠时计入宽度', () => {
   const o = { side: 220, dock: 112, stageMin: 200 };
   assert.deepEqual(
-    pinResize({ from: 'none', to: 'all', width: 480, height: 480, ...o }),
-    { dw: 220, dh: 112, width: 700, height: 592 },
+    pinResize({ from: 'none', to: 'all', width: 480, ...o }),
+    { dw: 220, dh: 112 },
     'All hidden → both pinned',
   );
   assert.deepEqual(
-    pinResize({ from: 'all', to: 'none', width: 700, height: 592, ...o }),
-    { dw: -220, dh: -112, width: 480, height: 480 },
+    pinResize({ from: 'all', to: 'none', width: 700, ...o }),
+    { dw: -220, dh: -112 },
     'Both pinned → all hidden gives it back',
   );
   assert.deepEqual(
-    pinResize({ from: 'bar', to: 'all', width: 480, height: 592, ...o }),
-    { dw: 220, dh: 0, width: 700, height: 592 },
+    pinResize({ from: 'bar', to: 'all', width: 480, ...o }),
+    { dw: 220, dh: 0 },
     'Controls pinned → the list docks too: only the width grows',
   );
   assert.deepEqual(
-    pinResize({ from: 'none', to: 'bar', width: 480, height: 480, ...o }),
-    { dw: 0, dh: 112, width: 480, height: 592 },
+    pinResize({ from: 'none', to: 'bar', width: 480, ...o }),
+    { dw: 0, dh: 112 },
     'All hidden → controls pinned: only the height grows',
   );
-  assert.deepEqual(pinResize({ from: 'bar', to: 'none', width: 480, height: 592, ...o }), {
-    dw: 0,
-    dh: -112,
-    width: 480,
-    height: 480,
-  });
-  assert.deepEqual(pinResize({ from: 'all', to: 'bar', width: 700, height: 592, ...o }), {
-    dw: -220,
-    dh: 0,
-    width: 480,
-    height: 592,
-  });
-  assert.deepEqual(pinResize({ from: 'bar', to: 'bar', width: 480, height: 480, ...o }), {
-    dw: 0,
-    dh: 0,
-    width: 480,
-    height: 480,
-  });
+  assert.deepEqual(pinResize({ from: 'bar', to: 'none', width: 480, ...o }), { dw: 0, dh: -112 });
+  assert.deepEqual(pinResize({ from: 'all', to: 'bar', width: 700, ...o }), { dw: -220, dh: 0 });
+  assert.deepEqual(pinResize({ from: 'bar', to: 'bar', width: 480, ...o }), { dw: 0, dh: 0 });
   assert.deepEqual(
-    pinResize({ from: 'none', to: 'all', width: 150, height: 300, side: 220, dock: 76, stageMin: 200 }),
-    { dw: 0, dh: 76, width: 150, height: 376 },
+    pinResize({ from: 'none', to: 'all', width: 150, side: 220, dock: 76, stageMin: 200 }),
+    { dw: 0, dh: 76 },
     'Still too narrow to dock: the list floats, the width stays',
   );
   assert.deepEqual(
-    pinResize({ from: 'all', to: 'none', width: 360, height: 400, ...o }),
-    { dw: 0, dh: -112, width: 360, height: 288 },
+    pinResize({ from: 'all', to: 'none', width: 360, ...o }),
+    { dw: 0, dh: -112 },
     'The list was floating: only the height changes',
   );
   assert.equal(
-    pinResize({ from: 'bar', to: 'all', width: 200, height: 200, side: 220, dock: 0, stageMin: 200 }).dw,
+    pinResize({ from: 'bar', to: 'all', width: 200, side: 220, dock: 0, stageMin: 200 }).dw,
     220,
     'Exactly wide enough',
   );
-  assert.deepEqual(pinResize({ from: 'all', to: 'none', width: 10, height: 10, dock: 40, side: 220, stageMin: 200 }), {
-    dw: 0,
-    dh: -40,
-    width: 10,
-    height: 0,
-  });
-  assert.equal(pinResize({ from: 'bar', to: 'all', width: 480, height: 480 }).dw, SIDE, 'Defaults');
-  assert.equal(
-    pinResize({ from: true, to: 'none', width: 700, height: 480 }).dw,
-    -SIDE,
-    'Old values read like pinMode',
-  );
-  assert.ok(DOCK_MIN > SIDE);
+  assert.equal(pinResize({ from: 'bar', to: 'all', width: 480 }).dw, SIDE, 'Defaults');
   assert.deepEqual(
-    pinResize({ from: 'none', to: 'all', width: 300, height: 300, side: 320, dock: 100 }),
-    { dw: 320, dh: 100, width: 620, height: 400 },
+    pinResize({ from: 'none', to: 'all', width: 300, side: 320, dock: 100 }),
+    { dw: 320, dh: 100 },
     'A wider list counts with its own width',
   );
   assert.equal(
-    pinResize({ from: 'all', to: 'bar', width: 500, height: 400, side: 320, dock: 100 }).dw,
+    pinResize({ from: 'all', to: 'bar', width: 500, side: 320, dock: 100 }).dw,
     0,
     'Too narrow for a wide list',
   );
@@ -231,7 +203,7 @@ test('列表宽度：夹在上下限之内，内容区留够宽度才停靠，�
   assert.ok(docks(420, 220));
   assert.ok(!docks(419, 220));
   assert.ok(docks(520, 320) && !docks(500, 320));
-  assert.equal(docks(DOCK_MIN), true, 'Defaults');
+  assert.equal(docks(SIDE + 200), true, 'Defaults');
   assert.equal(sideRoom(500, true), 300, 'Docked: the content keeps its minimum');
   assert.equal(sideRoom(900, true), SIDE_MAX);
   assert.equal(sideRoom(300, true), SIDE_MIN, 'Never below the minimum');

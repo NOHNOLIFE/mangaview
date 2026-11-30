@@ -234,7 +234,7 @@ export function install(ctx) {
       }
     }
     // 播放器：当前曲目的（与主窗口的当前文件无关），没有为 null。
-    const tp = () => M().track?.() ?? null;
+    const tp = () => M().track() ?? null;
 
     // ---- DOM
     // 按钮：鼠标点击不夺焦点（之后按空格仍是播放 / 暂停，不会再点一次它）；键盘仍可 Tab 聚焦。
@@ -461,7 +461,6 @@ export function install(ctx) {
         from,
         to: next,
         width: win.innerWidth,
-        height: win.innerHeight,
         side: L.width(),
         dock: dock.offsetHeight,
         stageMin: STAGE_MIN,
@@ -608,7 +607,7 @@ export function install(ctx) {
     function stopHold() {
       if (!holding) return;
       holding = null;
-      ctx.pageHold?.stop();
+      ctx.pageHold.stop();
     }
     function down(e) {
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -622,7 +621,7 @@ export function install(ctx) {
       } else if (['arrowleft', 'arrowright', 'a', 'd'].includes(low)) {
         if (!e.repeat && !holding && Q().track()) {
           holding = e.code;
-          ctx.pageHold?.start(low === 'arrowleft' || low === 'a' ? -1 : 1, tp(), hud);
+          ctx.pageHold.start(low === 'arrowleft' || low === 'a' ? -1 : 1, tp(), hud);
         }
       } else if (low === 'arrowup' || low === 'arrowdown') {
         L.move(low === 'arrowup' ? -1 : 1);
@@ -663,7 +662,6 @@ export function install(ctx) {
     }
     function labels() {
       for (const b of root.querySelectorAll('button[data-label]')) setLabel(b, b.dataset.label);
-      for (const b of root.querySelectorAll('button[data-text]')) b.textContent = t(b.dataset.text);
       relabel(root);
       pinCycle.sync();
       scopeCycle.sync();

@@ -184,7 +184,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     hovering = false,
     scrolled = 0; // 用户上次滚动列表的时间
   const shown = new Map(); // 项的页对象 / 小标题的键 → 行元素
-  const card = ctx.fileCard?.within?.(win, { thumb: true }) ?? null;
+  const card = ctx.fileCard.within(win, { thumb: true });
   function itemRow(it) {
     const r = make('div', 'pip-item'),
       full = shownName(it.page),
@@ -211,7 +211,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   }
   // 标记位：有书签时是缩略图的书签角标（ctx.marks.badge，只有图标、不带数量），没有时是类型图标；情况变了才重建。
   function marks(slot, it) {
-    const mark = it.marks !== 'none' && !!ctx.marks?.badge,
+    const mark = it.marks !== 'none',
       k = mark ? it.marks : it.kind;
     if (slot.dataset.marks === k) return;
     slot.dataset.marks = k;
@@ -346,7 +346,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     }
     paintRows();
     const r = shown.get(items[sel].page);
-    if (byKey && r && card) {
+    if (byKey && r) {
       if (isRevealed()) card.show(r, { book: items[sel].book, page: items[sel].page });
       else keyCard = items[sel].page;
     }
@@ -380,15 +380,14 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     if (r && sel !== +r.dataset.i) select(+r.dataset.i, false);
   });
   list.addEventListener('pointerleave', () => (hovering = false));
-  cardHook =
-    card?.attach(
-      list,
-      (el) => {
-        const r = el.closest('.pip-item');
-        return r?.item && list.contains(r) ? { el: r, book: r.item.book, page: r.item.page } : null;
-      },
-      { ready: isRevealed },
-    ) ?? null;
+  cardHook = card.attach(
+    list,
+    (el) => {
+      const r = el.closest('.pip-item');
+      return r?.item && list.contains(r) ? { el: r, book: r.item.book, page: r.item.page } : null;
+    },
+    { ready: isRevealed },
+  );
   const sizes = new win.ResizeObserver(() => {
     paintRows();
     if (docked() !== side.classList.contains('revealed') && !peek.shown()) settle();
@@ -435,7 +434,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     destroy() {
       lists.delete(relist);
       clearTimeout(shownTimer);
-      card?.hide();
+      card.hide();
       sizes.disconnect();
       panelSize.disconnect();
     },

@@ -30,7 +30,7 @@
 //   跨书范围进入阅读列表里首项所在书的上一本（它的最后一个可接续项）/ 末项所在书的下一本（第一个），已在列表里就不替换（同接续）。
 //   当前曲目不在列表里（如自动滚动播放的）时先把列表换成它所在的书。
 // - 设置类偏好（ctx.prefs.sync：跨窗口同步，「还原默认设置」重置）：循环范围 'playScope'（'file' 单文件 | 'list' 列表〔默认〕| 'books' 跨书，
-//   都循环；旧值 'book' 读作列表）、类型 'playTypes'（'audio' / 'video' 的子集，空为不限，默认不限）、只含书签 'playMarked'（默认关）。
+//   都循环）、类型 'playTypes'（'audio' / 'video' 的子集，空为不限，默认不限）、只含书签 'playMarked'（默认关）。
 //   它们的按钮和列表本身在画中画窗口里；不支持画中画的浏览器按已保存的偏好（默认值）接续。
 // - 收藏列表：存在 localStorage 的 'playlists'（用户数据：不随「还原默认设置」清除，随备份导出、导入时按 id 合并，见 panels/backup.mjs），
 //   别的窗口改了经 'storage' 事件同步。每个收藏是 {id, name, items: [{book: 书的 id, page: 页名}]}，保存后不随临时列表变化，可以改名、删除、
@@ -39,9 +39,9 @@
 //   或清空（空白列表）时脱离当前收藏。
 //
 // 接口 ctx.media.queue（列表界面只调用它）：
-// - items() → [{book, page, kind, current, filtered, marks, count}]：列表的项，按列表顺序（播不了的不在其中）。book 所在的书、page 文件（页对象）、
-//   kind 'video' | 'audio'、current 是当前曲目、filtered 被过滤、marks 书签情况：'none' 没有 | 'mark' 有书签 | 'section' 有区段书签，
-//   count 书签数（区段书签不另计，与缩略图的书签角标相同），join 与生效列表里前 / 后一项在同一个合并段里（'up' | 'down' | 'both'，合并关着为 null，merge.mjs join）。
+// - items() → [{book, page, kind, current, filtered, folded, join, marks}]：列表的项，按列表顺序（播不了的不在其中）。book 所在的书、page 文件（页对象）、
+//   kind 'video' | 'audio'、current 是当前曲目、filtered 被过滤、folded 被折叠（影音折叠模式，当前曲目除外）、marks 书签情况：'none' 没有 | 'mark' 有书签 | 'section' 有区段书签，
+//   join 与生效列表里前 / 后一项在同一个合并段里（'up' | 'down' | 'both'，合并关着为 null，merge.mjs join）。
 // 合并进度条（ctx.media.merge，merge.mjs，由这里装配）：给它生效的列表 S.routeItems() → [{book, page}]（路线：播得了、没被过滤、没被折叠）
 // 与 S.playItem(书, 页, {time, play, hop})（播放某一项，不在列表里时替换列表）；playAt 优先用它预备好的播放器（S.takeWarm）。
 // - track() → 当前曲目 {book, page, kind, playing, by}（by：'user' 后台播放 | 'scroll' 自动滚动 | 'auto' 自动播放）或 null；playing() → 是否在播放（含等着播放）。
@@ -166,7 +166,7 @@ export function install(ctx, S) {
   // 书签汇总（marks/list.mjs pageMarks：页序号 → {n, start, end, …}），一次调用里每本书只算一次。
   const marksOf = (book, cache) => {
     let m = cache.get(book);
-    if (!m) cache.set(book, (m = ctx.marks?.pages?.(book) ?? new Map()));
+    if (!m) cache.set(book, (m = ctx.marks.pages(book)));
     return m;
   };
   // 每项是否可接续：播得了、没有被过滤；route 为真（路线：播完接续、上一个 / 下一个、移除当前曲目、跨书、载入收藏后的起播）时
@@ -231,7 +231,7 @@ export function install(ctx, S) {
     const kind = pageKind(page);
     if (kind !== 'video' && kind !== 'audio') return null;
     // 合并进度条预备好的播放器（merge.mjs）：已挂源、定位到起点，直接用。
-    const p = S.find(book, page) ?? S.takeWarm?.(book, page) ?? S.build(null, book, page, kind);
+    const p = S.find(book, page) ?? S.takeWarm(book, page) ?? S.build(null, book, page, kind);
     if (p.state === 'failed') return null;
     if (time != null) {
       times.set(page, time);
@@ -257,7 +257,7 @@ export function install(ctx, S) {
     if (p !== S.track) return;
     if (at(p) < 0) replace(p.book);
     // 合并进度条开着、循环范围为单文件：循环当前合并段（段内的下一项，段尾回到段首；merge.mjs）。
-    const m = pref.scope === 'file' ? S.mergeNext?.(p) : null;
+    const m = pref.scope === 'file' ? S.mergeNext(p) : null;
     if (m) return m.same ? restart(p, m.time) : playAt(m.book, m.page, { time: m.time, play: true, hop: true });
     const r = afterEnd({ scope: pref.scope, ok: oks(Q.items, true), cur: place(p) });
     if (r.type === 'replay') return restart(p);
@@ -366,7 +366,6 @@ export function install(ctx, S) {
 
   // ---- 整理顺序、置顶 / 置底（一次性；core/playlist.mjs）：只重排显示出来的项（播得了的；播不了的跟在原来它前面的项之后），
   // 当前曲目、播放状态不变；是在列表基础上的改动（当前收藏随之「已修改」）。都返回是否改了顺序。
-  const bookOf = (e) => e.book;
   function reorder(f) {
     const next = reorderShown(Q.items, (e) => playable(pageOf(e)), f);
     if (next === Q.items) return false;
@@ -377,7 +376,7 @@ export function install(ctx, S) {
   const toEdge = (item, edge, whole) =>
     reorder((vis) => {
       const k = spot(item, vis);
-      return k < 0 ? vis : (whole ? moveRun : moveItem)(vis, k, edge, bookOf);
+      return k < 0 ? vis : (whole ? moveRun : moveItem)(vis, k, edge);
     });
   const byTitle = (a, b) => natural(ctx.title(a), ctx.title(b));
   // 按时间整理要先读盘（文件的修改时间、书的文件夹时间，只读文件元数据、串行），读完再一次排好，读取期间列表不动；再次整理即放弃上一次未完成的。
@@ -390,7 +389,7 @@ export function install(ctx, S) {
       active = () => id === timeJob;
     if (!TIMES.includes(kind)) return true;
     const vis = visible(),
-      books = [...new Set(vis.map(bookOf))].filter((b) => ctx.books.has(b.id) && !ctx.expired?.(b));
+      books = [...new Set(vis.map((e) => e.book))].filter((b) => ctx.books.has(b.id) && !ctx.expired(b));
     if (files)
       for (const book of books) {
         const pages = vis
@@ -402,7 +401,7 @@ export function install(ctx, S) {
         if (!active()) return false;
         if (pages.some((p) => Number.isFinite(p.lastModified)) && ctx.books.has(book.id)) await ctx.persist(book);
       }
-    else await ctx.readFolderTimes?.(books, active); // 书架 shelf/sort.mjs 的文件夹时间（记在书上，显示读取进度）
+    else await ctx.readFolderTimes(books, active); // 书架 shelf/sort.mjs 的文件夹时间（记在书上，显示读取进度）
     return active();
   }
   async function arrangeBooks(kind) {
@@ -411,10 +410,10 @@ export function install(ctx, S) {
       let cmp = kind === 'nameDesc' ? (a, b) => byTitle(b, a) : byTitle;
       if (TIMES.includes(kind)) cmp = timeOrder((b) => b.folderTime, kind === 'timeDesc', byTitle);
       if (kind === 'shelf') {
-        const rank = new Map(ctx.orderBooks([...new Set(vis.map(bookOf))]).map((b, i) => [b, i]));
+        const rank = new Map(ctx.orderBooks([...new Set(vis.map((e) => e.book))]).map((b, i) => [b, i]));
         cmp = (a, b) => rank.get(a) - rank.get(b);
       }
-      return groupBooks(vis, cmp, bookOf);
+      return groupBooks(vis, cmp);
     });
   }
   const byName = nameOrder();
@@ -432,7 +431,7 @@ export function install(ctx, S) {
           : kind === 'nameDesc'
             ? (a, b) => byName(pageOf(b), pageOf(a))
             : (a, b) => byName(pageOf(a), pageOf(b));
-      return sortWithin(vis, cmp, bookOf);
+      return sortWithin(vis, cmp);
     });
   }
   // 空白列表：清空列表并脱离当前收藏；后台播放的当前曲目随之停止、取消（自动滚动、自动播放的媒体不读写列表，不受影响）。返回是否有变化。
@@ -511,7 +510,7 @@ export function install(ctx, S) {
       const found = [];
       for (const x of f.items) {
         const book = ctx.books.get(x.book);
-        if (!book || ctx.expired?.(book)) continue;
+        if (!book || ctx.expired(book)) continue;
         const i = indexOf(book, x.page);
         if (i >= 0 && playable(book.pages[i])) found.push({ book, name: x.page });
       }
@@ -581,7 +580,7 @@ export function install(ctx, S) {
         F = filter(),
         marks = new Map(),
         fold = folder(),
-        merging = !!ctx.media.merge?.on,
+        merging = !!ctx.media.merge.on,
         out = [];
       for (const e of Q.items) {
         const i = indexOf(e.book, e.name),
@@ -599,7 +598,6 @@ export function install(ctx, S) {
           folded: !current && fold(e.book, e.name, i),
           join: merging ? ctx.media.merge.join(e.book, page) : null,
           marks: markKind(m),
-          count: m?.n ?? 0,
         });
       }
       return out;
