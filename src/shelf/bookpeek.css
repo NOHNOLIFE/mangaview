@@ -31,7 +31,7 @@
 }
 .bp-cover.has-cover {
   background-image: var(--cover);
-  background-color: #0e0f11;
+  background-color: var(--bg);
 }
 .bp-cover > span {
   display: -webkit-box;
