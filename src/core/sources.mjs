@@ -138,7 +138,7 @@ function attachPbf(pages, pbfs, put) {
   }
 }
 // 按某个源的最新目录内容（Map(媒体文件名 → .pbf 文件名)）更新它各页的配对。
-export function pairSource(book, s, map) {
+function pairSource(book, s, map) {
   for (const p of allPages(book)) if (keyOf(p) === s.key) bindPbf(p, 'file', map.get(fileOf(p)) ?? null);
 }
 // 读 .pbf 用的 File（只取元数据，内容由调用方按需读取）；没有配对时为 null。经源文件夹或句柄读取的都限时（timed）。

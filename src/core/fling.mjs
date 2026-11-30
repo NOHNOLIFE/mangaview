@@ -69,7 +69,7 @@ export function glide(v, dt) {
 // 慢拖时截止频率低（STEADY_MIN 赫兹，把每秒十来次的手抖滤掉），拖得快时截止频率高（每 1 像素 / 秒加 STEADY_BETA 赫兹），几乎不滞后；
 // 画面落后指针的距离最多约 1 / (2π × STEADY_BETA) 像素（16 像素左右），指针停下后追上，总位移不变。
 // steady(state, v, t)：state 为上一帧的状态（没有时传 null），v 为这一帧的位置，t 为这一帧的时间（毫秒）；返回新的状态，.v 是滤波后的位置。
-export const STEADY_MIN = 1.2,
+const STEADY_MIN = 1.2,
   STEADY_BETA = 0.01,
   STEADY_RATE = 2; // 速度估计自身的截止频率（赫兹）
 const blend = (hz, dt) => 1 / (1 + 1000 / (2 * Math.PI * hz) / dt);
