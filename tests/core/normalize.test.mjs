@@ -1,26 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize } from '../../src/core/normalize.mjs';
+import { newBook, sourceOf, normalize } from '../../src/core/normalize.mjs';
 
-test('补齐默认值、坏的字段置空，单文件夹的写法转为一个源，会话内的标记清掉', () => {
+test('newBook：建书记录的默认值只在这里，传入的字段覆盖默认', () => {
+  const a = newBook(),
+    b = newBook({ title: 'B', place: 'library', rank: 3 });
+  assert.notEqual(a.id, b.id);
+  assert.ok(Number.isFinite(a.added));
+  assert.equal(a.place, 'shelf');
+  assert.equal(a.sortOverride, null);
+  for (const k of ['tags', 'bookmarks', 'mediaPos', 'subPick', 'sources', 'pages']) assert.deepEqual(a[k], [], k);
+  assert.notEqual(a.tags, b.tags, '各本书的数组互不共用');
+  assert.deepEqual([b.title, b.place, b.rank], ['B', 'library', 3]);
+});
+test('sourceOf：一组文件对应的源，路径与句柄有才带', () => {
   const dir = { kind: 'directory' };
-  const b = normalize({
-    id: 'a',
-    title: 'A',
-    path: 'x/A',
-    dir,
-    missing: true,
-    tags: 'bad',
-    pages: [{ name: '1.png' }],
-  });
+  assert.deepEqual(sourceOf({ title: 'A', dir, path: 'x/A', pages: [] }), { key: '', title: 'A', path: 'x/A', dir });
+  assert.deepEqual(sourceOf({ title: 'V1', path: 'V1', pages: [] }, 'V1'), { key: 'V1', title: 'V1', path: 'V1' });
+  assert.deepEqual(sourceOf({ pages: [] }), { key: '', title: null });
+});
+test('读入时：数组字段不是数组就置空，place 取不到认识的值放书架，不补 added', () => {
+  const b = normalize({ id: 'a', place: 'x', tags: 'bad', mediaPos: {}, subPick: null, pages: [{ name: '1.png' }] });
   assert.equal(b.place, 'shelf');
-  assert.ok(Number.isFinite(b.added));
-  assert.deepEqual(b.tags, []);
-  assert.deepEqual(b.bookmarks, []);
-  assert.deepEqual(b.sources, [{ key: '', title: 'A', path: 'x/A', dir }]);
-  assert.equal('dir' in b, false);
-  assert.equal('missing' in b, false);
-  assert.deepEqual(normalize({ id: 'x', sources: 'bad', pages: 3, title: null }).sources, []);
+  assert.equal('added' in b, false);
+  for (const k of ['tags', 'bookmarks', 'mediaPos', 'subPick', 'sources']) assert.deepEqual(b[k], [], k);
+  assert.deepEqual(b.pages, [{ name: '1.png' }]);
+  assert.equal(normalize({ id: 'b', place: 'library' }).place, 'library');
+  assert.deepEqual(normalize({ id: 'x', sources: 'bad', pages: 3 }).sources, []);
   assert.deepEqual(normalize({ id: 'x', pages: 3 }).pages, []);
 });
 test('坏的源和字段跳过；暂存的页放回原位并按书的排序排好', () => {

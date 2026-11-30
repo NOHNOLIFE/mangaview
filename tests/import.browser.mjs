@@ -308,9 +308,9 @@ try {
   assert.equal(await js('dropText.textContent'), '松开即可添加到书架');
   await js(`drag('dragleave',10,10)`);
   assert.ok(await js('dropOverlay.hidden'));
-  // 8. 旧版记录（单个 dir / title / path）和损坏的记录：载入时归一化，不报错、不白屏。
+  // 8. 缺字段的记录（没有 mediaPos / subPick）和损坏的记录：载入时归一化，不报错、不白屏。
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');
-    await library('put',{id:'legacy',title:'Vol 1',dir:await dirOf('m2/Vol 1'),path:'old/Vol 1',pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sortOverride:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',name:'2.svg',f:0,at:1}],added:1});
+    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sortOverride:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',name:'2.svg',f:0,at:1}],added:1});
     await library('put',{id:'broken',title:'Broken',pages:'oops',sources:'bad',parked:5,roots:7,added:2});
     localStorage.setItem('mv2:last',JSON.stringify('legacy'));})()`);
   await reload();

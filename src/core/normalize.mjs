@@ -1,24 +1,39 @@
-// 书目记录的归一化（纯逻辑；读入存储中的记录、新建书时都经它）：补齐默认值、对坏数据做类型防御，清掉只在一次会话内有效的标记。
+// 书目记录：新建（newBook、sourceOf：建书记录只在这里）与读入存储时的归一化（normalize：类型防御，不做版本迁移）。
 import { sortMode, sortedPages } from './model.mjs';
 import { dirOf } from './sources.mjs';
-// place 区分书架 / 书库；tags、bookmarks 随书目保存，导出时一并带走。added：新建的书（shelf/import.mjs）靠它补上添加时间。
-// 单文件夹的写法（shelf/import.mjs 新建书时用）：b.dir / b.title / b.path 转为一个 key 为 '' 的源。
+// 新建一本书的记录，fields 覆盖默认值。place 区分书架 / 书库；tags、bookmarks 随书目保存，导出时一并带走；
+// added 是添加时间；sortOverride 为 null 表示页序跟随默认排序；mediaPos、subPick 是按页记的播放位置与字幕选择（media/）。
+// 不放进 books（调用方 books.set 后 persist）。
+export const newBook = (fields = {}) => ({
+  id: crypto.randomUUID(),
+  added: Date.now(),
+  place: 'shelf',
+  sortOverride: null,
+  tags: [],
+  bookmarks: [],
+  mediaPos: [],
+  subPick: [],
+  sources: [],
+  pages: [],
+  ...fields,
+});
+// 导入的一组文件（sources.mjs 的 scan / handleGroups 等产出的 group）对应的源：key 为卷的 key（单文件夹的书用 ''）。
+export const sourceOf = (group, key = '') => ({
+  key,
+  title: group.title ?? null,
+  ...(group.path && { path: group.path }),
+  ...(group.dir && { dir: group.dir }),
+});
+// 读入存储中的记录时（启动、别的窗口新增的书）：数组字段不是数组就置空，坏的源跳过，place 取不到认识的值就放书架；
 // 找不到的标记只在本次会话有效，载入时清掉并把暂存的页放回原位，由启动时的检查重新判断。
+const LISTS = ['tags', 'bookmarks', 'pages', 'mediaPos', 'subPick', 'sources'];
 export function normalize(b) {
-  b.place ??= 'shelf';
-  b.added ??= Date.now();
-  for (const k of ['tags', 'bookmarks', 'pages']) if (!Array.isArray(b[k])) b[k] = [];
+  if (b.place !== 'library') b.place = 'shelf';
+  for (const k of LISTS) if (!Array.isArray(b[k])) b[k] = [];
   if (b.parked != null && !Array.isArray(b.parked)) delete b.parked;
-  if (!Array.isArray(b.sources))
-    b.sources =
-      b.dir || b.title != null
-        ? [{ key: '', title: b.title ?? null, ...(b.path && { path: b.path }), ...(b.dir && { dir: b.dir }) }]
-        : [];
   b.sources = b.sources.filter((s) => s && typeof s === 'object' && typeof s.key === 'string');
   if (b.roots != null && !Array.isArray(b.roots)) delete b.roots;
   for (const s of b.sources) delete s.missing;
-  delete b.dir;
-  delete b.missing;
   if (b.parked?.length) {
     b.pages = b.pages.concat(b.parked);
     delete b.parked;
