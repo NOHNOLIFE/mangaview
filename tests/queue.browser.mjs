@@ -114,7 +114,7 @@ try {
   assert.ok(Date.now() - t1 < 9000, 'Dead handles are detected quickly at startup');
   assert.match(
     await js('access.querySelector("span").textContent'),
-    /1 → \d+.*4 个/,
+    /4 个.*1 → \d+/,
     'The hint blames the browser update and counts the dead sources',
   );
   await js(

@@ -135,7 +135,7 @@ try {
     await js(
       `[...document.querySelectorAll('#overview .ov-kind')].map(b=>b.getAttribute('aria-label')+':'+b.getAttribute('aria-pressed'))`,
     ),
-    ['Images:false', 'Videos:false', 'Audio:false'],
+    ['Image:false', 'Video:false', 'Audio:false'],
   );
   await kindTap('#overview', 'video');
   await wait(async () => JSON.stringify(await items()) === '[0,2]', 'video only');
@@ -290,7 +290,7 @@ try {
   const flags = await js(
     `['Pics','Mix','Clips',${JSON.stringify(songs)}].map(t=>[...card(t).querySelectorAll('.kind-flag use')].map(u=>u.getAttribute('href')).join()+'|'+(card(t).querySelector('.kind-flag')?.getAttribute('aria-label')??''))`,
   );
-  assert.deepEqual(flags, ['|', '#i-film,#i-music|Videos · Audio', '#i-film|Videos', '#i-music|Audio']);
+  assert.deepEqual(flags, ['|', '#i-film,#i-music|Video · Audio', '#i-film|Video', '#i-music|Audio']);
   await shot('mthumbs-shelf');
 
   // 书架的类型筛选：含有任一所选类型的页即匹配；持久化、计入角标与清除筛选、收起面板时显示生效条件、可存入预设、限定上一本 / 下一本。
@@ -299,8 +299,8 @@ try {
   await js('filterToggle.click()');
   await wait(() => js('!filterPanel.hidden'));
   assert.deepEqual(await js(`[...kindFilter.querySelectorAll('button')].map(b=>b.getAttribute('aria-label'))`), [
-    'Images',
-    'Videos',
+    'Image',
+    'Video',
     'Audio',
   ]);
   await js(`kindFilter.querySelector('[data-kind="audio"]').click()`);
@@ -317,7 +317,7 @@ try {
   );
   await js('filterToggle.click()');
   await wait(() => js('!filterSummary.hidden'));
-  assert.match(await js('filterSummary.textContent'), /Videos \/ Audio/);
+  assert.match(await js('filterSummary.textContent'), /Video \/ Audio/);
   await shot('mthumbs-shelf-filter');
   // 预设记下类型。
   await js('presetBtn.click()');
