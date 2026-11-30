@@ -5,6 +5,9 @@ import {
   whole,
   ofRanges,
   ownLine,
+  clipOf,
+  startIn,
+  EPS,
   length,
   has,
   toAxis,
@@ -126,16 +129,44 @@ test('seeking outside the spans of a file lands inside them (sections)', () => {
   assert.equal(s(99, 70), 55, 'backward but still after the last span');
 });
 
-test('ownLine: 有区段时是区段并集，否则是整个文件（时长未知为空轴）', () => {
+test('clipOf: the time range on the page record, null when it is the whole file or makes no sense', () => {
+  assert.equal(clipOf({ name: 'x' }, 100), null, 'No a / b');
+  assert.deepEqual(clipOf({ a: 5, b: 10 }, 100), { a: 5, b: 10 });
+  assert.deepEqual(clipOf({ a: 5 }, 100), { a: 5, b: 100 }, 'No b: to the end');
+  assert.deepEqual(clipOf({ b: 30 }, 100), { a: 0, b: 30 }, 'No a: from the start');
+  assert.deepEqual(clipOf({ a: 5, b: 500 }, 100), { a: 5, b: 100 }, 'b is capped at the duration');
+  assert.equal(clipOf({ a: 0, b: 100 }, 100), null, 'The whole file');
+  assert.deepEqual(clipOf({ a: 10, b: 10 }, 100), { a: 10, b: 100 }, 'b not after a is ignored: to the end');
+  assert.deepEqual(clipOf({ a: 10, b: 5 }, 100), { a: 10, b: 100 });
+  assert.equal(clipOf({ b: 0 }, 100), null, 'b of 0 is no range');
+  assert.equal(clipOf({ a: 100 }, 100), null, 'Starts at the end');
+  assert.deepEqual(clipOf({ a: 5, b: 10 }, null), { a: 5, b: 10 }, 'Unknown duration: b as given');
+  assert.deepEqual(clipOf({ a: 5 }, null), { a: 5, b: Infinity }, 'Unknown duration and no b');
+  assert.deepEqual(clipOf({ a: 5, b: 10, d: 100 }), { a: 5, b: 10 }, 'The duration defaults to the page record');
+});
+
+test('startIn: a position inside the range stays, anything else starts at the range start', () => {
+  const c = { a: 10, b: 20 };
+  assert.equal(startIn(null, 33), 33, 'No range: unchanged');
+  assert.equal(startIn(c, 12), 12);
+  assert.equal(startIn(c, 10), 10);
+  assert.equal(startIn(c, 0), 10, 'Before the range');
+  assert.equal(startIn(c, 25), 10, 'After the range');
+  assert.equal(startIn(c, 20), 10, 'At the end counts as finished: start over');
+  assert.equal(startIn(c, 20 - EPS / 2), 10);
+  assert.equal(startIn(c, 10 - EPS / 2), 10 - EPS / 2, 'Within EPS of the start');
+});
+
+test('ownLine: a page with a time range has that range as its own axis, otherwise the whole file (unknown duration: empty)', () => {
   const book = { id: 'b' },
     page = { name: 'a.mp4' };
   assert.deepEqual(ownLine(book, page, 100), whole(book, page, 100));
-  assert.deepEqual(ownLine(book, page, 100, []), whole(book, page, 100));
-  const rs = [
-    { a: 5, b: 10 },
-    { a: 20, b: 30 },
-  ];
-  assert.deepEqual(ownLine(book, page, 100, rs), ofRanges(book, page, rs));
-  assert.equal(length(ownLine(book, page, 100, rs)), 15);
   assert.deepEqual(ownLine(book, page, null), EMPTY);
+  const ranged = { name: 'r.mp4', a: 5, b: 30 };
+  assert.deepEqual(ownLine(book, ranged, 100), ofRanges(book, ranged, [{ a: 5, b: 30 }]));
+  assert.equal(length(ownLine(book, ranged, 100)), 25);
+  assert.equal(toAxis(ownLine(book, ranged, 100), book, ranged, 12), 7, 'File time 12 is 7 seconds into the range');
+  assert.equal(toAxis(ownLine(book, ranged, 100), book, ranged, 2), 0, 'Before the range: its start');
+  assert.deepEqual(ownLine(book, ranged, null), ofRanges(book, ranged, [{ a: 5, b: 30 }]), 'b given, duration unknown');
+  assert.deepEqual(ownLine(book, { name: 'o.mp4', a: 5 }, null), EMPTY, 'No b and no duration: no axis');
 });

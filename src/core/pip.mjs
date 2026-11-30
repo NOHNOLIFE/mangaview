@@ -38,36 +38,15 @@ export function askSize(saved, session = null, max = WIN_MAX) {
   return now;
 }
 // 播放列表的行：列表跨多本书时，每段连续的同一本书的项前加一行书名小标题（与项同样的行高，虚拟列表按行计算）；只有一本书时不加。
-// 被折叠的项（项的 folded 为真，影音折叠模式开着时，media/queue.mjs）：连续的几项（可以跨书）合成一行 {fold: 项数, i: 第一项的序号}；
-// 折叠行从新的一本书开始时前面照常有小标题，并进去的别的书不另加；折叠行之后的项与最近的小标题不是同一本书时补一行小标题。
-// items 为列表的项（项的 book 为它所在的书）。返回 {rows, at}：rows 为 {head: 书}、{item: 项, i: 项的序号} 或 {fold, i}，
-// at[i] 为第 i 项所在的行号（被折叠的项为它所在的折叠行）。
+// items 为列表的项（项的 book 为它所在的书）。返回 {rows, at}：rows 为 {head: 书} 或 {item: 项, i: 项的序号}，at[i] 为第 i 项所在的行号。
 export function listRows(items) {
   const many = new Set(items.map((it) => it.book)).size > 1,
     rows = [],
     at = [];
-  let last, headed; // 上一项的书、最近一行小标题的书
+  let last; // 上一项的书
   items.forEach((item, i) => {
-    const b = item.book;
-    if (item.folded) {
-      const r = rows.at(-1);
-      if (r?.fold) r.fold++;
-      else {
-        if (many && (i === 0 || b !== last)) {
-          rows.push({ head: b });
-          headed = b;
-        }
-        rows.push({ fold: 1, i });
-      }
-      last = b;
-      at.push(rows.length - 1);
-      return;
-    }
-    if (many && (i === 0 || b !== last || b !== headed)) {
-      rows.push({ head: b });
-      headed = b;
-    }
-    last = b;
+    if (many && (i === 0 || item.book !== last)) rows.push({ head: item.book });
+    last = item.book;
     at.push(rows.length);
     rows.push({ item, i });
   });

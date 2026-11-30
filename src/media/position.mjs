@@ -3,6 +3,10 @@
 // forget(页) 清掉（播完）；remember 才是持久化（去抖）。
 // 只在暂停、离开视窗、切书、关闭窗口时保存，播放中定时保存（player.mjs 的 play 事件）；播到结尾清除。
 // 播放位置：播放中至多每 POS_EVERY 毫秒记一次；记下后 POS_SAVE 毫秒内合并为一次写入。剩余不足 POS_END 秒视为播完，清除位置。
+// 带时间范围的页（页记录上的 a / b，core/timeline.mjs clipOf）：位置总在范围内：取位置时落在范围外的回到范围起点，起点之后不到 0.5 秒的不记，
+// 「剩余」按范围的终点算。
+import { clipOf, startIn } from '../core/timeline.mjs';
+
 export const POS_EVERY = 10000;
 const POS_SAVE = 1000,
   POS_END = 5;
@@ -25,7 +29,7 @@ export function install(ctx, S) {
     const e = book.mediaPos.find((x) => x?.page === page.name);
     return Number.isFinite(e?.t) && e.t > 0 ? e.t : 0;
   };
-  const resume = (book, page) => times.get(page) ?? savedPos(book, page);
+  const resume = (book, page) => startIn(clipOf(page), times.get(page) ?? savedPos(book, page));
   const rest = (page, t) => void times.set(page, t);
   const forget = (page) => void times.delete(page);
   const dirtyBooks = new Set();
@@ -33,7 +37,9 @@ export function install(ctx, S) {
   function remember(p, t) {
     const book = p.book,
       d = api.duration(p),
-      v = Number.isFinite(t) && t > 0.5 && !(d && d - t < POS_END) ? Math.round(t * 1000) / 1000 : 0;
+      c = clipOf(p.page, d),
+      end = c && Number.isFinite(c.b) ? c.b : d,
+      v = Number.isFinite(t) && t > (c?.a ?? 0) + 0.5 && !(end && end - t < POS_END) ? Math.round(t * 1000) / 1000 : 0;
     const next = upsertByPage(book.mediaPos, new Set(book.pages.map((x) => x.name)), p.page.name, v ? { t: v } : null);
     if (!next) return;
     book.mediaPos = next;

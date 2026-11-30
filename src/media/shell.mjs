@@ -1,9 +1,9 @@
 // 单个文件的播放面板（壳）：正文里每个媒体页的 DOM（build）、音频卡片上的控件与宽度不够时的「⋯」弹出层，以及状态显示（render：播放键、登记的按钮、进度与时间）、
 // 书签标记等装饰（decorate）的重画。进度条与时间在 seekbar.mjs，视频全屏在 fullscreen.mjs。
 // 视频画面内没有控件，只有字幕和未选中时的大播放键；它的文件名、播放键、进度条等按钮在文件栏（reader/filebar.mjs）。
-// 音频卡片的控件常显：播放 / 暂停、进度条（含书签标记）、时间、登记的按钮（添加书签、添加区段书签、画中画；登记时 card: false 的只在栏上，如字幕），
+// 音频卡片的控件常显：播放 / 暂停、进度条（含书签标记）、时间、登记的按钮（添加书签、标记范围、画中画；登记时 card: false 的只在栏上，如字幕），
 // 与文件栏同时存在、状态同步；「⋯」悬停展开（ui/hoverpop.mjs）。卡片的标题只显示最末一段、不带扩展名。
-// 音量、循环、折叠模式、字幕等在总控栏（reader/controlbar.mjs）。
+// 音量、循环、字幕等在总控栏（reader/controlbar.mjs）。
 // 外观：未选中（见 core/selection.mjs）压暗并在中央显示大播放键（点它等同点击画面）；视频压得更暗，阅读焦点所在的（.mv-focus，readfocus.mjs）、
 // 键盘聚焦的视频恢复到音频的压暗程度；阅读焦点所在的未选中视频、音频的大播放键是强调色；选中不压暗、不描边；悬停不改变外观。
 // 播放与暂停只在播放键图标、进度条颜色和音频的跳动音柱上有区别。播放不了的不显示大播放键。
@@ -74,9 +74,6 @@ export function install(ctx, S) {
       visible: false, // 与视窗相交（media.mjs hooks.media 维护）
       // ---- 以下字段由各模块之后写入，这里一次声明（谁写谁读见注释）。
       hop: false, // 播放列表或自动滚动自动切到的，播不了即跳过（driver.mjs claim、player.mjs fail）
-      sec: null, // 开着影音折叠模式时当前所在的区段序号（player.mjs seek、sections.mjs、keys.mjs）
-      selfSeek: false, // 下一次 seeking 是自己引起的，不清 sec（player.mjs、keys.mjs）
-      ranges: null, // 这个媒体的区段书签并集（sections.mjs rangesOf 的缓存，书签变化时置空）
       _line: null, // 进度条自己的时间轴的缓存（seekbar.mjs lineOf）
       posEvery: 0, // 播放中定时记位置的定时器（player.mjs）
       away: null, // 画面在外部容器时页内的占位按钮（stage.mjs）
@@ -247,9 +244,8 @@ export function install(ctx, S) {
     renderControls(p);
     progress(p);
   }
-  // 进度条上的标记、区段常显 / 变暗（sec-only）随书签、设置变化重画；只显示区段书签范围的进度随之重画。
+  // 进度条上的标记随书签、设置变化重画。
   function decorate(p) {
-    p.node.classList.toggle('sec-only', S.only && S.rangesOf(p).length > 0);
     for (const fn of decorators)
       try {
         fn(p);
@@ -260,7 +256,6 @@ export function install(ctx, S) {
   }
   function refreshAll() {
     for (const p of S.all()) {
-      p.ranges = null;
       renderControls(p);
       decorate(p);
     }

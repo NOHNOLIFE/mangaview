@@ -17,3 +17,4 @@
 
 - 2.2.16：书签 `name` / `label` / `at` → `page` / `name` / `created`；`mediaPos`、`subPick` 条目的 `id` → `page`；书的 `sortOverride` / `sortMode` → `sort` / `ordered`。
 - 2.2.17：删除上述改名的读入转换（旧字段名的记录不再识别）。
+- 2.2.18（时间范围与折叠模式）：媒体页记录新增可选的 `a` / `b`（秒，时间范围）；删除偏好 `sectionsImage`、`sectionsMedia`（旧偏好 `sectionsOnly` 的读入一并删除，旧值不再识别）。

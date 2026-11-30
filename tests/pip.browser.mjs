@@ -439,40 +439,8 @@ try {
   assert.equal(await js(`${filterBtn}.getAttribute('aria-pressed')`), 'false');
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await wait(() => js(`!D().querySelector('.pip-pop:popover-open')`), 'the pop closes when the pointer leaves');
-  // 影音折叠模式：直接开关（总控栏「折叠模式」弹出层里的影音开关是同一个偏好），两边同步；图标与提示同那个开关。
-  const cbSections = `document.querySelector('#controlbar [data-id="sections"]')`;
-  const pipSections = `pq('.pip-tools [data-id="sections"]')`;
-  assert.deepEqual(
-    await js(
-      `[${pipSections}.querySelector('use').getAttribute('href')===document.querySelector('.cb-sec-pop [data-id="secMedia"] use').getAttribute('href'),${pipSections}.getAttribute('aria-label'),${cbSections}.getAttribute('aria-label'),${pipSections}.getAttribute('aria-pressed')]`,
-    ),
-    [
-      true,
-      'Audio & video fold mode: fold away audio & video outside the section bookmark ranges',
-      'Fold mode',
-      'false',
-    ],
-  );
-  await js(`${pipSections}.click()`);
-  await wait(
-    () =>
-      js(
-        `mvCtx.transport.sectionsMedia&&!mvCtx.transport.sectionsImage&&${pipSections}.getAttribute('aria-pressed')==='true'`,
-      ),
-    'media sections from the window',
-  );
-  await showBar();
-  await wait(
-    () =>
-      js(
-        `${cbSections}.classList.contains('exit')&&document.querySelector('#controlbar [data-id="secMedia"]').getAttribute('aria-pressed')==='true'`,
-      ),
-    'the control bar follows',
-  );
-  await js(`mvCtx.transport.setSectionsImage(true)`);
-  assert.equal(await js(`${pipSections}.getAttribute('aria-pressed')`), 'true', 'Image sections do not change it');
-  await js(`mvCtx.transport.setSectionsImage(false);mvCtx.transport.setSectionsMedia(false)`);
-  await wait(() => js(`${pipSections}.getAttribute('aria-pressed')==='false'`), 'the window follows the control bar');
+  // 按钮行里没有「影音折叠模式」按钮了（折叠只由滚动模式决定）。
+  assert.equal(await js(`!!pq('.pip-tools [data-id="sections"]')`), false, 'No fold mode button in the window');
 
   // ---- 窗口里的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；不作用到主窗口。
   assert.ok(await js(`toPage('02 song.wav')`));
@@ -629,7 +597,7 @@ try {
     'No context menu in the window except in inputs',
   );
 
-  // ---- 列表项：书签标记位（缩略图的书签角标同一画法：书签图标，多于一个带数量，有区段书签时区段配色；没有书签留空位）、跨多本书时的书名小标题（也占一行）、被过滤的项弱化、当前曲目高亮。
+  // ---- 列表项：书签标记位（缩略图的书签角标同一画法：书签图标，没有数量；没有书签是类型图标）、跨多本书时的书名小标题（也占一行）、被过滤的项弱化、当前曲目高亮。
   await js(
     `(async()=>{const {books}=await import('./src/core/books.mjs');const b=[...books.values()].find(b=>b.title==='Alpha');window.oldMarks=b.bookmarks;
       b.bookmarks=[{id:'pm1',page:'05 b.wav',t:0.5,created:1,name:'x'},{id:'pm3',page:'05 b.wav',t:1.5,created:4,name:'w'},{id:'pm2',page:'02 song.wav',t:0.2,created:2,name:'y',end:{page:'02 song.wav',t:1,created:3,name:'z'}}];
@@ -645,8 +613,8 @@ try {
   const marks = await mk();
   assert.deepEqual(
     marks.map((m) => m[0]),
-    ['#i-bookmark:sec', '', '#i-bookmark'],
-    'The thumbnail badge without a count: a section in the section colour, the bookmark icon however many',
+    ['#i-bookmark', '', '#i-bookmark'],
+    'The thumbnail badge without a count: the bookmark icon however many (no section colour in the list)',
   );
   // 有书签标记的行不显示类型图标；没有标记的行在同一个位置显示类型图标。
   assert.deepEqual(
@@ -656,8 +624,7 @@ try {
     ['|true', '#i-film|false', '|true'],
     'A type icon only on rows without a mark',
   );
-  assert.equal(marks[0][1], 'rgb(90, 180, 255)', 'Sections in the section colour');
-  assert.notEqual(marks[2][1], marks[0][1]);
+  assert.equal(marks[0][1], marks[2][1], 'One colour for every bookmark badge');
   assert.equal(marks[2][3], 'rgba(10, 10, 12, 0.85)', 'The badge style (bookmarks.css) in the window');
   assert.equal(new Set(marks.map((m) => m[2])).size, 1, 'Names line up with or without a mark');
   assert.equal(
@@ -941,7 +908,6 @@ try {
     'prev',
     'next',
     'scope',
-    'sections',
     'merge',
     'volume',
     'filter',
@@ -1457,7 +1423,7 @@ try {
   assert.equal(await js('!!mvCtx.pip.window()'), false);
   await js(`delete sessionStorage.noPip`);
   t.pass(
-    'picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, the audio & video fold mode shared with the control bar, the merge button beside it, keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with the pin, the volume right of the merge button, centred buttons when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), the window size (saved after resizing, the same request every time in a tab), a fixed window title, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
+    'picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, no fold mode button (the merge button follows the scope button), keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with the pin, the volume right of the merge button, centred buttons when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), the window size (saved after resizing, the same request every time in a tab), a fixed window title, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
   );
 } finally {
   await t.close();

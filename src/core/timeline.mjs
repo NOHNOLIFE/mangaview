@@ -1,21 +1,42 @@
 // 进度条的时间轴（纯函数，media/seekbar.mjs、media/marks.mjs（布局在 core/barmarks.mjs）、media/trackbar.mjs、media/peek.mjs、media/filecard.mjs 调用，
 // tests/core/timeline.test.mjs 覆盖）：进度条显示的是一条时间轴 {spans: [{book, page, a, b}]}，每个 span 是某个媒体页的一段实际时间 [a, b]（秒），
 // 各 span 首尾相接；轴上的位置 u（秒）↔（文件, 时间 t）互相换算，总长 = Σ(b − a)。
-// 三种情况都用它表示：整个文件（whole，一个 span；一个文件自己的轴由 ownLine 在整个文件与区段并集之间选）、开着影音折叠模式且文件有自己的区段（ofRanges，区段并集，多个 span、同一页）、
-// 合并进度条（ctx.media.merge.timelineOf，多个文件的 span，media/merge.mjs 产出）。
-// 同一个文件用页对象认（span.page === page；书给出时也要相同）。一个文件在一条轴上的各 span 按时间先后排列（区段并集、合并段都是这样）。
-// 定位落点（snap）：开着影音折叠模式时落在区段书签范围外的定位目标取到范围内（media/sections.mjs secAim；快进 / 快退的偏移按 toAxis 显示，media/keys.mjs）。
-import { EPS } from './sections.mjs';
+// 两种情况都用它表示：一个文件自己的轴（ownLine：整个文件 whole，一个 span；页记录带时间范围 a / b 时是这一段，clipOf）、
+// 合并进度条（ctx.media.merge.timelineOf，多个文件的 span，media/merge.mjs 产出；每项按它自己的轴拼装）。
+// 时间范围：媒体页的页记录上的 a / b（秒，毫秒精度，省略为文件开头 / 结尾；虚拟书的片段带它）。带范围的页，它自己的时间轴就是 [a, b]，
+// 始终生效、没有开关：进度条只显示这一段，定位、起播、播放位置记忆、单文件循环都在范围内，播到 b 即算播完（media/sections.mjs）。
+// 同一个文件用页对象认（span.page === page；书给出时也要相同）。一个文件在一条轴上的各 span 按时间先后排列（合并段是这样）。
+// 定位落点（snap）：落在范围外的定位目标取到范围内（media/sections.mjs clipAim；快进 / 快退的偏移按 toAxis 显示，media/keys.mjs）。
 
+// 时间差小于 EPS 秒视为同一点（定位落点、播到范围末尾的判定）。
+export const EPS = 0.05;
 export const EMPTY = Object.freeze({ spans: Object.freeze([]) });
 const of = (s, book, page) => s.page === page && (!book || !s.book || s.book === book);
 // 整个文件：时长未知（≤ 0、非数）时为空轴。
 export const whole = (book, page, d) => (d > 0 && Number.isFinite(d) ? { spans: [{ book, page, a: 0, b: d }] } : EMPTY);
-// 区段并集（[{a, b}]，按起点排序、互不重叠，core/sections.mjs 的 union）首尾相接。
+// 页记录上的时间范围 {a, b}（秒）：页没有 a / b（或不合理：b 不在 a 之后、起点已在文件之外）、范围就是整个文件时为 null。
+// d 为文件时长（省略取页记录上的 d，未知为 0）；b 省略取 d，d 也未知时 b 为 Infinity（进度条画不出，起播与定位仍按 a 起算）。b 超出文件取到文件末尾。
+export function clipOf(page, d = page?.d) {
+  const dur = d > 0 && Number.isFinite(d) ? d : 0,
+    a = page?.a > 0 && Number.isFinite(page.a) ? page.a : 0,
+    hasB = page?.b > a && Number.isFinite(page.b);
+  if (!a && !hasB) return null;
+  if (dur && a >= dur - EPS) return null;
+  const b = hasB ? (dur ? Math.min(page.b, dur) : page.b) : dur || Infinity;
+  if (!(b > a) || (!a && dur && b >= dur - EPS)) return null;
+  return { a, b };
+}
+// 起播或恢复的位置：t 在范围 clip 内（离末尾不到 EPS 的不算）就是它，否则从范围开头起；没有范围原样返回。
+export const startIn = (clip, t) => (!clip || (t >= clip.a - EPS && t < clip.b - EPS) ? t : clip.a);
+// 一段范围（[{a, b}]，按起点排序、互不重叠）首尾相接成一条轴；合并进度条与测试用。
 export const ofRanges = (book, page, rs) => ({ spans: rs.map((r) => ({ book, page, a: r.a, b: r.b })) });
-// 一个文件自己的时间轴：它有区段（rs 为区段并集，非空）时是区段的并集，否则是整个文件（时长 d 未知为空轴）。
-// 进度条、书签标记、文件详情框、快进 / 快退都按这条轴换算，规则只在这里。
-export const ownLine = (book, page, d, rs = []) => (rs.length ? ofRanges(book, page, rs) : whole(book, page, d));
+// 一个文件自己的时间轴：页带时间范围时是这一段，否则是整个文件（时长未知为空轴）。
+// 进度条、书签标记、文件详情框、快进 / 快退、合并进度条按这条轴换算，规则只在这里。
+export function ownLine(book, page, d) {
+  const c = clipOf(page, d);
+  if (!c) return whole(book, page, d);
+  return Number.isFinite(c.b) ? ofRanges(book, page, [c]) : EMPTY;
+}
 export const length = (tl) => (tl?.spans ?? []).reduce((n, s) => n + Math.max(0, s.b - s.a), 0);
 // 轴上有没有这个文件。
 export const has = (tl, book, page) => !!tl?.spans?.some((s) => of(s, book, page));
@@ -71,7 +92,7 @@ export function snap(tl, book, page, from, to) {
   const next = rs.find((r) => r.a > to);
   if (to >= from) return next ? next.a : rs.at(-1).b;
   if (!next) return rs.at(-1).b;
-  // 越过的部分至少退 2 × EPS：落在上一段末尾不到 EPS 处会被当作播完那一段（core/sections.mjs sectionStep）。
+  // 越过的部分至少退 2 × EPS：落在上一段末尾不到 EPS 处会被当作播完那一段（media/sections.mjs clipTick）。
   return fromAxis(own, Math.max(0, toAxis(own, book, page, next.a) - Math.max(next.a - to, 2 * EPS))).t;
 }
 // 相邻 span 之间的分隔：[{u, file}]，file 为真表示前后是不同的文件（画得更明显）。

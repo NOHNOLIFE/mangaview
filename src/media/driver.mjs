@@ -18,19 +18,13 @@
 import { avOf, pageKind } from '../core/model.mjs';
 import { turnTo } from '../core/engine.mjs';
 import { stepIn } from '../core/sections.mjs';
+import { clipOf } from '../core/timeline.mjs';
 
 export function install(ctx, S) {
   const { main } = ctx,
     { players } = S;
-  // 媒体一侧的区段规则（影音折叠模式的筛选与起播位置都只经这两个函数，开关见 sections.mjs 的 S.only / S.sectionMap）：
-  // allowed(书) → (页) => 是否过筛选：开着影音折叠模式时要有自己的区段（与折叠的规则一致，本书没有媒体区段时都不过）；
-  // head(页) 有自己区段时第一个区段的起点（秒），否则 0。
-  const allowed = (book) => {
-    if (!S.only) return () => true;
-    const m = S.sectionMap(book);
-    return (page) => !!m?.get(page.name)?.length;
-  };
-  const head = (page) => S.sectionMap(ctx.current)?.get(page.name)?.[0]?.a ?? 0;
+  // 从头开始的时间：带时间范围的页是范围的起点（秒），否则 0。
+  const head = (page) => clipOf(page)?.a ?? 0;
   // ---- 播完后的去向与待接手的播放请求
   // 一个媒体播完（或播不了而跳过）之后（finished）看是谁开始播放它（p.by）：自动滚动的（'scroll'）交给自动滚动（ctx.engine.ended，reader/engine.mjs：
   // 三种模式都按它的步进与循环接着走，窗口在后台时也照样接续）；后台播放的（'user'）按播放列表接续（queue.mjs S.proceed），不滚动、不跳转。
@@ -38,20 +32,12 @@ export function install(ctx, S) {
   // 待接手的播放请求（queued：自动滚动要播放的页 {page,time,play,hop,by,fresh}，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
   let queued = null,
     lastFinish = null;
-  // 候选媒体（上一个 / 下一个媒体用）：当前书里能播放的媒体（S.playable），按当前页序；开着影音折叠模式且书里有媒体区段时，
-  // 没有自己区段的媒体也跳过（withSec：S.sectionMap 的结果）。
-  function candidates(book, withSec) {
-    const out = [];
-    for (const i of avOf(book)) {
-      const pg = book.pages[i];
-      if (S.playable(pg) && (!withSec || withSec.get(pg.name)?.length)) out.push(i);
-    }
-    return out;
-  }
+  // 候选媒体（上一个 / 下一个媒体用）：当前书里能播放的媒体（S.playable），按当前页序。
+  const candidates = (book) => avOf(book).filter((i) => S.playable(book.pages[i]));
   function finished(p) {
     const now = performance.now();
     if (lastFinish?.p === p && now - lastFinish.at < 800) return;
-    lastFinish = { p, at: now }; // 区段播完与 ended 可能先后到达
+    lastFinish = { p, at: now }; // 范围末尾播完与 ended 可能先后到达
     if (p.by === 'user') return S.proceed(p);
     if (p.by === 'scroll' && p.book === ctx.current) ctx.engine.ended(p.page);
   }
@@ -129,16 +115,15 @@ export function install(ctx, S) {
   const run = {
     // 能否停下来播放：视频、音频，且没有记为播不了。
     playable: (page) => S.playable(page),
-    allowed, // 媒体一侧的区段筛选（见上），停靠媒体用（reader/autoscroll.mjs docks）
     // 开始运行时先播哪一个：阅读焦点是能播放的媒体就是它（在播放的接着播；刚播完的当前曲目除外）；否则为 null（直接滚动）。
     first() {
       const p = S.pick();
       return p && !(p === S.track && p.done) ? p.page : null;
     },
-    // 播放这一页的媒体（已滚到视窗中央）：正在播放的不动；否则从记住的位置播放（开着影音折叠模式时从区段开始，见 player.mjs start）。
+    // 播放这一页的媒体（已滚到视窗中央）：正在播放的不动；否则从记住的位置播放（带时间范围的从范围内开始，见 player.mjs start）。
     // by：'scroll' 自动滚动（播不了即跳过：hop）、'walk' W / S。窗口在后台时没有动画帧，立即接手（运动器已重画）。
-    // fresh：滚动路线新落到这一页（不是暂停后继续同一个媒体）：有折叠规则生效时一律从头开始（有自己的区段则从第一个区段的起点），
-    // 不读播放位置记忆；混合模式且没开折叠模式时沿用记忆。
+    // fresh：滚动路线新落到这一页（不是暂停后继续同一个媒体）：有折叠规则生效（图片 / 影音模式）时一律从头开始（带时间范围的从范围的起点），
+    // 不读播放位置记忆；混合模式时沿用记忆。
     play(page, by = 'scroll', fresh = false) {
       const from = fresh && ctx.fold.on ? head(page) : null;
       const p = playerAt(page);
@@ -157,7 +142,7 @@ export function install(ctx, S) {
     },
     // 有后台曲目（'user'）正在播放（W / S 落到媒体时只落焦、不播放）。
     busy: () => !!S.track && S.track.by === 'user' && on(S.track),
-    // 'wait' 等着挂源 / 播放；'playing' 在播放；'done' 播完（含区段播完）；'failed' 播不了；'away' 已离开视窗；'paused' 在视窗内被暂停。
+    // 'wait' 等着挂源 / 播放；'playing' 在播放；'done' 播完（含播到时间范围的末尾）；'failed' 播不了；'away' 已离开视窗；'paused' 在视窗内被暂停。
     state(page) {
       if (queued?.page === page && queued.play) return 'wait';
       const p = playerAt(page);
@@ -241,7 +226,7 @@ export function install(ctx, S) {
   function target(d) {
     const book = ctx.current;
     if (!book) return null;
-    const list = candidates(book, S.sectionMap(book)).filter((i) => !ctx.fold.hidden(i)), // 被折叠的跳过
+    const list = candidates(book).filter((i) => !ctx.fold.hidden(i)), // 被折叠的跳过
       p = S.current(),
       cur = p && p.book === book ? book.pages.indexOf(p.page) : (S.focusFile()?.i ?? ctx.view.position()?.i ?? 0); // 滑动中是正在滑向的那一页
     return stepIn(list, cur, d);

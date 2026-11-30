@@ -1,9 +1,9 @@
 // 合并进度条（ctx.media.merge）：画中画里的一个功能，把播放列表里相邻的多个媒体的进度条拼成一条长进度条（合并段），
 // 或把很长的媒体切成固定长度的几段（强制切分）。规则在 core/stitch.mjs（拼段）与 core/mergerules.mjs（段上的连接、下一项、回到段首），按钮与选项在 pipmerge.mjs，时长在 durations.mjs。
-// - 只是进度条显示上的换算：播放列表还是原来的列表（不合并、不改顺序）；书签、区段书签保存到实际的文件和时间；播放位置记忆、收藏列表、
+// - 只是进度条显示上的换算：播放列表还是原来的列表（不合并、不改顺序）；书签保存到实际的文件和时间；播放位置记忆、收藏列表、
 //   「已修改」都不受影响。上一个 / 下一个仍按列表项切换；点击播放列表里的项照常播放，进度条显示它所在的段、位置在它对应处。
-// - 动态拼装：按当前生效的列表（queue.mjs 的路线：播得了、没被过滤、没被折叠，按列表顺序）算；每项贡献它的时间轴：开着影音折叠模式且它有
-//   自己的区段时为区段的并集，否则为整个文件（时长未知的单独成段）。列表、过滤、影音折叠模式、区段书签、时长变了即作废，用到时重算（model）。
+// - 动态拼装：按当前生效的列表（queue.mjs 的路线：播得了、没被过滤，按列表顺序）算；每项贡献它的时间轴：页带时间范围（a / b）时
+//   为这一段，否则为整个文件（时长未知的单独成段）。列表、过滤、页的时间范围、时长变了即作废，用到时重算（model）。
 // - 时长：未知的只在合并开着、且画中画面板开着（pipmerge.mjs 的按钮在用：watch，或真实的画中画窗口开着）时读取（durations.mjs），
 //   从当前曲目附近向两边；读取期间 pending 给出进度，读到后重算（派发 'merge' 至多每 EMIT_BUSY 毫秒一次）。关掉合并或画中画即停止读取。
 // - 播放：段内从一个文件到下一个文件沿用播放列表的接续（本来就是相邻的项）。循环范围为「单文件」时改为循环当前合并段：播完段尾的文件回到段首
@@ -25,7 +25,7 @@
 // 事件：ctx.emit('media', 'merge')：偏好变了、段重算了、当前曲目所在的段变了、读取进度变了。
 import { pageKind } from '../core/model.mjs';
 import { stitch, finder, mergeOf } from '../core/stitch.mjs';
-import { union } from '../core/sections.mjs';
+import { clipOf } from '../core/timeline.mjs';
 import { linksOf, joinName, nextSpan, cutBack } from '../core/mergerules.mjs';
 import { durations } from './durations.mjs';
 
@@ -72,15 +72,12 @@ export function install(ctx, S) {
   function model() {
     if (!pref.on) return null;
     if (M) return M;
-    const list = S.routeItems(),
-      secs = new Map();
-    const ranges = list.map(({ book, page }) => {
-      if (S.only) {
-        if (!secs.has(book)) secs.set(book, S.sectionMap(book));
-        const own = secs.get(book)?.get(page.name);
-        if (own?.length) return union(own);
-      }
-      const d = D.known(page);
+    const list = S.routeItems();
+    // 每项的时间轴 [{a, b}]：带时间范围的页是这一段，否则是整个文件；时长（范围的终点）未知为 null。
+    const ranges = list.map(({ page }) => {
+      const d = D.known(page),
+        c = clipOf(page, d);
+      if (c) return Number.isFinite(c.b) ? [c] : null;
       return d ? [{ a: 0, b: d }] : null;
     });
     const segs = stitch(ranges, pref.minutes * unit.minute, { force: pref.force }),
@@ -148,10 +145,8 @@ export function install(ctx, S) {
 
   // ---- 重算的时机
   ctx.on('queue', (k) => k === 'list' && dirty());
-  ctx.on('transport', (k) => k === 'sectionsMedia' && dirty());
   const touches = (book) => !!M?.list.some((e) => e.book === book) || (pref.on && !M);
-  ctx.on('marks', (book) => S.only && touches(book) && dirty());
-  ctx.on('synced', (book, keys) => keys?.some?.((x) => x === 'bookmarks' || x === 'pages') && touches(book) && dirty());
+  ctx.on('synced', (book, keys) => keys?.some?.((x) => x === 'pages') && touches(book) && dirty());
   // 播放器读到了时长（player.mjs）。
   S.onDuration = () => pref.on && dirty(true);
 

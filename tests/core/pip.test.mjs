@@ -60,11 +60,11 @@ test('播放列表的行：跨多本书时每段连续的同一本书前有一�
   );
   assert.deepEqual(r.at, [1, 2, 4, 6]);
   assert.deepEqual(listRows([]), { rows: [], at: [] });
-  const f = [it('A', 1), { ...it('A', 2), folded: true }, { ...it('A', 3), folded: true }, it('B', 1)];
+  // 没有折叠行：每一项都有自己的一行。
   assert.deepEqual(
-    listRows(f).rows.map((x) => (x.head ? 'h:' + x.head : x.fold ? 'f' + x.fold : x.i)),
-    ['h:A', 0, 'f2', 'h:B', 3],
-    'Folded items merge into one row',
+    listRows([it('A', 1), it('A', 2), it('A', 3), it('B', 1)]).rows.map((x) => (x.head ? 'h:' + x.head : x.i)),
+    ['h:A', 0, 1, 2, 'h:B', 3],
+    'Every item has its own row',
   );
 });
 
@@ -189,27 +189,4 @@ test('列表宽度：夹在上下限之内，内容区留够宽度才停靠，�
   assert.equal(sideRoom(900, true), SIDE_MAX);
   assert.equal(sideRoom(300, true), SIDE_MIN, 'Never below the minimum');
   assert.equal(sideRoom(300, false), 300, 'Floating: up to the panel width');
-});
-
-test('播放列表的行：被折叠的项连续的合成一行（可跨书；从新的一本书开始时有小标题，并进去的书不另加），之后的项与最近的小标题不是同一本书时补小标题', () => {
-  const it = (book, folded = false) => ({ book, folded });
-  const items = [it('A'), it('A'), it('A', true), it('B', true), it('B'), it('C', true), it('A', true), it('A')];
-  const { rows, at } = listRows(items);
-  assert.deepEqual(
-    rows.map((r) => (r.head ? '#' + r.head : r.fold ? '[' + r.fold + '@' + r.i + ']' : r.i)),
-    ['#A', 0, 1, '[2@2]', '#B', 4, '#C', '[2@5]', '#A', 7],
-  );
-  assert.deepEqual(at, [1, 2, 3, 3, 5, 7, 7, 9]);
-  // 折叠夹在同一本书中间：不重复小标题。
-  assert.deepEqual(
-    listRows([it('A'), it('A', true), it('A'), it('B')]).rows.map((r) =>
-      r.head ? '#' + r.head : r.fold ? '[' + r.fold + ']' : r.i,
-    ),
-    ['#A', 0, '[1]', 2, '#B', 3],
-  );
-  // 只有一本书：没有小标题。
-  assert.deepEqual(
-    listRows([it('A'), it('A', true)]).rows.map((r) => (r.fold ? '[' + r.fold + ']' : r.i)),
-    [0, '[1]'],
-  );
 });

@@ -10,15 +10,14 @@
 // - 「已完全显示」：.pip-side 上的 .revealed——停靠时始终成立；浮出时淡入结束（transitionend，或超时兜底）才加上，开始收起即去掉。
 //   文件详情框据此判断列表里的项能不能弹详情框（淡入完成之前不弹）。
 // - 行：固定行高（ROW）的虚拟列表，只渲染可视范围（core/pip.mjs span）；列表跨多本书时每段同一本书的项前有一行书名小标题（listRows），也占一行。
-//   每项：标记位（有书签时是书签图标——与缩略图的书签角标同一画法 ctx.marks.badge，只有图标、不带数量，有区段书签时区段配色；
-//   没有书签时是音频 / 视频的类型图标；同一个位置、固定宽度，各行的文件名对齐）、文件名（最末一段、不带扩展名，占满到行尾）；
+//   每项：标记位（有书签时是书签图标——与缩略图的书签角标同一画法 ctx.marks.badge，只有图标、不带数量；
+//   没有书签时是音频 / 视频的类型图标；同一个位置、固定宽度，各行的文件名对齐）、文件名（最末一段、不带扩展名，占满到行尾）、
+//   带时间范围（页的 a / b）的项在文件名后另有范围「m:ss–m:ss」（rangeText；没有终点时只有起点，如「1:20–」）；
 //   「置顶」「置底」「定位」「移除」叠在行的右端（不占文件名的宽度），只在悬停 / 选中 / 聚焦的项上显示，带与该行底色一致的底（左侧渐变过渡）。
 //   置顶 / 置底只在这一项所在的一段（连续的同一本书的项）之内移动；书名小标题行尾有「整本书置顶」「整本书置底」（悬停 / 聚焦时显示），
 //   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
 //   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
 //   合并进度条开着时（merge.mjs），与前 / 后一项在同一个合并段里的项左侧有一条连续的细线（.join-up / .join-down），属于同一段的相邻项连成一条。
-//   开着影音折叠模式时被折叠的项（queue.mjs，当前曲目除外）：连续的几项合成一行「已折叠 N 项」（.pip-fold，listRows 的 fold 行）：只有文字，
-//   不读图、不可点、没有悬停按钮，键盘 ↑ ↓ 跳过它们。
 // - 底部一行（.pip-side-foot）：「全部隐藏」时 pipview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
@@ -31,7 +30,7 @@ import { extend } from '../core/lang.mjs';
 import { shownName, stem } from '../core/model.mjs';
 import { listRows, sideWidth, docks, sideRoom, SIDE } from '../core/pip.mjs';
 import { centerTop, revealTop } from '../core/rows.mjs';
-import { runsOf } from '../core/playlist.mjs';
+import { runsOf, rangeText } from '../core/playlist.mjs';
 import { keepFocus } from '../ui/dom.mjs';
 import { peeker } from '../ui/peeker.mjs';
 import { vrows } from '../ui/vrows.mjs';
@@ -46,7 +45,6 @@ extend({
   pipBookTop: ['Move the book to the top', '整本书置顶', '本ごと先頭へ移動', '책 전체를 맨 위로 이동'],
   pipBookBottom: ['Move the book to the bottom', '整本书置底', '本ごと末尾へ移動', '책 전체를 맨 아래로 이동'],
   pipListWidth: ['Play list width', '播放列表宽度', '再生リストの幅', '재생 목록 너비'],
-  pipFolded: ['{n} folded', '已折叠 {n} 项', '{n} 件を折りたたみ', '{n}개 접힘'],
 });
 const SIDE_KEY = 'pipSide';
 // 装配（pipview.mjs 的 install 调用）：登记列表宽度的布局类偏好。
@@ -207,7 +205,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
       acts = make('span', 'pip-acts');
     r.setAttribute('role', 'option');
     mk.setAttribute('aria-hidden', 'true');
-    r.append(mk, make('span'));
+    r.append(mk, make('span'), make('span', 'pip-range'));
     const top = rowButton('to-top', 'top', 'pipToTop', () => Q().toEdge(r.item, 'top')),
       bottom = rowButton('to-end', 'bottom', 'pipToBottom', () => Q().toEdge(r.item, 'bottom')),
       locate = rowButton('locate', 'locate', 'pipLocate', () => Q().locate(r.item)),
@@ -221,6 +219,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
       Q().play(r.item);
     });
     r._mk = mk;
+    r._rng = r.children[2];
     return r;
   }
   // 标记位：有书签时是缩略图的书签角标（ctx.marks.badge，只有图标、不带数量），没有时是类型图标；情况变了才重建。
@@ -230,9 +229,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     if (slot.dataset.marks === k) return;
     slot.dataset.marks = k;
     slot.classList.toggle('marked', mark);
-    slot.replaceChildren(
-      mark ? ctx.marks.badge({ n: 1, start: it.marks === 'section' }) : icon(it.kind === 'audio' ? 'music' : 'film'),
-    );
+    slot.replaceChildren(mark ? ctx.marks.badge({ n: 1 }) : icon(it.kind === 'audio' ? 'music' : 'film'));
   }
   // 行上的按钮（叠在行的右端）：鼠标点击不夺焦点；文字随 pipview.mjs 的 labels()（data-label）更新。
   function rowButton(name, id, label, action) {
@@ -266,6 +263,12 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     const full = shownName(page);
     r.children[1].replaceWith(midName(stem(full.slice(full.lastIndexOf('/') + 1))));
   }
+  // 带时间范围的项在文件名后显示范围（core/playlist.mjs rangeText），没有范围的不占位。
+  function itemRange(r, page) {
+    const text = rangeText(page);
+    if (r._rng.textContent !== text) r._rng.textContent = text;
+    r.classList.toggle('ranged', !!text);
+  }
   // 已在一端的置灰（占位）：first / last 为这一项（或这一段）已在最前 / 最后。
   function edges(r, first, last) {
     if (r._top.disabled !== first) r._top.disabled = first;
@@ -285,30 +288,23 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     rows.style.height = flat.length * ROW + 'px';
     paintRows();
   }
-  // 行的键：折叠行、小标题按它们那一段的第一项指称，项按页对象。
-  const foldKey = (row) => 'f:' + items[row.i].book.id + '\n' + items[row.i].page.name;
+  // 行的键：小标题按它那一段的第一项指称，项按页对象。
   const vr = vrows({
     host: rows,
     row: ROW,
     key(k) {
       const row = flat[k];
-      return row.fold ? foldKey(row) : row.head ? headKey(items[flat[k + 1].i]) : row.item.page;
+      return row.head ? headKey(items[flat[k + 1].i]) : row.item.page;
     },
-    type: (k) => (flat[k].fold ? 'fold' : flat[k].head ? 'head' : 'item'),
+    type: (k) => (flat[k].head ? 'head' : 'item'),
     build(type) {
       if (type === 'item') return itemRow();
-      if (type === 'head') return headRow();
-      const r = make('div', 'pip-fold');
-      r.setAttribute('role', 'presentation');
-      return r;
+      return headRow();
     },
     fill(r, k) {
       const row = flat[k];
-      if (row.fold) {
-        const text = ctx.fmt('pipFolded', { n: row.fold });
-        if (r.textContent !== text) r.textContent = text;
-      } else if (row.head) {
-        const first = items[flat[k + 1].i], // 下一行（项或折叠行）的第一项
+      if (row.head) {
+        const first = items[flat[k + 1].i], // 下一行的第一项（项）
           run = runAt[flat[k + 1].i];
         headText(r, row.head);
         r.item = first;
@@ -316,6 +312,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
       } else {
         const it = row.item;
         itemName(r, it.page);
+        itemRange(r, it.page);
         r.item = it;
         r.dataset.i = String(row.i);
         marks(r._mk, it);
@@ -368,7 +365,6 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     }
     const base = sel >= 0 ? sel : currentIndex();
     let i = base < 0 ? (d > 0 ? 0 : items.length - 1) : base + d;
-    while (items[i]?.folded) i += d < 0 ? -1 : 1; // 跳过被折叠的项
     if (!items[i]) return;
     select(i, true);
   }

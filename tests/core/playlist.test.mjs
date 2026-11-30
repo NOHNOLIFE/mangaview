@@ -10,6 +10,7 @@ import {
   passes,
   filtering,
   markKind,
+  rangeText,
   mediaOf,
   append,
   nearestOk,
@@ -53,12 +54,20 @@ test('播放列表的偏好：循环范围（默认列表，不认识的值读�
   assert.equal(filtering({ types: [], marked: true }), true);
 });
 
-test('每项的书签情况：没有 / 有书签 / 有区段书签', () => {
+test('每项的书签情况：没有 / 有书签', () => {
   assert.equal(markKind(undefined), 'none');
-  assert.equal(markKind({ n: 0, mark: false, start: false, end: false }), 'none');
-  assert.equal(markKind({ n: 2, mark: true, start: false, end: false }), 'mark');
-  assert.equal(markKind({ n: 1, mark: false, start: true, end: true }), 'section');
-  assert.equal(markKind({ n: 3, mark: true, start: true, end: true }), 'section', 'A section wins over plain marks');
+  assert.equal(markKind({ n: 0 }), 'none');
+  assert.equal(markKind({ n: 2 }), 'mark');
+  assert.equal(markKind({ n: 1, start: true, end: true }), 'mark', 'No separate kind for the retired section marks');
+});
+
+test('rangeText: the time range after the file name in the play list', () => {
+  assert.equal(rangeText({ name: 'a.mp4', d: 300 }), '', 'No range');
+  assert.equal(rangeText({ name: 'a.mp4', a: 80, b: 225, d: 300 }), '1:20–3:45');
+  assert.equal(rangeText({ name: 'a.mp4', b: 65, d: 300 }), '0:00–1:05', 'No a: from 0:00');
+  assert.equal(rangeText({ name: 'a.mp4', a: 80, d: 300 }), '1:20–5:00', 'No b with a known duration: to the end');
+  assert.equal(rangeText({ name: 'a.mp4', a: 80 }), '1:20–', 'No b and no duration: the start only');
+  assert.equal(rangeText({ name: 'a.mp4', a: 0, b: 300, d: 300 }), '', 'The whole file is no range');
 });
 
 test('列表的内容：一本书可播放的视频、音频，按页序；追加时不重复', () => {

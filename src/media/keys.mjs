@@ -7,7 +7,7 @@
 import { clock, seekStep, nudge } from '../core/model.mjs';
 import { volumeKey } from '../core/mediakeys.mjs';
 import { spaceAction } from '../core/selection.mjs';
-import { ofRanges, toAxis } from '../core/timeline.mjs';
+import { ownLine, toAxis } from '../core/timeline.mjs';
 
 export function install(ctx, S) {
   const { api } = S;
@@ -24,10 +24,10 @@ export function install(ctx, S) {
       from = el.currentTime;
     let to = Math.max(0, from + d * seekStep(performance.now() - t0));
     if (end) to = Math.min(end, to);
-    // 开着影音折叠模式且该媒体有区段：目标落在区段书签范围外的取到范围内，偏移与目标按区段的时间轴显示（与进度条一致，core/timeline.mjs）。
-    const rs = S.secOf(p),
-      tl = rs.length ? ofRanges(p.book, p.page, rs) : null,
-      on = (s) => (tl ? toAxis(tl, p.book, p.page, s) : s);
+    // 该媒体带时间范围：目标落在范围外的取到范围内，偏移与目标按范围的时间轴显示（与进度条一致，core/timeline.mjs）。
+    const range = S.clipOf(p),
+      tl = range ? ownLine(p.book, p.page, end) : null,
+      on = (s) => (tl ? (toAxis(tl, p.book, p.page, s) ?? s) : s);
     to = S.moveTo(p, to);
     held.moved += on(to) - on(from);
     hud.show(

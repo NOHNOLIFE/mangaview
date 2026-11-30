@@ -9,7 +9,6 @@ import {
   stride,
   cruise,
   seek,
-  imageSpans,
   nextBook,
   turnTo,
   chained,
@@ -254,38 +253,6 @@ test('W / S: steady scroll over images, land on media, step to an adjacent media
   assert.deepEqual(walk({ lo, hi, stops: head, c: 400, d: 10, dir: 1, leave: 0 }), { type: 'scroll', to: 410 });
 });
 
-test('image sections from the bookmark list', () => {
-  const items = [
-    { bm: { f: 0.5, end: { f: 0.2 } }, i: 1, e: 4, live: true },
-    { bm: { f: 0.1 }, i: 6, e: -1, live: false },
-    { bm: { t: 3, end: { t: 9 } }, i: 7, e: 7, live: true },
-    { bm: { f: 0.5, end: { f: 0.5 } }, i: 0, e: 0, live: true },
-    { bm: { f: 0.9, end: { f: 0.1 } }, i: 8, e: 5, live: false },
-  ];
-  const spans = imageSpans(items);
-  assert.deepEqual(spans, [
-    { a: { i: 0, f: 0.5 }, b: { i: 0, f: 0.5 } },
-    { a: { i: 1, f: 0.5 }, b: { i: 4, f: 0.2 } },
-  ]);
-});
-
-test('image sections nest and cross: running goes through their union once', () => {
-  const sec = (i, f, e, g) => ({ bm: { f, end: { f: g } }, i, e, live: true });
-  // [1.5, 6.5] 包含 [2.5, 3.5]；[6, 9.2] 与它交叉；[11, 12] 单独一段。
-  const spans = imageSpans([sec(2, 0.5, 3, 0.5), sec(1, 0.5, 6, 0.5), sec(6, 0, 9, 0.2), sec(11, 0, 12, 0)]);
-  assert.deepEqual(spans, [
-    { a: { i: 1, f: 0.5 }, b: { i: 9, f: 0.2 } },
-    { a: { i: 11, f: 0 }, b: { i: 12, f: 0 } },
-  ]);
-  // 单文件模式：与并集有重叠的页都经过，各页只出现一次。
-  assert.deepEqual(
-    pagePlan({ n: 13, spans })
-      .map((x, j) => (x ? j : null))
-      .filter((j) => j != null),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 11],
-  );
-});
-
 test('next book across the reading list', () => {
   const [a, b, c] = ['a', 'b', 'c'];
   assert.equal(nextBook([a, b, c], a, false), b);
@@ -345,9 +312,6 @@ test('single file mode: comic passes the images and skips media pages, mixed sto
   assert.deepEqual(comic, ['show', null, null, 'show', 'show']);
   assert.deepEqual(pageAfter(comic, 0), { type: 'show', i: 3 });
   assert.deepEqual(pageAfter(pagePlan({ n: 3, away: new Set([2]) }), 1), { type: 'end' }, 'A media page at the end');
-  // 与图片折叠模式一起：只经过区段书签范围内的图片
-  const sec = [{ a: { i: 0, f: 0.5 }, b: { i: 3, f: 0.5 } }];
-  assert.deepEqual(pagePlan({ n: 5, spans: sec, away: new Set([1]) }), ['show', null, 'show', 'show', null]);
   // 混合模式：第 1、3 页是应播的媒体
   const mixed = pagePlan({ n: 5, stops: new Set([1, 3]) });
   assert.deepEqual(mixed, ['show', 'play', 'show', 'play', 'show']);
@@ -357,20 +321,6 @@ test('single file mode: comic passes the images and skips media pages, mixed sto
   // 从书首之前开始（-1）：第一页
   assert.deepEqual(pageAfter(mixed, -1), { type: 'show', i: 0 });
   assert.deepEqual(pageAfter(pagePlan({ n: 0 }), -1), { type: 'end' });
-});
-
-test('single file mode with sections only: only pages inside image sections, plus the media that should play', () => {
-  const span = (ai, af, bi, bf) => ({ a: { i: ai, f: af }, b: { i: bi, f: bf } });
-  // 区段 1.5–3.2 覆盖第 1、2、3 页；区段 6.0–7.0 只覆盖第 6 页（终点正好在第 7 页页首）
-  const spans = [span(1, 0.5, 3, 0.2), span(6, 0, 7, 0)];
-  const plan = pagePlan({ n: 9, spans, stops: new Set([5]) });
-  assert.deepEqual(plan, [null, 'show', 'show', 'show', null, 'play', 'show', null, null]);
-  assert.deepEqual(pageAfter(plan, 0), { type: 'show', i: 1 });
-  assert.deepEqual(pageAfter(plan, 3), { type: 'play', i: 5 });
-  assert.deepEqual(pageAfter(plan, 5), { type: 'show', i: 6 });
-  assert.deepEqual(pageAfter(plan, 6), { type: 'end' });
-  // 起点和终点在同一页的区段（同一处）也经过那一页
-  assert.deepEqual(pagePlan({ n: 3, spans: [span(1, 0.4, 1, 0.4)] }), [null, 'show', null]);
 });
 
 test('mixed mode: a media page right after the one that finished is positioned directly, not scrolled to', () => {

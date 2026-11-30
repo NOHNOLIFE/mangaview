@@ -1,9 +1,8 @@
 // 总控运行引擎与正文运动的纯逻辑，不碰界面和存储（reader/engine.mjs、reader/motion.mjs、reader/keys.mjs、media/ 调用，tests/core/engine.test.mjs 覆盖）：
 // 滚动速率换算成每帧位移、正文运动的曲线（glidePlan / slideStep / approach，常量集中在这里）、自动滚动与 W / S 共用的步进（stride：
 // 图片模式只匀速滚动，混合在图片上匀速滚动、中线进入媒体页即滑到居中（walk / entering），影音朝方向找下一个停靠媒体（seek））、
-// 单文件模式下按页推进、图片折叠模式用的图片区段（imageSpans，单文件模式按页推进用）、跨书循环的下一本、翻屏时对齐视频。
+// 单文件模式下按页推进、跨书循环的下一本、翻屏时对齐视频。
 // 坐标都是正文内容里的像素；「中线」指视窗中线（scrollTop + 视窗高度 / 2），停靠点用中线坐标表示。
-import { union } from './sections.mjs';
 
 // ---- 滚动速率：1.0× = 每秒滚过视窗高度的 10%。按帧间实际时间推进，帧间隔超过 MAX_DT 按 MAX_DT 算（卡顿、从后台回来时不跳一大段）。
 export const BASE = 0.1,
@@ -84,40 +83,20 @@ export function entering(stops, c, d = 0, dir = 1, skip = new Set()) {
 }
 // ---- 单文件模式：运行时按页推进，不连续滚动。
 // 图片模式按间隔换到下一页（1.0× = PAGE_MS 一张，间隔 = PAGE_MS ÷ 滚动速率），跳过视频、音频页；
-// 混合模式图片按间隔，媒体页停下播放、播完再换页；开着图片折叠模式时只经过图片区段书签范围内的页（及规则下应播的媒体）。
+// 混合模式图片按间隔，媒体页停下播放、播完再换页。
 export const PAGE_MS = 5000;
 export const pageInterval = (rate) => PAGE_MS / (rate > 0 ? rate : 1);
-// 第 j 页是否落在图片区段 s 之内（区段 [a, b] 与该页 [j, j+1) 有重叠；终点正好在页首的不算这一页）。
-const inSpan = (s, j) => {
-  const a = s.a.i + s.a.f,
-    b = s.b.i + s.b.f;
-  return a < j + 1 && (b > j || (b === a && s.a.i === j));
-};
 // 每一页在运行中的处理：'play' 停下播放（stops 里的页：混合模式下应播的媒体），'show' 按间隔显示，
-// null 不经过（开着图片折叠模式时区段书签范围外的页、away 里的页：图片模式下的视频、音频页）。
-// n：页数；stops：应播媒体的页序号集合；spans：开着图片折叠模式时的图片区段 [{a:{i,f}, b:{i,f}}]（imageSpans 的结果），null 为不限；away：不经过的页序号集合。
-export function pagePlan({ n, stops = new Set(), spans = null, away = new Set() }) {
-  return Array.from({ length: n }, (_, j) =>
-    stops.has(j) ? 'play' : !away.has(j) && (!spans || spans.some((s) => inSpan(s, j))) ? 'show' : null,
-  );
+// null 不经过（away 里的页：图片模式下的视频、音频页）。
+// n：页数；stops：应播媒体的页序号集合；away：不经过的页序号集合。
+export function pagePlan({ n, stops = new Set(), away = new Set() }) {
+  return Array.from({ length: n }, (_, j) => (stops.has(j) ? 'play' : !away.has(j) ? 'show' : null));
 }
-// 第 i 页之后下一个要经过的页：{type:'play'|'show', i}；没有了（书末，或最后一个区段之后）为 {type:'end'}。
+// 第 i 页之后下一个要经过的页：{type:'play'|'show', i}；没有了（书末）为 {type:'end'}。
 export function pageAfter(plan, i) {
   for (let j = Math.max(-1, i) + 1; j < plan.length; j++) if (plan[j]) return { type: plan[j], i: j };
   return { type: 'end' };
 }
-
-// ---- 图片折叠模式：书签列表（marks/list.mjs 的 list 结果）里生效的图片区段的并集 [{a:{i,f}, b:{i,f}}]，按起点排序、互不重叠：
-// 区段可以嵌套、交叉，重叠的合并成一段（core/sections.mjs 的 union）。长条里图片照常连续滚动（不跳段、不停留），不用它；
-// 单文件模式按页推进时只经过区段书签范围内的页（pagePlan）。停靠媒体只看媒体自己的区段（media/driver.mjs 的 allowed）。
-const media = (m) => Number.isFinite(m?.t);
-export const imageSpans = (items) =>
-  union(
-    items
-      .filter((x) => x.live && !media(x.bm))
-      .map((x) => ({ a: { i: x.i, f: x.bm.f }, b: { i: x.e, f: x.bm.end.f } })),
-    (p) => p.i + p.f,
-  );
 
 // ---- 跨书循环：阅读列表 list 里 cur 之后第一本 ok 的书；到列表末尾时 loop 为真则从头接着找（可能回到 cur 自己），否则为 null。
 export function nextBook(list, cur, loop, ok = () => true) {
@@ -157,7 +136,7 @@ export function chained(stops, i, skip = new Set(), dir = 1) {
 // - 图片（'comic'）：只匀速滚动，不停靠、不播放媒体（cruise）。
 // - 混合（'mixed'）：中线在图片上匀速滚动；中线进入停靠媒体（从上或从下）即滑到它的停靠点（居中，书首、书尾夹到尽头）、落焦并播放（walk）。
 // - 影音（'media'）：不匀速滚动，朝方向找下一个停靠媒体滑过去（seek）。
-// 停靠媒体由调用方给出（能播放、按影音折叠模式的规则应播、没有被折叠）。停在媒体上之后：W / S 停留 DWELL 毫秒后仍按住就接着走，
+// 停靠媒体由调用方给出（能播放、没有被折叠）。停在媒体上之后：W / S 停留 DWELL 毫秒后仍按住就接着走，
 // 自动滚动等它播完再走；接着走时紧挨的下一页（dir 方向）也是停靠媒体就滑到它（chained），否则从居中处滚出去，离开它的页之前不再吸回（leave）。
 export const DWELL = 600;
 // 自动滚动（长条与单文件模式）等媒体开始播放的上限，毫秒（挂源、读元数据另有超时，这里只防万一）。

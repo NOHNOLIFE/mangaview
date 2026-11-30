@@ -18,8 +18,8 @@ export function install(ctx, S) {
     { api } = S;
   // 进度条（音频卡片、文件栏、文件详情框、画中画共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
   // 上面有一层 .mv-marks（书签标记，marks.mjs），进度由 paintBar 画；可交互的进度条接上悬停预览（peek.mjs）。
-  // 进度条按时间轴画（core/timeline.mjs）：默认是这个播放器自己的（lineOf：整个文件；开着影音折叠模式且它有自己的区段时（S.secOf）为区段并集，
-  // 点击与拖动只落在区段书签范围内，时间显示为「范围内已播 / 范围总长」）；宿主可以给 parts.line(播放器) 换成别的时间轴（trackbar.mjs：合并进度条），
+  // 进度条按时间轴画（core/timeline.mjs）：默认是这个播放器自己的（lineOf：整个文件；页带时间范围 a / b 时只是这一段，
+  // 点击与拖动只落在范围内，时间显示为「范围内已播 / 范围总长」）；宿主可以给 parts.line(播放器) 换成别的时间轴（trackbar.mjs：合并进度条），
   // 目标落在别的文件上时交给 parts.jump(span, t)（没有时为 ctx.media.merge.seek）：拖动中只移动滑块，松开才切过去。
   // 返回 parts {bar, fill, knob, line, jump, hold, axis}；hold 为拖动中滑块所在的轴上位置（null 为跟随播放），axis 为上次画的时间轴。
   function makeBar(get) {
@@ -109,14 +109,14 @@ export function install(ctx, S) {
     });
     return parts;
   }
-  // 播放器自己的时间轴（见 makeBar）：按时长与区段（p.ranges 的同一份）记在播放器上，没变就是同一个对象。
+  // 播放器自己的时间轴（见 makeBar）：按时长与页上的时间范围记在播放器上，没变就是同一个对象。
   function lineOf(p) {
     const d = api.duration(p),
-      rs = d ? S.secOf(p) : [],
+      { a, b } = p.page,
       c = p._line;
-    if (c && c.d === d && c.rs === rs) return c.tl;
-    const tl = ownLine(p.book, p.page, d, rs);
-    p._line = { d, rs, tl };
+    if (c && c.d === d && c.a === a && c.b === b) return c.tl;
+    const tl = ownLine(p.book, p.page, d);
+    p._line = { d, a, b, tl };
     return tl;
   }
   const lineFor = (parts, p) => parts.line?.(p) ?? lineOf(p);

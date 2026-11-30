@@ -5,10 +5,10 @@
 //   缩略图栏、全屏缩略图里是固定样式的占位（ctx.mediaTile），不读文件。
 // - 帧尺寸、时长在首次挂上源时读到，记入页记录（page.w / h / d），之后排版不再读文件；浏览器播不了的文件记下当时的
 //   大小和修改时间（page.bad），文件没变就不再探测，只在用户点「重试」或文件变化后重做（变化在该页本来要读取时顺带比较）。
-// - 只与该文件有关的按钮登记在 ctx.player.add（添加书签、添加区段书签、字幕等）：音频卡片上排成一行（默认是次要控件，宽度不够时收进弹出层；
+// - 只与该文件有关的按钮登记在 ctx.player.add（添加书签、标记范围、字幕等）：音频卡片上排成一行（默认是次要控件，宽度不够时收进弹出层；
 //   card: false 的不上卡片，如字幕），文件栏（reader/filebar.mjs）与总控栏的字幕按钮按 id 取用同一份登记（ctx.player.controls()），
 //   点击、状态都带上所在的按钮；视频画面内没有控件。
-//   列表级的控制（音量、折叠模式、上一个 / 下一个媒体、播放速率）在总控栏（reader/controlbar.mjs），经 ctx.media 读写；自动滚动的循环在总控（ctx.transport.loop），
+//   列表级的控制（音量、上一个 / 下一个媒体、播放速率）在总控栏（reader/controlbar.mjs），经 ctx.media 读写；自动滚动的循环在总控（ctx.transport.loop），
 //   后台播放的循环范围、过滤与收藏列表在播放列表（ctx.media.queue，queue.mjs），它们的按钮和列表在画中画窗口（pip.mjs、pipview.mjs）；
 //   进度条上有一层 .mv-marks 容器，ctx.player.decorate(fn) 在每个播放器创建时（以及 ctx.player.refresh() 时）调用 fn(播放器) 画标记。
 // - 当前曲目、阅读焦点与当前文件（track.mjs 与 readfocus.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；
@@ -19,7 +19,7 @@
 //   当前曲目的画面的显示位置（页内 / 外部容器）是 ctx.media.stage（stage.mjs）。
 // - 后台播放与自动滚动的分工（driver.mjs）：点媒体本体、它自己的播放键、文件栏的播放键、空格只是后台播放它（不滚动、不跳转）；
 //   自动滚动播放的媒体（p.by === 'scroll'）播完由自动滚动决定下一步，后台播放的（'user'）按播放列表接续，自动播放开始的（'auto'）播完即停。
-// - 播放列表的规则在 core/playlist.mjs，区段播放、折叠与播完后的接续在 core/sections.mjs；区段来自 bookmarks.mjs（ctx.marks.ranges）。
+// - 播放列表的规则在 core/playlist.mjs，没有当前曲目时的上一个 / 下一个媒体在 core/sections.mjs；媒体页的时间范围（页记录上的 a / b）的规则在 core/timeline.mjs，起播、定位、播完在 sections.mjs。
 // - 播放位置记忆：会话内存在 times，持久化在书目记录的 book.mediaPos=[{page:页名,t:秒}]（按条目合并，见 merge.mjs），
 //   只在暂停、离开视窗、切书、关闭窗口时保存，播放中至多每 POS_EVERY 毫秒保存一次；播到结尾（剩余不足 5 秒）清除。
 // 对外接口一览（登记在这里，各成员由所标的文件挂上；外部只经 ctx.media / ctx.player，不碰 S）：
@@ -28,7 +28,7 @@
 // - ctx.player：本文件——add controls seekBar timeBox paintBar paintLine decorate refresh list position api；marks.mjs——drawMarks（ctx.marks.attachPlayer 登记）。
 // - 其余：ctx.mediaTile（本文件，art.mjs 的占位小块）、ctx.pageHold（keys.mjs，长按 A / D 快退 / 快进）、ctx.fileCard（filecard.mjs）。
 // 本文件是唯一入口：建立子模块共享的 S，按顺序装配子模块，对外提供 ctx.media、ctx.player（含 api）和正文的 ctx.view.hooks.media。
-// 子模块（安装顺序）：volume 统一音量；sections 影音折叠模式的媒体一侧；
+// 子模块（安装顺序）：volume 统一音量；sections 媒体页的时间范围；
 // position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
 // stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
 // queue 播放列表；subtitles 外挂字幕。
@@ -59,13 +59,13 @@ export function install(ctx) {
   // S：子模块之间共享的状态与函数。状态：players 正文里的媒体页节点 → 播放器（不含停放中的当前曲目；全部播放器用 S.all()）、
   // times 会话内的播放位置、controls / decorators 登记的按钮与装饰、failedPages 打不开的页、
   // track 当前曲目（track.mjs）、api 播放器对外的操作；
-  // volume / muted（volume.mjs）、only（sections.mjs）由各子模块维护。函数由各子模块安装时登记，经 S 互相调用。
+  // volume / muted（volume.mjs）由各子模块维护。函数由各子模块安装时登记，经 S 互相调用。
   // S 的全部成员（按安装的子模块登记，函数调用时才取，所以子模块之间不必关心安装先后）：
   //   状态与登记：players times controls decorators failedPages track api；all() find(书, 页) playable(页)；
   //   volume.mjs：volume muted setVolume setMuted volIcon；
-  //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos resume rest forget remember；hud.mjs：hud makeHud；
+  //   sections.mjs：clipOf clipStart clipTick clipAim；position.mjs：savedPos resume rest forget remember；hud.mjs：hud makeHud；
   //   seekbar.mjs：makeBar makeTime paintBar paintLine；shell.mjs：button build layoutControls fitter sizeTime progress render decorate refreshAll；
-  //   fullscreen.mjs：fullscreen leaveFull follow full；player.mjs：seek events load unload dispose start selfSeek；
+  //   fullscreen.mjs：fullscreen leaveFull follow full；player.mjs：moveTo seek events load unload dispose start selfSeek；
   //   stage.mjs：stage hosted host lift unlift playerOf letGo unpark seat chooseStage stageChanged；track.mjs：select release after stop inView target current here pick；
   //   readfocus.mjs：focusFile land focusSoon；
   //   autoplay.mjs：autoplayOn；keys.mjs：hold；driver.mjs：press mark markNow on pause changed notify finished claim；
@@ -209,11 +209,7 @@ export function install(ctx) {
   subtitles(ctx);
   // 书签增删（本窗口或别的窗口）后重画该书的播放器上的标记；别的窗口保存的播放位置，本窗口还没挂上源的播放器随之跟进。
   const refreshBook = (book) => {
-    for (const p of S.all())
-      if (p.book === book) {
-        p.ranges = null;
-        S.decorate(p);
-      }
+    for (const p of S.all()) if (p.book === book) S.decorate(p);
   };
   ctx.on('marks', refreshBook);
   ctx.on('synced', (book, keys) => {

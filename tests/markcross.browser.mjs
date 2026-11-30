@@ -2,7 +2,7 @@
 // 开着图片折叠模式时，各书的书签首尾相接当作一条长列表：任何一段连续被折叠的书签合成一个折叠块——只在一本书里的留在该书的分组里，
 // 跨了书的独立成组、不属于任何一本书（整本都在其中的书没有自己的分组），提示「已折叠 N 个书签（M 本书）」，点击跳到这一段的第一个书签、当前标记落在其中时高亮；
 // 全屏书架书签里整本被折叠的书不再各占组头 + 横条：连续的若干本合成一组（组头「已折叠 · N 本书」），每本一格（普通格子大小）带书名（最多两行），点击 / Enter 跳到它的第一个书签；
-// 图片折叠模式开着时排序对话框里文件名正序以外的选项不可用（原因同一句，不切换），整本被折叠的说明在原因是排序时多一句；折叠模式下文件有更新时折叠随页表重算。
+// （折叠与排序互不限制，不再有排序对话框的限制与整本被折叠说明里的原因句。）
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 
@@ -179,120 +179,6 @@ await browserTest(
     await js('mvCtx.overview.shelfmarks.close()');
     await wait(() => js('!document.querySelector("#shelfOverview").open'), 'closed');
 
-    // ==== 3. 折叠与排序 ====
-    await js(`document.querySelector('#shelfmarks .bm-item[data-id="s"]').click()`);
-    await wait(() => js(`bookTitle.textContent==='A'`), 'back to A');
-    const open = async (scope) => {
-      await js(`document.querySelector('#bar [data-act="sort"]').click()`);
-      await wait(() => js('sortOptions.open'), 'the sort dialog');
-      await js(`sortOptions.querySelector('[data-scope="${scope}"]').click()`);
-    };
-    const modes = () =>
-      js(
-        `Object.fromEntries([...sortOptions.querySelectorAll('[data-mode]')].filter(b=>!b.hidden).map(b=>[b.dataset.mode,[b.getAttribute('aria-disabled'),b.title,getComputedStyle(b).opacity,b.disabled]]))`,
-      );
-    const free = [null, '', '1', false],
-      locked = ['true', hint, '0.45', false];
-    // 图片折叠模式关着 / 只开影音折叠模式：不限制。
-    await open('folder');
-    assert.deepEqual(Object.values(await modes()), Array(6).fill(free), 'No limit without image fold mode');
-    await js('sortOptions.close()');
-    await js('mvCtx.transport.setSectionsMedia(true)');
-    await open('folder');
-    assert.deepEqual(Object.values(await modes()), Array(6).fill(free), 'Media fold mode does not limit the order');
-    await js('sortOptions.close()');
-    await js('mvCtx.transport.setSectionsMedia(false)');
-    // 图片折叠模式开着：本书范围，默认排序是文件名正序，「跟随默认排序」与文件名正序可用，其余不可用。
-    await js('mvCtx.transport.setSectionsImage(true)');
-    await open('folder');
-    assert.deepEqual(await modes(), {
-      default: free,
-      nameAsc: free,
-      nameDesc: locked,
-      timeAsc: locked,
-      timeDesc: locked,
-      shuffle: locked,
-    });
-    assert.equal(
-      await js(`sortOptions.querySelector('.sort-note').textContent`),
-      hint,
-      'The note under the list says it too',
-    );
-    await shot('markcross-sort');
-    await js(`sortOptions.querySelector('[data-mode="timeDesc"]').click()`);
-    await said(hint);
-    assert.equal(await js('sortOptions.open'), true, 'The dialog stays open');
-    assert.equal(await js('mvCtx.current.sort ?? null'), null, 'Nothing switched');
-    // 默认排序范围：同样。
-    await js(`sortOptions.querySelector('[data-scope="global"]').click()`);
-    assert.deepEqual(await modes(), {
-      nameAsc: free,
-      nameDesc: locked,
-      timeAsc: locked,
-      timeDesc: locked,
-      shuffle: locked,
-    });
-    await js(`sortOptions.querySelector('[data-mode="shuffle"]').click()`);
-    await said(hint);
-    assert.equal(await js('sortOptions.open'), true);
-    await js(`sortOptions.querySelector('[data-mode="nameAsc"]').click()`);
-    await wait(() => js('!sortOptions.open'), 'name ascending is allowed');
-    // 默认排序不是文件名正序时「跟随默认排序」也算：先关掉图片折叠模式把默认排序改成文件名反序。
-    await js('mvCtx.transport.setSectionsImage(false)');
-    await open('global');
-    await js(`sortOptions.querySelector('[data-mode="nameDesc"]').click()`);
-    await wait(
-      () => js(`import('./src/core/prefs.mjs').then(p=>p.get('defaultSort').mode==='nameDesc')`),
-      'default order name descending',
-    );
-    await wait(() => js(`mvCtx.current.pages[0].name==='05.svg'`), 'book A follows the default order');
-    await js('mvCtx.transport.setSectionsImage(true)');
-    // 书是别的排序时打开图片折叠模式：沿用现状，图片区段暂不生效（图片全部折叠），整本被折叠的说明里多一句原因。
-    await wait(() => js('foldNote.hidden===false'), 'everything folded: the note');
-    assert.equal(
-      await js(`foldNote.querySelector('.fold-note-hint').textContent`),
-      'Image section bookmarks and image fold mode only work with “Filename · ascending”',
-    );
-    assert.equal(await js(`foldNote.querySelector('.fold-note-hint').hidden`), false);
-    await shot('markcross-note');
-    await open('folder');
-    assert.deepEqual(await modes(), {
-      default: locked,
-      nameAsc: free,
-      nameDesc: locked,
-      timeAsc: locked,
-      timeDesc: locked,
-      shuffle: locked,
-    });
-    await js(`sortOptions.querySelector('[data-mode="default"]').click()`);
-    await said(hint);
-    await js(`sortOptions.querySelector('[data-mode="nameAsc"]').click()`);
-    await wait(() => js('!sortOptions.open&&foldNote.hidden'), 'this book back to name ascending: sections live again');
-    assert.equal(await js(`mvCtx.current.pages[0].name`), '00.svg');
-    // 退出图片折叠模式后可以再切别的排序（默认排序改回文件名正序）。
-    await js('mvCtx.transport.setSectionsImage(false)');
-    await open('global');
-    await js(`sortOptions.querySelector('[data-mode="nameAsc"]').click()`);
-    await wait(
-      () => js(`import('./src/core/prefs.mjs').then(p=>p.get('defaultSort').mode==='nameAsc')`),
-      'default order name ascending',
-    );
-
-    // ==== 4. 折叠模式下文件有更新：页表按文件名正序重排、折叠随之重算 ====
-    await js('mvCtx.transport.setSectionsImage(true)');
-    await js(`window.marked=0;mvCtx.on('marks',()=>window.marked++)`);
-    const hidden = () =>
-      js(`mvCtx.current.pages.map((p,i)=>p.name.replace('.svg','')+':'+(mvCtx.fold.hidden(i)?1:0)).join()`);
-    assert.equal(await hidden(), '00:1,01:1,02:1,03:0,04:0,05:1');
-    await js(`(async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('A');
-      for(const n of ['03a.svg','zz.svg'])await mvMedia.write(dir,n,new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1120"><rect width="100%" height="100%" fill="#456"/></svg>'],{type:'image/svg+xml'}));})()`);
-    await js(`document.querySelector('#bar [data-act="refresh"]').click()`);
-    await wait(() => js('mvCtx.current.pages.length===8'), 'the new files');
-    await wait(
-      async () => (await hidden()) === '00:1,01:1,02:1,03:0,03a:0,04:0,05:1,zz:1',
-      'folds recomputed: ' + (await hidden()),
-    );
-    assert.ok((await js('window.marked')) >= 1, "'marks' was dispatched after the page table was re-sorted");
-    return 'cross-book fold blocks in the shelf bookmark dock (one block for a run over several books, single-book runs stay in their group, tooltip with the book count, thumbnails from several books, click jumps and highlights), folded books grouped per run in the full-screen shelf bookmarks (normal-size cells with the book name, keyboard and click jump), image fold mode locks the sort options (both scopes and follow-default, one reason on hover and click, note under the list, media fold mode free), the reason line in the all-folded note, folds recomputed after files change';
+    return 'cross-book fold blocks in the shelf bookmark dock (one block for a run over several books, single-book runs stay in their group, tooltip with the book count, thumbnails from several books, click jumps and highlights), folded books grouped per run in the full-screen shelf bookmarks (normal-size cells with the book name, keyboard and click jump)';
   },
 );

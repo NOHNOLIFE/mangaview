@@ -1,53 +1,25 @@
 // 折叠的纯规则（reader/fold.mjs、reader/view.mjs、media/ 调用，tests/core/fold.test.mjs 覆盖），不碰界面和存储。
-// - 折叠没有独立的状态：完全由滚动模式（'comic' 图片 | 'mixed' 混合 | 'media' 影音）与两个折叠模式开关（图片折叠模式 sectionsImage、
-//   影音折叠模式 sectionsMedia，可只开一个或都开）决定，每本书按当前页序算出（folded）。两类规则互不相干，结果取并：
-//   图片模式折叠视频、音频页；影音模式折叠图片页；混合模式不按类型折叠。
-//   图片折叠模式只管图片：折叠整页都在所有图片区段书签范围外的图片（部分落在范围内的整页保留），本书没有图片区段时图片全部折叠。
-//   影音折叠模式只管视频、音频：折叠没有自己区段的媒体，本书没有媒体区段时媒体全部折叠。
-//   单文件模式不折叠（由调用方决定，这里不管）。
+// - 折叠没有独立的状态：完全由滚动模式（'comic' 图片 | 'mixed' 混合 | 'media' 影音）决定，每本书按当前页序算出（folded）：
+//   图片模式折叠视频、音频页；影音模式折叠图片页；混合模式不折叠。单文件模式不折叠（由调用方决定，这里不管）。
 // - 连续被折叠的页是一段（runsOf，[[首页, 尾页 + 1), …]），正文里共用一行折叠行（FOLD_H 像素，含上下各 FOLD_PAD 的外边距），
 //   缩略图栏里共用一个折叠块（FOLD_TILE_H 像素）：collapse 把排版的累计高度改成段首占一行、段内其余页高度为 0，
 //   页序号、书签、阅读位置的坐标体系不变；runAt 二分查找某页所在的段；
 //   阅读焦点落在折叠行上时取哪一页（unfolded）。
-// - 不含进度条：只显示区段书签范围的进度条（区段并集的时间轴、落在范围外的定位目标取到范围内）在 core/timeline.mjs（ofRanges、snap）。
+// - 不含进度条：媒体页的时间范围（页记录上的 a / b）的时间轴与定位落点在 core/timeline.mjs（clipOf、snap）。
 
 // 折叠行：内容 56px，上下各留 FOLD_PAD 与相邻的未折叠内容分开（reader/fold.css 用 --fold-pad，由 reader/fold.mjs 设置）。
 export const FOLD_PAD = 12,
   FOLD_H = 56 + 2 * FOLD_PAD;
 // 缩略图栏里的折叠块（reader/fold.mjs 的 tile）高度：比普通的格子矮。
 export const FOLD_TILE_H = 96;
-// 有没有折叠规则生效（ctx.fold.on）：滚动模式不是混合，或开着任一折叠模式。
-export const foldOn = (mode, sectionsImage = false, sectionsMedia = false) =>
-  (mode ?? 'mixed') !== 'mixed' || !!sectionsImage || !!sectionsMedia;
+// 有没有折叠规则生效（ctx.fold.on）：滚动模式不是混合。
+export const foldOn = (mode) => (mode ?? 'mixed') !== 'mixed';
 // 按类型：这种页在这个模式下保留（不折叠）。
 export const keeps = (mode, kind) => (mode === 'comic' ? kind === 'image' : mode === 'media' ? kind !== 'image' : true);
-// 第 j 页（图片）与图片区段 s（{a:{i,f}, b:{i,f}}，core/engine.mjs 的 imageSpans）有重叠（终点正好在页首的不算这一页）。
-const touches = (s, j) => {
-  const a = s.a.i + s.a.f,
-    b = s.b.i + s.b.f;
-  return a < j + 1 && (b > j || (b === a && s.a.i === j));
-};
-// 每页是否被折叠（Uint8Array，1 为折叠）。kinds：各页的类型；spans：生效的图片区段（并集，图片折叠模式开着时用）；
-// own：有自己生效区段的媒体页序号（影音折叠模式开着时用）。
-export function folded({
-  kinds,
-  mode = 'mixed',
-  sectionsImage = false,
-  sectionsMedia = false,
-  spans = [],
-  own = new Set(),
-}) {
-  const n = kinds.length,
-    out = new Uint8Array(n);
-  for (let j = 0; j < n; j++) if (!keeps(mode, kinds[j])) out[j] = 1;
-  if (sectionsImage) {
-    const keep = new Uint8Array(n);
-    for (const s of spans)
-      for (let j = Math.max(0, Math.floor(s.a.i + s.a.f)); j < n && j <= s.b.i + s.b.f; j++)
-        if (kinds[j] === 'image' && touches(s, j)) keep[j] = 1;
-    for (let j = 0; j < n; j++) if (kinds[j] === 'image' && !keep[j]) out[j] = 1;
-  }
-  if (sectionsMedia) for (let j = 0; j < n; j++) if (kinds[j] !== 'image' && !own.has(j)) out[j] = 1;
+// 每页是否被折叠（Uint8Array，1 为折叠）。kinds：各页的类型。
+export function folded({ kinds, mode = 'mixed' }) {
+  const out = new Uint8Array(kinds.length);
+  for (let j = 0; j < kinds.length; j++) if (!keeps(mode, kinds[j])) out[j] = 1;
   return out;
 }
 // 连续被折叠的页：[[a, b), …]，按页序。

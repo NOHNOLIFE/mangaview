@@ -16,7 +16,7 @@
 // 事件 'favorites'（ctx.emit('queue', 'favorites')）：收藏列表或当前收藏变了（本窗口或别的窗口）。
 // favorites(ctx, env) → {api, active(), detach()}：api 为上面的接口；active() 有没有当前收藏；detach() 列表被整体替换时由 queue.mjs 调用，
 // 脱离当前收藏，返回是否脱离了。env（queue.mjs 的内部函数）：items() 当前列表、replace(新列表)（换成它并派发 'list'）、indexOf(书, 页名)、
-// playable(页)、oks(列表, route)、go(序号, 是否播放)、emit(键)、keyOf(项)（项的唯一键，判断是否同一项）。
+// playable(页)、oks(列表)、go(序号, 是否播放)、emit(键)、keyOf(项)（项的唯一键，判断是否同一项）。
 import { extend } from '../core/lang.mjs';
 import { append, favoritesOf, favoriteItems, favoriteRuns, favoriteCount, defaultName } from '../core/playlist.mjs';
 import { say } from '../ui/dom.mjs';
@@ -55,7 +55,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
   });
   // 可保存的项：播得了、没有被过滤的，按当前顺序。
   const saveable = () => {
-    const ok = oks(items(), false);
+    const ok = oks(items());
     return items().filter((_, k) => ok[k]);
   };
   const runsOf = (list) => favoriteRuns(list.map((e) => ({ book: e.book.id, page: e.name })));
@@ -105,7 +105,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
       cur = { id, base: list };
       replace(list);
       emit('favorites');
-      const k = oks(list, true).indexOf(true);
+      const k = oks(list).indexOf(true);
       go(k < 0 ? 0 : k, true);
       return true;
     },
