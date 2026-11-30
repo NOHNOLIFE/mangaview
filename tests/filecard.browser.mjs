@@ -84,14 +84,26 @@ try {
   assert.deepEqual(title, { icon: '#i-library', us: 'none', inner: 'none', tip: 'Cards', cursor: 'pointer' });
   const tb = await rect('barTitle'),
     bar0 = await rect('bar');
+  const tools0 = await rect("document.querySelector('#bar .bar-tools')");
   assert.ok(
-    tb.height >= 40 && tb.width >= 359 && tb.top >= bar0.bottom,
-    'A big block button under the toolbar: ' + JSON.stringify(tb),
+    (await js('bar.contains(barTitle)')) &&
+      tb.height >= 40 &&
+      tb.width >= 359 &&
+      tb.top >= tools0.bottom - 1 &&
+      tb.left >= bar0.left &&
+      tb.right <= bar0.right &&
+      tb.bottom <= bar0.bottom,
+    'A one-row block button in the toolbar panel, below the tool row: ' + JSON.stringify([tb, tools0, bar0]),
   );
   await shot('filecard-title');
   await click(tb.x, tb.y);
   await wait(() => js('shelf.open'), 'clicking the name area opens the shelf');
   await js('shelf.close()');
+  // 书架关闭后指针仍在工具栏上：等浏览器补上悬停（迟到的 pointerenter 会把正在收起的工具栏再弹出来），再按 Esc。
+  await wait(
+    () => js("document.getElementById('toolbar').matches(':hover')"),
+    'hover returns to the toolbar after the shelf closes',
+  );
   await js('reader.focus()');
   await tap('Escape');
   await wait(() => js('bar.hidden'));
