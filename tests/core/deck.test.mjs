@@ -7,11 +7,14 @@ import {
   pinMode,
   pinParts,
   PINS,
-  winSize,
-  sameSize,
-  askSize,
-  WIN,
-  WIN_MIN,
+  deckRect,
+  backRect,
+  fitRect,
+  screenArea,
+  maximized,
+  sameRect,
+  FRAME,
+  FRAME_MIN,
   sideWidth,
   docks,
   sideRoom,
@@ -20,21 +23,15 @@ import {
   SIDE_MAX,
 } from '../../src/core/deck.mjs';
 
-test('入口：视频、音频成为当前曲目并在画中画显示，已在画中画的当前曲目再按即关闭；图片只开 / 关窗口', () => {
-  assert.equal(entry({ open: false, kind: 'video' }), 'show', 'Opens the window with the file');
-  assert.equal(entry({ open: true, kind: 'audio', track: false, out: false }), 'show', 'Another file: play it there');
-  assert.equal(
-    entry({ open: true, kind: 'video', track: true, out: false }),
-    'show',
-    'The track is in the page: bring it',
-  );
-  assert.equal(entry({ open: true, kind: 'video', track: true, out: true }), 'close', 'Again: close');
-  assert.equal(entry({ open: false, kind: 'video', track: true, out: true }), 'show');
-  assert.equal(entry({ open: false, kind: 'image' }), 'open', 'An image only opens the window');
-  assert.equal(entry({ open: true, kind: 'image' }), 'close');
-  assert.equal(entry({ open: false }), 'open', 'No file');
-  assert.equal(entry({ open: true, kind: null }), 'close');
-  assert.equal(entry(), 'open');
+test('入口：已在播放器模式再按即退出；否则视频、音频成为当前曲目并进入，图片或没有文件只进入', () => {
+  assert.equal(entry({ on: false, kind: 'video' }), 'play');
+  assert.equal(entry({ on: false, kind: 'audio' }), 'play');
+  assert.equal(entry({ on: true, kind: 'video' }), 'exit', 'Again: exit');
+  assert.equal(entry({ on: true, kind: 'image' }), 'exit');
+  assert.equal(entry({ on: false, kind: 'image' }), 'enter', 'An image only enters');
+  assert.equal(entry({ on: false }), 'enter', 'No file');
+  assert.equal(entry({ on: true }), 'exit');
+  assert.equal(entry(), 'enter');
 });
 
 test('播放列表的行：跨多本书时每段连续的同一本书前有一行书名小标题，只有一本书时没有', () => {
@@ -132,45 +129,63 @@ test('切换固定时窗口尺寸的变化：任意两段之间内容区保持�
   );
 });
 
-test('窗口尺寸：归一化（默认 480×480、夹在范围内、取整），打开时本标签页里沿用同一个请求尺寸', () => {
-  assert.deepEqual(winSize(null), WIN);
-  assert.deepEqual(WIN, { width: 480, height: 480 });
-  for (const bad of [
-    undefined,
-    'x',
-    5,
-    [],
-    {},
-    { width: 300 },
-    { width: 'a', height: 300 },
-    { width: -1, height: 300 },
-  ])
-    assert.deepEqual(winSize(bad), WIN, 'Bad: ' + JSON.stringify(bad));
-  assert.deepEqual(winSize({ width: true, height: 300 }), WIN, 'Booleans are not sizes');
-  assert.deepEqual(winSize({ width: 640.4, height: '360' }), { width: 640, height: 360 });
-  assert.deepEqual(winSize({ width: 10, height: 10 }), WIN_MIN, 'At least the minimum');
-  assert.deepEqual(winSize({ width: 5000, height: 3000 }, { width: 1920, height: 1040 }), {
+test('窗口外框：没有记录时大小 480×540、位置不动，夹在可用区域内，退出时还原进入前的外框', () => {
+  const area = { x: 0, y: 0, width: 1920, height: 1040 },
+    cur = { x: 100, y: 80, width: 1280, height: 800 };
+  assert.deepEqual(FRAME, { width: 480, height: 540 });
+  assert.deepEqual(deckRect(null, cur, area), { x: 100, y: 80, width: 480, height: 540 }, 'Nothing saved: size only');
+  for (const bad of ['x', 5, {}, { width: 'a', height: 300 }])
+    assert.deepEqual(
+      deckRect(bad, cur, area),
+      { x: 100, y: 80, width: 480, height: 540 },
+      'Bad: ' + JSON.stringify(bad),
+    );
+  assert.deepEqual(
+    deckRect({ x: 20, y: 30, width: 600, height: 400 }, cur, area),
+    { x: 20, y: 30, width: 600, height: 400 },
+    'Saved frame',
+  );
+  assert.deepEqual(
+    deckRect(null, { x: 1800, y: 1000, width: 800, height: 600 }, area),
+    { x: 1440, y: 500, width: 480, height: 540 },
+    'Kept inside the screen',
+  );
+  assert.deepEqual(
+    deckRect({ x: -500, y: -9, width: 5000, height: 3000 }, cur, area),
+    { ...area },
+    'Never larger than the screen',
+  );
+  assert.deepEqual(
+    deckRect({ x: 5, y: 5, width: 10, height: 10 }, cur, area),
+    { x: 5, y: 5, ...FRAME_MIN },
+    'Not below the minimum',
+  );
+  assert.deepEqual(
+    deckRect({ x: 3000, y: 5, width: 500, height: 500 }, cur, { x: 1920, y: 0, width: 1280, height: 720 }),
+    { x: 2700, y: 5, width: 500, height: 500 },
+    'A second screen to the right',
+  );
+  assert.deepEqual(deckRect(null, cur), { x: 100, y: 80, width: 480, height: 540 }, 'No screen information');
+  assert.deepEqual(fitRect({ x: 1.4, y: 2.6, width: 300.4, height: 200.5 }), { x: 1, y: 3, width: 300, height: 201 });
+  assert.deepEqual(backRect(cur, area), cur);
+  assert.equal(backRect(null, area), null);
+  assert.equal(backRect({ x: 1, y: 2, width: 0, height: 5 }, area), null, 'A broken record');
+  assert.equal(backRect('x'), null);
+  assert.deepEqual(screenArea({ availWidth: 1920, availHeight: 1040, availLeft: -1920, availTop: 0 }), {
+    x: -1920,
+    y: 0,
     width: 1920,
     height: 1040,
   });
-  assert.deepEqual(winSize({ width: 300, height: 300 }, { width: 100, height: 100 }), WIN_MIN, 'A tiny screen');
-  assert.deepEqual(winSize({ width: 90000, height: 300 }).width, 4096, 'No screen: the fixed upper limit');
-  assert.ok(sameSize({ width: 1, height: 2 }, { width: 1, height: 2 }));
-  assert.ok(!sameSize({ width: 1, height: 2 }, { width: 1, height: 3 }) && !sameSize(null, WIN));
-  const saved = { width: 640, height: 360 };
-  assert.deepEqual(askSize(null), WIN, 'Nothing saved, first time');
-  assert.deepEqual(askSize(saved, null), saved, 'First time in this tab: the saved size');
-  const s = { ask: { width: 500, height: 400 }, saved };
-  assert.deepEqual(askSize(saved, s), s.ask, 'Later in this tab: the same request as the first time');
-  assert.deepEqual(
-    askSize({ width: 800, height: 600 }, s),
-    { width: 800, height: 600 },
-    'Saved size changed elsewhere (another window, a reset): the saved size',
+  assert.deepEqual(screenArea({ availWidth: 800, availHeight: 600 }), { x: 0, y: 0, width: 800, height: 600 });
+  assert.equal(screenArea({}), null);
+  assert.equal(screenArea(null), null);
+  assert.ok(
+    maximized({ x: 0, y: 0, width: 1920, height: 1040 }, area) &&
+      maximized({ x: -8, y: -8, width: 1916, height: 1036 }, area),
   );
-  assert.deepEqual(askSize(null, s), WIN, 'Reset to defaults');
-  assert.deepEqual(askSize(null, { ask: { width: 500, height: 400 }, saved: WIN }), { width: 500, height: 400 });
-  assert.deepEqual(askSize(saved, { saved }), saved, 'A broken record');
-  assert.deepEqual(askSize(saved, 'x'), saved);
+  assert.ok(!maximized(cur, area) && !maximized(cur, null));
+  assert.ok(sameRect(cur, { ...cur }) && !sameRect(cur, { ...cur, x: 1 }) && !sameRect(null, cur));
 });
 
 test('列表宽度：夹在上下限之内，内容区留够宽度才停靠，拖动的上限', () => {

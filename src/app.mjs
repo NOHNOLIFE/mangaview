@@ -57,7 +57,7 @@ import { install as singleFile } from './reader/single.mjs';
 import { install as controlBar } from './reader/controlbar.mjs';
 import { install as mediaPlayer } from './media/media.mjs';
 import { install as fileBar } from './reader/filebar.mjs';
-import { install as pictureInPicture } from './media/deck.mjs';
+import { install as playerMode } from './media/deck.mjs';
 import { install as pbfImport } from './marks/pbf.mjs';
 
 localize();
@@ -130,7 +130,7 @@ const ctx = {
 // - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover；shelf/virtual.mjs：virtual（虚拟书）
 // - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；frames.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
-// - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；shelf/bookpeek.mjs：bookPeek（书详情框）；deck.mjs：deck（画中画窗口）
+// - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；shelf/bookpeek.mjs：bookPeek（书详情框）；deck.mjs：deck（播放器模式）
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx);
 readerShell(ctx);
@@ -175,7 +175,7 @@ singleFile(ctx);
 controlBar(ctx);
 mediaPlayer(ctx);
 fileBar(ctx);
-pictureInPicture(ctx);
+playerMode(ctx);
 installFrames(ctx);
 pbfImport(ctx);
 if (globalThis.__mvTest) globalThis.mvCtx = ctx; // 测试钩子：测试页先设 __mvTest（tests/media-fixtures.mjs 的 CTX_HOOK），装配完成后把 ctx 交给它

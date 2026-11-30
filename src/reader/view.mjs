@@ -36,6 +36,7 @@ function dropRow(row) {
 // - 重画按段跳过被折叠的页（不逐页遍历），折叠行放在 rows（段首页序号 → 节点，不在 slots 里：别处按页找节点时不会拿到它），
 //   正文里的内容由 hooks.row(行, 书, a, b, visible) 填充。缩略图栏同样：连续的一段合成一个折叠块（.fold-slot，高 FOLD_TILE_H），
 //   内容由 hooks.tile(格子, 书, a, b) 填充；点它与点被折叠的页相同，正文落在对应的折叠行上。
+// 暂停（pause / resume）：播放器模式（media/deck.mjs）盖住阅读区期间，不因尺寸变化重排、不重画（不读图），恢复时按进入前的锚点重排一次。
 // - refold()：规则变了之后重排（锚点是阅读位置所在的页，它被折叠时取所在的折叠行），视野内的页与折叠行做位移加淡入的过渡。
 export class Reader {
   constructor(main, preview, hooks) {
@@ -103,6 +104,7 @@ export class Reader {
     // keep：最近一次按页内位置跳转（书签、缩略图、进入单文件模式时的阅读位置）的 {name, f}，仍在该页时 anchor() 原样返回，退出后回到同一处。
     this.single = false;
     this.keep = null;
+    this.halted = null; // 播放器模式期间暂停（pause / resume）：{anchor}
     main.style.setProperty('--vh', main.clientHeight + 'px');
   }
   // ---- 书坐标的滚动位置（见类前的「窗口化」）
@@ -194,7 +196,7 @@ export class Reader {
   // 期间视窗变矮时，画面在原占位里按 --vh 临时等比缩小（media/shell.css）。重算时沿用缩放锚点（held）。
   recap() {
     const h = this.main.clientHeight;
-    if (!h || h === this.cap) return;
+    if (this.halted || !h || h === this.cap) return;
     const had = this.cap !== Infinity;
     this.cap = h;
     if (had && this.book?.pages.some((p) => pageKind(p) === 'video')) {
@@ -211,10 +213,28 @@ export class Reader {
     this.layout(anchor);
     this.hooks.measured();
   }
+  // 暂停 / 恢复（播放器模式盖住了阅读区，media/deck.mjs）：暂停期间不因尺寸变化重排、不重画（不读图、不挂媒体源），记下进入前的锚点；
+  // 恢复时按这个锚点重排、重画一次。
+  pause() {
+    if (this.halted) return;
+    this.halted = { anchor: this.held ? this.held.anchor : this.anchor() };
+  }
+  resume() {
+    const h = this.halted;
+    if (!h) return;
+    this.halted = null;
+    this.held = null;
+    clearTimeout(this.heldTimer);
+    this.main.style.setProperty('--vh', this.main.clientHeight + 'px');
+    this.cap = this.main.clientHeight || Infinity;
+    this.layout(h.anchor);
+    this.paint();
+  }
   // 阅读区尺寸变化（窗口缩放、侧栏停靠或调宽、进出全屏）：视窗中心处的内容不动。
   // 一次连续缩放的锚点在开始时按变化前的视窗高度取一次，沿用到停下（约 500ms 无变化）或用户滚动，不从已经漂移的滚动位置重新推导；
   // 重排后在同一帧内重画页面位置，不留一帧"滚动位置已更新、页面还在旧位置"的画面（缩放时来回跳动的原因）。
   resized() {
+    if (this.halted) return; // 播放器模式期间不重排（pause / resume）
     const main = this.main,
       top = this.top,
       h = this.viewH ?? main.clientHeight;
@@ -487,7 +507,7 @@ export class Reader {
     this.preview.scrollTop = point(nav.starts, at(body.starts, mid)) - this.preview.clientHeight / 2;
   }
   schedule() {
-    if (!this.frame)
+    if (!this.frame && !this.halted)
       this.frame = requestAnimationFrame(() => {
         this.frame = 0;
         this.paint();
@@ -552,6 +572,7 @@ export class Reader {
     }
   }
   paint() {
+    if (this.halted) return;
     for (const [k, p] of this.panes.entries()) {
       const { el, starts, slots } = p,
         H = el.clientHeight,

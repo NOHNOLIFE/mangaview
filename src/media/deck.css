@@ -1,1 +1,11 @@
-/* 播放器模式的层（#deckLayer，media/deck.mjs）：盖满窗口，里面装播放器面板（.deck，deckview.css）。 */
+/* 播放器模式的层（#deckLayer，media/deck.mjs）：盖满窗口（窗口控件覆盖区以下），层级在阅读区与各栏之上（工具栏、总控栏、侧栏最高 5，授权提示 6）、
+   提示条（#notice，7）之下，对话框（顶层）之上；里面装播放器面板（.deck，deckview.css）。 */
+#deckLayer {
+  position: fixed;
+  inset: var(--top, 0px) 0 0 0;
+  z-index: 6;
+  background: var(--bg);
+}
+#deckLayer[hidden] {
+  display: none;
+}

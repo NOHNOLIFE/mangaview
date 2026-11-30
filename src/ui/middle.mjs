@@ -1,4 +1,4 @@
-// 中键：视频、音频上按中键在画中画里打开并播放（经 ctx.deck.play，见 media/deck.mjs 文件开头的「中键」），不触发浏览器的中键自动滚动；其他地方照旧。
+// 中键：视频、音频上按中键进入播放器模式并播放它（经 ctx.deck.play，见 media/deck.mjs 文件开头的「中键」），不触发浏览器的中键自动滚动；其他地方照旧。
 // 阅读区、缩略图栏与全屏缩略图（reader/）共用。
 import { pageKind } from '../core/model.mjs';
 

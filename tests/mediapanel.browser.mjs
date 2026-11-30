@@ -1,5 +1,5 @@
 // 媒体功能面板（src/media/mediapanel.mjs、src/core/mediapanel.mjs）：悬停或聚焦文件行的播放键 / 时间时在其上方弹出；位置（播放键触发左缘对齐总控栏、时间触发右缘对齐）、三段结构、
-// 各控件的动作与状态（上一个 / 下一个媒体、音量与静音、播放速率按钮与它的小面板、书签 / 标记范围 / 封面、循环范围、合并进度条、字幕、画中画、全屏、文件名按钮开关跟随）、嵌套弹层不收起面板、
+// 各控件的动作与状态（上一个 / 下一个媒体、音量与静音、播放速率按钮与它的小面板、书签 / 标记范围 / 封面、循环范围、合并进度条、字幕、播放器模式、全屏、文件名按钮开关跟随）、嵌套弹层不收起面板、
 // 只在开着时更新、总控栏收起时面板随之收起、窄窗口。文件行本身见 filebar.browser.mjs。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -107,12 +107,12 @@ try {
     await wait(async () => !(await panelOpen()), 'the media panel closes when the pointer leaves the triggers');
   };
 
-  // 无头浏览器不允许真正进入全屏：替换成立即生效的模拟（只验证请求全屏的对象与页面的反应）；画中画入口换成记录调用的替身（真实的窗口见 deck.browser.mjs）。
+  // 无头浏览器不允许真正进入全屏：替换成立即生效的模拟（只验证请求全屏的对象与页面的反应）；播放器模式的入口换成记录调用的替身（真实的进入 / 退出见 deckmode.browser.mjs）。
   await js(`(()=>{let fs=null;Object.defineProperty(Document.prototype,'fullscreenElement',{get:()=>fs,configurable:true});
     const change=()=>document.dispatchEvent(new Event('fullscreenchange'));
     Element.prototype.requestFullscreen=function(){fs=this;window.fsCalls=(window.fsCalls||0)+1;setTimeout(change);return Promise.resolve();};
     Document.prototype.exitFullscreen=function(){fs=null;setTimeout(change);return Promise.resolve();};
-    window.deckCalls=[];mvCtx.deck.supported=true;mvCtx.deck.entry=f=>deckCalls.push(f?.page?.name??f?.page);})()`);
+    window.deckCalls=[];mvCtx.deck.entry=f=>deckCalls.push(f?.page?.name??f?.page);})()`);
   const rectOf = (sel) =>
     js(
       `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};})()`,
@@ -144,7 +144,7 @@ try {
   assert.deepEqual([p.width, p.height], [320, 124]);
   assert.ok(p.bottom <= tr.top && tr.top - p.bottom <= 16, 'Above the time: ' + JSON.stringify([p, tr]));
   await shot('mediapanel-time');
-  // 三行同一套列：头部（文件名块 + 全屏）、主区（音量：静音键 + 短滑杆，不标数值 | 上一个 / 下一个 + 占两格的画中画，没有播放速率的滑杆与档位）、底部（32px 按钮，标记组 | 播放方式组）。
+  // 三行同一套列：头部（文件名块 + 全屏）、主区（音量：静音键 + 短滑杆，不标数值 | 上一个 / 下一个 + 占两格的播放器模式，没有播放速率的滑杆与档位）、底部（32px 按钮，标记组 | 播放方式组）。
   const parts = await js(
     `(()=>{const q=s=>document.querySelector('.mp '+s),h=s=>Math.round(q(s).getBoundingClientRect().height);
       return {head:h('.mp-head'),foot:h('.mp-foot'),icon:q('.mp-name .i use')?.getAttribute('href')??q('.mp-name .i')?.innerHTML.slice(0,80),
@@ -168,7 +168,7 @@ try {
   assert.deepEqual(parts.marks, ['mp-bookmark', 'mp-section', 'mp-cover']);
   assert.deepEqual(parts.modes, ['mp-rate', 'mp-scope', 'mp-merge', 'mp-subs']);
   assert.deepEqual(parts.head3, ['mp-name', 'mp-full']);
-  // 上下行逐列对齐：主区与底部的按钮左缘逐格相同，两道分隔线在同一处；画中画是占两格的普通按钮，右缘与全屏、字幕对齐；
+  // 上下行逐列对齐：主区与底部的按钮左缘逐格相同，两道分隔线在同一处；播放器模式是占两格的普通按钮，右缘与全屏、字幕对齐；
   // 文件名块的左缘与第一列对齐；没有横向分割线，没有音量数值；内容不超出面板。
   const cols = await js(
     `(()=>{const P=document.querySelector('.mp'),p=P.getBoundingClientRect(),r=id=>{const b=P.querySelector('[data-id="mp-'+id+'"]').getBoundingClientRect();return [Math.round(b.left-p.left),Math.round(b.right-p.left),Math.round(b.height)];},
@@ -192,13 +192,9 @@ try {
   assert.ok(R('cover') < cols.seps[0] && cols.seps[0] < L('rate'), 'The separator sits between the two groups');
   assert.ok(R('volume') < cols.seps[0] && L('volume') >= R('mute'), 'A short slider inside the left group');
   assert.ok(R('volume') - L('volume') <= 100, 'The slider is short: ' + cols.volume);
-  assert.equal(R('deck') - L('deck'), 66, 'Picture-in-picture spans two cells (a larger target)');
+  assert.equal(R('deck') - L('deck'), 66, 'Player mode spans two cells (a larger target)');
   assert.equal(cols.deck[2], 32);
-  assert.deepEqual(
-    cols.deckLook.slice(0, 2),
-    cols.deckLook.slice(2),
-    'Picture-in-picture looks like the other buttons',
-  );
+  assert.deepEqual(cols.deckLook.slice(0, 2), cols.deckLook.slice(2), 'Player mode looks like the other buttons');
   assert.deepEqual([cols.value, cols.lines, cols.inside], [false, 0, true]);
   assert.deepEqual(parts.sliders, ['mp-volume'], 'Only the volume slider is on the panel itself');
   assert.equal(await js(`document.querySelector('.mp .mp-name').title`), 'Follow: off\n' + LONG);
@@ -354,7 +350,7 @@ try {
   );
   await closePanel();
 
-  // ---- 循环范围（播放列表的 queue.scope 轮换，与画中画同一个偏好）。
+  // ---- 循环范围（播放列表的 queue.scope 轮换，与播放器面板同一个偏好）。
   await openPanel();
   const scope0 = await js('mvCtx.media.queue.scope');
   await tap('.mp [data-id="mp-scope"]');
@@ -378,16 +374,16 @@ try {
     assert.equal(await panelOpen(), true, 'The panel stays while its nested pop is open');
   }
   await delay(300);
-  assert.equal(await js('mvCtx.media.merge.pending'), null, 'No duration reading without the picture-in-picture panel');
+  assert.equal(await js('mvCtx.media.merge.pending'), null, 'No duration reading without the player panel');
   assert.equal(await js(`${MP('merge')}.dataset.pending===undefined`), true);
   await js(`mvCtx.media.merge.set({on:false})`);
   await closePanel();
 
-  // ---- 画中画与全屏：主区右端的按钮、头部右端；画中画入口作用于当前文件，全屏只有视频；不支持画中画的浏览器里不出现。
+  // ---- 播放器模式与全屏：主区右端的按钮、头部右端；播放器模式入口作用于当前文件，全屏只有视频。
   await openPanel();
   assert.equal((await btnState('deck')).hidden, false);
   await tap('.mp [data-id="mp-deck"]');
-  await wait(() => js('deckCalls.length===1'), 'the picture-in-picture entry is called');
+  await wait(() => js('deckCalls.length===1'), 'the player mode entry is called');
   assert.deepEqual(await js('deckCalls'), [LONG]);
   assert.equal((await btnState('full')).disabled, false);
   await tap('.mp [data-id="mp-full"]');
@@ -402,11 +398,6 @@ try {
   await wait(async () => (await btnState('full')).label === 'Exit fullscreen', 'the button turns into exit');
   await tap('.mp [data-id="mp-full"]');
   await wait(() => js(`!document.fullscreenElement`), 'leaves fullscreen');
-  await closePanel();
-  await js('mvCtx.deck.supported=false');
-  await openPanel();
-  assert.equal((await btnState('deck')).hidden, true, 'No picture-in-picture entry where it is not supported');
-  await js('mvCtx.deck.supported=true');
   await closePanel();
 
   // ---- 状态只在面板开着时更新：关着时改音量，打开时才取当前值；总控栏收起时面板随之收起。
@@ -424,7 +415,7 @@ try {
   await showBar();
 
   t.pass(
-    'media panel: opens above the play button (left edges aligned) or the time (right edges aligned), 320 x 124, three rows on one column grid (name block and fullscreen, volume | previous / next and picture-in-picture, marks | play mode), keyboard entry, previous / next media, volume (slider, mute, wheel, arrows), playback speed button (the dial component: pop with slider and presets that keeps the panel open, wheel, arrows, reset), bookmark / section / cover, loop scope, merge options without the duration permit and without closing the panel, picture-in-picture entry and fullscreen, updates only while open, closes with the control bar',
+    'media panel: opens above the play button (left edges aligned) or the time (right edges aligned), 320 x 124, three rows on one column grid (name block and fullscreen, volume | previous / next and player mode, marks | play mode), keyboard entry, previous / next media, volume (slider, mute, wheel, arrows), playback speed button (the dial component: pop with slider and presets that keeps the panel open, wheel, arrows, reset), bookmark / section / cover, loop scope, merge options without the duration permit and without closing the panel, player mode entry and fullscreen, updates only while open, closes with the control bar',
   );
 } finally {
   await t.close();

@@ -1,17 +1,17 @@
 // 媒体功能面板：文件行（reader/filebar.mjs）上指针悬停或键盘聚焦「播放键」「时间」时在其上方弹出的矩形面板（320 × 124，紧凑，不宽于总控栏），
-// 把当前媒体（视频、音频，作用对象是 ctx.media.target()）要用到的功能集中在一处：画中画功能栏中组的全部功能 + 「打开画中画」+ 书签、封面与字幕等单个文件的功能。
+// 把当前媒体（视频、音频，作用对象是 ctx.media.target()）要用到的功能集中在一处：播放器面板按钮行中组的功能 + 「播放器模式」+ 书签、封面与字幕等单个文件的功能。
 // 点击播放键仍是播放 / 暂停（面板只是展开，不算动作）。同一个面板、两个触发处：播放键触发时左缘对齐总控栏左缘，时间触发时右缘对齐总控栏右缘
 // （core/mediapanel.mjs panelBox）；弹出、定位、收起经 ui/hoverpop.mjs 的 sharedPop（top layer，悬停与聚焦等同）。
 // 三行，同一套列网格（九列：左四格 | 分隔 | 右四格，按钮都是 32px 的普通图标按钮，上下行逐列对齐；没有横向分割线，分组只靠一道短竖线，同顶部工具栏）：
-// - 头部：文件名块（浅底圆角，同顶部工具栏的名称区）：类型图标 + 文件名 + 图钉（文件名按钮，ui/names.mjs followName，与文件行、画中画标题行是同一个按钮：
+// - 头部：文件名块（浅底圆角，同顶部工具栏的名称区）：类型图标 + 文件名 + 图钉（文件名按钮，ui/names.mjs followName，与文件行、播放器标题行是同一个按钮：
 //   点击开 / 关「跟随」，media/follow.mjs；最多两行、省略中间），占前八列；第九列是「全屏」（只有视频可用，音频时变暗占位）。
 // - 主区：左四格是音量（静音键 + 占三格的短滑杆，不标数值；controlbar-dial.mjs 的 slider），在这一组上转滚轮、在静音键上按方向键逐档；
-//   右四格是「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换）与占两格的「画中画」
-//   （普通图标按钮，只是点击范围宽一倍；ctx.deck：打开 / 在画中画显示 / 关闭，开着时按下；浏览器不支持时不出现）。
+//   右四格是「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换）与占两格的「播放器模式」
+//   （普通图标按钮，只是点击范围宽一倍；ctx.deck.entry：进入 / 退出播放器模式，在播放器模式里（面板盖住了阅读区，这里只在它退出后才能点到）按下）。
 // - 底部：左四格是标记组「添加书签」「标记范围」（media/trackbar.mjs markKit，与文件行共用）「设置为封面」（音频时变暗占位）
 //   「在原书中显示」（markKit 的按钮，只在虚拟书的页上出现，排在标记组的末尾，data-id 为 mp-origin）；
 //   右四格是播放方式组「播放速率」（显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件 controlbar-dial.mjs 的 dial：悬停或键盘聚焦弹出滑杆与常用档位，
-//   点击回到 1.0×，滚轮或方向键逐档）「循环范围」（播放列表的 queue.scope 轮换按钮，与画中画同一个偏好）
+//   点击回到 1.0×，滚轮或方向键逐档）「循环范围」（播放列表的 queue.scope 轮换按钮，与播放器面板同一个偏好）
 //   「合并进度条」（deckmerge.mjs mergeButton，不登记读时长的许可）「字幕」（subtitles.mjs 登记的控件，菜单按这个按钮定位）。
 // 面板里的 data-id 都带 mp- 前缀（mp-prev、mp-next、mp-deck、mp-full、mp-mute、mp-volume（滑杆）、mp-rate（播放速率按钮）、mp-scope、mp-merge、mp-subs……，书签三个按钮另带 data-slot）：
 // 面板在总控栏的 DOM 里，不能与总控栏按钮的 data-id 重名。
@@ -37,7 +37,7 @@ import { SCOPE_ICON, SCOPE_LABEL } from './deckview.mjs';
 extend({
   mpPanel: ['Media controls', '媒体功能', 'メディア操作', '미디어 기능'],
   mpRate: ['Playback speed', '播放速率', '再生速度', '재생 속도'],
-  // 「上一个 / 下一个媒体」：本面板与画中画面板的按钮行（media/deckview.mjs）共用。
+  // 「上一个 / 下一个媒体」：本面板与播放器面板的按钮行（media/deckview.mjs）共用。
   cbMediaPrev: ['Previous media', '上一个媒体', '前のメディア', '이전 미디어'],
   cbMediaNext: ['Next media', '下一个媒体', '次のメディア', '다음 미디어'],
 });
@@ -65,7 +65,7 @@ export function mediaPanel(ctx, { host }) {
   const press = (b, on) => b.setAttribute('aria-pressed', String(!!on));
   const after = () => later();
 
-  // 头部：类型图标、文件名（按钮，点击定位）、画中画、全屏。
+  // 头部：类型图标、文件名（按钮，点击定位）、全屏。
   const head = make('div', 'mp-head'),
     nameBtn = make('button', 'mp-name'),
     fullBtn = btn('full', 'full-enter', 'mvFull', () => {
@@ -77,7 +77,7 @@ export function mediaPanel(ctx, { host }) {
   nameBtn.dataset.nodrag = '';
   head.append(nameBtn, fullBtn);
 
-  // 主区：音量 | 上一个 / 下一个 + 画中画；与底部同一套列（左右各四格，中间一道短分隔线）。
+  // 主区：音量 | 上一个 / 下一个 + 播放器模式；与底部同一套列（左右各四格，中间一道短分隔线）。
   const main = make('div', 'mp-main'),
     steps = make('div', 'mp-group mp-steps'),
     prev = btn('prev', 'skip-back', 'cbMediaPrev', () => M()?.step(-1)),
@@ -88,7 +88,7 @@ export function mediaPanel(ctx, { host }) {
       'deckPanel',
       () => {
         const tg = M().target();
-        if (tg && ctx.deck?.supported) ctx.deck.entry(tg);
+        if (tg) ctx.deck.entry(tg);
         after();
       },
       'mp-deck',
@@ -240,13 +240,9 @@ export function mediaPanel(ctx, { host }) {
       shown = f.page;
       if (open()) fitName();
     }
-    const supported = !!ctx.deck?.supported;
-    deckBtn.hidden = !supported;
-    if (supported) {
-      const s = ctx.deck.look(f);
-      press(deckBtn, s.pressed);
-      setLabel(deckBtn, t(s.label));
-    }
+    const look = ctx.deck.look(f);
+    press(deckBtn, look.pressed);
+    setLabel(deckBtn, t(look.label));
     const off = disabledOf({
       kind: f.kind,
       failed,

@@ -1,5 +1,5 @@
 // 主窗口的播放（media/shell.mjs、track.mjs、driver.mjs）：视频全屏跟随当前曲目（含别的书里的视频），当前文件不随滚动、切书改变
-// （暂停的当前曲目仍是文件栏、长按 D 作用的对象，阅读焦点是图片时也是空格的对象；空格播放阅读焦点所在的视频、音频；没有当前曲目时跟随视窗中心），画面在外部容器时页内占位的那一帧 / 缩略图与点击，显示位置跟随上一次的明确选择，字幕字号。
+// （暂停的当前曲目仍是文件栏、长按 D 作用的对象，阅读焦点是图片时也是空格的对象；空格播放阅读焦点所在的视频、音频；没有当前曲目时跟随视窗中心），字幕字号。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -226,136 +226,8 @@ try {
   await wait(async () => !(await running()), 'stopped');
   await js(`${B('mode-mixed')}.click()`);
 
-  // ---- B5 画面在外部容器时的页内占位：搬走那一刻的一帧（压暗）；从未在页内显示过的用它的缩略图；点占位只收回、不翻屏。
-  await js(
-    `window.box=document.createElement('div');box.style.cssText='position:fixed;right:0;top:0;width:320px;height:200px;z-index:50;background:#222';document.body.append(box)`,
-  );
-  assert.ok(await js(`toPage('02 clip.webm')`));
-  await tap(page('02 clip.webm'));
-  await playing('02 clip.webm');
-  await wait(() => js(`elOf('02 clip.webm').readyState>=2&&elOf('02 clip.webm').currentTime>0.3`), 'frames');
-  await js(`mvCtx.media.stage.take(box)`);
-  const still =
-    await js(`(()=>{const a=node('02 clip.webm').querySelector(':scope>.mv-away'),c=a?.querySelector(':scope>canvas.mv-still');if(!c)return null;
-    const px=c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data,t=a.querySelector('.mv-away-text'),r=a.getBoundingClientRect(),q=node('02 clip.webm').getBoundingClientRect();
-    return {w:c.width,lit:px[0]+px[1]+px[2]>60,filter:getComputedStyle(c).filter,text:t.textContent,bg:getComputedStyle(t).backgroundColor,cover:Math.round(r.width)===Math.round(q.width)&&Math.round(r.height)===Math.round(q.height)};})()`);
-  assert.deepEqual(
-    still,
-    {
-      w: 320,
-      lit: true,
-      filter: 'brightness(0.4)',
-      text: 'Playing in picture-in-pictureClick to show it here',
-      bg: 'rgba(0, 0, 0, 0.82)',
-      cover: true,
-    },
-    'The placeholder shows the frame of that moment, dimmed, under the text',
-  );
-  await shot('playback-away-frame');
-  // 播放列表切到一个从未显示过的视频（画面留在外部）：占位用它已有的缩略图。
-  await js(`(async()=>{const b=mvCtx.current,{thumbs}=await import('./src/core/store.mjs');
-    await thumbs('put',{blob:new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="orange"/></svg>'],{type:'image/svg+xml'}),w:320,h:180,src:'auto'},b.id+':vt:07 late.webm');
-    mvCtx.media.queue.play({book:b,page:b.pages[6]});})()`);
-  await wait(
-    () => js(`track()==='07 late.webm'&&box.querySelector('.mv-screen video')===elOf('07 late.webm')`),
-    'never-shown video in the container',
-  );
-  assert.ok(await js(`toPage('07 late.webm')`));
-  await wait(
-    () => js(`node('07 late.webm')?.querySelector(':scope>.mv-away>img.mv-still')?.complete`),
-    'its thumbnail under the placeholder',
-  );
-  assert.equal(await js(`!!node('07 late.webm').querySelector('canvas')`), false);
-  await shot('playback-away-thumb');
-  // 点占位：只收回画面，不翻屏、不暂停。
-  const top7 = await js('reader.scrollTop');
-  await tap(page('07 late.webm') + ' .mv-away');
-  await wait(
-    () => js(`mvCtx.media.stage.where()==='page'&&node('07 late.webm').contains(elOf('07 late.webm'))`),
-    'back in the page',
-  );
-  await delay(300);
-  assert.deepEqual(
-    await js(`[reader.scrollTop,elOf('07 late.webm').paused]`),
-    [top7, false],
-    'No page turn, not paused',
-  );
-
-  // ---- B5 显示位置跟随上一次的明确选择：选了外部后，新的曲目（点击、空格）直接进外部，页内不显示；
-  // 自动滚动播放的仍在页内，且不改变那个选择；点占位收回后新的曲目在页内，直到再次 take。
-  await js(`mvCtx.media.stage.take(box)`);
-  assert.ok(await js(`toPage('04 film.webm')`));
-  await tap(page('04 film.webm'));
-  await playing('04 film.webm');
-  assert.deepEqual(
-    await js(
-      `[mvCtx.media.stage.where(),box.querySelector('.mv-screen video')===elOf('04 film.webm'),!!node('04 film.webm').querySelector(':scope>.mv-away')]`,
-    ),
-    ['out', true, true],
-    'Clicking a new file: straight into the container',
-  );
-  await key(' ', 'Space', 32);
-  await wait(() => js(`elOf('04 film.webm').paused`), 'paused');
-  assert.ok(await js(`toPage('06.svg')`));
-  await delay(200);
-  await key(' ', 'Space', 32); // 暂停的当前曲目不在视窗里、阅读焦点是图片：空格作用于它
-  await playing('04 film.webm');
-  assert.equal(
-    await js(`box.querySelector('.mv-screen video')===elOf('04 film.webm')`),
-    true,
-    'Space resumes the paused track, still in the container',
-  );
-  await key(' ', 'Space', 32);
-  await wait(() => js(`elOf('04 film.webm').paused`), 'paused again');
-  await js(`mvClearQueue()`);
-  await wait(() => js('track()===null'), 'no track');
-  assert.ok(await js(`toPage('05 song.wav')`));
-  await delay(200);
-  await key(' ', 'Space', 32); // 没有当前曲目：空格作用于阅读焦点（视窗中心）的音频
-  await playing('05 song.wav');
-  assert.equal(
-    await js(`box.querySelector('.mv-screen audio')===elOf('05 song.wav')`),
-    true,
-    'Space on a new file: into the container too',
-  );
-  await key(' ', 'Space', 32);
-  await wait(() => js(`elOf('05 song.wav').paused`), 'paused');
-  assert.ok(await js(`toPage('02 clip.webm')`));
-  await key(' ', 'Space', 32, { modifiers: 8 });
-  await wait(
-    () => js(`track()==='02 clip.webm'&&mvCtx.media.queue.track().by==='scroll'&&!elOf('02 clip.webm').paused`),
-    'auto-scroll plays the clip',
-  );
-  assert.deepEqual(
-    await js(`[mvCtx.media.stage.where(),node('02 clip.webm').contains(elOf('02 clip.webm'))]`),
-    ['page', true],
-    'Auto-scroll plays in the page',
-  );
-  await key(' ', 'Space', 32);
-  await wait(async () => !(await running()), 'auto-scroll stopped');
-  assert.ok(await js(`toPage('05 song.wav')`));
-  await tap(page('05 song.wav') + ' .mv-head');
-  await playing('05 song.wav');
-  assert.equal(
-    await js(`box.querySelector('.mv-screen audio')===elOf('05 song.wav')`),
-    true,
-    'Auto-scroll did not change the choice',
-  );
-  await tap(page('05 song.wav') + ' .mv-away');
-  await wait(() => js(`mvCtx.media.stage.where()==='page'`), 'brought back');
-  assert.ok(await js(`toPage('04 film.webm')`));
-  await tap(page('04 film.webm'));
-  await playing('04 film.webm');
-  assert.deepEqual(
-    await js(
-      `[mvCtx.media.stage.where(),node('04 film.webm').contains(elOf('04 film.webm')),box.querySelectorAll('.mv-screen').length]`,
-    ),
-    ['page', true, 0],
-    'After bringing it back: new tracks play in the page',
-  );
-  await js(`mvCtx.media.stage.drop();box.remove()`);
-
   // ---- 字幕字号：视频（含全屏）与音频卡片比原先的 clamp(16px, 2.8vw, 33px)、clamp(21px, 3.5vw, 51px)、16.5px 大约 20%，音频卡片仍是正好 3 行。
+  assert.ok(await js(`toPage('04 film.webm')`));
   const sizes =
     await js(`(()=>{const n=node('04 film.webm'),v=n.querySelector('.mv-subs'),c=document.createElement('div');c.className='mv-cue';c.textContent='x';v.append(c);
     const fv=parseFloat(getComputedStyle(c).fontSize);n.classList.add('mv-full');const ff=parseFloat(getComputedStyle(c).fontSize);n.classList.remove('mv-full');c.remove();
@@ -374,7 +246,7 @@ try {
     'Audio card: ' + JSON.stringify(card),
   );
   t.pass(
-    'playback in the main window: fullscreen follows the current track (next video, audio leaves, a video from another book), the current file stays on a paused track scrolled away or in another book (file bar, Space resumes it, hold D), the centre page only without a track, the placeholder with the frame of that moment / the thumbnail, the placeholder only brings the picture back, the display position follows the last explicit choice (click, Space, auto-scroll stays in the page), larger subtitles',
+    'playback in the main window: fullscreen follows the current track (next video, audio leaves, a video from another book), the current file stays on a paused track scrolled away or in another book (file bar, Space resumes it, hold D), the centre page only without a track, larger subtitles',
   );
 } finally {
   await t.close();

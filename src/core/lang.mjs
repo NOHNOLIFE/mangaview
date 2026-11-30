@@ -142,7 +142,7 @@ const strings = {
   hkTipThumbs: ['Full-screen thumbnails', '全屏缩略图', '全画面サムネイル', '전체 화면 미리보기'],
   more: ['More', '更多', 'その他', '더 보기'],
   setToolbar: ['Toolbar', '工具栏', 'ツールバー', '도구 모음'],
-  deckPanel: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
+  deckPanel: ['Player mode', '播放器模式', 'プレーヤーモード', '플레이어 모드'],
 };
 export function detect(list) {
   for (const tag of list) {

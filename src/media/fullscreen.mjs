@@ -1,5 +1,5 @@
 // 视频全屏：页面全屏，该视频铺满窗口（.mv-full，样式在 shell.css），总控栏与文件栏照常从底缘弹出。S.full 是全屏的播放器（没有为 null）。
-// 该视频成为选中媒体、画面在页内（在画中画里的先收回），在正文里居中（窗口尺寸变化时仍在虚拟列表的可见范围里；不在正文里的——别的书里的——
+// 该视频成为选中媒体、画面在页内，在正文里居中（窗口尺寸变化时仍在虚拟列表的可见范围里；不在正文里的——别的书里的——
 // 临时挂到阅读区里，stage.mjs lift），并铺满窗口居中显示（.mv-full：不受正文里的宽度上限影响，盖住其他页），其余照常：鼠标到底缘弹出文件栏和总控栏，
 // 快捷键、字幕照常；全屏期间滚轮不滚动正文，退出后回到进入前的阅读位置。
 // 全屏跟随当前曲目（follow，track.mjs 换曲目时调用）：全屏期间当前曲目换了（播完接续、上一个 / 下一个、列表点选），新曲目是视频时
@@ -18,10 +18,10 @@ export function install(ctx, S) {
     back = null;
   function fullscreen(p) {
     if (S.full === p) return leaveFull();
+    if (ctx.deck?.on) return; // 播放器模式盖住了阅读区，不进入视频全屏
     if (S.full) drop();
     if (p.kind !== 'video' || p.state === 'failed') return;
     back = ctx.view.anchor();
-    if (S.track === p && S.stage.where() === 'out') S.stage.back(); // 在画中画里的画面先收回页内
     S.select(p, 'press', { page: true }); // 全屏的视频即选中媒体（不压暗、没有大播放键），画面在页内
     enter(p);
     document.body.classList.add('mv-fullvideo');

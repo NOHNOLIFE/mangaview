@@ -1,99 +1,111 @@
-// 画中画窗口（Document Picture-in-Picture）：一个始终置顶的小窗口，显示后台播放的画面并在里面完成全部播放列表操作（面板见 deckview.mjs）。
-// 它不是另一套播放：曲目、进度、列表与主窗口是同一份，只是当前曲目的画面显示在哪里不同（ctx.media.stage，track.mjs）。
-// - 入口：总控栏媒体功能面板的「画中画」（media/mediapanel.mjs：调用 ctx.deck.entry(当前文件)，按下状态与提示取 ctx.deck.look(当前文件)；
-//   浏览器不支持时 ctx.deck.supported 为假、面板里不出现）、音频卡片按钮行上的同一个按钮（ctx.player.add，只上音频卡片）、Z 键（ctx.keys，键位登记在
-//   panels/help.mjs）。作用的文件：面板 / Z 是当前文件（ctx.media.target()），音频卡片是该卡片。做什么由 core/deck.mjs entry 决定：视频、音频成为当前曲目并开始播放（已在播放的不中断、进度不变），画面搬进窗口
-//   （没开就打开）；它的画面已在窗口里时再按即关闭窗口；图片（有当前曲目时文件栏显示的总是它，所以只在没有曲目时）只打开窗口，
-//   窗口开着时再按关闭。
-//   入口在用户手势里直接调用 requestWindow（不隔着异步）。浏览器不支持该接口时不登记任何入口，其余功能不受影响。
-// - 打开：requestWindow，在空白文档里装上面板（deckview.mjs mount：自带样式表（由主窗口取文本后注入，窗口自己不发请求，离线可用）、图标、
-//   lang、拖动滚动与按键；切换「固定」时调整这个窗口的大小），面板的内容区登记为显示位置（stage.take）。窗口的标题由面板设置（「MangaView - 播放器」）。
-// - 窗口的尺寸与位置：窗口大小变化后（去抖 SAVE_AFTER）把内尺寸存为布局类偏好 'deckWindow'（core/deck.mjs winSize 归一化，没有记录时 480×480）。
-//   页面不能指定位置（画中画窗口不允许 moveTo），位置只能靠浏览器自己的记忆。查证 Chromium 源码
-//   （chrome/browser/picture_in_picture/picture_in_picture_bounds_cache.{h,cc}）：它按标签页（WebContents）、同源缓存上一个画中画窗口的位置与大小，
-//   不写盘；新的请求不指定尺寸、或指定的内容尺寸与上次请求的完全相同时沿用缓存（窗口回到用户上次拖到的位置、调到的大小），否则清空缓存、
-//   按请求的尺寸在默认位置打开；主窗口换了显示器（且不在画中画所在的显示器）、换了源时也作废。所以本标签页里每次都用同一个尺寸请求
-//   （第一次打开时取存档的尺寸，记在 sessionStorage 的 'mv2:deckAsk'，随刷新保留、关掉标签页即没有，与浏览器的缓存同寿命；规则见 core/deck.mjs askSize），
-//   让浏览器沿用上次的位置与大小；跨重启（新的标签页 / 应用窗口）只恢复尺寸，位置是浏览器的默认位置。
-//   画中画窗口始终置顶，接口没有取消置顶的开关，所以没有「置顶」按钮。
-// - 关闭：窗口自己的关闭按钮、再按入口、主窗口刷新或关闭；同一浏览器里另一个窗口（另一个 MangaView 窗口）再开画中画时浏览器会关掉这一个。
-//   都在窗口的 pagehide 里同步收回：画面回到页内（或停放处），继续后台播放；万一浏览器仍暂停了它，立即恢复（进度不变）。
-// - 中键：视频、音频上按中键（阅读区的媒体页、缩略图栏与全屏缩略图里的媒体格子，经 ui/middle.mjs 的 middle(容器, resolve, ctx) 接入）= 在画中画里打开并播放
-//   该文件（play：等同入口的「显示」：成为当前曲目并开始播放（已在播放的不中断），画面搬进窗口，没开就打开、已开着就直接换成它；
-//   by 为 'user'，主窗口不滚动、不跳转）；浏览器不支持画中画时只开始播放（画面在原来的显示位置）。这些元素上按下中键时取消默认动作，
-//   不触发浏览器的中键自动滚动（其他地方照旧）；动作在松开时（auxclick）进行，仍在按下中键的用户手势里，可以直接打开窗口。
-// - 打开 / 关闭时派发 ctx.emit('media', 'deck')；打开 / 关闭与显示位置变化（'display'）时重画播放器上登记的按钮（入口按钮的按下状态）。
-// 接口 ctx.deck：supported（浏览器是否支持）；entry(文件)（入口的动作，须在用户手势里调用；文件为 {book, page, kind}，可为 null）；
-// look(文件) → {pressed, label}（入口按钮的状态：再按即关闭时按下，label 为文案 key）；
-// play(文件)（中键的动作，须在用户手势里调用；文件为 {book, page}，不是视频、音频的不做）；
-// close()；window()（打开着的画中画窗口，没有为 null）；mount(容器, {keys})（把面板装进任意容器，见 deckview.mjs）。
+// 播放器模式：同一个窗口里，播放器面板（deckview.mjs，装在 #deckLayer）盖满整个窗口，显示后台播放的画面并在里面完成全部播放列表操作；
+// 退出后回到进入前的界面。它不是另一套播放：曲目、进度、列表与阅读区是同一份，只是当前曲目的画面显示在哪里不同（ctx.media.stage，stage.mjs）：
+// 播放器模式开着，画面就在面板里；关着就在页内。不用浏览器的画中画窗口，面板只存在于主文档。
+// - 入口：总控栏媒体功能面板的「播放器模式」（media/mediapanel.mjs：调用 ctx.deck.entry(当前文件)，按下状态与提示取 ctx.deck.look(当前文件)）、
+//   音频卡片按钮行上的同一个按钮（ctx.player.add，只上音频卡片）、Z 键（ctx.keys，键位登记在 panels/help.mjs）、视频、音频上的中键。
+//   作用的文件：面板 / Z 是当前文件（ctx.media.target()），音频卡片是该卡片。做什么由 core/deck.mjs entry 决定：已在播放器模式 → 退出；
+//   否则视频、音频成为当前曲目并开始播放（已在播放的不中断、进度不变）后进入，图片或没有文件只进入。
+// - 进入（enter(文件?)）：停止自动滚动、退出视频全屏、ctx.flush()（阅读位置先存下）、收起已弹出的悬浮层；在 #deckLayer（盖满窗口，层级在阅读区与各栏之上、
+//   对话框之下，样式在 deck.css）里 mount 面板（deckview.mjs，keys 传 window），面板的内容区登记为显示位置（stage.take）；
+//   阅读区停摆：正文视图暂停（ctx.view.pause()：不因窗口尺寸变化重排、不读图，退出时按进入前的锚点重排一次），body 下被盖住的元素 inert
+//   （不响应指针与焦点），reader/keys.mjs 的全局快捷键让路；面板的按键在 deckkeys.mjs（Esc、Z 退出）。
+// - 退出（exit()）：保存并还原窗口外框、画面收回页内（stage.drop）、销毁面板、取消 inert、恢复正文视图，焦点回到进入前的元素；阅读位置不变。
+// - 窗口的外框（只在应用窗口里：!matchMedia('(display-mode: browser)').matches；应用窗口里 resizeTo / moveTo 不需要用户手势，浏览器标签页里无效）：
+//   进入时记下当前外框（screenX / screenY / outerWidth / outerHeight，存 sessionStorage，刷新后仍能还原），把窗口改成播放器的外框
+//   （布局类偏好 'deckWindow' = {x, y, width, height}，没有记录时位置不动、480×540，夹在当前屏幕的可用区域内，规则见 core/deck.mjs deckRect）；
+//   播放器模式期间窗口尺寸变化后去抖（SAVE_AFTER）保存，退出时再存一次并还原进入前的外框。窗口最大化或全屏时不改窗口。
+//   真正动窗口的几行经 ctx.deck.frame = {can(), rect(), apply(外框)}，自动化测试用替身（无头浏览器里是标签页，can() 为假）；mount 的 resize 传 frame.can()。
+// - 是否在播放器模式记在 sessionStorage：刷新后回到播放器模式（不再改窗口，进入前的外框仍记着）；新开的窗口（window.open 会带上打开者的 sessionStorage，
+//   所以只在导航类型为刷新时才接上）从阅读界面开始。
+// - 中键：视频、音频上按中键（阅读区的媒体页、缩略图栏与全屏缩略图里的媒体格子，经 ui/middle.mjs 的 middle(容器, resolve, ctx) 接入）= play：
+//   成为当前曲目并开始播放（已在播放的不中断），没进入播放器模式就进入；这些元素上按下中键时取消默认动作，不触发浏览器的中键自动滚动。
+// - 进入 / 退出时派发 ctx.emit('media', 'deck')；进入 / 退出与显示位置变化（'display'）时重画播放器上登记的按钮（入口按钮的按下状态）。
+// 接口 ctx.deck：on（是否在播放器模式）；enter(文件?)、exit()；entry(文件)（入口的动作，文件为 {book, page, kind}，可为 null）；
+// look(文件) → {pressed, label}（入口按钮的状态：再按即退出时按下，label 为文案 key）；
+// play(文件)（中键的动作，文件为 {book, page}，不是视频、音频的不做）；mount(容器, {keys, resize})（把面板装进容器，见 deckview.mjs）；
+// frame：{can(), rect(), apply(外框)}。
 import { extend } from '../core/lang.mjs';
 import { pageKind } from '../core/model.mjs';
-import { entry as decide, askSize, winSize, WIN_MAX } from '../core/deck.mjs';
+import { prefix } from '../core/prefs.mjs';
+import { entry as decide, screenArea, deckRect, backRect, maximized } from '../core/deck.mjs';
 import { install as viewer } from './deckview.mjs';
 
 extend({
-  deckClose: ['Exit picture-in-picture', '退出画中画', 'ピクチャーインピクチャーを終了', 'PIP 화면 종료'],
+  deckClose: ['Exit player mode', '退出播放器模式', 'プレーヤーモードを終了', '플레이어 모드 종료'],
 });
-const SIZE_KEY = 'deckWindow', // 布局类偏好：窗口的内尺寸 {width, height}
-  ASK = 'mv2:deckAsk', // sessionStorage（前缀同 core/prefs.mjs prefix）：本标签页的请求尺寸 {ask, saved}（见文件开头）
+const FRAME_KEY = 'deckWindow', // 布局类偏好：播放器的外框 {x, y, width, height}
+  MODE = prefix + 'deckMode', // sessionStorage：{before: 进入前的外框 | null}，在播放器模式时才有
   SAVE_AFTER = 500; // 窗口大小停止变化这么久后保存
-// 尺寸的上限：屏幕的可用尺寸。
-const screenMax = () => ({
-  width: globalThis.screen?.availWidth || WIN_MAX.width,
-  height: globalThis.screen?.availHeight || WIN_MAX.height,
+const rect = () => ({ x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight });
+const area = () => screenArea(globalThis.screen);
+// 真正动窗口的几行（应用窗口里 resizeTo / moveTo 不需要用户手势；浏览器标签页里无效，can() 为假）。
+const realFrame = () => ({
+  can: () =>
+    !matchMedia('(display-mode: browser)').matches && !document.fullscreenElement && !maximized(rect(), area()),
+  rect,
+  apply(r) {
+    try {
+      window.resizeTo(r.width, r.height);
+      window.moveTo(r.x, r.y);
+    } catch {
+      // 窗口不允许改（标签页）：保持原样
+    }
+  },
 });
-function session() {
+function recorded() {
   try {
-    return JSON.parse(sessionStorage.getItem(ASK));
+    return JSON.parse(sessionStorage.getItem(MODE));
   } catch {
     return null;
   }
 }
-function remember(v) {
+function record(v) {
   try {
-    sessionStorage.setItem(ASK, JSON.stringify(v));
+    if (v) sessionStorage.setItem(MODE, JSON.stringify(v));
+    else sessionStorage.removeItem(MODE);
   } catch {}
 }
+// 这次载入是刷新（或前进 / 后退）：只有这时才回到播放器模式，新开的窗口从阅读界面开始。
+const reloaded = () => {
+  const t = performance.getEntriesByType?.('navigation')?.[0]?.type;
+  return t === 'reload' || t === 'back_forward';
+};
+// 进入时不盖住、也不设 inert 的 body 子元素：对话框（照常在上面打开）、提示条、停放媒体的容器、窗口拖动条、图标 sprite、脚本。
+const KEEP = 'dialog,script,svg.sprite,#notice,#mv-park,#win-drag,[popover]';
 
 export function install(ctx) {
-  const api = globalThis.documentPictureInPicture ?? null,
-    mount = viewer(ctx);
-  const P = { win: null, view: null, opening: null, saving: 0 };
-  ctx.prefs.add(SIZE_KEY);
+  const mount = viewer(ctx);
+  const P = { view: null, before: null, focus: null, inert: [], saving: 0 };
+  const layer = ctx.make('div');
+  layer.id = 'deckLayer';
+  layer.hidden = true;
+  document.body.append(layer);
+  ctx.prefs.add(FRAME_KEY);
   const Q = () => ctx.media.queue,
-    stage = () => ctx.media.stage;
+    stage = () => ctx.media.stage,
+    frame = () => ctx.deck.frame;
   ctx.deck = {
-    supported: !!api,
     get on() {
-      return !!P.win;
+      return !!P.view;
     },
+    enter,
+    exit,
     entry: act,
     look,
     play,
-    close,
-    window: () => P.win,
     mount,
+    frame: realFrame(),
   };
-  if (!api) return;
 
-  // 入口按钮的状态：再按即关闭时按下、提示写「退出画中画」。
-  function look(file) {
-    const on = !!api && what(file) === 'close';
+  // 入口按钮的状态：再按即退出时按下、提示写「退出播放器模式」。
+  function look() {
+    const on = !!P.view;
     return { pressed: on, label: on ? 'deckClose' : 'deckPanel' };
   }
-  // 入口作用于 file 时会做什么（'show' | 'open' | 'close'）。
-  function what(file) {
-    const tr = Q().track(),
-      isTrack = !!tr && !!file && tr.book === file.book && tr.page === file.page,
-      out = !!P.view && stage().container === P.view.screen && stage().where() === 'out' && !!stage().screen();
-    return decide({ open: !!P.win || !!P.opening, kind: file?.kind ?? null, track: isTrack, out });
-  }
   function act(file) {
-    const w = what(file);
-    if (w === 'close') return close();
-    if (w === 'show') startOn(file);
-    open(() => P.view && stage().take(P.view.screen));
+    const w = decide({ on: !!P.view, kind: file?.kind ?? null });
+    if (w === 'exit') return exit();
+    enter(w === 'play' ? file : null);
   }
   // 让 file 成为当前曲目并在播放（已是当前曲目的不重新开始，暂停着的继续）。
   function startOn(file) {
@@ -101,81 +113,89 @@ export function install(ctx) {
     if (!tr || tr.book !== file.book || tr.page !== file.page) Q().play({ book: file.book, page: file.page });
     else if (!Q().playing()) Q().toggle();
   }
-  // 中键：成为当前曲目并播放（已在播放的不中断），画面显示在画中画里（没开就打开）；不支持画中画时只开始播放。
+  // 中键：成为当前曲目并播放（已在播放的不中断），没进入播放器模式就进入。
   function play(file) {
     const kind = file?.page && pageKind(file.page);
     if (kind !== 'video' && kind !== 'audio') return;
-    startOn(file);
-    const now = Q().track();
-    if (!api || !now || now.book !== file.book || now.page !== file.page) return; // 播不了的不打开窗口
-    open(() => P.view && stage().take(P.view.screen));
+    if (P.view) startOn(file);
+    else enter(file);
   }
-  // 打开窗口（已开着就直接 then）：requestWindow 在这里同步调用，调用方须在用户手势里。
-  function open(then) {
-    if (P.win) return then();
-    if (!P.opening) {
-      // 请求的尺寸：本标签页里每次相同，浏览器才沿用上次的位置与大小（见文件开头）。
-      const max = screenMax(),
-        saved = ctx.get(SIZE_KEY),
-        ask = askSize(saved, session(), max);
-      remember({ ask, saved: winSize(saved, max) });
-      P.opening = api
-        .requestWindow({ width: ask.width, height: ask.height })
-        .then(async (win) => {
-          const view = mount(win.document.body, { keys: win, resize: true });
-          await view.ready;
-          if (win.closed) {
-            view.destroy();
-            return;
-          }
-          P.win = win;
-          P.view = view;
-          win.addEventListener('pagehide', () => shut(win), { once: true });
-          win.addEventListener('resize', () => {
-            clearTimeout(P.saving);
-            P.saving = setTimeout(save, SAVE_AFTER);
-          });
-          changed();
-        })
-        .catch((e) => console.warn(e))
-        .finally(() => (P.opening = null));
+
+  // ---- 进入
+  // file：视频、音频时成为当前曲目并播放；resume：刷新后回到播放器模式（不改窗口，进入前的外框沿用记录）。
+  function enter(file = null, resume = false) {
+    if (P.view) {
+      if (file) startOn(file);
+      return;
     }
-    P.opening.then(() => P.win && then());
+    if (ctx.transport.running) ctx.transport.stop();
+    const full = ctx.player.list().find((p) => ctx.media.isFull(p));
+    if (full) ctx.media.fullscreen(full);
+    ctx.flush();
+    for (const el of document.querySelectorAll(':popover-open')) {
+      try {
+        el.hidePopover();
+      } catch {}
+    }
+    P.focus = document.activeElement;
+    const can = frame().can();
+    if (resume) P.before = recorded()?.before ?? null;
+    else {
+      P.before = can ? frame().rect() : null;
+      record({ before: P.before });
+    }
+    layer.hidden = false;
+    P.inert = [...document.body.children].filter((el) => el !== layer && !el.inert && !el.matches(KEEP));
+    for (const el of P.inert) el.inert = true;
+    ctx.view.pause();
+    P.view = mount(layer, { keys: window, resize: can });
+    stage().take(P.view.screen);
+    if (file) startOn(file);
+    if (!resume && can) frame().apply(deckRect(ctx.get(FRAME_KEY), P.before, area()));
+    window.addEventListener('resize', onResize);
+    changed();
   }
-  // 窗口的内尺寸存为偏好（并记进本标签页的记录，之后打开仍用同一个请求尺寸）。
-  function save() {
+
+  // ---- 退出
+  function exit() {
+    const view = P.view;
+    if (!view) return;
+    P.view = null;
+    window.removeEventListener('resize', onResize);
     clearTimeout(P.saving);
     P.saving = 0;
-    const win = P.win;
-    if (!win || !win.innerWidth || !win.innerHeight) return;
-    const size = winSize({ width: win.innerWidth, height: win.innerHeight }, screenMax()),
-      s = session();
-    ctx.put(SIZE_KEY, size);
-    if (s?.ask) remember({ ask: s.ask, saved: size });
-  }
-  // 窗口关闭（pagehide，或这里主动关闭之前）：同一任务里把画面收回页内，再让窗口消失；原来在播放的保持播放。
-  function shut(win) {
-    if (P.win !== win) return;
-    if (P.saving) save(); // 刚调整过大小、还没保存
-    const tr = Q().track(),
-      was = Q().playing();
-    const view = P.view;
-    P.win = null;
-    P.view = null;
+    const before = P.before;
+    P.before = null;
+    if (before && frame().can()) {
+      ctx.put(FRAME_KEY, frame().rect());
+      const back = backRect(before, area());
+      if (back) frame().apply(back);
+    }
+    record(null);
     view.destroy();
+    stage().drop();
+    layer.hidden = true;
+    for (const el of P.inert) el.inert = false;
+    P.inert = [];
+    ctx.view.resume();
+    const back = P.focus;
+    P.focus = null;
+    if (back?.isConnected && back !== document.body) back.focus({ preventScroll: true });
+    else ctx.main.focus({ preventScroll: true });
     changed();
-    if (was)
-      setTimeout(() => {
-        const now = Q().track();
-        if (now && now.page === tr.page && !Q().playing()) Q().toggle();
-      }, 0);
   }
-  function close() {
-    const win = P.win;
-    if (!win) return;
-    shut(win);
-    win.close();
+
+  // 播放器模式期间窗口大小变了：去抖保存（退出时再存一次）。
+  function onResize() {
+    clearTimeout(P.saving);
+    P.saving = setTimeout(save, SAVE_AFTER);
   }
+  function save() {
+    P.saving = 0;
+    if (P.view && P.before && frame().can()) ctx.put(FRAME_KEY, frame().rect());
+  }
+  window.addEventListener('pagehide', () => P.saving && save());
+
   function changed() {
     ctx.emit('media', 'deck');
     ctx.player.refresh();
@@ -183,8 +203,14 @@ export function install(ctx) {
   ctx.on('media', (key) => {
     if (key === 'display') ctx.player.refresh();
   });
-  // 主窗口刷新或关闭：画中画窗口随之关闭（浏览器本来也会关掉它）。
-  window.addEventListener('pagehide', close);
+
+  // 刷新后回到播放器模式（应用启动完成之后）。
+  if (recorded() && reloaded()) {
+    (async () => {
+      for (let i = 0; i < 200 && !ctx.started; i++) await new Promise((r) => setTimeout(r, 50));
+      if (ctx.started && !P.view) enter(null, true);
+    })();
+  } else record(null);
 
   // ---- 入口（面板的按钮在 media/mediapanel.mjs，经 ctx.deck.entry / look）
   ctx.player.add({
@@ -194,9 +220,9 @@ export function install(ctx) {
     order: 30,
     kinds: ['audio'],
     click: (p) => act(p),
-    state: (p) => look(p),
+    state: () => look(),
   });
-  // Z：等同面板里的「画中画」（作用于当前文件）。
+  // Z：等同面板里的「播放器模式」（作用于当前文件）；在播放器模式里 reader/keys.mjs 不再分派，退出由面板的按键处理（deckkeys.mjs）。
   ctx.keys.push({
     down(e) {
       if (e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return false;
