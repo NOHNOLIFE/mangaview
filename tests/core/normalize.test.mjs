@@ -8,7 +8,7 @@ test('newBook：建书记录的默认值只在这里，传入的字段覆盖默�
   assert.notEqual(a.id, b.id);
   assert.ok(Number.isFinite(a.added));
   assert.equal(a.place, 'shelf');
-  assert.equal(a.sortOverride, null);
+  assert.equal(a.sort, null);
   for (const k of ['tags', 'bookmarks', 'mediaPos', 'subPick', 'sources', 'pages']) assert.deepEqual(a[k], [], k);
   assert.notEqual(a.tags, b.tags, '各本书的数组互不共用');
   assert.deepEqual([b.title, b.place, b.rank], ['B', 'library', 3]);

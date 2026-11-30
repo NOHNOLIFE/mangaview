@@ -88,15 +88,14 @@ export function shuffled(list) {
   if (out.length > 1 && out.every((v, i) => v === list[i])) [out[0], out[1]] = [out[1], out[0]];
   return out;
 }
-export const sortMode = (book) => book.sortMode ?? 'nameAsc';
-// 本书自己的排序设置；null 表示跟随默认。
-export const folderSort = (book) => book.sortOverride ?? null;
+// 页表实际按什么排（book.ordered，记录里没有时是文件名正序）。
+export const orderOf = (book) => book.ordered ?? 'nameAsc';
+// 本书自己的排序设置（book.sort）；null 表示跟随默认。它是「设置」，orderOf 是「结果」：设置变了、页表还没重排时两者不同。
+export const ownSort = (book) => book.sort ?? null;
 export function needsSort(book, defaults) {
-  const override = folderSort(book),
-    mode = override ?? defaults.mode;
-  return (
-    sortMode(book) !== mode || (override === null && mode === 'shuffle' && book.shuffleRevision !== defaults.revision)
-  );
+  const own = ownSort(book),
+    mode = own ?? defaults.mode;
+  return orderOf(book) !== mode || (own === null && mode === 'shuffle' && book.shuffleRevision !== defaults.revision);
 }
 export const byTime = (mode) => mode === 'timeAsc' || mode === 'timeDesc';
 // 页名是页在书内的唯一标识（书签、阅读位置靠它），不一定等于文件名：

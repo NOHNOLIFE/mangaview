@@ -3,14 +3,14 @@
 // 书签的数据格式见 bookmarks.mjs 开头的说明。
 import { layers } from '../core/sections.mjs';
 import { line } from '../core/recent.mjs';
-import { sortMode } from '../core/model.mjs';
+import { orderOf } from '../core/model.mjs';
 export const isMedia = (m) => Number.isFinite(m?.t);
 const spot = (m) => (isMedia(m) ? m.t : m?.f);
 export const key = (book, bm) => book.id + ':bm:' + bm.id,
   endKey = (book, bm) => key(book, bm) + ':end';
-// 图片的区段只在文件名正序（book.sortMode 为 'nameAsc'）下生效：起点到区段书签是「按页序数过去的一段」，换了排序中间的内容就完全不同，
+// 图片的区段只在文件名正序（book.ordered 为 'nameAsc'）下生效：起点到区段书签是「按页序数过去的一段」，换了排序中间的内容就完全不同，
 // 所以不为每种排序各存一套，别的排序下一律暂不生效（数据保留，换回文件名正序原样恢复）；视频、音频的区段按文件内时间，不受排序影响。
-export const sectionable = (book) => !!book && sortMode(book) === 'nameAsc';
+export const sectionable = (book) => !!book && orderOf(book) === 'nameAsc';
 // 按当前页序排列；文件名已不存在的排在最后，i 为 -1。e：区段书签所在的页（没有或已不存在为 -1）；
 // live：区段生效（两头都在、区段书签在起点之后，图片区段另要求 sectionable）；页序改变使区段书签排到前面、或不是文件名正序时暂不生效，数据保留。
 export function list(book) {

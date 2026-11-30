@@ -7,8 +7,8 @@ import {
   at,
   point,
   sortedPages,
-  sortMode,
-  folderSort,
+  orderOf,
+  ownSort,
   needsSort,
   fileOf,
   shownName,
@@ -52,7 +52,7 @@ test('排序不会漏图、重复或修改原序列', () => {
   assert.deepEqual(shuffled([]), []);
 });
 test('文件名和修改时间可反向，未知时间始终在末尾', () => {
-  assert.equal(sortMode({}), 'nameAsc');
+  assert.equal(orderOf({}), 'nameAsc');
   const pages = [
     { name: '10', lastModified: 5 },
     { name: '2', lastModified: 5 },
@@ -67,14 +67,14 @@ test('文件名和修改时间可反向，未知时间始终在末尾', () => {
 });
 test('默认和单书偏好独立；乱序不因重开而重洗', () => {
   const defaults = { mode: 'shuffle', revision: 'one' };
-  assert.equal(folderSort({}), null);
-  assert.equal(folderSort({ sortOverride: 'timeDesc' }), 'timeDesc');
-  assert.equal(needsSort({ sortOverride: 'timeDesc', sortMode: 'timeDesc' }, defaults), false);
-  const inherited = { sortOverride: null, sortMode: 'shuffle', shuffleRevision: 'one' };
+  assert.equal(ownSort({}), null);
+  assert.equal(ownSort({ sort: 'timeDesc' }), 'timeDesc');
+  assert.equal(needsSort({ sort: 'timeDesc', ordered: 'timeDesc' }, defaults), false);
+  const inherited = { sort: null, ordered: 'shuffle', shuffleRevision: 'one' };
   assert.equal(needsSort(inherited, defaults), false);
   assert.equal(needsSort(inherited, { ...defaults, revision: 'two' }), true);
   assert.equal(needsSort(inherited, { mode: 'nameDesc' }), true);
-  assert.equal(needsSort({ ...inherited, sortOverride: 'shuffle' }, { mode: 'nameDesc' }), false);
+  assert.equal(needsSort({ ...inherited, sort: 'shuffle' }, { mode: 'nameDesc' }), false);
 });
 test('文件名排序统一按路径：目录逐段自然比较，父目录自己的图在子目录之前，同名散图按加入先后', () => {
   assert.ok(compareDirs('A', 'A/sub') < 0);

@@ -153,17 +153,17 @@ test('图片区段只在文件名正序下生效，视频、音频的区段不�
   ];
   const live = (b) => Object.fromEntries(list(b).map((x) => [x.bm.id, x.live]));
   assert.equal(sectionable({ pages }), true, 'No sort mode recorded means name order');
-  assert.equal(sectionable({ pages, sortMode: 'nameAsc' }), true);
-  for (const sortMode of ['nameDesc', 'timeAsc', 'timeDesc', 'shuffle']) {
-    const b = { ...book(marks), sortMode };
-    assert.equal(sectionable(b), false, sortMode);
-    assert.deepEqual(live(b), { s: false, m: true }, sortMode);
+  assert.equal(sectionable({ pages, ordered: 'nameAsc' }), true);
+  for (const ordered of ['nameDesc', 'timeAsc', 'timeDesc', 'shuffle']) {
+    const b = { ...book(marks), ordered };
+    assert.equal(sectionable(b), false, ordered);
+    assert.deepEqual(live(b), { s: false, m: true }, ordered);
     assert.deepEqual(coords(list(b)), [{ id: 's', at: 0.5, end: null }], 'Inactive like a reversed section');
     assert.equal(pageMarks(b).get(0).start, false);
     assert.equal(pageMarks(b).get(0).mark, true, 'The start shows as a plain bookmark');
     assert.deepEqual(spans(b), [{ id: 'm', a: 3, b: 3, lv: 0 }]);
   }
-  assert.deepEqual(live({ ...book(marks), sortMode: 'nameAsc' }), { s: true, m: true });
+  assert.deepEqual(live({ ...book(marks), ordered: 'nameAsc' }), { s: true, m: true });
   assert.equal(marks[0].end.page, 'c', 'Nothing is rewritten');
 });
 test('折叠块：所在页被折叠的项，连续的一串合成一项；其余原样', () => {

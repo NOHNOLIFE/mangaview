@@ -310,7 +310,7 @@ try {
   assert.ok(await js('dropOverlay.hidden'));
   // 8. 缺字段的记录（没有 mediaPos / subPick）和损坏的记录：载入时归一化，不报错、不白屏。
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');
-    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sortOverride:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',page:'2.svg',f:0,created:1}],added:1});
+    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sort:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',page:'2.svg',f:0,created:1}],added:1});
     await library('put',{id:'broken',title:'Broken',pages:'oops',sources:'bad',parked:5,roots:7,added:2});
     localStorage.setItem('mv2:last',JSON.stringify('legacy'));})()`);
   await reload();
@@ -505,7 +505,7 @@ try {
   // 15. 过期的散图图集（没有句柄）恢复时不变成文件夹书，而是在所选文件夹里按相对目录 + 文件名逐页找回。
   await js(`(async()=>{const {library}=await import('./src/core/store.mjs');await mk('lz','L',2,'orange');await mk('lz/L','sub',1,'teal');
     for(const b of await library('getAll'))if(!b.title)await library('delete',b.id);
-    await library('put',{id:'loose',title:null,pages:[{name:'1.svg'},{name:'2.svg'},{name:'2.svg (2)',file:'2.svg'},{name:'sub/1.svg',path:'sub',file:'1.svg'}],sortOverride:null,place:'shelf',tags:[],bookmarks:[],added:3});
+    await library('put',{id:'loose',title:null,pages:[{name:'1.svg'},{name:'2.svg'},{name:'2.svg (2)',file:'2.svg'},{name:'sub/1.svg',path:'sub',file:'1.svg'}],sort:null,place:'shelf',tags:[],bookmarks:[],added:3});
     localStorage.setItem('mv2:last',JSON.stringify('loose'));})()`);
   await reload();
   const albums = () => js('records()').then((r) => r.filter((b) => !b.title));

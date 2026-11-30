@@ -281,7 +281,7 @@ try {
   await js(
     `sortOptions.querySelector('[data-scope="folder"]').click();sortOptions.querySelector('[data-mode="nameDesc"]').click()`,
   );
-  await wait(async () => (await record()).sortMode === 'nameDesc');
+  await wait(async () => (await record()).ordered === 'nameDesc');
   await js('reader.focus()');
   await js('reader.scrollTop=0');
   await tap();

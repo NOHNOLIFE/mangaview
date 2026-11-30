@@ -133,7 +133,7 @@ try {
   await wait(() => js('panel.hidden'));
   const record = () =>
     js(
-      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last')))).then(b=>({id:b.id,override:b.sortOverride,mode:b.sortMode,pages:b.pages.map(p=>[p.name,p.lastModified])}))`,
+      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last')))).then(b=>({id:b.id,own:b.sort,mode:b.ordered,pages:b.pages.map(p=>[p.name,p.lastModified])}))`,
     );
   const order = async () => (await record()).pages.map((p) => p[0]);
   async function setSort(mode, scope = 'folder') {
@@ -213,10 +213,10 @@ try {
     return b.id !== original && b.mode === 'nameDesc' && b;
   });
   const reversed = ['10.svg', '2.svg', '1.svg'];
-  assert.equal(second.override, null);
+  assert.equal(second.own, null);
   assert.deepEqual(await order(), reversed);
   await setSort('nameDesc'); // 与当前默认值相等也能显式独立。
-  await wait(async () => (await record()).override === 'nameDesc');
+  await wait(async () => (await record()).own === 'nameDesc');
   await setSort('nameAsc', 'global');
   assert.deepEqual(await order(), reversed);
   await js(`document.querySelector('#controlbar [data-act="next"]').click()`);
@@ -225,12 +225,12 @@ try {
     `(async()=>{document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`,
   );
   await wait(async () => (await record()).id === second.id);
-  assert.equal((await record()).override, 'nameDesc');
+  assert.equal((await record()).own, 'nameDesc');
   assert.deepEqual(await order(), reversed);
   await setSort('default');
   await wait(async () => {
     const b = await record();
-    return b.override === null && b.mode === 'nameAsc';
+    return b.own === null && b.mode === 'nameAsc';
   });
   assert.deepEqual(await order(), [...reversed].reverse());
   await setSort('shuffle', 'global');
@@ -240,11 +240,11 @@ try {
   await wait(() => js(`location.href==='about:blank'`));
   await cdp('Page.navigate', { url: origin });
   await wait(() => js(`bookTitle.textContent==='Test book'`));
-  assert.equal((await record()).override, null);
+  assert.equal((await record()).own, null);
   assert.deepEqual(await order(), defaultMix);
   await js(`document.querySelector('#controlbar [data-act="next"]').click()`);
   await wait(async () => (await record()).id === original);
-  assert.equal((await record()).override, 'shuffle');
+  assert.equal((await record()).own, 'shuffle');
   assert.deepEqual(await order(), mixed);
   await setSort('nameDesc', 'global');
   await js(`document.querySelector('#controlbar [data-act="next"]').click()`);

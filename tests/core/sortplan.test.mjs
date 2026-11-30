@@ -7,14 +7,14 @@ const book = (extra = {}) => ({ pages: [page('b.jpg', 2), page('a.jpg', 1), page
 const def = { mode: 'nameAsc', revision: 1 };
 
 test('计划：本书自己的排序优先，否则跟随默认', () => {
-  assert.deepEqual(sortPlan(book(), def), { override: null, mode: 'nameAsc', reorder: true, times: false });
-  const own = sortPlan(book({ sortOverride: 'timeDesc' }), def);
+  assert.deepEqual(sortPlan(book(), def), { own: null, mode: 'nameAsc', reorder: true, times: false });
+  const own = sortPlan(book({ sort: 'timeDesc' }), def);
   assert.equal(own.mode, 'timeDesc');
-  assert.equal(own.override, 'timeDesc');
+  assert.equal(own.own, 'timeDesc');
 });
 
 test('计划：乱序只在手动选择或默认的乱序版本变了时重排', () => {
-  const shuffled = book({ sortMode: 'shuffle', shuffleRevision: 1 });
+  const shuffled = book({ ordered: 'shuffle', shuffleRevision: 1 });
   const d = { mode: 'shuffle', revision: 1 };
   assert.equal(sortPlan(shuffled, d).reorder, false);
   assert.equal(sortPlan(shuffled, d, true).reorder, true);
@@ -37,7 +37,7 @@ test('落实：重排页、记下排序与乱序版本，返回是否变化', ()
     b.pages.map((p) => p.name),
     ['a.jpg', 'b.jpg', 'c.jpg'],
   );
-  assert.equal(b.sortMode, 'nameAsc');
+  assert.equal(b.ordered, 'nameAsc');
   assert.equal('shuffleRevision' in b, false);
   // 同一排序再落实一次：页是新数组，仍算变化（页序对象换了）；排序没变时不重排则不变化
   const again = { ...def };
@@ -49,9 +49,9 @@ test('落实：默认的乱序记下版本，本书自己的排序不记', () =>
   const d = { mode: 'shuffle', revision: 7 };
   const b = book();
   applySort(b, sortPlan(b, d, true), d);
-  assert.equal(b.sortMode, 'shuffle');
+  assert.equal(b.ordered, 'shuffle');
   assert.equal(b.shuffleRevision, 7);
-  const own = book({ sortOverride: 'shuffle' });
+  const own = book({ sort: 'shuffle' });
   applySort(own, sortPlan(own, d, true), d);
   assert.equal('shuffleRevision' in own, false);
 });

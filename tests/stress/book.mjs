@@ -496,7 +496,7 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
       await until(() => js('sortOptions.open'), 'sort dialog', 30000);
       const r = await inPage(
         `sortOptions.querySelector('[data-mode="${mode}"]').click()`,
-        `mvCtx.current.sortMode==='${mode}'&&mvB.mainReady()`,
+        `mvCtx.current.ordered==='${mode}'&&mvB.mainReady()`,
         300,
       );
       fr(O, '页面排序换成' + name, r, '点击到正文重新显示 ' + r.out + 'ms');

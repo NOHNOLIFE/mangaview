@@ -1,14 +1,14 @@
 // 书目记录：新建（newBook、folderSource：建书记录只在这里）与读入存储时的归一化（normalize：类型防御，不做版本迁移）。
-import { sortMode, sortedPages } from './model.mjs';
+import { orderOf, sortedPages } from './model.mjs';
 import { dirOf } from './sources.mjs';
 // 新建一本书的记录，fields 覆盖默认值。place 区分书架 / 书库；tags、bookmarks 随书目保存，导出时一并带走；
-// added 是添加时间；sortOverride 为 null 表示页序跟随默认排序；mediaPos、subPick 是按页记的播放位置与字幕选择（media/）。
+// added 是添加时间；sort（本书的排序设置）为 null 表示页序跟随默认排序（页表实际的排序记在 ordered）；mediaPos、subPick 是按页记的播放位置与字幕选择（media/）。
 // 不放进 books（调用方 books.set 后 persist）。
 export const newBook = (fields = {}) => ({
   id: crypto.randomUUID(),
   added: Date.now(),
   place: 'shelf',
-  sortOverride: null,
+  sort: null,
   tags: [],
   bookmarks: [],
   mediaPos: [],
@@ -37,7 +37,7 @@ export function normalize(b) {
   if (b.parked?.length) {
     b.pages = b.pages.concat(b.parked);
     delete b.parked;
-    if (sortMode(b) !== 'shuffle') b.pages = sortedPages(b.pages, sortMode(b), dirOf(b));
+    if (orderOf(b) !== 'shuffle') b.pages = sortedPages(b.pages, orderOf(b), dirOf(b));
   }
   return b;
 }

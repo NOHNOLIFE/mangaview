@@ -634,7 +634,7 @@ try {
     await js(
       `sortOptions.querySelector('[data-scope="folder"]').click();sortOptions.querySelector('[data-mode="${mode}"]').click()`,
     );
-    await wait(async () => (await record()).sortMode === mode);
+    await wait(async () => (await record()).ordered === mode);
     await js('reader.focus()');
     await delay(200);
   };
