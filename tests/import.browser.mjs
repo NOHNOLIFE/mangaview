@@ -1,105 +1,11 @@
 // 导入为单个作品（一本书对应多个文件夹）、按源刷新与恢复、拖入覆盖层。用独立临时配置和 OPFS 测试数据。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-browser-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-let updated = false;
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    let data = await readFile(new URL('../' + path, import.meta.url));
-    if (updated && path === 'sw.js')
-      data = data.toString().replace(/(cacheName\s*=\s*prefix\s*\+\s*)'[^']+'/, "$1'browser-test-update'");
-    if (updated && path === 'index.html')
-      data = data.toString().replace('</head>', '<meta name="test-build" content="new"></head>');
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile);
-let ws,
-  id = 0,
-  cdp;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(75);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+const t = await openBrowser({ name: 'import', lang: 'zh-CN' });
+const { cdp, js, wait, delay, shot } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  async function attach(page) {
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-    ws.onmessage = ({ data }) => {
-      const m = JSON.parse(data);
-      if (m.id) {
-        const p = pending.get(m.id);
-        pending.delete(m.id);
-        if (m.error) p.reject(Error(m.error.message));
-        else p.resolve(m.result);
-      }
-      if (m.method === 'Runtime.exceptionThrown')
-        errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    };
-  }
-  await attach(target);
-  cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
-  await cdp('Network.enable');
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['zh-CN']});`,
-  });
-  await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   // 造书：每卷的图片颜色不同，封面摘要因此不同。
-  const shot = async (name) => {
-    if (process.env.MV_SHOTS)
-      await writeFile(
-        join(process.env.MV_SHOTS, name + '.png'),
-        Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64'),
-      );
-  };
   const reload = async () => {
     await js('window.__old=1');
     await cdp('Page.reload');
@@ -684,17 +590,9 @@ try {
   await pick('np', 'merge');
   await wait(async () => (await js(`byTitle('Inner')`)).name === 'np');
   assert.equal((await js('records()')).filter((b) => b.title === 'Inner').length, 1);
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: import as one book, shared folders, re-import update, per-source refresh, partial missing, per-volume restore, batch restore to several books, drop overlay over dialog, import to library, add to the loose album by drop (recursive, side-by-side areas without gap, readable hints, images-only drop, small window), legacy records, forced rebuild, position kept in a missing volume, partial-missing restore, handle-first rebuild, re-import without handles, merged allow, one loose album (dedupe, same-name images, legacy albums merged, restore by relative path), single folder under the chosen root named after the root (search by folder name, edited title kept)',
+  t.pass(
+    'import as one book, shared folders, re-import update, per-source refresh, partial missing, per-volume restore, batch restore to several books, drop overlay over dialog, import to library, add to the loose album by drop (recursive, side-by-side areas without gap, readable hints, images-only drop, small window), legacy records, forced rebuild, position kept in a missing volume, partial-missing restore, handle-first rebuild, re-import without handles, merged allow, one loose album (dedupe, same-name images, legacy albums merged, restore by relative path), single folder under the chosen root named after the root (search by folder name, edited title kept)',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }

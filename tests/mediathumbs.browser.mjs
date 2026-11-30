@@ -1,107 +1,20 @@
 // 视频缩略图与封面、类型过滤、媒体的恢复与识别。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { MEDIA_FIXTURES } from './media-fixtures.mjs';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/mediathumbs.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-mthumbs-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-// 自动播放由应用自己的规则（有过用户操作才自动播放）判断，这里关掉浏览器的出声拦截，结果才确定。
-const chrome = launch(binary, profile, { autoplay: true });
-let ws,
-  id = 0;
-const pending = new Map(),
-  errors = [];
-async function wait(check, what = '') {
-  let last;
-  for (let i = 0; i < 160; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(60);
-  }
-  throw Error('Timed out: ' + what + ' ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+const t = await openBrowser({ name: 'mthumbs', autoplay: true, media: true, lang: 'en-US', open: false });
+const { cdp, js, wait, delay, shot, tap } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
   const key = async (key, code, vk, opts = {}) => {
     const text = key.length === 1 ? key : undefined;
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, text, ...opts });
     if (!opts.hold) await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
   };
   const up = (key, code, vk) => cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
-  const click = async (x, y) => {
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    for (const type of ['mousePressed', 'mouseReleased'])
-      await cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, x, y });
-  };
   const center = async (sel) =>
     js(
       `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
     );
-  const tap = async (sel) => {
-    const [x, y] = await center(sel);
-    await click(x, y);
-  };
   // 全屏界面的类型开关在「过滤」按钮的二级弹出层里：指针移到「过滤」上弹出，再点开关（点开关不收起弹出层）。
   const kindTap = async (sheet, kind) => {
     const [x, y] = await center(sheet + ' .ov-filter');
@@ -109,17 +22,13 @@ try {
     await wait(() => js(`document.querySelector('${sheet} .ov-kinds').matches(':popover-open')`), 'filter pop');
     await tap(sheet + ' .ov-kind[data-kind="' + kind + '"]');
   };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   const wide = () =>
     cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
   await wide();
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
   // 记录在正文以外给视频挂源的次数（截帧）：验证「只为可见项生成」「持久化、不重复截帧」「失败不反复重试」。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});
+    source: `
     window.grabs=0;const d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
     Object.defineProperty(HTMLMediaElement.prototype,'src',{get(){return d.get.call(this);},set(v){if(!this.closest('.page'))window.grabs++;d.set.call(this,v);},configurable:true});`,
   });
@@ -142,14 +51,12 @@ try {
       rec.start(100);await new Promise(r=>setTimeout(r,seconds*1000));const done=new Promise(r=>{rec.onstop=r;});rec.stop();await done;clearInterval(timer);for(const t of stream.getTracks())t.stop();
       return mvMedia.withDuration(new Blob(chunks,{type:'video/webm'}),seconds*1000);};`;
   const open = async () => {
-    await cdp('Page.navigate', { url: origin });
-    await wait(() => js('document.readyState==="complete"&&!!window.mvMedia===false'));
-    await js(MEDIA_FIXTURES);
+    await cdp('Page.navigate', { url: t.origin });
+    await wait(() => js('document.readyState==="complete"&&!window.records'));
     await js(helpers);
   };
-  await cdp('Page.navigate', { url: origin });
+  await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
-  await js(MEDIA_FIXTURES);
   await js(helpers);
   // 开头约 0.5 秒全黑、之后是亮色的视频：10% 处接近纯黑，应改取 30% 处。
   const svg = (c, w = 600, h = 900) =>
@@ -477,17 +384,9 @@ try {
   );
   assert.equal((await js('records()')).length, 4, 'Restoring adds no book');
 
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: video frames in the strip, full-screen thumbnails and covers (10% / 30% retry, earliest bookmark first, persisted with size + time check, failures not retried, hidden video books get only their cover in the background), first-picture default cover, text cover for audio-only books, type badges, type filters in full-screen views and the shelf (saved, preset, clear, prev / next), media sizes for recognition, restore by media name + size',
+  t.pass(
+    'video frames in the strip, full-screen thumbnails and covers (10% / 30% retry, earliest bookmark first, persisted with size + time check, failures not retried, hidden video books get only their cover in the background), first-picture default cover, text cover for audio-only books, type badges, type filters in full-screen views and the shelf (saved, preset, clear, prev / next), media sizes for recognition, restore by media name + size',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }

@@ -1,90 +1,14 @@
 // 书架的「添加」对话框与卡片的操作按钮 / 「更多」菜单端到端测试：独立临时配置 + OPFS 测试数据，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/add.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-add-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile, { size: '900,900' });
-let ws,
-  id = 0;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(50);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+const t = await openBrowser({ name: 'add', size: '900,900', lang: 'zh-CN', open: false });
+const { cdp, js, wait, delay, shot } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
   // 等列表变成 n 行；超时时带上当时的状态。
   const rowsN = (n) =>
     wait(async () => (await js('rows()')).length === n).catch(async (e) => {
       throw Error(e.message + ' state: ' + (await js('JSON.stringify([rows(),addDialog.open,notice.textContent])')));
     });
-  const shot = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
   const keys = {
     down: ['ArrowDown', 40],
     up: ['ArrowUp', 38],
@@ -110,12 +34,10 @@ try {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
     await delay(80);
   };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['zh-CN']});if(!localStorage.getItem('mv2:shelfSort'))localStorage.setItem('mv2:shelfSort','"nameAsc"');`,
+    source: `if(!localStorage.getItem('mv2:shelfSort'))localStorage.setItem('mv2:shelfSort','"nameAsc"');`,
   });
-  await cdp('Page.navigate', { url: origin });
+  await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   // 测试数据：每个文件夹若干张 SVG；f 里另有字幕和 .pbf 之外的散落文件。
   await js(`(async()=>{
@@ -533,17 +455,9 @@ try {
   );
   await shot('add-narrow');
   await press('esc');
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: add dialog (folder / file pickers, cancel, de-duplication, removal, drop, separate books, one book, loose images, fallback inputs, subtitles accepted), card buttons in fixed positions for normal / missing-volume / expired books, More menu (hover, keyboard, Esc, delete inside, survives incremental updates), grid / masonry / compact',
+  t.pass(
+    'add dialog (folder / file pickers, cancel, de-duplication, removal, drop, separate books, one book, loose images, fallback inputs, subtitles accepted), card buttons in fixed positions for normal / missing-volume / expired books, More menu (hover, keyboard, Esc, delete inside, survives incremental updates), grid / masonry / compact',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }

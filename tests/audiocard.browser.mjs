@@ -1,108 +1,23 @@
 // 音频播放面板的卡片：纯色底，右侧方形小图是书的封面（没有封面时为按文件名配色的浅色占位图），封面更换后跟着变；
 // 缩略图栏、书签面板里的音频用同一张图；书签面板顶部按钮与「设置为封面」；不论有无封面，未选中的卡片连同小图压暗、选中的不压暗也不描边。独立临时配置 + OPFS 测试数据，音频由 tests/media-fixtures.mjs 现场生成。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { MEDIA_FIXTURES } from './media-fixtures.mjs';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/audiocard.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-audiocard-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
+import { openBrowser } from './harness.mjs';
+const t = await openBrowser({
+  name: 'audiocard',
+  size: '800,900',
+  autoplay: true,
+  media: true,
+  lang: 'en-US',
+  open: false,
 });
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-// 自动播放由应用自己的规则（有过用户操作才自动播放）判断，这里关掉浏览器的出声拦截，结果才确定。
-const chrome = launch(binary, profile, { autoplay: true });
-let ws,
-  id = 0;
-const pending = new Map(),
-  errors = [];
-async function wait(check, what = '') {
-  let last;
-  for (let i = 0; i < 160; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(60);
-  }
-  throw Error('Timed out: ' + what + ' ' + check + '; last: ' + last);
-}
+const { cdp, js, wait, delay, shot, tap } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
-  const click = async (x, y) => {
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    for (const type of ['mousePressed', 'mouseReleased'])
-      await cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, x, y });
-  };
-  const tap = async (sel) => {
-    const [x, y] = await js(
-      `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
-    );
-    await click(x, y);
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});localStorage.setItem('mv2:autoplay','false');`,
+    source: `localStorage.setItem('mv2:autoplay','false');`,
   });
-  await cdp('Page.navigate', { url: origin });
+  await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
-  await js(MEDIA_FIXTURES);
   // 页面里的工具：卡片与音频的图（art）的状态、位置，以及颜色的亮度。
   const helpers = `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
@@ -219,7 +134,6 @@ try {
     const th=await makeThumb(await (await dir.getFileHandle('05.svg')).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(album.id)}+':bm:m1');})`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Album'&&!!document.querySelector('#reader .page')`), 'reloaded');
-  await js(MEDIA_FIXTURES);
   await js(helpers);
   await js(`toPage('03 b.wav')`);
   await wait(() => js(`${JSON.stringify(songs)}.every(n=>art(n)?.classList.contains('has-cover'))`), 'covers');
@@ -443,17 +357,9 @@ try {
   await closePanel();
   await stop();
 
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: audio card on a plain background with the cover (or a light per-file placeholder) as a square picture on the right; strip tiles and audio bookmarks show the same picture without an icon or dimming; the bookmark panel top has two icon buttons and a small set-as-cover button; set as cover takes the picture in the middle (image crop, video frame, disabled on audio); pictures follow cover changes in place; the selected card is not dimmed and has no outline, unselected cards are dimmed with their pictures and show a big play button',
+  t.pass(
+    'audio card on a plain background with the cover (or a light per-file placeholder) as a square picture on the right; strip tiles and audio bookmarks show the same picture without an icon or dimming; the bookmark panel top has two icon buttons and a small set-as-cover button; set as cover takes the picture in the middle (image crop, video frame, disabled on audio); pictures follow cover changes in place; the selected card is not dimmed and has no outline, unselected cards are dimmed with their pictures and show a big play button',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }

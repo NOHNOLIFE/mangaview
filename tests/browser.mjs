@@ -1,96 +1,21 @@
 // 用独立临时配置和 OPFS 测试数据，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { answerConfirm } from './harness.mjs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-browser-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
+import { answerConfirm, openBrowser } from './harness.mjs';
 let updated = false;
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    let data = await readFile(new URL('../' + path, import.meta.url));
+const t = await openBrowser({
+  name: 'browser',
+  lang: ['fr-CA', 'ko-KR'],
+  open: false,
+  serve: (path, data) => {
     if (updated && path === 'sw.js')
-      data = data.toString().replace(/(cacheName\s*=\s*prefix\s*\+\s*)'[^']+'/, "$1'browser-test-update'");
+      return data.toString().replace(/(cacheName\s*=\s*prefix\s*\+\s*)'[^']+'/, "$1'browser-test-update'");
     if (updated && path === 'index.html')
-      data = data.toString().replace('</head>', '<meta name="test-build" content="new"></head>');
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
+      return data.toString().replace('</head>', '<meta name="test-build" content="new"></head>');
+  },
 });
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile);
-let ws,
-  id = 0,
-  cdp;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(75);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+const { origin, cdp, js, wait, delay } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  async function attach(page) {
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-    ws.onmessage = ({ data }) => {
-      const m = JSON.parse(data);
-      if (m.id) {
-        const p = pending.get(m.id);
-        pending.delete(m.id);
-        if (m.error) p.reject(Error(m.error.message));
-        else p.resolve(m.result);
-      }
-      if (m.method === 'Runtime.exceptionThrown')
-        errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    };
-  }
-  await attach(target);
-  cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   await cdp('Network.enable');
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['fr-CA','ko-KR']});`,
-  });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   assert.equal(await js('document.documentElement.lang'), 'ko');
@@ -270,12 +195,7 @@ try {
   await wait(() => js(`navigator.serviceWorker.ready.then(reg=>!!reg.waiting)`));
   assert.equal(await js(`document.querySelector('[name="test-build"]')`), null);
   // 真正关闭旧窗口；单纯导航到 about:blank 可能把旧页面保存在后退缓存里。
-  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
-  await cdp('Target.closeTarget', { targetId: target.id });
-  const tabs = async () => await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
-  await wait(async () => !(await tabs()).some((t) => t.id === target.id));
-  await attach((await tabs()).find((t) => t.id === targetId));
-  await cdp('Runtime.enable');
+  await t.reopen();
   await cdp('Page.navigate', { url: origin });
   await wait(() =>
     js(`document.querySelector('[name="test-build"]')?.content==='new' && bookTitle.textContent==='Test book'`),
@@ -356,17 +276,9 @@ try {
   await js(`[...document.querySelectorAll('#bulkActions button')].at(-1).click()`);
   await wait(() => js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).length===1)`));
   await js('shelf.close()');
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: locale, import, virtual strip, floating toolbar geometry, long-image navigation, shelf, offline cold start, shuffle persistence, non-disruptive update, folder refresh',
+  t.pass(
+    'locale, import, virtual strip, floating toolbar geometry, long-image navigation, shelf, offline cold start, shuffle persistence, non-disruptive update, folder refresh',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }

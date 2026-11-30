@@ -1,91 +1,13 @@
 // 书签端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/bookmarks.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-bookmarks-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile);
-let ws,
-  id = 0;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(50);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+const t = await openBrowser({ name: 'bookmarks', lang: 'en-US', open: false });
+const { cdp, js, wait, delay, shot } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});try{localStorage.setItem('mv2:shelfmarks','false');}catch{}`,
+    source: `try{localStorage.setItem('mv2:shelfmarks','false');}catch{}`,
   });
-  await cdp('Page.navigate', { url: origin });
+  await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   // 与默认尺寸 800×1120 相同的图：未加载的页也不会因测量而移位，便于按像素换算位置。
   await js(`(async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Marked',{create:true});
@@ -414,17 +336,9 @@ try {
   assert.ok(Math.abs(mid.x - (await js('reader.clientWidth/2'))) < 2, 'Toolbar action opens the panel centred');
   await js(act);
   await wait(() => js('document.querySelector(".bm-panel").hidden'));
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: toolbar action, hold F to add with thumbnail, G unbound, duplicate guard, tap to cycle, Shift reverse, context panel, click to jump (no hover jump), leave / outside click / Esc, delete, reorder, missing images',
+  t.pass(
+    'toolbar action, hold F to add with thumbnail, G unbound, duplicate guard, tap to cycle, Shift reverse, context panel, click to jump (no hover jump), leave / outside click / Esc, delete, reorder, missing images',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }
