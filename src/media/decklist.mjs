@@ -23,7 +23,7 @@
 // - 底部一行（.deck-side-foot）：「全部隐藏」时 deckview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
-// - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.within(window, {thumb})，放不下时退回 title）。
+// - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.thumbed()，放不下时退回 title）。
 // playlist(ctx, {root, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band, box), hide(), pin(), width(), lang(), destroy()}；
 // 浮出的状态机见 ui/peeker.mjs；busy() 为真时列表不收起（底部一行的弹出层开着），check() 在它变化后补收起；
 // pin() 在「固定」切换后调用；hover 的 band 为指针在功能栏的高度范围内、box 为面板的矩形（调用方缓存，指针移动时不读布局）；over(e) 为指针在已显示的列表上；info() → {n 项数, books 书的本数}；
@@ -200,7 +200,7 @@ export function playlist(ctx, { root, busy = () => false }) {
     sel = -1, // 选中项（悬停与键盘共用）
     hovering = false,
     scrolled = 0; // 用户上次滚动列表的时间
-  const card = ctx.fileCard.within(window, { thumb: true });
+  const card = ctx.fileCard.thumbed();
   // 行元素（空的，内容由 paintRows 的 fill 写入；vrows 会把滚出范围的行留作备用）。
   function itemRow() {
     const r = make('div', 'deck-item'),

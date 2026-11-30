@@ -81,14 +81,15 @@
   bottom: calc(var(--dock-h, 0px) + 12px);
 }
 /* 音频：图居中（方形，高度占满内容区），字幕区 3 行（离底部的间距同视频）；没有字幕可显示时这里什么都不显示（音柱 .mv-bars 在播放器面板里一律隐藏）。 */
+/* 音频的图：方形、居中，窗口很大时不超过 560px（封面只有缩略图的分辨率，再放大就糊了）。 */
 .deck-art {
   position: absolute;
   left: 50%;
-  top: 0;
-  height: 100%;
+  top: 50%;
+  height: min(100%, 560px);
   max-width: 100%;
   aspect-ratio: 1;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
 }
 .mv-screen.audio > .mv-subs {
   position: absolute;

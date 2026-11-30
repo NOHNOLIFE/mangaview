@@ -23,7 +23,7 @@
 //   tap：为真时自己监听根元素上的点按（ui/dragscroll.mjs tap）；
 //   否则由外层分派：ctx.media.tap(元素) 处理点击并返回它是否属于画面（正文的点按先问这里，不是才翻屏，reader/nav.mjs）。
 // 正文（#reader）的登记在这里：视频是整个画面，音频是卡片的字幕区（容器不接收指针，按矩形判断）可定位；卡片上单击等同它自己的播放键
-// （不是当前曲目时，字幕文字上也一样），控件（壳）上不动作；画面在外部时页内的占位（.mv-away，自己处理点击）、带 data-nodrag 的元素、播不了的不接手；
+// （不是当前曲目时，字幕文字上也一样），控件（壳）上不动作；带 data-nodrag 的元素、播不了的不接手；
 // 竖向拖动滚动正文，全屏的视频除外（什么也不做，不滚动背后的正文）；提示在主窗口（全屏时在全屏的播放器里）。
 // 播放器面板的登记在 deckview.mjs：当前曲目，整个内容区（按钮除外），竖向拖动不滚动，提示在面板自己的浮层里。
 import { extend } from '../core/lang.mjs';
@@ -181,8 +181,8 @@ export function install(ctx, S) {
   surface(ctx.main, {
     player: (t) => S.playerOf(t.closest('.page.media')),
     seek: (e, p) =>
-      !e.target.closest('[data-nodrag],.mv-away') && (p.kind !== 'audio' || inside(p.subs.getBoundingClientRect(), e)),
-    play: (t) => !t.closest('.mv-shell,.mv-away'),
+      !e.target.closest('[data-nodrag]') && (p.kind !== 'audio' || inside(p.subs.getBoundingClientRect(), e)),
+    play: (t) => !t.closest('.mv-shell'),
     width: (p) => p.node,
     scroll: (p) => S.full !== p,
   });
