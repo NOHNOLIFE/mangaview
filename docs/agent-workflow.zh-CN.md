@@ -49,7 +49,7 @@
 1. 对照代码整理需求，疑问一次问完。
 2. 写需求文档（分组、每组的文件归属、跨组接线），新的通用规则写进开发约定，提交。
 3. 一次派出全部子代理（各自独立的 worktree）。
-4. 分支到一个合并一个，合并后跑核心测试（其中 `imports.test`、`lang.test`、`icons.test`、`sw.test`、`guidelines.test` 专门把关合并最容易出的错：import 没跟上改名、文案 key 或图标没登记、清单不同步）和 `npx eslint@9 -c tests/eslint.config.mjs src sw.js`（没有定义的名字、没用到的 import），再跑相关测试。
+4. 分支到一个合并一个，合并后跑核心测试（其中 `imports.test`、`lang.test`、`icons.test`、`sw.test`、`guidelines.test` 专门把关合并最容易出的错：import 没跟上改名、文案 key 或图标没登记、清单不同步）和 `npx eslint@9 -c tests/eslint.config.mjs src sw.js`（没有定义的名字、没用到的 import），再跑冒烟（应用能启动；两组各删、各用同一个文案 key 这类错误核心测试拦不住，启动即报错）与相关测试。
 5. 最后一个分支合并后**立即**跑一次全量（后台），同时整理接线清单；全量的失败清单连同接线清单一起派出（按第 2 节拆组），接线代理不必自己先跑全量找问题。
 6. 接线合并后用 `--failed` 复查，再跑最后一次全量，看截图自查观感。
 7. 补丁版本号加 1（主、次版本号只在用户指定时改）、删除需求文档、提交；推送等用户确认。

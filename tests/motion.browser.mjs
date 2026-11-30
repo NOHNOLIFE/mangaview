@@ -49,11 +49,18 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
     cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: codes[k][0], windowsVirtualKeyCode: codes[k][1] });
   const stopAll = () => js('mvCtx.player.list().forEach(p=>{p.wantPlay=false;p.el.pause();})');
   const idle = () => wait(() => js('!mvCtx.motion.sliding'), 'the motion ends');
+  // 等主线程静下来（连续 12 帧的间隔都不到 40 毫秒）：页第一次显示时要读图、解码、生成缩略图，会占住主线程、吃掉运动的头几帧
+  // （与运动无关，机器一忙就失败）；量逐帧位移之前先等它过去。
+  const quiet = () =>
+    js(
+      '(async()=>{let n=0,last=performance.now();while(n<12){await new Promise(requestAnimationFrame);const now=performance.now();n=now-last<40?n+1:0;last=now;}})()',
+    );
 
   // ---- 滑动中遇到正文重排的校正（上方的图读到新尺寸）：位置与目标一起平移，不放弃这次滑动、不重新落焦，到位时居中，每帧位移平滑。
   {
     const g4 = await G(4);
     await place(g4.top - 40);
+    await quiet();
     await js('lands.length=0;window.shifted=0;window.R=rec()');
     await down('s');
     await wait(() => js("lands.includes('early 4')"), 'starts sliding to the audio');
@@ -78,7 +85,11 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
 
   // ---- 远处的跳转：先定位到目标前半屏，再减速滑入（不滚过中间的页）。
   {
+    // 先到目标处热身一次、等主线程静下来（quiet）再回到起点。
+    await place((await G(14)).at);
+    await quiet();
     await place((await G(0)).at);
+    await quiet();
     const g14 = await G(14),
       h = await js('H()');
     await js('window.R=rec()');

@@ -281,16 +281,18 @@ try {
   await wait(() => js(`bookTitle.textContent==='B10'`));
   await press('pgup');
   await wait(() => js(`bookTitle.textContent==='B35'`));
-  // 总控栏的上一本 / 下一本标出“只在筛选结果内切换”。
+  // 总控栏的上一本 / 下一本标出“只在筛选结果内切换”（圆点与 aria-label；不设 title，悬停弹出的书详情框里也有这一行）。
   const ih = await js('innerHeight');
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 500, y: ih - 60 });
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 500, y: ih - 4 });
   await wait(() => js('!controlbar.hidden'));
   assert.deepEqual(
-    await js(`[...controlbar.querySelectorAll('.cb-book')].map(b=>b.classList.contains('scoped')+'|'+b.title)`),
+    await js(
+      `[...controlbar.querySelectorAll('.cb-book')].map(b=>b.classList.contains('scoped')+'|'+b.title+'|'+b.getAttribute('aria-label'))`,
+    ),
     [
-      'true|Previous book · Only switches within the shelf filter results',
-      'true|Next book · Only switches within the shelf filter results',
+      'true||Previous book · Only switches within the shelf filter results',
+      'true||Next book · Only switches within the shelf filter results',
     ],
   );
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 500, y: 300 });

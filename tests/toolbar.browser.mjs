@@ -282,7 +282,7 @@ try {
   await wait(() => js('bar.hidden'));
   await js(`localStorage.removeItem('mv2:edgeTop')`);
 
-  // 底缘总控栏：贴近底缘稍停弹出；左区为 上一本 / 到顶部 / 到底部 / 下一本（图标按钮，名称在 aria-label 与悬停提示），到首尾时不变成切书按钮；离开后收起。
+  // 底缘总控栏：贴近底缘稍停弹出；左区为 上一本 / 到顶部 / 到底部 / 下一本（图标按钮，名称在 aria-label 与悬停提示；上一本 / 下一本不设 title，悬停弹出书详情框），到首尾时不变成切书按钮；离开后收起。
   const [prev, toTop, toEnd, next, barName] = await js(
     `import('./src/core/lang.mjs').then(m=>['prev','toTop','toEnd','next','controlBar'].map(k=>m.translate(k,document.documentElement.lang)))`,
   );
@@ -305,8 +305,8 @@ try {
   assert.deepEqual(
     (await labels()).sort((a, b) => a[0].localeCompare(b[0])),
     [
-      ['next', next, next, true],
-      ['prev', prev, prev, true],
+      ['next', next, '', true],
+      ['prev', prev, '', true],
       ['toEnd', toEnd, toEnd, false],
       ['toStart', toTop, toTop, false],
     ],
