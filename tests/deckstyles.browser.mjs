@@ -8,7 +8,7 @@ import { browserTest } from './harness.mjs';
 let down = false; // 为真时服务器什么都不给（404），等同于离线
 await browserTest(
   {
-    name: 'pipstyles',
+    name: 'deckstyles',
     media: true,
     autoplay: true,
     serve: () => {
@@ -27,14 +27,14 @@ await browserTest(
     assert.equal(await js(`fetch('README.md',{cache:'reload'}).then(r=>r.status)`), 404, 'The server is gone');
     // 入口须在用户手势里调用。
     await cdp('Runtime.evaluate', {
-      expression: `(()=>{const b=[...mvCtx.books.values()][0];mvCtx.pip.entry({book:b,page:b.pages[0],kind:'audio'});})()`,
+      expression: `(()=>{const b=[...mvCtx.books.values()][0];mvCtx.deck.entry({book:b,page:b.pages[0],kind:'audio'});})()`,
       userGesture: true,
     });
-    await wait(() => js('!!mvCtx.pip.window()'), 'the picture-in-picture window opens');
+    await wait(() => js('!!mvCtx.deck.window()'), 'the picture-in-picture window opens');
     const look =
-      await js(`(()=>{const w=mvCtx.pip.window(),d=w.document,pip=d.querySelector('.pip'),cs=s=>w.getComputedStyle(d.querySelector(s));
-      return {bg:cs('.pip').backgroundColor,display:cs('.pip').display,shown:cs('.pip').visibility,body:cs('.pip-body').position,play:cs('.pip-play').borderRadius,
-        icon:cs('.pip-play .i').width,full:pip.getBoundingClientRect().height===w.innerHeight,
+      await js(`(()=>{const w=mvCtx.deck.window(),d=w.document,deck=d.querySelector('.deck'),cs=s=>w.getComputedStyle(d.querySelector(s));
+      return {bg:cs('.deck').backgroundColor,display:cs('.deck').display,shown:cs('.deck').visibility,body:cs('.deck-body').position,play:cs('.deck-play').borderRadius,
+        icon:cs('.deck-play .i').width,full:deck.getBoundingClientRect().height===w.innerHeight,
         rules:[...d.styleSheets].map(s=>s.cssRules.length),requests:w.performance.getEntriesByType('resource').length};})()`);
     assert.equal(look.bg, 'rgb(17, 18, 21)', 'The panel has the dark background');
     assert.deepEqual(
@@ -45,7 +45,7 @@ await browserTest(
     assert.ok(parseFloat(look.icon) <= 24, 'Icons have their size: ' + look.icon);
     assert.ok(look.rules.length >= 12 && look.rules.every((n) => n > 0), 'Every style sheet has rules: ' + look.rules);
     assert.equal(look.requests, 0, 'The window itself requests nothing');
-    await js('mvCtx.pip.close()');
+    await js('mvCtx.deck.close()');
     return 'the picture-in-picture window is fully styled with the server gone: style sheets come through the main window';
   },
 );

@@ -136,7 +136,7 @@ try {
   );
   assert.equal(
     await js(
-      `!!filebar.querySelector('.fb-head [data-slot="subs"],.fb-head [data-slot="full"],.fb-head [data-slot="pip"],[data-head]')`,
+      `!!filebar.querySelector('.fb-head [data-slot="subs"],.fb-head [data-slot="full"],.fb-head [data-slot="deck"],[data-head]')`,
     ),
     false,
     'No subtitles, fullscreen, picture-in-picture or pin button in the row',
@@ -339,7 +339,7 @@ try {
   );
   assert.deepEqual(
     await js(`[...node('03 song.wav').querySelectorAll('.mv-card [data-control]')].map(e=>e.dataset.control)`),
-    ['bookmark', 'section', 'pip'],
+    ['bookmark', 'section', 'deck'],
     'Card buttons: bookmark, section and picture-in-picture',
   );
   assert.equal(await js(`node('03 song.wav').querySelector('.mv-head .mid-name').textContent`), '03 song');

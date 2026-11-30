@@ -18,7 +18,7 @@ import {
   SIDE,
   SIDE_MIN,
   SIDE_MAX,
-} from '../../src/core/pip.mjs';
+} from '../../src/core/deck.mjs';
 
 test('入口：视频、音频成为当前曲目并在画中画显示，已在画中画的当前曲目再按即关闭；图片只开 / 关窗口', () => {
   assert.equal(entry({ open: false, kind: 'video' }), 'show', 'Opens the window with the file');

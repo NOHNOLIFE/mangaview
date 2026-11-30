@@ -1,19 +1,19 @@
-// 画中画窗口（Document Picture-in-Picture）：一个始终置顶的小窗口，显示后台播放的画面并在里面完成全部播放列表操作（面板见 pipview.mjs）。
+// 画中画窗口（Document Picture-in-Picture）：一个始终置顶的小窗口，显示后台播放的画面并在里面完成全部播放列表操作（面板见 deckview.mjs）。
 // 它不是另一套播放：曲目、进度、列表与主窗口是同一份，只是当前曲目的画面显示在哪里不同（ctx.media.stage，track.mjs）。
-// - 入口：总控栏媒体功能面板的「画中画」（media/mediapanel.mjs：调用 ctx.pip.entry(当前文件)，按下状态与提示取 ctx.pip.look(当前文件)；
-//   浏览器不支持时 ctx.pip.supported 为假、面板里不出现）、音频卡片按钮行上的同一个按钮（ctx.player.add，只上音频卡片）、Z 键（ctx.keys，键位登记在
-//   panels/help.mjs）。作用的文件：面板 / Z 是当前文件（ctx.media.target()），音频卡片是该卡片。做什么由 core/pip.mjs entry 决定：视频、音频成为当前曲目并开始播放（已在播放的不中断、进度不变），画面搬进窗口
+// - 入口：总控栏媒体功能面板的「画中画」（media/mediapanel.mjs：调用 ctx.deck.entry(当前文件)，按下状态与提示取 ctx.deck.look(当前文件)；
+//   浏览器不支持时 ctx.deck.supported 为假、面板里不出现）、音频卡片按钮行上的同一个按钮（ctx.player.add，只上音频卡片）、Z 键（ctx.keys，键位登记在
+//   panels/help.mjs）。作用的文件：面板 / Z 是当前文件（ctx.media.target()），音频卡片是该卡片。做什么由 core/deck.mjs entry 决定：视频、音频成为当前曲目并开始播放（已在播放的不中断、进度不变），画面搬进窗口
 //   （没开就打开）；它的画面已在窗口里时再按即关闭窗口；图片（有当前曲目时文件栏显示的总是它，所以只在没有曲目时）只打开窗口，
 //   窗口开着时再按关闭。
 //   入口在用户手势里直接调用 requestWindow（不隔着异步）。浏览器不支持该接口时不登记任何入口，其余功能不受影响。
-// - 打开：requestWindow，在空白文档里装上面板（pipview.mjs mount：自带样式表（由主窗口取文本后注入，窗口自己不发请求，离线可用）、图标、
+// - 打开：requestWindow，在空白文档里装上面板（deckview.mjs mount：自带样式表（由主窗口取文本后注入，窗口自己不发请求，离线可用）、图标、
 //   lang、拖动滚动与按键；切换「固定」时调整这个窗口的大小），面板的内容区登记为显示位置（stage.take）。窗口的标题由面板设置（「MangaView - 播放器」）。
-// - 窗口的尺寸与位置：窗口大小变化后（去抖 SAVE_AFTER）把内尺寸存为布局类偏好 'pipWindow'（core/pip.mjs winSize 归一化，没有记录时 480×480）。
+// - 窗口的尺寸与位置：窗口大小变化后（去抖 SAVE_AFTER）把内尺寸存为布局类偏好 'deckWindow'（core/deck.mjs winSize 归一化，没有记录时 480×480）。
 //   页面不能指定位置（画中画窗口不允许 moveTo），位置只能靠浏览器自己的记忆。查证 Chromium 源码
 //   （chrome/browser/picture_in_picture/picture_in_picture_bounds_cache.{h,cc}）：它按标签页（WebContents）、同源缓存上一个画中画窗口的位置与大小，
 //   不写盘；新的请求不指定尺寸、或指定的内容尺寸与上次请求的完全相同时沿用缓存（窗口回到用户上次拖到的位置、调到的大小），否则清空缓存、
 //   按请求的尺寸在默认位置打开；主窗口换了显示器（且不在画中画所在的显示器）、换了源时也作废。所以本标签页里每次都用同一个尺寸请求
-//   （第一次打开时取存档的尺寸，记在 sessionStorage 的 'mv2:pipAsk'，随刷新保留、关掉标签页即没有，与浏览器的缓存同寿命；规则见 core/pip.mjs askSize），
+//   （第一次打开时取存档的尺寸，记在 sessionStorage 的 'mv2:deckAsk'，随刷新保留、关掉标签页即没有，与浏览器的缓存同寿命；规则见 core/deck.mjs askSize），
 //   让浏览器沿用上次的位置与大小；跨重启（新的标签页 / 应用窗口）只恢复尺寸，位置是浏览器的默认位置。
 //   画中画窗口始终置顶，接口没有取消置顶的开关，所以没有「置顶」按钮。
 // - 关闭：窗口自己的关闭按钮、再按入口、主窗口刷新或关闭；同一浏览器里另一个窗口（另一个 MangaView 窗口）再开画中画时浏览器会关掉这一个。
@@ -22,21 +22,21 @@
 //   该文件（play：等同入口的「显示」：成为当前曲目并开始播放（已在播放的不中断），画面搬进窗口，没开就打开、已开着就直接换成它；
 //   by 为 'user'，主窗口不滚动、不跳转）；浏览器不支持画中画时只开始播放（画面在原来的显示位置）。这些元素上按下中键时取消默认动作，
 //   不触发浏览器的中键自动滚动（其他地方照旧）；动作在松开时（auxclick）进行，仍在按下中键的用户手势里，可以直接打开窗口。
-// - 打开 / 关闭时派发 ctx.emit('media', 'pip')；打开 / 关闭与显示位置变化（'display'）时重画播放器上登记的按钮（入口按钮的按下状态）。
-// 接口 ctx.pip：supported（浏览器是否支持）；entry(文件)（入口的动作，须在用户手势里调用；文件为 {book, page, kind}，可为 null）；
+// - 打开 / 关闭时派发 ctx.emit('media', 'deck')；打开 / 关闭与显示位置变化（'display'）时重画播放器上登记的按钮（入口按钮的按下状态）。
+// 接口 ctx.deck：supported（浏览器是否支持）；entry(文件)（入口的动作，须在用户手势里调用；文件为 {book, page, kind}，可为 null）；
 // look(文件) → {pressed, label}（入口按钮的状态：再按即关闭时按下，label 为文案 key）；
 // play(文件)（中键的动作，须在用户手势里调用；文件为 {book, page}，不是视频、音频的不做）；
-// close()；window()（打开着的画中画窗口，没有为 null）；mount(容器, {keys})（把面板装进任意容器，见 pipview.mjs）。
+// close()；window()（打开着的画中画窗口，没有为 null）；mount(容器, {keys})（把面板装进任意容器，见 deckview.mjs）。
 import { extend } from '../core/lang.mjs';
 import { pageKind } from '../core/model.mjs';
-import { entry as decide, askSize, winSize, WIN_MAX } from '../core/pip.mjs';
-import { install as viewer } from './pipview.mjs';
+import { entry as decide, askSize, winSize, WIN_MAX } from '../core/deck.mjs';
+import { install as viewer } from './deckview.mjs';
 
 extend({
-  pipClose: ['Exit picture-in-picture', '退出画中画', 'ピクチャーインピクチャーを終了', 'PIP 화면 종료'],
+  deckClose: ['Exit picture-in-picture', '退出画中画', 'ピクチャーインピクチャーを終了', 'PIP 화면 종료'],
 });
-const SIZE_KEY = 'pipWindow', // 布局类偏好：窗口的内尺寸 {width, height}
-  ASK = 'mv2:pipAsk', // sessionStorage（前缀同 core/prefs.mjs prefix）：本标签页的请求尺寸 {ask, saved}（见文件开头）
+const SIZE_KEY = 'deckWindow', // 布局类偏好：窗口的内尺寸 {width, height}
+  ASK = 'mv2:deckAsk', // sessionStorage（前缀同 core/prefs.mjs prefix）：本标签页的请求尺寸 {ask, saved}（见文件开头）
   SAVE_AFTER = 500; // 窗口大小停止变化这么久后保存
 // 尺寸的上限：屏幕的可用尺寸。
 const screenMax = () => ({
@@ -63,7 +63,7 @@ export function install(ctx) {
   ctx.prefs.add(SIZE_KEY);
   const Q = () => ctx.media.queue,
     stage = () => ctx.media.stage;
-  ctx.pip = {
+  ctx.deck = {
     supported: !!api,
     entry: act,
     look,
@@ -77,7 +77,7 @@ export function install(ctx) {
   // 入口按钮的状态：再按即关闭时按下、提示写「退出画中画」。
   function look(file) {
     const on = !!api && what(file) === 'close';
-    return { pressed: on, label: on ? 'pipClose' : 'pipPanel' };
+    return { pressed: on, label: on ? 'deckClose' : 'deckPanel' };
   }
   // 入口作用于 file 时会做什么（'show' | 'open' | 'close'）。
   function what(file) {
@@ -174,7 +174,7 @@ export function install(ctx) {
     win.close();
   }
   function changed() {
-    ctx.emit('media', 'pip');
+    ctx.emit('media', 'deck');
     ctx.player.refresh();
   }
   ctx.on('media', (key) => {
@@ -183,11 +183,11 @@ export function install(ctx) {
   // 主窗口刷新或关闭：画中画窗口随之关闭（浏览器本来也会关掉它）。
   window.addEventListener('pagehide', close);
 
-  // ---- 入口（面板的按钮在 media/mediapanel.mjs，经 ctx.pip.entry / look）
+  // ---- 入口（面板的按钮在 media/mediapanel.mjs，经 ctx.deck.entry / look）
   ctx.player.add({
-    id: 'pip',
-    icon: 'pip',
-    label: 'pipPanel',
+    id: 'deck',
+    icon: 'deck',
+    label: 'deckPanel',
     order: 30,
     kinds: ['audio'],
     click: (p) => act(p),

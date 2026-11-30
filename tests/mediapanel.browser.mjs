@@ -107,12 +107,12 @@ try {
     await wait(async () => !(await panelOpen()), 'the media panel closes when the pointer leaves the triggers');
   };
 
-  // 无头浏览器不允许真正进入全屏：替换成立即生效的模拟（只验证请求全屏的对象与页面的反应）；画中画入口换成记录调用的替身（真实的窗口见 pip.browser.mjs）。
+  // 无头浏览器不允许真正进入全屏：替换成立即生效的模拟（只验证请求全屏的对象与页面的反应）；画中画入口换成记录调用的替身（真实的窗口见 deck.browser.mjs）。
   await js(`(()=>{let fs=null;Object.defineProperty(Document.prototype,'fullscreenElement',{get:()=>fs,configurable:true});
     const change=()=>document.dispatchEvent(new Event('fullscreenchange'));
     Element.prototype.requestFullscreen=function(){fs=this;window.fsCalls=(window.fsCalls||0)+1;setTimeout(change);return Promise.resolve();};
     Document.prototype.exitFullscreen=function(){fs=null;setTimeout(change);return Promise.resolve();};
-    window.pipCalls=[];mvCtx.pip.supported=true;mvCtx.pip.entry=f=>pipCalls.push(f?.page?.name??f?.page);})()`);
+    window.deckCalls=[];mvCtx.deck.supported=true;mvCtx.deck.entry=f=>deckCalls.push(f?.page?.name??f?.page);})()`);
   const rectOf = (sel) =>
     js(
       `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};})()`,
@@ -172,17 +172,17 @@ try {
   // 文件名块的左缘与第一列对齐；没有横向分割线，没有音量数值；内容不超出面板。
   const cols = await js(
     `(()=>{const P=document.querySelector('.mp'),p=P.getBoundingClientRect(),r=id=>{const b=P.querySelector('[data-id="mp-'+id+'"]').getBoundingClientRect();return [Math.round(b.left-p.left),Math.round(b.right-p.left),Math.round(b.height)];},
-      seps=[...P.querySelectorAll('.mp-sep')].map(s=>Math.round(s.getBoundingClientRect().left-p.left)),name=P.querySelector('.mp-name').getBoundingClientRect(),pip=P.querySelector('.mp-pip');
-      return {mute:r('mute'),volume:r('volume'),prev:r('prev'),next:r('next'),pip:r('pip'),full:r('full'),bookmark:r('bookmark'),cover:r('cover'),rate:r('rate'),scope:r('scope'),merge:r('merge'),subs:r('subs'),seps,
+      seps=[...P.querySelectorAll('.mp-sep')].map(s=>Math.round(s.getBoundingClientRect().left-p.left)),name=P.querySelector('.mp-name').getBoundingClientRect(),deck=P.querySelector('.mp-deck');
+      return {mute:r('mute'),volume:r('volume'),prev:r('prev'),next:r('next'),deck:r('deck'),full:r('full'),bookmark:r('bookmark'),cover:r('cover'),rate:r('rate'),scope:r('scope'),merge:r('merge'),subs:r('subs'),seps,
         name:[Math.round(name.left-p.left),Math.round(name.right-p.left)],value:!!P.querySelector('.mp-main .dial-value'),
         lines:[...P.querySelectorAll('.mp-head,.mp-main,.mp-foot,.mp-group')].map(e=>getComputedStyle(e)).filter(s=>parseFloat(s.borderTopWidth)||parseFloat(s.borderBottomWidth)||parseFloat(s.borderRightWidth)).length,
-        pipLook:[getComputedStyle(pip).backgroundColor,getComputedStyle(pip).borderTopColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).backgroundColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).borderTopColor],
+        deckLook:[getComputedStyle(deck).backgroundColor,getComputedStyle(deck).borderTopColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).backgroundColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).borderTopColor],
         inside:[...P.querySelectorAll('.mp-btn,.mp-rate,.mp-name,input')].filter(e=>e.offsetParent).every(e=>{const b=e.getBoundingClientRect();return b.left>=p.left&&b.right<=p.right&&b.top>=p.top&&b.bottom<=p.bottom;})};})()`,
   );
   const L = (k) => cols[k][0],
     R = (k) => cols[k][1];
   assert.deepEqual(
-    [L('mute'), L('prev'), L('next'), L('pip'), R('pip'), R('pip')],
+    [L('mute'), L('prev'), L('next'), L('deck'), R('deck'), R('deck')],
     [L('bookmark'), L('rate'), L('scope'), L('merge'), R('subs'), R('full')],
     'Columns line up between the rows: ' + JSON.stringify(cols),
   );
@@ -192,9 +192,13 @@ try {
   assert.ok(R('cover') < cols.seps[0] && cols.seps[0] < L('rate'), 'The separator sits between the two groups');
   assert.ok(R('volume') < cols.seps[0] && L('volume') >= R('mute'), 'A short slider inside the left group');
   assert.ok(R('volume') - L('volume') <= 100, 'The slider is short: ' + cols.volume);
-  assert.equal(R('pip') - L('pip'), 66, 'Picture-in-picture spans two cells (a larger target)');
-  assert.equal(cols.pip[2], 32);
-  assert.deepEqual(cols.pipLook.slice(0, 2), cols.pipLook.slice(2), 'Picture-in-picture looks like the other buttons');
+  assert.equal(R('deck') - L('deck'), 66, 'Picture-in-picture spans two cells (a larger target)');
+  assert.equal(cols.deck[2], 32);
+  assert.deepEqual(
+    cols.deckLook.slice(0, 2),
+    cols.deckLook.slice(2),
+    'Picture-in-picture looks like the other buttons',
+  );
   assert.deepEqual([cols.value, cols.lines, cols.inside], [false, 0, true]);
   assert.deepEqual(parts.sliders, ['mp-volume'], 'Only the volume slider is on the panel itself');
   assert.equal(await js(`document.querySelector('.mp .mp-name').title`), 'Follow: off\n' + LONG);
@@ -366,9 +370,9 @@ try {
   await js(`mvCtx.media.merge.set({on:true})`);
   await openPanel();
   await hover('.mp [data-id="mp-merge"]');
-  await wait(() => js(`!!document.querySelector('.pip-merge-pop:popover-open')`), 'the merge options open');
+  await wait(() => js(`!!document.querySelector('.deck-merge-pop:popover-open')`), 'the merge options open');
   {
-    const [x, y] = await center('.pip-merge-pop');
+    const [x, y] = await center('.deck-merge-pop');
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await delay(600);
     assert.equal(await panelOpen(), true, 'The panel stays while its nested pop is open');
@@ -381,10 +385,10 @@ try {
 
   // ---- 画中画与全屏：主区右端的按钮、头部右端；画中画入口作用于当前文件，全屏只有视频；不支持画中画的浏览器里不出现。
   await openPanel();
-  assert.equal((await btnState('pip')).hidden, false);
-  await tap('.mp [data-id="mp-pip"]');
-  await wait(() => js('pipCalls.length===1'), 'the picture-in-picture entry is called');
-  assert.deepEqual(await js('pipCalls'), [LONG]);
+  assert.equal((await btnState('deck')).hidden, false);
+  await tap('.mp [data-id="mp-deck"]');
+  await wait(() => js('deckCalls.length===1'), 'the picture-in-picture entry is called');
+  assert.deepEqual(await js('deckCalls'), [LONG]);
   assert.equal((await btnState('full')).disabled, false);
   await tap('.mp [data-id="mp-full"]');
   await wait(
@@ -399,10 +403,10 @@ try {
   await tap('.mp [data-id="mp-full"]');
   await wait(() => js(`!document.fullscreenElement`), 'leaves fullscreen');
   await closePanel();
-  await js('mvCtx.pip.supported=false');
+  await js('mvCtx.deck.supported=false');
   await openPanel();
-  assert.equal((await btnState('pip')).hidden, true, 'No picture-in-picture entry where it is not supported');
-  await js('mvCtx.pip.supported=true');
+  assert.equal((await btnState('deck')).hidden, true, 'No picture-in-picture entry where it is not supported');
+  await js('mvCtx.deck.supported=true');
   await closePanel();
 
   // ---- 状态只在面板开着时更新：关着时改音量，打开时才取当前值；总控栏收起时面板随之收起。

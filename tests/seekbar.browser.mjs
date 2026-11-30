@@ -111,31 +111,31 @@ await browserTest(
 
     // ---- 画中画面板（装进普通容器）：同一个组件，标题行右端是两个书签按钮 + 「固定」，进度条同样是合并的。
     await js(
-      `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:420px;z-index:50';document.body.append(box);window.view=mvCtx.pip.mount(box);`,
+      `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:420px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);`,
     );
     await wait(
-      () => js(`box.querySelector('.pip-line .mv-clock')?.textContent.endsWith('/ 0:07')`),
-      'pip: merged axis',
+      () => js(`box.querySelector('.deck-line .mv-clock')?.textContent.endsWith('/ 0:07')`),
+      'deck: merged axis',
     );
     assert.deepEqual(
       await js(
-        `[[...box.querySelectorAll('.pip-head.tb-head .pip-head-end > [data-id]')].map(b=>b.dataset.id),+(box.querySelector('.pip-line.tb-line .mv-track')?.dataset.gaps||0),box.querySelectorAll('.pip-line .mv-mk.mark').length]`,
+        `[[...box.querySelectorAll('.deck-head.tb-head .deck-head-end > [data-id]')].map(b=>b.dataset.id),+(box.querySelector('.deck-line.tb-line .mv-track')?.dataset.gaps||0),box.querySelectorAll('.deck-line .mv-mk.mark').length]`,
       ),
       [['bookmark', 'section', 'pin'], 1, 1],
       'PiP: the same rows; the merged axis with the mark',
     );
-    await shot('seekbar-pip');
+    await shot('seekbar-deck');
     // 合并关闭（timelineOf 不再给出）：回到这个文件自己的轴。
     await js(`mvCtx.media.merge=realMerge;mvCtx.emit('media','merge');`);
     await wait(
       () =>
         js(
-          `box.querySelector('.pip-line .mv-clock').textContent.endsWith('/ 0:04')&&filebar.querySelector('.fb-time .mv-clock').textContent.endsWith('/ 0:04')`,
+          `box.querySelector('.deck-line .mv-clock').textContent.endsWith('/ 0:04')&&filebar.querySelector('.fb-time .mv-clock').textContent.endsWith('/ 0:04')`,
         ),
       'own axis again',
     );
     assert.equal(
-      await js(`box.querySelectorAll('.pip-line .mv-sep').length+filebar.querySelectorAll('.fb-line .mv-sep').length`),
+      await js(`box.querySelectorAll('.deck-line .mv-sep').length+filebar.querySelectorAll('.fb-line .mv-sep').length`),
       0,
     );
     await js('view.destroy();box.remove()');

@@ -3,7 +3,7 @@
 // slider：滑杆 + 数值 + 常用档位这一组（dial 的小面板与媒体功能面板 media/mediapanel.mjs 里直接可调的音量、播放速率共用），
 // 滚轮、方向键逐档的绑定 nudgeOn 也共用。
 // volumeModel：音量的读写（level / set / toggleMute / nudge），volumeDial 与媒体功能面板共用。
-// volumeDial：音量按钮与它的小面板（统一音量 ctx.media，media/volume.mjs），总控栏与画中画面板标题行（media/pipview.mjs）是同一个组件：
+// volumeDial：音量按钮与它的小面板（统一音量 ctx.media，media/volume.mjs），总控栏与画中画面板标题行（media/deckview.mjs）是同一个组件：
 // 图标随音量与静音，点击静音 / 取消，滚轮、方向键逐档 5%，面板里是静音（图标表示当前状态：静音时带 ×，有声音时不带；按下 = 静音中）、
 // 滑杆与 25 / 50 / 75 / 100% 档位。按钮与面板建好后可以放进
 // 别的文档（弹出层须与按钮在同一个文档里，hoverpop 按按钮所在的文档工作）；hud 为提示浮层（hud.mjs 的实例）时调音量的提示显示在那里。

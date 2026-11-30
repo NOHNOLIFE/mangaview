@@ -182,26 +182,28 @@ try {
   await js('mvCtx.virtual.originOf=window.__orig');
 
   // ---- 画中画功能栏（装进主文档里的容器）：「标记范围」之后、「固定」之前。
-  await js(`localStorage.setItem('mv2:pipPin',JSON.stringify('all'));
+  await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('all'));
     window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:520px;height:480px;z-index:50';document.body.append(box);
-    window.view=mvCtx.pip.mount(box);window.Q=()=>mvCtx.media.queue;`);
+    window.view=mvCtx.deck.mount(box);window.Q=()=>mvCtx.media.queue;`);
   await js('view.ready.then(frame)');
   await vm(`const v=ctx.virtual.list()[0];await Q().play({book:v,page:v.pages[1]});return 1`).catch(() => {});
   await wait(
     () =>
-      js('!!box.querySelector(".pip-head [data-id=origin]")&&!box.querySelector(".pip-head [data-id=origin]").hidden'),
+      js(
+        '!!box.querySelector(".deck-head [data-id=origin]")&&!box.querySelector(".deck-head [data-id=origin]").hidden',
+      ),
     'the PiP bar shows the button for a virtual page',
   );
   assert.deepEqual(
-    await js('[...box.querySelectorAll(".pip-head [data-id]")].filter(b=>!b.hidden).map(b=>b.dataset.id)'),
+    await js('[...box.querySelectorAll(".deck-head [data-id]")].filter(b=>!b.hidden).map(b=>b.dataset.id)'),
     ['bookmark', 'section', 'origin', 'pin'],
   );
   assert.equal(
-    await js('box.querySelector(".pip-head [data-id=origin]").getAttribute("aria-label")'),
+    await js('box.querySelector(".deck-head [data-id=origin]").getAttribute("aria-label")'),
     'Show in the original book: Src A',
   );
   await goBook('Mix');
-  await js('box.querySelector(".pip-head [data-id=origin]").click()');
+  await js('box.querySelector(".deck-head [data-id=origin]").click()');
   await wait(() => js('bookTitle.textContent==="Src A"'), 'the PiP button switches to the original book');
 
   assert.deepEqual(t.errors, [], 'No page errors');

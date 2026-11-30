@@ -1,29 +1,29 @@
-// 画中画窗口里的播放器面板：可以装进任意文档里的任意容器（mount），真实的画中画窗口（pip.mjs）只是其中一种宿主，
+// 画中画窗口里的播放器面板：可以装进任意文档里的任意容器（mount），真实的画中画窗口（deck.mjs）只是其中一种宿主，
 // 自动化测试也把它装进普通容器。它不是另一套播放：曲目、进度、播放列表都是 ctx.media.queue 的同一份，这里只是显示和操作。
-// - 自上而下：主体（.pip-body：内容区，当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.mjs），
-//   字幕照常；没有字幕可显示的音频在这里不显示音柱；固定时右侧停靠播放列表 piplist.mjs）、功能栏（.pip-dock，占满窗口宽度）：
+// - 自上而下：主体（.deck-body：内容区，当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.mjs），
+//   字幕照常；没有字幕可显示的音频在这里不显示音柱；固定时右侧停靠播放列表 decklist.mjs）、功能栏（.deck-bar，占满窗口宽度）：
 //   标题行与播放行是与文件栏同一个组件（trackbar.mjs，作用于当前曲目）：标题行（文件名居中：点击 / Enter 让主窗口定位到当前曲目，
 //   完整路径在悬停提示里；右端是「添加书签」「标记范围」（虚拟书的页上还有「在原书中显示」）与「固定」，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
 //   + 进度条（书签标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态的轮换按钮 ui/cycle.mjs）、
-//   合并进度条（pipmerge.mjs mergeButton：开关与选项的弹出层）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
+//   合并进度条（deckmerge.mjs mergeButton：开关与选项的弹出层）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
 //   有任何过滤生效时显示为按下）、整理书的顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
 //   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
-//   点一次排一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 pipfav.mjs））。三行共用同一个左右内边距（pipview.css）。
-//   「全部隐藏」段（功能栏与列表都不固定）时右组搬到播放列表这一栏的底部一行（piplist.mjs .pip-side-foot，随列表浮出；根元素的 .end-in-side），
+//   点一次排一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 deckfav.mjs））。三行共用同一个左右内边距（deckview.css）。
+//   「全部隐藏」段（功能栏与列表都不固定）时右组搬到播放列表这一栏的底部一行（decklist.mjs .deck-side-foot，随列表浮出；根元素的 .end-in-side），
 //   其余两段在按钮行右端；切换时先收起右组的弹出层。右组的弹出层开着时它所在的那一栏（功能栏或列表）不收起。
 // - 音量：与总控栏的音量按钮是同一个组件（reader/controlbar-dial.mjs volumeDial：悬停 / 聚焦弹出滑杆、档位与静音，滚轮逐档，点击静音），
 //   弹出层放在这个文档里；在内容区上转滚轮也调音量（每格 5%，与按钮上的滚轮相同）。调音量的提示显示在这个面板的提示浮层里。
 //   按钮只有图标，文字在 tooltip 与 aria-label；状态随 'media' / 'queue' / 'transport' 事件同步（偏好在别的窗口改了也一样）。
-// - 「固定」（布局类偏好 'pipPin'，三段与旧值的读法见 core/pip.mjs PINS / pinMode）：标题行右端一个轮换按钮（ui/cycle.mjs，同总控栏的循环：
+// - 「固定」（布局类偏好 'deckPin'，三段与旧值的读法见 core/deck.mjs PINS / pinMode）：标题行右端一个轮换按钮（ui/cycle.mjs，同总控栏的循环：
 //   三段各一个图标，提示与 aria-label 写当前段，悬停 / 聚焦弹出三段直接选）。功能栏固定（'bar'、'all'，根元素的 .pinned）时常显在窗口底部（占满宽度）；
 //   不固定（'none'）时收起、内容区占满：鼠标移到面板下部（功能栏所在的高度）稍停即浮在内容区上淡入，移开稍等淡出
 //   （键盘聚焦其中、音量或右组的弹出层开着时不淡出）。播放列表只在 'all'（.list-pinned）时停靠在功能栏上方的右侧，其余两段靠近右缘浮出
-//   （piplist.mjs，功能栏的高度范围内不触发：功能栏最右的「固定」、时间点得到）；'none' 段里列表浮出时盖在功能栏之上、占满面板的高度，
+//   （decklist.mjs，功能栏的高度范围内不触发：功能栏最右的「固定」、时间点得到）；'none' 段里列表浮出时盖在功能栏之上、占满面板的高度，
 //   指针在已浮出的列表上（如它底部一行的右组）时功能栏不浮出，两者不同时争指针。
 // - 真实的画中画窗口（mount 的 resize 选项）里切换「固定」时保持内容区的大小：在点击的手势里同步调用窗口的 resizeBy
 //   （需要用户激活并消耗它，每次手势只能调整一次，所以不做逐帧动画），等窗口的 'resize' 再切换布局（设超时兜底），两者落在同一帧；
-//   目标尺寸见 core/pip.mjs pinResize（任意两段之间）。浏览器拒绝、或被屏幕与尺寸上限截断时照常切换布局，由内容区让出空间。普通容器里不调整窗口。
-// - 画中画窗口的 document.title 固定为「MangaView - 播放器」（pipTitle，随界面语言），不随曲目变化（文件名在标题行里）；
+//   目标尺寸见 core/deck.mjs pinResize（任意两段之间）。浏览器拒绝、或被屏幕与尺寸上限截断时照常切换布局，由内容区让出空间。普通容器里不调整窗口。
+// - 画中画窗口的 document.title 固定为「MangaView - 播放器」（deckTitle，随界面语言），不随曲目变化（文件名在标题行里）；
 //   浏览器在画中画的标题栏里另外强制显示来源（如 127.0.0.1），网页改不了。
 // - 右键：面板里屏蔽系统右键菜单（输入框除外，如收藏列表的名称框）。
 // - 内容区的画面不在这里时（在页内播放、没有曲目）显示占位：说明正在主窗口播放 + 「在画中画显示」按钮（stage.take 收进来）；没有曲目时是一句说明。
@@ -31,20 +31,20 @@
 //   快进 / 快退（同一套判定与换算），按钮（占位的「在画中画显示」）、带 data-nodrag 的元素除外；竖向拖动什么也不做。
 // - 提示浮层（hud.mjs，与主窗口同一个组件、同一套样式，在内容区中上部，按内容区大小缩放）：这个面板里发生的操作——内容区的拖动与滚轮、
 //   窗口里的按键（← → / A D、Q / E）、时间处的快退 / 快进、音量按钮——提示都显示在这里，不显示到主窗口。
-// - 按键（pipkeys.mjs，装在 keys 上：画中画窗口是它的 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
+// - 按键（deckkeys.mjs，装在 keys 上：画中画窗口是它的 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
 //   空格 播放 / 暂停；← → / A D 点按 2 秒、按住递增快退 / 快进（ctx.pageHold，与长按 A / D 同一份逻辑）；↑ ↓ 在列表里移动选中项，Enter 播放它；
 //   Q / ; 、E / ' 音量（提示带音量条）；Shift+Q / ; 、Shift+E / ' 播放列表的上一个 / 下一个（按住不连续切换）。焦点在按钮上时空格、Enter 交给按钮；菜单、输入框里的按键不在这里处理。
 // - 装进别的文档时自带所需的样式表（STYLES：由主窗口取文本后注入，那个文档自己不发请求，离线时也有样式，装好之前面板不显示；步骤见 ui/hostdoc.mjs）、
 //   图标 sprite、lang 属性，并对那个窗口接上拖动滚动（ui/dragscroll.mjs install）；
 //   主文档上靠 document 委托的东西（全局点击分派、快捷键）在那里不生效，面板里只用元素自己的事件（悬停弹层 ui/hoverpop.mjs 按按钮所在的文档工作）。
-// - 尺寸：容器是 size 查询容器（pip）；内容区占去其余高度（画面 object-fit 保持比例），窗口变矮时依次收起按钮行、标题行，
-//   变窄时按钮行改为从左排起、按钮等分缩小，再窄收起时间，固定的播放列表放不下时改为浮出，任何尺寸都不溢出容器（pipview.css）。
-//   真实窗口的大小由 pip.mjs 记住（打开时请求的尺寸）。
+// - 尺寸：容器是 size 查询容器（deck）；内容区占去其余高度（画面 object-fit 保持比例），窗口变矮时依次收起按钮行、标题行，
+//   变窄时按钮行改为从左排起、按钮等分缩小，再窄收起时间，固定的播放列表放不下时改为浮出，任何尺寸都不溢出容器（deckview.css）。
+//   真实窗口的大小由 deck.mjs 记住（打开时请求的尺寸）。
 // mount(容器, {keys, resize}) → {root, screen（交给 stage.take 的容器）, ready（样式表载入完成的 Promise）, destroy()}；resize 为真时切换「固定」
 // 会调整容器所在窗口的大小（只给真实的画中画窗口）；destroy 时画面若在这里，先收回页内。
 import { extend } from '../core/lang.mjs';
 import { SCOPES, toggleType } from '../core/playlist.mjs';
-import { pinResize, pinMode, pinParts, PINS, STAGE_MIN } from '../core/pip.mjs';
+import { pinResize, pinMode, pinParts, PINS, STAGE_MIN } from '../core/deck.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { hostDoc } from '../ui/hostdoc.mjs';
 import { peeker } from '../ui/peeker.mjs';
@@ -54,40 +54,40 @@ import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
 import { trackBar } from './trackbar.mjs';
 import { sortItem, relabel } from '../ui/sortmenu.mjs';
-import { playlist, install as installList } from './piplist.mjs';
-import { favorites } from './pipfav.mjs';
-import { mergeButton } from './pipmerge.mjs';
-import { pipKeys } from './pipkeys.mjs';
+import { playlist, install as installList } from './decklist.mjs';
+import { favorites } from './deckfav.mjs';
+import { mergeButton } from './deckmerge.mjs';
+import { deckKeys } from './deckkeys.mjs';
 
 extend({
-  pipHere: ['Playing in the main window', '正在主窗口播放', 'メインウィンドウで再生中', '메인 창에서 재생 중'],
-  pipShow: ['Show here', '在画中画显示', 'ここに表示', '여기에 표시'],
-  pipEmpty: [
+  deckHere: ['Playing in the main window', '正在主窗口播放', 'メインウィンドウで再生中', '메인 창에서 재생 중'],
+  deckShow: ['Show here', '在画中画显示', 'ここに表示', '여기에 표시'],
+  deckEmpty: [
     'Nothing is playing. Click a video or audio in the reader to play it.',
     '没有正在播放的媒体。在阅读区点视频或音频即可播放。',
     '再生中のメディアはありません。リーダーで動画か音声をクリックすると再生します。',
     '재생 중인 미디어가 없습니다. 리더에서 동영상이나 오디오를 클릭하면 재생됩니다.',
   ],
-  pipList: ['Play list', '播放列表', '再生リスト', '재생 목록'],
-  pipFav: ['Saved play lists', '收藏列表', '保存したリスト', '저장된 목록'],
-  pipTitle: ['MangaView - Player', 'MangaView - 播放器', 'MangaView - プレーヤー', 'MangaView - 플레이어'],
-  pipPinBar: ['Pinned: controls', '底部固定', '固定：コントロール', '고정: 컨트롤'],
-  pipPinAll: [
+  deckList: ['Play list', '播放列表', '再生リスト', '재생 목록'],
+  deckFav: ['Saved play lists', '收藏列表', '保存したリスト', '저장된 목록'],
+  deckTitle: ['MangaView - Player', 'MangaView - 播放器', 'MangaView - プレーヤー', 'MangaView - 플레이어'],
+  deckPinBar: ['Pinned: controls', '底部固定', '固定：コントロール', '고정: 컨트롤'],
+  deckPinAll: [
     'Pinned: controls and play list',
     '底部和播放列表固定',
     '固定：コントロールと再生リスト',
     '고정: 컨트롤과 재생 목록',
   ],
-  pipPinNone: ['All hidden', '全部隐藏', 'すべて隠す', '모두 숨김'],
-  pipLoopList: ['Loop: play list', '循环：列表', 'ループ：リスト', '반복: 목록'],
-  pipFilter: ['Filter', '筛选', '絞り込み', '필터'],
-  pipAudio: ['Type: audio', '类型：音频', '種類：音声', '유형: 오디오'],
-  pipVideo: ['Type: video', '类型：视频', '種類：動画', '유형: 동영상'],
-  pipMarked: ['Only files with bookmarks', '只含书签', 'しおりのあるファイルだけ', '책갈피가 있는 파일만'],
-  pipSortBooks: ['Arrange the books', '整理书的顺序', '本の順序を整理', '책 순서 정리'],
-  pipSortFiles: ['Arrange the files', '整理文件顺序', 'ファイルの順序を整理', '파일 순서 정리'],
-  pipShelfOrder: ['Shelf order', '书架顺序', '本棚の順序', '책장 순서'],
-  pipPageOrder: ['Order in the book', '书内顺序', '本の中の順序', '책 안의 순서'],
+  deckPinNone: ['All hidden', '全部隐藏', 'すべて隠す', '모두 숨김'],
+  deckLoopList: ['Loop: play list', '循环：列表', 'ループ：リスト', '반복: 목록'],
+  deckFilter: ['Filter', '筛选', '絞り込み', '필터'],
+  deckAudio: ['Type: audio', '类型：音频', '種類：音声', '유형: 오디오'],
+  deckVideo: ['Type: video', '类型：视频', '種類：動画', '유형: 동영상'],
+  deckMarked: ['Only files with bookmarks', '只含书签', 'しおりのあるファイルだけ', '책갈피가 있는 파일만'],
+  deckSortBooks: ['Arrange the books', '整理书的顺序', '本の順序を整理', '책 순서 정리'],
+  deckSortFiles: ['Arrange the files', '整理文件顺序', 'ファイルの順序を整理', '파일 순서 정리'],
+  deckShelfOrder: ['Shelf order', '书架顺序', '本棚の順序', '책장 순서'],
+  deckPageOrder: ['Order in the book', '书内顺序', '本の中の順序', '책 안의 순서'],
 });
 // 整理顺序的二级按钮（一次性，queue.mjs arrangeBooks / arrangeFiles）：[种类, 文案]。时间：书按文件夹时间、文件按修改时间（与书架、阅读区的排序同名）。
 const SORT_BOOKS = [
@@ -95,14 +95,14 @@ const SORT_BOOKS = [
     ['nameDesc', 'bsNameDesc'],
     ['timeAsc', 'bsFolderOld'],
     ['timeDesc', 'bsFolderNew'],
-    ['shelf', 'pipShelfOrder'],
+    ['shelf', 'deckShelfOrder'],
   ],
   SORT_FILES = [
     ['nameAsc', 'nameAsc'],
     ['nameDesc', 'nameDesc'],
     ['timeAsc', 'timeAsc'],
     ['timeDesc', 'timeDesc'],
-    ['pages', 'pipPageOrder'],
+    ['pages', 'deckPageOrder'],
   ];
 // 面板需要的样式表（相对本文件；主文档里链接，别的文档里注入文本，见 styles）：全局样式与深色主题变量、总控栏（音量按钮与它的小面板）、播放器（进度条、时间、字幕容器）、
 // 书签标记、书签角标（.mk，播放列表的书签标记位）、音频的图、字幕、文件详情框、本面板。
@@ -118,19 +118,19 @@ const STYLES = [
   './sublist.css',
   './filecard.css',
   './trackbar.css',
-  './pipmerge.css',
-  './pipview.css',
-  './piplist.css',
-  './pipfav.css',
+  './deckmerge.css',
+  './deckview.css',
+  './decklist.css',
+  './deckfav.css',
   '../ui/presetmenu.css',
   '../ui/sortmenu.css',
 ];
 // 循环范围（三态）的图标与文案 key：主窗口的媒体功能面板（mediapanel.mjs）共用。
 export const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
-  SCOPE_LABEL = { file: 'cbLoopFile', list: 'pipLoopList', books: 'cbLoopBooks' };
+  SCOPE_LABEL = { file: 'cbLoopFile', list: 'deckLoopList', books: 'cbLoopBooks' };
 const PIN_ICON = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
-  PIN_LABEL = { bar: 'pipPinBar', all: 'pipPinAll', none: 'pipPinNone' };
-const PIN = 'pipPin',
+  PIN_LABEL = { bar: 'deckPinBar', all: 'deckPinAll', none: 'deckPinNone' };
+const PIN = 'deckPin',
   RESIZED = 300; // 调整窗口大小后最多等这么久的 'resize'，之后照常切换布局
 
 // 样式表的绝对地址（装进别的文档的步骤见 ui/hostdoc.mjs）。
@@ -158,7 +158,7 @@ export function install(ctx) {
   return function mount(box, { keys = box, resize = false } = {}) {
     const doc = box.ownerDocument,
       win = doc.defaultView;
-    const host = hostDoc(doc, { sheets: hrefs, title: t('pipTitle') }),
+    const host = hostDoc(doc, { sheets: hrefs, title: t('deckTitle') }),
       { own, ready } = host;
     // 播放器：当前曲目的（与主窗口的当前文件无关），没有为 null。
     const tp = () => M().track() ?? null;
@@ -177,30 +177,30 @@ export function install(ctx) {
       setLabel(b, t(key));
     };
     const press = (b, on) => b.setAttribute('aria-pressed', String(!!on));
-    const root = make('div', 'pip'),
-      body = make('div', 'pip-body'),
-      stage = make('div', 'pip-stage'),
-      art = make('div', 'pip-art-box'),
-      screen = make('div', 'pip-screen'),
-      idle = make('div', 'pip-idle'),
-      dock = make('div', 'pip-dock'),
-      tools = make('div', 'pip-tools'),
-      toolsMid = make('div', 'pip-tools-mid'),
-      toolsEnd = make('div', 'pip-tools-end');
+    const root = make('div', 'deck'),
+      body = make('div', 'deck-body'),
+      stage = make('div', 'deck-stage'),
+      art = make('div', 'deck-art-box'),
+      screen = make('div', 'deck-screen'),
+      idle = make('div', 'deck-idle'),
+      dock = make('div', 'deck-bar'),
+      tools = make('div', 'deck-tools'),
+      toolsMid = make('div', 'deck-tools-mid'),
+      toolsEnd = make('div', 'deck-tools-end');
     stage.append(art, screen, idle);
     // 提示浮层：这个面板里的操作的提示都在这里（见文件开头）。
     const hud = M().hud(stage);
     // 标题行与播放行：与文件栏同一个组件（trackbar.mjs），作用于当前曲目；右端按钮区是两个书签按钮 + 「固定」。
     const bar = trackBar(ctx, {
       names: {
-        head: 'pip-head',
-        name: 'pip-name',
-        tools: 'pip-head-end',
-        line: 'pip-line',
-        play: 'pip-play',
-        time: 'pip-time',
+        head: 'deck-head',
+        name: 'deck-name',
+        tools: 'deck-head-end',
+        line: 'deck-line',
+        play: 'deck-play',
+        time: 'deck-time',
       },
-      button: (id, name, label, action) => btn(id, name, label, action, id === 'play' ? '' : 'pip-hb'),
+      button: (id, name, label, action) => btn(id, name, label, action, id === 'play' ? '' : 'deck-hb'),
       target: () => {
         const tr = Q().track();
         return tr ? { book: tr.book, page: tr.page, kind: tr.kind, player: tp() } : null;
@@ -219,12 +219,12 @@ export function install(ctx) {
       get: () => mode,
       set: (m) => pin(m),
       label: (m) => t(PIN_LABEL[m]),
-      cls: 'icon-btn pip-hb pip-pin',
+      cls: 'icon-btn deck-hb deck-pin',
     });
     const pinBtn = pinCycle.button;
     keepFocus(pinBtn); // 轮换按钮（ui/cycle.mjs）：鼠标点击不夺焦点（同 btn）
     // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「合并进度条」。
-    const vol = volumeDial(ctx, { cls: 'pip-vol', hud });
+    const vol = volumeDial(ctx, { cls: 'deck-vol', hud });
     keepFocus(vol.button);
     bar.setTools([pinBtn], { origin: 'mark' });
     // 循环范围：三段的轮换按钮（SCOPES 的顺序）。
@@ -242,28 +242,28 @@ export function install(ctx) {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
       next: btn('next', 'skip-forward', 'cbMediaNext', () => Q().next()),
       scope: scopeCycle.button,
-      filter: btn('filter', 'filter', 'pipFilter', () => {}),
-      books: btn('sortBooks', 'sort-books', 'pipSortBooks', () => {}),
-      files: btn('sortFiles', 'sort-files', 'pipSortFiles', () => {}),
-      fav: btn('fav', 'star', 'pipFav', () => {}),
+      filter: btn('filter', 'filter', 'deckFilter', () => {}),
+      books: btn('sortBooks', 'sort-books', 'deckSortBooks', () => {}),
+      files: btn('sortFiles', 'sort-files', 'deckSortFiles', () => {}),
+      fav: btn('fav', 'star', 'deckFav', () => {}),
     };
-    // 合并进度条（pipmerge.mjs）：紧挨「循环范围」，弹出层放在面板根元素里。
+    // 合并进度条（deckmerge.mjs）：紧挨「循环范围」，弹出层放在面板根元素里。
     const mg = mergeButton(ctx, { root });
     toolsMid.append(B.prev, B.next, B.scope, mg.button, vol.button);
     toolsEnd.append(B.filter, B.books, B.files, B.fav);
     tools.append(toolsMid, toolsEnd);
     // 过滤的二级按钮：弹出层里的开关，点了不收起（keep-pop）。
-    const pop = make('div', 'pip-pop'),
+    const pop = make('div', 'deck-pop'),
       filterBtn = {
-        audio: btn('audio', 'music', 'pipAudio', () => Q().setTypes(toggleType(Q().types, 'audio')), 'keep-pop'),
-        video: btn('video', 'film', 'pipVideo', () => Q().setTypes(toggleType(Q().types, 'video')), 'keep-pop'),
-        marked: btn('marked', 'bookmark', 'pipMarked', () => Q().setMarked(!Q().marked), 'keep-pop'),
+        audio: btn('audio', 'music', 'deckAudio', () => Q().setTypes(toggleType(Q().types, 'audio')), 'keep-pop'),
+        video: btn('video', 'film', 'deckVideo', () => Q().setTypes(toggleType(Q().types, 'video')), 'keep-pop'),
+        marked: btn('marked', 'bookmark', 'deckMarked', () => Q().setMarked(!Q().marked), 'keep-pop'),
       };
     // 可多选的开关：按下时图标右上角带小勾（开发约定第 5 节「可多选的图标按钮」）。
     pop.append(...Object.values(filterBtn).map(pickCheck));
     // 整理顺序的二级按钮：图标 + 短描述（ui/sortmenu.mjs，与书架、阅读区的排序同一组件），点了即整理一次。
     function sortPop(list, run) {
-      const p = make('div', 'pip-pop pip-sort');
+      const p = make('div', 'deck-pop deck-sort');
       for (const [kind, label] of list) {
         const b = sortItem(kind, label);
         b.addEventListener('click', () => run(kind));
@@ -368,7 +368,7 @@ export function install(ctx) {
     root.classList.toggle('list-pinned', pinParts(mode).list);
     placeEnd();
     paintPin();
-    // 指针在面板上移动：下部（功能栏所在的高度）浮出功能栏；右缘浮出播放列表（piplist.mjs），功能栏的高度范围内右缘不触发。
+    // 指针在面板上移动：下部（功能栏所在的高度）浮出功能栏；右缘浮出播放列表（decklist.mjs），功能栏的高度范围内右缘不触发。
     // 指针移动的几何（面板的矩形、功能栏的高）：缓存，面板或功能栏的尺寸变了、指针进入时才重取，移动时不读布局。
     let geo = null;
     const unmeasure = () => (geo = null);
@@ -410,7 +410,7 @@ export function install(ctx) {
       if (tr?.kind === 'audio') {
         if (artPage !== tr.page) {
           artPage = tr.page;
-          art.replaceChildren(audioArt(ctx, make('span', 'pip-art'), tr.book, tr.page));
+          art.replaceChildren(audioArt(ctx, make('span', 'deck-art'), tr.book, tr.page));
         }
       } else if (artPage) {
         artPage = null;
@@ -421,11 +421,11 @@ export function install(ctx) {
       const key = shown ? '' : (tr?.kind ?? 'none') + ':' + ctx.lang;
       if (key && key !== idleKey) {
         if (tr) {
-          const go = make('button', 'pip-show');
-          go.append(icon('pip'), make('span', '', t('pipShow')));
+          const go = make('button', 'deck-show');
+          go.append(icon('deck'), make('span', '', t('deckShow')));
           go.addEventListener('click', () => M().stage.take(screen));
-          idle.replaceChildren(icon(tr.kind === 'audio' ? 'music' : 'film'), make('p', '', t('pipHere')), go);
-        } else idle.replaceChildren(make('p', '', t('pipEmpty')));
+          idle.replaceChildren(icon(tr.kind === 'audio' ? 'music' : 'film'), make('p', '', t('deckHere')), go);
+        } else idle.replaceChildren(make('p', '', t('deckEmpty')));
       }
       idleKey = key;
     }
@@ -485,8 +485,8 @@ export function install(ctx) {
       if (!e.target.closest?.('input,textarea,[contenteditable="true"]')) e.preventDefault();
     });
 
-    // ---- 按键（pipkeys.mjs）
-    const pipkeys = pipKeys(ctx, { keys, win, player: tp, hud, list: L });
+    // ---- 按键（deckkeys.mjs）
+    const deckkeys = deckKeys(ctx, { keys, win, player: tp, hud, list: L });
 
     // ---- 更新（这个窗口的动画帧：主窗口在后台时画中画照常更新）
     let frame = 0,
@@ -505,10 +505,10 @@ export function install(ctx) {
       relabel(root);
       pinCycle.sync();
       scopeCycle.sync();
-      root.setAttribute('aria-label', t('pipPanel'));
+      root.setAttribute('aria-label', t('deckPanel'));
       bar.lang();
       L.lang();
-      host.refresh(t('pipTitle'));
+      host.refresh(t('deckTitle'));
     }
     const view = {
       // 'media' 事件只响应面板用得上的键（白名单）：别的（'current'、'focus'：主窗口的阅读焦点，'full'）与面板无关，面板只显示当前曲目。
@@ -530,7 +530,7 @@ export function install(ctx) {
           mg.refresh();
           return later(false);
         }
-        if (key === 'display' || key === 'pip' || key === 'controls') later();
+        if (key === 'display' || key === 'deck' || key === 'controls') later();
       },
       queue(key) {
         if (key === 'list') {
@@ -569,7 +569,7 @@ export function install(ctx) {
       ready,
       destroy() {
         if (!views.delete(view)) return;
-        pipkeys.destroy();
+        deckkeys.destroy();
         L.destroy();
         filterPop.hide();
         for (const p of sortPops) p.hide();

@@ -1,4 +1,4 @@
-// 画中画窗口的纯规则（media/pip.mjs、media/pipview.mjs、media/piplist.mjs 调用，tests/core/pip.test.mjs 覆盖）：入口的作用、
+// 画中画窗口的纯规则（media/deck.mjs、media/deckview.mjs、media/decklist.mjs 调用，tests/core/deck.test.mjs 覆盖）：入口的作用、
 // 窗口尺寸（归一化、打开时请求的尺寸）、播放列表的行（书名小标题），列表的宽度与能否停靠，
 // 「固定」的三段与切换时窗口尺寸的变化。
 // 入口（媒体功能面板的「画中画」、音频卡片上的同一个按钮、Z 键）按作用的文件与窗口的状态决定做什么（entry）：
@@ -11,7 +11,7 @@ export function entry({ open = false, kind = null, track = false, out = false } 
   if (kind === 'video' || kind === 'audio') return open && track && out ? 'close' : 'show';
   return open ? 'close' : 'open';
 }
-// 窗口尺寸（内尺寸，CSS 像素）：布局类偏好 'pipWindow' 存 {width, height}，打开时作为 requestWindow 的宽高。
+// 窗口尺寸（内尺寸，CSS 像素）：布局类偏好 'deckWindow' 存 {width, height}，打开时作为 requestWindow 的宽高。
 // 归一化：不是正数的（没有记录、坏数据）用默认的 480×480；夹在 [WIN_MIN, max] 之内并取整，max 为屏幕的可用尺寸（没有时 WIN_MAX）。
 export const WIN = { width: 480, height: 480 },
   WIN_MIN = { width: 200, height: 150 },
@@ -52,14 +52,14 @@ export function listRows(items) {
   });
   return { rows, at };
 }
-// 「固定」（布局类偏好 'pipPin'）有三段，一个轮换按钮（ui/cycle.mjs）按 PINS 的顺序切换：'bar' 底部固定（功能栏常显在窗口底部、播放列表浮出，默认）→
+// 「固定」（布局类偏好 'deckPin'）有三段，一个轮换按钮（ui/cycle.mjs）按 PINS 的顺序切换：'bar' 底部固定（功能栏常显在窗口底部、播放列表浮出，默认）→
 // 'all' 底部和播放列表固定（列表停靠在功能栏以上的右侧）→ 'none' 全部隐藏（两者都浮出）。不认识的值读作默认。pinParts：这一段固定了哪些（dock 功能栏、list 播放列表）。
 export const PINS = ['bar', 'all', 'none'];
 export const pinMode = (v) => (v === 'all' || v === 'none' ? v : 'bar');
 export const pinParts = (v) => ({ dock: pinMode(v) !== 'none', list: pinMode(v) === 'all' });
 // 固定的播放列表停靠在右侧、只占功能栏以上的高度（内容区在它左边）。列表的宽度可以拖动左边缘调节
-// （布局类偏好 'pipSide'，停靠与浮出共用，夹在 [SIDE_MIN, SIDE_MAX]，默认 SIDE）；内容区至少留 STAGE_MIN 宽时才停靠（docks），
-// 更窄时固定也按浮出的方式显示。piplist.css 的 --side 默认值与 SIDE 一致。
+// （布局类偏好 'deckSide'，停靠与浮出共用，夹在 [SIDE_MIN, SIDE_MAX]，默认 SIDE）；内容区至少留 STAGE_MIN 宽时才停靠（docks），
+// 更窄时固定也按浮出的方式显示。decklist.css 的 --side 默认值与 SIDE 一致。
 export const SIDE = 220,
   SIDE_MIN = 160,
   SIDE_MAX = 420,

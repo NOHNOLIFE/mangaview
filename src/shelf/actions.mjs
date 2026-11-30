@@ -101,7 +101,7 @@ export function install(ctx, S) {
   shelf.addEventListener('close', () => close(false));
   rating(ctx, S);
   // 「添加到播放列表」：含视频、音频、未失效，且浏览器支持画中画（播放列表在画中画窗口里）。
-  const queueable = (b, ex) => !ex && !!ctx.pip?.supported && ['video', 'audio'].some((k) => kindsOf(b).has(k));
+  const queueable = (b, ex) => !ex && !!ctx.deck?.supported && ['video', 'audio'].some((k) => kindsOf(b).has(k));
   // 卡片上的按钮与批量操作菜单（bulk.mjs）共用：按给出的顺序逐本追加，提示一共追加了几项。
   function addToQueue(list) {
     let n = 0;

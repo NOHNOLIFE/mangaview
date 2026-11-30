@@ -1,6 +1,6 @@
 /* 虚拟书的标识（ui/virtmark.mjs 的 virtMark）：图标 book-virtual + 配色 --virt（style.css），各处共用这一套，不各画一套。
    .virt-mark 是图标本身（书名前、分组小标题里）；.virt-corner 是实底圆角标（封面角上），位置由各处的样式给（书架卡片 shelf.css、保险区封面、书架书签栏的分组）。
-   画中画窗口不载入这张表（那里的样式在 media/piplist.css）。 */
+   画中画窗口不载入这张表（那里的样式在 media/decklist.css）。 */
 .virt-mark {
   display: inline-flex;
   flex: none;

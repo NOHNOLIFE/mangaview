@@ -81,7 +81,7 @@ export function stepTo({ scope = 'list', ok = [], cur, d }) {
 // 移除当前曲目之后播哪一项：ok 为移除之后的列表，at 为被移除的项原来的序号。取它后面最近的可接续项，后面没有时从头找；都没有为 null。
 export const afterRemove = (ok, at) => nearestOk(ok, at - 1, 1) ?? nearestOk(ok, -1, 1);
 // ---- 整理顺序与置顶 / 置底（一次性：只排这一次，之后顺序保持；media/queue.mjs）。项的 book 为它所在的书；
-// 「一段」是列表里连续的同一本书的项（列表跨多本书时每段前有一行书名小标题，core/pip.mjs listRows）。都返回新数组，没有变化时返回原数组。
+// 「一段」是列表里连续的同一本书的项（列表跨多本书时每段前有一行书名小标题，core/deck.mjs listRows）。都返回新数组，没有变化时返回原数组。
 // 第 k 项所在的一段 [from, to)；k 不在列表里为 null。
 export function runOf(items, k) {
   if (!(k >= 0 && k < items.length)) return null;

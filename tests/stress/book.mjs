@@ -592,22 +592,22 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     await until(() => js('!overview.open'), 'overview closes', 30000);
     // 画中画：Z（真实按键，带用户手势）
     await js('reader.focus()');
-    let pip = null;
+    let deck = null;
     try {
-      pip = await real(
-        `mvCtx.pip.window()&&mvCtx.pip.window().document.querySelectorAll('.pip-item').length>0`,
+      deck = await real(
+        `mvCtx.deck.window()&&mvCtx.deck.window().document.querySelectorAll('.deck-item').length>0`,
         () => key('z'),
         500,
       );
     } catch (e) {
       row(D, 'Z 打开画中画', '未打开', '', String(e.message).slice(0, 80));
     }
-    if (pip) {
-      fr(D, 'Z 打开画中画', pip, '按键到列表行出现 ' + pip.out + 'ms');
+    if (deck) {
+      fr(D, 'Z 打开画中画', deck, '按键到列表行出现 ' + deck.out + 'ms');
       const pl =
-        await js(`(async()=>{const W=mvCtx.pip.window(),d=W.document,tr=mvCtx.media.track();if(tr)mvCtx.player.api.pause(tr);
-        const l=d.querySelector('.pip-list');const r=await mvStress.scroll(l,{steps:300,step:96});
-        return {r,items:mvCtx.media.queue.items().length,rows:d.querySelectorAll('.pip-item').length,nodes:d.getElementsByTagName('*').length,h:l.scrollHeight,ch:l.clientHeight};})()`);
+        await js(`(async()=>{const W=mvCtx.deck.window(),d=W.document,tr=mvCtx.media.track();if(tr)mvCtx.player.api.pause(tr);
+        const l=d.querySelector('.deck-list');const r=await mvStress.scroll(l,{steps:300,step:96});
+        return {r,items:mvCtx.media.queue.items().length,rows:d.querySelectorAll('.deck-item').length,nodes:d.getElementsByTagName('*').length,h:l.scrollHeight,ch:l.clientHeight};})()`);
       row(
         D,
         '画中画播放列表项',
@@ -616,7 +616,7 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
         '渲染 ' + pl.rows + ' 行；窗口文档节点 ' + pl.nodes + '；列表高 ' + pl.h + 'px，可视 ' + pl.ch + 'px',
       );
       fr(D, '画中画列表滚动（300 帧 × 96px）', pl.r);
-      await js('mvCtx.pip.close()');
+      await js('mvCtx.deck.close()');
     }
     await js('{const tr=mvCtx.media.track();if(tr)mvCtx.player.api.pause(tr);}');
     await mem(D, '结束时');

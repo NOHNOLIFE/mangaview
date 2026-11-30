@@ -7,13 +7,13 @@
 //   点击开 / 关「跟随」，media/follow.mjs；最多两行、省略中间），占前八列；第九列是「全屏」（只有视频可用，音频时变暗占位）。
 // - 主区：左四格是音量（静音键 + 占三格的短滑杆，不标数值；controlbar-dial.mjs 的 slider），在这一组上转滚轮、在静音键上按方向键逐档；
 //   右四格是「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换）与占两格的「画中画」
-//   （普通图标按钮，只是点击范围宽一倍；ctx.pip：打开 / 在画中画显示 / 关闭，开着时按下；浏览器不支持时不出现）。
+//   （普通图标按钮，只是点击范围宽一倍；ctx.deck：打开 / 在画中画显示 / 关闭，开着时按下；浏览器不支持时不出现）。
 // - 底部：左四格是标记组「添加书签」「标记范围」（media/trackbar.mjs markKit，与文件行共用）「设置为封面」（音频时变暗占位）
 //   「在原书中显示」（markKit 的按钮，只在虚拟书的页上出现，排在标记组的末尾，data-id 为 mp-origin）；
 //   右四格是播放方式组「播放速率」（显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件 controlbar-dial.mjs 的 dial：悬停或键盘聚焦弹出滑杆与常用档位，
 //   点击回到 1.0×，滚轮或方向键逐档）「循环范围」（播放列表的 queue.scope 轮换按钮，与画中画同一个偏好）
-//   「合并进度条」（pipmerge.mjs mergeButton，不登记读时长的许可）「字幕」（subtitles.mjs 登记的控件，菜单按这个按钮定位）。
-// 面板里的 data-id 都带 mp- 前缀（mp-prev、mp-next、mp-pip、mp-full、mp-mute、mp-volume（滑杆）、mp-rate（播放速率按钮）、mp-scope、mp-merge、mp-subs……，书签三个按钮另带 data-slot）：
+//   「合并进度条」（deckmerge.mjs mergeButton，不登记读时长的许可）「字幕」（subtitles.mjs 登记的控件，菜单按这个按钮定位）。
+// 面板里的 data-id 都带 mp- 前缀（mp-prev、mp-next、mp-deck、mp-full、mp-mute、mp-volume（滑杆）、mp-rate（播放速率按钮）、mp-scope、mp-merge、mp-subs……，书签三个按钮另带 data-slot）：
 // 面板在总控栏的 DOM 里，不能与总控栏按钮的 data-id 重名。
 // 位置稳定：不可用的按钮变暗占位、不移除；因条件不可用的用 aria-disabled + 原因（书签按钮，同 trackbar.mjs）。面板里嵌套的弹层（播放速率、循环范围、合并选项、字幕菜单）
 // 开着时面板不收起（字幕菜单不在面板的 DOM 里，经 sharedPop 的 hold 判断，收起后 check 重新按指针与焦点决定）。状态只在面板开着时更新，
@@ -31,13 +31,13 @@ import { cycle } from '../ui/cycle.mjs';
 import { SCOPES } from '../core/playlist.mjs';
 import { dial, slider, wheelOn, arrows, volumeModel } from '../reader/controlbar-dial.mjs';
 import { markKit } from './trackbar.mjs';
-import { mergeButton } from './pipmerge.mjs';
-import { SCOPE_ICON, SCOPE_LABEL } from './pipview.mjs';
+import { mergeButton } from './deckmerge.mjs';
+import { SCOPE_ICON, SCOPE_LABEL } from './deckview.mjs';
 
 extend({
   mpPanel: ['Media controls', '媒体功能', 'メディア操作', '미디어 기능'],
   mpRate: ['Playback speed', '播放速率', '再生速度', '재생 속도'],
-  // 「上一个 / 下一个媒体」：本面板与画中画面板的按钮行（media/pipview.mjs）共用。
+  // 「上一个 / 下一个媒体」：本面板与画中画面板的按钮行（media/deckview.mjs）共用。
   cbMediaPrev: ['Previous media', '上一个媒体', '前のメディア', '이전 미디어'],
   cbMediaNext: ['Next media', '下一个媒体', '次のメディア', '다음 미디어'],
 });
@@ -82,18 +82,18 @@ export function mediaPanel(ctx, { host }) {
     steps = make('div', 'mp-group mp-steps'),
     prev = btn('prev', 'skip-back', 'cbMediaPrev', () => M()?.step(-1)),
     next = btn('next', 'skip-forward', 'cbMediaNext', () => M()?.step(1)),
-    pipBtn = btn(
-      'pip',
-      'pip',
-      'pipPanel',
+    deckBtn = btn(
+      'deck',
+      'deck',
+      'deckPanel',
       () => {
         const tg = M().target();
-        if (tg && ctx.pip?.supported) ctx.pip.entry(tg);
+        if (tg && ctx.deck?.supported) ctx.deck.entry(tg);
         after();
       },
-      'mp-pip',
+      'mp-deck',
     );
-  steps.append(prev, next, pipBtn);
+  steps.append(prev, next, deckBtn);
   // 音量：静音键 + 短滑杆（数值不显示）。
   const vm = volumeModel(ctx),
     vs = slider({ slider: vm.slider, presets: [] }),
@@ -240,12 +240,12 @@ export function mediaPanel(ctx, { host }) {
       shown = f.page;
       if (open()) fitName();
     }
-    const supported = !!ctx.pip?.supported;
-    pipBtn.hidden = !supported;
+    const supported = !!ctx.deck?.supported;
+    deckBtn.hidden = !supported;
     if (supported) {
-      const s = ctx.pip.look(f);
-      press(pipBtn, s.pressed);
-      setLabel(pipBtn, t(s.label));
+      const s = ctx.deck.look(f);
+      press(deckBtn, s.pressed);
+      setLabel(deckBtn, t(s.label));
     }
     const off = disabledOf({
       kind: f.kind,

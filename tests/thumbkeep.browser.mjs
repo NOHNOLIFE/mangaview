@@ -18,7 +18,7 @@ await browserTest(
     });
     await cdp('Page.reload');
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
-    await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:pipPin',JSON.stringify('all'))`);
+    await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
     const gesture = (expression) => cdp('Runtime.evaluate', { expression, awaitPromise: true, userGesture: true });
     await js(`window.store=()=>import('./src/core/store.mjs');
       window.rec=k=>store().then(({thumbs})=>thumbs('get',k));
@@ -26,8 +26,8 @@ await browserTest(
       window.pg=(t,n)=>book(t).pages.find(p=>p.name===n);
       window.Q=()=>mvCtx.media.queue;
       window.track=()=>Q().track()?.page.name??null;
-      window.W=()=>mvCtx.pip.window();window.D=()=>W()?.document??null;
-      window.rowOf=n=>[...(D()?.querySelectorAll('.pip-item')??[])].find(r=>r.item.page.name===n)??null;
+      window.W=()=>mvCtx.deck.window();window.D=()=>W()?.document??null;
+      window.rowOf=n=>[...(D()?.querySelectorAll('.deck-item')??[])].find(r=>r.item.page.name===n)??null;
       window.over=n=>rowOf(n).dispatchEvent(new (W().PointerEvent)('pointerover',{bubbles:true,pointerType:'mouse'}));
       window.cardImg=()=>D()?.querySelector('.fc:popover-open .fc-thumb > img.fc-frame')??null;
       window.stripFrame=n=>document.querySelector('#preview .page[data-name="'+CSS.escape(n)+'"] .mv-tile>img.mv-frame');
@@ -77,9 +77,9 @@ await browserTest(
     await wait(() => js(`bookTitle.textContent==='Clips'`), 'back to Clips');
 
     // 指向的：画中画列表里悬停视频项，正在播放也立即生成画面，生成中是占位，完成后就地换上。
-    await gesture('mvCtx.pip.entry(mvCtx.media.target())');
+    await gesture('mvCtx.deck.entry(mvCtx.media.target())');
     await wait(() => js('!!rowOf("02 v.webm")'), 'the play list in picture-in-picture');
-    await wait(() => js(`D().querySelector('.pip-side')?.classList.contains('revealed')`), 'the list is shown');
+    await wait(() => js(`D().querySelector('.deck-side')?.classList.contains('revealed')`), 'the list is shown');
     assert.equal(await js(`rec('${clips}:vt:02 v.webm').then(r=>!!r)`), false);
     await js('over("02 v.webm")');
     await wait(() => js(`!!D().querySelector('.fc:popover-open .fc-thumb')`), 'the file card');
@@ -97,7 +97,7 @@ await browserTest(
     await delay(1500);
     assert.equal(await js(`rec('${clips}:vt:03 w.webm').then(r=>!!r)`), false, 'A cancelled request grabs nothing');
     await js(
-      `D().querySelector('.pip-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
+      `D().querySelector('.deck-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
     );
 
     // 可见的：缩略图栏里的视频正在播放时也生成，两张之间至少隔约 1.5 秒。
@@ -140,7 +140,7 @@ await browserTest(
       'the file card shows the position frame',
     );
     await js(
-      `D().querySelector('.pip-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
+      `D().querySelector('.deck-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
     );
     // 30 秒内再暂停不再写入。
     await js('Q().toggle()');
@@ -206,7 +206,7 @@ await browserTest(
       js(
         `(()=>{const r=${sel}.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+Math.min(r.height/2,80))];})()`,
       );
-    await js('mvCtx.pip.close()');
+    await js('mvCtx.deck.close()');
     await wait(() => js('!W()'), 'picture-in-picture closed');
     await js(`openBook('Clips')`);
     await wait(() => js(`bookTitle.textContent==='Clips'`), 'Clips again');

@@ -4,7 +4,7 @@
 // - 悬停或键盘聚焦时在按钮正上方弹出一排并列的图标按钮（全部状态，当前的按下），点其中一个直接切换，点了不收起（ui/hoverpop.mjs 的 hoverPop）。
 // - 状态由调用方保存：get() 读当前值，set(值) 写入；状态变化（包括别处、别的窗口改的）后调用方调用 sync() 重画按钮与弹出层。
 // - 按按钮所在的文档工作：按钮可以放进别的文档（画中画窗口），弹出层在第一次弹出前自动移到按钮旁边（同一个文档）；
-//   那个文档要有 cycle.css 与图标 sprite（画中画按 media/pipview.mjs 的 STYLES 注入）。
+//   那个文档要有 cycle.css 与图标 sprite（画中画按 media/deckview.mjs 的 STYLES 注入）。
 // cycle({id, states: [{value, icon}], get(), set(值), label(值) → 「功能：状态」, cls?, popCls?, button?}) → {button, pop, sync(), hide()}
 //   id 为按钮的 data-id（弹出层里各项为 id + '-' + 值），按钮的 data-value 为当前值；cls / popCls 是按钮、弹出层另加的类名（沿用宿主的按钮样式）；
 //   button 给出时用这个已有的按钮（如 index.html 里带 id 的工具按钮），不另建；不给就自建（类名 'cycle-btn ' + cls）。

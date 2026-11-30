@@ -1,15 +1,15 @@
-// 画中画面板里的播放列表（pipview.mjs 装配；数据与操作都是 ctx.media.queue 的同一份）：窗口右侧的一栏。
+// 画中画面板里的播放列表（deckview.mjs 装配；数据与操作都是 ctx.media.queue 的同一份）：窗口右侧的一栏。
 // - 显示：不固定时收起，鼠标靠近面板右缘（reader/edge.mjs 的 EDGE，按面板的矩形算）停留片刻即浮在内容上淡入（占满面板的高度），移开稍等淡出；
 //   键盘聚焦列表或按 ↑ ↓ 时也浮出。指针在功能栏所在的高度范围内（面板下部，不论功能栏是否已浮出）时靠近右缘不触发（保证功能栏最右的按钮点得到）；
-//   列表已浮出、指针在列表上时不受此限（「全部隐藏」时列表底部一行的按钮就在这个高度范围内：从右缘上部浮出后沿列表移下去即可点到）。标题行的「固定」在「底部和播放列表固定」段（pipview.mjs，根元素的 .list-pinned）时停靠在右侧、只占功能栏以上的高度
-//   （根元素的 .side-docked，内容区在它左边、相应变窄；功能栏占满宽度在其下方）；面板太窄（内容区留不出 core/pip.mjs STAGE_MIN，docks）时
+//   列表已浮出、指针在列表上时不受此限（「全部隐藏」时列表底部一行的按钮就在这个高度范围内：从右缘上部浮出后沿列表移下去即可点到）。标题行的「固定」在「底部和播放列表固定」段（deckview.mjs，根元素的 .list-pinned）时停靠在右侧、只占功能栏以上的高度
+//   （根元素的 .side-docked，内容区在它左边、相应变窄；功能栏占满宽度在其下方）；面板太窄（内容区留不出 core/deck.mjs STAGE_MIN，docks）时
 //   固定也不停靠，按收起时的方式浮出。
-// - 宽度：拖动左边缘的调宽手柄（.pip-grip，role="separator"，与主窗口缩略图栏的手柄同一手感；聚焦后 ← → 每次 16px）调节，停靠与浮出共用一个宽度，
-//   布局类偏好 'pipSide'（SIDE_KEY，install 登记；core/pip.mjs sideWidth 归一化），松手（键盘调宽为松开按键或失去焦点）时保存；拖动的上限见 sideRoom（停靠时不会因此变成浮出）。
-//   宽度经根元素的 --side 给样式（piplist.css）。
-// - 「已完全显示」：.pip-side 上的 .revealed——停靠时始终成立；浮出时淡入结束（transitionend，或超时兜底）才加上，开始收起即去掉。
+// - 宽度：拖动左边缘的调宽手柄（.deck-grip，role="separator"，与主窗口缩略图栏的手柄同一手感；聚焦后 ← → 每次 16px）调节，停靠与浮出共用一个宽度，
+//   布局类偏好 'deckSide'（SIDE_KEY，install 登记；core/deck.mjs sideWidth 归一化），松手（键盘调宽为松开按键或失去焦点）时保存；拖动的上限见 sideRoom（停靠时不会因此变成浮出）。
+//   宽度经根元素的 --side 给样式（decklist.css）。
+// - 「已完全显示」：.deck-side 上的 .revealed——停靠时始终成立；浮出时淡入结束（transitionend，或超时兜底）才加上，开始收起即去掉。
 //   文件详情框据此判断列表里的项能不能弹详情框（淡入完成之前不弹）。
-// - 行：固定行高（ROW）的虚拟列表，只渲染可视范围（core/pip.mjs span）；列表跨多本书时每段同一本书的项前有一行书名小标题（listRows），也占一行。
+// - 行：固定行高（ROW）的虚拟列表，只渲染可视范围（core/deck.mjs span）；列表跨多本书时每段同一本书的项前有一行书名小标题（listRows），也占一行。
 //   每项：标记位（有书签时是书签图标——与缩略图的书签角标同一画法 ctx.marks.badge，只有图标、不带数量；
 //   没有书签时是音频 / 视频的类型图标；同一个位置、固定宽度，各行的文件名对齐）、文件名（最末一段、不带扩展名，占满到行尾）、
 //   带时间范围（页的 a / b）的项在文件名后另有范围「m:ss–m:ss」（rangeText；没有终点时只有起点，如「1:20–」）；
@@ -17,10 +17,10 @@
 //   置顶 / 置底只在这一项所在的一段（连续的同一本书的项）之内移动；书名小标题行尾有「整本书置顶」「整本书置底」（悬停 / 聚焦时显示），
 //   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
 //   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
-//   虚拟书（ctx.virtual.is）：书名小标题前带它的标识（ui/virtmark.mjs 的 virtMark，.pip-virt，--virt 色），它的项（.virt）左侧一道 --virt 细线；
-//   这个窗口不载入 ui/virtmark.css，两者的样式都写在 piplist.css。
+//   虚拟书（ctx.virtual.is）：书名小标题前带它的标识（ui/virtmark.mjs 的 virtMark，.deck-virt，--virt 色），它的项（.virt）左侧一道 --virt 细线；
+//   这个窗口不载入 ui/virtmark.css，两者的样式都写在 decklist.css。
 //   合并进度条开着时（merge.mjs），与前 / 后一项在同一个合并段里的项左侧有一条连续的细线（.join-up / .join-down），属于同一段的相邻项连成一条。
-// - 底部一行（.pip-side-foot）：「全部隐藏」时 pipview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
+// - 底部一行（.deck-side-foot）：「全部隐藏」时 deckview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
 // - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.within(窗口, {thumb})，放不下时退回 title）。
@@ -30,7 +30,7 @@
 // width() 为列表的当前宽度。
 import { extend } from '../core/lang.mjs';
 import { shownName, stem } from '../core/model.mjs';
-import { listRows, sideWidth, docks, sideRoom, SIDE } from '../core/pip.mjs';
+import { listRows, sideWidth, docks, sideRoom, SIDE } from '../core/deck.mjs';
 import { centerTop, revealTop } from '../core/rows.mjs';
 import { runsOf, rangeText } from '../core/playlist.mjs';
 import { keepFocus } from '../ui/dom.mjs';
@@ -41,34 +41,34 @@ import { virtMark } from '../ui/virtmark.mjs';
 import { atEdge } from '../reader/edge.mjs';
 
 extend({
-  pipLocate: ['Locate', '定位', '場所へ移動', '위치로 이동'],
-  pipRemove: ['Remove from the list', '从列表移除', 'リストから外す', '목록에서 제거'],
-  pipToTop: ['Move to top', '置顶', '先頭へ移動', '맨 위로 이동'],
-  pipToBottom: ['Move to bottom', '置底', '末尾へ移動', '맨 아래로 이동'],
-  pipBookTop: ['Move the book to the top', '整本书置顶', '本ごと先頭へ移動', '책 전체를 맨 위로 이동'],
-  pipBookBottom: ['Move the book to the bottom', '整本书置底', '本ごと末尾へ移動', '책 전체를 맨 아래로 이동'],
-  pipListWidth: ['Play list width', '播放列表宽度', '再生リストの幅', '재생 목록 너비'],
+  deckLocate: ['Locate', '定位', '場所へ移動', '위치로 이동'],
+  deckRemove: ['Remove from the list', '从列表移除', 'リストから外す', '목록에서 제거'],
+  deckToTop: ['Move to top', '置顶', '先頭へ移動', '맨 위로 이동'],
+  deckToBottom: ['Move to bottom', '置底', '末尾へ移動', '맨 아래로 이동'],
+  deckBookTop: ['Move the book to the top', '整本书置顶', '本ごと先頭へ移動', '책 전체를 맨 위로 이동'],
+  deckBookBottom: ['Move the book to the bottom', '整本书置底', '本ごと末尾へ移動', '책 전체를 맨 아래로 이동'],
+  deckListWidth: ['Play list width', '播放列表宽度', '再生リストの幅', '재생 목록 너비'],
 });
-const SIDE_KEY = 'pipSide';
-// 装配（pipview.mjs 的 install 调用）：登记列表宽度的布局类偏好。
+const SIDE_KEY = 'deckSide';
+// 装配（deckview.mjs 的 install 调用）：登记列表宽度的布局类偏好。
 export const install = (ctx) => ctx.prefs.add(SIDE_KEY, SIDE);
-const ROW = 32, // 行高（与 piplist.css 一致）
+const ROW = 32, // 行高（与 decklist.css 一致）
   FOLLOW = 3000, // 手动滚动列表后这么久之内，当前曲目变了也不把列表滚过去
-  SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 piplist.css 的淡入长）
+  SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 decklist.css 的淡入长）
   KEY_STEP = 16; // 调宽手柄聚焦时 ← → 每次调整的宽度
 
 export function playlist(ctx, { win, root, busy = () => false }) {
   const { t, make, icon } = ctx;
   const Q = () => ctx.media.queue;
-  const side = make('div', 'pip-side'),
-    list = make('div', 'pip-list'),
-    rows = make('div', 'pip-rows');
+  const side = make('div', 'deck-side'),
+    list = make('div', 'deck-list'),
+    rows = make('div', 'deck-rows');
   list.tabIndex = 0;
   list.setAttribute('role', 'listbox');
   list.append(rows);
-  // 底部一行（.pip-side-foot）：「全部隐藏」时按钮行的右组搬到这里（pipview.mjs），平时是空的、不显示。
-  const foot = make('div', 'pip-side-foot');
-  const grip = make('div', 'pip-grip');
+  // 底部一行（.deck-side-foot）：「全部隐藏」时按钮行的右组搬到这里（deckview.mjs），平时是空的、不显示。
+  const foot = make('div', 'deck-side-foot');
+  const grip = make('div', 'deck-grip');
   grip.setAttribute('role', 'separator');
   grip.setAttribute('aria-orientation', 'vertical');
   grip.tabIndex = 0;
@@ -166,7 +166,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
   side.addEventListener('transitionend', (e) => {
     if (e.target === side && e.propertyName === 'opacity' && peek.shown()) revealed();
   });
-  // 「固定」切换之后（pipview.mjs）：收起浮出的状态，按新的布局重画。
+  // 「固定」切换之后（deckview.mjs）：收起浮出的状态，按新的布局重画。
   function pin() {
     unbox();
     peek.want(false, 0);
@@ -179,7 +179,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
   const unbox = () => (sideBox = null);
   const sideSize = new win.ResizeObserver(unbox);
   sideSize.observe(side);
-  // 指针移动（pipview.mjs 在面板上转发）：靠近右缘或停在浮出的列表上时浮出，否则收起；band（指针在功能栏的高度范围内）时右缘不触发。
+  // 指针移动（deckview.mjs 在面板上转发）：靠近右缘或停在浮出的列表上时浮出，否则收起；band（指针在功能栏的高度范围内）时右缘不触发。
   // over(e)：列表已浮出（或停靠）且指针在它上面。
   function over(e) {
     if (!docked() && !peek.shown()) return false;
@@ -203,16 +203,16 @@ export function playlist(ctx, { win, root, busy = () => false }) {
   const card = ctx.fileCard.within(win, { thumb: true });
   // 行元素（空的，内容由 paintRows 的 fill 写入；vrows 会把滚出范围的行留作备用）。
   function itemRow() {
-    const r = make('div', 'pip-item'),
-      mk = make('span', 'pip-mk'),
-      acts = make('span', 'pip-acts');
+    const r = make('div', 'deck-item'),
+      mk = make('span', 'deck-mk'),
+      acts = make('span', 'deck-acts');
     r.setAttribute('role', 'option');
     mk.setAttribute('aria-hidden', 'true');
-    r.append(mk, make('span'), make('span', 'pip-range'));
-    const top = rowButton('to-top', 'top', 'pipToTop', () => Q().toEdge(r.item, 'top')),
-      bottom = rowButton('to-end', 'bottom', 'pipToBottom', () => Q().toEdge(r.item, 'bottom')),
-      locate = rowButton('locate', 'locate', 'pipLocate', () => Q().locate(r.item)),
-      remove = rowButton('close', 'remove', 'pipRemove', () => Q().remove(r.item));
+    r.append(mk, make('span'), make('span', 'deck-range'));
+    const top = rowButton('to-top', 'top', 'deckToTop', () => Q().toEdge(r.item, 'top')),
+      bottom = rowButton('to-end', 'bottom', 'deckToBottom', () => Q().toEdge(r.item, 'bottom')),
+      locate = rowButton('locate', 'locate', 'deckLocate', () => Q().locate(r.item)),
+      remove = rowButton('close', 'remove', 'deckRemove', () => Q().remove(r.item));
     acts.append(top, bottom, locate, remove);
     r.append(acts);
     r._top = top;
@@ -234,24 +234,24 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     slot.classList.toggle('marked', mark);
     slot.replaceChildren(mark ? ctx.marks.badge({ n: 1 }) : icon(it.kind === 'audio' ? 'music' : 'film'));
   }
-  // 行上的按钮（叠在行的右端）：鼠标点击不夺焦点；文字随 pipview.mjs 的 labels()（data-label）更新。
+  // 行上的按钮（叠在行的右端）：鼠标点击不夺焦点；文字随 deckview.mjs 的 labels()（data-label）更新。
   function rowButton(name, id, label, action) {
-    const b = keepFocus(ctx.iconButton(name, t(label), action, 'pip-ib'));
+    const b = keepFocus(ctx.iconButton(name, t(label), action, 'deck-ib'));
     b.dataset.id = id;
     b.dataset.label = label;
     return b;
   }
   // 书名小标题（列表跨多本书时）：行尾的「整本书置顶」「整本书置底」作用于这一段（r.item 为这一段的第一项）。
   function headRow() {
-    const r = make('div', 'pip-group'),
-      mark = virtMark('pip-virt'),
+    const r = make('div', 'deck-group'),
+      mark = virtMark('deck-virt'),
       s = make('span'),
-      acts = make('span', 'pip-acts');
+      acts = make('span', 'deck-acts');
     r.setAttribute('role', 'presentation');
     r._virt = mark;
     r._name = s;
-    r._top = rowButton('to-top', 'top', 'pipBookTop', () => Q().bookToEdge(r.item, 'top'));
-    r._bottom = rowButton('to-end', 'bottom', 'pipBookBottom', () => Q().bookToEdge(r.item, 'bottom'));
+    r._top = rowButton('to-top', 'top', 'deckBookTop', () => Q().bookToEdge(r.item, 'top'));
+    r._bottom = rowButton('to-end', 'bottom', 'deckBookBottom', () => Q().bookToEdge(r.item, 'bottom'));
     acts.append(r._top, r._bottom);
     r.append(mark, s, acts);
     return r;
@@ -365,7 +365,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
       else keyCard = items[sel].page;
     }
   }
-  // 键盘（pipview.mjs 的按键）：↑ ↓ 移动选中项（收起时先弹出列表，一会儿没有操作再收起），Enter 播放它。
+  // 键盘（deckview.mjs 的按键）：↑ ↓ 移动选中项（收起时先弹出列表，一会儿没有操作再收起），Enter 播放它。
   function move(d) {
     if (!docked()) {
       peek.want(true, 0);
@@ -389,14 +389,14 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     list.addEventListener(type, () => (scrolled = Date.now()), { passive: true });
   list.addEventListener('pointerover', (e) => {
     hovering = true;
-    const r = e.target.closest?.('.pip-item');
+    const r = e.target.closest?.('.deck-item');
     if (r && sel !== +r.dataset.i) select(+r.dataset.i, false);
   });
   list.addEventListener('pointerleave', () => (hovering = false));
   cardHook = card.attach(
     list,
     (el) => {
-      const r = el.closest('.pip-item');
+      const r = el.closest('.deck-item');
       return r?.item && list.contains(r) ? { el: r, book: r.item.book, page: r.item.page } : null;
     },
     { ready: isRevealed },
@@ -416,11 +416,11 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     lastTrack = now;
     if (!hovering && Date.now() - scrolled > FOLLOW) win.requestAnimationFrame(() => reveal(false));
   }
-  // 行上按钮的文字随 pipview.mjs 的 labels()（data-label）更新。
+  // 行上按钮的文字随 deckview.mjs 的 labels()（data-label）更新。
   const lang = () => {
-    list.setAttribute('aria-label', t('pipList'));
-    grip.setAttribute('aria-label', t('pipListWidth'));
-    grip.title = t('pipListWidth');
+    list.setAttribute('aria-label', t('deckList'));
+    grip.setAttribute('aria-label', t('deckListWidth'));
+    grip.title = t('deckListWidth');
   };
   lang();
   dock();

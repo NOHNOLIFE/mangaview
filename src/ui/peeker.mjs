@@ -1,4 +1,4 @@
-// 悬停浮出的状态机（画中画面板的功能栏与播放列表，media/pipview.mjs、media/piplist.mjs）：根元素 root 上的一个类 cls 表示「已浮出」。
+// 悬停浮出的状态机（画中画面板的功能栏与播放列表，media/deckview.mjs、media/decklist.mjs）：根元素 root 上的一个类 cls 表示「已浮出」。
 // 显示前有短暂停留（防误触，与主窗口的侧栏一致），收起时稍等再淡出，快速划过不弹出。
 // peeker(root, cls, busy, changed) → {shown(), want(是否显示, 延迟?), check()}：
 // - want(v, ms)：要显示 / 收起；ms 省略时显示前停留 DWELL、收起前停留 LEAVE，ms 为 0 立即切换；同一个目标重复调用不重新计时；

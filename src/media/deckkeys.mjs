@@ -1,14 +1,14 @@
-// 画中画面板的按键（media/pipview.mjs 装配）：装在 keys 上（真实的画中画窗口是它的 window，普通容器是容器本身），
+// 画中画面板的按键（media/deckview.mjs 装配）：装在 keys 上（真实的画中画窗口是它的 window，普通容器是容器本身），
 // 处理过的按键不再冒泡，不会作用到主窗口的全局快捷键。
 // 空格 播放 / 暂停；← → / A D 点按 2 秒、按住递增快退 / 快进（ctx.pageHold，与长按 A / D 同一份逻辑）；↑ ↓ 在列表里移动选中项，Enter 播放它；
 // Q / ; 、E / ' 音量（提示带音量条）；Shift+Q / ; 、Shift+E / ' 播放列表的上一个 / 下一个（按住不连续切换）。焦点在按钮上时空格、Enter 交给按钮；
 // 菜单、输入框里的按键不在这里处理。窗口失去焦点时结束按住。
-// pipKeys(ctx, {keys, win, player, hud, list}) → {destroy()}：player() 为当前曲目的播放器；hud 为这个面板的提示浮层；
-// list 为播放列表（piplist.mjs）：move(d)、enter()。
+// deckKeys(ctx, {keys, win, player, hud, list}) → {destroy()}：player() 为当前曲目的播放器；hud 为这个面板的提示浮层；
+// list 为播放列表（decklist.mjs）：move(d)、enter()。
 import { nudge } from '../core/model.mjs';
 import { volumeKey } from '../core/mediakeys.mjs';
 
-export function pipKeys(ctx, { keys, win, player, hud, list }) {
+export function deckKeys(ctx, { keys, win, player, hud, list }) {
   const Q = () => ctx.media.queue,
     M = () => ctx.media;
   let holding = null; // 正在按住的键（e.code）
@@ -20,7 +20,7 @@ export function pipKeys(ctx, { keys, win, player, hud, list }) {
   function down(e) {
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = e.target?.nodeType === 1 ? e.target : null;
-    if (tg?.closest('input,textarea,[contenteditable="true"],.pip-menu')) return;
+    if (tg?.closest('input,textarea,[contenteditable="true"],.deck-menu')) return;
     const k = e.key,
       low = k.toLowerCase();
     if (tg?.closest('button') && (k === ' ' || k === 'Enter')) return e.stopPropagation();

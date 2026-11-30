@@ -273,11 +273,11 @@ kbd {
   top: auto;
   bottom: 100%;
 }
-/* 浮层的盒子（popover）：悬停弹出的浮层（.hover-pop）、书架与字幕的菜单（.menu-pop）、画中画的收藏列表（.pip-menu）共用；
+/* 浮层的盒子（popover）：悬停弹出的浮层（.hover-pop）、书架与字幕的菜单（.menu-pop）、画中画的收藏列表（.deck-menu）共用；
    各自的样式表只写内边距、宽度与内部布局。 */
 .hover-pop,
 .menu-pop,
-.pip-menu {
+.deck-menu {
   position: fixed;
   inset: auto;
   margin: 0;

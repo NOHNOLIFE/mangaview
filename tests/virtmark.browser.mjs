@@ -201,17 +201,17 @@ await browserTest(
 
     // ---- 画中画的播放列表：虚拟书的书名小标题前有标识，它的项左侧一道 --virt 细线。
     await cdp('Runtime.evaluate', {
-      expression: `(()=>{const b=[...mvCtx.books.values()].find(x=>x.title==='Src A');mvCtx.pip.entry({book:b,page:b.pages.find(p=>p.name==='a.wav'),kind:'audio'});})()`,
+      expression: `(()=>{const b=[...mvCtx.books.values()].find(x=>x.title==='Src A');mvCtx.deck.entry({book:b,page:b.pages.find(p=>p.name==='a.wav'),kind:'audio'});})()`,
       userGesture: true,
     });
-    await wait(() => js('!!mvCtx.pip.window()'), 'the picture-in-picture window');
+    await wait(() => js('!!mvCtx.deck.window()'), 'the picture-in-picture window');
     await vm(`return mvCtx.media.queue.addBook(byTitle('Mix'))`);
-    const pip = (code) => js(`(()=>{const W=mvCtx.pip.window(),D=W.document;${code}})()`);
-    await wait(() => pip('return D.querySelectorAll(".pip-group").length===2'), 'both book headings');
+    const deck = (code) => js(`(()=>{const W=mvCtx.deck.window(),D=W.document;${code}})()`);
+    await wait(() => deck('return D.querySelectorAll(".deck-group").length===2'), 'both book headings');
     await settled();
     const list =
-      await pip(`const heads=[...D.querySelectorAll('.pip-group')].map(g=>{const m=g.querySelector('.pip-virt');return [g.textContent,W.getComputedStyle(m).display!=='none',W.getComputedStyle(m).color];});
-      const items=[...D.querySelectorAll('.pip-item')].map(r=>[r.item.book.title,r.classList.contains('virt'),W.getComputedStyle(r).boxShadow]);return {heads,items};`);
+      await deck(`const heads=[...D.querySelectorAll('.deck-group')].map(g=>{const m=g.querySelector('.deck-virt');return [g.textContent,W.getComputedStyle(m).display!=='none',W.getComputedStyle(m).color];});
+      const items=[...D.querySelectorAll('.deck-item')].map(r=>[r.item.book.title,r.classList.contains('virt'),W.getComputedStyle(r).boxShadow]);return {heads,items};`);
     assert.deepEqual(
       list.heads.map((x) => x.slice(0, 2)),
       [
@@ -229,7 +229,7 @@ await browserTest(
       ],
       'Items of the virtual book have the --virt line, others do not',
     );
-    await js('mvCtx.pip.close()');
+    await js('mvCtx.deck.close()');
 
     // ---- 批量删除原书：多选 Src A、Src B 删除，确认框数出受影响的虚拟书，确认后虚拟书里来自它们的页（连同书签）一并移除。
     await open('Plain');

@@ -39,6 +39,7 @@ export const ICONS = {
   cover:
     '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="14.5" cy="8.5" r="1.6"/><path d="m4 17 4.5-4.5 4 4 2-2L20 19"/>',
   cut: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 17M8 16.5 20 7"/>',
+  deck: '<rect x="2" y="4" width="20" height="16" rx="2.5"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   exit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   'fast-forward': '<path d="m13 19 9-7-9-7zM2 19l9-7-9-7z"/>',
@@ -102,7 +103,6 @@ export const ICONS = {
   'pin-bar': '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15h18M7 17.5h4"/>',
   'pin-none':
     '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15h18M15 4v11" stroke-dasharray="2 2.5"/>',
-  pip: '<rect x="2" y="4" width="20" height="16" rx="2.5"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.2"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/>',

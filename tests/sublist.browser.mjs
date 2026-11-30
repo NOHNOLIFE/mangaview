@@ -404,27 +404,27 @@ await browserTest(
     );
 
     // ---- 画中画窗口：字幕在那个窗口里，列表也在那个窗口里打开（不在主窗口），大小随窗口。
-    await tap(`#reader .page[data-name="${SONG}"] .mv-card [data-control="pip"]`);
+    await tap(`#reader .page[data-name="${SONG}"] .mv-card [data-control="deck"]`);
     await wait(
-      () => js(`!!mvCtx.pip.window()?.document.querySelector('.pip-screen .mv-cue:not([hidden])')`),
+      () => js(`!!mvCtx.deck.window()?.document.querySelector('.deck-screen .mv-cue:not([hidden])')`),
       'the song in the window',
     );
-    const pipOpen =
-      await js(`(async()=>{const w=mvCtx.pip.window(),d=w.document,c=d.querySelector('.pip-screen .mv-cue');
+    const deckOpen =
+      await js(`(async()=>{const w=mvCtx.deck.window(),d=w.document,c=d.querySelector('.deck-screen .mv-cue');
       c.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}));c.dispatchEvent(new w.MouseEvent('click',{bubbles:true,button:0}));
       await new Promise(r=>setTimeout(r,50));const g=dlg(d),r=g?.getBoundingClientRect();
-      return {pip:!!g?.open,main:!!dlg()?.open,on:state(d)?.on,inside:!!r&&r.left>=0&&r.top>=0&&r.right<=w.innerWidth&&r.bottom<=w.innerHeight};})()`);
+      return {deck:!!g?.open,main:!!dlg()?.open,on:state(d)?.on,inside:!!r&&r.left>=0&&r.top>=0&&r.right<=w.innerWidth&&r.bottom<=w.innerHeight};})()`);
     assert.deepEqual(
-      pipOpen,
-      { pip: true, main: false, on: 'Lyric one', inside: true },
+      deckOpen,
+      { deck: true, main: false, on: 'Lyric one', inside: true },
       'The list opens in the window of the subtitle',
     );
     await js(
-      `(()=>{const d=mvCtx.pip.window().document,q=dlg(d).querySelector('input');q.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));})()`,
+      `(()=>{const d=mvCtx.deck.window().document,q=dlg(d).querySelector('input');q.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));})()`,
     );
-    assert.equal(await js(`state(mvCtx.pip.window().document).sel`), 'Lyric two', 'Keys work in the window');
-    await js(`mvCtx.pip.window().close()`);
-    await wait(() => js('!mvCtx.pip.window()'), 'the window closes');
+    assert.equal(await js(`state(mvCtx.deck.window().document).sel`), 'Lyric two', 'Keys work in the window');
+    await js(`mvCtx.deck.window().close()`);
+    await wait(() => js('!mvCtx.deck.window()'), 'the window closes');
     assert.equal(await js('!!dlg()?.open'), false);
 
     return (

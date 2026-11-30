@@ -1,4 +1,4 @@
-// 合并进度条（media/merge.mjs、core/stitch.mjs、media/durations.mjs、media/pipmerge.mjs、piplist.mjs 的细线）：
+// 合并进度条（media/merge.mjs、core/stitch.mjs、media/durations.mjs、media/deckmerge.mjs、decklist.mjs 的细线）：
 // 时长只在合并与画中画面板都开着时读取（进度显示在按钮上），读到后重算；按生效的列表拼段（不强制切分 / 强制切分）；timelineOf 与 seek；
 // 段内接续预备下一项（量出间隔）；循环范围为单文件时循环当前合并段（强制切分时在切点回到段首）；偏好保存与关闭。
 // 「分钟」在测试里调成 0.5 秒（merge.mjs 的 unit），用几秒的音频验证。独立临时配置 + OPFS 里现场生成的音频。
@@ -8,7 +8,7 @@ import { browserTest } from './harness.mjs';
 await browserTest(
   { name: 'merge', media: true, autoplay: true, lang: 'zh-CN', size: '1000,800' },
   async ({ js, wait, delay, shot, tap, click }) => {
-    await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:pipPin',JSON.stringify('all'))`);
+    await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     // c1..c6：2、2、1、6、1.5、2.8 秒。
     await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('Clips',{create:true});
@@ -44,20 +44,20 @@ await browserTest(
       'only the played c1 is known',
     );
     await js(`G().set({on:false})`);
-    // 画中画面板（装进普通容器）：按钮行里「循环范围」旁就是合并按钮（pipmerge.mjs）。
+    // 画中画面板（装进普通容器）：按钮行里「循环范围」旁就是合并按钮（deckmerge.mjs）。
     await js(`(async()=>{window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:560px;height:480px;z-index:50';
-      document.body.append(box);window.view=mvCtx.pip.mount(box);await view.ready;
-      const b=box.querySelector('.pip-tools [data-id="merge"]'),p=box.querySelector('.pip-merge-pop');
+      document.body.append(box);window.view=mvCtx.deck.mount(box);await view.ready;
+      const b=box.querySelector('.deck-tools [data-id="merge"]'),p=box.querySelector('.deck-merge-pop');
       window.mb={button:b,pop:p,open:()=>p.matches(':popover-open')};})()`);
     await js('frame().then(frame)');
     assert.equal(
-      await js(`box.querySelector('.pip-tools [data-id="scope"]').nextElementSibling===mb.button`),
+      await js(`box.querySelector('.deck-tools [data-id="scope"]').nextElementSibling===mb.button`),
       true,
       'The merge button beside the scope button',
     );
 
     // 打开：按钮按下并弹出选项；未知的时长逐个读取（按钮上有进度），读完重算。
-    await tap('.pip-tools [data-id="merge"]');
+    await tap('.deck-tools [data-id="merge"]');
     await wait(() => js(`G().on&&mb.button.getAttribute('aria-pressed')==='true'&&mb.open()`), 'on, options shown');
     assert.deepEqual(await js(`JSON.parse(localStorage.getItem('mv2:playMerge'))`), {
       on: true,
@@ -67,13 +67,13 @@ await browserTest(
     assert.equal(await js(`mb.pop.querySelector('[aria-pressed="true"]').dataset.min`), '30');
     await js(`G().set({minutes:10})`); // 10「分钟」= 5 秒
     await wait(
-      () => js(`mb.pop.querySelector('.pip-merge-min[aria-pressed="true"]').dataset.min==='10'`),
+      () => js(`mb.pop.querySelector('.deck-merge-min[aria-pressed="true"]').dataset.min==='10'`),
       'preset pressed',
     );
     await shot('merge-options');
     await wait(() => js(`book.pages.every(p=>p.d>0)&&!G().pending`), 'all lengths read');
     await wait(
-      () => js('mb.button.dataset.pending==null&&mb.pop.querySelector(".pip-merge-note").hidden'),
+      () => js('mb.button.dataset.pending==null&&mb.pop.querySelector(".deck-merge-note").hidden'),
       'no progress once done',
     );
     assert.deepEqual(await js(`book.pages.map(p=>p.d)`), [2, 2, 1, 6, 1.5, 2.8]);
@@ -85,7 +85,7 @@ await browserTest(
     // 播放列表左侧的细线：同一段的相邻项连起来。
     await js('frame()');
     assert.deepEqual(
-      await js(`[...box.querySelectorAll('.pip-item')].sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)
+      await js(`[...box.querySelectorAll('.deck-item')].sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top)
         .map(r=>(r.classList.contains('join-up')?'^':'')+r.item.page.name+(r.classList.contains('join-down')?'v':''))`),
       ['c1.wavv', '^c2.wavv', '^c3.wav', 'c4.wav', 'c5.wavv', '^c6.wav'],
     );
@@ -94,15 +94,15 @@ await browserTest(
     // 面板的进度条变成合并轴（c1 + c2 + c3 = 5 秒，两处文件分隔）；点到另一个文件（3.5 秒处 = c2 的 1.5 秒）：
     // 经 merge.seek 切到那个文件并从那里开始（保持暂停）。
     await wait(
-      () => js(`box.querySelector('.pip-line .mv-clock').textContent.endsWith('/ 0:05')`),
+      () => js(`box.querySelector('.deck-line .mv-clock').textContent.endsWith('/ 0:05')`),
       'the panel bar on the merged axis',
     );
-    assert.equal(await js(`+(box.querySelector('.pip-line .mv-track')?.dataset.gaps||0)`), 2, 'Two file separators');
+    assert.equal(await js(`+(box.querySelector('.deck-line .mv-track')?.dataset.gaps||0)`), 2, 'Two file separators');
     await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); // 收起选项（它盖在进度条上方）
     await wait(() => js('!mb.open()'), 'options closed');
     await click(
       ...(await js(
-        `(()=>{const r=box.querySelector('.pip-line .mv-bar').getBoundingClientRect();return [r.left+r.width*0.7,r.top+r.height/2];})()`,
+        `(()=>{const r=box.querySelector('.deck-line .mv-bar').getBoundingClientRect();return [r.left+r.width*0.7,r.top+r.height/2];})()`,
       )),
     );
     await wait(() => js(`track()==='c2.wav'`), 'seek into c2');
@@ -130,7 +130,7 @@ await browserTest(
     await wait(() => js('!Q().playing()'), 'paused');
 
     // 强制切分：c1+c2+c3 = 5 → [0, 5]；c4 在 5 秒处切开（离尾 1 秒 ≥ T/10）；c6 离尾 0.3 秒 < 0.5 → 切点移到末尾，最后一段 5.3 秒。
-    await tap('.pip-tools [data-id="merge"]');
+    await tap('.deck-tools [data-id="merge"]');
     await wait(() => js(`!G().on`), 'off again');
     assert.equal(await js(`tl('c1.wav')`), null);
     await js(`G().set({on:true,force:true})`);

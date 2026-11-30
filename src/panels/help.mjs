@@ -6,7 +6,7 @@
 // 左右手上等价的键（同一个功能对象）同色，悬停或聚焦一个键时另一只手上与它等价的键一起高亮（.twin）。
 import { extend } from '../core/lang.mjs';
 extend({
-  hkTipPip: [
+  hkTipDeck: [
     'Picture-in-picture (inside: Space, A D, ↑ ↓ Enter for the list, Q E)',
     '画中画（窗口内：空格、A D、↑ ↓ Enter 选播放列表、Q E）',
     'ピクチャーインピクチャー（内部：スペース、A D、↑ ↓ Enter でリスト、Q E）',
@@ -234,7 +234,7 @@ export const KEYS = {
   V: thumbs,
   B: { tip: 'viewShelf', cat: 'view' },
   T: { tip: 'hkTipBars', cat: 'view' },
-  Z: { tip: 'hkTipPip', cat: 'media' },
+  Z: { tip: 'hkTipDeck', cat: 'media' },
   Q: volDown,
   E: volUp,
   ShiftLeft: rev,

@@ -1,4 +1,4 @@
-// 画中画窗口（media/pip.mjs、media/pipview.mjs）：无头 Chrome 支持文档画中画，直接测真实窗口（打开要用户手势：真实的点击、按键，
+// 画中画窗口（media/deck.mjs、media/deckview.mjs）：无头 Chrome 支持文档画中画，直接测真实窗口（打开要用户手势：真实的点击、按键，
 // 或带 userGesture 的调用）；窗口里的按键用合成事件派发到画中画窗口；布局另把面板装进主文档里的普通容器，按不同尺寸断言。
 // 框架同 tests/background.browser.mjs；独立临时配置 + OPFS 测试数据，音频、视频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { openBrowser } from './harness.mjs';
 import { MEDIA_FIXTURES } from './media-fixtures.mjs';
 
-const t = await openBrowser({ name: 'pip', autoplay: true, media: true, lang: 'en-US', open: false });
+const t = await openBrowser({ name: 'deck', autoplay: true, media: true, lang: 'en-US', open: false });
 const { port, cdp, js, wait, delay, shot, origin } = t;
 try {
   const key = async (key, code, vk, opts = {}) => {
@@ -23,7 +23,7 @@ try {
   };
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `localStorage.setItem('mv2:autoplay','false');
-    if(sessionStorage.noPip)delete window.documentPictureInPicture;`,
+    if(sessionStorage.noDeck)delete window.documentPictureInPicture;`,
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
@@ -64,13 +64,13 @@ try {
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
     window.loads=0;window.watchLoads=name=>{loads=0;elOf(name).addEventListener('loadstart',()=>loads++);};
-    window.W=()=>mvCtx.pip.window();window.D=()=>W()?.document??null;
+    window.W=()=>mvCtx.deck.window();window.D=()=>W()?.document??null;
     window.pq=s=>D()?.querySelector(s)??null;
-    window.rows=()=>[...(D()?.querySelectorAll('.pip-item')??[])].sort((a,b)=>a.dataset.i-b.dataset.i);
+    window.rows=()=>[...(D()?.querySelectorAll('.deck-item')??[])].sort((a,b)=>a.dataset.i-b.dataset.i);
     window.rowOf=name=>rows().find(r=>r.item.page.name===name)??null;
     window.pkey=(key,code,type='keydown',o={})=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true,...o}));`);
   // 入口的状态（面板的按钮取同一个 look；图片页上没有面板，入口是 Z 键）。
-  const pipLook = () => js('mvCtx.pip.look(mvCtx.media.target())');
+  const deckLook = () => js('mvCtx.deck.look(mvCtx.media.target())');
   const showBar = async () => {
     await wait(() => js(`!controlbar.classList.contains('leaving')`), 'fade finished');
     if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);
@@ -90,7 +90,7 @@ try {
   };
   const isOpen = () => js('!!W()');
   // 画中画窗口的截图（MV_SHOTS）：它是一个单独的 about:blank 页目标。
-  const shotPip = async (name) => {
+  const shotDeck = async (name) => {
     if (!process.env.MV_SHOTS) return;
     const t = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
       (x) => x.type === 'page' && x.url === 'about:blank',
@@ -116,7 +116,7 @@ try {
     0,
     'The title row has no media buttons',
   );
-  assert.deepEqual(await pipLook(), { pressed: false, label: 'pipPanel' });
+  assert.deepEqual(await deckLook(), { pressed: false, label: 'deckPanel' });
   const top0 = await js('reader.scrollTop');
   // Shift+Q / E / ; / '（播放列表的上一个 / 下一个媒体）：没有当前曲目时没有效果：不按页序去找、不定位、不调音量。
   const vol0 = await js('mvCtx.media.volume');
@@ -130,19 +130,19 @@ try {
     [top0, null, vol0],
     "Shift+E / Shift+' / Shift+; without a track do nothing",
   );
-  // 窗口尺寸：存档的尺寸作为 requestWindow 的宽高；本标签页里之后每次都用同一个尺寸请求（浏览器才沿用上次的位置与大小，见 media/pip.mjs）。
-  await js(`localStorage.setItem('mv2:pipWindow',JSON.stringify({width:520,height:400}));sessionStorage.removeItem('mv2:pipAsk');window.__asks=[];
+  // 窗口尺寸：存档的尺寸作为 requestWindow 的宽高；本标签页里之后每次都用同一个尺寸请求（浏览器才沿用上次的位置与大小，见 media/deck.mjs）。
+  await js(`localStorage.setItem('mv2:deckWindow',JSON.stringify({width:520,height:400}));sessionStorage.removeItem('mv2:deckAsk');window.__asks=[];
     (()=>{const f=documentPictureInPicture.requestWindow.bind(documentPictureInPicture);documentPictureInPicture.requestWindow=o=>{__asks.push(o);return f(o);};})()`);
   await js('reader.focus()');
   await key('z', 'KeyZ', 90);
   await wait(isOpen, 'the window opens with Z');
   await wait(
-    () => js(`!!pq('.pip')&&pq('.pip-idle')?.textContent.includes('Nothing is playing')`),
+    () => js(`!!pq('.deck')&&pq('.deck-idle')?.textContent.includes('Nothing is playing')`),
     'panel with the hint',
   );
   assert.deepEqual(
     await js(
-      `[D().documentElement.lang,!!D().querySelector('svg.sprite #i-pip'),getComputedStyle(pq('.pip')).backgroundColor!=='rgba(0, 0, 0, 0)',reader.scrollTop,track()]`,
+      `[D().documentElement.lang,!!D().querySelector('svg.sprite #i-deck'),getComputedStyle(pq('.deck')).backgroundColor!=='rgba(0, 0, 0, 0)',reader.scrollTop,track()]`,
     ),
     ['en', true, true, top0, null],
     'Own styles, icons and lang; the main window does not move; no track',
@@ -157,22 +157,22 @@ try {
   await wait(
     () =>
       js(
-        `(()=>{const v=JSON.parse(localStorage.getItem('mv2:pipWindow')),w=W(),f=(n,lo,hi)=>Math.round(Math.min(hi,Math.max(lo,n)));return v.width===f(w.innerWidth,200,screen.availWidth)&&v.height===f(w.innerHeight,150,screen.availHeight);})()`,
+        `(()=>{const v=JSON.parse(localStorage.getItem('mv2:deckWindow')),w=W(),f=(n,lo,hi)=>Math.round(Math.min(hi,Math.max(lo,n)));return v.width===f(w.innerWidth,200,screen.availWidth)&&v.height===f(w.innerHeight,150,screen.availHeight);})()`,
       ),
     'the window size is saved after a resize',
   );
   assert.deepEqual(
-    await js(`JSON.parse(sessionStorage.getItem('mv2:pipAsk')).ask`),
+    await js(`JSON.parse(sessionStorage.getItem('mv2:deckAsk')).ask`),
     { width: 520, height: 400 },
     'The request of this tab stays',
   );
   await showBar();
-  await wait(async () => (await pipLook()).pressed, 'entry pressed while open');
-  assert.equal((await pipLook()).label, 'pipClose');
+  await wait(async () => (await deckLook()).pressed, 'entry pressed while open');
+  assert.equal((await deckLook()).label, 'deckClose');
   await js('reader.focus()');
   await key('z', 'KeyZ', 90);
   await wait(async () => !(await isOpen()), 'pressing again closes it');
-  await wait(async () => !(await pipLook()).pressed, 'entry released');
+  await wait(async () => !(await deckLook()).pressed, 'entry released');
 
   // ---- 音频卡片上的同一个按钮（书签、标记范围、画中画三个直接显示）：它成为当前曲目、开始播放，画面搬进窗口。
   assert.ok(await js(`toPage('02 song.wav')`));
@@ -180,29 +180,29 @@ try {
     await js(
       `[...node('02 song.wav').querySelectorAll('.mv-shell > .mv-x')].filter(b=>!b.closest('.mv-pop')).map(b=>b.dataset.control)`,
     ),
-    ['bookmark', 'section', 'pip'],
+    ['bookmark', 'section', 'deck'],
   );
   await js(`watchLoads('02 song.wav');elOf('02 song.wav').dataset.mark='song'`);
-  await tap(`#reader .page[data-name="02 song.wav"] .mv-x[data-control="pip"]`);
+  await tap(`#reader .page[data-name="02 song.wav"] .mv-x[data-control="deck"]`);
   await wait(isOpen, 'the card button opens the window');
   await wait(
     () =>
       js(
-        `track()==='02 song.wav'&&!elOf('02 song.wav').paused&&pq('.pip-screen .mv-screen.audio>audio')?.dataset.mark==='song'&&pq('.pip-idle').hidden`,
+        `track()==='02 song.wav'&&!elOf('02 song.wav').paused&&pq('.deck-screen .mv-screen.audio>audio')?.dataset.mark==='song'&&pq('.deck-idle').hidden`,
       ),
     'the song plays in the window',
   );
   assert.deepEqual(
     await js(
-      `[loads,mvCtx.media.stage.where(),!!node('02 song.wav').querySelector('.mv-away'),pq('.pip-name').textContent,!!pq('.pip-art.mv-art'),pq('.pip-idle').hidden,rows().map(r=>r.textContent),rowOf('02 song.wav').classList.contains('current')]`,
+      `[loads,mvCtx.media.stage.where(),!!node('02 song.wav').querySelector('.mv-away'),pq('.deck-name').textContent,!!pq('.deck-art.mv-art'),pq('.deck-idle').hidden,rows().map(r=>r.textContent),rowOf('02 song.wav').classList.contains('current')]`,
     ),
     [0, 'out', true, '02 song', true, true, ['02 song', '04 clip', '05 b'], true],
     'Picture in the window, placeholder in the page, name, art and the list',
   );
   assert.equal(await js(`D().title`), 'MangaView - Player', 'The window title stays the same with a track');
-  await shotPip('pip-window-audio');
+  await shotDeck('deck-window-audio');
   await wait(
-    () => js(`node('02 song.wav').querySelector('.mv-x[data-control="pip"]').getAttribute('aria-pressed')==='true'`),
+    () => js(`node('02 song.wav').querySelector('.mv-x[data-control="deck"]').getAttribute('aria-pressed')==='true'`),
     'card button pressed',
   );
 
@@ -221,7 +221,7 @@ try {
   // Z 再开：画面搬进去，不中断。
   t0 = await js(`elOf('02 song.wav').currentTime`);
   await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.pip-screen audio')`), 'Z opens with the track');
+  await wait(() => js(`!!pq('.deck-screen audio')`), 'Z opens with the track');
   // 播放时间向前走到 t0 之后才算「没有中断」；固定等 300 ms 在机器忙时可能还没走出一帧。
   await wait(() => js(`elOf('02 song.wav').currentTime>${t0}`), 'the time moves on in the window');
   assert.deepEqual(
@@ -231,16 +231,16 @@ try {
   );
   // 点页内的占位收回页内；窗口里是占位（「在画中画显示」），点它再搬回去。
   await tap('#reader .page[data-name="02 song.wav"] .mv-away');
-  await wait(() => js(`mvCtx.media.stage.where()==='page'&&!pq('.pip-idle').hidden`), 'placeholder brings it back');
+  await wait(() => js(`mvCtx.media.stage.where()==='page'&&!pq('.deck-idle').hidden`), 'placeholder brings it back');
   assert.deepEqual(
     await js(
-      `[node('02 song.wav').contains(elOf('02 song.wav')),elOf('02 song.wav').paused,loads,pq('.pip-idle').textContent]`,
+      `[node('02 song.wav').contains(elOf('02 song.wav')),elOf('02 song.wav').paused,loads,pq('.deck-idle').textContent]`,
     ),
     [true, false, 0, 'Playing in the main windowShow here'],
   );
-  await shotPip('pip-window-away');
-  await js(`pq('.pip-show').click()`);
-  await wait(() => js(`!!pq('.pip-screen audio')&&pq('.pip-idle').hidden`), 'show here takes it again');
+  await shotDeck('deck-window-away');
+  await js(`pq('.deck-show').click()`);
+  await wait(() => js(`!!pq('.deck-screen audio')&&pq('.deck-idle').hidden`), 'show here takes it again');
   assert.deepEqual(await js(`[elOf('02 song.wav').paused,loads]`), [false, 0]);
 
   // ---- 显示位置跟随上一次的明确选择：画面在画中画里时，在阅读区点别的媒体，画面直接进画中画（页内是占位）；文件名、列表、进度照常同步。
@@ -248,7 +248,7 @@ try {
   await tap('#reader .page[data-name="04 clip.webm"]');
   await wait(() => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`), 'clip plays');
   await wait(
-    () => js(`!!pq('.pip-screen video')&&pq('.pip-idle').hidden&&pq('.pip-name').textContent==='04 clip'`),
+    () => js(`!!pq('.deck-screen video')&&pq('.deck-idle').hidden&&pq('.deck-name').textContent==='04 clip'`),
     'straight into the window',
   );
   assert.equal(await js(`D().title`), 'MangaView - Player', 'The window title does not follow the track');
@@ -258,16 +258,19 @@ try {
     ),
     ['out', true, true, true],
   );
-  const v1 = await js(`+pq('.pip-line .mv-bar').getAttribute('aria-valuenow')*0+elOf('04 clip.webm').currentTime`);
+  const v1 = await js(`+pq('.deck-line .mv-bar').getAttribute('aria-valuenow')*0+elOf('04 clip.webm').currentTime`);
   await wait(
-    () => js(`pq('.pip-line .mv-clock').textContent.startsWith('0:0')&&elOf('04 clip.webm').currentTime>${v1}+0.5`),
+    () => js(`pq('.deck-line .mv-clock').textContent.startsWith('0:0')&&elOf('04 clip.webm').currentTime>${v1}+0.5`),
     'progress goes on',
   );
-  assert.match(await js(`pq('.pip-line .mv-clock').textContent`), / \/ 0:04$/, 'The time of the new track');
+  assert.match(await js(`pq('.deck-line .mv-clock').textContent`), / \/ 0:04$/, 'The time of the new track');
   // 点页内占位：只把画面收回页内（不翻屏）；之后新的曲目在页内显示，直到再次按画中画入口。
   const top2 = await js('reader.scrollTop');
   await tap('#reader .page[data-name="04 clip.webm"] .mv-away');
-  await wait(() => js(`mvCtx.media.stage.where()==='page'&&!pq('.pip-idle').hidden`), 'the placeholder brings it back');
+  await wait(
+    () => js(`mvCtx.media.stage.where()==='page'&&!pq('.deck-idle').hidden`),
+    'the placeholder brings it back',
+  );
   await delay(200);
   assert.deepEqual(
     await js(`[reader.scrollTop,node('04 clip.webm').contains(elOf('04 clip.webm'))]`),
@@ -277,21 +280,23 @@ try {
   assert.ok(await js(`toPage('02 song.wav')`));
   await tap('#reader .page[data-name="02 song.wav"] .mv-head');
   await wait(() => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused`), 'song plays');
-  await wait(() => js(`!pq('.pip-idle').hidden&&pq('.pip-name').textContent==='02 song'`), 'window follows');
+  await wait(() => js(`!pq('.deck-idle').hidden&&pq('.deck-name').textContent==='02 song'`), 'window follows');
   assert.deepEqual(
-    await js(`[mvCtx.media.stage.where(),node('02 song.wav').contains(elOf('02 song.wav')),!!pq('.pip-screen audio')]`),
+    await js(
+      `[mvCtx.media.stage.where(),node('02 song.wav').contains(elOf('02 song.wav')),!!pq('.deck-screen audio')]`,
+    ),
     ['page', true, false],
     'After bringing it back, a new track plays in the page',
   );
 
   // ---- 列表项：点击只播放，主窗口不滚动；画面留在原来的显示位置（这里在画中画里）。
-  await js(`mvCtx.media.stage.take(pq('.pip-screen'))`);
-  await wait(() => js(`!!pq('.pip-screen audio')`), 'song in the window');
-  await shotPip('pip-window-video');
+  await js(`mvCtx.media.stage.take(pq('.deck-screen'))`);
+  await wait(() => js(`!!pq('.deck-screen audio')`), 'song in the window');
+  await shotDeck('deck-window-video');
   const top1 = await js('reader.scrollTop');
   await js(`rowOf('05 b.wav').click()`);
   await wait(() => js(`track()==='05 b.wav'&&!elOf('05 b.wav').paused`), 'the row plays');
-  await wait(() => js(`!!pq('.pip-screen .mv-screen.audio>audio')`), 'the new track shows in the window');
+  await wait(() => js(`!!pq('.deck-screen .mv-screen.audio>audio')`), 'the new track shows in the window');
   assert.deepEqual(
     await js(`[reader.scrollTop,bookTitle.textContent]`),
     [top1, 'Alpha'],
@@ -316,14 +321,14 @@ try {
   // 淡入结束时指针仍在该项上，这时补弹（不需要再移动指针）。
   await delay(300);
   assert.deepEqual(
-    await js(`[pq('.pip-side').classList.contains('revealed'),!!D().querySelector('.fc:popover-open')]`),
+    await js(`[pq('.deck-side').classList.contains('revealed'),!!D().querySelector('.fc:popover-open')]`),
     [false, false],
     'No file card before the list is fully shown',
   );
   await js(
-    `pq('.pip').dispatchEvent(new (W().PointerEvent)('pointermove',{bubbles:true,pointerType:'mouse',clientX:W().innerWidth-2,clientY:40}))`,
+    `pq('.deck').dispatchEvent(new (W().PointerEvent)('pointermove',{bubbles:true,pointerType:'mouse',clientX:W().innerWidth-2,clientY:40}))`,
   );
-  await wait(() => js(`pq('.pip-side').classList.contains('revealed')`), 'the list is fully shown');
+  await wait(() => js(`pq('.deck-side').classList.contains('revealed')`), 'the list is fully shown');
   await wait(() => js(`!!D().querySelector('.fc:popover-open')`), 'file card in the window');
   assert.deepEqual(
     await js(
@@ -331,7 +336,7 @@ try {
     ),
     ['02 song.wav', '', false],
   );
-  await js(`pq('.pip').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
+  await js(`pq('.deck').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await js(`rowOf('02 song.wav').querySelector('[data-id="locate"]').click()`);
   await wait(() => js(`bookTitle.textContent==='Alpha'&&!!node('02 song.wav')`), 'locate switches the book');
   await wait(
@@ -345,17 +350,17 @@ try {
   // 标题行的文件名（按钮，与文件栏、媒体功能面板同一个跟随按钮）：点击开 / 关跟随（打开的那一刻主窗口定位到当前曲目）；title 是「跟随：关」加完整路径；没有单独的「定位」按钮。
   assert.deepEqual(
     await js(
-      `(()=>{const b=pq('.pip-name > .name-btn'),s=W().getComputedStyle(b);return [b.tagName,b.title,s.cursor,s.userSelect,b.textContent,!!pq('[data-id="locate"]:not(.pip-ib)')];})()`,
+      `(()=>{const b=pq('.deck-name > .name-btn'),s=W().getComputedStyle(b);return [b.tagName,b.title,s.cursor,s.userSelect,b.textContent,!!pq('[data-id="locate"]:not(.deck-ib)')];})()`,
     ),
     ['BUTTON', 'Follow: off\n05 b.wav', 'pointer', 'none', '05 b', false],
     'The name is the follow button',
   );
   assert.deepEqual(
-    await js(`(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin')])(pq('.pip-name > .name-btn'))`),
+    await js(`(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin')])(pq('.deck-name > .name-btn'))`),
     ['false', true],
   );
   await js(`reader.scrollTop=0`); // 滚走：打开跟随时回到当前曲目
-  await js(`pq('.pip-name > .name-btn').click()`);
+  await js(`pq('.deck-name > .name-btn').click()`);
   await wait(
     () =>
       js(
@@ -364,20 +369,20 @@ try {
     'turning follow on locates the track',
   );
   assert.deepEqual(
-    await js(`(b=>[b.getAttribute('aria-pressed'),b.title])(pq('.pip-name > .name-btn'))`),
+    await js(`(b=>[b.getAttribute('aria-pressed'),b.title])(pq('.deck-name > .name-btn'))`),
     ['true', 'Follow: on\n05 b.wav'],
     'The pressed state and title follow the preference',
   );
-  await js(`pq('.pip-name > .name-btn').click()`);
+  await js(`pq('.deck-name > .name-btn').click()`);
   await wait(
-    () => js(`pq('.pip-name > .name-btn').getAttribute('aria-pressed')==='false'&&!mvCtx.media.follow.on`),
+    () => js(`pq('.deck-name > .name-btn').getAttribute('aria-pressed')==='false'&&!mvCtx.media.follow.on`),
     'clicking again turns it off',
   );
 
   // ---- 上一个 / 下一个（保持显示位置）；移除别的项、移除当前曲目（接着播下一项）、移除最后一项（停止）。
-  await js(`pq('.pip-tools [data-id="prev"]').click()`);
-  await wait(() => js(`track()==='04 clip.webm'&&!!pq('.pip-screen video')`), 'previous, still in the window');
-  await js(`pq('.pip-tools [data-id="next"]').click()`);
+  await js(`pq('.deck-tools [data-id="prev"]').click()`);
+  await wait(() => js(`track()==='04 clip.webm'&&!!pq('.deck-screen video')`), 'previous, still in the window');
+  await js(`pq('.deck-tools [data-id="next"]').click()`);
   await wait(() => js(`track()==='05 b.wav'`), 'next');
   await js(`rowOf('02 song.wav').querySelector('[data-id="remove"]').click()`);
   await wait(() => js(`rows().map(r=>r.textContent).join()==='04 clip,05 b'`), 'removed from the list');
@@ -389,10 +394,10 @@ try {
   );
   await js(`rowOf('04 clip.webm').querySelector('[data-id="remove"]').click()`);
   await wait(() => js(`track()===null&&rows().length===0`), 'removing the last item stops');
-  await wait(() => js(`pq('.pip-idle').textContent.includes('Nothing is playing')`), 'the hint again');
+  await wait(() => js(`pq('.deck-idle').textContent.includes('Nothing is playing')`), 'the hint again');
   assert.deepEqual(
     await js(
-      `[...['prev','next','play'].map(id=>pq('[data-id="'+id+'"]').disabled),!!pq('.pip-name .name-btn'),D().title]`,
+      `[...['prev','next','play'].map(id=>pq('[data-id="'+id+'"]').disabled),!!pq('.deck-name .name-btn'),D().title]`,
     ),
     [true, true, true, false, 'MangaView - Player'],
     'Track buttons disabled without a track; no name, the same window title',
@@ -404,12 +409,12 @@ try {
   // 有任何过滤生效时「过滤」显示为按下。
   const look = () =>
     js(
-      `[(()=>{const b=pq('.pip-tools [data-id="scope"]');return b.dataset.value+':'+b.querySelector('use').getAttribute('href')+':'+b.getAttribute('aria-label');})(),
-        ...['audio','video','marked'].map(id=>pq('.pip-pop [data-id="'+id+'"]').getAttribute('aria-pressed')),pq('.pip-tools [data-id="filter"]').getAttribute('aria-pressed')]`,
+      `[(()=>{const b=pq('.deck-tools [data-id="scope"]');return b.dataset.value+':'+b.querySelector('use').getAttribute('href')+':'+b.getAttribute('aria-label');})(),
+        ...['audio','video','marked'].map(id=>pq('.deck-pop [data-id="'+id+'"]').getAttribute('aria-pressed')),pq('.deck-tools [data-id="filter"]').getAttribute('aria-pressed')]`,
     );
   assert.deepEqual(await look(), ['list:#i-loop-book:Loop: play list', 'false', 'false', 'false', 'false']);
-  await js(`pq('.pip-tools [data-id="scope"]').click()`);
-  await js(`pq('.pip-pop [data-id="audio"]').click()`);
+  await js(`pq('.deck-tools [data-id="scope"]').click()`);
+  await js(`pq('.deck-pop [data-id="audio"]').click()`);
   assert.deepEqual(await look(), ['books:#i-loop-books:Loop: across books', 'true', 'false', 'false', 'true']);
   assert.deepEqual(await js(`['playScope','playTypes'].map(k=>localStorage.getItem('mv2:'+k))`), [
     '"books"',
@@ -431,29 +436,29 @@ try {
   await js(`mvCtx.media.queue.setTypes([]);mvCtx.media.queue.setMarked(false)`);
   await wait(async () => (await look()).at(-1) === 'false', 'no filter');
   // 「过滤」悬停即在正上方弹出二级按钮（建在画中画窗口的文档里）；点二级按钮不收起；移开收起。
-  const filterBtn = `pq('.pip-tools [data-id="filter"]')`;
+  const filterBtn = `pq('.deck-tools [data-id="filter"]')`;
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerenter',{pointerType:'mouse'}))`);
-  await wait(() => js(`!!D().querySelector('.pip-pop:popover-open')`), 'the filter pop opens on hover');
+  await wait(() => js(`!!D().querySelector('.deck-pop:popover-open')`), 'the filter pop opens on hover');
   assert.deepEqual(
     await js(
-      `(()=>{const p=pq('.pip-pop:popover-open').getBoundingClientRect(),b=${filterBtn}.getBoundingClientRect();return [p.bottom<=b.top,[...pq('.pip-pop:popover-open').children].map(x=>x.getAttribute('aria-label')+':'+x.querySelector('use').getAttribute('href'))];})()`,
+      `(()=>{const p=pq('.deck-pop:popover-open').getBoundingClientRect(),b=${filterBtn}.getBoundingClientRect();return [p.bottom<=b.top,[...pq('.deck-pop:popover-open').children].map(x=>x.getAttribute('aria-label')+':'+x.querySelector('use').getAttribute('href'))];})()`,
     ),
     [true, ['Type: audio:#i-music', 'Type: video:#i-film', 'Only files with bookmarks:#i-bookmark']],
     'Above the button: audio, video, only with bookmarks',
   );
-  await js(`pq('.pip-pop [data-id="marked"]').click()`);
-  await shotPip('pip-window-filter');
+  await js(`pq('.deck-pop [data-id="marked"]').click()`);
+  await shotDeck('deck-window-filter');
   assert.deepEqual(
     await js(
-      `[mvCtx.media.queue.marked,${filterBtn}.getAttribute('aria-pressed'),!!D().querySelector('.pip-pop:popover-open'),localStorage.getItem('mv2:playMarked')]`,
+      `[mvCtx.media.queue.marked,${filterBtn}.getAttribute('aria-pressed'),!!D().querySelector('.deck-pop:popover-open'),localStorage.getItem('mv2:playMarked')]`,
     ),
     [true, 'true', true, 'true'],
     'Only with bookmarks: the filter shows pressed, the pop stays',
   );
-  await js(`pq('.pip-pop [data-id="marked"]').click()`);
+  await js(`pq('.deck-pop [data-id="marked"]').click()`);
   assert.equal(await js(`${filterBtn}.getAttribute('aria-pressed')`), 'false');
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
-  await wait(() => js(`!D().querySelector('.pip-pop:popover-open')`), 'the pop closes when the pointer leaves');
+  await wait(() => js(`!D().querySelector('.deck-pop:popover-open')`), 'the pop closes when the pointer leaves');
 
   // ---- 窗口里的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；不作用到主窗口。
   assert.ok(await js(`toPage('02 song.wav')`));
@@ -462,8 +467,8 @@ try {
     () => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused&&elOf('02 song.wav').currentTime>0.3`),
     'song',
   );
-  await js(`mvCtx.media.stage.take(pq('.pip-screen'))`);
-  await wait(() => js(`!!pq('.pip-screen audio')`), 'song in the window');
+  await js(`mvCtx.media.stage.take(pq('.deck-screen'))`);
+  await wait(() => js(`!!pq('.deck-screen audio')`), 'song in the window');
   const mainTop = await js('reader.scrollTop');
   await js(`pkey(' ','Space')`);
   await wait(() => js(`elOf('02 song.wav').paused`), 'Space pauses');
@@ -489,7 +494,7 @@ try {
   assert.ok(Math.abs((await js('mvCtx.media.volume')) - (vol - 0.05)) < 0.001, 'Q: volume down');
   assert.deepEqual(
     await js(
-      `[pq('.pip-stage>.mv-hud').hidden,pq('.pip-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
+      `[pq('.deck-stage>.mv-hud').hidden,pq('.deck-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
     ),
     [false, false, true],
     'Volume hint with its bar in the window, not in the main window',
@@ -553,12 +558,12 @@ try {
   );
   // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
   // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「标记范围」「固定」（与文件栏同一个组件）。
-  const volBtn = `pq('.pip-tools [data-id="volume"]')`;
+  const volBtn = `pq('.deck-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
-      `[[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
+      `[[...D().querySelectorAll('.deck-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
     ),
-    [['bookmark', 'section', 'pin'], 'cb-btn cb-dial keep-pop cb-volume pip-vol', 'merge'],
+    [['bookmark', 'section', 'pin'], 'cb-btn cb-dial keep-pop cb-volume deck-vol', 'merge'],
     'The volume right of the merged bar button; the title row: add bookmark, mark range, pin',
   );
   const v0 = await js('mvCtx.media.volume');
@@ -568,7 +573,7 @@ try {
   assert.ok(Math.abs((await js('mvCtx.media.volume')) - Math.min(1, v0 + 0.05) + 0.05) < 0.001, 'Wheel down');
   assert.deepEqual(
     await js(
-      `[pq('.pip-stage>.mv-hud').hidden,pq('.pip-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
+      `[pq('.deck-stage>.mv-hud').hidden,pq('.deck-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
     ),
     [false, false, true],
     'The button hints in the window',
@@ -593,7 +598,7 @@ try {
     [true, true, 4, true, true, 'grid', true],
     'The same panel as on the control bar, above the button, in the window',
   );
-  await shotPip('pip-window-volume');
+  await shotDeck('deck-window-volume');
   await js(`D().querySelector('.dial-pop .dial-preset[data-value="50"]').click()`);
   assert.equal(await js('mvCtx.media.volume'), 0.5, 'Presets work in the window');
   await js(`${volBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
@@ -605,7 +610,7 @@ try {
   // 窗口里屏蔽系统右键菜单（输入框除外）。
   assert.deepEqual(
     await js(`(()=>{const ev=el=>!el.dispatchEvent(new (W().MouseEvent)('contextmenu',{bubbles:true,cancelable:true}));
-      const i=D().createElement('input');pq('.pip-head').append(i);const r=[ev(pq('.pip-stage')),ev(pq('.pip-name')),ev(pq('.pip-list')),ev(i)];i.remove();return r;})()`),
+      const i=D().createElement('input');pq('.deck-head').append(i);const r=[ev(pq('.deck-stage')),ev(pq('.deck-name')),ev(pq('.deck-list')),ev(i)];i.remove();return r;})()`),
     [true, true, true, false],
     'No context menu in the window except in inputs',
   );
@@ -616,10 +621,10 @@ try {
       b.bookmarks=[{id:'pm1',page:'05 b.wav',t:0.5,created:1,name:'x'},{id:'pm3',page:'05 b.wav',t:1.5,created:4,name:'w'},{id:'pm2',page:'02 song.wav',t:0.2,created:2,name:'y',end:{page:'02 song.wav',t:1,created:3,name:'z'}}];
       (await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
-  await wait(() => js(`rowOf('05 b.wav')?.querySelector('.pip-mk').dataset.marks==='mark'`), 'bookmark marks');
+  await wait(() => js(`rowOf('05 b.wav')?.querySelector('.deck-mk').dataset.marks==='mark'`), 'bookmark marks');
   const mk = () =>
     js(
-      `['02 song.wav','04 clip.webm','05 b.wav'].map(n=>{const m=rowOf(n).querySelector('.pip-mk'),k=m.querySelector('.mk'),x=rowOf(n).querySelector('.mid-name').getBoundingClientRect();
+      `['02 song.wav','04 clip.webm','05 b.wav'].map(n=>{const m=rowOf(n).querySelector('.deck-mk'),k=m.querySelector('.mk'),x=rowOf(n).querySelector('.mid-name').getBoundingClientRect();
         return [k?[...k.querySelectorAll('svg')].map(s=>s.querySelector('use').getAttribute('href')+(s.classList.contains('sec')?':sec':'')).join()+(k.querySelector('b')?'#'+k.querySelector('b').textContent:''):'',
           k?W().getComputedStyle(k.querySelector('svg')).color:'',Math.round(x.left-rowOf(n).getBoundingClientRect().left),k?W().getComputedStyle(k).backgroundColor:''];})`,
     );
@@ -632,7 +637,7 @@ try {
   // 有书签标记的行不显示类型图标；没有标记的行在同一个位置显示类型图标。
   assert.deepEqual(
     await js(
-      `['02 song.wav','04 clip.webm','05 b.wav'].map(n=>{const r=rowOf(n),m=r.querySelector('.pip-mk');return [...r.querySelectorAll('.pip-mk>svg.i, :scope>svg.i')].map(s=>s.querySelector('use').getAttribute('href')).join()+'|'+m.classList.contains('marked');})`,
+      `['02 song.wav','04 clip.webm','05 b.wav'].map(n=>{const r=rowOf(n),m=r.querySelector('.deck-mk');return [...r.querySelectorAll('.deck-mk>svg.i, :scope>svg.i')].map(s=>s.querySelector('use').getAttribute('href')).join()+'|'+m.classList.contains('marked');})`,
     ),
     ['|true', '#i-film|false', '|true'],
     'A type icon only on rows without a mark',
@@ -653,7 +658,7 @@ try {
   await over('05 b.wav');
   assert.deepEqual(
     await js(
-      `(()=>{const r=rowOf('05 b.wav'),R=r.getBoundingClientRect(),n=r.querySelector('.mid-name').getBoundingClientRect(),a=r.querySelector('.pip-acts'),l=a.querySelector('[data-id="locate"]').getBoundingClientRect(),x=a.querySelector('[data-id="remove"]').getBoundingClientRect();
+      `(()=>{const r=rowOf('05 b.wav'),R=r.getBoundingClientRect(),n=r.querySelector('.mid-name').getBoundingClientRect(),a=r.querySelector('.deck-acts'),l=a.querySelector('[data-id="locate"]').getBoundingClientRect(),x=a.querySelector('[data-id="remove"]').getBoundingClientRect();
         return [Math.round(R.right-n.right)<=6,W().getComputedStyle(a).position,W().getComputedStyle(a).visibility,Math.round(x.left-l.right),Math.round(l.width),Math.round(R.right-x.right)<=4,W().getComputedStyle(a).backgroundImage.includes('gradient')];})()`,
     ),
     [true, 'absolute', 'visible', 0, 24, true, true],
@@ -667,10 +672,10 @@ try {
     ),
     1,
   );
-  await wait(() => js(`D().querySelectorAll('.pip-group').length===2`), 'book headings');
+  await wait(() => js(`D().querySelectorAll('.deck-group').length===2`), 'book headings');
   assert.deepEqual(
     await js(
-      `[[...D().querySelectorAll('.pip-group')].map(g=>${pos('g')}+':'+g.textContent),['02 song.wav','04 clip.webm','05 b.wav','02 tune.wav'].map(n=>${pos('rowOf(n)')}),rows().length,track()]`,
+      `[[...D().querySelectorAll('.deck-group')].map(g=>${pos('g')}+':'+g.textContent),['02 song.wav','04 clip.webm','05 b.wav','02 tune.wav'].map(n=>${pos('rowOf(n)')}),rows().length,track()]`,
     ),
     [['0:Alpha', '4:Beta'], [1, 2, 3, 5], 4, '04 clip.webm'],
     'A heading row before each book',
@@ -697,18 +702,18 @@ try {
     'video frame in the card',
   );
   assert.equal(await js(`D().querySelector('.fc:popover-open .fc-name').textContent`), '04 clip.webm');
-  await shotPip('pip-window-card');
+  await shotDeck('deck-window-card');
   assert.equal(await js(`!!document.querySelector('.fc .fc-thumb')`), false, 'Other file cards have no picture');
   await js(
-    `D().querySelector('.pip-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
+    `D().querySelector('.deck-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
   );
 
   // ---- 收藏列表：标题行的按钮打开菜单；「保存当前列表」就地输入名称（默认名），已收藏的列表点击即载入并播放，可就地改名、删除。
-  const favBtn = `pq('.pip-tools [data-id="fav"]')`,
-    menuOpen = `!!D().querySelector('.pip-menu:popover-open')`;
+  const favBtn = `pq('.deck-tools [data-id="fav"]')`,
+    menuOpen = `!!D().querySelector('.deck-menu:popover-open')`;
   assert.deepEqual(
     await js(
-      `[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
+      `[...D().querySelectorAll('.deck-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
     ),
     ['bookmark:Add bookmark', 'section:Mark range', 'pin:Pinned: controls'],
     'Title row: the name, then the two bookmark buttons and the pin (saying its current mode)',
@@ -717,7 +722,7 @@ try {
   await wait(() => js(menuOpen), 'favorites menu');
   assert.deepEqual(
     await js(
-      `(()=>{const m=pq('.pip-menu'),r=m.getBoundingClientRect();return [pq('.pp-add').getAttribute('aria-label'),pq('.pp-add').textContent,pq('.pp-add').disabled,pq('.pp-empty')?.textContent,r.left>=0&&r.top>=0&&r.right<=W().innerWidth&&r.bottom<=W().innerHeight];})()`,
+      `(()=>{const m=pq('.deck-menu'),r=m.getBoundingClientRect();return [pq('.pp-add').getAttribute('aria-label'),pq('.pp-add').textContent,pq('.pp-add').disabled,pq('.pp-empty')?.textContent,r.left>=0&&r.top>=0&&r.right<=W().innerWidth&&r.bottom<=W().innerHeight];})()`,
     ),
     ['Save the current list', '', false, 'No saved lists yet', true],
   );
@@ -745,7 +750,7 @@ try {
   assert.equal(await js(`pq('.pp-name input').value`), 'Alpha and more (2 books)', 'Default name');
   await js(`pq('.pp-name input').value='Mix';pq('.pp-name').requestSubmit()`);
   await wait(() => js(`D().querySelectorAll('.pp-row').length===1`), 'saved');
-  await shotPip('pip-window-menu');
+  await shotDeck('deck-window-menu');
   assert.deepEqual(
     await js(
       `[pq('.pp-row strong').textContent,pq('.pp-row small').textContent,JSON.stringify(mvCtx.media.queue.favorites.list().map(f=>[f.name,f.count]))]`,
@@ -775,7 +780,7 @@ try {
     [true, true, 'Saved list: Mix (modified)', true, true, 'true', '#i-check', 'modified · 4 files', true],
     'Changing the list marks it modified',
   );
-  await shotPip('pip-window-menu-modified');
+  await shotDeck('deck-window-menu-modified');
   // 载入：列表换成收藏的内容，从第一项开始播放，菜单收起；不再是「已修改」。
   await js(`pq('.pp-apply').click()`);
   await wait(
@@ -814,7 +819,7 @@ try {
     ['Leave the saved list (keep the current play list)', '#i-exit', true],
     'Right of "Save the current list" and "Blank list"',
   );
-  await shotPip('pip-window-menu-leave');
+  await shotDeck('deck-window-menu-leave');
   const listBefore = await js(listNow);
   await js(`${leaveBtn}.click()`);
   await wait(() => js(`!${favBtn}.classList.contains('on')`), 'left the saved list');
@@ -867,49 +872,49 @@ try {
   assert.ok((await js('rows().length')) < 50, 'Only the visible rows are rendered');
   // 装进普通容器（无头模式下画中画窗口的大小不受控制）：装好时滚到当前曲目，滚动时跟着换行。
   await js(
-    `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:420px;height:520px;z-index:50';document.body.append(box);window.view=mvCtx.pip.mount(box);`,
+    `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:420px;height:520px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);`,
   );
   await js('view.ready.then(frame).then(frame)');
-  const brow = (name) => `[...box.querySelectorAll('.pip-item')].find(r=>r.item.page.name==='${name}')`;
+  const brow = (name) => `[...box.querySelectorAll('.deck-item')].find(r=>r.item.page.name==='${name}')`;
   const long = await js(
-    `(()=>{const l=box.querySelector('.pip-list'),r=${brow('m250.wav')}?.getBoundingClientRect(),b=l.getBoundingClientRect();return {items:mvCtx.media.queue.items().length,rendered:box.querySelectorAll('.pip-item').length,inView:!!r&&r.top>=b.top-1&&r.bottom<=b.bottom+1,mid:!!r&&Math.abs(r.top+r.height/2-b.top-b.height/2)<=16,height:box.querySelector('.pip-rows').offsetHeight};})()`,
+    `(()=>{const l=box.querySelector('.deck-list'),r=${brow('m250.wav')}?.getBoundingClientRect(),b=l.getBoundingClientRect();return {items:mvCtx.media.queue.items().length,rendered:box.querySelectorAll('.deck-item').length,inView:!!r&&r.top>=b.top-1&&r.bottom<=b.bottom+1,mid:!!r&&Math.abs(r.top+r.height/2-b.top-b.height/2)<=16,height:box.querySelector('.deck-rows').offsetHeight};})()`,
   );
   assert.ok(
     long.items === 300 && long.rendered < 50 && long.inView && long.mid && long.height === 300 * 32,
     JSON.stringify(long),
   );
-  await shot('pip-panel-long');
-  await js(`box.querySelector('.pip-list').scrollTop=0`);
+  await shot('deck-panel-long');
+  await js(`box.querySelector('.deck-list').scrollTop=0`);
   await wait(() => js(`!!${brow('m000.wav')}&&!${brow('m250.wav')}`), 'rows follow the scroll');
   await js(`view.destroy();box.remove()`);
 
   // ---- 布局：装进普通容器（无头模式下画中画窗口的大小不受控制）。自上而下：内容区、标题行、操作面板；播放列表在右侧，默认收起。
-  await js(`mvCtx.pip.close()`);
+  await js(`mvCtx.deck.close()`);
   await js(`openBook('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha again');
   assert.ok(await js(`toPage('04 clip.webm')`));
   await tap('#reader .page[data-name="04 clip.webm"]');
   await wait(() => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`), 'clip');
   await js(
-    `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:480px;z-index:50;outline:1px solid red';document.body.append(box);window.view=mvCtx.pip.mount(box);mvCtx.media.stage.take(view.screen);`,
+    `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:480px;z-index:50;outline:1px solid red';document.body.append(box);window.view=mvCtx.deck.mount(box);mvCtx.media.stage.take(view.screen);`,
   );
   await js('view.ready.then(frame).then(frame)');
   const bq = (s) => `box.querySelector('${s}')`;
   const geo = () =>
     js(`(async()=>{await frame();await frame();const R=s=>{const r=box.querySelector(s).getBoundingClientRect();return [r.left-8,r.top-8,r.width,r.height].map(Math.round);};
       const st=s=>getComputedStyle(box.querySelector(s));
-      return {stage:R('.pip-stage'),head:R('.pip-head'),line:R('.pip-line'),tools:R('.pip-tools'),dock:R('.pip-dock'),side:R('.pip-side'),
-        sideOn:st('.pip-side').visibility==='visible',dockOn:st('.pip-dock').visibility==='visible',sideDocked:st('.pip-side').position!=='absolute'};})()`);
+      return {stage:R('.deck-stage'),head:R('.deck-head'),line:R('.deck-line'),tools:R('.deck-tools'),dock:R('.deck-bar'),side:R('.deck-side'),
+        sideOn:st('.deck-side').visibility==='visible',dockOn:st('.deck-bar').visibility==='visible',sideDocked:st('.deck-side').position!=='absolute'};})()`);
   let g = await geo();
   // 「固定」三段（一个按钮循环切换，按钮写当前段）：默认「底部固定」——功能栏常显在底部（占满宽度），列表收起，内容区在功能栏以上。
-  const pinOf = () => js(`${bq('.pip-pin')}.dataset.value`);
+  const pinOf = () => js(`${bq('.deck-pin')}.dataset.value`);
   const setPin = async (m) => {
-    for (let i = 0; i < 3 && (await pinOf()) !== m; i++) await js(`${bq('.pip-pin')}.click()`);
+    for (let i = 0; i < 3 && (await pinOf()) !== m; i++) await js(`${bq('.deck-pin')}.click()`);
     assert.equal(await pinOf(), m, 'Pin mode ' + m);
   };
   const pinLook = () =>
     js(
-      `[${bq('.pip-pin')}.dataset.value,${bq('.pip-pin')}.getAttribute('aria-label'),${bq('.pip-pin')}.title,${bq('.pip-pin use')}.getAttribute('href'),localStorage.getItem('mv2:pipPin')]`,
+      `[${bq('.deck-pin')}.dataset.value,${bq('.deck-pin')}.getAttribute('aria-label'),${bq('.deck-pin')}.title,${bq('.deck-pin use')}.getAttribute('href'),localStorage.getItem('mv2:deckPin')]`,
     );
   assert.deepEqual(
     [g.dockOn, g.sideOn, g.sideDocked, g.dock[1] + g.dock[3], g.stage[3] === g.dock[1], g.stage[2], g.dock[2]],
@@ -917,7 +922,7 @@ try {
     'Controls pinned by default, the list folded ' + JSON.stringify(g),
   );
   assert.deepEqual(await pinLook(), ['bar', 'Pinned: controls', 'Pinned: controls', '#i-pin-bar', null]);
-  assert.deepEqual(await js(`[...${bq('.pip-tools')}.querySelectorAll('[data-id]')].map(b=>b.dataset.id)`), [
+  assert.deepEqual(await js(`[...${bq('.deck-tools')}.querySelectorAll('[data-id]')].map(b=>b.dataset.id)`), [
     'prev',
     'next',
     'scope',
@@ -929,15 +934,15 @@ try {
     'fav',
   ]);
   assert.equal(
-    await js(`!!${bq('.pip-dock [data-id="locate"]')}||!!${bq('[data-id="list"]')}||!!${bq('[data-id="dock"]')}`),
+    await js(`!!${bq('.deck-bar [data-id="locate"]')}||!!${bq('[data-id="list"]')}||!!${bq('[data-id="dock"]')}`),
     false,
   );
   const move = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8 + x, y: 8 + y });
   // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组（含音量）在行内居中；
   // 「固定」比按钮行的按钮小一号，离上缘、右缘都是内边距；音量与按钮行的按钮同一规格，紧挨在合并进度条按钮右边。
   const align = () =>
-    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.pip-dock'),h=R('.pip-head'),n=R('.pip-name .name-btn'),p=R('.pip-pin'),pl=R('.pip-play'),pv=R('.pip-tools [data-id="prev"]'),fv=R('.pip-tools [data-id="fav"]'),fl=R('.pip-tools [data-id="filter"]'),sf=R('.pip-tools [data-id="sortFiles"]'),tm=R('.pip-time'),sc=R('.pip-tools [data-id="merge"]');
-      const vb=R('.pip-vol');
+    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.deck-bar'),h=R('.deck-head'),n=R('.deck-name .name-btn'),p=R('.deck-pin'),pl=R('.deck-play'),pv=R('.deck-tools [data-id="prev"]'),fv=R('.deck-tools [data-id="fav"]'),fl=R('.deck-tools [data-id="filter"]'),sf=R('.deck-tools [data-id="sortFiles"]'),tm=R('.deck-time'),sc=R('.deck-tools [data-id="merge"]');
+      const vb=R('.deck-vol');
       const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-p.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
         nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-sf.right),groups:fl.left-vb.right>8,bottom:r(d.bottom-fv.bottom),
         midCentred:Math.abs((pv.left+vb.right)/2-(d.left+d.right)/2)<1.5,vol:[r(vb.width),r(vb.height),r(vb.left-sc.right),r(vb.top-sc.top)]};})()`);
@@ -959,7 +964,7 @@ try {
     },
     'One padding for the three rows',
   );
-  await shot('pip-panel-pin-bar');
+  await shot('deck-panel-pin-bar');
   // 功能栏的高度范围内靠近右缘不弹出列表（功能栏最右的按钮点得到）；在上部靠近右缘才弹出，只盖住功能栏以上的部分。
   await move(470, 470);
   await delay(500);
@@ -974,20 +979,20 @@ try {
     'The list floats over the content above the pinned controls ' + JSON.stringify(g),
   );
   // 「已完全显示」（.revealed）在淡入结束之后才成立。
-  await wait(() => js(`${bq('.pip-side')}.classList.contains('revealed')`), 'revealed after the fade');
-  await shot('pip-panel-list-peek');
+  await wait(() => js(`${bq('.deck-side')}.classList.contains('revealed')`), 'revealed after the fade');
+  await shot('deck-panel-list-peek');
   // 列表已浮出时，指针在列表上移动不收起。
   await move(360, 300);
   await delay(500);
   assert.ok((await geo()).sideOn, 'Stays while the pointer is on it');
   await move(100, 200);
   await wait(async () => !(await geo()).sideOn, 'folds away when the pointer leaves');
-  assert.equal(await js(`${bq('.pip-side')}.classList.contains('revealed')`), false, 'Not revealed once it folds');
+  assert.equal(await js(`${bq('.deck-side')}.classList.contains('revealed')`), false, 'Not revealed once it folds');
   // 「底部和播放列表固定」：功能栏横向占满面板底部，列表停靠在右侧、只占功能栏以上的高度（内容区在它左边）；状态记住。普通容器里不调整窗口大小。
   await js(
     `window.__resized=0;window.resizeBy=(()=>{const f=window.resizeBy;return (...a)=>{__resized++;return f.apply(window,a);};})()`,
   );
-  await js(`${bq('.pip-pin')}.click()`);
+  await js(`${bq('.deck-pin')}.click()`);
   await wait(async () => (await geo()).sideDocked, 'both pinned');
   g = await geo();
   assert.deepEqual(
@@ -1015,7 +1020,7 @@ try {
     '"all"',
   ]);
   assert.deepEqual(
-    await js(`[__resized,${bq('.pip-side')}.classList.contains('revealed')]`),
+    await js(`[__resized,${bq('.deck-side')}.classList.contains('revealed')]`),
     [0, true],
     'No window resizing in a plain container; docked counts as revealed',
   );
@@ -1030,10 +1035,10 @@ try {
   await wait(async () => (await align()).midCentred, 'the middle group centred when wide enough');
   await js(`box.style.width='480px'`);
   await wait(async () => !(await align()).midCentred, 'back to 480px');
-  await shot('pip-panel-pinned');
+  await shot('deck-panel-pinned');
   // 「全部隐藏」：两者都收起，内容区占满；指针在功能栏上时功能栏保持浮出，移开淡出。
   await move(100, 100);
-  await js(`${bq('.pip-pin')}.click()`);
+  await js(`${bq('.deck-pin')}.click()`);
   await move(100, 110);
   await wait(async () => !(await geo()).dockOn, 'all hidden: the controls fade out');
   g = await geo();
@@ -1048,11 +1053,11 @@ try {
   g = await geo();
   assert.deepEqual([g.dock[1] + g.dock[3], g.dock[1] > g.stage[1], g.stage[3]], [480, true, 480], 'Over the content');
   assert.equal(
-    await js(`getComputedStyle(box.querySelector('.pip')).getPropertyValue('--dock-h')`),
+    await js(`getComputedStyle(box.querySelector('.deck')).getPropertyValue('--dock-h')`),
     g.dock[3] + 'px',
     'Subtitles make room for the floating controls',
   );
-  await shot('pip-panel-dock-peek');
+  await shot('deck-panel-dock-peek');
   await move(100, 420);
   await delay(100);
   assert.ok((await geo()).dockOn, 'Stays while the pointer is on it');
@@ -1073,7 +1078,7 @@ try {
   await move(100, 470);
   await wait(async () => (await geo()).dockOn, 'up once more');
   // 再按一次回到「底部固定」（循环）。
-  await js(`${bq('.pip-pin')}.click()`);
+  await js(`${bq('.deck-pin')}.click()`);
   g = await geo();
   assert.deepEqual(
     [g.dockOn, g.dock[1] === g.stage[3], g.sideDocked, await pinOf()],
@@ -1098,9 +1103,9 @@ try {
   });
   for (let x = 100; x <= 180; x += 20)
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: 8 + x, y: 8 + 151 });
-  await wait(() => js(`!${bq('.pip-stage>.mv-hud')}.hidden`), 'hint in the panel');
+  await wait(() => js(`!${bq('.deck-stage>.mv-hud')}.hidden`), 'hint in the panel');
   assert.deepEqual(
-    await js(`[${bq('.pip-stage>.mv-hud')}.textContent,document.querySelector('body>.mv-hud').hidden]`),
+    await js(`[${bq('.deck-stage>.mv-hud')}.textContent,document.querySelector('body>.mv-hud').hidden]`),
     ['+0:02 → 0:03', true],
     'The hint shows in the panel, not in the main window',
   );
@@ -1122,11 +1127,11 @@ try {
   // 弹出层（popover，在 top layer、按窗口夹住位置，ui/hoverpop.mjs）不算在内。
   const fit = (w, h) =>
     js(`(async()=>{box.style.width='${w}px';box.style.height='${h}px';await frame();await frame();const b=box.getBoundingClientRect(),out=[];
-      for(const el of box.querySelectorAll('*')){const r=el.getBoundingClientRect();if(!r.width&&!r.height)continue;if(el.closest('.pip-rows')&&!el.closest('.pip-list'))continue;if(el.closest('[popover]'))continue;
-        const clip=el.closest('.pip-list');const c=clip&&el!==clip?clip.getBoundingClientRect():b;
+      for(const el of box.querySelectorAll('*')){const r=el.getBoundingClientRect();if(!r.width&&!r.height)continue;if(el.closest('.deck-rows')&&!el.closest('.deck-list'))continue;if(el.closest('[popover]'))continue;
+        const clip=el.closest('.deck-list');const c=clip&&el!==clip?clip.getBoundingClientRect():b;
         if(r.left<c.left-0.5||r.right>c.right+0.5||(!clip||el===clip)&&(r.top<c.top-0.5||r.bottom>c.bottom+0.5))out.push(el.className.baseVal??el.className);}
       const st=s=>getComputedStyle(box.querySelector(s));
-      return {out:[...new Set(out)],docked:st('.pip-side').position!=='absolute',tools:st('.pip-tools').display!=='none',head:st('.pip-head').display!=='none'};})()`);
+      return {out:[...new Set(out)],docked:st('.deck-side').position!=='absolute',tools:st('.deck-tools').display!=='none',head:st('.deck-head').display!=='none'};})()`);
   for (const mode of ['none', 'bar', 'all']) {
     await setPin(mode);
     for (const [w, h] of [
@@ -1144,7 +1149,7 @@ try {
       assert.deepEqual([f.tools, f.head], [h > 200, h > 140], 'Rows fold away at ' + w + '×' + h);
     }
   }
-  await shot('pip-panel-600x900');
+  await shot('deck-panel-600x900');
   // ---- 列表宽度：拖动左边缘的手柄调节（停靠与浮出共用一个宽度，记住）；停靠时拖不到让内容区少于最小宽度（不会因此变成浮出）；
   // 聚焦手柄后 ← → 每次 16px。
   await js(`box.style.width='480px';box.style.height='480px'`);
@@ -1153,7 +1158,7 @@ try {
   assert.deepEqual([g.sideDocked, g.side[2]], [true, 220], 'Docked at the default width');
   const gripAt = () =>
     js(
-      `(()=>{const r=${bq('.pip-grip')}.getBoundingClientRect(),s=${bq('.pip-side')}.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,s.right];})()`,
+      `(()=>{const r=${bq('.deck-grip')}.getBoundingClientRect(),s=${bq('.deck-side')}.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,s.right];})()`,
     );
   const dragGrip = async (toX) => {
     const [x, y] = await gripAt();
@@ -1179,14 +1184,14 @@ try {
   let [gx, , sideRight] = await gripAt();
   assert.deepEqual(
     await js(
-      `[${bq('.pip-grip')}.getAttribute('role'),getComputedStyle(${bq('.pip-grip')}).cursor,${bq('.pip-grip')}.getAttribute('aria-label')]`,
+      `[${bq('.deck-grip')}.getAttribute('role'),getComputedStyle(${bq('.deck-grip')}).cursor,${bq('.deck-grip')}.getAttribute('aria-label')]`,
     ),
     ['separator', 'col-resize', 'Play list width'],
   );
   await dragGrip(sideRight - 260);
   g = await geo();
   assert.deepEqual(
-    [g.side[2], g.stage[2], g.dock[2], g.sideDocked, await js(`localStorage.getItem('mv2:pipSide')`)],
+    [g.side[2], g.stage[2], g.dock[2], g.sideDocked, await js(`localStorage.getItem('mv2:deckSide')`)],
     [260, 220, 480, true, '260'],
     'Dragging the edge widens the docked list, the content gives way ' + JSON.stringify(g),
   );
@@ -1194,20 +1199,20 @@ try {
   await dragGrip(gx - 150);
   g = await geo();
   assert.deepEqual([g.side[2], g.stage[2], g.sideDocked], [280, 200, true], 'Docked: the content keeps its minimum');
-  await shot('pip-panel-wide-list');
+  await shot('deck-panel-wide-list');
   await js(
-    `${bq('.pip-grip')}.focus();${bq('.pip-grip')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}))`,
+    `${bq('.deck-grip')}.focus();${bq('.deck-grip')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}))`,
   );
   g = await geo();
   assert.deepEqual(
-    [g.side[2], await js(`localStorage.getItem('mv2:pipSide')`)],
+    [g.side[2], await js(`localStorage.getItem('mv2:deckSide')`)],
     [264, '280'],
     '→ narrows it by 16px; only saved once the key is released',
   );
-  await js(`${bq('.pip-grip')}.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowRight',bubbles:true}))`);
-  assert.equal(await js(`localStorage.getItem('mv2:pipSide')`), '264', 'Saved on key up');
+  await js(`${bq('.deck-grip')}.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowRight',bubbles:true}))`);
+  assert.equal(await js(`localStorage.getItem('mv2:deckSide')`), '264', 'Saved on key up');
   // 浮出时用同一个宽度。
-  await js(`${bq('.pip-grip')}.blur();${bq('.pip-pin')}.click()`);
+  await js(`${bq('.deck-grip')}.blur();${bq('.deck-pin')}.click()`);
   await move(470, 200);
   await wait(async () => (await geo()).sideOn, 'the list floats out');
   g = await geo();
@@ -1218,7 +1223,7 @@ try {
   await wait(async () => (await geo()).sideDocked, 'pinned again');
   [gx, , sideRight] = await gripAt();
   await dragGrip(sideRight - 220);
-  assert.deepEqual([(await geo()).side[2], await js(`localStorage.getItem('mv2:pipSide')`)], [220, '220']);
+  assert.deepEqual([(await geo()).side[2], await js(`localStorage.getItem('mv2:deckSide')`)], [220, '220']);
   await setPin('none');
   await js(`view.destroy();box.remove()`);
   assert.equal(
@@ -1232,7 +1237,7 @@ try {
   await wait(() => js(`track()==='04 clip.webm'&&mvCtx.media.queue.playing()`), 'the clip is the track again');
   await js('reader.focus()');
   await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.pip-screen video')`), 'clip in the window');
+  await wait(() => js(`!!pq('.deck-screen video')`), 'clip in the window');
   assert.deepEqual(
     await js(`[__asks.length>1,__asks.every(a=>a.width===520&&a.height===400),D().title]`),
     [true, true, 'MangaView - Player'],
@@ -1240,14 +1245,14 @@ try {
   );
   assert.deepEqual(
     await js(
-      `(()=>{const r=pq('.pip').getBoundingClientRect();return [Math.round(r.width)===W().innerWidth,Math.round(r.height)===W().innerHeight,D().scrollingElement.scrollHeight<=W().innerHeight,D().scrollingElement.scrollWidth<=W().innerWidth];})()`,
+      `(()=>{const r=pq('.deck').getBoundingClientRect();return [Math.round(r.width)===W().innerWidth,Math.round(r.height)===W().innerHeight,D().scrollingElement.scrollHeight<=W().innerHeight,D().scrollingElement.scrollWidth<=W().innerWidth];})()`,
     ),
     [true, true, true, true],
   );
-  // 真实窗口里切换「固定」：在点击的手势里调用窗口的 resizeBy，使画面大小不变（core/pip.mjs pinResize：功能栏固定 / 浮出时高度加减功能栏高，
+  // 真实窗口里切换「固定」：在点击的手势里调用窗口的 resizeBy，使画面大小不变（core/deck.mjs pinResize：功能栏固定 / 浮出时高度加减功能栏高，
   // 列表停靠 / 浮出时宽度加减列表宽〔列表会停靠时〕），等窗口的 resize（或超时）再切换布局；被拒绝时照常切换、不报错。
   // 无头模式下窗口大小不受控，这里只断言调用与退回路径。这时处于「全部隐藏」（上面最后的选择）。
-  const pipJs = async (expression) => {
+  const deckJs = async (expression) => {
     const t = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
       (x) => x.type === 'page' && x.url === 'about:blank',
     );
@@ -1267,30 +1272,30 @@ try {
     return out;
   };
   await js(
-    `window.__rz=[];(()=>{const w=W(),f=w.resizeBy;w.resizeBy=function(dw,dh){__rz.push([dw,dh,w.innerWidth,pq('.pip-dock').offsetHeight,navigator.userActivation&&w.navigator.userActivation.isActive]);return f.call(this,dw,dh);};})()`,
+    `window.__rz=[];(()=>{const w=W(),f=w.resizeBy;w.resizeBy=function(dw,dh){__rz.push([dw,dh,w.innerWidth,pq('.deck-bar').offsetHeight,navigator.userActivation&&w.navigator.userActivation.isActive]);return f.call(this,dw,dh);};})()`,
   );
   const isPinned = (dock, list) =>
-    js(`pq('.pip').classList.contains('pinned')===${dock}&&pq('.pip').classList.contains('list-pinned')===${list}`);
+    js(`pq('.deck').classList.contains('pinned')===${dock}&&pq('.deck').classList.contains('list-pinned')===${list}`);
   assert.ok(await isPinned(false, false), 'All hidden in the real window');
-  await pipJs(`document.querySelector('.pip-pin').click()`);
+  await deckJs(`document.querySelector('.deck-pin').click()`);
   await wait(() => isPinned(true, false), 'controls pinned in the real window');
   let rz = await js('__rz');
   assert.equal(rz.length, 1, 'resizeBy once');
   assert.deepEqual(rz[0].slice(0, 2), [0, rz[0][3]], 'Grows by the controls');
   assert.equal(rz[0][4], true, 'Called within the click (user activation)');
-  await pipJs(`document.querySelector('.pip-pin').click()`);
+  await deckJs(`document.querySelector('.deck-pin').click()`);
   await wait(() => isPinned(true, true), 'both pinned in the real window');
   rz = await js('__rz');
   assert.deepEqual(rz[1].slice(0, 2), [rz[1][2] >= 200 ? 220 : 0, 0], 'Grows by the list');
-  await pipJs(`document.querySelector('.pip-pin').click()`);
+  await deckJs(`document.querySelector('.deck-pin').click()`);
   await wait(() => isPinned(false, false), 'all hidden again in the real window');
   rz = await js('__rz');
   assert.deepEqual(rz[2].slice(0, 2), [rz[2][2] >= 420 ? -220 : 0, -rz[2][3]], 'Shrinks back');
   // 浏览器拒绝调整：照常切换布局（内容区让出空间），不报错。
   await js(`W().resizeBy=()=>{throw new (W().DOMException)('no','NotAllowedError');}`);
-  await js(`pq('.pip-pin').click()`);
+  await js(`pq('.deck-pin').click()`);
   await wait(() => isPinned(true, false), 'controls pinned without resizing');
-  await js(`pq('.pip-pin').click()`);
+  await js(`pq('.deck-pin').click()`);
   await wait(() => isPinned(true, true), 'both pinned without resizing');
   await js(`delete W().resizeBy`);
 
@@ -1298,8 +1303,8 @@ try {
   assert.ok(await js(`toPage('02 song.wav')`));
   await tap('#reader .page[data-name="02 song.wav"] .mv-head');
   await wait(() => js(`track()==='02 song.wav'&&!elOf('02 song.wav').paused`), 'song');
-  await js(`mvCtx.media.stage.take(pq('.pip-screen'))`);
-  await wait(() => js(`!!pq('.pip-screen audio')`), 'song in the window');
+  await js(`mvCtx.media.stage.take(pq('.deck-screen'))`);
+  await wait(() => js(`!!pq('.deck-screen audio')`), 'song in the window');
   await js(`watchLoads('02 song.wav')`);
   t0 = await js(`elOf('02 song.wav').currentTime`);
   await js(`W().close()`);
@@ -1312,11 +1317,11 @@ try {
     [true, false, true, 0, null],
     'Back in the page, still playing',
   );
-  await wait(async () => !(await pipLook()).pressed, 'entry released after closing');
+  await wait(async () => !(await deckLook()).pressed, 'entry released after closing');
 
   // ---- 另一个 MangaView 窗口再开画中画：浏览器关掉这个窗口的，这里收回画面、继续后台播放。
   await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.pip-screen audio')`), 'open again');
+  await wait(() => js(`!!pq('.deck-screen audio')`), 'open again');
   const other = await cdp('Target.createTarget', { url: origin });
   const list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
   const ws2 = new WebSocket(list.find((t) => t.id === other.targetId).webSocketDebuggerUrl);
@@ -1405,10 +1410,10 @@ try {
   assert.equal(await js('!!documentPictureInPicture.window'), false, 'Reloading closes it');
 
   // ---- 不支持的浏览器：不显示任何入口，Z 无作用，其余照常。
-  await js(`sessionStorage.noPip='1'`);
+  await js(`sessionStorage.noDeck='1'`);
   await cdp('Page.reload');
   await wait(() => js(`!!window.mvCtx&&bookTitle.textContent==='Alpha'`), 'reloaded without the API');
-  assert.equal(await js('mvCtx.pip.supported'), false);
+  assert.equal(await js('mvCtx.deck.supported'), false);
   await js(MEDIA_FIXTURES);
   await js(
     `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');`,
@@ -1424,8 +1429,12 @@ try {
   );
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py });
   await wait(() => js("!!document.querySelector('.mp:popover-open')"), 'media panel opens');
-  assert.equal(await js(`document.querySelector('.mp [data-id="mp-pip"]').hidden`), true, 'No pip button in the panel');
-  assert.equal(await js(`document.querySelectorAll('#reader .mv-x[data-control="pip"]').length`), 0, 'No card button');
+  assert.equal(
+    await js(`document.querySelector('.mp [data-id="mp-deck"]').hidden`),
+    true,
+    'No deck button in the panel',
+  );
+  assert.equal(await js(`document.querySelectorAll('#reader .mv-x[data-control="deck"]').length`), 0, 'No card button');
   await key('b', 'KeyB', 66);
   await wait(() => js('shelf.open&&document.querySelectorAll("#books .book").length>0'), 'shelf without the API');
   assert.equal(await js(`document.querySelectorAll('#books .queue-add').length`), 0, 'No add-to-list button');
@@ -1433,8 +1442,8 @@ try {
   await js('reader.focus()');
   await key('z', 'KeyZ', 90);
   await delay(200);
-  assert.equal(await js('!!mvCtx.pip.window()'), false);
-  await js(`delete sessionStorage.noPip`);
+  assert.equal(await js('!!mvCtx.deck.window()'), false);
+  await js(`delete sessionStorage.noDeck`);
   t.pass(
     'picture-in-picture: entries (file bar, audio card, Z; image only opens; again closes; hidden without the API), moving the picture without reload or pause, the placeholder both ways, clicks in the reader, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters synced with prefs (the old book value reads as the list) with the filter pop, no fold mode button (the merge button follows the scope button), keys in the window, the volume button (the same component as on the control bar: wheel, mute, panel in the window, hints in the window), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row with the pin, the volume right of the merge button, centred buttons when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), the window size (saved after resizing, the same request every time in a tab), a fixed window title, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards, closing by the user, by another window and by reloading',
   );

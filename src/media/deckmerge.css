@@ -1,24 +1,24 @@
-/* 合并进度条的选项弹出层（pipmerge.mjs）：画中画面板与主窗口的媒体功能面板（mediapanel.mjs）共用；按钮上的读时长小进度在 pipview.css / mediapanel.css。
+/* 合并进度条的选项弹出层（deckmerge.mjs）：画中画面板与主窗口的媒体功能面板（mediapanel.mjs）共用；按钮上的读时长小进度在 deckview.css / mediapanel.css。
    弹出层是 popover（top layer），竖排：说明、时长预设一排、「强制切分」开关、读取时长的说明。 */
-.pip-pop.pip-merge-pop:popover-open {
+.deck-pop.deck-merge-pop:popover-open {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
   padding: 8px;
 }
-.pip-merge-head,
-.pip-merge-note {
+.deck-merge-head,
+.deck-merge-note {
   color: var(--muted);
   font-size: 11.5px;
   user-select: none;
 }
-.pip-merge-mins {
+.deck-merge-mins {
   display: flex;
   gap: 2px;
 }
-.pip-merge-min,
-.pip-merge-force {
+.deck-merge-min,
+.deck-merge-force {
   min-width: 34px;
   height: 30px;
   padding: 0 6px;
@@ -32,23 +32,23 @@
   cursor: pointer;
   user-select: none;
 }
-.pip-merge-force {
+.deck-merge-force {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.pip-merge-force .i {
+.deck-merge-force .i {
   width: 16px;
   height: 16px;
 }
-.pip-merge-min:hover,
-.pip-merge-force:hover,
-.pip-merge-min:focus-visible,
-.pip-merge-force:focus-visible {
+.deck-merge-min:hover,
+.deck-merge-force:hover,
+.deck-merge-min:focus-visible,
+.deck-merge-force:focus-visible {
   background: rgba(255, 255, 255, 0.08);
 }
-.pip-merge-min[aria-pressed='true'],
-.pip-merge-force[aria-pressed='true'] {
+.deck-merge-min[aria-pressed='true'],
+.deck-merge-force[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent-hi);
   font-weight: 600;

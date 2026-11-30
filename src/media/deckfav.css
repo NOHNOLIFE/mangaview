@@ -1,13 +1,13 @@
-/* 画中画面板的收藏列表菜单（pipfav.mjs）：popover，贴着按钮行最右的「收藏列表」按钮；限高时在菜单里滚动。
+/* 画中画面板的收藏列表菜单（deckfav.mjs）：popover，贴着按钮行最右的「收藏列表」按钮；限高时在菜单里滚动。
    菜单里面的样式是书架预设共用的 ui/presetmenu.css（.pp-*），这里只有按钮的状态与弹出层的盒子。
    当前收藏：按钮为强调色（.on），已修改时右上角一个强调色圆点（.modified，与书架的预设按钮相同）；菜单里那一项打勾、图标为强调色。 */
-.pip .pip-tools-end [data-id='fav'] {
+.deck .deck-tools-end [data-id='fav'] {
   position: relative;
 }
-.pip .pip-tools-end [data-id='fav'].on {
+.deck .deck-tools-end [data-id='fav'].on {
   color: var(--accent);
 }
-.pip-tools-end [data-id='fav'].modified::after {
+.deck-tools-end [data-id='fav'].modified::after {
   content: '';
   position: absolute;
   top: 4px;
@@ -17,14 +17,14 @@
   border-radius: 50%;
   background: var(--accent);
 }
-.pip-menu {
+.deck-menu {
   width: min(280px, calc(100vw - 12px));
   padding: 6px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.pip-menu:popover-open {
+.deck-menu:popover-open {
   display: flex;
   flex-direction: column;
   gap: 4px;

@@ -1,4 +1,4 @@
-// 标题行 + 播放行：文件栏（reader/filebar.mjs）与画中画功能栏（media/pipview.mjs）共用的同一个组件。
+// 标题行 + 播放行：文件栏（reader/filebar.mjs）与画中画功能栏（media/deckview.mjs）共用的同一个组件。
 // - 标题行（.tb-head）：文件名在行的正中（只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
 //   视频、音频的文件名是跟随按钮（ui/names.mjs followName：文件名 + 图钉，点击 / Enter 开 / 关跟随，即 ctx.media.follow，媒体功能面板的头部是同一个按钮），
 //   图片是可选中的文字 fileName），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：

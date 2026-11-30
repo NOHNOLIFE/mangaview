@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { openBrowser } from './harness.mjs';
 
 const t = await openBrowser({
-  name: 'pipstage',
+  name: 'deckstage',
   size: '1280,900',
   autoplay: true,
   media: true,
@@ -53,11 +53,11 @@ try {
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
-    window.W=()=>mvCtx.pip.window();window.D=()=>W()?.document??null;
+    window.W=()=>mvCtx.deck.window();window.D=()=>W()?.document??null;
     window.pq=s=>D()?.querySelector(s)??null;
     window.pkey=(key,code,type='keydown')=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true}));
     window.mainHud=()=>document.querySelector('body>.mv-hud');
-    window.hudOf=root=>{const h=root.querySelector('.pip-stage>.mv-hud');return h&&!h.hidden?h.querySelector('.mv-hud-text').textContent:null;};`);
+    window.hudOf=root=>{const h=root.querySelector('.deck-stage>.mv-hud');return h&&!h.hidden?h.querySelector('.mv-hud-text').textContent:null;};`);
   const mouse = (type, x, y, button = 'left') =>
     cdp('Input.dispatchMouseEvent', {
       type,
@@ -77,31 +77,31 @@ try {
   await js(`mvCtx.media.queue.toggle()`);
   await wait(() => paused(CLIP), 'paused');
   await js(
-    `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:480px;z-index:50';document.body.append(box);window.view=mvCtx.pip.mount(box);mvCtx.media.stage.take(view.screen);`,
+    `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:480px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);mvCtx.media.stage.take(view.screen);`,
   );
   await js('view.ready.then(frame).then(frame)');
-  // 「全部隐藏」：功能栏浮出时盖在内容区上（字幕让到它上面），下面按这一段断言（默认的「底部固定」见 pip.browser.mjs）。
+  // 「全部隐藏」：功能栏浮出时盖在内容区上（字幕让到它上面），下面按这一段断言（默认的「底部固定」见 deck.browser.mjs）。
   await js(
-    `(async()=>{const b=box.querySelector('.pip-pin');for(let i=0;i<3&&b.dataset.value!=='none';i++){b.click();await new Promise(r=>setTimeout(r));}})()`,
+    `(async()=>{const b=box.querySelector('.deck-pin');for(let i=0;i<3&&b.dataset.value!=='none';i++){b.click();await new Promise(r=>setTimeout(r));}})()`,
   );
   await mouse('mouseMoved', 8 + 100, 8 + 100);
-  await wait(() => js(`getComputedStyle(box.querySelector('.pip-dock')).visibility==='hidden'`), 'all hidden');
+  await wait(() => js(`getComputedStyle(box.querySelector('.deck-bar')).visibility==='hidden'`), 'all hidden');
   await js(`elOf('${CLIP}').currentTime=1`);
   await at(CLIP, 1);
   const top = await js('reader.scrollTop');
   const B = (x, y) => [8 + x, 8 + y]; // 容器内坐标 → 页面坐标
-  const dockShown = () => js(`getComputedStyle(box.querySelector('.pip-dock')).visibility==='visible'`);
+  const dockShown = () => js(`getComputedStyle(box.querySelector('.deck-bar')).visibility==='visible'`);
 
   // ---- 字幕：字号随内容区宽度（6cqw，约为原来的 1.2 倍），离内容区底部 max(20px, 8%)；浮出的功能栏盖住时让到它上面。
   await wait(() => js(`!!box.querySelector('.mv-screen .mv-cue:not([hidden])')`), 'subtitle shown');
   const subs = () =>
-    js(`(async()=>{await frame();const s=box.querySelector('.pip-stage').getBoundingClientRect(),c=box.querySelector('.mv-screen .mv-cue'),r=c.getBoundingClientRect(),d=box.querySelector('.pip-dock').getBoundingClientRect();
+    js(`(async()=>{await frame();const s=box.querySelector('.deck-stage').getBoundingClientRect(),c=box.querySelector('.mv-screen .mv-cue'),r=c.getBoundingClientRect(),d=box.querySelector('.deck-bar').getBoundingClientRect();
       return {gap:s.bottom-r.bottom,want:Math.max(20,s.height*0.08),font:parseFloat(getComputedStyle(c).fontSize),width:s.width,dockTop:d.top,bottom:r.bottom,text:c.textContent};})()`);
   let s = await subs();
   assert.equal(s.text, 'Hello there');
   assert.ok(Math.abs(s.gap - s.want) < 1, 'Subtitles sit max(20px, 8%) above the bottom ' + JSON.stringify(s));
   assert.ok(Math.abs(s.font - s.width * 0.06) < 0.5 && s.font > 26, 'Larger subtitles ' + JSON.stringify(s));
-  await shot('pipstage-subtitles');
+  await shot('deckstage-subtitles');
   await mouse('mouseMoved', ...B(100, 470));
   await wait(dockShown, 'controls float out');
   await delay(300); // 字幕上移的过渡
@@ -116,7 +116,7 @@ try {
     const [x, y] = await js(
       where === 'cue'
         ? `(()=>{const r=box.querySelector('.mv-screen .mv-cue').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`
-        : `(()=>{const r=box.querySelector('.pip-stage').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/3];})()`,
+        : `(()=>{const r=box.querySelector('.deck-stage').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/3];})()`,
     );
     await mouse('mousePressed', x, y, button);
     const texts = new Set();
@@ -167,18 +167,18 @@ try {
     js(`(()=>{const h=${sel},c=getComputedStyle(h),i=getComputedStyle(h.querySelector('.i')),f=parseFloat(c.fontSize),px=v=>Math.round(parseFloat(v)/f*100)/100;
       return {border:c.borderTopWidth+' '+c.borderTopStyle+' '+c.borderTopColor,bg:c.backgroundColor,shadow:c.boxShadow,weight:c.fontWeight,radius:px(c.borderTopLeftRadius),
         pad:[px(c.paddingTop),px(c.paddingLeft)],gap:px(c.columnGap),icon:[px(i.width),i.color],bar:px(getComputedStyle(h.querySelector('.mv-hud-bar')).width)};})()`);
-  const pipHud = `box.querySelector('.pip-stage>.mv-hud')`;
+  const deckHud = `box.querySelector('.deck-stage>.mv-hud')`;
   const mainLook = await look('mainHud()');
-  assert.deepEqual(await look(pipHud), mainLook, 'The same hint as in the main window');
+  assert.deepEqual(await look(deckHud), mainLook, 'The same hint as in the main window');
   const place = () =>
-    js(`(()=>{const s=box.querySelector('.pip-stage').getBoundingClientRect(),h=box.querySelector('.pip-stage>.mv-hud'),r=h.getBoundingClientRect();
+    js(`(()=>{const s=box.querySelector('.deck-stage').getBoundingClientRect(),h=box.querySelector('.deck-stage>.mv-hud'),r=h.getBoundingClientRect();
       return {mid:Math.abs((r.left+r.right)/2-(s.left+s.right)/2)<1,top:Math.round((r.top-s.top)/s.height*100),inside:r.left>=s.left&&r.right<=s.right&&r.top>=s.top&&r.bottom<=s.bottom,font:parseFloat(getComputedStyle(h).fontSize)};})()`);
   assert.deepEqual(
     await place(),
     { mid: true, top: 18, inside: true, font: 14 },
     'Upper middle of the content, full size',
   );
-  await shot('pipstage-hud');
+  await shot('deckstage-hud');
   await mouse('mouseReleased', ...B(140, 151));
   await at(CLIP, 2);
   await delay(300);
@@ -204,8 +204,8 @@ try {
   for (let x = 60; x <= 140; x += 20) await mouse('mouseMoved', ...B(x, 101));
   await wait(() => js('hudOf(box)!==null'), 'hint in the small panel');
   assert.deepEqual(await place(), { mid: true, top: 18, inside: true, font: 11 }, 'Scaled down with the content');
-  assert.deepEqual(await look(pipHud), mainLook, 'Same proportions');
-  await shot('pipstage-hud-small');
+  assert.deepEqual(await look(deckHud), mainLook, 'Same proportions');
+  await shot('deckstage-hud-small');
   await key('Escape', 'Escape', 27);
   await mouse('mouseReleased', ...B(140, 101));
   await delay(300);
@@ -214,7 +214,7 @@ try {
   await js('frame().then(frame)');
 
   // ---- 时间处的快退 / 快进（键盘点按一次 2 秒）：提示同样在面板里。
-  await js(`box.querySelector('.pip-time .mv-step[data-d="1"]').click()`);
+  await js(`box.querySelector('.deck-time .mv-step[data-d="1"]').click()`);
   assert.deepEqual(
     [await js('hudOf(box)'), await js('mainHud().hidden')],
     ['+0:02 → 0:04', true],
@@ -225,7 +225,7 @@ try {
   // ---- 音频：没有字幕可显示时画中画里不显示音柱（字幕区空着）；单击整个内容区（图上）播放 / 暂停。
   await js(`(()=>{const q=mvCtx.media.queue;q.play(q.items().find(i=>i.page.name==='${SONG}'));})()`);
   await wait(
-    () => js(`track()==='${SONG}'&&!!box.querySelector('.pip-screen audio')&&!elOf('${SONG}').paused`),
+    () => js(`track()==='${SONG}'&&!!box.querySelector('.deck-screen audio')&&!elOf('${SONG}').paused`),
     'song in the panel',
   );
   await js(`mvCtx.media.queue.toggle()`);
@@ -238,7 +238,7 @@ try {
     ['none', 0, 0],
     'No bars in the panel',
   );
-  await shot('pipstage-bars');
+  await shot('deckstage-bars');
   // ---- 内容区上转滚轮：调音量（每格 5%，向上加、向下减），提示（带音量条）在面板里，主窗口不滚动、主窗口的提示不出现。
   await js(`mvCtx.media.setVolume(0.5)`);
   const wheel = (deltaY) =>
@@ -248,7 +248,7 @@ try {
   await wait(() => js(`Math.abs(mvCtx.media.volume-0.45)<1e-6`), 'wheel down: -5%');
   assert.deepEqual(
     await js(
-      `[hudOf(box),!!box.querySelector('.pip-stage>.mv-hud .mv-hud-bar:not([hidden])'),mainHud().hidden,reader.scrollTop]`,
+      `[hudOf(box),!!box.querySelector('.deck-stage>.mv-hud .mv-hud-bar:not([hidden])'),mainHud().hidden,reader.scrollTop]`,
     ),
     ['45%', true, true, scrolled],
     'The volume hint shows in the panel',
@@ -266,7 +266,7 @@ try {
   assert.ok(await js(`toPage('${SONG}')`));
   await js(`mvCtx.media.stage.back()`);
   await wait(
-    () => js(`!box.querySelector('.pip-idle').hidden&&!!node('${SONG}').querySelector('.mv-card .mv-bars')`),
+    () => js(`!box.querySelector('.deck-idle').hidden&&!!node('${SONG}').querySelector('.mv-card .mv-bars')`),
     'back in the page',
   );
   assert.deepEqual(
@@ -277,14 +277,14 @@ try {
     'The audio card keeps its bars',
   );
   const show = await js(
-    `(()=>{const r=box.querySelector('.pip-show').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+    `(()=>{const r=box.querySelector('.deck-show').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
   );
   await click(...show);
-  await wait(() => js(`mvCtx.media.stage.where()==='out'&&!!box.querySelector('.pip-screen audio')`), 'shown here');
+  await wait(() => js(`mvCtx.media.stage.where()==='out'&&!!box.querySelector('.deck-screen audio')`), 'shown here');
   await delay(200);
   assert.equal(await paused(SONG), true, 'The button only moves the picture');
   await js(`mvCtx.media.stage.back()`);
-  await wait(() => js(`!box.querySelector('.pip-idle').hidden`), 'placeholder');
+  await wait(() => js(`!box.querySelector('.deck-idle').hidden`), 'placeholder');
   await click(...B(240, 40));
   await wait(async () => !(await paused(SONG)), 'a click on the placeholder plays');
   await js(`mvCtx.media.queue.toggle()`);
@@ -292,7 +292,7 @@ try {
   await js(`view.destroy();box.remove()`);
 
   // ---- 真实的画中画窗口：窗口里的按键（← →、Q / E）、时间处的按钮、单击内容区；提示都显示在窗口里，不在主窗口。
-  const pipTarget = async () => {
+  const deckTarget = async () => {
     const t = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
       (x) => x.type === 'page' && x.url === 'about:blank',
     );
@@ -316,7 +316,7 @@ try {
   };
   await js('reader.focus()');
   await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.pip-screen audio')&&!elOf('${SONG}').paused`), 'song in the window');
+  await wait(() => js(`!!pq('.deck-screen audio')&&!elOf('${SONG}').paused`), 'song in the window');
   await js(`mvCtx.media.queue.toggle()`);
   await wait(() => paused(SONG), 'paused in the window');
   await js(`elOf('${SONG}').currentTime=1`);
@@ -332,13 +332,13 @@ try {
   await js(`pkey('q','KeyQ')`);
   assert.deepEqual(
     await js(
-      `[hudOf(D()),pq('.pip-stage>.mv-hud .mv-hud-bar').hidden,pq('.pip-stage>.mv-hud .mv-hud-bar').style.getPropertyValue('--v'),mainHud().hidden]`,
+      `[hudOf(D()),pq('.deck-stage>.mv-hud .mv-hud-bar').hidden,pq('.deck-stage>.mv-hud .mv-hud-bar').style.getPropertyValue('--v'),mainHud().hidden]`,
     ),
     [Math.round((vol - 0.05) * 100) + '%', false, String(Math.round((vol - 0.05) * 100) / 100), true],
     'Q: the volume hint with its bar in the window',
   );
   await js(`pkey('e','KeyE')`);
-  await js(`pq('.pip-time .mv-step[data-d="-1"]').click()`);
+  await js(`pq('.deck-time .mv-step[data-d="-1"]').click()`);
   assert.deepEqual(
     [await js('hudOf(D())'), await js('mainHud().hidden')],
     ['−0:02 → 0:01', true],
@@ -346,14 +346,14 @@ try {
   );
   await at(SONG, 1);
   // 真实鼠标在窗口里单击内容区：播放，再单击暂停。
-  const pip = await pipTarget();
+  const deck = await deckTarget();
   const mid = await js(
-    `(()=>{const r=pq('.pip-stage').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height*0.3];})()`,
+    `(()=>{const r=pq('.deck-stage').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height*0.3];})()`,
   );
   const pclick = async ([x, y]) => {
-    await pip.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await deck.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     for (const type of ['mousePressed', 'mouseReleased'])
-      await pip.send('Input.dispatchMouseEvent', {
+      await deck.send('Input.dispatchMouseEvent', {
         type,
         x,
         y,
@@ -366,13 +366,13 @@ try {
   await wait(async () => !(await paused(SONG)), 'a click in the window plays');
   if (process.env.MV_SHOTS) {
     await js(`pkey('ArrowRight','ArrowRight');pkey('ArrowRight','ArrowRight','keyup')`);
-    const { data } = await pip.send('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, 'pipstage-window.png'), Buffer.from(data, 'base64'));
+    const { data } = await deck.send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(process.env.MV_SHOTS, 'deckstage-window.png'), Buffer.from(data, 'base64'));
   }
   await pclick(mid);
   await wait(() => paused(SONG), 'and pauses');
   // 拖动：横向定位，提示在窗口里；拖动之后不算点击。
-  await pip.send('Input.dispatchMouseEvent', {
+  await deck.send('Input.dispatchMouseEvent', {
     type: 'mousePressed',
     x: mid[0] - 60,
     y: mid[1],
@@ -381,7 +381,7 @@ try {
     clickCount: 1,
   });
   for (let dx = -40; dx <= 40; dx += 20)
-    await pip.send('Input.dispatchMouseEvent', {
+    await deck.send('Input.dispatchMouseEvent', {
       type: 'mouseMoved',
       x: mid[0] + dx,
       y: mid[1] + 1,
@@ -390,7 +390,7 @@ try {
     });
   await wait(() => js('hudOf(D())?.startsWith("+")'), 'drag hint in the window');
   assert.equal(await js('mainHud().hidden'), true);
-  await pip.send('Input.dispatchMouseEvent', {
+  await deck.send('Input.dispatchMouseEvent', {
     type: 'mouseReleased',
     x: mid[0] + 40,
     y: mid[1] + 1,
@@ -401,8 +401,8 @@ try {
   await wait(() => js(`elOf('${SONG}').currentTime>1.5`), 'dragging seeks in the window');
   await delay(300);
   assert.equal(await paused(SONG), true, 'Dragging in the window is not a click');
-  pip.close();
-  await js(`mvCtx.pip.close()`);
+  deck.close();
+  await js(`mvCtx.deck.close()`);
   t.pass(
     'picture-in-picture content area: click plays / pauses (not the show-here button, not after a drag; the placeholder too), sideways drag seeks, vertical drag does nothing, the same hint as the main window (upper middle, scaled with the content) for drags, keys (arrows, Q / E with the volume bar) and the time buttons, never in the main window; the wheel sets the volume (5% a notch) with the hint in the panel; no bars for audio without subtitles (the audio card keeps its own); larger subtitles max(20px, 8%) above the bottom, above the floating controls',
   );
