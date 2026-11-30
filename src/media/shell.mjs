@@ -43,7 +43,7 @@ export function install(ctx, S) {
   }
 
   // ---- 播放器。node 为正文里的页节点；为 null 时（播放列表接续到不在正文里的文件）建在一个不在文档里的节点上，
-  // 之后该页出现在正文里时由 track.mjs host 放进去。
+  // 之后该页出现在正文里时由 stage.mjs host 放进去。
   function build(node, book, page, kind) {
     const host = node ?? document.createElement('div');
     if (!node) host.className = 'page';
@@ -77,12 +77,12 @@ export function install(ctx, S) {
       sec: null, // 开着影音折叠模式时当前所在的区段序号（player.mjs seek、sections.mjs、keys.mjs）
       selfSeek: false, // 下一次 seeking 是自己引起的，不清 sec（player.mjs、keys.mjs）
       ranges: null, // 这个媒体的区段书签并集（sections.mjs rangesOf 的缓存，书签变化时置空）
-      _line: null, // 进度条自己的时间轴的缓存（shell.mjs lineOf）
+      _line: null, // 进度条自己的时间轴的缓存（seekbar.mjs lineOf）
       posEvery: 0, // 播放中定时记位置的定时器（player.mjs）
-      away: null, // 画面在外部容器时页内的占位按钮（track.mjs）
-      screen: null, // 画面在外部容器时的 .mv-screen（track.mjs）
-      stillAt: 0, // 占位底下那一帧的序号（track.mjs still）
-      lifted: false, // 全屏时临时挂在阅读区里（track.mjs lift）
+      away: null, // 画面在外部容器时页内的占位按钮（stage.mjs）
+      screen: null, // 画面在外部容器时的 .mv-screen（stage.mjs）
+      stillAt: 0, // 占位底下那一帧的序号（stage.mjs still）
+      lifted: false, // 全屏时临时挂在阅读区里（stage.mjs lift）
       subs: null, // 字幕容器 .mv-subs（下面建；subtitles.mjs 读写）
       big: null, // 未选中时中央的大播放键（下面建）
       fail: null, // 播不了时的占位（下面建；player.mjs fail）
@@ -143,7 +143,7 @@ export function install(ctx, S) {
     el.defaultPlaybackRate = el.playbackRate = ctx.transport.playRate;
     S.events(p);
     if (node) {
-      node._dispose = () => S.letGo(p); // 正文回收这一页：当前曲目停放，其余释放（track.mjs）
+      node._dispose = () => S.letGo(p); // 正文回收这一页：当前曲目停放，其余释放（stage.mjs）
       players.set(node, p);
     }
     decorate(p);

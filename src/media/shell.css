@@ -1,6 +1,6 @@
 /* 单个文件的播放面板（shell.mjs）：正文里的视频画面与大播放键、音频卡片（按钮、进度条、时间、「⋯」弹出层）、字幕容器与阶梯音柱、播不了时的占位、视频全屏。
    进度条（.mv-bar）与时间（.mv-tbox，悬停 / 聚焦时换成快退 / 快进）与文件栏（reader/filebar.css）共用。壳的宽度预算见 shell.mjs（BTN 等）。
-   外观：未选中（没有 .selected）压暗并在中央显示大播放键；视频压得更暗，阅读焦点所在的（.mv-focus，track.mjs）、键盘聚焦的视频恢复到
+   外观：未选中（没有 .selected）压暗并在中央显示大播放键；视频压得更暗，阅读焦点所在的（.mv-focus，readfocus.mjs）、键盘聚焦的视频恢复到
    音频的压暗程度（音频连同右侧小图）；阅读焦点所在的未选中视频、音频的大播放键反向填充（强调色实底、深色三角，空格播放它）；选中不压暗、不描边。悬停不改变外观。
    播放与暂停只在播放键图标、进度条颜色（播放中强调色）和音频的音柱（标题旁的跳动音柱；没有字幕可显示时字幕区的音柱，wave.mjs）上有区别，
    减少动态效果时音柱静止。 */
@@ -24,7 +24,7 @@
 .page.media.audio:not(.selected) .mv-card {
   filter: brightness(0.55);
 }
-/* 视频全屏（shell.mjs fullscreen）：页面全屏，该视频铺满窗口；阅读区提到侧栏之上，总控栏（文件栏）仍在最上层、从底缘弹出。 */
+/* 视频全屏（fullscreen.mjs）：页面全屏，该视频铺满窗口；阅读区提到侧栏之上，总控栏（文件栏）仍在最上层、从底缘弹出。 */
 body.mv-fullvideo #reader {
   z-index: 5;
 }
@@ -121,7 +121,7 @@ body.mv-fullvideo #controlbar {
   display: none;
 }
 
-/* 后台播放的停放处（track.mjs）：当前曲目的页不在正文里时，它的媒体元素放在这里（仍在文档里，照常播放），不可见、不占位。 */
+/* 后台播放的停放处（stage.mjs）：当前曲目的页不在正文里时，它的媒体元素放在这里（仍在文档里，照常播放），不可见、不占位。 */
 #mv-park {
   position: fixed;
   left: 0;
@@ -131,7 +131,7 @@ body.mv-fullvideo #controlbar {
   overflow: hidden;
   pointer-events: none;
 }
-/* 画面在外部容器里（画中画）时页内的占位（track.mjs）：视频盖住整个画面，底下是搬走那一刻的一帧或缩略图（.mv-still，压暗），
+/* 画面在外部容器里（画中画）时页内的占位（stage.mjs）：视频盖住整个画面，底下是搬走那一刻的一帧或缩略图（.mv-still，压暗），
    说明文字在近乎不透明的深色底上；音频占卡片的字幕区（没有画面）。点它只收回页内。 */
 .mv-away {
   appearance: none;
@@ -307,7 +307,7 @@ body.mv-fullvideo #controlbar {
 .mv-time {
   padding: 0 4px;
 }
-/* 时间（音频卡片的 .mv-time、文件栏的 .fb-time）：宽度按总时长的位数预留（shell.mjs makeTime）；悬停或键盘聚焦时原位换成快退、快进两个按钮，宽度不变。 */
+/* 时间（音频卡片的 .mv-time、文件栏的 .fb-time）：宽度按总时长的位数预留（seekbar.mjs makeTime）；悬停或键盘聚焦时原位换成快退、快进两个按钮，宽度不变。 */
 .mv-tbox {
   position: relative;
   display: grid;

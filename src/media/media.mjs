@@ -1,7 +1,7 @@
 // 视频、音频：正文里的播放器（原生 <video> / <audio> 负责播放，外面套一层自绘的壳）、当前曲目与后台播放、播放列表、自动播放、统一音量和媒体按键。
 // - 页的类型按扩展名判断（model.mjs kindOf）；排版见 model.mjs offsets（视频按帧比例、高于视窗时封顶到一屏，音频是固定高度的横条）。
 // - 正文里的媒体页由 view.mjs 的 hooks.media 交给这里：与视窗相交的媒体挂上源（对象 URL，浏览器按需读取，不整体读进内存），
-//   离开视窗即卸载源、释放解码器；相邻页不预加载。例外是当前曲目（track.mjs）：离开视窗、切书都保持源，页被回收时停放，回到正文时放回页里。
+//   离开视窗即卸载源、释放解码器；相邻页不预加载。例外是当前曲目（track.mjs、stage.mjs）：离开视窗、切书都保持源，页被回收时停放，回到正文时放回页里。
 //   缩略图栏、全屏缩略图里是固定样式的占位（ctx.mediaTile），不读文件。
 // - 帧尺寸、时长在首次挂上源时读到，记入页记录（page.w / h / d），之后排版不再读文件；浏览器播不了的文件记下当时的
 //   大小和修改时间（page.bad），文件没变就不再探测，只在用户点「重试」或文件变化后重做（变化在该页本来要读取时顺带比较）。
@@ -22,6 +22,11 @@
 // - 播完后的接续、播放列表、影音折叠模式（媒体一侧）的规则在 core/playlist.mjs；区段来自 bookmarks.mjs（ctx.marks.ranges）。
 // - 播放位置记忆：会话内存在 times，持久化在书目记录的 book.mediaPos=[{id:页名,t:秒}]（按条目合并，见 merge.mjs），
 //   只在暂停、离开视窗、切书、关闭窗口时保存，播放中至多每 POS_EVERY 毫秒保存一次；播到结尾（剩余不足 5 秒）清除。
+// 对外接口一览（登记在这里，各成员由所标的文件挂上；外部只经 ctx.media / ctx.player，不碰 S）：
+// - ctx.media：本文件——current here track stage focus land goto noteDuration hud；driver.mjs——press target fullscreen isFull volume muted setVolume setMuted volIcon
+//   step canStep hasMedia hasTrack run align（volume / muted 是取值函数，按属性描述符并入）；queue.mjs——queue；merge.mjs——merge；subtitles.mjs——subs；surface.mjs——surface tap。
+// - ctx.player：本文件——add controls seekBar timeBox paintBar paintLine decorate refresh list position api；marks.mjs——drawMarks（ctx.marks.attachPlayer 登记）。
+// - 其余：ctx.mediaTile（本文件，art.mjs 的占位小块）、ctx.pageHold（keys.mjs，长按 A / D 快退 / 快进）、ctx.fileCard（filecard.mjs）。
 // 本文件是唯一入口：建立子模块共享的 S，按顺序装配子模块，对外提供 ctx.media、ctx.player（含 api）和正文的 ctx.view.hooks.media。
 // 子模块（安装顺序）：volume 统一音量；sections 影音折叠模式的媒体一侧；
 // position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
@@ -127,7 +132,7 @@ export function install(ctx) {
   readfocus(ctx, S);
 
   // ---- 正文里的媒体页（view.mjs paint 调用）：k 为 0 是正文，1 是缩略图栏；visible 为与视窗相交。
-  // 停放中的当前曲目的页回到正文：放回页里（track.mjs host），不重新加载。当前曲目不可见时也不卸载源（后台播放）。
+  // 停放中的当前曲目的页回到正文：放回页里（stage.mjs host），不重新加载。当前曲目不可见时也不卸载源（后台播放）。
   ctx.view.hooks.media = (node, book, page, kind, k, visible) => {
     if (k) {
       if (!node.firstChild) node.append(ctx.mediaTile(page, book));
@@ -168,7 +173,7 @@ export function install(ctx) {
     // 在 host 里建一个提示浮层（hud.mjs；画中画面板用，主窗口的是 S.hud）。
     hud: (host) => S.makeHud(host),
     // 跳到媒体书签（marks/actions.mjs，正文已滚到该页并落焦）：定位到书签时间，不改变播放状态——正在播放的从书签时间接着播，
-    // 否则保持暂停；不成为当前曲目、不改播放列表。还没有播放器的，建出来时从这个时间开始（shell.mjs build 经 S.resume 读）。
+    // 否则保持暂停；不成为当前曲目、不改播放列表。还没有播放器的，挂上源时从这个时间开始（player.mjs 经 S.resume 读）。
     goto(book, page, s) {
       if (!Number.isFinite(s)) return;
       S.rest(page, s);
@@ -181,7 +186,7 @@ export function install(ctx) {
   // ---- 播放器的扩展点：登记按钮、画进度条上的标记。
   // add({id,icon,label(文案 key),order?,secondary?=true,card?=true,kinds?:['video','audio'],click(播放器,api,按钮),state?(播放器,api,按钮)→{disabled,pressed,icon,label}})
   // 文件栏用：controls() 登记的按钮；seekBar(get) 建一条进度条（get() 为它作用的播放器），paintBar(进度条, 播放器) 画进度、返回时间文字；
-  // timeBox(get, 类名, 提示浮层?) 建时间（悬停换成快退 / 快进，提示显示在给出的浮层里，省略为主窗口的，见 shell.mjs makeTime）。
+  // timeBox(get, 类名, 提示浮层?) 建时间（悬停换成快退 / 快进，提示显示在给出的浮层里，省略为主窗口的，见 seekbar.mjs makeTime）。
   // 文件详情框（filecard.mjs）用：seekBar、paintLine(进度条, 时间轴, 书, 页, 时间)（没有播放器时直接按时间轴画）、position(书, 页)。
   ctx.player = {
     add(c) {

@@ -1,7 +1,7 @@
 // 媒体按键：长按 A / D / ← / → 快退 / 快进文件栏显示的媒体（ctx.pageHold）；空格、Shift+空格、Q / E 调音量、Shift+Q / E 切换媒体（ctx.keys）。
 // 空格（规则见 core/selection.mjs spaceAction）：自动滚动运行中即停止；否则阅读焦点是能播放的视频、音频就后台播放 / 暂停它（driver.mjs press，
 // 不是当前曲目的随之成为当前曲目）；否则有当前曲目就播放 / 暂停它，没有则开始自动滚动。Shift+空格固定是自动滚动的开关。
-// 按住快退 / 快进的推进（S.hold）是同一份逻辑：长按 A / D 与文件栏、音频卡片时间处的快退 / 快进按钮（shell.mjs makeTime）共用，
+// 按住快退 / 快进的推进（S.hold）是同一份逻辑：长按 A / D 与文件栏、音频卡片时间处的快退 / 快进按钮（seekbar.mjs makeTime）共用，
 // 按下立即走一步（core/model.mjs seekStep：最初 2 秒），按住每 250 毫秒再走一步，步长随按住的时间递增；提示浮层显示累计偏移与目标时间，
 // 显示在操作发生处的浮层里（hud 参数，hud.mjs；默认主窗口的）：画中画面板里的按键、时间处的按钮传入面板自己的浮层。
 import { clock, seekStep, nudge } from '../core/model.mjs';

@@ -7,8 +7,8 @@
 //   两个书签按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
 //   悬停提示写原因与办法、点击弹出同一句提示（notice）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）；
 //   图片的「添加区段书签」在 ctx.marks.canSection 为假（图片区段只在文件名正序下有效）时，原因是 ctx.marks.sectionHint(书)。
-// - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（shell.mjs makeBar：书签与区段标记、悬停预览 peek.mjs）、
-//   时间（shell.mjs makeTime：「轴上的位置 / 轴总长」，悬停换成快退 / 快进，提示在宿主给的浮层里）。
+// - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签与区段标记、悬停预览 peek.mjs）、
+//   时间（seekbar.mjs makeTime：「轴上的位置 / 轴总长」，悬停换成快退 / 快进，提示在宿主给的浮层里）。
 //   没有播放器、或文件不是视频 / 音频时带 .tb-void（文件栏据此只隐藏、不让位）；播放中带 .playing，开着影音折叠模式（进度条只显示区段书签范围）时带 .sec-only。
 // - 进度条的时间轴（core/timeline.mjs）：显示的是当前曲目、且 ctx.media.merge?.timelineOf?.(播放器) 返回含它的 {spans} 时用这条
 //   （合并进度条，media/merge.mjs），否则是播放器自己的（整个文件，或开着影音折叠模式时它的区段并集）。'media' 事件的 'merge' 到来时

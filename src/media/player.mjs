@@ -206,7 +206,7 @@ export function install(ctx, S) {
     }
     if (S.full === p) S.leaveFull();
     if (S.players.get(p.node) === p) S.players.delete(p.node);
-    S.unpark(p); // 停放处、外部容器里的媒体元素一并移除（track.mjs）
+    S.unpark(p); // 停放处、外部容器里的媒体元素一并移除（stage.mjs）
     S.release(p); // 当前曲目被释放即取消（track.mjs）
   }
   // why：decode 浏览器播不了（记下文件的大小和修改时间，不再探测）；known 已记录过；read / timeout 暂时读不到（不记录，可重试）。
