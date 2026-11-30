@@ -1,9 +1,9 @@
 // 媒体功能面板的纯规则（media/mediapanel.mjs，tests/core/mediapanel.test.mjs 覆盖）：
 // 面板的尺寸与对齐（panelBox）、各按钮在什么情况下变暗（disabledOf）、头部的类型图标、速率档位。
 import { RATES } from './control.mjs';
-// 面板的尺寸：约 460 × 190（矮胖），不宽于总控栏；MIN_W 是极窄窗口下的下限（再窄由窗口宽度夹住）。
+// 面板的尺寸：约 460 × 150（矮胖），不宽于总控栏；MIN_W 是极窄窗口下的下限（再窄由窗口宽度夹住）。
 export const PANEL_W = 460,
-  PANEL_H = 190,
+  PANEL_H = 150,
   MIN_W = 300;
 // 触发处：'play' 播放键（面板左缘对齐总控栏左缘）、'time' 时间（右缘对齐总控栏右缘）。
 export const TRIGGERS = ['play', 'time'];
@@ -26,5 +26,5 @@ export function disabledOf({ kind, failed = false, canPrev = true, canNext = tru
   if (kind === 'audio' || failed || !canCover) off.add('cover');
   return off;
 }
-// 播放速率的常用档位（与总控栏的速率小面板同一份）。
+// 播放速率的常用档位（播放速率按钮的小面板里，与总控栏的滚动速率按钮同一个组件 reader/controlbar-dial.mjs 的 dial）。
 export const RATE_PRESETS = RATES.play.presets;

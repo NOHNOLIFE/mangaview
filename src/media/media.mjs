@@ -24,14 +24,14 @@
 //   只在暂停、离开视窗、切书、关闭窗口时保存，播放中至多每 POS_EVERY 毫秒保存一次；播到结尾（剩余不足 5 秒）清除。
 // 对外接口一览（登记在这里，各成员由所标的文件挂上；外部只经 ctx.media / ctx.player，不碰 S）：
 // - ctx.media：本文件——current here track stage focus land goto noteDuration hud；driver.mjs——press target fullscreen isFull volume muted setVolume setMuted volIcon
-//   step canStep hasMedia hasTrack run align（volume / muted 是取值函数，按属性描述符并入）；queue.mjs——queue；merge.mjs——merge；subtitles.mjs——subs；surface.mjs——surface tap。
+//   step canStep hasMedia hasTrack run align（volume / muted 是取值函数，按属性描述符并入）；queue.mjs——queue；follow.mjs——follow；merge.mjs——merge；subtitles.mjs——subs；surface.mjs——surface tap。
 // - ctx.player：本文件——add controls seekBar timeBox paintBar paintLine decorate refresh list position api；marks.mjs——drawMarks（ctx.marks.attachPlayer 登记）。
 // - 其余：ctx.mediaTile（本文件，art.mjs 的占位小块）、ctx.pageHold（keys.mjs，长按 A / D 快退 / 快进）、ctx.fileCard（filecard.mjs）。
 // 本文件是唯一入口：建立子模块共享的 S，按顺序装配子模块，对外提供 ctx.media、ctx.player（含 api）和正文的 ctx.view.hooks.media。
 // 子模块（安装顺序）：volume 统一音量；sections 影音折叠模式的媒体一侧；
 // position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
 // stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
-// queue 播放列表；subtitles 外挂字幕。
+// queue 播放列表；follow 跟随（当前曲目变化时主窗口自动定位）；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装，建好 ctx.player 后经 ctx.marks.attachPlayer 登记）。
 import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
 import { midName } from '../ui/names.mjs';
@@ -54,6 +54,7 @@ import { install as surface } from './surface.mjs';
 import { install as driver } from './driver.mjs';
 import { install as queue } from './queue.mjs';
 import { install as subtitles } from './subtitles.mjs';
+import { install as follow } from './follow.mjs';
 
 export function install(ctx) {
   // S：子模块之间共享的状态与函数。状态：players 正文里的媒体页节点 → 播放器（不含停放中的当前曲目；全部播放器用 S.all()）、
@@ -206,6 +207,7 @@ export function install(ctx) {
   ctx.marks.attachPlayer(ctx.player); // 进度条上的书签标记与添加书签按钮（marks.mjs）
   driver(ctx, S);
   queue(ctx, S);
+  follow(ctx, S);
   subtitles(ctx);
   // 书签增删（本窗口或别的窗口）后重画该书的播放器上的标记；别的窗口保存的播放位置，本窗口还没挂上源的播放器随之跟进。
   const refreshBook = (book) => {

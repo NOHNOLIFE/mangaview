@@ -318,7 +318,7 @@ try {
   await openPanel();
   assert.deepEqual(
     await js(
-      `['subs','full','cover','bookmark','section','prev','next','scope','sections','merge'].map(id=>!!document.querySelector('.mp [data-id="mp-'+id+'"]'))`,
+      `['subs','full','cover','bookmark','section','prev','next','scope','rate','merge'].map(id=>!!document.querySelector('.mp [data-id="mp-'+id+'"]'))`,
     ),
     Array(10).fill(true),
     'Every button stays in the panel for audio (dimmed ones are not removed)',
@@ -633,7 +633,7 @@ try {
           b.panel[0] >= b.bar[0] - 0.5 && b.panel[1] <= b.bar[1] + 0.5,
           tag + 'the panel is not wider than the bar: ' + JSON.stringify(b),
         );
-        assert.equal(b.panel[3], 190, tag + 'the panel height');
+        assert.equal(b.panel[3], 150, tag + 'the panel height');
         await shot('filebar-panel-' + w);
         await closePanel();
       }
@@ -653,22 +653,23 @@ try {
     'No ⋯, no registered title-row buttons',
   );
 
-  // ---- 文件名：视频、音频的文件名在面板头部、是按钮（与画中画的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，点击或 Enter 让主窗口定位到这个文件；
+  // ---- 文件名：视频、音频的文件名在面板头部、是跟随按钮（与画中画的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，文件名旁有图钉，
+  // aria-pressed 表示跟随开着，提示写「跟随：开 / 关」再加完整路径；点击或 Enter 开 / 关，打开的那一刻主窗口定位到这个文件（不中断播放）。
   // 图片的文件名是文件行里的普通文字（可选中、不可点）。
   const nameLook = () =>
     js(
-      `(()=>{const b=document.querySelector('.mp .mp-name');return {tag:b.tagName,cursor:getComputedStyle(b).cursor,select:getComputedStyle(b).userSelect,bg:getComputedStyle(b).backgroundColor,title:b.title,text:b.textContent};})()`,
+      `(()=>{const b=document.querySelector('.mp .mp-name'),p=b.querySelector('.follow-pin');return {tag:b.tagName,cursor:getComputedStyle(b).cursor,select:getComputedStyle(b).userSelect,bg:getComputedStyle(b).backgroundColor,title:b.title,text:b.textContent,pressed:b.getAttribute('aria-pressed'),pin:!!p,pinColor:p&&getComputedStyle(p).color};})()`,
     );
   await openPanel();
   let nl = await nameLook();
   assert.deepEqual(
-    [nl.tag, nl.cursor, nl.select, nl.title, nl.text],
-    ['BUTTON', 'pointer', 'none', LONG, STEM],
-    'A media name is a button: ' + JSON.stringify(nl),
+    [nl.tag, nl.cursor, nl.select, nl.title, nl.text, nl.pressed, nl.pin],
+    ['BUTTON', 'pointer', 'none', 'Follow: off\n' + LONG, STEM, 'false', true],
+    'A media name is the follow button: ' + JSON.stringify(nl),
   );
   await hover('.mp .mp-name');
   await wait(async () => (await nameLook()).bg === 'rgba(255, 255, 255, 0.08)', 'hover highlight');
-  // 播放它，滚走：文件行仍显示它；点文件名定位回来（居中），不中断播放。
+  // 播放它，滚走：文件行仍显示它；点文件名打开跟随：跳回来（居中），不中断播放。
   await tap('#filebar .fb-play');
   await wait(() => js(`look(${JSON.stringify(LONG)}).playing`), 'playing');
   const centred = (name) =>
@@ -680,16 +681,27 @@ try {
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'still the playing video');
   await openPanel();
   await tap('.mp .mp-name');
-  await wait(() => centred(LONG), 'clicking the name locates the file');
-  assert.equal(await js(`el(${JSON.stringify(LONG)}).paused`), false, 'Locating does not interrupt');
-  // 键盘：聚焦后 Enter 同样定位。
+  await wait(() => centred(LONG), 'turning follow on locates the file');
+  assert.equal(await js(`el(${JSON.stringify(LONG)}).paused`), false, 'Following does not interrupt');
+  const on = await nameLook();
+  assert.deepEqual(
+    [on.pressed, on.title, on.pinColor !== nl.pinColor],
+    ['true', 'Follow: on\n' + LONG, true],
+    'On: pressed, titled and the pin lit',
+  );
+  // 键盘：聚焦后 Enter 关闭，不再定位。
   await js(`toPage('07.svg')`);
   await showBar();
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'the video again');
   await openPanel();
   await js(`document.querySelector('.mp .mp-name').focus()`);
   await key('Enter', 'Enter', 13, { text: '\r' });
-  await wait(() => centred(LONG), 'Enter on the name locates the file');
+  await wait(async () => (await nameLook()).pressed === 'false', 'Enter turns follow off');
+  await settled();
+  assert.equal(await centred(LONG), false, 'Turning it off does not locate');
+  assert.equal(await js('mvCtx.media.follow.on'), false);
+  await js(`mvCtx.media.follow.set(false)`);
+  await js(`toPage(${JSON.stringify(LONG)})`);
   // 暂停的当前曲目仍是当前文件：清空播放列表取消它，文件行才跟随视窗中心。
   await js(`el(${JSON.stringify(LONG)}).pause();mvClearQueue();reader.focus()`);
   // 图片：文件行里的普通文字，可选中、不是按钮。
@@ -719,7 +731,7 @@ try {
   await js(`el(${JSON.stringify(LONG)}).pause()`);
 
   t.pass(
-    'file row above the control bar zones, one row of 44px for every kind (image: centred name without extension with the full path in the tooltip, bookmark / section / cover at the right end; video and audio: round play button, progress bar, time; no pin, picture-in-picture, fullscreen or registry in the row), media panel opened by hovering the play button or the time (subtitles menu does not close it, dimmed buttons stay for audio and unplayable media, bookmark, fullscreen, the name button locates), section button in the normal colour, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the panel and hold D on the selected media, dimming (videos off the reading focus darker, the focused one as before with its big play button filled in (accent disc, dark triangle), hovering changes nothing, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump lands without selecting (Space plays it), video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, one row without overflow at 1280–200px (the progress bar gives way, the time goes last, an image name is cut in the middle, the panel fits the bar), no updates while hidden',
+    'file row above the control bar zones, one row of 44px for every kind (image: centred name without extension with the full path in the tooltip, bookmark / section / cover at the right end; video and audio: round play button, progress bar, time; no pin, picture-in-picture, fullscreen or registry in the row), media panel opened by hovering the play button or the time (subtitles menu does not close it, dimmed buttons stay for audio and unplayable media, bookmark, fullscreen, the name button toggles follow), section button in the normal colour, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the panel and hold D on the selected media, dimming (videos off the reading focus darker, the focused one as before with its big play button filled in (accent disc, dark triangle), hovering changes nothing, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump lands without selecting (Space plays it), video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, one row without overflow at 1280–200px (the progress bar gives way, the time goes last, an image name is cut in the middle, the panel fits the bar), no updates while hidden',
   );
 } finally {
   await t.close();

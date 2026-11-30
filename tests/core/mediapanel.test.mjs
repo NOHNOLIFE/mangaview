@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { panelBox, headIcon, disabledOf, RATE_PRESETS, PANEL_W, PANEL_H, MIN_W } from '../../src/core/mediapanel.mjs';
 
-test('面板的尺寸：约 460 × 190，矮胖', () => {
+test('面板的尺寸：约 460 × 150，矮胖', () => {
   assert.equal(PANEL_W, 460);
-  assert.equal(PANEL_H, 190);
-  assert.ok(PANEL_W / PANEL_H > 2 && PANEL_W / PANEL_H < 3);
+  assert.equal(PANEL_H, 150);
+  assert.ok(PANEL_W / PANEL_H > 2.5 && PANEL_W / PANEL_H < 4);
 });
 
 test('播放键触发：左缘对齐总控栏左缘；时间触发：右缘对齐总控栏右缘', () => {
@@ -42,6 +42,6 @@ test('变暗占位的按钮：全屏只有视频可用，音频没有封面，�
   assert.deepEqual(ids({ kind: 'video', failed: true }), ['cover', 'full'], '播不了的文件：全屏与封面不可用');
 });
 
-test('播放速率的常用档位与总控栏的速率一致', () => {
+test('播放速率按钮的常用档位', () => {
   assert.deepEqual(RATE_PRESETS, [0.8, 1, 1.2, 1.5, 2]);
 });

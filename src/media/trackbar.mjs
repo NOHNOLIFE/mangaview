@@ -1,12 +1,12 @@
 // 标题行 + 播放行：文件栏（reader/filebar.mjs）与画中画功能栏（media/pipview.mjs）共用的同一个组件。
-// - 标题行（.tb-head）：文件名在行的正中（ui/names.mjs fileName：只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
-//   视频、音频的文件名是按钮，点击 / Enter 调用宿主的 locate 定位，图片是可选中的文字），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：
+// - 标题行（.tb-head）：文件名在行的正中（只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
+//   视频、音频的文件名是跟随按钮（ui/names.mjs followName：文件名 + 图钉，点击 / Enter 开 / 关跟随，即 ctx.media.follow，媒体功能面板的头部是同一个按钮），
+//   图片是可选中的文字 fileName），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：
 //   一律以「添加书签」「添加区段书签」开头（作用于这里显示的文件，沿用 ctx.player.add 的登记：点击调用登记的 click(播放器)，
 //   登记带 state 时按它的 disabled / icon / label；图标取登记的 icon），之后是宿主经 setTools 放入的按钮
 //   （文件栏的图片行：设置为封面；画中画：「固定」的三段按钮）。
-//   两个书签按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
-//   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）；
-//   图片的「添加区段书签」在 ctx.marks.canSection 为假（图片区段只在文件名正序下有效）时，原因是 ctx.marks.sectionHint(书)。
+//   两个按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
+//   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）。
 // - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签与区段标记、悬停预览 peek.mjs）、
 //   时间（seekbar.mjs makeTime：「轴上的位置 / 轴总长」，悬停换成快退 / 快进，提示在宿主给的浮层里）。
 //   没有播放器、或文件不是视频 / 音频时带 .tb-void（文件栏据此只隐藏、不让位）；播放中带 .playing，开着影音折叠模式（进度条只显示区段书签范围）时带 .sec-only。
@@ -17,15 +17,15 @@
 // - 两处的差异作为参数传入：所在文档（元素先在主文档建好、由宿主放进去）、按钮的样子（button 工厂）、各元素另带的类名（names）、
 //   宿主的显示时机（live() 为假时进度条与时间不响应）、提示浮层（hud）。组件不依赖主文档的全局委托，状态只在宿主调用 refresh / states / progress 时更新。
 // - 「添加书签」「添加区段书签」两个按钮的建立与状态是 markKit（trackBar 与总控栏的媒体功能面板 media/mediapanel.mjs 共用，规则只写这一处）。
-// trackBar(ctx, {names, button, target, live?, press, playable?, locate?, hud?, after?}) →
+// trackBar(ctx, {names, button, target, live?, press, playable?, hud?, after?}) →
 //   {head, name, tools, line, play, seek, time, buttons: {bookmark, section}, setTools(按钮数组), refresh() → 文件或类型是否变了,
 //    states(), progress() → 时间轴是否变了, marks(书?), lang(), file()}。
 //   names：{head, name, tools, line, play, time} 各元素另带的类名；button(id, 图标, 文案 key, 动作) → 按钮元素；
-//   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)、locate(文件)；playable(文件)：播放键可用与否（默认要有播放器）；
+//   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)；playable(文件)：播放键可用与否（默认要有播放器）；宿主传来的 locate 不再使用（点文件名是开 / 关跟随）；
 //   after()：按钮点击之后（宿主重画）。
 import { isAv } from '../core/model.mjs';
 import { setIcon, setLabel, say } from '../ui/dom.mjs';
-import { fileName } from '../ui/names.mjs';
+import { fileName, followName } from '../ui/names.mjs';
 import { length, sig, has } from '../core/timeline.mjs';
 import { extend } from '../core/lang.mjs';
 
@@ -45,10 +45,9 @@ const LOOK = {
 };
 const MARKS = ['bookmark', 'section'];
 
-// 两个书签按钮（添加书签、添加区段书签）：button(id, 图标, 文案 key, 动作) 建按钮，file() 为作用的文件 {book, page, kind, player} 或 null，
+// 两个标记按钮（添加书签、标记范围）：button(id, 图标, 文案 key, 动作) 建按钮，file() 为作用的文件 {book, page, kind, player} 或 null，
 // after() 在点击之后调用。按钮带 .tb-mark 与 data-slot（id）；states() 按文件重画图标、提示与可用状态。
-// 暂时不能用的不用原生 disabled（它吞掉悬停与点击）：aria-disabled + 原因（data-why），点击只弹出这句原因：文件不在当前书里（tbOtherBook）；
-// 图片的区段书签在 ctx.marks.sectionable 为假时（图片区段只在文件名正序下有效）原因是 ctx.marks.sectionHint(书)。
+// 暂时不能用的不用原生 disabled（它吞掉悬停与点击）：aria-disabled + 原因（data-why），点击只弹出这句原因：文件不在当前书里（tbOtherBook）。
 export function markKit(ctx, { button, file, after = null }) {
   const { t } = ctx;
   const P = () => ctx.player;
@@ -80,11 +79,8 @@ export function markKit(ctx, { button, file, after = null }) {
         c = control(id),
         s = (p && c?.state?.(p, P().api, b)) || {};
       const off = !tg || failed || !c;
-      // 暂时不能用的原因（空串为可用）：不在当前书里；图片的区段书签不是文件名正序。
-      let why = '';
-      if (!off && tg.book && ctx.current && tg.book !== ctx.current) why = t('tbOtherBook');
-      else if (!off && id === 'section' && tg.kind === 'image' && ctx.marks?.sectionable?.(tg.book) === false)
-        why = ctx.marks.sectionHint?.(tg.book) || t('secOnlyName');
+      // 暂时不能用的原因（空串为可用）：不在当前书里。
+      const why = !off && tg.book && ctx.current && tg.book !== ctx.current ? t('tbOtherBook') : '';
       b.disabled = off || !!s.disabled;
       if (why) {
         b.dataset.why = why;
@@ -106,7 +102,7 @@ export function markKit(ctx, { button, file, after = null }) {
 
 export function trackBar(
   ctx,
-  { names, button, target, live = () => true, press, playable = (f) => !!f?.player, locate = null, hud, after = null },
+  { names, button, target, live = () => true, press, playable = (f) => !!f?.player, hud, after = null },
 ) {
   const { t, make } = ctx;
   const P = () => ctx.player,
@@ -160,7 +156,7 @@ export function trackBar(
       shownPage = tg?.page ?? null;
       if (shownPage) {
         const f = tg;
-        name.replaceChildren(fileName(f.page, isAv(f?.kind) && locate ? () => locate(f) : null));
+        name.replaceChildren(isAv(f.kind) ? followName(f.page, M()?.follow) : fileName(f.page));
       } else name.replaceChildren();
     }
     if (tg?.kind !== shownKind) {
