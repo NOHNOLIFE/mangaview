@@ -225,7 +225,7 @@ export function install(ctx, S) {
     dropWarm();
     if (!S.playable(page)) return;
     warm = S.build(null, book, page, pageKind(page));
-    warm.time = time;
+    S.rest(page, time); // 挂上源后从这里开始
     S.load(warm);
   }
   function dropWarm() {

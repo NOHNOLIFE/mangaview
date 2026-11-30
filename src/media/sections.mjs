@@ -87,7 +87,7 @@ export function install(ctx, S) {
     if (r.seek != null) S.moveTo(p, r.seek, { snap: false, own: true });
     else if (r.done) {
       p.done = true;
-      S.forget(p.page, p);
+      S.forget(p.page);
       p.el.pause();
       S.remember(p, 0);
       S.render(p);

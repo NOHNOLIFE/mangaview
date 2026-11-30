@@ -36,7 +36,7 @@ export function install(ctx, S) {
   // 定位到 t 秒（所有「设置当前时间」都经这里，返回实际落点）。
   // snap（默认）：开着影音折叠模式且该媒体有区段时，落点取到区段书签范围内（sections.mjs secAim）并同步 p.sec，标为自己引起的 seeking（不清 p.sec）；
   //   没挂上源的顺带挂上源。snap 为 false 的由调用方自己算好落点（区段之间的接续、接手时的起点）。
-  // own：标为自己引起的 seeking（seeking 事件里不清 p.sec），并记下 p.time。
+  // own：标为自己引起的 seeking（seeking 事件里不清 p.sec）。
   // 没挂上源（不是 ready）的只记位置，挂上源后按它定位；最后刷新进度。
   function moveTo(p, t, { snap = true, own = false } = {}) {
     if (!Number.isFinite(t)) return t;
@@ -45,10 +45,9 @@ export function install(ctx, S) {
     if (p.state === 'ready') {
       if (aim) p.sec = aim.k;
       if (aim || own) p.selfSeek = true;
-      if (own) p.time = t;
       p.el.currentTime = t;
     } else {
-      S.rest(p.page, t, p);
+      S.rest(p.page, t);
       if (snap && p.state === 'idle') load(p);
     }
     S.progress(p, t);
@@ -81,7 +80,8 @@ export function install(ctx, S) {
       )
         ctx.view.sized(page, el.videoWidth, el.videoHeight);
       else if (changed) ctx.view.hooks.measured();
-      if (p.time > 0 && (!d || p.time < d - 0.5)) el.currentTime = p.time;
+      const from = S.resume(p.book, page);
+      if (from > 0 && (!d || from < d - 0.5)) el.currentTime = from;
       S.sizeTime(p);
       S.render(p);
       S.decorate(p); // 进度条上的书签标记要用到时长
@@ -115,8 +115,8 @@ export function install(ctx, S) {
       clearInterval(p.posEvery);
       if (p === S.track) ctx.frames.keep(p);
       if (p.state === 'ready' && !p.done) {
-        S.rest(page, el.currentTime, p);
-        S.remember(p, p.time);
+        S.rest(page, el.currentTime);
+        S.remember(p, el.currentTime);
       }
       S.render(p);
       S.notify(p, 'pause');
@@ -124,7 +124,7 @@ export function install(ctx, S) {
     el.addEventListener('ended', () => {
       clearInterval(p.posEvery);
       p.done = true;
-      S.forget(page, p);
+      S.forget(page);
       S.remember(p, 0);
       S.render(p);
       S.notify(p, 'ended');
@@ -184,8 +184,8 @@ export function install(ctx, S) {
     if (p.state === 'ready') {
       if (!p.el.paused) p.el.pause();
       if (!p.done) {
-        S.rest(p.page, p.el.currentTime, p);
-        S.remember(p, p.time);
+        S.rest(p.page, p.el.currentTime);
+        S.remember(p, p.el.currentTime);
       }
     }
     p.el.removeAttribute('src');

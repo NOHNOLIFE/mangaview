@@ -36,15 +36,28 @@ export function install(ctx, S) {
   // 三种模式都按它的步进与循环接着走，窗口在后台时也照样接续）；后台播放的（'user'）按播放列表接续（queue.mjs S.proceed），不滚动、不跳转。
   // 自动播放（'auto'）、W / S（'walk'）开始的播完即停。
   // 待接手的播放请求（queued：自动滚动要播放的页 {page,time,play,hop,by,fresh}，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
+  // 每本书里视频、音频页的序号（页的类型只按扩展名，页表不变就不变；页表换了或页数变了重取）：上一个 / 下一个媒体的可用判断随滚动反复问，
+  // 不必每次对全书的页判断类型（同 reader/autoscroll.mjs avOf）。
+  const avPages = new WeakMap();
+  function avOf(book) {
+    let c = avPages.get(book);
+    if (c?.pages !== book.pages || c.n !== book.pages.length) {
+      const idx = [];
+      book.pages.forEach((p, i) => isAvPage(p) && idx.push(i));
+      avPages.set(book, (c = { pages: book.pages, n: book.pages.length, idx }));
+    }
+    return c.idx;
+  }
   let queued = null,
     lastFinish = null;
   // 候选媒体（上一个 / 下一个媒体用）：当前书里能播放的媒体（S.playable），按当前页序；开着影音折叠模式且书里有媒体区段时，
   // 没有自己区段的媒体也跳过（withSec：S.sectionMap 的结果）。
   function candidates(book, withSec) {
     const out = [];
-    book.pages.forEach((pg, i) => {
+    for (const i of avOf(book)) {
+      const pg = book.pages[i];
       if (S.playable(pg) && (!withSec || withSec.get(pg.name)?.length)) out.push(i);
-    });
+    }
     return out;
   }
   function finished(p) {
@@ -280,7 +293,7 @@ export function install(ctx, S) {
     volIcon: () => S.volIcon(),
     step,
     canStep: (d) => (queueMode() ? ctx.media.queue.canStep(d) : target(d) != null),
-    hasMedia: (book) => !!book?.pages.some(isAvPage),
+    hasMedia: (book) => !!book && avOf(book).length > 0,
     // 有没有当前曲目（总控栏右区的禁用规则用）。
     hasTrack: () => !!S.track,
     run,

@@ -12,6 +12,7 @@
 import { extend } from '../core/lang.mjs';
 import { clock } from '../core/model.mjs';
 import { cueIndex, findCues } from '../core/subtitles.mjs';
+import { onClosed, backdropClose } from '../ui/dialog.mjs';
 
 extend({
   slTitle: ['Subtitle list', '字幕列表', '字幕リスト', '자막 목록'],
@@ -77,15 +78,11 @@ export function sublist(ctx) {
       hover: false,
       frame: 0,
     };
-    // 点弹窗外（落在 ::backdrop 上的点击，目标是对话框本身）关闭；不支持 closedby 的浏览器靠这里。
-    dialog.addEventListener('click', (e) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
-    });
-    // close 事件是异步派发的：关闭后又立即打开（换了字幕再点）时不能把新的一次也结束掉。
-    dialog.addEventListener('close', () => {
-      if (open?.view === v && !dialog.open) finish();
+    // 点弹窗外（落在 ::backdrop 上的点击）关闭；不支持 closedby 的浏览器靠这里。
+    backdropClose(dialog);
+    // close 事件是异步派发的：关闭后又立即打开（换了字幕再点）时不能把新的一次也结束掉（onClosed 内置这个判断）。
+    onClosed(dialog, () => {
+      if (open?.view === v) finish();
     });
     // 弹窗里的按键只在这里处理，不冒泡到窗口。
     dialog.addEventListener('keydown', (e) => {

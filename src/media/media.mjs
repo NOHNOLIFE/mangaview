@@ -111,7 +111,7 @@ export function install(ctx) {
     },
     seek: (p, s) => S.seek(p, s),
     duration: (p) => (Number.isFinite(p.el.duration) ? p.el.duration : (p.page.d ?? null)),
-    time: (p) => (p.state === 'ready' ? p.el.currentTime : p.time),
+    time: (p) => (p.state === 'ready' ? p.el.currentTime : S.resume(p.book, p.page)),
   };
   S.api = api;
   volume(ctx, S);
@@ -232,7 +232,7 @@ export function install(ctx) {
     if (keys.includes('mediaPos'))
       for (const p of S.all())
         if (p.book === book && p.state !== 'ready') {
-          S.rest(p.page, S.savedPos(book, p.page), p);
+          S.rest(p.page, S.savedPos(book, p.page));
           S.progress(p);
         }
   });

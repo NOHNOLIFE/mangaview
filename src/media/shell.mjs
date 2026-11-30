@@ -65,7 +65,6 @@ export function install(ctx, S) {
       url: null,
       stamp: null,
       timer: 0,
-      time: S.resume(book, page),
       wantPlay: false,
       userPaused: false,
       done: false,

@@ -1,6 +1,6 @@
 // 播放位置记忆：会话内存在 S.times（页对象 → 秒），持久化在书目记录的 book.mediaPos=[{id:页名,t:秒}]（按条目合并，见 merge.mjs）。
-// 读写位置都经这里：resume(书, 页) 取要从哪里播（会话内的，否则保存的），rest(页, 秒, 播放器?) 记下会话内的位置（同时写播放器的 p.time，
-// 挂上源后按它定位），forget(页, 播放器?) 清掉（播完）；remember 才是持久化（去抖）。
+// 读写位置都经这里：resume(书, 页) 取要从哪里播（会话内的，否则保存的），rest(页, 秒) 记下会话内的位置（还没挂上源的播放器挂上源后按它定位），
+// forget(页) 清掉（播完）；remember 才是持久化（去抖）。
 // 只在暂停、离开视窗、切书、关闭窗口时保存，播放中定时保存（player.mjs 的 play 事件）；播到结尾清除。
 // 播放位置：播放中至多每 POS_EVERY 毫秒记一次；记下后 POS_SAVE 毫秒内合并为一次写入。剩余不足 POS_END 秒视为播完，清除位置。
 export const POS_EVERY = 10000;
@@ -26,14 +26,8 @@ export function install(ctx, S) {
     return Number.isFinite(e?.t) && e.t > 0 ? e.t : 0;
   };
   const resume = (book, page) => times.get(page) ?? savedPos(book, page);
-  const rest = (page, t, p = null) => {
-    times.set(page, t);
-    if (p) p.time = t;
-  };
-  const forget = (page, p = null) => {
-    times.delete(page);
-    if (p) p.time = 0;
-  };
+  const rest = (page, t) => void times.set(page, t);
+  const forget = (page) => void times.delete(page);
   const dirtyBooks = new Set();
   let posTimer = 0;
   function remember(p, t) {

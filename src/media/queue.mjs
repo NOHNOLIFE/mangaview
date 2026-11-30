@@ -200,8 +200,7 @@ export function install(ctx, S) {
     if (p.state === 'failed') return null;
     if (time != null) {
       times.set(page, time);
-      if (p.state !== 'ready') p.time = time;
-      else if (Math.abs(p.el.currentTime - time) > 0.01) selfSeek(p, time);
+      if (p.state === 'ready' && Math.abs(p.el.currentTime - time) > 0.01) selfSeek(p, time);
     }
     p.by = 'user';
     p.hop = hop;
@@ -233,7 +232,7 @@ export function install(ctx, S) {
     const rs = S.only ? rangesOf(p) : [],
       s = from ?? (rs.length ? rs[0].a : 0);
     if (p.state === 'ready') selfSeek(p, s);
-    else p.time = s;
+    else S.rest(p.page, s);
     p.hop = true;
     start(p);
   }
