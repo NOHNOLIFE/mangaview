@@ -168,7 +168,7 @@ export function install(ctx) {
   // ---- 播放器的扩展点：登记按钮、画进度条上的标记。
   // add({id,icon,label(文案 key),order?,secondary?=true,card?=true,kinds?:['video','audio'],click(播放器,api,按钮),state?(播放器,api,按钮)→{disabled,pressed,icon,label}})
   // 文件栏用：controls() 登记的按钮；seekBar(get) 建一条进度条（get() 为它作用的播放器），paintBar(进度条, 播放器) 画进度、返回时间文字；
-  // timeBox(get, 类名, 提示浮层?) 建时间（悬停换成快退 / 快进，提示显示在给出的浮层里，省略为主窗口的，见 shell.mjs makeTime）；timeWidth(时长) 时间文字的宽度（ch）。
+  // timeBox(get, 类名, 提示浮层?) 建时间（悬停换成快退 / 快进，提示显示在给出的浮层里，省略为主窗口的，见 shell.mjs makeTime）。
   // 文件详情框（filecard.mjs）用：seekBar、paintLine(进度条, 时间轴, 书, 页, 时间)（没有播放器时直接按时间轴画）、position(书, 页)。
   ctx.player = {
     add(c) {
