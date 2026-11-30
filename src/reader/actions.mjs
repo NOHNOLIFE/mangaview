@@ -8,7 +8,7 @@ import { $, shelf, safe } from '../ui/dom.mjs';
 import { current, unavailablePage, step, reloadView, view } from './session.mjs';
 import { toolsState, staleCount } from './shell.mjs';
 import { togglePinned } from './panel.mjs';
-import { sortOptions, sortScope, showSortChoices } from './sort.mjs';
+import { openSort } from './sort.mjs';
 import { pick } from '../shelf/pick.mjs';
 import { openAdd } from '../shelf/add.mjs';
 import { refreshAll } from '../shelf/refresh.mjs';
@@ -24,13 +24,7 @@ export const actions = {
   help: () => $('help').showModal(),
   prev: () => step(-1),
   next: () => step(1),
-  sort: () => {
-    sortScope.querySelector('[value="folder"]').disabled = !current;
-    sortScope.value = current ? 'folder' : 'global';
-    showSortChoices();
-    sortOptions.showModal();
-    sortOptions.querySelector('.options [aria-pressed=true]').focus();
-  },
+  sort: openSort,
   fit: () => {
     view.fit = !view.fit;
     put('fit', view.fit);

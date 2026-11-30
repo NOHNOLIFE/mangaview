@@ -140,7 +140,7 @@ try {
     await js(`document.querySelector('#bar [data-act="sort"]').click()`);
     await wait(() => js('sortOptions.open'));
     await js(
-      `sortScope.value='${scope}';sortScope.dispatchEvent(new Event('change'));sortOptions.querySelector('[data-mode="${mode}"]').click()`,
+      `sortOptions.querySelector('[data-scope="${scope}"]').click();sortOptions.querySelector('[data-mode="${mode}"]').click()`,
     );
     await wait(() => js('!sortOptions.open'));
   }

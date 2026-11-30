@@ -96,7 +96,7 @@ await browserTest(
       await js(`document.querySelector('#bar [data-act="sort"]').click()`);
       await wait(() => js('sortOptions.open'));
       await js(
-        `sortScope.value='folder';sortScope.dispatchEvent(new Event('change'));sortOptions.querySelector('[data-mode="${mode}"]').click()`,
+        `sortOptions.querySelector('[data-scope="folder"]').click();sortOptions.querySelector('[data-mode="${mode}"]').click()`,
       );
     };
     // 排序对话框：文件名正序以外的选项带限制图标，底部一行说明。
