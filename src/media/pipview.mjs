@@ -56,7 +56,7 @@ import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
 import { trackBar } from './trackbar.mjs';
 import { sortItem, relabel } from '../ui/sortmenu.mjs';
-import { playlist, SIDE_KEY } from './piplist.mjs';
+import { playlist, install as installList } from './piplist.mjs';
 import { favorites } from './pipfav.mjs';
 import { mergeButton } from './pipmerge.mjs';
 
@@ -204,7 +204,7 @@ export function install(ctx) {
   const Q = () => ctx.media.queue,
     M = () => ctx.media;
   ctx.prefs.add(PIN);
-  ctx.prefs.add(SIDE_KEY);
+  installList(ctx);
   const views = new Set();
   const each = (fn) => {
     for (const v of views) fn(v);
@@ -477,20 +477,29 @@ export function install(ctx) {
     placeEnd();
     paintPin();
     // 指针在面板上移动：下部（功能栏所在的高度）浮出功能栏；右缘浮出播放列表（piplist.mjs），功能栏的高度范围内右缘不触发。
+    // 指针移动的几何（面板的矩形、功能栏的高）：缓存，面板或功能栏的尺寸变了、指针进入时才重取，移动时不读布局。
+    let geo = null;
+    const unmeasure = () => (geo = null);
+    root.addEventListener('pointerenter', unmeasure);
+    const rootSize = new win.ResizeObserver(unmeasure);
+    rootSize.observe(root);
     root.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
-      const b = root.getBoundingClientRect(),
-        band = e.clientY >= b.bottom - dock.offsetHeight && e.clientY <= b.bottom;
+      const { box: b, dockH } = (geo ??= { box: root.getBoundingClientRect(), dockH: dock.offsetHeight }),
+        band = e.clientY >= b.bottom - dockH && e.clientY <= b.bottom;
       // 指针在已浮出的列表上（如列表底部一行的按钮）时功能栏不浮出：列表盖在功能栏之上，两者不同时争指针。
       if (!dockPinned()) dockPeek.want(e.clientX >= b.left && e.clientX <= b.right && band && !L.over(e));
-      L.hover(e, band);
+      L.hover(e, band, b);
     });
     root.addEventListener('pointerleave', () => {
       dockPeek.want(false);
       L.hide();
     });
     // 浮出的操作面板盖在内容区上时，字幕让到它上面（--dock-h）。
-    const dockSize = new win.ResizeObserver(() => root.style.setProperty('--dock-h', dock.offsetHeight + 'px'));
+    const dockSize = new win.ResizeObserver(() => {
+      unmeasure();
+      root.style.setProperty('--dock-h', dock.offsetHeight + 'px');
+    });
     dockSize.observe(dock);
 
     // ---- 内容区与状态
@@ -728,6 +737,7 @@ export function install(ctx) {
         unsurface();
         hud.hide();
         dockSize.disconnect();
+        rootSize.disconnect();
         keys.removeEventListener('keydown', down);
         keys.removeEventListener('keyup', up);
         win.removeEventListener('blur', stopHold);

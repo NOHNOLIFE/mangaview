@@ -5,7 +5,7 @@
 //   （根元素的 .side-docked，内容区在它左边、相应变窄；功能栏占满宽度在其下方）；面板太窄（内容区留不出 core/pip.mjs STAGE_MIN，docks）时
 //   固定也不停靠，按收起时的方式浮出。
 // - 宽度：拖动左边缘的调宽手柄（.pip-grip，role="separator"，与主窗口缩略图栏的手柄同一手感；聚焦后 ← → 每次 16px）调节，停靠与浮出共用一个宽度，
-//   布局类偏好 'pipSide'（SIDE_KEY，pipview.mjs 登记；core/pip.mjs sideWidth 归一化），松手时保存；拖动的上限见 sideRoom（停靠时不会因此变成浮出）。
+//   布局类偏好 'pipSide'（SIDE_KEY，install 登记；core/pip.mjs sideWidth 归一化），松手（键盘调宽为松开按键或失去焦点）时保存；拖动的上限见 sideRoom（停靠时不会因此变成浮出）。
 //   宽度经根元素的 --side 给样式（piplist.css）。
 // - 「已完全显示」：.pip-side 上的 .revealed——停靠时始终成立；浮出时淡入结束（transitionend，或超时兜底）才加上，开始收起即去掉。
 //   文件详情框据此判断列表里的项能不能弹详情框（淡入完成之前不弹）。
@@ -23,9 +23,9 @@
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，主窗口不跳转）。
 // - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.within(窗口, {thumb})，放不下时退回 title）。
-// playlist(ctx, {win, root, peeker, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band), hide(), pin(), width(), lang(), destroy()}；
+// playlist(ctx, {win, root, peeker, busy}) → {side, foot, relist(), info(), over(e), check(), paint(), reveal(center), track(), move(d), enter(), hover(e, band, box), hide(), pin(), width(), lang(), destroy()}；
 // peeker(类名, busy, changed) 为 pipview.mjs 的浮出控制，busy() 为真时列表不收起（底部一行的弹出层开着），check() 在它变化后补收起；
-// pin() 在「固定」切换后调用；hover 的 band 为指针在功能栏的高度范围内；over(e) 为指针在已显示的列表上；info() → {n 项数, books 书的本数}；
+// pin() 在「固定」切换后调用；hover 的 band 为指针在功能栏的高度范围内、box 为面板的矩形（调用方缓存，指针移动时不读布局）；over(e) 为指针在已显示的列表上；info() → {n 项数, books 书的本数}；
 // width() 为列表的当前宽度。
 import { extend } from '../core/lang.mjs';
 import { shownName, stem } from '../core/model.mjs';
@@ -44,7 +44,9 @@ extend({
   pipListWidth: ['Play list width', '播放列表宽度', '再生リストの幅', '재생 목록 너비'],
   pipFolded: ['{n} folded', '已折叠 {n} 项', '{n} 件を折りたたみ', '{n}개 접힘'],
 });
-export const SIDE_KEY = 'pipSide';
+const SIDE_KEY = 'pipSide';
+// 装配（pipview.mjs 的 install 调用）：登记列表宽度的布局类偏好。
+export const install = (ctx) => ctx.prefs.add(SIDE_KEY);
 const ROW = 32, // 行高（与 piplist.css 一致）
   FOLLOW = 3000, // 手动滚动列表后这么久之内，当前曲目变了也不把列表滚过去
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 piplist.css 的淡入长）
@@ -81,6 +83,7 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     const on = root.classList.contains('list-pinned') && docks(root.clientWidth, width);
     if (on === docked()) return;
     root.classList.toggle('side-docked', on);
+    unbox();
     settle();
     win.requestAnimationFrame(() => paintRows());
   }
@@ -107,13 +110,22 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     ctx.put(SIDE_KEY, width);
     peek.check();
   });
+  // 键盘调宽：按住时只改宽度，松开按键或失去焦点时保存一次（不高频写入）。
+  let unsaved = false;
+  const saveWidth = () => {
+    if (!unsaved) return;
+    unsaved = false;
+    ctx.put(SIDE_KEY, width);
+  };
   grip.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     e.stopPropagation();
     setWidth(Math.min(sideRoom(root.clientWidth, docked()), width + (e.key === 'ArrowLeft' ? KEY_STEP : -KEY_STEP)));
-    ctx.put(SIDE_KEY, width);
+    unsaved = true;
   });
+  grip.addEventListener('keyup', saveWidth);
+  grip.addEventListener('blur', saveWidth);
   // 宽度在别的窗口改了：各窗口独立（布局类偏好），这里不跟随。面板尺寸变了：重新判断是否停靠。
   const panelSize = new win.ResizeObserver(() => dock());
   panelSize.observe(root);
@@ -150,21 +162,27 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
   });
   // 「固定」切换之后（pipview.mjs）：收起浮出的状态，按新的布局重画。
   function pin() {
+    unbox();
     peek.want(false, 0);
     dock();
     settle();
     win.requestAnimationFrame(() => paintRows());
   }
+  // 列表的矩形（指针移动时用）：尺寸或布局变了才重取，平时不读布局。
+  let sideBox = null;
+  const unbox = () => (sideBox = null);
+  const sideSize = new win.ResizeObserver(unbox);
+  sideSize.observe(side);
   // 指针移动（pipview.mjs 在面板上转发）：靠近右缘或停在浮出的列表上时浮出，否则收起；band（指针在功能栏的高度范围内）时右缘不触发。
   // over(e)：列表已浮出（或停靠）且指针在它上面。
   function over(e) {
     if (!docked() && !peek.shown()) return false;
-    const s = side.getBoundingClientRect();
+    const s = (sideBox ??= side.getBoundingClientRect());
     return e.clientX >= s.left && e.clientX <= s.right && e.clientY >= s.top && e.clientY <= s.bottom;
   }
-  function hover(e, band = false) {
+  function hover(e, band, box) {
     if (docked() || resizing) return;
-    peek.want(over(e) || (!band && ctx.atEdge('right', e, 0, root.getBoundingClientRect())));
+    peek.want(over(e) || (!band && ctx.atEdge('right', e, 0, box)));
   }
   side.addEventListener('focusin', () => docked() || peek.want(true, 0));
   side.addEventListener('focusout', () => queueMicrotask(() => peek.check()));
@@ -423,9 +441,11 @@ export function playlist(ctx, { win, root, peeker, busy = () => false }) {
     width: () => width,
     lang,
     destroy() {
+      saveWidth();
       clearTimeout(shownTimer);
       card.hide();
       sizes.disconnect();
+      sideSize.disconnect();
       panelSize.disconnect();
     },
   };
