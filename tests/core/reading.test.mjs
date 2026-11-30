@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listOf, inList, stepBook, stepWhere, successor } from '../../src/core/reading.mjs';
+import { listOf, inList, stepBook, stepWhere, successor, around } from '../../src/core/reading.mjs';
 
 const book = (n, place = 'shelf') => ({ n, place });
 const byN = (l) => l.sort((a, b) => a.n - b.n);
@@ -94,4 +94,42 @@ test('previous / next book among the ones that fit: skips the others, wraps, nev
   const asked = [];
   stepWhere(list, a, 1, (x) => (asked.push(x.n), true));
   assert.deepEqual(asked, [2]);
+});
+
+test('the covers around the current book: k-th on the right is k presses of next, wrapping, each book once', () => {
+  const [a, b, c, d, e] = [1, 2, 3, 4, 5].map((n) => book(n)),
+    list = [a, b, c, d, e];
+  assert.deepEqual(around(list, c, 2), { prev: [b, a], next: [d, e] });
+  assert.deepEqual(around(list, a, 2), { prev: [e, d], next: [b, c] }, 'wraps at both ends');
+  // 其余的书不够 2n 本：两边重合的放在近的一边（a b [c] d e），同样远的放右边
+  assert.deepEqual(around(list, c, 9), { prev: [b, a], next: [d, e] });
+  assert.deepEqual(around([a, b, c, d], a, 2), { prev: [d], next: [b, c] });
+  assert.deepEqual(around([a, b], a, 3), { prev: [], next: [b] });
+  assert.deepEqual(around([a], a, 3), { prev: [], next: [] });
+  assert.deepEqual(around(list, c, 0), { prev: [], next: [] });
+  assert.deepEqual(around([], c, 2), { prev: [], next: [] });
+  assert.deepEqual(around(list, null, 2), { prev: [], next: [] });
+  // 与连按「下一本」/「上一本」同一套规则（含只在符合条件的书之间切换）
+  const fits = (x) => x !== b && x !== d;
+  const r = around(list, c, 3, fits);
+  assert.deepEqual(r, { prev: [a], next: [e] });
+  assert.deepEqual(around(list, c, 1, fits), { prev: [a], next: [e] });
+  assert.equal(stepWhere(list, c, 1, fits), e);
+  assert.equal(stepWhere(list, c, -1, fits), a);
+  const six = Array.from({ length: 12 }, (_, i) => book(i)),
+    odd = (x) => x.n % 2 === 0,
+    far = around(six, six[0], 3, odd);
+  let at = six[0];
+  for (const want of far.next) assert.equal((at = stepWhere(six, at, 1, odd)), want);
+  at = six[0];
+  for (const want of far.prev) assert.equal((at = stepWhere(six, at, -1, odd)), want);
+  // 当前书不在列表里（被筛选掉）：从它按顺序应在的位置开始
+  const x = book(2.5);
+  assert.deepEqual(around([a, b, c], x, 2, undefined, byN), { prev: [b], next: [c, a] });
+  // 只往两边各走所需的本数：够数即停，不对整个列表求值
+  const many = Array.from({ length: 1000 }, (_, i) => book(i));
+  let calls = 0;
+  const got = around(many, many[500], 3, () => (calls++, true));
+  assert.equal(got.next.length + got.prev.length, 6);
+  assert.equal(calls, 6);
 });

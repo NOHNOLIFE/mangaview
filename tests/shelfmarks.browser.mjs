@@ -1,6 +1,7 @@
 // 书架书签与单列工具栏端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser, answerConfirm, dwell } from './harness.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
 
 const t = await openBrowser({ name: 'shelfmarks', lang: 'en-US' });
 const { cdp, js, wait, delay, shot, origin } = t;
@@ -29,7 +30,7 @@ try {
   }
   const ph = () => js('reader.clientWidth*1.4'),
     H = () => js('reader.clientHeight');
-  const Z = 96; // 首页之前、末页之后的保险区（reader/view.mjs 的 ZONE_H）
+  const Z = BAR_H + 2 * BAR_GAP; // 首页之前、末页之后的保险区（reader/view.mjs 的 ZONE_H）
   const goto = async (n, f) => js(`reader.scrollTop=${Z + (n + f) * (await ph()) - (await H()) / 2}`);
   // 正文变宽 / 变窄后，ResizeObserver 才按新宽度重排（保持屏幕中央的页）；在那之前按新宽度换算的滚动位置会落到旧布局的别的页上。
   // 等 n 页正文的总高度与当前宽度一致，再按像素滚动。
@@ -338,15 +339,15 @@ try {
   await mouse('mouseMoved', 400, 600);
   await wait(() => js('bar.hidden'));
   assert.equal(await js('getComputedStyle(barTitle).display'), 'none', 'Title hides with the toolbar');
-  // 专注模式（默认开）：鼠标不在列表上时内容透明但仍占位，底色是阅读区的中性深色（不再取画面边缘颜色）；悬停时恢复。
+  // 专注模式（默认开）：鼠标不在列表上时内容透明但仍占位，底色是侧栏的中性深色（底色 A，比阅读区暗一档，不取画面边缘颜色）；悬停时恢复。
   const opacity = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).opacity`);
   await wait(async () => (await opacity('#shelfmarks .sm-list')) === '0');
   assert.ok(Math.abs((await box('#reader')).left - dock.right) <= 1, 'Dock keeps its space');
   assert.equal(await js('document.querySelector(".ambient")'), null, 'No ambient colour layers');
   assert.equal(
     await js(`getComputedStyle(document.getElementById('shelfmarks')).backgroundColor`),
-    await js('getComputedStyle(reader).backgroundColor'),
-    'Neutral reader-coloured background',
+    await js('getComputedStyle(document.documentElement).backgroundColor'),
+    'Neutral side background (A, darker than the reading area)',
   );
   await shot('focus-idle');
   await tap();
@@ -366,7 +367,8 @@ try {
   await wait(async () => (await opacity('#preview')) === '0');
   assert.equal(
     await js(`getComputedStyle(document.getElementById('panel')).backgroundColor`),
-    await js('getComputedStyle(reader).backgroundColor'),
+    await js('getComputedStyle(document.documentElement).backgroundColor'),
+    'The docked thumbnail bar hides on background A as well',
   );
   const pv = await box('#panel');
   await mouse('mouseMoved', pv.x, pv.y);

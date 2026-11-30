@@ -1,10 +1,10 @@
-/* 专注模式：常驻侧栏（书架书签列表、停靠的缩略图栏）没有悬停、没有键盘焦点时隐藏内容但保留位置，底色与阅读区相同（--reader）。
+/* 专注模式：常驻侧栏（书架书签列表、停靠的缩略图栏）没有悬停、没有键盘焦点时隐藏内容但保留位置，底色是侧栏底色 A（--side，比阅读区暗一档，左右两栏空白时不与正文混在一起）。
    悬停或用键盘进入时（键盘焦点在栏内由 focus.mjs 标成 .kb），不透明底色（::before）和内容一起淡入：显示稍等 80ms 再开始、隐藏等 250ms，鼠标快速划过时不会闪。
    ::before 的负 z-index 落在面板自己的层叠上下文里。 */
 body.focus-mode.shelfmarks .sm-dock,
 body.focus-mode.docked #panel {
   border-color: transparent;
-  background: var(--reader);
+  background: var(--side);
   transition: border-color 0.3s ease 0.25s;
 }
 body.focus-mode.shelfmarks .sm-dock::before,

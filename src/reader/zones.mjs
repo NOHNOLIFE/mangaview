@@ -1,52 +1,92 @@
 // 正文首尾的保险区的内容（view.mjs 的「保险区」，由 Reader 在进入视窗、换书、过期时经 hooks.zone 调用）。
 import { t, fmt, title } from '../core/locale.mjs';
 import { extend } from '../core/lang.mjs';
-import { main, make, icon } from '../ui/dom.mjs';
-import { view, step, neighbor } from './session.mjs';
+import { main, make } from '../ui/dom.mjs';
+import { view, select, neighbors } from './session.mjs';
+import { BAR_H } from './limits.mjs';
 extend({
   zoneEnd: ['The end', '已看完', '読了', '다 읽음'],
   zonePrev: ['Previous book: {name}', '上一本：{name}', '前の本：{name}', '이전 책: {name}'],
   zoneNext: ['Next book: {name}', '下一本：{name}', '次の本：{name}', '다음 책: {name}'],
 });
+// 封面的宽：高 BAR_H、按书架封面的默认比例（shelf/bookcover.mjs 的 COVER_RATIO = 1.42；reader/ 不引用 shelf/，tests/zones 核对这一对数）；
+// 间距、两端的内边距。
+export const COVER_W = Math.round(BAR_H / 1.42),
+  COVER_GAP = 10,
+  PAD = 16;
+// 宽度 width 放得下的、当前书两侧各几本（总数取奇数，两侧对称；一本也放不下时为 0，只显示当前书）。
+export const sideCount = (width) => {
+  const n = Math.floor((width - 2 * PAD + COVER_GAP) / (COVER_W + COVER_GAP));
+  return Math.max(0, Math.floor((n - 1) / 2));
+};
 let ctx;
-// 正文首尾的保险区（view.mjs 的「保险区」）：顶部中间是书名（单行，过长省略末尾，同作品名的规则；完整书名在提示里），底部中间是「已看完」；
-// 两端是上一本（左）/ 下一本（右）的小封面（书架的封面缓存，ctx.coverBg，不读原图），点击即切到那本（同上一本 / 下一本），提示为书名；
-// 没有可切的书时那一端空着（仍占位，文字始终居中）。进入视窗、书目或折叠规则变化时由 view 重新调用。
+// 正文首尾的保险区（view.mjs 的「保险区」）：一整行书的封面（高 BAR_H，上下各留 BAR_GAP），当前书在正中（缩小、强调色描边，不是按钮、不可点；
+// 底部保险区里它的封面下沿带「已看完」），左边依次是往前的书、右边依次是往后的书（右边第 k 本 = 连按 k 次「下一本」会到的书，规则见
+// core/reading.mjs 的 around、session.mjs 的 neighbors；其余的书不够多时每本书只出现一次，短的一边补空位），按宽度能放几本放几本、不滚动不换行；
+// 点击其他书即切到那本。
+// 封面图放在按钮里的子元素（.zone-cover）上（按钮悬停时的背景不会盖住它），没有封面图时是书名文字封面；不设 title，悬停 / 键盘聚焦弹出书详情框
+// （ctx.bookPeek，shelf/bookpeek.mjs；第一次填充时才接上）。进入视窗、书目、折叠规则、语言变化或宽度改变了能放几本时由 view 重新调用。
 function zone(el, book, which) {
-  const side = (d) => {
-    const b = neighbor(d),
-      btn = make('button', 'zone-book ' + (d < 0 ? 'prev' : 'next'));
+  const k = sideCount(el.clientWidth);
+  el.mvK = k;
+  if (!el.mvPeek && ctx.bookPeek) {
+    el.mvPeek = true;
+    ctx.bookPeek.attach(el, (target) => {
+      const btn = target.closest?.('.zone-book'),
+        b = btn && ctx.books.get(btn.dataset.book);
+      return b ? { el: btn, book: b } : null;
+    });
+  }
+  const { prev, next } = neighbors(k);
+  const cover = (b, d, nth) => {
+    const btn = make(d ? 'button' : 'span', 'zone-book' + (d ? '' : ' cur')), // 当前书不是控件：不可点、不在 Tab 顺序里，也不挡住边缘呼出
+      pic = make('span', 'zone-cover'),
+      name = title(b);
+    if (d) btn.type = 'button';
     btn.dataset.nodrag = '';
-    if (!b) {
-      btn.classList.add('none'); // 不显示，仍占位
-      btn.disabled = true;
-      btn.setAttribute('aria-hidden', 'true');
-      return btn;
+    btn.dataset.book = b.id;
+    btn.style.width = COVER_W + 'px';
+    btn.setAttribute('aria-label', d && nth === 1 ? fmt(d < 0 ? 'zonePrev' : 'zoneNext', { name }) : name);
+    pic.append(make('span', '', name)); // 没有封面图（文字封面、还没生成）时显示
+    ctx.coverBg?.(pic, b);
+    btn.append(pic);
+    if (d) btn.onclick = () => select(b);
+    else {
+      btn.setAttribute('aria-current', 'true');
+      if (which === 'end') btn.append(make('span', 'zone-done', t('zoneEnd')));
     }
-    const name = title(b);
-    btn.title = name;
-    btn.setAttribute('aria-label', fmt(d < 0 ? 'zonePrev' : 'zoneNext', { name }));
-    btn.append(icon(d < 0 ? 'book-prev' : 'book-next')); // 没有封面图（文字封面、还没生成）时显示
-    ctx.coverBg?.(btn, b);
-    btn.onclick = () => step(d);
     return btn;
   };
-  const text = make('div', 'zone-text');
-  if (which === 'top') {
-    const name = make('span', 'zone-title', title(book));
-    name.title = title(book);
-    text.append(name);
-  } else text.textContent = t('zoneEnd');
-  el.replaceChildren(side(-1), text, side(1));
+  // 两边的书不一样多（其余的书不够）时，短的一边在最外侧补空位，当前书始终在正中。
+  const gap = (n) =>
+    Array.from({ length: n }, () => {
+      const g = make('span', 'zone-gap');
+      g.style.width = COVER_W + 'px';
+      g.setAttribute('aria-hidden', 'true');
+      return g;
+    });
+  el.replaceChildren(
+    ...gap(next.length - prev.length),
+    ...prev.map((b, i) => cover(b, -1, i + 1)).reverse(),
+    cover(book, 0, 0),
+    ...next.map((b, i) => cover(b, 1, i + 1)),
+    ...gap(prev.length - next.length),
+  );
 }
 export function install(c) {
   ctx = c;
   view.hooks.zone = zone;
-  // 保险区的书名、前后两本书随书目、折叠规则、界面语言变化（阅读列表的页签与筛选在书架里改，回到阅读时指针移入即重填）。
+  // 保险区的各本书随书目、折叠规则、界面语言变化（阅读列表的页签与筛选在书架里改，回到阅读时指针移入即重填）。
   for (const type of ['books', 'synced', 'fold', 'lang']) ctx.on(type, () => view.zonesStale());
-  for (const z of view.zones)
+  const widths = new ResizeObserver((entries) => {
+    for (const { target: z } of entries)
+      if (!z.hidden && z.clientWidth && z.mvK !== sideCount(z.clientWidth)) view.zonesStale(); // 窗口宽度变了，能放的本数不同
+  });
+  for (const z of view.zones) {
     z.addEventListener('pointerenter', () => {
       z.mvStale = true;
       view.edgeZones(view.top, main.clientHeight);
     });
+    widths.observe(z);
+  }
 }

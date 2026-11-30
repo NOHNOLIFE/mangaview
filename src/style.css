@@ -1,9 +1,12 @@
 /* MangaView reader — 深色界面。阅读区保持纯净，其余界面以浮层呈现。 */
 :root {
   color-scheme: dark;
-  --bg: #0e0f11;
+  --side: #111215; /* 底色 A：根元素与侧栏、专注模式下内容隐藏的侧栏（reader/focus.css） */
+  --bg: var(--side);
   --raise: #15161a;
-  --reader: #0a0a0c;
+  --reader: #17181c; /* 底色 B：阅读区（含首尾的保险区）；比底色 A 亮一档，露出底色时不显得发黑 */
+  --page-bg: #1e1f24; /* 页的占位（加载中、失败）：比阅读区略亮 */
+  --page-hi: #26272d; /* 加载中的扫光、失败占位的条纹 */
   --glass: rgba(24, 25, 29, 0.8);
   --solid: #1a1b1f;
   --s2: #232429;

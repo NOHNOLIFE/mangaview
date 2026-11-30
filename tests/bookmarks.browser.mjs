@@ -1,6 +1,7 @@
 // 书签端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
 const t = await openBrowser({ name: 'bookmarks', lang: 'en-US', open: false });
 const { cdp, js, wait, delay, shot } = t;
 try {
@@ -18,7 +19,7 @@ try {
   await js('reader.focus()');
   const H = await js('reader.clientHeight'),
     ph = await js('reader.clientWidth*1.4');
-  const Z = 96; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）：页的位置都从它之后算
+  const Z = BAR_H + 2 * BAR_GAP; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）：页的位置都从它之后算
   const goto = (n, f) => js(`reader.scrollTop=${Z + n * ph + f * ph - H / 2}`);
   const center = async () => {
     await js(

@@ -8,7 +8,7 @@ import { emit } from '../core/events.mjs';
 import { get, put, prefs } from '../core/prefs.mjs';
 import { books, persist } from '../core/books.mjs';
 import { expired } from '../core/status.mjs';
-import { listOf, inList, stepBook, successor } from '../core/reading.mjs';
+import { listOf, inList, stepBook, successor, around } from '../core/reading.mjs';
 import { $, main, nav, shelf, safe } from '../ui/dom.mjs';
 import { accessState, toolsState, updateProgress } from './shell.mjs';
 import { arrange, defaultSort } from './sort.mjs';
@@ -128,11 +128,15 @@ export function readingList() {
   const list = ctx.listView?.() ?? listOf();
   return ctx.orderBooks([...books.values()].filter((b) => inList(b, list) && !expired(b) && ctx.matchFilter(b)));
 }
-// 上一本 / 下一本按钮此刻会切到的书（与 step 同一规则；没有可切的书、或只会切回自己时为 null）。保险区的小封面用它。
+// 上一本 / 下一本按钮此刻会切到的书（与 step 同一规则；没有可切的书、或只会切回自己时为 null）。总控栏的这两个按钮弹出书详情框时用它。
 export function neighbor(d) {
   if (!current) return null;
   const next = ctx.fold.on ? ctx.fold.next(d) : stepBook(readingList(), current, d, ctx.orderBooks);
   return next && next !== current ? next : null;
+}
+// 保险区的一整行封面（zones.mjs）：当前书两侧各至多 n 本，{prev, next} 由近到远；next[k - 1] 即连按 k 次「下一本」到的书（规则同 neighbor / step，见 core/reading.mjs 的 around）。
+export function neighbors(n) {
+  return around(readingList(), current, n, ctx.fold.on ? ctx.fold.fits : undefined, ctx.orderBooks);
 }
 // 上一本 / 下一本（总控栏按钮、Shift+W / S、PageUp / PageDown、书首 / 书尾处再按）：当前书不在阅读列表里时，从它按排序应在的位置走到最近的一本。
 // 有折叠规则生效（ctx.fold.on，reader/fold.mjs）时只在符合的书（ctx.fold.fits）之间切换，到头回绕；

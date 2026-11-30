@@ -1,6 +1,7 @@
 // 区段书签、缩略图上的书签标记、全屏界面搜索、自定义封面的端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
 
 const t = await openBrowser({ name: 'sections', lang: 'en-US', open: false });
 const { cdp, js, wait, delay, shot, origin } = t;
@@ -29,7 +30,7 @@ try {
   const H = await js('reader.clientHeight'),
     W = await js('reader.clientWidth'),
     ph = W * 1.4;
-  const Z = 96; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）
+  const Z = BAR_H + 2 * BAR_GAP; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）
   const goto = (n, f) => js(`reader.scrollTop=${Z + n * ph + f * ph - H / 2}`);
   const center = () =>
     js(

@@ -171,6 +171,8 @@ const shell = [
     'src/shelf/add.mjs',
     'src/shelf/addlist.mjs',
     'src/shelf/bookcover.mjs',
+    'src/shelf/bookpeek.css',
+    'src/shelf/bookpeek.mjs',
     'src/shelf/bulk.mjs',
     'src/shelf/card.mjs',
     'src/shelf/cover.css',

@@ -1,6 +1,9 @@
 // 最近书签（书签面板、书架书签、全屏书架书签的选中项）与「选择起点」对话框的端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
+
+const Z = BAR_H + 2 * BAR_GAP; // 首页之前的保险区（view.mjs ZONE_H）
 
 const t = await openBrowser({ name: 'startpick', lang: 'en-US', open: false });
 const { cdp, js, wait, delay, shot, origin } = t;
@@ -50,7 +53,7 @@ try {
   const ph = () => js('reader.clientWidth*1.4'),
     H = () => js('reader.clientHeight');
   const goto = async (n, f) => {
-    await js(`reader.scrollTop=${96 + (n + f) * (await ph()) - (await H()) / 2}`); // 96：首页之前的保险区（view.mjs ZONE_H）
+    await js(`reader.scrollTop=${Z + (n + f) * (await ph()) - (await H()) / 2}`); // Z：首页之前的保险区（view.mjs ZONE_H）
     await delay(250); // 当前标记节流 200ms 更新
   };
   const text = () => js(`document.getElementById('notice').textContent`);
@@ -183,7 +186,7 @@ try {
       shown:(()=>{const a=g.getBoundingClientRect(),b=s.getBoundingClientRect();return b.top>=a.top-1&&b.bottom<=a.bottom+1;})(),
       painted:g.querySelectorAll('.stp-item .bm-thumb.empty,.stp-item .bm-thumb img[src]').length};})()`);
   // 书尾滚不到 9.99：按实际的视窗中线算出它之前的书签数。
-  const c = (await js('(reader.scrollTop-96+reader.clientHeight/2)/(reader.clientWidth*1.4)')) - 9,
+  const c = (await js(`(reader.scrollTop-${Z}+reader.clientHeight/2)/(reader.clientWidth*1.4)`)) - 9,
     want = 270 + Array.from({ length: 30 }, (_, k) => (k + 0.5) / 30).filter((f) => f < c).length;
   let st = await state();
   assert.equal(st.n, want, 'Every bookmark before the reading position');

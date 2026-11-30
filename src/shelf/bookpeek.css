@@ -1,0 +1,119 @@
+/* 书详情框（bookpeek.mjs）：浮在最上层（popover），不接收指针；接近不透明的底色；宽度固定，以封面为主。 */
+.bp {
+  position: fixed;
+  inset: auto;
+  width: 220px;
+  margin: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: rgba(22, 23, 27, 0.97);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.bp-cover {
+  margin-inline: auto;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--page-bg) center / contain no-repeat;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+.bp-cover.has-cover {
+  background-image: var(--cover);
+  background-color: #0e0f11;
+}
+.bp-cover > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.bp-cover.has-cover > span {
+  display: none;
+}
+.bp-name {
+  margin-top: 10px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.bp-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.bp-bar {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.bp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.bp-pct {
+  min-width: 3ch;
+  text-align: right;
+}
+.bp-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.bp-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bp-stat .i {
+  width: 14px;
+  height: 14px;
+}
+.bp-rate {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+}
+.bp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.bp-more {
+  align-self: center;
+  color: var(--faint);
+}
+.bp-note {
+  margin-top: 8px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 16px;
+}

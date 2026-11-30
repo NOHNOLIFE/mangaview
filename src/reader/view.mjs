@@ -2,14 +2,14 @@ import { at, point, offsets, shownName, pageKind, videoWidth } from '../core/mod
 import { collapse, runAt, FOLD_TILE_H } from '../core/fold.mjs';
 import { imageJob, release, reading } from './imagequeue.mjs';
 import { pageKey } from './thumbs.mjs';
-import { limits } from './limits.mjs';
+import { limits, BAR_H, BAR_GAP } from './limits.mjs';
 import { midName } from '../ui/names.mjs';
 import { stop as stopFling, dragging } from '../ui/dragscroll.mjs';
 
 const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
 const FOLD_MS = 200; // 折叠变化时视野内的过渡（毫秒）
-// 保险区（见 Reader 的「保险区」）的高度：正文首页之前、末页之后各一段。
-export const ZONE_H = 96;
+// 保险区（见 Reader 的「保险区」）的高度：正文首页之前、末页之后各一段，等于总控栏 / 顶部工具栏的高度加上下各一份边距。
+export const ZONE_H = BAR_H + 2 * BAR_GAP;
 // 移除一行折叠行（或缩略图栏里的折叠块）：其中的小图停止读取（release）。
 function dropRow(row) {
   for (const c of row.querySelectorAll('.fold-cell')) release(c);
@@ -28,7 +28,7 @@ function dropRow(row) {
 // - panes[0].starts 整体下移 ZONE_H（starts[0] = ZONE_H），总高 total() = 末页的下沿 + ZONE_H；top / height / max、窗口化、运动器、
 //   自动滚动都按总高算，于是「书首」（top = 0）露出顶部保险区，「书尾」（max）露出底部保险区，打开新书从最顶开始。
 //   页序号、阅读位置、书签的坐标（按页 {i, f}）不变；进度 position().ratio 按页算（末页的下沿到视窗底即 100%）。
-// - 内容由 hooks.zone(元素, 书, 'top' | 'end') 填充（reader/session.mjs：书名 / 「已看完」与前后两本书的小封面）：
+// - 内容由 hooks.zone(元素, 书, 'top' | 'end') 填充（reader/zones.mjs：一整行书的封面，当前书在正中）：
 //   进入视窗时、换书后、zonesStale() 标记过期后再次显示时重填。单文件模式没有保险区（total 即末页下沿）。
 // 折叠（reader/fold.mjs，规则在 core/fold.mjs）：hooks.fold(书) 给出当前规则下的折叠结果 {hide, runs, sig}（没有折叠为 null，单文件模式不调用）。
 // - 正文里被折叠的页高度为 0，连续的一段共用一行折叠行（.fold-row，行高记在段首页上，collapse）；页序号、书签、阅读位置的坐标不变，

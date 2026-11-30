@@ -45,3 +45,29 @@ export function stepWhere(list, cur, d, ok, order = (l) => l) {
   }
   return null;
 }
+// 保险区的一整行封面（reader/zones.mjs）：当前书 cur 两侧各至多 n 本，prev 由近到远是「往前」的书、next 由近到远是「往后」的书；
+// next[k - 1] 就是连按 k 次「下一本」会到的书（同一套规则：list 为阅读列表，ok 为折叠规则生效时的 fits，首尾循环），prev 同理是连按「上一本」。
+// 整行里每本书至多出现一次、不绕回 cur：其余的书不够 2n 本时，两边走到的书会重合，重合的放在离它近的那一边（同样远时放右边）。
+// 只往两边各走所需的本数，ok 逐本判断、够数即停，不对整个列表求值。cur 不在列表里时从它按顺序应在的位置（order）开始；没有 cur 或列表为空时两侧都为空。
+export function around(list, cur, n, ok = () => true, order = (l) => l) {
+  const walk = [[], []];
+  if (!cur || n <= 0 || !list.length) return { prev: walk[0], next: walk[1] };
+  let all = list,
+    i = list.indexOf(cur);
+  if (i < 0) {
+    all = order([...list, cur]);
+    i = all.indexOf(cur);
+  }
+  const m = all.length;
+  [-1, 1].forEach((d, side) => {
+    for (let k = 1; k < m && walk[side].length < n; k++) {
+      const b = all[(((i + d * k) % m) + m) % m];
+      if (ok(b)) walk[side].push(b);
+    }
+  });
+  const [left, right] = walk.map((l) => new Map(l.map((b, k) => [b, k])));
+  return {
+    prev: walk[0].filter((b, k) => !(right.get(b) <= k)),
+    next: walk[1].filter((b, k) => !(left.get(b) < k)),
+  };
+}
