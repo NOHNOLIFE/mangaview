@@ -7,6 +7,12 @@
 // （瀑布流里各列都从它下面接着排）。
 // 坐标：组的 y、h 是在列表里的位置与高度；格子的 x、y 是在所在组盒子里的位置（含内边距与组头），top 是在列表里的上沿。
 
+// 书签格子的最小宽度（书架书签栏、缩略图栏的单列格子）与左右两侧栏拖宽度的共同下限：刚好放下一列最窄的格子——
+// 格子 CELL_MIN + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px（共 123px）。
+// 已保存的更小的宽度读入时夹到它（marks/dock.mjs 的 width、reader/panel.mjs 的 setWidth）。
+export const CELL_MIN = 106,
+  SIDE_MIN = CELL_MIN + 5 + 11 + 1;
+
 // 列数与列宽：cols 固定列数；否则按最小列宽 min 尽量多排（至少 1 列），各列等宽。
 export function columns(width, { min = 0, cols = 0, gap = 0 } = {}) {
   const n = cols > 0 ? cols : Math.max(1, Math.floor((width + gap) / (min + gap)));

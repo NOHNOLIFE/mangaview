@@ -132,16 +132,11 @@ export function install(ctx, S) {
     picked = null;
   });
   // Esc 只取消评分并回到评分按钮，不关闭书架（先于书架里其他弹出层的 Esc 处理）。
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || !shelf.open || !pop.matches(':popover-open')) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      close(true);
-    },
-    true,
-  );
+  S.onEscape(() => {
+    if (!pop.matches(':popover-open')) return false;
+    close(true);
+    return true;
+  });
   $('books').addEventListener('scroll', () => close(false), { passive: true });
   shelf.addEventListener('close', () => close(false));
   // 卡片上的评分按钮。弹出层开着时再点它：弹出层在按下时已自动收起，按“再点一次即关闭”处理，不重新打开。

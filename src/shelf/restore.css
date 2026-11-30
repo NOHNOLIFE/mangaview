@@ -1,0 +1,105 @@
+/* 恢复确认对话框（restoredialog.mjs）。 */
+#restore {
+  width: min(48rem, 94vw);
+}
+#restore .hint {
+  margin: 0 22px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.restore-list {
+  display: grid;
+  gap: 8px;
+  padding: 0 16px 4px;
+  overflow: auto;
+}
+.match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raise);
+}
+label.match {
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  cursor: pointer;
+}
+label.match:hover {
+  border-color: var(--line2);
+}
+.match input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.match .side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.match .arrow {
+  color: var(--faint);
+}
+.mini {
+  flex: none;
+  width: 46px;
+  height: 62px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--s2);
+}
+.mini img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.txt {
+  display: grid;
+  min-width: 0;
+}
+.txt small {
+  color: var(--faint);
+  font-size: 11px;
+}
+.txt strong,
+.txt span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.txt span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.why {
+  display: flex;
+  grid-column: 1/-1;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+label.match .why {
+  grid-column: 2/-1;
+}
+.why span {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(127, 216, 166, 0.12);
+  color: var(--ok);
+  font-size: 11.5px;
+}
+.why .bad {
+  background: rgba(255, 179, 92, 0.12);
+  color: var(--warn);
+}
+#restore footer {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 14px 16px 16px;
+}

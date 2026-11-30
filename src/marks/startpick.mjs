@@ -1,6 +1,8 @@
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
 import { list, isMedia } from './list.mjs';
+import { dialogHeader, onClosed } from '../ui/dialog.mjs';
+import { setLabel } from '../ui/dom.mjs';
 // 「选择起点」对话框：添加区段书签时（actions.mjs 的 addSection）列出可作起点的书签（core/sections.mjs 的 starts），按位置排序，默认选中最近的一个并滚到可见。
 // 缩略图网格：方向键或点击改选，回车 / 「确定」确认（双击即确认），Esc / 「取消」取消。悬停只高亮、不改选（移向「确定」时不会经过别的书签而改掉选择）。
 // 已有区段的起点带区段标记和虚线框，选中时底部写明「已有区段，将移动终点」。视频、音频书签悬停 / 聚焦时显示文件详情框（filecard.mjs）。终点在打开之前就已取好，媒体不因对话框暂停。
@@ -18,21 +20,18 @@ extend({
 export function install(ctx, S) {
   const { t, make } = ctx;
   const dialog = make('dialog', 'start-pick'),
-    title = make('h2'),
     sub = make('span', 'stp-sub'),
     grid = make('div', 'stp-grid'),
     info = make('p', 'stp-info'),
     cancel = make('button', 'stp-cancel'),
     ok = make('button', 'stp-ok');
-  title.id = 'spTitle';
   dialog.setAttribute('aria-labelledby', 'spTitle');
   grid.setAttribute('role', 'listbox');
-  const head = make('header'),
+  const { head, title, close: shut } = dialogHeader({ id: 'spTitle', onClose: () => dialog.close() }),
     heading = make('div', 'stp-title'),
-    foot = make('div', 'stp-foot'),
-    shut = ctx.iconButton('close', '', () => dialog.close());
+    foot = make('div', 'stp-foot');
   heading.append(title, sub);
-  head.append(heading, shut);
+  head.prepend(heading);
   foot.append(info, cancel, ok);
   dialog.append(head, grid, foot);
   document.body.append(dialog);
@@ -78,8 +77,7 @@ export function install(ctx, S) {
     const byId = new Map(list(b).map((x) => [x.bm.id, x]));
     title.textContent = t('spTitle');
     sub.textContent = sub.title = p.player ? shownName(b.pages[p.i]) : ctx.title(b);
-    shut.title = t('cancel');
-    shut.setAttribute('aria-label', t('cancel'));
+    setLabel(shut, t('cancel'));
     cancel.textContent = t('cancel');
     ok.textContent = t('spOk');
     dialog.style.setProperty('--bm-ar', S.ratio());
@@ -161,8 +159,7 @@ export function install(ctx, S) {
       select(e.key === 'Home' ? 0 : items.length - 1);
     }
   });
-  dialog.addEventListener('close', () => {
-    if (dialog.open) return; // close 事件异步派发：期间已重新打开就不清理
+  onClosed(dialog, () => {
     seen.disconnect();
     grid.replaceChildren();
     items = [];

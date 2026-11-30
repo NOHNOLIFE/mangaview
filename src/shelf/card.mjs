@@ -5,6 +5,7 @@ import { extend } from '../core/lang.mjs';
 import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
 import { $ } from '../ui/dom.mjs';
 import { kindIcon } from '../core/model.mjs';
+import { COVER_RATIO, coverKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.mjs';
 
 extend({
   bmCount: ['{n} bookmarks', '{n} 个书签', 'しおり {n} 件', '책갈피 {n}개'],
@@ -34,18 +35,16 @@ export function install(ctx, S) {
   const coverOf = new WeakMap(); // 封面槽 → 书 id
   // 自定义封面（cover.mjs）优先于默认封面；默认封面照常在后台生成，它的摘要用于识别，与自定义封面无关。
   // 默认封面的画面过期（如视频最早的书签变了）时签名带 ~：卡片换一个封面槽，进入视窗时重新生成。
-  const coverKey = (b) => (b.customCover ? b.id + ':custom' : b.id + ':cover');
   const coverSig = (b) =>
     b.customCover
-      ? 'c' + b.customCover.at
+      ? shownSig(b)
       : [
+          shownSig(b),
           b.fp?.cover?.hash ?? '',
-          b.fp?.pic ?? '',
-          b.fp?.src ?? '',
-          b.fp?.text ? 't' + ctx.title(b) : '',
+          b.fp?.text ? ctx.title(b) : '',
           ctx.expired(b) || picFresh(b) ? '' : '~',
         ].join('|');
-  const ratioOf = (b) => b.customCover?.r || b.coverRatio || 1.42;
+  const ratioOf = (b) => b.customCover?.r || b.coverRatio || COVER_RATIO;
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries)
@@ -68,7 +67,7 @@ export function install(ctx, S) {
   async function showCover(slot, b) {
     if (!b.customCover && !ctx.expired(b) && needs(b, true)) await queue(() => ensureCover(b, true));
     if (b.fp?.text && !b.customCover) return textCover(slot, b);
-    const th = (await ctx.getThumb(coverKey(b))) ?? (b.customCover ? await ctx.getThumb(b.id + ':cover') : null);
+    const th = (await ctx.getThumb(coverKey(b))) ?? (b.customCover ? await ctx.getThumb(defaultKey(b.id)) : null);
     if (!th) return textCover(slot, b); // 取不到缩略图（过期且没有封面图、媒体封面还没有画面、旧记录）：作品名文字封面，不留空白
     if (slot.querySelector('img')) return;
     const img = new Image();
@@ -233,9 +232,10 @@ export function install(ctx, S) {
   // 别的窗口换了封面缩略图（缓存已由 windows.mjs 清掉）：重新加载这张卡片的封面。
   ctx.on('thumbs', (keys) => {
     for (const k of keys) {
-      if (!k.endsWith(':cover')) continue;
-      const el = nodes.get(k.slice(0, -6)),
-        b = books.get(k.slice(0, -6));
+      const id = bookOfKey(k);
+      if (!id) continue;
+      const el = nodes.get(id),
+        b = books.get(id);
       if (el && b) {
         el._hash = null;
         fill(el, b);

@@ -2,6 +2,7 @@
 // 选中的卡片（鼠标与键盘同一状态）与方向键导航。卡片内容见 card.mjs，何时重画见 shelf.mjs 的 draw。
 import { $ } from '../ui/dom.mjs';
 import { modeOf } from '../ui/viewmode.mjs';
+import { COVER_RATIO } from './bookcover.mjs';
 
 export function install(ctx, S) {
   const { books, make, safe, get, shelf } = ctx,
@@ -44,7 +45,7 @@ export function install(ctx, S) {
       cols = Math.max(2, Math.floor((w + gap) / (MIN + gap))),
       cw = (w - gap * (cols - 1)) / cols,
       hs = Array(cols).fill(0),
-      ch = Math.round(cw * 1.42),
+      ch = Math.round(cw * COVER_RATIO),
       masonry = S.viewMode === 'masonry';
     slots = new Map();
     columns = Array.from({ length: cols }, () => []);

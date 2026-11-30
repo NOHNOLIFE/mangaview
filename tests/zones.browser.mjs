@@ -141,7 +141,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
     'the media book',
   );
   const side =
-    await js(`import('./src/marks/dock.mjs').then(m=>({min:m.SIDE_MIN,panel:document.getElementById('panel').offsetWidth,
+    await js(`import('./src/core/tilegrid.mjs').then(m=>({min:m.SIDE_MIN,panel:document.getElementById('panel').offsetWidth,
     cell:preview.querySelector('.page').getBoundingClientRect().width,
     names:[...preview.querySelectorAll('.page .mv-tile')].map(t=>[t.querySelector('.mid-name').textContent,t.getAttribute('aria-label').endsWith(t.closest('.page').dataset.name)])}))`);
   assert.equal(side.panel, side.min, 'A saved width below the minimum is clamped: ' + JSON.stringify(side));

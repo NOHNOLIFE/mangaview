@@ -8,6 +8,7 @@ import { extend } from '../core/lang.mjs';
 import { t, fmt } from '../core/locale.mjs';
 import { skipped } from '../core/sources.mjs';
 import { $, make, icon, notice, safe, setLabel } from '../ui/dom.mjs';
+import { onClosed } from '../ui/dialog.mjs';
 import { importAs, importPlace } from './import.mjs';
 import { choose } from './pick.mjs';
 import { append, typeOf, hasFolder, hasFiles, dragCounter, itemsOfDrop } from './addlist.mjs';
@@ -166,9 +167,7 @@ function setup() {
   $('addMany').onclick = safe(() => confirm('many'));
   $('addOne').onclick = safe(() => confirm('one'));
   $('addLoose').onclick = safe(() => confirm('loose'));
-  // close 事件是异步派发的，可能在下一次打开之后才到：对话框已重新打开时不清空。
-  dlg.addEventListener('close', () => {
-    if (dlg.open) return;
+  onClosed(dlg, () => {
     list = [];
     drag.reset();
     dlg.classList.remove('over');

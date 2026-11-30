@@ -18,7 +18,7 @@ export const actions = {
   files: () => openAdd('loose'),
   shelf: () => {
     shelf.showModal();
-    ctx.drawShelf();
+    ctx.drawShelf('open');
   },
   help: () => $('help').showModal(),
   prev: () => step(-1),

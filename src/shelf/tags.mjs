@@ -27,9 +27,10 @@ export function install(ctx, S) {
         }
     return [...counts].sort((a, b) => b[1].n - a[1].n || natural(a[1].tag, b[1].tag));
   }
-  function chip(tag, { onclick, pressed, count, remove } = {}) {
-    const el = make(onclick ? 'button' : 'span', 'tag', tag);
-    el.style.setProperty('--h', hue(tag));
+  // plain：筛选摘要里的条件项（样式 fchip，没有色相），否则是按名称配色的标签。
+  function chip(tag, { onclick, pressed, count, remove, plain } = {}) {
+    const el = make(onclick ? 'button' : 'span', plain ? 'fchip' : 'tag', tag);
+    if (!plain) el.style.setProperty('--h', hue(tag));
     if (onclick) {
       el.type = 'button';
       el.onclick = onclick;

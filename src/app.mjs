@@ -172,7 +172,6 @@ const ctx = {
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx);
 readerShell(ctx);
-prefs.sync('edgeLeft');
 pageSort();
 bookStore(ctx);
 session(ctx);

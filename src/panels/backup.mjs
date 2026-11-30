@@ -2,6 +2,7 @@
 import { extend } from '../core/lang.mjs';
 import { library, thumbs, putMany } from '../core/store.mjs';
 import { build, parse, merge, replace, BackupError } from '../core/backup.mjs';
+import { dialogHeader, onClosed } from '../ui/dialog.mjs';
 extend({
   bakNote: [
     'Backups include book records, tags, bookmarks, reading positions, settings and thumbnails, but not the original files or folder access. After importing on another computer or browser, reconnect each folder.',
@@ -185,15 +186,10 @@ function ask(ctx, data) {
       d.close();
     };
     function step(warn) {
-      const head = make('header'),
-        h = make('h2', '', t(warn ? 'bakReplaceTitle' : 'bakAskTitle')),
+      const { head, sync } = dialogHeader({ id: 'bakAskTitle', onClose: () => d.close() }),
         body = make('div', 'bak-body'),
         acts = make('div', 'bak-actions');
-      h.id = 'bakAskTitle';
-      head.append(
-        h,
-        ctx.iconButton('close', t('close'), () => d.close()),
-      );
+      sync(t(warn ? 'bakReplaceTitle' : 'bakAskTitle'));
       if (warn) {
         const p = make('p', 'bak-warn');
         p.append(ctx.icon('alert'), make('span', '', t('bakReplaceWarn')));
@@ -229,10 +225,10 @@ function ask(ctx, data) {
       d.replaceChildren(head, body, acts);
       (warn ? acts.firstChild : acts.lastChild).focus();
     }
-    d.onclose = () => {
+    onClosed(d, () => {
       d.remove();
       resolve(result);
-    };
+    });
     step(false);
     d.showModal();
   });
@@ -283,6 +279,19 @@ async function importData(ctx) {
   location.reload();
 }
 
+// 存储占用（缩略图张数、配额估算）读一次缓存 1 分钟：设置面板反复打开、面板里任一项改动后重画都不重读。
+const USAGE_TTL = 60000;
+let usageCache = null;
+const readUsage = (ctx) =>
+  usageCache && Date.now() - usageCache.at < USAGE_TTL
+    ? usageCache.read
+    : (usageCache = {
+        at: Date.now(),
+        read: Promise.all([ctx.thumbs('count'), navigator.storage?.estimate?.()]).catch((e) => {
+          usageCache = null;
+          throw e;
+        }),
+      }).read;
 function usage(ctx) {
   const { make, t } = ctx,
     text = make('div', 'set-text'),
@@ -291,7 +300,7 @@ function usage(ctx) {
   const counts = make('small', '', ctx.fmt('bakCounts', { books: ctx.books.size, thumbs: '…' }));
   text.append(make('span', 'set-label', t('bakStorage')), counts);
   out.append(text, value);
-  Promise.all([ctx.thumbs('count'), navigator.storage?.estimate?.()])
+  readUsage(ctx)
     .then(([n, est]) => {
       counts.textContent = ctx.fmt('bakCounts', { books: ctx.books.size, thumbs: n });
       value.textContent = est

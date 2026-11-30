@@ -22,12 +22,8 @@ async function sync(list, ask) {
       const group = byTitle.get(s.title) ?? [];
       byTitle.set(s.title, group);
       let u = group.find((u) => u.dir === s.dir);
-      if (!u)
-        for (const x of group)
-          if (await sameDir(x.dir, s.dir)) {
-            u = x;
-            break;
-          }
+      // 同名文件夹（如各书里的「images」）的句柄对象各不相同：同一桶内并发比较，取第一个相同的。
+      if (!u) u = group[(await Promise.all(group.map((x) => sameDir(x.dir, s.dir)))).indexOf(true)];
       if (!u) {
         u = { dir: s.dir, refs: [] };
         group.push(u);

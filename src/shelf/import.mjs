@@ -33,7 +33,10 @@ const front = () => topRank(books.values());
 async function refsTo(group) {
   const out = [];
   for (const b of books.values())
-    for (const s of b.sources) if (await sourceMatches(s, group)) out.push({ book: b, source: s });
+    for (const s of b.sources) {
+      const same = sourceMatches(s, group); // 标题不同时同步得到 false，不为每本书的每个源都 await 一次
+      if (same && (await same)) out.push({ book: b, source: s });
+    }
   return out;
 }
 // 这个文件夹对应的已有记录：hits 是 { book, source, merged }（引用它的源，再加过期书、缺失的卷里同名同封面的）；
