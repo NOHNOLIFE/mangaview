@@ -2,14 +2,14 @@
 // 都放进书架并按保存的顺序排好，书架里其余的书移到书库的最前；过期书籍不动；只影响书架与书库的归属和书架里的顺序，不影响筛选。
 // 书架里的书的顺序变了也算「已修改」。当前书架没有保存为任何预设（含相对当前预设已修改）
 // 且切换会把书移到书库时，先确认（ctx.confirm，列出会移到书库的书，说明不会删除任何记录）。切换时退出多选。
-// 与搜索预设同一套菜单（presetmenu.mjs）：停留在当前预设、「已修改」、用当前书架更新、保存为新预设、空白预设、退出预设（不移动任何书）、改名、删除、
+// 与搜索预设同一套菜单（ui/presetmenu.mjs）：停留在当前预设、「已修改」、用当前书架更新、保存为新预设、空白预设、退出预设（不移动任何书）、改名、删除、
 // 预设多时可搜索。「空白预设」：书架里的书全部移到书库的最前（保持先后），过期书籍不动，退出多选并脱离当前预设；没有删除任何书，所以不确认；
 // 书架已空时置灰。菜单行的图标是 layers（同按钮）。
 // 存储：预设列表是用户数据，存 localStorage 的 shelfSets（ctx.get / ctx.put，不随「还原默认设置」清除，随备份导出、按 id 合并），
 // 别的窗口改了经 'storage' 事件重新读入；当前预设是哪个记在布局类偏好 shelfSet（各窗口各自的）；存取与搜索预设共用 presetstore.mjs。纯逻辑见 setlogic.mjs。
 import { extend } from '../core/lang.mjs';
 import { $ } from '../ui/dom.mjs';
-import { presetMenu } from './presetmenu.mjs';
+import { presetMenu } from '../ui/presetmenu.mjs';
 import { presetStore } from './presetstore.mjs';
 import { cleanSets, shelfIds, plan, sameShelf, sameOrder, savedAs } from './setlogic.mjs';
 

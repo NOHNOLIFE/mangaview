@@ -732,14 +732,14 @@ try {
   await wait(() => js(menuOpen), 'favorites menu');
   assert.deepEqual(
     await js(
-      `(()=>{const m=pq('.pip-menu'),r=m.getBoundingClientRect();return [pq('.pip-menu-add').getAttribute('aria-label'),pq('.pip-menu-add').textContent,pq('.pip-menu-add').disabled,pq('.pip-menu-empty')?.textContent,r.left>=0&&r.top>=0&&r.right<=W().innerWidth&&r.bottom<=W().innerHeight];})()`,
+      `(()=>{const m=pq('.pip-menu'),r=m.getBoundingClientRect();return [pq('.pp-add').getAttribute('aria-label'),pq('.pp-add').textContent,pq('.pp-add').disabled,pq('.pp-empty')?.textContent,r.left>=0&&r.top>=0&&r.right<=W().innerWidth&&r.bottom<=W().innerHeight];})()`,
     ),
     ['Save the current list', '', false, 'No saved lists yet', true],
   );
   // 头部一行三个纯图标按钮：保存（占满剩余宽度、高 36px、主要操作的样式）、空白列表、退出收藏列表（32px 方形）。
   assert.deepEqual(
     await js(
-      `[...pq('.pip-menu-head').children].map(b=>{const r=b.getBoundingClientRect();return [b.querySelector('use').getAttribute('href'),b.textContent,Math.round(r.height),b.title===b.getAttribute('aria-label'),b.disabled];})`,
+      `[...pq('.pp-top').children].map(b=>{const r=b.getBoundingClientRect();return [b.querySelector('use').getAttribute('href'),b.textContent,Math.round(r.height),b.title===b.getAttribute('aria-label'),b.disabled];})`,
     ),
     [
       ['#i-plus', '', 36, true, false],
@@ -750,27 +750,27 @@ try {
   );
   assert.deepEqual(
     await js(
-      `(()=>{const [a,b,l]=[...pq('.pip-menu-head').children].map(x=>x.getBoundingClientRect()),h=pq('.pip-menu-head').getBoundingClientRect();return [Math.round(b.width),Math.round(l.width),Math.round(l.right)===Math.round(h.right),a.width>b.width*3,W().getComputedStyle(pq('.pip-menu-add')).backgroundColor!=='rgba(0, 0, 0, 0)'];})()`,
+      `(()=>{const [a,b,l]=[...pq('.pp-top').children].map(x=>x.getBoundingClientRect()),h=pq('.pp-top').getBoundingClientRect();return [Math.round(b.width),Math.round(l.width),Math.round(l.right)===Math.round(h.right),a.width>b.width*3,W().getComputedStyle(pq('.pp-add')).backgroundColor!=='rgba(0, 0, 0, 0)'];})()`,
     ),
     [32, 32, true, true, true],
     'Save fills the rest of the row in the primary style',
   );
-  await js(`pq('.pip-menu-add').click()`);
-  await wait(() => js(`D().activeElement===pq('.pip-menu-name input')`), 'name input');
-  assert.equal(await js(`pq('.pip-menu-name input').value`), 'Alpha and more (2 books)', 'Default name');
-  await js(`pq('.pip-menu-name input').value='Mix';pq('.pip-menu-name').requestSubmit()`);
-  await wait(() => js(`D().querySelectorAll('.pip-menu-row').length===1`), 'saved');
+  await js(`pq('.pp-add').click()`);
+  await wait(() => js(`D().activeElement===pq('.pp-name input')`), 'name input');
+  assert.equal(await js(`pq('.pp-name input').value`), 'Alpha and more (2 books)', 'Default name');
+  await js(`pq('.pp-name input').value='Mix';pq('.pp-name').requestSubmit()`);
+  await wait(() => js(`D().querySelectorAll('.pp-row').length===1`), 'saved');
   await shotPip('pip-window-menu');
   assert.deepEqual(
     await js(
-      `[pq('.pip-menu-row strong').textContent,pq('.pip-menu-row small').textContent,JSON.stringify(mvCtx.media.queue.favorites.list().map(f=>[f.name,f.count]))]`,
+      `[pq('.pp-row strong').textContent,pq('.pp-row small').textContent,JSON.stringify(mvCtx.media.queue.favorites.list().map(f=>[f.name,f.count]))]`,
     ),
     ['Mix', '4 files', '[["Mix",4]]'],
   );
   // 预设行为一致：保存后停留在这个收藏上（按钮为强调色、提示写明收藏名，菜单里那一项打勾、按下）。
   const favState = () =>
     js(
-      `(()=>{const b=${favBtn},r=pq('.pip-menu-row');return [b.classList.contains('on'),b.classList.contains('modified'),b.getAttribute('aria-label'),b.title===b.getAttribute('aria-label'),r?r.classList.contains('on'):null,r?r.querySelector('.pip-menu-load').getAttribute('aria-pressed'):null,r?r.querySelector('.pip-menu-load use').getAttribute('href'):null,r?r.querySelector('small').textContent:null,!!pq('.pip-menu-update')];})()`,
+      `(()=>{const b=${favBtn},r=pq('.pp-row');return [b.classList.contains('on'),b.classList.contains('modified'),b.getAttribute('aria-label'),b.title===b.getAttribute('aria-label'),r?r.classList.contains('on'):null,r?r.querySelector('.pp-apply').getAttribute('aria-pressed'):null,r?r.querySelector('.pp-apply use').getAttribute('href'):null,r?r.querySelector('small').textContent:null,!!pq('.pp-update')];})()`,
     );
   assert.deepEqual(
     await favState(),
@@ -792,7 +792,7 @@ try {
   );
   await shotPip('pip-window-menu-modified');
   // 载入：列表换成收藏的内容，从第一项开始播放，菜单收起；不再是「已修改」。
-  await js(`pq('.pip-menu-load').click()`);
+  await js(`pq('.pp-apply').click()`);
   await wait(
     () => js(`track()==='02 song.wav'&&mvCtx.media.queue.playing()&&rows().length===4&&!(${menuOpen})`),
     'loading plays the saved list',
@@ -802,10 +802,10 @@ try {
   await js(`rowOf('05 b.wav').querySelector('[data-id="remove"]').click()`);
   await wait(() => js(`rows().length===3&&${favBtn}.classList.contains('modified')`), 'modified again');
   await openMenu();
-  await wait(() => js(`!!pq('.pip-menu-update')`), 'update button');
-  assert.equal(await js(`pq('.pip-menu-update').getAttribute('aria-label')`), 'Update with the current list');
-  await js(`pq('.pip-menu-update').click()`);
-  await wait(() => js(`!pq('.pip-menu-update')`), 'updated');
+  await wait(() => js(`!!pq('.pp-update')`), 'update button');
+  assert.equal(await js(`pq('.pp-update').getAttribute('aria-label')`), 'Update with the current list');
+  await js(`pq('.pp-update').click()`);
+  await wait(() => js(`!pq('.pp-update')`), 'updated');
   assert.deepEqual(
     await favState(),
     [true, false, 'Saved list: Mix', true, true, 'true', '#i-check', '3 files', false],
@@ -819,12 +819,12 @@ try {
   // 「退出收藏列表」（「保存当前列表」右侧）：有当前收藏时可用；点击后脱离（按钮不再高亮、菜单里没有打勾项），
   // 播放列表与播放状态原样不动，菜单保持打开；没有当前收藏时置灰。
   await openMenu();
-  const leaveBtn = `pq('.pip-menu-head .pip-menu-leave')`,
+  const leaveBtn = `pq('.pp-top .pp-leave')`,
     listNow = `JSON.stringify([mvCtx.media.queue.items().map(x=>x.page.name),track(),mvCtx.media.queue.playing()])`;
   await wait(() => js(`!!${leaveBtn}&&!${leaveBtn}.disabled`), 'leave enabled');
   assert.deepEqual(
     await js(
-      `[${leaveBtn}.getAttribute('aria-label'),${leaveBtn}.querySelector('use').getAttribute('href'),(()=>{const a=pq('.pip-menu-add').getBoundingClientRect(),b=pq('.pip-menu-blank').getBoundingClientRect(),l=${leaveBtn}.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(l.top+l.bottom)/2)<1&&b.left>=a.right-0.5&&l.left>=b.right-0.5;})()]`,
+      `[${leaveBtn}.getAttribute('aria-label'),${leaveBtn}.querySelector('use').getAttribute('href'),(()=>{const a=pq('.pp-add').getBoundingClientRect(),b=pq('.pp-blank').getBoundingClientRect(),l=${leaveBtn}.getBoundingClientRect();return Math.abs((a.top+a.bottom)/2-(l.top+l.bottom)/2)<1&&b.left>=a.right-0.5&&l.left>=b.right-0.5;})()]`,
     ),
     ['Leave the saved list (keep the current play list)', '#i-exit', true],
     'Right of "Save the current list" and "Blank list"',
@@ -835,7 +835,7 @@ try {
   await wait(() => js(`!${favBtn}.classList.contains('on')`), 'left the saved list');
   assert.deepEqual(
     await js(
-      `[${menuOpen},mvCtx.media.queue.favorites.current(),!!pq('.pip-menu-row.on,.pip-menu-load[aria-pressed="true"]'),pq('.pip-menu-row .pip-menu-load use').getAttribute('href'),${leaveBtn}.disabled,${favBtn}.classList.contains('modified'),${favBtn}.getAttribute('aria-label')]`,
+      `[${menuOpen},mvCtx.media.queue.favorites.current(),!!pq('.pp-row.on,.pp-apply[aria-pressed="true"]'),pq('.pp-row .pp-apply use').getAttribute('href'),${leaveBtn}.disabled,${favBtn}.classList.contains('modified'),${favBtn}.getAttribute('aria-label')]`,
     ),
     [true, null, false, '#i-star', true, false, 'Saved play lists'],
     'Left: nothing ticked, the button is not highlighted, the menu stays open',
@@ -843,7 +843,7 @@ try {
   assert.equal(await js(listNow), listBefore, 'The play list and playback are untouched');
   assert.equal(await js('mvCtx.media.queue.favorites.leave()'), false, 'Nothing to leave');
   // 再次载入：停留在它上面（菜单收起）。
-  await js(`pq('.pip-menu-load').click()`);
+  await js(`pq('.pp-apply').click()`);
   await wait(() => js(`${favBtn}.classList.contains('on')&&!(${menuOpen})`), 'loaded again, menu closed');
   // 列表被整体替换（播放不在列表里的别的书）：脱离当前收藏。
   await js(
@@ -861,13 +861,13 @@ try {
   // 改名（就地编辑）、删除。
   await js(`${favBtn}.click()`);
   await wait(() => js(menuOpen), 'menu again');
-  await js(`pq('.pip-menu-row [aria-label="Rename"]').click()`);
-  await wait(() => js(`pq('.pip-menu-name input')?.value==='Mix'`), 'rename in place');
-  await js(`pq('.pip-menu-name input').value='Mix 2';pq('.pip-menu-name').requestSubmit()`);
-  await wait(() => js(`pq('.pip-menu-row strong')?.textContent==='Mix 2'`), 'renamed');
+  await js(`pq('.pp-row [aria-label="Rename"]').click()`);
+  await wait(() => js(`pq('.pp-name input')?.value==='Mix'`), 'rename in place');
+  await js(`pq('.pp-name input').value='Mix 2';pq('.pp-name').requestSubmit()`);
+  await wait(() => js(`pq('.pp-row strong')?.textContent==='Mix 2'`), 'renamed');
   assert.equal(await js(`mvCtx.media.queue.favorites.list()[0].name`), 'Mix 2');
-  await js(`pq('.pip-menu-row [aria-label="Delete"]').click()`);
-  await wait(() => js(`!pq('.pip-menu-row')&&!!pq('.pip-menu-empty')`), 'deleted');
+  await js(`pq('.pp-row [aria-label="Delete"]').click()`);
+  await wait(() => js(`!pq('.pp-row')&&!!pq('.pp-empty')`), 'deleted');
   assert.equal(await js(`mvCtx.media.queue.favorites.list().length`), 0);
   await js(`${favBtn}.click()`);
   await wait(() => js(`!(${menuOpen})`), 'the button closes the menu');

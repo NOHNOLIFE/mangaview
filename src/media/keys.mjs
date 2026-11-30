@@ -5,6 +5,7 @@
 // 按下立即走一步（core/model.mjs seekStep：最初 2 秒），按住每 250 毫秒再走一步，步长随按住的时间递增；提示浮层显示累计偏移与目标时间，
 // 显示在操作发生处的浮层里（hud 参数，hud.mjs；默认主窗口的）：画中画面板里的按键、时间处的按钮传入面板自己的浮层。
 import { clock, seekStep, nudge } from '../core/model.mjs';
+import { volumeKey } from '../core/mediakeys.mjs';
 import { spaceAction } from '../core/selection.mjs';
 import { ofRanges, toAxis } from '../core/timeline.mjs';
 
@@ -81,9 +82,7 @@ export function install(ctx, S) {
         return true;
       }
       if (e.altKey) return false;
-      const k = e.key.toLowerCase();
-      const d =
-        k === 'q' || k === ';' || e.code === 'Semicolon' ? -1 : k === 'e' || k === "'" || e.code === 'Quote' ? 1 : 0;
+      const d = volumeKey(e);
       if (!d) return false;
       e.preventDefault();
       if (e.shiftKey) {

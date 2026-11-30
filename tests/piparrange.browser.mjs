@@ -223,15 +223,15 @@ await browserTest(
     await js(`window.asked=0;window.confirm=()=>{asked++;return true;}`);
     await js(`bq('.pip-tools-end [data-id="fav"]').click()`);
     await wait(() => js(`!!box.querySelector('.pip-menu:popover-open')`), 'the menu');
-    assert.deepEqual(await js(`[bq('.pip-menu-blank').getAttribute('aria-label'),bq('.pip-menu-blank').disabled]`), [
+    assert.deepEqual(await js(`[bq('.pp-blank').getAttribute('aria-label'),bq('.pp-blank').disabled]`), [
       'Blank list (empty the play list)',
       false,
     ]);
-    await js(`bq('.pip-menu-blank').click()`);
+    await js(`bq('.pp-blank').click()`);
     await wait(() => js(`names()===''&&track()===null`), 'blank');
     assert.deepEqual(
       await js(
-        `[asked,!!document.querySelector('dialog[open]'),Q().favorites.current(),Q().favorites.list().length,bq('.pip-menu-blank').disabled,!!box.querySelector('.pip-menu:popover-open'),bq('[data-id="sortBooks"]').disabled,bq('[data-id="sortFiles"]').disabled,box.querySelectorAll('.pip-item').length]`,
+        `[asked,!!document.querySelector('dialog[open]'),Q().favorites.current(),Q().favorites.list().length,bq('.pp-blank').disabled,!!box.querySelector('.pip-menu:popover-open'),bq('[data-id="sortBooks"]').disabled,bq('[data-id="sortFiles"]').disabled,box.querySelectorAll('.pip-item').length]`,
       ),
       [0, false, null, 1, true, true, true, true, 0],
       'No confirmation; the list is empty and nothing plays; the saved list stays',

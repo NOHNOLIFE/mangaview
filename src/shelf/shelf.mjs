@@ -4,7 +4,7 @@
 // 另有存储空间检查（接近配额时提示删除旧书记录）。
 // 子模块：sort 书的顺序与「整理顺序」菜单（order 为纯逻辑）；covercache 封面与指纹的后台生成；filter 筛选状态（criteria 为纯逻辑）；layout 列表布局与焦点；card 卡片；
 // actions 卡片上的操作按钮；select 多选；bulk 批量操作；filterbar 筛选界面；presets 搜索预设；shelfsets 书架预设（setlogic 为纯逻辑；
-// 两种预设共用 presetmenu 的菜单与 presetstore 的存取）；tags 标签与书名编辑；restore 恢复（pairing 为配对规则）。
+// 两种预设共用 ui/presetmenu 的菜单与 presetstore 的存取）；tags 标签与书名编辑；restore 恢复（pairing 为配对规则）。
 // 「改完之后」的收尾（重画并通知）统一经 S.changed，单本书的变化经 S.cardChanged，键盘输入引起的重画经 S.drawSoon（每帧至多一次）。
 import { extend } from '../core/lang.mjs';
 import { addIcons } from '../ui/icons.mjs';

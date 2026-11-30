@@ -9,7 +9,7 @@ import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
 import { fileStamp } from '../reader/thumbs.mjs';
 import { midName, limits } from '../reader/view.mjs';
-import { sectionStart } from '../core/playlist.mjs';
+import { sectionStart } from '../core/sections.mjs';
 import { POS_EVERY } from './position.mjs';
 
 extend({
@@ -255,7 +255,7 @@ export function install(ctx, S) {
   }
   // 开始播放：源还没挂上时先挂上，读到元数据后再播。浏览器拦截自动出声时不提示（等用户自己点）。
   // 开着影音折叠模式（S.only）且这个媒体有区段时：新成为当前曲目的（sections.mjs secFresh）从第一个区段的起点开始、不读播放位置记忆；
-  // 其余（暂停后继续同一个当前曲目等）在区段书签范围内就从原处接着，否则从当前时间之后的第一个区段起点开始（playlist.mjs sectionStart）。
+  // 其余（暂停后继续同一个当前曲目等）在区段书签范围内就从原处接着，否则从当前时间之后的第一个区段起点开始（core/sections.mjs sectionStart）。
   // 同一时间只播一个：别的媒体等着挂上源再播的请求（wantPlay）一并取消，快速连续切换时先请求的那个不会在源挂上后又抢回来。
   function start(p) {
     p.userPaused = false;

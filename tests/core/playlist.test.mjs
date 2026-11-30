@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  sectionStart,
-  sectionStep,
   scopeOf,
   SCOPES,
   toggleType,
@@ -17,7 +15,6 @@ import {
   nearestOk,
   afterEnd,
   stepTo,
-  stepIn,
   afterRemove,
   favoritesOf,
   favoriteItems,
@@ -31,45 +28,8 @@ import {
   groupBooks,
   sortWithin,
   reorderShown,
+  timeOrder,
 } from '../../src/core/playlist.mjs';
-import * as playlist from '../../src/core/playlist.mjs';
-import { union } from '../../src/core/sections.mjs';
-
-test('影音折叠模式：从哪里开始、何时跳到下一个区段', () => {
-  const rs = [
-    { a: 5, b: 9 },
-    { a: 12, b: 14 },
-  ];
-  assert.equal(sectionStart(rs, 0), 5, 'From the first section after the current time');
-  assert.equal(sectionStart(rs, 6), 6, 'Inside a section: keep going');
-  assert.equal(sectionStart(rs, 10), 12);
-  assert.equal(sectionStart(rs, 20), 5, 'Past the last section: back to the first');
-  assert.equal(sectionStart([], 3), 3, 'No sections: unchanged');
-  assert.deepEqual(sectionStep(rs, 6, null), { k: 0 }, 'Entering a section starts following it');
-  assert.deepEqual(sectionStep(rs, 8.5, 0), { k: 0 });
-  assert.deepEqual(sectionStep(rs, 9, 0), { k: 1, seek: 12 }, 'At the end of a section jump to the next one');
-  assert.deepEqual(sectionStep(rs, 14, 1), { k: null, done: true }, 'The last section ends the media');
-  assert.deepEqual(sectionStep(rs, 10, null), { k: null }, 'Dragged outside the sections: play on normally');
-  assert.deepEqual(sectionStep(rs, 12.5, null), { k: 1 }, 'Reaching a later section resumes section jumps');
-});
-
-test('影音折叠模式：嵌套、交叉的区段按并集播放，重叠的部分只播一次', () => {
-  // 5–9 包含 6–8，8.5–12 与 5–9 交叉，15–16 单独：并集为 5–12、15–16。
-  const rs = union([
-    { id: 'a', a: 5, b: 9 },
-    { id: 'b', a: 6, b: 8 },
-    { id: 'c', a: 8.5, b: 12 },
-    { id: 'd', a: 15, b: 16 },
-  ]);
-  assert.deepEqual(rs, [
-    { a: 5, b: 12 },
-    { a: 15, b: 16 },
-  ]);
-  assert.equal(sectionStart(rs, 0), 5);
-  assert.deepEqual(sectionStep(rs, 9.5, 0), { k: 0 }, 'No jump at the end of an inner or crossing section');
-  assert.deepEqual(sectionStep(rs, 12, 0), { k: 1, seek: 15 });
-  assert.deepEqual(sectionStep(rs, 16, 1), { k: null, done: true });
-});
 
 test('播放列表的偏好：循环范围（默认列表，不认识的值读作列表）、过滤（类型全不选即不限、只含书签）', () => {
   assert.equal(scopeOf('file'), 'file');
@@ -178,18 +138,6 @@ test('上一个 / 下一个：按列表顺序跳过被过滤的项；两端在�
   assert.deepEqual(stepTo({ ok, cur: 1, d: 1 }), { type: 'item', i: 2 }, 'From a filtered item');
   assert.equal(stepTo({ ok: [false, true], cur: 1, d: 1 }), null, 'Only itself');
   assert.equal(stepTo({ ok: [], cur: 0, d: 1 }), null);
-});
-
-test('没有当前曲目时的上一个 / 下一个媒体：按页序，两端相接；不在列表里时取页序上的前后', () => {
-  const list = [1, 2, 4, 5];
-  assert.equal(stepIn(list, 2, 1), 4);
-  assert.equal(stepIn(list, 2, -1), 1);
-  assert.equal(stepIn(list, 5, 1), 1);
-  assert.equal(stepIn(list, 1, -1), 5);
-  assert.equal(stepIn(list, 3, 1), 4);
-  assert.equal(stepIn(list, 3, -1), 2);
-  assert.equal(stepIn([2], 2, 1), null, 'Only itself');
-  assert.equal(stepIn([], 2, 1), null);
 });
 
 test('移除当前曲目之后：后面最近的可接续项，后面没有时从头找，都没有为 null', () => {
@@ -316,23 +264,11 @@ test('按时间整理：时间未知的排在最后，正序从旧到新、反�
   const xs = [{ n: 'b', t: 2 }, { n: 'a', t: NaN }, { n: 'c', t: 1 }, { n: 'd', t: 2 }, { n: 'e' }];
   const tie = (a, b) => a.n.localeCompare(b.n);
   assert.deepEqual(
-    [...xs].sort(playlist.timeOrder((x) => x.t, false, tie)).map((x) => x.n),
+    [...xs].sort(timeOrder((x) => x.t, false, tie)).map((x) => x.n),
     ['c', 'b', 'd', 'a', 'e'],
   );
   assert.deepEqual(
-    [...xs].sort(playlist.timeOrder((x) => x.t, true, tie)).map((x) => x.n),
+    [...xs].sort(timeOrder((x) => x.t, true, tie)).map((x) => x.n),
     ['b', 'd', 'c', 'a', 'e'],
   );
-});
-
-test('播放列表的折叠：音视频区段开着时，书没有媒体区段、或媒体没有自己的区段即折叠；关着时都不折叠', () => {
-  const map = new Map([
-    ['own.wav', [{ a: 1, b: 2 }]],
-    ['empty.wav', []],
-  ]);
-  assert.equal(playlist.folded(false, null, 'x.wav'), false, 'Off: nothing folds');
-  assert.equal(playlist.folded(true, null, 'x.wav'), true, 'A book without media sections folds whole');
-  assert.equal(playlist.folded(true, map, 'own.wav'), false, 'Own section');
-  assert.equal(playlist.folded(true, map, 'empty.wav'), true, 'No own section (image sections do not count)');
-  assert.equal(playlist.folded(true, map, 'other.wav'), true);
 });

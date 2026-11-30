@@ -1,4 +1,4 @@
-// 播放列表的折叠（音视频区段开着时，media/queue.mjs、core/playlist.mjs folded、media/piplist.mjs、core/pip.mjs listRows）：
+// 播放列表的折叠（音视频区段开着时，media/queue.mjs、core/sections.mjs folded、media/piplist.mjs、core/pip.mjs listRows）：
 // 没有媒体区段的书、没有自己区段的媒体被折叠——连续的几项（可以跨书）合成一行「已折叠 N 项」（只有文字、不可操作），当前曲目照常显示；
 // 上一个 / 下一个、播完接续都跳过被折叠的项；新成为当前曲目的有区段的媒体从第一个区段起播；折叠不改列表本身（收藏照旧保存完整的列表）；关掉即恢复。
 // 独立临时配置 + OPFS 里现场生成的音频，不读用户的书库或浏览器配置。

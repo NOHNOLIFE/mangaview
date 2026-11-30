@@ -1,11 +1,5 @@
-// 媒体的接续、播放列表（含整理顺序、置顶 / 置底）与影音折叠模式（媒体一侧）的纯逻辑，不碰界面和存储（media/ 调用，tests/core/playlist.test.mjs 覆盖）。
-// 没有当前曲目时总控栏的上一个 / 下一个媒体（media/driver.mjs，d 为 ±1）：list 为本书可播放的媒体的页序号，按页序，两端相接；
-// cur 不在列表里时取页序上的前 / 后一项。没有别的项为 null。
-export function stepIn(list, cur, d) {
-  const others = list.filter((i) => i !== cur);
-  if (!others.length) return null;
-  return (d > 0 ? others.find((i) => i > cur) : others.findLast((i) => i < cur)) ?? (d > 0 ? others[0] : others.at(-1));
-}
+// 播放列表（含整理顺序、置顶 / 置底、收藏）的纯逻辑，不碰界面和存储（media/queue*.mjs 调用，tests/core/playlist.test.mjs 覆盖）。
+// 区段播放、折叠与「没有当前曲目时的上一个 / 下一个媒体」在 core/sections.mjs。
 // ---- 播放列表（后台播放，media/queue.mjs）：有序的项（书 + 文件，可以跨书），只在本窗口内存里。
 // 下面的函数按项在列表里的序号工作：ok[k] 为第 k 项可接续（没有被过滤、播得了、没有被折叠），cur 为当前曲目的序号
 // （不在列表里时可以是两项之间的小数，如 1.5 表示在第 1、2 项之间）。
@@ -210,31 +204,4 @@ export function defaultName(base, taken = []) {
   const names = new Set(taken);
   if (!names.has(base)) return base;
   for (let n = 2; ; n++) if (!names.has(base + ' (' + n + ')')) return base + ' (' + n + ')';
-}
-// ---- 播放列表的折叠（影音折叠模式开着时）：only 为开关；map 为该书各媒体的区段（media/sections.mjs sectionMap：页名 → 区段；
-// 本书没有任何媒体区段时为 null）；name 为该项的页名。
-// 本书没有媒体区段，或这个媒体没有自己的区段，即折叠：列表里收成一行「已折叠 N 项」，播完接续、上一个 / 下一个、循环都跳过它；
-// 只是显示与路线，不改列表本身（保存收藏、整理顺序等照旧按完整的列表）。
-export const folded = (only, map, name) => !!only && !map?.get(name)?.length;
-// ---- 影音折叠模式的区段播放：ranges 为一个媒体内生效的区段的并集 [{a,b}]（秒，按起点排序，互不重叠）：区段可以嵌套、交叉，
-// 调用方先用 core/sections.mjs 的 union 合并（media/sections.mjs 的 rangesOf），重叠的部分只播一次。
-// 开始播放（或自动切到该媒体）时从哪里播：在某个区段书签范围内就从当前时间继续；否则从当前时间之后的第一个区段起点开始，之后没有区段时从第一个区段开始。
-export function sectionStart(ranges, t) {
-  if (!ranges.length) return t;
-  if (ranges.some((r) => r.a <= t && t < r.b)) return t;
-  return (ranges.find((r) => r.a >= t) ?? ranges[0]).a;
-}
-// 播放中每次进度更新时调用：k 为正在播放的区段序号（不在区段里为 null）。
-// 返回 {k, seek?, done?}：播到区段末尾跳到下一个区段的起点（seek）；最后一个区段播完即 done（视为该媒体播完）。
-// 手动拖到区段书签范围外（k 由调用方清为 null）时不强行跳回，进入后面的区段后恢复按区段跳转。
-export const EPS = 0.05;
-export function sectionStep(ranges, t, k) {
-  const r = k == null ? null : ranges[k];
-  if (r && t >= r.b - EPS) {
-    if (k + 1 < ranges.length) return { k: k + 1, seek: ranges[k + 1].a };
-    return { k: null, done: true };
-  }
-  if (r && t >= r.a - EPS) return { k };
-  const i = ranges.findIndex((x) => x.a <= t && t < x.b - EPS);
-  return { k: i < 0 ? null : i };
 }

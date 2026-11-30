@@ -11,7 +11,7 @@
 // - 空白列表（clear）：清空列表、脱离当前收藏；后台播放的当前曲目停止并取消（文件栏回到阅读焦点所在的页）。
 // - 过滤：类型（音频、视频，可多选，全不选即不限）与「只含书签」（文件上至少有一个书签）。被过滤的项留在列表里、标记为已过滤：
 //   接续、上一个 / 下一个跳过它们，仍然可以直接点它播放、移除、定位。
-// - 折叠（影音折叠模式开着时，规则 core/playlist.mjs folded，区段 sections.mjs sectionMap）：所在的书没有媒体区段，或这个媒体没有自己的区段的项被折叠
+// - 折叠（影音折叠模式开着时，规则 core/sections.mjs folded，区段 sections.mjs sectionMap）：所在的书没有媒体区段，或这个媒体没有自己的区段的项被折叠
 //   （图片折叠模式不影响播放列表）——列表里连续的几项收成一行「已折叠 N 项」（piplist.mjs，当前曲目所在的项照常显示），
 //   播完接续、上一个 / 下一个（含 canStep）、循环、跨书都跳过它们；正在播放的当前曲目不被打断，播完接着下一个没被折叠的项。
 //   折叠只是显示与路线，不改列表本身：保存 / 更新收藏、「已修改」、整理顺序、置顶 / 置底、移除都按完整的列表。
@@ -65,8 +65,8 @@ import {
   afterEnd,
   stepTo,
   afterRemove,
-  folded,
 } from '../core/playlist.mjs';
+import { folded } from '../core/sections.mjs';
 import { nextBook } from '../core/engine.mjs';
 import { install as merge } from './merge.mjs';
 import { arranger } from './queuesort.mjs';
@@ -138,7 +138,7 @@ export function install(ctx, S) {
     return m;
   };
   // 每项是否可接续：播得了、没有被过滤；route 为真（路线：播完接续、上一个 / 下一个、移除当前曲目、跨书、载入收藏后的起播）时
-  // 另跳过被折叠的项（开着影音折叠模式时，core/playlist.mjs folded）。保存 / 更新收藏不看折叠（route 为假），按完整的列表。
+  // 另跳过被折叠的项（开着影音折叠模式时，core/sections.mjs folded）。保存 / 更新收藏不看折叠（route 为假），按完整的列表。
   function oks(items = Q.items, route = false) {
     const F = filter(),
       marks = new Map(),
@@ -369,8 +369,8 @@ export function install(ctx, S) {
     setItems(keep);
   });
   ctx.on('marks', (book) => touches(book) && emit('list'));
-  // 影音折叠模式开关变了：折叠随之变化（media/sections.mjs 在同一事件里更新 S.only，等它之后再通知）。
-  ctx.on('transport', (key) => key === 'sectionsMedia' && queueMicrotask(() => emit('list')));
+  // 影音折叠模式开关变了：折叠随之变化（S.only 直接读 ctx.transport.sectionsMedia，事件到达时已是新值）。
+  ctx.on('transport', (key) => key === 'sectionsMedia' && emit('list'));
   ctx.on('synced', (book, keys) => {
     if (touches(book) && keys.some((k) => k === 'bookmarks' || k === 'pages')) emit('list');
   });

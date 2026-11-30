@@ -12,7 +12,7 @@ import { $ } from '../ui/dom.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
 import { menuKeys } from '../ui/hoverpop.mjs';
 import { SORTS, byRank, arrange, lift, sorter } from './order.mjs';
-import { anchor } from './presetmenu.mjs';
+import { anchor } from '../ui/presetmenu.mjs';
 
 extend({
   arrangeHint: [

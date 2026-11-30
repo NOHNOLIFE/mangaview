@@ -17,7 +17,7 @@
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）；变化时派发 ctx.emit('media', 字段名)。
 import { isAvPage, pageKind } from '../core/model.mjs';
 import { turnTo } from '../core/engine.mjs';
-import { stepIn } from '../core/playlist.mjs';
+import { stepIn } from '../core/sections.mjs';
 
 export function install(ctx, S) {
   const { main } = ctx,

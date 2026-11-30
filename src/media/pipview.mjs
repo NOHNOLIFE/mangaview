@@ -49,7 +49,7 @@ import { pinResize, pinMode, pinParts, PINS, STAGE_MIN } from '../core/pip.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { hostDoc } from '../ui/hostdoc.mjs';
 import { peeker } from '../ui/peeker.mjs';
-import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
+import { setIcon, setLabel, keepFocus, pickCheck } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { volumeDial } from '../reader/controlbar-dial.mjs';
@@ -134,6 +134,7 @@ const STYLES = [
   './pipview.css',
   './piplist.css',
   './pipfav.css',
+  '../ui/presetmenu.css',
   '../ui/sortmenu.css',
 ];
 const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
@@ -269,12 +270,13 @@ export function install(ctx) {
     tools.append(toolsMid, toolsEnd);
     // 过滤的二级按钮：弹出层里的开关，点了不收起（keep-pop）。
     const pop = make('div', 'pip-pop'),
-      F = {
+      filterBtn = {
         audio: btn('audio', 'music', 'pipAudio', () => Q().setTypes(toggleType(Q().types, 'audio')), 'keep-pop'),
         video: btn('video', 'film', 'pipVideo', () => Q().setTypes(toggleType(Q().types, 'video')), 'keep-pop'),
         marked: btn('marked', 'bookmark', 'pipMarked', () => Q().setMarked(!Q().marked), 'keep-pop'),
       };
-    pop.append(...Object.values(F));
+    // 可多选的开关：按下时图标右上角带小勾（开发约定第 5 节，与总控栏的折叠模式开关同一表现）。
+    pop.append(...Object.values(filterBtn).map(pickCheck));
     // 整理顺序的二级按钮：图标 + 短描述（ui/sortmenu.mjs，与书架、阅读区的排序同一组件），点了即整理一次。
     function sortPop(list, run) {
       const p = make('div', 'pip-pop pip-sort');
@@ -456,9 +458,9 @@ export function install(ctx) {
       B.next.disabled = !q.canStep(1);
       scopeCycle.sync();
       press(B.filter, q.filtering());
-      press(F.audio, q.types.includes('audio'));
-      press(F.video, q.types.includes('video'));
-      press(F.marked, q.marked);
+      press(filterBtn.audio, q.types.includes('audio'));
+      press(filterBtn.video, q.types.includes('video'));
+      press(filterBtn.marked, q.marked);
       press(B.sections, ctx.transport.sectionsMedia);
       // 影音折叠模式：提示 = 名称 + 说明（与总控栏折叠模式弹出层里的影音开关一致）。
       const secText = fmt('cbNamed', { name: t('cbSecMedia'), text: t('cbSecMediaTip') });

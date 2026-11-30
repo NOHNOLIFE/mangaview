@@ -1,5 +1,5 @@
 // 画中画窗口的纯规则（media/pip.mjs、media/pipview.mjs、media/piplist.mjs 调用，tests/core/pip.test.mjs 覆盖）：入口的作用、
-// 窗口尺寸（归一化、打开时请求的尺寸）、播放列表的行（书名小标题）、可见范围与滚动位置，列表的宽度与能否停靠，
+// 窗口尺寸（归一化、打开时请求的尺寸）、播放列表的行（书名小标题），列表的宽度与能否停靠，
 // 「固定」的三段与切换时窗口尺寸的变化。
 // 入口（文件栏标题行的「画中画」、音频卡片上的同一个按钮、Z 键）按作用的文件与窗口的状态决定做什么（entry）：
 // - 视频、音频：它是当前曲目且画面已在画中画窗口里 → 'close' 关闭窗口；否则 'show'：它成为当前曲目、开始播放（已在播放的不中断），
@@ -36,26 +36,6 @@ export function askSize(saved, session = null, max = WIN_MAX) {
   const now = winSize(saved, max);
   if (session?.ask && session.saved && sameSize(winSize(session.saved, max), now)) return winSize(session.ask, max);
   return now;
-}
-// 虚拟列表：n 项、每项 row 像素高，可视区从 top 起 height 高，前后各多渲染 extra 项；返回要渲染的 [from, to)。
-export function span(n, row, top, height, extra = 4) {
-  if (!n || !(row > 0)) return [0, 0];
-  const from = Math.max(0, Math.floor(Math.max(0, top) / row) - extra),
-    to = Math.min(n, Math.ceil((Math.max(0, top) + Math.max(0, height)) / row) + extra);
-  return [Math.min(from, to), to];
-}
-// 让第 i 项居中的滚动位置（打开窗口时滚到当前曲目），夹在可滚动范围内。
-export function centerTop(i, n, row, height) {
-  const max = Math.max(0, n * row - height);
-  return Math.min(max, Math.max(0, i * row + row / 2 - height / 2));
-}
-// 让第 i 项完整可见所需的滚动位置（键盘移动选中项时）：已完整可见则不变。
-export function revealTop(i, row, top, height) {
-  const a = i * row,
-    b = a + row;
-  if (a < top) return a;
-  if (b > top + height) return Math.max(0, b - height);
-  return top;
 }
 // 播放列表的行：列表跨多本书时，每段连续的同一本书的项前加一行书名小标题（与项同样的行高，虚拟列表按行计算）；只有一本书时不加。
 // 被折叠的项（项的 folded 为真，影音折叠模式开着时，media/queue.mjs）：连续的几项（可以跨书）合成一行 {fold: 项数, i: 第一项的序号}；
