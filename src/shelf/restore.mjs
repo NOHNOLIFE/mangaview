@@ -5,7 +5,7 @@ import { t, fmt } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books } from '../core/books.mjs';
 import { expired, looseLost } from '../core/status.mjs';
-import { $, notice, safe } from '../ui/dom.mjs';
+import { $, safe, say, sayKey } from '../ui/dom.mjs';
 import { candidates, prepare, slotsOf, allSlots, pairs, apply, installSizes } from './pairing.mjs';
 import { planRestore } from './restoreplan.mjs';
 import { relink, relinkAll, rebuild } from './relink.mjs';
@@ -20,7 +20,7 @@ export function install(ctx, S) {
   // 先按文件夹名找，再比对封面摘要；改过名的文件夹用“页数相近 + 封面文件大小相同”筛出后再算摘要。
   async function pickRoot() {
     if (!window.showDirectoryPicker) {
-      notice('needFsa');
+      sayKey('needFsa');
       return null;
     }
     return showDirectoryPicker({ mode: 'read', id: 'mv-restore' });
@@ -30,7 +30,7 @@ export function install(ctx, S) {
     if (done) parts.push(fmt('restoredN', { n: done }));
     if (pending) parts.push(fmt('pendingN', { n: pending }));
     if (left) parts.push(fmt('unmatchedN', { n: left }));
-    notice(null, parts.join(' · ') || t('noMatch'));
+    say(parts.join(' · ') || t('noMatch'));
   }
   const stillExpired = (slots) =>
     [...new Set(slots.map((x) => x.book))].filter((b) => books.has(b.id) && expired(b)).length;
@@ -38,9 +38,9 @@ export function install(ctx, S) {
     const dir = await pickRoot();
     if (!dir) return;
     const slots = allSlots();
-    notice(null, fmt('scanningN', { n: 0 }), 120000);
+    say(fmt('scanningN', { n: 0 }), 120000);
     const cands = await candidates(dir, (n) => {
-      if (n % 25 === 0) notice(null, fmt('scanningN', { n }), 120000);
+      if (n % 25 === 0) say(fmt('scanningN', { n }), 120000);
     });
     const matched = assign(await pairs(slots, cands)),
       sure = matched.filter((p) => p.level === 2),
@@ -77,7 +77,7 @@ export function install(ctx, S) {
       draw();
       emit('books');
       if (n + more) summary(n + more, 0, 0);
-      else notice('noMatch');
+      else sayKey('noMatch');
       return;
     }
     const cands = await candidates(dir);
@@ -107,7 +107,7 @@ export function install(ctx, S) {
       expired: expired(b),
       lost: b.sources.filter((s) => down(b, s)),
     });
-    if (plan.kind === 'none') return notice(plan.note);
+    if (plan.kind === 'none') return sayKey(plan.note);
     // 同一个文件夹也可能是其他过期书或缺失的卷：完全匹配的一并接回。
     const extra = async () => {
       await apply(assign(await pairs(others, cands)).filter((p) => p.level === 2));

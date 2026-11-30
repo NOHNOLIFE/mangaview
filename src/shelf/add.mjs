@@ -7,7 +7,7 @@
 import { extend } from '../core/lang.mjs';
 import { t, fmt } from '../core/locale.mjs';
 import { skipped } from '../core/scan.mjs';
-import { $, make, icon, notice, safe, setLabel } from '../ui/dom.mjs';
+import { $, make, icon, safe, setLabel } from '../ui/dom.mjs';
 import { onClosed } from '../ui/dialog.mjs';
 import { importAs, importPlace } from './import.mjs';
 import { choose } from './pick.mjs';

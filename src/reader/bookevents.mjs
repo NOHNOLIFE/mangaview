@@ -1,6 +1,6 @@
 // 书目事件的阅读区一侧：core/ 不引用 reader/，书目的变化（core/books.mjs）、存储与偏好的出错、别的窗口的写入都以事件派发，在这里接到阅读区。
 // 须在其余模块之前安装：'synced' 里先重排正文，'remoteWrite' 里先换掉缩略图缓存，之后才轮到别的监听者。
-import { notice } from '../ui/dom.mjs';
+import { sayKey } from '../ui/dom.mjs';
 import { forget, forgetPages } from './thumbs.mjs';
 import { current, reloadView, successorOf, leave } from './session.mjs';
 import { toolsState } from './shell.mjs';
@@ -24,7 +24,7 @@ export function install(ctx) {
     if (!next.has(book)) return;
     leave(next.get(book));
     next.delete(book);
-    setTimeout(() => notice('removedElsewhere')); // 延后：保存这本书的操作自己的提示（如“已添加书签”）不会盖掉它
+    setTimeout(() => sayKey('removedElsewhere')); // 延后：保存这本书的操作自己的提示（如“已添加书签”）不会盖掉它
   });
   ctx.on('remoteWrite', (thumbs) => {
     for (const k of thumbs) forget(k);

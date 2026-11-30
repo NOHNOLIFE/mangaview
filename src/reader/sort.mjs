@@ -12,7 +12,7 @@ import { t, fmt } from '../core/locale.mjs';
 import { extend } from '../core/lang.mjs';
 import { get, put, prefs } from '../core/prefs.mjs';
 import { books, persist } from '../core/books.mjs';
-import { $, notice, safe } from '../ui/dom.mjs';
+import { $, safe, say, sayKey } from '../ui/dom.mjs';
 import { current, here, reloadView, savePos } from './session.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
 extend({
@@ -43,13 +43,13 @@ export async function arrange(book, manual = false, anchor) {
   if (plan.times) {
     if (book === current) {
       if (!manual) reloadView(anchor); // 导入已改变页表，不能让旧视图一直等待读盘。
-      notice('readingTimes');
+      sayKey('readingTimes');
     }
     await persist(book); // 即使读盘未完成就关闭，也能在下次打开时按已选规则继续。
     await readMissingTimes(book, active);
     if (!active()) return;
     anchor = undefined; // 等待读盘期间，读者可能已经滚到了别处。
-    if (book === current && missingTimes(book)) notice('unknownTimes');
+    if (book === current && missingTimes(book)) sayKey('unknownTimes');
     else if ($('notice').textContent === t('readingTimes')) $('notice').textContent = '';
   }
   if (book === current && anchor === undefined) anchor = here();
@@ -61,7 +61,7 @@ export async function arrange(book, manual = false, anchor) {
   }
   if (changed) emit('marks', book);
   if (book === current && was !== mode && mode !== 'nameAsc' && $('notice').textContent !== t('unknownTimes'))
-    notice(null, fmt('secSorted', { sort: t(mode) }));
+    say(fmt('secSorted', { sort: t(mode) }));
   await persist(book);
 }
 export const sortOptions = $('sortOptions'),

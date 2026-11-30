@@ -7,7 +7,7 @@
 // 已失效的书只有重命名、设置封面、删除。在「更多」上按回车 / 空格 / ↓ 时焦点进入菜单；菜单里方向键、Home / End、回车操作，
 // Esc 关闭后焦点回到「更多」（不因此再弹出）。
 import { extend } from '../core/lang.mjs';
-import { $ } from '../ui/dom.mjs';
+import { $, say } from '../ui/dom.mjs';
 import { kindsOf } from './criteria.mjs';
 import { sharedPop, menuKeys } from '../ui/hoverpop.mjs';
 import { install as rating } from './rating.mjs';
@@ -117,7 +117,7 @@ export function install(ctx, S) {
   function addToQueue(list) {
     let n = 0;
     for (const b of list) n += ctx.media?.queue?.addBook(live(b)) ?? 0;
-    ctx.notice(null, n ? ctx.fmt('qAdded', { n }) : t(list.length > 1 ? 'qAddedNoneN' : 'qAddedNone'));
+    say(n ? ctx.fmt('qAdded', { n }) : t(list.length > 1 ? 'qAddedNoneN' : 'qAddedNone'));
   }
   // ex：过期书；lost：找不到的源（卷）数。
   S.cardActions = (b, ex, lost) => {

@@ -12,6 +12,7 @@ import { install as playerMarks } from '../media/marks.mjs';
 import { install as pageMarkers } from './pagemarks.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { sortMode } from '../core/model.mjs';
+import { say } from '../ui/dom.mjs';
 // 书签：book.bookmarks=[{id,name,f,at,end?}]，按页名定位，重新排序后仍有效。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
 // 媒体（视频、音频）书签记录时间点而不是页内位置：{id,name,t(秒，毫秒精度),at,label,named?,pbfName?,from?,end?}。
 // 名称（names.mjs）：label 为完整的名称字符串，媒体书签都有，图片书签只在手动改名后有；named：手动改过；pbfName：.pbf 里的原名（pbf.mjs）。
@@ -157,7 +158,7 @@ export function install(ctx) {
     // 打开一本不是文件名正序、又有图片区段书签的书：提醒一次图片区段在这里无法使用（切换排序时的提醒在 reader/sort.mjs）。
     const b = ctx.current;
     if (b && !sectionable(b) && b.bookmarks?.some((m) => m.end && !isMedia(m)))
-      ctx.notice(null, ctx.fmt('secSorted', { sort: ctx.t(sortMode(b)) }));
+      say(ctx.fmt('secSorted', { sort: ctx.t(sortMode(b)) }));
     S.cancel();
     S.close();
     if (S.last?.book !== ctx.current) S.last = null;

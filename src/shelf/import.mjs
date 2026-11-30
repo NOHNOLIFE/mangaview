@@ -8,7 +8,7 @@ import { t, fmt, title } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books, persist } from '../core/books.mjs';
 import { newBook, folderSource } from '../core/normalize.mjs';
-import { $, shelf, notice } from '../ui/dom.mjs';
+import { $, shelf, say, sayKey } from '../ui/dom.mjs';
 import { current, select } from '../reader/session.mjs';
 import { toolsState } from '../reader/shell.mjs';
 import { sourceMatches, relink, linkBatch, findMerged, rebuild } from './relink.mjs';
@@ -103,17 +103,16 @@ const oddText = (odd) =>
 function imported(list, place, odd) {
   const bad = oddText(odd);
   if (!list.length) {
-    notice(null, [t('noImages'), bad].filter(Boolean).join(' · '), bad ? 8000 : undefined);
+    say([t('noImages'), bad].filter(Boolean).join(' · '), bad ? 8000 : undefined);
     return;
   }
   if ($('notice').textContent === t('scanning')) $('notice').textContent = '';
   if (shelf.open && current)
-    notice(
-      null,
+    say(
       [fmt(place === 'library' ? 'addedLibraryN' : 'addedShelfN', { n: list.length }), bad].filter(Boolean).join(' · '),
       bad ? 8000 : undefined,
     );
-  else if (bad) notice(null, bad, 8000);
+  else if (bad) say(bad, 8000);
   ctx.pbf.check(list); // 后台读取配对的 PotPlayer 书签（pbf.mjs）
   ctx.redrawShelf();
   emit('books');
@@ -122,7 +121,7 @@ export async function add(groups, place = importPlace(), odd = null) {
   const list = [],
     quiet = shelf.open && !!current,
     later = linkBatch();
-  notice('scanning');
+  sayKey('scanning');
   for await (const group of groups) {
     const book = await addGroup(group, place, later);
     if (!book) continue;
@@ -141,7 +140,7 @@ async function* joined(...parts) {
 export async function importAs(how, items, place = importPlace(), odd = skipped()) {
   const { handles, files, dirs } = split(items);
   if (how === 'loose') {
-    notice('scanning');
+    sayKey('scanning');
     const groups = [
       ...(handles.length ? await looseImages(handles, odd) : []),
       ...(files.length ? looseFiles(files, odd) : []),
@@ -158,10 +157,10 @@ export async function importAs(how, items, place = importPlace(), odd = skipped(
 export async function addMerged(roots, groups, place = importPlace(), odd = null) {
   const folders = [],
     loose = [];
-  notice('scanning');
+  sayKey('scanning');
   for await (const g of groups) {
     (g.path ? folders : loose).push(g);
-    if (folders.length % 50 === 0 && folders.length) notice(null, fmt('scanningN', { n: folders.length }), 120000);
+    if (folders.length % 50 === 0 && folders.length) say(fmt('scanningN', { n: folders.length }), 120000);
   }
   if (folders.length < 2) {
     const list = await add(folders.concat(loose), place, odd),
@@ -217,8 +216,7 @@ export async function addMerged(roots, groups, place = importPlace(), odd = null
   }
   if (!(shelf.open && current) && current !== book) select(book);
   imported(list, place);
-  notice(
-    null,
+  say(
     [fmt('mergedDone', { name: clipEnd(title(book)), n: book.sources.length }), oddText(odd)]
       .filter(Boolean)
       .join(' · '),

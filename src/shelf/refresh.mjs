@@ -7,7 +7,7 @@ import { fmt } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books, persist } from '../core/books.mjs';
 import { expired, probeAll } from '../core/status.mjs';
-import { notice, safe } from '../ui/dom.mjs';
+import { safe, say, sayKey } from '../ui/dom.mjs';
 import { current, here } from '../reader/session.mjs';
 import { arrange } from '../reader/sort.mjs';
 import { sameDir } from './relink.mjs';
@@ -107,7 +107,7 @@ export function refreshAll(manual) {
   if (refreshing) return refreshing;
   refreshing = (async () => {
     busy(true);
-    if (manual) notice('refreshing');
+    if (manual) sayKey('refreshing');
     // 当前书先查（只列它的几个文件夹），结果立即生效；其余的书等浏览器空闲后再串行列目录，不与首屏读图抢硬盘。
     const r = { updated: 0, gone: 0, partial: 0, denied: 0, added: 0, removed: 0 },
       sum = (x) => {
@@ -136,8 +136,8 @@ export function refreshAll(manual) {
     if (r.gone) parts.push(fmt('expiredN', { n: r.gone }));
     if (r.partial) parts.push(fmt('partialN', { n: r.partial }));
     if (r.denied && manual) parts.push(fmt('deniedN', { n: r.denied }));
-    if (parts.length) notice(null, parts.join(' · '));
-    else if (manual) notice('refreshDone');
+    if (parts.length) say(parts.join(' · '));
+    else if (manual) sayKey('refreshDone');
   })().finally(() => {
     refreshing = null;
     busy(false);
@@ -163,10 +163,9 @@ export function install(c) {
       focusCheck = Date.now();
       const r = await sync([book], false);
       if (r.gone) {
-        notice(null, fmt('expiredN', { n: 1 }));
+        say(fmt('expiredN', { n: 1 }));
         ctx.redrawShelf();
-      } else if ((r.added || r.removed) && book === current)
-        notice(null, fmt('pagesChanged', { a: r.added, r: r.removed }));
+      } else if ((r.added || r.removed) && book === current) say(fmt('pagesChanged', { a: r.added, r: r.removed }));
       else if (r.updated) {
         ctx.redrawShelf();
         emit('books');

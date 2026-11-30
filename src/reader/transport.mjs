@@ -15,6 +15,7 @@
 // - 任何状态变化派发 ctx.emit('transport', 字段名, 是否本窗口的操作)。
 import { modeOf, rateOf, loopOf } from '../core/control.mjs';
 import { install as folding } from './fold.mjs';
+import { say } from '../ui/dom.mjs';
 
 // 字段 → 偏好键名与读入时的归一化。
 const FIELDS = {
@@ -57,7 +58,7 @@ export function install(ctx) {
     if (book && ctx.fold.on && !ctx.fold.fits(book)) {
       const to = ctx.fold.next(1, book);
       if (!to) {
-        ctx.notice(null, ctx.t('foldNone'));
+        say(ctx.t('foldNone'));
         return false;
       }
       ctx.select(to);

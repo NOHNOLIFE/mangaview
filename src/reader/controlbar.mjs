@@ -36,7 +36,7 @@ import {
   arrange,
   LOOPS,
 } from '../core/control.mjs';
-import { make, icon, setIcon, setLabel, openDialog, pickCheck } from '../ui/dom.mjs';
+import { make, icon, setIcon, setLabel, openDialog, pickCheck, say } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
 import { edgeReveal, leaveWatch, atEdge } from './edge.mjs';
@@ -241,7 +241,7 @@ export function install(ctx) {
       b.append(icon(name));
       pickCheck(b);
       b.addEventListener('click', () => {
-        if (b.getAttribute('aria-disabled') === 'true') ctx.notice(null, nameOnlyHint());
+        if (b.getAttribute('aria-disabled') === 'true') say(nameOnlyHint());
         else T()[set](!T()[get]);
       });
       secPop.append(b);

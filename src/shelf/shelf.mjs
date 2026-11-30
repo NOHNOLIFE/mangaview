@@ -8,7 +8,7 @@
 // 「改完之后」的收尾（重画并通知）统一经 S.changed，单本书的变化经 S.cardChanged，键盘输入引起的重画经 S.drawSoon（每帧至多一次）。
 import { extend } from '../core/lang.mjs';
 import { addIcons } from '../ui/icons.mjs';
-import { $ } from '../ui/dom.mjs';
+import { $, say } from '../ui/dom.mjs';
 import { listOf } from '../core/reading.mjs';
 import { viewButton } from '../ui/viewmode.mjs';
 import { install as sorting } from './sort.mjs';
@@ -35,7 +35,7 @@ extend({
 });
 
 export function install(ctx) {
-  const { books, t, fmt, notice, make, icon, safe, get, put, shelf } = ctx,
+  const { books, t, fmt, make, icon, safe, get, put, shelf } = ctx,
     holder = $('books');
   addIcons({
     photo:
@@ -289,7 +289,7 @@ export function install(ctx) {
       warn.textContent = fmt('storageHigh', { p: pct });
       if (!storageWarned && !shelf.open) {
         storageWarned = true;
-        notice(null, fmt('storageHigh', { p: pct }), 12000);
+        say(fmt('storageHigh', { p: pct }), 12000);
       }
     }
     return storageInfo;

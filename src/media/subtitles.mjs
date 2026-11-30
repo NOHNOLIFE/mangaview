@@ -19,6 +19,7 @@ import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
 import { upsertById } from './position.mjs';
 import { sublist } from './sublist.mjs';
 import { menuKeys } from '../ui/hoverpop.mjs';
+import { say } from '../ui/dom.mjs';
 
 extend({
   mvSubs: ['Subtitles', '字幕', '字幕', '자막'],
@@ -158,7 +159,7 @@ export function install(ctx) {
       s.cues = old?.cues ?? [];
       if (!old && !failed.has(key)) {
         failed.add(key);
-        ctx.notice(null, t('mvSubsUnreadable'));
+        say(t('mvSubsUnreadable'));
       }
       if (!['NotFoundError', 'NotAllowedError', 'NotReadableError', 'TimeoutError', 'SecurityError'].includes(e?.name))
         console.warn(e);

@@ -162,7 +162,8 @@ export function install(ctx) {
     if (dirty) await ctx.persist(book);
     if (changed) {
       ctx.marks.changed(book);
-      if (added && book === ctx.current) ctx.notice(null, ctx.fmt('pbfAdded', { n: added }));
+      if (added && book === ctx.current)
+        import('../ui/dom.mjs').then(({ say }) => say(ctx.fmt('pbfAdded', { n: added }))); // 用到才加载：tests/core/pbf.test.mjs 在 Node 里加载本文件的纯函数，没有 document
     }
   }
   async function pump() {

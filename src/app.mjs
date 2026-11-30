@@ -15,7 +15,7 @@ import {
   icon,
   iconButton,
   safe,
-  notice,
+  sayKey,
   fade,
   showing,
   settled,
@@ -102,7 +102,7 @@ const ctx = {
   t,
   fmt,
   title,
-  notice,
+  sayKey, // 提示条（ui/dom.mjs）：只给 core/ 用，别的模块直接 import say / sayKey
   make,
   icon,
   iconButton,
@@ -199,11 +199,11 @@ if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新�
 try {
   if (sessionStorage.getItem(prefix + 'reset')) {
     sessionStorage.removeItem(prefix + 'reset');
-    notice('resetDone');
+    sayKey('resetDone');
   }
 } catch {} // 还原默认设置后的重新载入
 if (new URLSearchParams(location.search).get('from') === 'v1') {
   history.replaceState(null, '', location.pathname);
-  notice('upgraded', undefined, 10000);
+  sayKey('upgraded', 10000);
 }
 appUpdate(ctx);

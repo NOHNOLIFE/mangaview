@@ -2,6 +2,7 @@ import { at, point, pageKind, clipEnd } from '../core/model.mjs';
 import { starts as startsBefore } from '../core/sections.mjs';
 import { recent } from '../core/recent.mjs';
 import { isMedia, key, endKey, list, cached, coord, coords, sectionable } from './list.mjs';
+import { say, sayKey } from '../ui/dom.mjs';
 // 书签的数据操作：按阅读位置添加书签与区段书签（先在「选择起点」里选起点，startpick.mjs；规则见 core/sections.mjs）、删除、
 // 跳转（F / Enter 短按、长按添加；总控栏的循环不是跨书循环时只在本书内；跳过去即落焦到那一页，ctx.media.land；所在页被折叠的书签跳过），
 // 以及最近书签（规则见 core/recent.mjs）。图片的区段书签只在文件名正序下可加（list.mjs 的 sectionable）：别的排序下「添加区段书签」对图片
@@ -10,7 +11,7 @@ const SHOW = 150,
   ADD = 550,
   NEAR = 2; // NEAR：同一媒体这么多秒内已有书签即视为已存在
 export function install(ctx, S) {
-  const { main, view, t, fmt, notice } = ctx;
+  const { main, view, t, fmt } = ctx;
   function starts() {
     const s = view.panes[0].starts,
       b = ctx.current;
@@ -112,7 +113,7 @@ export function install(ctx, S) {
         return !hides.get(x.book)?.({ x, end: false });
       });
     if (!flat.length) {
-      notice(null, t(valid.length ? 'bmAllFolded' : all.length ? 'bmAllGone' : empty));
+      say(t(valid.length ? 'bmAllFolded' : all.length ? 'bmAllGone' : empty));
       return;
     }
     if (!starts()) return;
@@ -131,8 +132,7 @@ export function install(ctx, S) {
     const x = flat[k],
       moved = x.book !== book;
     goTo(x.book, x);
-    notice(
-      null,
+    say(
       wrap
         ? t(d > 0 ? 'bmWrap' : 'bmWrapBack')
         : fmt('bmN', { n: k + 1, m: flat.length }) + (moved ? ' · ' + clipEnd(ctx.title(x.book)) : ''),
@@ -147,7 +147,7 @@ export function install(ctx, S) {
           b.name === p.name && [b, b.end].some((m) => isMedia(m) && m.name === p.name && Math.abs(m.t - p.t) < NEAR)
       : (b) => b.name === p.name && Math.abs(b.f - p.f) * p.h < main.clientHeight / 2;
     if (book.bookmarks.some(close)) {
-      notice('bmExists');
+      sayKey('bmExists');
       return false;
     }
     const bm = p.player
@@ -156,7 +156,7 @@ export function install(ctx, S) {
       page = book.pages[p.i];
     book.bookmarks = list({ pages: book.pages, bookmarks: [...book.bookmarks, bm] }).map((x) => x.bm);
     await ctx.persist(book);
-    notice('bmAdded');
+    sayKey('bmAdded');
     changed(book);
     if (p.player) S.shoot(book, bm, p.player).catch((e) => console.warn(e));
     else S.snap(book, bm, page, p, main.clientWidth, main.clientHeight).catch((e) => console.warn(e)); // 读图失败只缺缩略图，书签照常可用
@@ -172,12 +172,12 @@ export function install(ctx, S) {
       p = target(player);
     if (!book || !p) return false;
     if (!p.player && !sectionable(book)) {
-      notice(null, S.sectionHint(book));
+      say(S.sectionHint(book));
       return false;
     }
     const opts = startsBefore(coords(cached(book).items, p.player ? p.i : -1), p.player ? p.t : coord(p.i, p));
     if (!opts.length) {
-      notice(null, t('secNone'));
+      say(t('secNone'));
       return false;
     }
     S.close(); // 从书签面板打开时先收起面板
@@ -188,13 +188,13 @@ export function install(ctx, S) {
     if (
       p.player ? Math.abs(bm.t - p.t) < NEAR : bm.name === p.name && Math.abs(bm.f - p.f) * p.h < main.clientHeight / 2
     ) {
-      notice('bmExists');
+      sayKey('bmExists');
       return false;
     }
     const had = !!bm.end,
       end = (bm.end = p.player ? { name: p.name, t: p.t, at: Date.now() } : { name: p.name, f: p.f, at: Date.now() });
     await ctx.persist(book);
-    notice(had ? 'secUpdated' : 'secAdded');
+    sayKey(had ? 'secUpdated' : 'secAdded');
     changed(book);
     if (p.player) S.shoot(book, bm, p.player, end).catch((e) => console.warn(e));
     else S.snap(book, bm, book.pages[p.i], p, main.clientWidth, main.clientHeight, end).catch((e) => console.warn(e)); // 旧终点的缩略图换成新的
@@ -307,7 +307,7 @@ export function install(ctx, S) {
         if (p.sec && !canSection()) {
           p.done = true;
           clearTimeout(p.add);
-          notice(null, S.sectionHint(ctx.current));
+          say(S.sectionHint(ctx.current));
           return;
         }
         showHold('fill', p.sec);

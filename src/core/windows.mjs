@@ -68,7 +68,7 @@ export function install(ctx) {
     const done = sessionStorage.getItem(RELOADED);
     if (done) {
       sessionStorage.removeItem(RELOADED);
-      setTimeout(() => ctx.notice(why[done] ?? 'reloadedImport', undefined, 6000), 300);
+      setTimeout(() => ctx.sayKey(why[done] ?? 'reloadedImport', 6000), 300);
     }
   } catch {}
 
@@ -264,5 +264,5 @@ export function install(ctx) {
       bar.showPopover();
     } catch {}
   });
-  onStore('blocked', () => ctx.notice('dbBlocked', undefined, 15000));
+  onStore('blocked', () => ctx.sayKey('dbBlocked', 15000));
 }

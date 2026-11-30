@@ -26,7 +26,7 @@ export async function load() {
         console.warn(e);
       }
   } catch {
-    ctx.notice('storage');
+    ctx.sayKey('storage');
   }
 }
 // 保存的唯一实现（persist / persistFields 都经它）：每 CHUNK 本书共用一个读写事务（依次进行），读出存储中的记录，按 merge 的规则合并后写回。
@@ -72,7 +72,7 @@ function save(list, keys) {
       }
       for (const [b, k] of took) followed(b, k);
     },
-    () => ctx.notice('storage'),
+    () => ctx.sayKey('storage'),
   );
 }
 export const persist = (book) => save([book]);

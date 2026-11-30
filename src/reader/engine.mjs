@@ -26,6 +26,7 @@ import { scrollSpeed, MAX_DT, pageInterval, pagePlan, pageAfter, imageSpans, nex
 import { pageKind } from '../core/model.mjs';
 import { stop as stopFling } from '../ui/dragscroll.mjs';
 import { walker, docks, installSteps } from './autoscroll.mjs';
+import { say } from '../ui/dom.mjs';
 
 export function install(ctx) {
   installSteps(ctx);
@@ -143,7 +144,7 @@ export function install(ctx) {
     const list = ctx.readingList(book),
       to = nextBook(list, book, true, fits);
     if ((!to || to === book) && ctx.fold.on && list.some((b) => b !== book)) {
-      ctx.notice(null, ctx.t('foldNone'));
+      say(ctx.t('foldNone'));
       return finish();
     }
     if (!to) return finish();
