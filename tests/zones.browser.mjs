@@ -1,6 +1,6 @@
 // 正文首尾的保险区（reader/view.mjs 的 ZONE_H = BAR_H + 2 × BAR_GAP，内容在 reader/zones.mjs）：首页之前、末页之后各一段，随正文滚动；
 // 里面是一整行书的封面，当前书在正中，两侧是往前 / 往后的书（点击切书；悬停 / 键盘聚焦弹书详情框 ctx.bookPeek）；
-// 「书首」露出顶部保险区、「书尾」露出底部保险区（当前书的封面下沿有「已看完」），进度到末页即 100%；单文件模式没有保险区；窗口化的长书在书尾同样有。
+// 「书首」露出顶部保险区、「书尾」露出底部保险区（当前书的封面上沿有「已看完」，不被底部居中的页码浮标盖住），进度到末页即 100%；单文件模式没有保险区；窗口化的长书在书尾同样有。
 // 独立临时配置 + OPFS 里现场生成的测试图（同 fold.browser.mjs），不碰任何真实数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -133,6 +133,16 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
     [end.top, end.h, end.names, end.cur, end.done],
     [H - Z, Z, ['Five', 'Four', 'Tri', 'Duo', 'Solo'], 2, '已看完'],
     'The end shows the bottom zone, the current book labelled "the end"',
+  );
+  // 「已看完」在当前书封面的上沿（内侧），整个落在封面的上半部分，不会被底部居中的页码浮标（#hud，距窗口底 20px）盖住。
+  const done =
+    await js(`(()=>{const d=reader.querySelector('.edge-zone.end .zone-done').getBoundingClientRect(),c=reader.querySelector('.edge-zone.end .zone-book.cur .zone-cover').getBoundingClientRect(),
+    hudTop=innerHeight-20-40;
+    return {inside:d.left>=c.left&&d.right<=c.right,fromTop:Math.round(d.top-c.top),upper:d.bottom<=c.top+c.height/2,clearOfHud:d.bottom<hudTop};})()`);
+  assert.deepEqual(
+    [done.inside, done.fromTop >= 0 && done.fromTop <= 8, done.upper, done.clearOfHud],
+    [true, true, true, true],
+    'The "the end" label sits on the top edge of the current cover, inside it: ' + JSON.stringify(done),
   );
   assert.equal(end.names[end.cur], 'Tri', 'The current book is in the middle of the bottom zone as well');
   assert.equal(end.curCenter, end.center);
@@ -312,5 +322,5 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   );
   await js("mvCtx.transport.setMode('mixed')");
   await wait(async () => (await names()).includes('Clips'), 'and back');
-  return 'zones of BAR_H + 2 × BAR_GAP before the first and after the last page (a row of covers around the current book in the middle, wrapping, one per book, switching books on click; "the end" under the current one), the book card on hover / focus, fewer covers in a narrow window, folded books left out, to the very top / end, progress by pages, reading position by pages, none in single file mode, windowed books; thumbnail bar minimum width (clamped, thumbnails as wide as a shelf bookmark cell) and media names without extensions';
+  return 'zones of BAR_H + 2 × BAR_GAP before the first and after the last page (a row of covers around the current book in the middle, wrapping, one per book, switching books on click; "the end" on the top edge of the current one), the book card on hover / focus, fewer covers in a narrow window, folded books left out, to the very top / end, progress by pages, reading position by pages, none in single file mode, windowed books; thumbnail bar minimum width (clamped, thumbnails as wide as a shelf bookmark cell) and media names without extensions';
 });

@@ -58,3 +58,7 @@
   backdrop-filter: blur(16px);
   animation: drop-mid 0.25s var(--ease);
 }
+/* 顶部工具栏显示时（#toolbar.open，toolbar.mjs）排到工具栏面板（离顶 --bar-gap、高 --bar-h）下方，收起时回到原位。 */
+body:has(#toolbar.open) #access {
+  top: calc(var(--top) + var(--bar-gap) + var(--bar-h) + 12px);
+}
