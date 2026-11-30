@@ -77,6 +77,7 @@ const shell = [
     'src/media/art.css',
     'src/media/art.mjs',
     'src/media/autoplay.mjs',
+    'src/media/deck.css',
     'src/media/deck.mjs',
     'src/media/deckfav.css',
     'src/media/deckfav.mjs',

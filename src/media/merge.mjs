@@ -118,7 +118,7 @@ export function install(ctx, S) {
   // ---- 读时长：合并开着且画中画面板开着（有按钮在用，或真实的画中画窗口开着）时。
   let watchers = 0,
     kickTimer = 0;
-  const reading = () => pref.on && (watchers > 0 || !!ctx.deck.window());
+  const reading = () => pref.on && watchers > 0;
   function kickSoon() {
     if (!kickTimer) kickTimer = setTimeout(kick, 0);
   }

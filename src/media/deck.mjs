@@ -65,6 +65,9 @@ export function install(ctx) {
     stage = () => ctx.media.stage;
   ctx.deck = {
     supported: !!api,
+    get on() {
+      return !!P.win;
+    },
     entry: act,
     look,
     play,
