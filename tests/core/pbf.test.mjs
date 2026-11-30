@@ -84,15 +84,14 @@ test('.pbf 与同目录主文件名相同的媒体配对，也接受 X.flac.pbf�
   assert.equal(pairPbf(['a.mp3'], []).size, 0);
 });
 test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动改过的除外），删过的不加回', () => {
-  const user = { id: 'u', name: 'a.mp4', t: 10.4, at: 1, label: 'Bookmark1', bare: true },
-    other = { id: 'o', name: 'b.mp4', t: 20, at: 1, label: 'Bookmark1', bare: true },
+  const user = { id: 'u', name: 'a.mp4', t: 10.4, at: 1, label: 'Bookmark1' },
+    other = { id: 'o', name: 'b.mp4', t: 20, at: 1, label: 'Bookmark1' },
     sec = {
       id: 's',
       name: 'a.mp4',
       t: 40,
       at: 1,
       label: 'Bookmark2',
-      bare: true,
       end: { name: 'a.mp4', t: 50, at: 1 },
     };
   const marks = [user, other, sec],
@@ -122,7 +121,6 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
         label: 'Chorus',
         pbfName: 'Chorus',
         from: 'pbf',
-        bare: true,
       },
       {
         id: pbfId('a.mp4', 30000),
@@ -132,7 +130,6 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
         label: 'Bookmark3',
         pbfName: '',
         from: 'pbf',
-        bare: true,
       },
     ],
     'Within 1 s of an existing bookmark (or a section end, or another new one) is the same; other files do not count; ' +
@@ -210,25 +207,6 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
     ],
     'Exactly 1 s apart is a different bookmark',
   );
-});
-test('合并 .pbf：2.3.0 导入的书签只有原名（label），另存原名，没有原名的按新规则编号', () => {
-  const old = { id: pbfId('dir/Song.flac', 5000), name: 'dir/Song.flac', t: 5, at: 1, label: 'Verse', from: 'pbf' },
-    bare = { id: pbfId('dir/Song.flac', 9000), name: 'dir/Song.flac', t: 9, at: 1, from: 'pbf' };
-  const r = mergePbf(
-    [old, bare],
-    'dir/Song.flac',
-    [
-      { ms: 5000, name: 'Verse' },
-      { ms: 9000, name: '' },
-    ],
-    [5000, 9000],
-    2,
-    { word: '书签' },
-  );
-  assert.deepEqual(r.added, []);
-  assert.deepEqual([old.label, old.pbfName], ['Verse', 'Verse']);
-  assert.deepEqual([bare.label, bare.pbfName], ['书签1', '']);
-  assert.deepEqual(new Set(r.renamed), new Set([old, bare]));
 });
 test('.pbf 的配对随扫描、刷新、散图一同得出，读取只取配对的那个文件', async () => {
   const file = (name, body = 'x') => ({

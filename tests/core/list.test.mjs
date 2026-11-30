@@ -5,6 +5,7 @@ import {
   key,
   endKey,
   list,
+  cached,
   entries,
   coord,
   coords,
@@ -188,4 +189,35 @@ test('折叠块：所在页被折叠的项，连续的一串合成一项；其�
     folds(ents, (e) => pageOf(e) !== 0 && pageOf(e) >= 0).map((e) => (e.fold ? e.fold.length : e.x.bm.id)),
     ['1', 4, '5'],
   );
+});
+
+test('cached：页表与书签没变就沿用上次整理的结果，增删、改位置、改终点、页表变了才重新整理', () => {
+  const b = book([
+    { id: '1', name: 'a', f: 0.2, at: 1 },
+    { id: '2', name: 'b', f: 0.5, at: 2 },
+  ]);
+  const first = cached(b);
+  assert.equal(cached(b), first, 'Unchanged: the same result');
+  assert.deepEqual(
+    first.items.map((x) => x.bm.id),
+    ['1', '2'],
+  );
+  assert.deepEqual(
+    first.line.map((e) => e.id),
+    ['1', '2'],
+  );
+  assert.equal(cached({ ...b, id: 'other' }) === first, false, 'Another book has its own result');
+  b.bookmarks.push({ id: '3', name: 'c', f: 0.1, at: 3 });
+  const added = cached(b);
+  assert.notEqual(added, first, 'A bookmark added');
+  assert.equal(added.ents.length, 3);
+  b.bookmarks[0].end = { name: 'c', f: 0.9, at: 4 };
+  const ended = cached(b);
+  assert.notEqual(ended, added, 'A section end added');
+  assert.equal(ended.ents.length, 4);
+  b.bookmarks[1].f = 0.7;
+  assert.notEqual(cached(b), ended, 'A position changed');
+  const before = cached(b);
+  b.pages = [...pages, { name: 'x' }];
+  assert.notEqual(cached(b), before, 'The pages changed');
 });

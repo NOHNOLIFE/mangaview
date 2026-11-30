@@ -72,7 +72,7 @@ try {
     await wait(() => js(`bookTitle.textContent==='Names'&&!!document.querySelector('#reader .page')`));
   };
 
-  // ==== 1. 写入书签：24 个图片书签（每页两个）、一个图片区段，以及旧格式的媒体书签（没有名称、带「<文件名>-」前缀、2.3.0 导入的 .pbf 书签只有原名） ====
+  // ==== 1. 写入书签：24 个图片书签（每页两个）、一个图片区段，以及媒体书签（含 .pbf 导入的） ====
   const rec = await record();
   const imgMarks = pics.flatMap(([name], i) => [
     { id: 'i' + i + 'a', name, f: 0.25, at: 1 },
@@ -82,10 +82,10 @@ try {
   await patch('Names', {
     bookmarks: [
       ...imgMarks,
-      { id: 's5', name: 'song.wav', t: 5, at: 2, end: { name: 'song.wav', t: 8, at: 2 } },
-      { id: 's2', name: 'song.wav', t: 2, at: 2 },
-      { id: 's3', name: 'song.wav', t: 3, at: 2, label: 'Verse', from: 'pbf' },
-      { id: 'c1', name: 'clip.webm', t: 1, at: 2, label: 'clip-Bookmark1' },
+      { id: 's5', name: 'song.wav', t: 5, at: 2, label: 'Bookmark2', end: { name: 'song.wav', t: 8, at: 2 } },
+      { id: 's2', name: 'song.wav', t: 2, at: 2, label: 'Bookmark1' },
+      { id: 's3', name: 'song.wav', t: 3, at: 2, label: 'Verse', pbfName: 'Verse', from: 'pbf' },
+      { id: 'c1', name: 'clip.webm', t: 1, at: 2, label: 'Bookmark1' },
     ],
   });
   // 图片书签的缩略图（正常添加时截取，这里直接按测试图生成）。
@@ -94,20 +94,20 @@ try {
     for(const m of ${JSON.stringify(imgMarks)}){const th=await makeThumb(await (await dir.getFileHandle(m.name)).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(rec.id)}+':bm:'+m.id);
       if(m.end){const e=await makeThumb(await (await dir.getFileHandle(m.end.name)).getFile(),{width:240});await thumbs('put',{blob:e.blob,w:e.w,h:e.h},${JSON.stringify(rec.id)}+':bm:'+m.id+':end');}}})()`);
   await reload();
-  // 旧的媒体书签读入时整理名称并保存：去掉「<文件名>-」前缀，没有名称的按书签顺序编号，2.3.0 的 .pbf 书签沿用原名、原名另存；都标上 bare。
-  const names = async () =>
+  // 媒体书签的名称读入后原样保留（不改写、不额外保存字段）。
+  assert.deepEqual(
     Object.fromEntries(
       (await record()).bookmarks
         .filter((m) => Number.isFinite(m.t))
         .map((m) => [m.id, [m.label ?? null, m.pbfName ?? null, m.bare ?? false]]),
-    );
-  await wait(async () => (await names()).c1[2]);
-  assert.deepEqual(await names(), {
-    s5: ['Bookmark2', null, true],
-    s2: ['Bookmark1', null, true],
-    s3: ['Verse', 'Verse', true],
-    c1: ['Bookmark1', null, true],
-  });
+    ),
+    {
+      s5: ['Bookmark2', null, false],
+      s2: ['Bookmark1', null, false],
+      s3: ['Verse', 'Verse', false],
+      c1: ['Bookmark1', null, false],
+    },
+  );
 
   // ==== 2. 设置封面：书签多时缩略图不互相重叠；不再显示「点选一个书签作为封面」 ====
   await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 600, deviceScaleFactor: 1, mobile: false });
@@ -360,7 +360,10 @@ try {
   const added = (await record()).bookmarks.find(
     (m) => !['s2', 's3', 's5', 'c1'].includes(m.id) && Number.isFinite(m.t),
   );
-  assert.deepEqual([added.name, added.label, added.named ?? false, added.bare], ['song.wav', 'Bookmark4', false, true]);
+  assert.deepEqual(
+    [added.name, added.label, added.named ?? false, added.bare ?? false],
+    ['song.wav', 'Bookmark4', false, false],
+  );
 
   // ==== 6. 书架书签栏：同样两项各占一格，F2 重命名悬停的项 ====
   await js(`document.querySelector('#bar [data-act="shelfmarks"]').click()`);
@@ -551,7 +554,7 @@ try {
   assert.deepEqual(pick(await record()), want, 'Imported');
 
   t.pass(
-    'cover picker without overlapping cells or hint, start and section bookmark as two items in position order with the section colour and paired highlight, jump to the end, media bookmark names (new, legacy filled in, old file name prefix removed, .pbf 2.3.0), file name line and names over thumbnails, in-place rename (panel, shelf bookmarks, full-screen; F2 / pencil, Enter / Esc, clear restores the default), audio covers from the book cover (updates on change, none for text covers), backup keeps the name fields',
+    'cover picker without overlapping cells or hint, start and section bookmark as two items in position order with the section colour and paired highlight, jump to the end, media bookmark names (new, .pbf), file name line and names over thumbnails, in-place rename (panel, shelf bookmarks, full-screen; F2 / pencil, Enter / Esc, clear restores the default), audio covers from the book cover (updates on change, none for text covers), backup keeps the name fields',
   );
 } finally {
   await t.close();

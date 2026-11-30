@@ -2,9 +2,10 @@
 // 每页的标记汇总（含区段的嵌套层级）、缩略图键。
 // 书签的数据格式见 bookmarks.mjs 开头的说明。
 import { layers } from '../core/sections.mjs';
+import { line } from '../core/recent.mjs';
 import { sortMode } from '../core/model.mjs';
-export const isMedia = (m) => Number.isFinite(m?.t),
-  spot = (m) => (isMedia(m) ? m.t : m?.f);
+export const isMedia = (m) => Number.isFinite(m?.t);
+const spot = (m) => (isMedia(m) ? m.t : m?.f);
 export const key = (book, bm) => book.id + ':bm:' + bm.id,
   endKey = (book, bm) => key(book, bm) + ':end';
 // 图片的区段只在文件名正序（book.sortMode 为 'nameAsc'）下生效：起点到区段书签是「按页序数过去的一段」，换了排序中间的内容就完全不同，
@@ -45,6 +46,24 @@ export function entries(items) {
   return out
     .sort((a, b) => (a.i < 0) - (b.i < 0) || a.i - b.i || a.v - b.v || a.at - b.at || a.end - b.end)
     .map(({ x, end }) => ({ x, end }));
+}
+// 每本书整理好的书签按书缓存（list、entries 与最近书签用的 line）：页表与书签（含区段书签、位置）没变就沿用，
+// 阅读位置跟随（每 200ms）、重画、跳转都不必重新整理。返回 {items: list 的结果, ents: entries 的结果, line: core/recent.mjs 的线}；结果只读。
+const cache = new WeakMap();
+const sigOf = (bms) =>
+  JSON.stringify(bms.map((b) => [b.id, b.name, b.t ?? b.f, b.end ? [b.end.name, b.end.t ?? b.end.f] : 0]));
+export function cached(book) {
+  const bms = book.bookmarks || [],
+    sig = sigOf(bms);
+  let c = cache.get(book);
+  if (!c || c.pages !== book.pages || c.n !== book.pages.length || c.sig !== sig) {
+    const items = list(book);
+    cache.set(
+      book,
+      (c = { pages: book.pages, n: book.pages.length, sig, items, ents: entries(items), line: line(items) }),
+    );
+  }
+  return c;
 }
 // 折叠块（书签面板、书架书签栏、全屏书架书签）：entries 的结果里所在页被折叠的项（hidden(项) 为真），同一本书里连续的一串合成一项 {fold: [项…]}，
 // 其余原样。所在页已不存在的项不算被折叠（hidden 由调用方给出，见 tile.mjs 的 hides）。

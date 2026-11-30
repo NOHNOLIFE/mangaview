@@ -27,7 +27,6 @@ export function install(ctx, S) {
   title.id = 'spTitle';
   dialog.setAttribute('aria-labelledby', 'spTitle');
   grid.setAttribute('role', 'listbox');
-  cancel.type = ok.type = 'button';
   const head = make('header'),
     heading = make('div', 'stp-title'),
     foot = make('div', 'stp-foot'),
@@ -92,7 +91,6 @@ export function install(ctx, S) {
         const node = make('button', 'stp-item' + (o.moves ? ' moves' : '')),
           thumb = make('span', 'bm-thumb'),
           img = make('img');
-        node.type = 'button';
         node.tabIndex = -1;
         node.setAttribute('role', 'option');
         img.alt = '';
@@ -126,7 +124,7 @@ export function install(ctx, S) {
     const node = e.target.closest('.stp-item');
     if (node) select(+node.dataset.k, false);
   });
-  ctx.fileCard?.attach(grid, (target) => {
+  ctx.fileCard.attach(grid, (target) => {
     const node = target.closest('.stp-item'),
       it = node && items[+node.dataset.k];
     if (!it || !isMedia(it.x.bm) || it.x.i < 0) return null;

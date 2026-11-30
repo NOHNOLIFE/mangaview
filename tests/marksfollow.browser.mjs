@@ -28,7 +28,7 @@ await browserTest(
     // 每张图 30 个书签（m<页>_<序号>，页内位置 (序号 + 0.5) / 30），音频每 5 秒一个（a<k>，t = 5k）：共 623 个，超过全部建出的上限。
     await js(`(async()=>{const b=mvCtx.current;b.pages.forEach(p=>{if(p.name.endsWith('.svg')){p.w=800;p.h=1120;}});b.bookmarks=[];
     b.pages.forEach((p,i)=>{if(p.name.endsWith('.svg'))for(let j=0;j<30;j++)b.bookmarks.push({id:'m'+p.name.slice(1,3)+'_'+j,name:p.name,f:(j+0.5)/30,at:i*30+j});
-      else for(let k=1;k<24;k++)b.bookmarks.push({id:'a'+k,name:p.name,t:5*k,at:1e4+k,label:'A'+k,bare:true});});
+      else for(let k=1;k<24;k++)b.bookmarks.push({id:'a'+k,name:p.name,t:5*k,at:1e4+k,label:'A'+k});});
     await mvCtx.persist(b);mvCtx.view.layout();})()`);
     await js(`window.idx=n=>mvCtx.current.pages.findIndex(p=>p.name===n);
     window.inside=(el,box)=>{const r=el.getBoundingClientRect(),b=box.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1;};

@@ -1,5 +1,6 @@
 import { pageKind } from '../core/model.mjs';
 import { forget, grabFrames, frameOf, fileStamp } from '../reader/thumbs.mjs';
+import { withTimeout, idle } from '../core/async.mjs';
 import { isMedia, key, endKey } from './list.mjs';
 import { audioArt, typeBadge } from '../media/art.mjs';
 // 书签缩略图：添加书签时截取（图片截视口区域、视频截当前画面），列表里绘制缩略图与媒体占位，视频书签画面的懒生成队列；
@@ -25,11 +26,16 @@ export function install(ctx, S) {
         h: Math.round(h),
       };
     }
-    const thumb = await ctx.makeThumb(await ctx.source(book, page), { width: 240, crop });
+    const thumb = await ctx.makeThumb(await ctx.source(book, page), { width: THUMB_W, crop });
     if (!book.bookmarks.includes(bm) || (end && bm.end !== end)) return;
     const k = end ? endKey(book, bm) : key(book, bm);
     await ctx.saveThumb(k, thumb);
     S.thumbed([k]);
+  }
+  // 删除一张书签缩略图（内存缓存与存储）。
+  async function dropThumb(k) {
+    forget(k);
+    await ctx.thumbs('delete', k);
   }
   // 媒体书签的缩略图：视频在播放器里正停在书签时间时直接截当前画面；截不到就删掉旧图（更新区段书签时），等它在列表里可见时再截。音频没有画面。
   async function shoot(book, bm, player, end = null) {
@@ -43,10 +49,7 @@ export function install(ctx, S) {
         : null;
     if (!book.bookmarks.includes(bm) || (end && bm.end !== end)) return;
     if (th) await ctx.saveThumb(k, th);
-    else {
-      forget(k);
-      await ctx.thumbs('delete', k);
-    }
+    else await dropThumb(k);
     S.thumbed([k]);
   }
   // ---- 书签缩略图（书签面板、书架书签、全屏书架书签、设置封面共用）：holder 为缩略图容器，img 为其中的 <img>，end 为区段终点那一项。
@@ -129,19 +132,6 @@ export function install(ctx, S) {
     shots.set(j.k, { ...j, shows: [j.show] });
     pump();
   }
-  const idle = () =>
-    new Promise((r) =>
-      window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 60),
-    );
-  const timed = (promise, ms) => {
-    let tm;
-    return Promise.race([
-      promise,
-      new Promise((_, no) => {
-        tm = setTimeout(() => no(new DOMException('', 'TimeoutError')), ms);
-      }),
-    ]).finally(() => clearTimeout(tm));
-  };
   async function pump() {
     if (shooting) return;
     shooting = true;
@@ -166,8 +156,8 @@ export function install(ctx, S) {
         if (!todo.length) continue;
         let out = null;
         try {
-          if (!page || ctx.expired?.(book)) throw 0;
-          const file = await timed(
+          if (!page || ctx.expired(book)) throw 0;
+          const file = await withTimeout(
               Promise.resolve().then(() => ctx.source(book, page)),
               READ,
             ),
@@ -212,9 +202,10 @@ export function install(ctx, S) {
         seen.unobserve(h);
         h._shot = null;
       }
-    el.querySelector?.('.fold-tile')?.release?.();
+    el.querySelector('.fold-tile')?.release?.();
   }
   S.snap = snap;
+  S.dropThumb = dropThumb;
   S.release = release;
   S.shoot = shoot;
   S.paint = paint;

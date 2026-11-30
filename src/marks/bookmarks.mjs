@@ -1,18 +1,5 @@
 import { extend } from '../core/lang.mjs';
-import {
-  list,
-  entries,
-  folds,
-  pageOf,
-  isMedia,
-  key,
-  endKey,
-  mediaRanges,
-  pageMarks,
-  sig,
-  spans,
-  sectionable,
-} from './list.mjs';
+import { list, entries, folds, isMedia, key, mediaRanges, pageMarks, sig, spans, sectionable } from './list.mjs';
 import { install as names } from './names.mjs';
 import { install as tiles } from './tile.mjs';
 import { install as rename } from './rename.mjs';
@@ -26,12 +13,21 @@ import { install as pageMarkers } from './pagemarks.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { sortMode } from '../core/model.mjs';
 // 书签：book.bookmarks=[{id,name,f,at,end?}]，按页名定位，重新排序后仍有效。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
-// 媒体（视频、音频）书签记录时间点而不是页内位置：{id,name,t(秒，毫秒精度),at,label,bare,named?,pbfName?,from?,end?}。
-// 名称（names.mjs）：label 为完整的名称字符串，媒体书签都有，图片书签只在手动改名后有；bare：名称已是不带文件名前缀的格式；
-// named：手动改过；pbfName：.pbf 里的原名（pbf.mjs）。
+// 媒体（视频、音频）书签记录时间点而不是页内位置：{id,name,t(秒，毫秒精度),at,label,named?,pbfName?,from?,end?}。
+// 名称（names.mjs）：label 为完整的名称字符串，媒体书签都有，图片书签只在手动改名后有；named：手动改过；pbfName：.pbf 里的原名（pbf.mjs）。
 // end：区段书签（终点，见 sections.mjs），记录的内容与书签相同 {name,f|t,at}，缩略图键为 `${book.id}:bm:${id}:end`；它不是独立的书签，
 // 不计数、不是 F / Enter 的停靠点；列表里与起点各占一项，按位置排序（list.mjs 的 entries，tile.mjs）。配对只在同一坐标系里：图片为「页序 + 页内位置」（可跨页），每个媒体文件各自按时间。
 // 本文件是书签功能的入口：文案、图标、按顺序安装各子模块（共享对象 S 上登记彼此要用的函数与状态），登记跨子模块的事件，对外提供 ctx.marks。
+// 共享对象 S 的成员（提供者 → 成员；各子模块按下面的顺序安装，后装的成员在使用处才取，安装时只有先装的可用）：
+// - 本文件：sectionHint(book)、thumbed(keys)；panel / dock 之外各模块经 S.changed 通知列表与其他界面重画。
+// - names.mjs：where、name、fresh、fallback、rename。
+// - tile.mjs：tile、tileSig、face、named、cards、itemOf、ratio、hides、foldItem、foldSig（列表项、折叠块；listview.mjs 的 markGrid 用）。
+// - rename.mjs：edit、editItem、editing、later。
+// - snap.mjs：snap、shoot、dropThumb、paint、mediaBadge、release。
+// - panel.mjs：panel、render、followPanel、close、panelThumbs；actions.mjs：last（最近一次跳到的书签）、goTo、add、addSection、drop、dropEnd、
+//   changed、jumpTo、nearest、cancel、canSection；startpick.mjs：pickStart。
+// - dock.mjs（panel、actions 之后）：dock、renderDock、markDock、reveal、shelfBooks、emptyKey、pinned、dockThumbs；
+//   media/marks.mjs：drawPlayer、drawBar、canSection 的播放器一侧；pagemarks.mjs：badge。
 extend({
   bmAdd: ['Add bookmark', '添加书签', 'しおりを追加', '책갈피 추가'],
   bmHold: ['Hold', '长按', '長押し', '길게'],
@@ -167,7 +163,7 @@ export function install(ctx) {
   ctx.on('lang', () => {
     if (!S.panel.hidden) S.render();
     S.renderDock();
-    for (const p of ctx.player?.list() ?? []) {
+    for (const p of ctx.player.list()) {
       p.marks._sig = null;
       S.drawPlayer(p);
     }
@@ -189,14 +185,14 @@ export function install(ctx) {
   playerMarks(ctx, S);
   pageMarkers(ctx, S);
   // ranges(book,page)：一个媒体内生效的区段（秒）；entries(list 的结果)：列表里的项（区段书签单独一项，按位置排序）；
-  // face / named / where / name：书签格子的内容、名称、位置说明、名称文字（全屏书架书签、设置封面共用）；mates(容器,选择器)：区段两项的成对高亮。
+  // face / named / where / name：书签格子的内容、名称、位置说明、名称文字（全屏书架书签、设置封面共用）。
   // edit(item,book,bm,after)：就地重命名（rename.mjs）；release(格子)：列表摘下格子时停止它的懒截图（snap.mjs）。
   // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签与区段（media/marks.mjs，文件详情框也用它）。
   // changed(book)：书签在别处（如 .pbf 导入，pbf.mjs）增改后，更新面板、书架书签列表和其他界面。
   // sectionable(book)：这本书的图片区段当前是否有效（只在文件名正序下，list.mjs）；sectionHint(book)：不可用时的原因与办法（一句话，可用时为空串），
   // 图片区段的各入口（添加区段书签、总控栏的图片折叠模式开关）悬停提示与点击提示都用它；canSection(播放器?)：此刻能不能添加区段书签（对象是图片且不是文件名正序时不能）。
-  // 折叠块（全屏书架书签用）：hides(book) 这本书里所在页被折叠的项（判断函数，没有折叠为 null）、folds(项, hides) 合并、pageOf(项) 所在页、
-  // foldItem(book, 一串项, 类名, 带字样) 列表里的折叠块、foldSig 它的内容签名（tile.mjs）。
+  // 折叠块（全屏书架书签用）：hides(book) 这本书里所在页被折叠的项（判断函数，没有折叠为 null）、folds(项, hides) 合并、
+  // foldItem(book, 一串项, 类名, 带字样) 列表里的折叠块（tile.mjs）。
   ctx.marks = {
     list,
     entries,
@@ -205,17 +201,14 @@ export function install(ctx) {
     badge: S.badge,
     spans,
     thumbKey: key,
-    endKey,
     isMedia,
     mediaRanges,
     ranges: (book, page) => mediaRanges(book).get(page.name) ?? [],
     face: S.face,
     named: S.named,
-    mates: S.mates,
     drawBar: (...a) => S.drawBar(...a),
     where: S.where,
     name: S.name,
-    ensure: S.ensure,
     edit: S.edit,
     release: S.release,
     changed: S.changed,
@@ -224,8 +217,6 @@ export function install(ctx) {
     canSection: (player) => S.canSection(player),
     hides: S.hides,
     folds,
-    pageOf,
     foldItem: S.foldItem,
-    foldSig: S.foldSig,
   };
 }
