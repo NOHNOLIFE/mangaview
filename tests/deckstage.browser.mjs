@@ -1,6 +1,6 @@
-// 播放器面板的内容区与主窗口的画面是同一套交互（src/media/surface.mjs）、同一个提示浮层（src/media/hud.mjs）：
-// 单击播放 / 暂停（按钮除外，拖动之后不算），横向拖动定位（字幕上也是），右键横向拖动跳字幕与主窗口同一方向（向左下一条），竖向拖动什么也不做；
-// 面板里的操作（内容区拖动、窗口里的按键、时间处的快退 / 快进）提示都显示在面板里，样式与主窗口的相同、随内容区缩放；
+// 播放器面板的内容区与阅读界面的画面是同一套交互（src/media/surface.mjs）、同一个提示浮层（src/media/hud.mjs）：
+// 单击播放 / 暂停（按钮除外，拖动之后不算），横向拖动定位（字幕上也是），右键横向拖动跳字幕与阅读界面同一方向（向左下一条），竖向拖动什么也不做；
+// 面板里的操作（内容区拖动、窗口里的按键、时间处的快退 / 快进）提示都显示在面板里，样式与阅读界面的相同、随内容区缩放；
 // 音频没有字幕时面板里不显示音柱（页内音频卡片的不变）；字幕加大、离底部 max(20px, 8%)，浮出的功能栏盖住时让到它上面；
 // 内容区上转滚轮调音量（每格 5%），提示在面板里。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
@@ -28,9 +28,6 @@ try {
       `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
     );
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');`,
-  });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   // 一本书：视频（8 秒，配一条从头到尾的字幕）、音频（9 秒，没有字幕）、图片。
@@ -105,7 +102,7 @@ try {
   await mouse('mouseMoved', ...B(100, 100));
   await wait(async () => !(await dockShown()), 'controls fade out');
 
-  // ---- 右键横向拖动跳字幕，与主窗口同一方向（像滑动屏幕）：向左拖是下一条、向右拖是上一条，提示在面板里（只有一条字幕：两边都没有）；
+  // ---- 右键横向拖动跳字幕，与阅读界面同一方向（像滑动屏幕）：向左拖是下一条、向右拖是上一条，提示在面板里（只有一条字幕：两边都没有）；
   // 命中范围与左键的快进 / 快退相同（内容区上任何地方）。左键在字幕上横向拖动是快进 / 快退。
   const cueDrag = async (dx, { button = 'right', where = 'cue' } = {}) => {
     const [x, y] = await js(
@@ -142,7 +139,7 @@ try {
   await js(`elOf('${CLIP}').currentTime=1`);
   await at(CLIP, 1);
 
-  // ---- 单击内容区：播放 / 暂停当前曲目（与主窗口点画面一样），主窗口不滚动、不翻屏。
+  // ---- 单击内容区：播放 / 暂停当前曲目（与阅读界面点画面一样），正文不滚动、不翻屏。
   await click(...B(240, 200));
   await wait(async () => !(await paused(CLIP)), 'a click plays');
   await click(...B(240, 200));
@@ -151,7 +148,7 @@ try {
   await js(`elOf('${CLIP}').currentTime=0`);
   await at(CLIP, 0);
 
-  // ---- 横向拖动：提示显示在面板里（不在主窗口），与主窗口的提示同一个样子（只按内容区缩放），在内容区中上部；松手定位，不算点击。
+  // ---- 横向拖动：提示显示在面板里（不在阅读区），与阅读区的提示同一个样子（只按内容区缩放），在内容区中上部；松手定位，不算点击。
   await mouse('mousePressed', ...B(100, 150));
   for (let x = 100; x <= 140; x += 10) {
     await mouse('mouseMoved', ...B(x, 151));
@@ -164,7 +161,7 @@ try {
         pad:[px(c.paddingTop),px(c.paddingLeft)],gap:px(c.columnGap),icon:[px(i.width),i.color],bar:px(getComputedStyle(h.querySelector('.mv-hud-bar')).width)};})()`);
   const deckHud = `box.querySelector('.deck-stage>.mv-hud')`;
   const mainLook = await look('mainHud()');
-  assert.deepEqual(await look(deckHud), mainLook, 'The same hint as in the main window');
+  assert.deepEqual(await look(deckHud), mainLook, 'The same hint as in the reading view');
   const place = () =>
     js(`(()=>{const s=box.querySelector('.deck-stage').getBoundingClientRect(),h=box.querySelector('.deck-stage>.mv-hud'),r=h.getBoundingClientRect();
       return {mid:Math.abs((r.left+r.right)/2-(s.left+s.right)/2)<1,top:Math.round((r.top-s.top)/s.height*100),inside:r.left>=s.left&&r.right<=s.right&&r.top>=s.top&&r.bottom<=s.bottom,font:parseFloat(getComputedStyle(h).fontSize)};})()`);
@@ -180,7 +177,7 @@ try {
   assert.equal(await paused(CLIP), true, 'Dragging is not a click');
   await wait(() => js('hudOf(box)===null'), 'the hint hides after release');
 
-  // ---- 竖向拖动：什么也不做（不定位、不滚动主窗口、不算点击、没有提示）。
+  // ---- 竖向拖动：什么也不做（不定位、不滚动正文、不算点击、没有提示）。
   await mouse('mousePressed', ...B(240, 100));
   for (let y = 120; y <= 300; y += 30) await mouse('mouseMoved', ...B(242, y));
   assert.equal(await js('hudOf(box)'), null);
@@ -234,7 +231,7 @@ try {
     'No bars in the panel',
   );
   await shot('deckstage-bars');
-  // ---- 内容区上转滚轮：调音量（每格 5%，向上加、向下减），提示（带音量条）在面板里，主窗口不滚动、主窗口的提示不出现。
+  // ---- 内容区上转滚轮：调音量（每格 5%，向上加、向下减），提示（带音量条）在面板里，正文不滚动、阅读区的提示不出现。
   await js(`mvCtx.media.setVolume(0.5)`);
   const wheel = (deltaY) =>
     cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 8 + 240, y: 8 + 150, deltaX: 0, deltaY });
@@ -270,7 +267,7 @@ try {
   );
   await js(`view.destroy();box.remove()`);
   t.pass(
-    'player content area: click plays / pauses (not after a drag), sideways drag seeks, vertical drag does nothing, the same hint as the main window (upper middle, scaled with the content) for drags, keys (arrows, Q / E with the volume bar) and the time buttons, never in the main window; the wheel sets the volume (5% a notch) with the hint in the panel; no bars for audio without subtitles (the audio card keeps its own); larger subtitles max(20px, 8%) above the bottom, above the floating controls',
+    'player content area: click plays / pauses (not after a drag), sideways drag seeks, vertical drag does nothing, the same hint as the reading view (upper middle, scaled with the content) for drags, keys (arrows, Q / E with the volume bar) and the time buttons, never in the reading view; the wheel sets the volume (5% a notch) with the hint in the panel; no bars for audio without subtitles (the audio card keeps its own); larger subtitles max(20px, 8%) above the bottom, above the floating controls',
   );
 } finally {
   if (t.errors.length) console.error('Page errors:', t.errors);

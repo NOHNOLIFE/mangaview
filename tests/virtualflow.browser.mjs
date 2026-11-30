@@ -12,7 +12,6 @@ await browserTest(
   { name: 'virtualflow', media: true, autoplay: true, lang: 'en-US', size: '1280,900' },
   async ({ js, wait, cdp, key, tap, settled, shot }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
-    await js(`localStorage.setItem('mv2:autoplay','false')`);
     await js(answerConfirm(true));
     // 书：Src A（a0 a1 两张图、b.wav 8 秒、c0 c1 c2 三张图、d.wav 12 秒、e0 一张图；页序按文件名，媒体前后都有图才能把它滚到屏幕中央）、Src B（三张图）。
     await js(`window.addBook=async(name,imgs,wavs)=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle(name,{create:true});

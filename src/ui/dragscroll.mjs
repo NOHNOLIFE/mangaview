@@ -15,7 +15,7 @@
 // 明显横向交给接手者（不滚动、不触发点击、没有惯性，Esc 取消），否则与普通的拖动滚动完全一样；判定之前不滚动。
 // 右键也交给接手者（grab 收到的按下事件带 button，由接手者区分，如右键是跳字幕）：右键从不滚动（竖向什么也不做）；
 // 判定为横向后，松手时紧接着的右键菜单事件（contextmenu，Windows 上在右键松开时触发）在窗口的捕获阶段拦下，不再触发右键的其他动作
-// （主窗口不弹书签面板）；没有拖动、或判定为竖向的右键照常。在按下时就触发 contextmenu 的系统（macOS、Linux）上，右键手势进行中的
+// （阅读界面不弹书签面板）；没有拖动、或判定为竖向的右键照常。在按下时就触发 contextmenu 的系统（macOS、Linux）上，右键手势进行中的
 // contextmenu 先扣下，松手时不是横向定位才在原处补发一次。
 import { SLOP, START, END, velocity, glide, stack, resample, steady } from '../core/fling.mjs';
 import { direction } from '../core/scrub.mjs';

@@ -69,7 +69,6 @@ try {
     await mvMedia.write(dir,'04.svg',new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="100%" height="100%" fill="teal"/></svg>'],{type:'image/svg+xml'}));
     await mvMedia.write(dir,'05 tall.svg',new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="600" height="2400"><rect width="100%" height="100%" fill="purple"/></svg>'],{type:'image/svg+xml'}));
     await mvMedia.write(dir,'lonely.srt',text('1\\n00:00:00,000 --> 00:00:01,000\\nx\\n'));
-    localStorage.setItem('mv2:autoplay','false');
     window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Subs'`), 'book opened');
   await js('reader.focus()');

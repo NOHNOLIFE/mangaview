@@ -7,7 +7,7 @@ const { cdp, js, wait, delay, shot } = t;
 try {
   // 缩略图栏常驻（正文让出宽度），书架书签不常驻，不自动播放。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `try{if(!localStorage.getItem('mv2:preview'))localStorage.setItem('mv2:preview','true');if(!localStorage.getItem('mv2:shelfmarks'))localStorage.setItem('mv2:shelfmarks','false');localStorage.setItem('mv2:focusMode','false');localStorage.setItem('mv2:autoplay','false');}catch{}`,
+    source: `try{if(!localStorage.getItem('mv2:preview'))localStorage.setItem('mv2:preview','true');if(!localStorage.getItem('mv2:shelfmarks'))localStorage.setItem('mv2:shelfmarks','false');localStorage.setItem('mv2:focusMode','false');}catch{}`,
   });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));

@@ -27,9 +27,6 @@ try {
   const size = (width, height = 900) =>
     cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await size(1280);
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');`,
-  });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   await js(`window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
@@ -362,7 +359,7 @@ try {
   await js(`mvCtx.media.queue.setScope(${JSON.stringify(scope0)})`);
   await wait(async () => (await js('mvCtx.media.queue.scope')) === scope0);
 
-  // ---- 合并进度条：按钮与选项在面板里，选项弹层开着时面板不收起；主窗口的面板不登记读时长的许可（合并开着也不读）。
+  // ---- 合并进度条：按钮与选项在面板里，选项弹层开着时面板不收起；媒体功能面板不登记读时长的许可（合并开着也不读）。
   await js(`mvCtx.media.merge.set({on:true})`);
   await openPanel();
   await hover('.mp [data-id="mp-merge"]');

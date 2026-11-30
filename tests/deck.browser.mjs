@@ -18,9 +18,6 @@ try {
     if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.setItem('mv2:autoplay','false');`,
-  });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   const svg = `const svg=(w,h,c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});`;
@@ -123,7 +120,7 @@ try {
   await js(`pkey('z','KeyZ')`);
   assert.equal(await js('__exits'), 3, 'The button, Esc and Z each exit once');
 
-  // ---- 列表项：点击只播放，主窗口不滚动；当前曲目的画面在面板里。
+  // ---- 列表项：点击只播放，正文不滚动；当前曲目的画面在面板里。
   assert.ok(await js(`toPage('02 song.wav')`));
   // （容器盖在阅读区上，不点页面，直接经播放列表的接口开始播放）
   await js(
@@ -165,10 +162,10 @@ try {
   assert.deepEqual(
     await js(`[reader.scrollTop,bookTitle.textContent]`),
     [top1, 'Alpha'],
-    'The main window does not move',
+    'The reading view does not move',
   );
 
-  // ---- 每项的「定位」：主窗口跳到它所在的页（必要时切书），不播放、不改变当前曲目；按钮只在悬停 / 选中的项上显示，位置固定。
+  // ---- 每项的「定位」：正文跳到它所在的页（必要时切书），不播放、不改变当前曲目；按钮只在悬停 / 选中的项上显示，位置固定。
   await js(`openBook('Beta')`);
   await wait(() => js(`bookTitle.textContent==='Beta'`), 'Beta');
   const rel = `(()=>{const r=rowOf('02 song.wav'),b=r.querySelector('[data-id="locate"]'),x=b.getBoundingClientRect(),y=r.getBoundingClientRect();return [getComputedStyle(b).visibility,[x.left-y.left,x.top-y.top,x.width].map(Math.round).join()];})()`;
@@ -210,7 +207,7 @@ try {
     'locate centres the file',
   );
   assert.deepEqual(await js(`[track(),!elOf('05 b.wav').paused]`), ['05 b.wav', true], 'Locating does not play');
-  // 标题行的文件名（按钮，与文件栏、媒体功能面板同一个跟随按钮）：点击开 / 关跟随（打开的那一刻主窗口定位到当前曲目）；title 是「跟随：关」加完整路径；没有单独的「定位」按钮。
+  // 标题行的文件名（按钮，与文件栏、媒体功能面板同一个跟随按钮）：点击开 / 关跟随（打开的那一刻正文定位到当前曲目）；title 是「跟随：关」加完整路径；没有单独的「定位」按钮。
   assert.deepEqual(
     await js(
       `(()=>{const b=pq('.deck-name > .name-btn'),s=W().getComputedStyle(b);return [b.tagName,b.title,s.cursor,s.userSelect,b.textContent,!!pq('[data-id="locate"]:not(.deck-ib)')];})()`,
@@ -264,7 +261,7 @@ try {
   );
   assert.equal(await js(`!!pq('[data-id="stop"]')||!!pq('[data-id="shuffle"]')`), false, 'No stop or shuffle button');
 
-  // ---- 循环范围、过滤：与播放设置同步（面板上的按钮、主窗口的接口）。过滤的音频、视频、只含书签在「过滤」的弹出层里，
+  // ---- 循环范围、过滤：与播放设置同步（面板上的按钮、本窗口的接口）。过滤的音频、视频、只含书签在「过滤」的弹出层里，
   // 有任何过滤生效时「过滤」显示为按下。
   const look = () =>
     js(
@@ -307,7 +304,7 @@ try {
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`);
   await wait(() => js(`!D().querySelector('.deck-pop:popover-open')`), 'the pop closes when the pointer leaves');
 
-  // ---- 面板的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；处理过的不再冒泡到主窗口的快捷键。
+  // ---- 面板的按键：空格播放 / 暂停，← → 点按 2 秒，↑ ↓ 选中、Enter 播放，Q / E 音量；处理过的不再冒泡到快捷键。
   assert.ok(await js(`toPage('02 song.wav')`));
   await js(
     `(()=>{const b=mvCtx.current;mvCtx.media.queue.play({book:b,page:b.pages.find(p=>p.name==='02 song.wav')});})()`,
@@ -346,7 +343,7 @@ try {
       `[pq('.deck-stage>.mv-hud').hidden,pq('.deck-stage>.mv-hud .mv-hud-bar').hidden,document.querySelector('body>.mv-hud').hidden]`,
     ),
     [false, false, true],
-    'Volume hint with its bar in the panel, not in the main window',
+    'Volume hint with its bar in the panel, not in the reading view',
   );
   await js(`pkey('e','KeyE')`);
   assert.ok(Math.abs((await js('mvCtx.media.volume')) - vol) < 0.001, 'E: volume up');
@@ -355,7 +352,7 @@ try {
   await js(`pkey('ArrowDown','ArrowDown');pkey('ArrowUp','ArrowUp');pkey('Enter','Enter')`);
   await wait(() => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`), 'Enter plays the selected row');
   // Shift+Q / Shift+; 上一个、Shift+E / Shift+' 下一个媒体（播放列表，与总控栏的上一个 / 下一个同一个动作）：保持播放或暂停，
-  // 主窗口不滚动、不定位，不调音量；按住（repeat）不连续切换。主窗口与面板里都可用。
+  // 正文不滚动、不定位，不调音量；按住（repeat）不连续切换。阅读界面与面板里都可用。
   const vol1 = await js('mvCtx.media.volume');
   await js(`pkey('Q','KeyQ','keydown',{shiftKey:true})`);
   await wait(
@@ -377,12 +374,12 @@ try {
   await key('E', 'KeyE', 69, { modifiers: 8 });
   await wait(
     () => js(`track()==='05 b.wav'&&!elOf('05 b.wav').paused`),
-    'Shift+E in the main window: next, still playing',
+    'Shift+E in the reading view: next, still playing',
   );
   await key(':', 'Semicolon', 186, { modifiers: 8 });
   await wait(
     () => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`),
-    'Shift+; in the main window: previous',
+    'Shift+; in the reading view: previous',
   );
   await key('E', 'KeyE', 69, { modifiers: 8, autoRepeat: true, hold: true });
   await delay(150);
@@ -396,7 +393,7 @@ try {
   assert.deepEqual(
     await js(`[track(),reader.scrollTop,mvCtx.media.volume]`),
     ['04 clip.webm', mainTop, vol1],
-    'Held keys do not repeat; the main window does not move; the volume is untouched',
+    'Held keys do not repeat; the reading view does not move; the volume is untouched',
   );
   // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），；
   // 按钮上滚轮逐档、提示在面板里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「标记范围」「固定」「退出播放器模式」（与文件栏同一个组件）。
@@ -929,7 +926,7 @@ try {
     'Back to the first mode',
   );
 
-  // ---- 内容区上横向拖动即快进 / 快退当前曲目（与主窗口同一套换算），提示显示在面板自己的浮层里。
+  // ---- 内容区上横向拖动即快进 / 快退当前曲目（与阅读界面同一套换算），提示显示在面板自己的浮层里。
   await js(`(()=>{const q=mvCtx.media.queue;q.play(q.items().find(i=>i.page.name==='04 clip.webm'));})()`);
   await wait(() => js(`track()==='04 clip.webm'&&mvCtx.media.queue.playing()`), 'the clip is the track');
   await js(`mvCtx.media.queue.toggle()`);
@@ -950,7 +947,7 @@ try {
   assert.deepEqual(
     await js(`[${bq('.deck-stage>.mv-hud')}.textContent,document.querySelector('body>.mv-hud').hidden]`),
     ['+0:02 → 0:03', true],
-    'The hint shows in the panel, not in the main window',
+    'The hint shows in the panel, not in the reading view',
   );
   await cdp('Input.dispatchMouseEvent', {
     type: 'mouseReleased',

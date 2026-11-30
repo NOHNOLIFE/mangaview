@@ -1,5 +1,5 @@
 // 总控栏（骨架与控制行）与单个文件的播放面板，以及 ctx.transport：两行骨架与恒定高度、控制行的排布（自动滚动在正中、两半边等宽）与窄窗口时的收起、
-// 位置稳定、禁用规则、自动播放开关、速率小面板、偏好的持久化与跨窗口同步、空格与运行状态、面板的状态样式与字幕容器（文件行与媒体功能面板见 filebar / mediapanel 的测试）。
+// 位置稳定、禁用规则、自动播放开关、速率小面板、偏好的持久化、空格与运行状态、面板的状态样式与字幕容器（文件行与媒体功能面板见 filebar / mediapanel 的测试）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -48,8 +48,6 @@ try {
     window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Deck'`), 'book');
   await js('reader.focus()');
-  // 滚动停稳后的自动播放由 media.browser.mjs 覆盖，这里关掉，结果才确定。
-  await js(`localStorage.setItem('mv2:autoplay','false')`);
   const H = () => js('innerHeight'),
     W = () => js('innerWidth');
   const wheel = async (sel, deltaY) => {
@@ -276,7 +274,7 @@ try {
   await openBar();
 
   // ---- 自动播放：开关按钮（偏好 'autoplay'，原来在设置面板里，现在设置里没有这一项）。按下 = 开；图片模式下 aria-disabled + 变暗，提示写原因，
-  // 点击弹出同一句提示、不切换，偏好的值不变。别的窗口改了偏好，按钮即时跟随。
+  // 点击弹出同一句提示、不切换，偏好的值不变。偏好被改了，按钮即时跟随。
   {
     const ap = B('autoplay'),
       TIP = 'Autoplay: play a video when scrolling stops on it',

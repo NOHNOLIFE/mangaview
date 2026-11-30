@@ -10,7 +10,6 @@ await browserTest({ name: 'wave', media: true, autoplay: true, lang: 'en-US' }, 
   await wait(() => js('document.querySelector("#empty")?.hidden===false'), 'the empty state');
   await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Wave',{create:true});
     await mvMedia.write(dir,${N},mvMedia.wav({seconds:30,freq:330}));
-    localStorage.setItem('mv2:autoplay','false');
     window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Wave'`), 'book opened');
   // 记下：AudioContext 何时创建（在动画帧里 / 空闲回调里、当时音柱的方式、构造参数），wave.mjs 排了几次空闲回调；

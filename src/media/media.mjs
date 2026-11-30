@@ -9,7 +9,7 @@
 //   card: false 的不上卡片，如字幕），文件栏（reader/filebar.mjs）与总控栏的字幕按钮按 id 取用同一份登记（ctx.player.controls()），
 //   点击、状态都带上所在的按钮；视频画面内没有控件。
 //   列表级的控制（音量、上一个 / 下一个媒体、播放速率）在总控栏（reader/controlbar.mjs），经 ctx.media 读写；自动滚动的循环在总控（ctx.transport.loop），
-//   后台播放的循环范围、过滤与收藏列表在播放列表（ctx.media.queue，queue.mjs），它们的按钮和列表在画中画窗口（deck.mjs、deckview.mjs）；
+//   后台播放的循环范围、过滤与收藏列表在播放列表（ctx.media.queue，queue.mjs），它们的按钮和列表在播放器面板（deck.mjs、deckview.mjs）；
 //   进度条上有一层 .mv-marks 容器，ctx.player.decorate(fn) 在每个播放器创建时（以及 ctx.player.refresh() 时）调用 fn(播放器) 画标记。
 // - 当前曲目、阅读焦点与当前文件（track.mjs 与 readfocus.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；
 //   阅读焦点是当前书里「眼前的」一页（落焦动作设定，视窗动过即为视窗中线所在的页），ctx.media.focus() → {book, page, i, kind, player} 或 null，
@@ -31,7 +31,7 @@
 // 子模块（安装顺序）：volume 统一音量；sections 媒体页的时间范围；
 // position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
 // stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
-// queue 播放列表；follow 跟随（当前曲目变化时主窗口自动定位）；subtitles 外挂字幕。
+// queue 播放列表；follow 跟随（当前曲目变化时正文自动定位）；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装，建好 ctx.player 后经 ctx.marks.attachPlayer 登记）。
 import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
 import { midName } from '../ui/names.mjs';
@@ -145,7 +145,7 @@ export function install(ctx) {
   ctx.media = {
     current: () => S.current(),
     here: () => S.here(),
-    // 当前曲目的播放器（没有为 null；画中画面板用，与当前文件无关）。
+    // 当前曲目的播放器（没有为 null；播放器面板用，与当前文件无关）。
     track: () => S.track,
     stage: S.stage,
     // 阅读焦点（readfocus.mjs）：focus() → {book, page, i, kind, player} 或 null；land(i) 落焦到当前书第 i 页（调用前已滚到位）。
@@ -155,7 +155,7 @@ export function install(ctx) {
     noteDuration(book, page, d) {
       if (noteDuration(ctx, book, page, d)) S.onDuration();
     },
-    // 在 host 里建一个提示浮层（hud.mjs；画中画面板用，主窗口的是 S.hud）。
+    // 在 host 里建一个提示浮层（hud.mjs；播放器面板用，阅读界面的是 S.hud）。
     hud: (host) => S.makeHud(host),
     // 跳到媒体书签（marks/actions.mjs，正文已滚到该页并落焦）：定位到书签时间，不改变播放状态——正在播放的从书签时间接着播，
     // 否则保持暂停；不成为当前曲目、不改播放列表。还没有播放器的，挂上源时从这个时间开始（player.mjs 经 S.resume 读）。
@@ -171,7 +171,7 @@ export function install(ctx) {
   // ---- 播放器的扩展点：登记按钮、画进度条上的标记。
   // add({id,icon,label(文案 key),order?,secondary?=true,card?=true,kinds?:['video','audio'],click(播放器,api,按钮),state?(播放器,api,按钮)→{disabled,pressed,icon,label}})
   // 文件栏用：controls() 登记的按钮；seekBar(get) 建一条进度条（get() 为它作用的播放器），paintBar(进度条, 播放器) 画进度、返回时间文字；
-  // timeBox(get, 类名, 提示浮层?) 建时间（悬停换成快退 / 快进，提示显示在给出的浮层里，省略为主窗口的，见 seekbar.mjs makeTime）。
+  // timeBox(get, 类名, 提示浮层?) 建时间（悬停换成快退 / 快进，提示显示在给出的浮层里，省略为阅读界面的，见 seekbar.mjs makeTime）。
   // 文件详情框（filecard.mjs）用：seekBar、paintLine(进度条, 时间轴, 书, 页, 时间)（没有播放器时直接按时间轴画）、position(书, 页)。
   ctx.player = {
     add(c) {

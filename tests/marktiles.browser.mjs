@@ -9,7 +9,7 @@ await browserTest(
   { name: 'marktiles', media: true, lang: 'en-US', size: '1100,900' },
   async ({ js, wait, delay, shot, cdp, key }) => {
     await js(
-      `localStorage.setItem('mv2:preview','true');localStorage.setItem('mv2:shelfmarks','true');localStorage.setItem('mv2:focusMode','false');localStorage.setItem('mv2:autoplay','false');`,
+      `localStorage.setItem('mv2:preview','true');localStorage.setItem('mv2:shelfmarks','true');localStorage.setItem('mv2:focusMode','false');`,
     );
     await cdp('Page.reload');
     await wait(() => js('document.querySelector("#empty")?.hidden===false'), 'the empty state');

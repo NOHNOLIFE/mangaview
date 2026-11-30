@@ -1,4 +1,4 @@
-// 进度条与时间显示（音频卡片、文件栏、文件详情框、画中画、悬停预览共用的组件）：makeBar（按时间轴画、可点击 / 拖动 / 方向键定位，带悬停预览 peek.mjs）、
+// 进度条与时间显示（音频卡片、文件栏、文件详情框、播放器面板、悬停预览共用的组件）：makeBar（按时间轴画、可点击 / 拖动 / 方向键定位，带悬停预览 peek.mjs）、
 // paintBar / paintLine（画进度、返回时间文字）、makeTime（时间：悬停 / 聚焦时原位换成快退 / 快进）。对外是 ctx.player.seekBar / timeBox / paintBar / paintLine（media.mjs）。
 // 进度条上的书签标记在 marks.mjs（ctx.player.drawMarks）。
 import { extend } from '../core/lang.mjs';
@@ -16,7 +16,7 @@ extend({
 export function install(ctx, S) {
   const { t, make } = ctx,
     { api } = S;
-  // 进度条（音频卡片、文件栏、文件详情框、画中画共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
+  // 进度条（音频卡片、文件栏、文件详情框、播放器面板共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
   // 上面有一层 .mv-marks（书签标记，marks.mjs），进度由 paintBar 画；可交互的进度条接上悬停预览（peek.mjs）。
   // 进度条按时间轴画（core/timeline.mjs）：默认是这个播放器自己的（lineOf：整个文件；页带时间范围 a / b 时只是这一段，
   // 点击与拖动只落在范围内，时间显示为「范围内已播 / 范围总长」）；宿主可以给 parts.line(播放器) 换成别的时间轴（trackbar.mjs：合并进度条），
@@ -143,7 +143,7 @@ export function install(ctx, S) {
   const timeWidth = (d) => (clock(d || 0) + ' / ' + clock(d || 0)).length;
   // 时间（音频卡片、文件栏共用）：当前 / 总时长；悬停或键盘聚焦时原位换成「快退」「快进」两个按钮（宽度不变，shell.css .mv-tbox）：
   // 点按一次 2 秒，长按与长按 A / D 的递增步长一致（同一份逻辑 S.hold，keys.mjs），显示同样的提示浮层；键盘按一次 2 秒。
-  // get() 为它作用的播放器（没有时为 null，不响应）；hud 为提示显示在哪个浮层（hud.mjs，省略为主窗口的；画中画面板传入自己的）。返回 {box, text（时间文字）, sync(播放器)（按钮可用与否）,
+  // get() 为它作用的播放器（没有时为 null，不响应）；hud 为提示显示在哪个浮层（hud.mjs，省略为阅读界面的；播放器面板传入自己的）。返回 {box, text（时间文字）, sync(播放器)（按钮可用与否）,
   // size(时长)（按位数设宽度，变了返回 true）, labels()（换语言）}。
   function makeTime(get, cls, hud = S.hud) {
     const box = make('span', 'mv-tbox ' + cls),

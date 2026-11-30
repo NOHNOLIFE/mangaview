@@ -26,11 +26,11 @@
 //   浏览器拒绝、或被屏幕与尺寸上限截断时照常切换布局，由内容区让出空间。浏览器标签页里不调整窗口。
 // - 右键：面板里屏蔽系统右键菜单（输入框除外，如收藏列表的名称框）。
 // - 没有当前曲目时内容区是一句说明（.deck-idle）；有曲目时画面总在内容区里（stage.take 由 media/deck.mjs 在进入时调用）。
-// - 内容区与主窗口的画面是同一套交互（media/surface.mjs 的 ctx.media.surface）：单击（没有拖动）= 播放 / 暂停当前曲目，按住横向拖动 =
+// - 内容区与阅读界面的画面是同一套交互（media/surface.mjs 的 ctx.media.surface）：单击（没有拖动）= 播放 / 暂停当前曲目，按住横向拖动 =
 //   快进 / 快退（同一套判定与换算），按钮、带 data-nodrag 的元素除外；竖向拖动什么也不做。
-// - 提示浮层（hud.mjs，与主窗口同一个组件、同一套样式，在内容区中上部，按内容区大小缩放）：这个面板里发生的操作——内容区的拖动与滚轮、
+// - 提示浮层（hud.mjs，与阅读界面同一个组件、同一套样式，在内容区中上部，按内容区大小缩放）：这个面板里发生的操作——内容区的拖动与滚轮、
 //   窗口里的按键（← → / A D、Q / E）、时间处的快退 / 快进、音量按钮——提示都显示在这里。
-// - 按键（deckkeys.mjs，装在 keys 上：播放器模式里是 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
+// - 按键（deckkeys.mjs，装在 keys 上：播放器模式里是 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到全局快捷键）：
 //   空格 播放 / 暂停；← → / A D 点按 2 秒、按住递增快退 / 快进（ctx.pageHold，与长按 A / D 同一份逻辑）；↑ ↓ 在列表里移动选中项，Enter 播放它；
 //   Q / ; 、E / ' 音量（提示带音量条）；Shift+Q / ; 、Shift+E / ' 播放列表的上一个 / 下一个（按住不连续切换）；Esc、Z 退出播放器模式。
 //   焦点在按钮上时空格、Enter 交给按钮；菜单、输入框里的按键不在这里处理。
@@ -99,7 +99,7 @@ const SORT_BOOKS = [
     ['timeDesc', 'timeDesc'],
     ['pages', 'deckPageOrder'],
   ];
-// 循环范围（三态）的图标与文案 key：主窗口的媒体功能面板（mediapanel.mjs）共用。
+// 循环范围（三态）的图标与文案 key：媒体功能面板（mediapanel.mjs）共用。
 export const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
   SCOPE_LABEL = { file: 'cbLoopFile', list: 'deckLoopList', books: 'cbLoopBooks' };
 const PIN_ICON = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
@@ -158,7 +158,7 @@ export function install(ctx) {
 
   return function mount(box, { keys = box, resize = false } = {}) {
     const ready = Promise.resolve();
-    // 播放器：当前曲目的（与主窗口的当前文件无关），没有为 null。
+    // 播放器：当前曲目的（与阅读界面的当前文件无关），没有为 null。
     const tp = () => M().track() ?? null;
 
     // ---- DOM
@@ -341,7 +341,7 @@ export function install(ctx) {
       paintPin();
       resizing?.done(false);
       if (!resize) return layout(next);
-      // 真实的画中画窗口：内容区保持原来的大小，改为调整窗口（见文件开头）。
+      // 应用窗口：内容区保持原来的大小，改为调整窗口（见文件开头）。
       const r = pinResize({
         from,
         to: next,
@@ -493,7 +493,7 @@ export function install(ctx) {
     // ---- 按键（deckkeys.mjs）
     const deckkeys = deckKeys(ctx, { keys, player: tp, hud, list: L });
 
-    // ---- 更新（这个窗口的动画帧：主窗口在后台时画中画照常更新）
+    // ---- 更新（动画帧）
     let frame = 0,
       listDirty = false;
     function later(list = true) {
@@ -516,7 +516,7 @@ export function install(ctx) {
       L.lang();
     }
     const view = {
-      // 'media' 事件只响应面板用得上的键（白名单）：别的（'current'、'focus'：主窗口的阅读焦点，'full'）与面板无关，面板只显示当前曲目。
+      // 'media' 事件只响应面板用得上的键（白名单）：别的（'current'、'focus'：阅读焦点，'full'）与面板无关，面板只显示当前曲目。
       media(key) {
         if (key === 'time') return progress();
         if (key === 'state') {

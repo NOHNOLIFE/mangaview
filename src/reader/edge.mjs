@@ -5,7 +5,7 @@
 // - leaveWatch：呼出之后指针移开时延时收起：inside(e) 在栏上或触发区里就保持（stay），否则 leave 毫秒后若 idle()（没有悬停、没有键盘焦点）即 close()。
 //   指针在新出现的面板下方时浏览器未必补发 pointerenter / pointerleave，所以由 pointermove 兜底。
 // 边缘触发区（像素）：顶、左、右三边同为 EDGE；底缘（总控栏）为 EDGE_BOTTOM，宽一些，容易唤出。
-// inset：顶缘从窗口控件覆盖区（--top）以下算起。box：按这个矩形（如画中画面板）而不是主窗口的四边算。
+// inset：顶缘从窗口控件覆盖区（--top）以下算起。box：按这个矩形（如播放器面板）而不是阅读界面的四边算。
 // 指针在按钮、输入框、进度条等控件上时不算（靠边的控件如音频卡片的播放键、工具栏两端的按钮不被弹出的栏盖住）。
 export const EDGE = 48,
   EDGE_BOTTOM = 72,

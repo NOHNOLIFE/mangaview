@@ -6,8 +6,7 @@
    普通图标按钮 .cb-btn、圆形主按钮 .cb-round（控制行的「自动滚动」.run：强调色实心；文件行的媒体播放键 .media：浅色实心）；禁用的控件只变暗，不隐藏、不移动。
    窄窗口：不换行，次要按钮由脚本收进「⋯」弹出层（core/control.mjs 的 rowPlan）；各部分的宽度（按钮 36、圆形按钮 40、组内间距 2、组间至少 12、主按钮两侧 8）与 ROW_SIZE 一致。
    固定（.docked，controlbar.mjs）：停靠在阅读区底部、占满阅读区宽度（内容仍限 1040px 居中），不浮动、没有圆角与弹出动画，仍是两行、高度 --bar-h；
-   阅读区让出它的高度（--cbpin = --bar-h，style.css）。
-   其中的通用样式（.cb-btn、.cb-pop、.cb-sep、.dial-*、.pick-check）也被画中画窗口引用（media/deckview.mjs 的 STYLES）。 */
+   阅读区让出它的高度（--cbpin = --bar-h，style.css）。 */
 #controlbar {
   --leave-y: 8px;
   position: fixed;

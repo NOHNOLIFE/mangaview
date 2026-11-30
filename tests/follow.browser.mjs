@@ -1,13 +1,12 @@
-// 跟随（src/media/follow.mjs、src/ui/names.mjs followName）：开着时当前曲目每次变化主窗口自动跳到它所在的页并居中（必要时切书），打开的那一刻也跳一次，
+// 跟随（src/media/follow.mjs、src/ui/names.mjs followName）：开着时当前曲目每次变化正文自动跳到它所在的页并居中（必要时切书），打开的那一刻也跳一次，
 // 只定位、不改变播放状态与当前曲目；自动滚动运行中、自动播放与 W / S 开始的曲目、视频全屏时不跟随；曲目所在的页被折叠时落在折叠行上；
-// 设置类偏好（默认关、记住、别的窗口改动只更新状态而不跳、登记在偏好里供「还原默认设置」重置）；文件名按钮（图钉）的状态与提示随它变化，三处共用。
+// 运行时类偏好（默认关、记住、各窗口独立、别的窗口的写入不理会、登记在偏好里供「还原默认设置」重置）；文件名按钮（图钉）的状态与提示随它变化，三处共用。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
 const t = await openBrowser({ name: 'follow', autoplay: true, media: true, lang: 'en-US', open: false });
 const { cdp, js, wait, settled, tap } = t;
 try {
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('mv2:autoplay','false');` });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   const svg = `const svg=(w,h,c)=>new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>'],{type:'image/svg+xml'});`;
@@ -57,7 +56,7 @@ try {
   );
   assert.equal(await follow(), false);
 
-  // ---- 关着：曲目变化主窗口不动。
+  // ---- 关着：曲目变化正文不动。
   await js(`open('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha');
   await js(`document.querySelector('#controlbar [data-id="mode-mixed"]')?.click()`);
@@ -173,7 +172,7 @@ try {
     'Another window is ignored',
   );
 
-  // ---- 文件名按钮（文件行、媒体功能面板头部、画中画标题行是同一个）：图钉 + 文件名，aria-pressed 与提示随偏好变化，开着时图钉是强调色。
+  // ---- 文件名按钮（文件行、媒体功能面板头部、播放器面板标题行是同一个）：图钉 + 文件名，aria-pressed 与提示随偏好变化，开着时图钉是强调色。
   await js(`toPage('04 clip.webm')`);
   await js(`mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'))`);
   await wait(() => centred('04 clip.webm'));

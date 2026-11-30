@@ -273,7 +273,7 @@ kbd {
   top: auto;
   bottom: 100%;
 }
-/* 浮层的盒子（popover）：悬停弹出的浮层（.hover-pop）、书架与字幕的菜单（.menu-pop）、画中画的收藏列表（.deck-menu）共用；
+/* 浮层的盒子（popover）：悬停弹出的浮层（.hover-pop）、书架与字幕的菜单（.menu-pop）、播放器面板的收藏列表（.deck-menu）共用；
    各自的样式表只写内边距、宽度与内部布局。 */
 .hover-pop,
 .menu-pop,
@@ -300,7 +300,7 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 视频、音频的文件名按钮（ui/names.mjs followName：文件栏、画中画标题行共用）：点击 / Enter 开 / 关跟随；手形指针，悬停、键盘聚焦时高亮，文字不可选中。 */
+/* 视频、音频的文件名按钮（ui/names.mjs followName：文件栏、播放器面板标题行共用）：点击 / Enter 开 / 关跟随；手形指针，悬停、键盘聚焦时高亮，文字不可选中。 */
 .name-btn {
   display: flex;
   min-width: 0;
@@ -994,7 +994,7 @@ h2 {
 }
 
 /* 操作当下出现在画面中部的提示用亮色（深色界面、深色画面上一眼能看到）：长按进度环（.hold）与提示浮层（media/media.css 的 .mv-hud，
-   主窗口与画中画共用）同一套配色。浅色底、深色字与图标，文字对比度 16:1，强调色与虚拟书配色（--hint-accent、--hint-virt）取深一档（对比度 4.5:1 以上）。
+   阅读界面与播放器面板共用）同一套配色。浅色底、深色字与图标，文字对比度 16:1，强调色与虚拟书配色（--hint-accent、--hint-virt）取深一档（对比度 4.5:1 以上）。
    底部的页码提示（#hud）与通知条（#notice）仍是深色。 */
 :root {
   --hint-bg: #f5f5f7;

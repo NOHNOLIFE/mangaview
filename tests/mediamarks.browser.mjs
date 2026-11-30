@@ -136,19 +136,17 @@ try {
     window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Media'`), 'book opened');
   await js('reader.focus()');
-  // 添加书签的步骤里不让自动播放插手（由 media.browser.mjs 覆盖）；跳转书签时再打开。
-  await js(`localStorage.setItem('mv2:autoplay','false')`);
 
-  // ---- 总控栏上的循环（设置类偏好，持久化，跨窗口同步）；音频卡片上只有与该文件有关的按钮。
+  // ---- 总控栏上的循环（运行时类偏好，持久化）；音频卡片上只有与该文件有关的按钮。
   await toPageReady('03 long.wav');
   assert.deepEqual(
     await js(`[...node('03 long.wav').querySelectorAll('[data-control]')].map(b=>b.dataset.control).sort()`),
     ['bookmark', 'deck', 'section'],
   );
-  // 没有「播放顺序」按钮；循环是总控栏的三态按钮（见 controlbar.browser.mjs），别的窗口改了即时应用。
+  // 没有「播放顺序」按钮；循环是总控栏的三态按钮（见 controlbar.browser.mjs），改了偏好即时应用。
   assert.equal(await js(`!${bar('order')}`), true, 'No play order button');
   await storage('loopMode', 'file');
-  assert.equal(await js(`${bar('loop')}.dataset.loop`), 'file', 'Synced from another window');
+  assert.equal(await js(`${bar('loop')}.dataset.loop`), 'file', 'Follows the preference');
   await storage('loopMode', null);
   assert.equal(await js(`${bar('loop')}.dataset.loop`), 'book');
 
@@ -307,7 +305,7 @@ try {
 
   // ---- 单击 F 跳转书签对媒体生效：滚到该媒体居中、落焦、定位到书签时间，不改变播放状态（暂停的保持暂停，不成为当前曲目）；
   // 之后空格从书签时间播放；正在播放的从书签时间接着播。
-  await js(`localStorage.setItem('mv2:autoplay','false');reader.scrollTop=0`);
+  await js(`reader.scrollTop=0`);
   await delay(400);
   const track0 = await js(`mvCtx.media.track()?.page.name??null`);
   await tapKey('f');
@@ -353,7 +351,6 @@ try {
   await wait(async () => Math.abs((await now('03 long.wav')) - 5) < 0.5, 'Shift+F goes back');
   await delay(300);
   assert.equal(await paused('03 long.wav'), true, 'Paused: stays paused at the bookmark');
-  await js(`localStorage.setItem('mv2:autoplay','false')`); // 下面显式播放，不让自动播放插手
 
   // ---- 影音模式的自动滚动（Shift+空格）播完后按页序切换，循环（本书〔默认〕/ 单文件）决定末尾与重复
   // （混合模式由自动滚动往下滚，不在这里切换；后台播放的接续见 background.browser.mjs）。

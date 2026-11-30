@@ -1,5 +1,5 @@
 // 按钮动作表（ctx.actions：data-act 属性对应其中的键，其他模块也往里添加）与全局点击分派（含 data-close 关闭对话框）。
-// 主窗口全局屏蔽系统右键菜单（输入框、可编辑文本除外）：window 上捕获阶段只 preventDefault、不阻止冒泡，
+// 全局屏蔽系统右键菜单（输入框、可编辑文本除外）：window 上捕获阶段只 preventDefault、不阻止冒泡，
 // 各处自己的右键行为（阅读区打开书签面板、书架里点选书籍等）照常收到事件。
 import { put } from '../core/prefs.mjs';
 import { $, shelf, safe } from '../ui/dom.mjs';

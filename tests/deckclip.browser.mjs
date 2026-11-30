@@ -8,7 +8,7 @@ import { browserTest } from './harness.mjs';
 await browserTest(
   { name: 'deckclip', media: true, autoplay: true, lang: 'en-US', size: '1000,800' },
   async ({ js, wait, shot }) => {
-    await js(`localStorage.setItem('mv2:autoplay','false');localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
+    await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     const addBook = (name, files, button) =>
       js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('${name}',{create:true});

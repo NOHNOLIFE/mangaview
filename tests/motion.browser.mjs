@@ -11,7 +11,6 @@ const N = 16,
 
 await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }, async ({ js, wait, delay, cdp }) => {
   await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
-  await js("localStorage.setItem('mv2:autoplay','false')");
   await js(`(async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Motion',{create:true});
     const media=${JSON.stringify(MEDIA)};
     for(let i=0;i<${N};i++){

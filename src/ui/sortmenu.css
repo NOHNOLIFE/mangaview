@@ -1,4 +1,4 @@
-/* 排序选项（ui/sortmenu.mjs）：阅读区的排序对话框、书架的「整理顺序」菜单、画中画的两个整理按钮共用：图标 + 短描述，
+/* 排序选项（ui/sortmenu.mjs）：阅读区的排序对话框、书架的「整理顺序」菜单、播放器面板的两个整理按钮共用：图标 + 短描述，
    悬停与键盘焦点同一高亮，按下（阅读区的当前排序）为强调色淡底、强调色图标与对勾。选择器写成 button.sort-item 且这个样式表排在
    style.css、shelf.css 之后，盖过对话框（.options button）与菜单（.menu-pop button）里按钮的通用样式。 */
 button.sort-item {

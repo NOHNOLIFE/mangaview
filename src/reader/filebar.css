@@ -1,5 +1,5 @@
 /* 文件行（filebar.mjs）：总控栏上面的一行（行容器 #filebar 的位置、分隔线见 controlbar.css），高度恒为一行（--bar-row，44px），不换行。
-   标题行与播放行是与画中画共用的组件（media/trackbar.mjs，共同样式在 media/trackbar.css），按文件类型只显示其中之一：
+   标题行与播放行是与播放器面板共用的组件（media/trackbar.mjs，共同样式在 media/trackbar.css），按文件类型只显示其中之一：
    - 图片（.fb-head）：文件名（可选中的文字）在行的正中，右端是三个按钮（添加书签、标记范围、设置为封面，.fb-head-tools）；
    - 视频、音频（.fb-line）：圆形播放键（.cb-round.media，controlbar.css）、进度条（与音频卡片共用 .mv-bar，shell.css；占满剩余宽度）、
      时间（.mv-tbox，悬停换成快退 / 快进）；窄到放不下进度条的最小宽度时收起时间（.no-time，core/filebar.mjs timeFits）。
@@ -42,7 +42,7 @@
 #filebar .fb-line.tb-void > * {
   visibility: hidden;
 }
-/* 播放键沿用圆形主按钮的样子（controlbar.css .cb-round.media）：去掉画中画播放键（trackbar.css .tb-play）的描边。 */
+/* 播放键沿用圆形主按钮的样子（controlbar.css .cb-round.media）：去掉播放器面板播放键（trackbar.css .tb-play）的描边。 */
 #filebar .fb-play.tb-play {
   border: 0 !important;
 }

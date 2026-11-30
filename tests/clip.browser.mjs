@@ -9,7 +9,6 @@ await browserTest(
   { name: 'clip', media: true, autoplay: true, size: '1280,900', lang: 'en-US' },
   async ({ js, wait, delay }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
-    await js(`localStorage.setItem('mv2:autoplay','false')`);
     await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Clip',{create:true});
       for(const [n,s] of [['01 range.wav',6],['02 tail.wav',6],['03 whole.wav',6],['04 plain.wav',3]])await mvMedia.write(dir,n,mvMedia.wav({seconds:s}));
       window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();

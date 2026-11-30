@@ -45,7 +45,7 @@
   visibility: visible;
   transition: none;
 }
-/* 调宽手柄：左边缘一条窄带（与主窗口缩略图栏的 #grip 同一样子），悬停或键盘聚焦时中间的短条变长、变为强调色。 */
+/* 调宽手柄：左边缘一条窄带（与阅读界面的缩略图栏的 #grip 同一样子），悬停或键盘聚焦时中间的短条变长、变为强调色。 */
 .deck-grip {
   position: absolute;
   z-index: 1;

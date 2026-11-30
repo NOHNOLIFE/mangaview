@@ -27,7 +27,6 @@ try {
     await wait(() => js('innerWidth===' + width), 'window ' + width);
   };
   await size(1400);
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('mv2:autoplay','false');" });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'), 'the empty state');
   await js(`window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));

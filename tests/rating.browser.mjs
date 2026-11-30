@@ -288,7 +288,7 @@ await browserTest(
     await digit(4, 'keyUp');
     assert.equal((await rec('B')).rating, 9.5, 'Typing in the search box: no change');
     await js(`query.value='';query.dispatchEvent(new Event('input',{bubbles:true}));query.blur()`);
-    // 阅读时：当前书；进度环在主窗口。
+    // 阅读时：当前书；进度环在阅读界面。
     await js('shelf.close()');
     await wait(() => js('!shelf.open'), 'shelf closed');
     const cur = await js('bookTitle.textContent');
@@ -296,7 +296,7 @@ await browserTest(
     await digit(8, 'keyDown');
     await wait(async () => (await rec(cur)).rating === 8, 'current book rated 8');
     assert.deepEqual(await ring(`({contains:(e)=>!shelf.contains(e)})`), [true, 'Rating 8'], 'The main ring shows it');
-    assert.equal(await js(`document.querySelectorAll('.hold').length`), 1, 'One ring, back in the main window');
+    assert.equal(await js(`document.querySelectorAll('.hold').length`), 1, 'One ring, back in the reading view');
     await digit(8, 'keyUp');
     await shot('rating-key');
 

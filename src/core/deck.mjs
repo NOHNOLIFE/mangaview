@@ -99,7 +99,7 @@ export const docks = (width, side = SIDE, stageMin = STAGE_MIN) => width >= side
 // 拖动调宽时列表宽度的上限：停靠时给内容区留出 stageMin（不会拖着拖着变成浮出），浮出时不超过面板宽。
 export const sideRoom = (width, docked, stageMin = STAGE_MIN) =>
   Math.max(SIDE_MIN, Math.min(SIDE_MAX, docked ? width - stageMin : width));
-// 真实画中画窗口里「固定」从 from 段切到 to 段时窗口要变化的尺寸，使内容区（画面）的宽高保持不变：功能栏由浮出变为固定时高度加上功能栏高、
+// 应用窗口里「固定」从 from 段切到 to 段时窗口要变化的尺寸，使内容区（画面）的宽高保持不变：功能栏由浮出变为固定时高度加上功能栏高、
 // 反之减去；列表由浮出变为停靠时宽度加上列表宽、反之减去（停靠只在内容区留得出 stageMin 时成立：切换之前看窗口宽，之后看内容区宽）。
 // width：窗口当前的内宽；side：列表的宽；dock：功能栏的高；stageMin：停靠时内容区的最小宽。
 // 返回 {dw, dh}（resizeBy 的参数）。
