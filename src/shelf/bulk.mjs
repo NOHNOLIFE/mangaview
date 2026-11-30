@@ -4,10 +4,11 @@
 // 添加到播放列表（含视频、音频的书按显示顺序追加，与卡片上的按钮同一个动作，浏览器不支持画中画时没有）；多选时另有
 // 「删除已选书籍 N」（先确认（ctx.confirm，危险操作），只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选书籍 N」），
 // 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。
+// 批量删除、清空的确认框同样补上引用它们的虚拟书数（remove.mjs 的 refsNote）。
 import { extend } from '../core/lang.mjs';
 import { $, say, copy } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
-import { discardAll } from './remove.mjs';
+import { discardAll, refsNote } from './remove.mjs';
 
 extend({
   confirmRemoveN: [
@@ -57,10 +58,13 @@ export function install(ctx, S) {
     const list = [...books.values()].filter((b) => inView(b, place));
     if (
       !list.length ||
-      !(await ctx.confirm(fmt(place === 'shelf' ? 'confirmClearShelf' : 'confirmClearLibrary', { n: list.length }), {
-        ok: fmt(place === 'shelf' ? 'clearShelf' : 'clearLibrary', { n: list.length }),
-        danger: true,
-      }))
+      !(await ctx.confirm(
+        fmt(place === 'shelf' ? 'confirmClearShelf' : 'confirmClearLibrary', { n: list.length }) + refsNote(list),
+        {
+          ok: fmt(place === 'shelf' ? 'clearShelf' : 'clearLibrary', { n: list.length }),
+          danger: true,
+        },
+      ))
     )
       return;
     await discardAll(list);
@@ -69,7 +73,7 @@ export function install(ctx, S) {
   }
   async function removeAll(list) {
     if (
-      !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }), {
+      !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }) + refsNote(list), {
         ok: fmt('removeAll', { n: list.length }),
         danger: true,
       }))
@@ -82,7 +86,7 @@ export function install(ctx, S) {
   async function removePicked(list) {
     if (
       !list.length ||
-      !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }), {
+      !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }) + refsNote(list), {
         ok: fmt('bulkRemove', { n: list.length }),
         danger: true,
       }))

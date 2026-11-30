@@ -1,5 +1,6 @@
 // 阅读区外壳的状态显示：书名、页码与进度（toolsState / updateProgress），文件夹找不到、句柄失效的提示条（accessState），
 // 静态文案的本地化与切换界面语言（localize / setLang）。
+// 没有内容的虚拟书显示空状态与「标记范围」的用法提示（virtualEmpty）。
 import { extend, detect, languageList } from '../core/lang.mjs';
 import { t, fmt, title, lang, langPref, setLangValue } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
@@ -7,8 +8,9 @@ import { get, put, prefs } from '../core/prefs.mjs';
 import { books } from '../core/books.mjs';
 import { isDead } from '../core/handles.mjs';
 import { isLoose } from '../core/sources.mjs';
+import { isVirtual } from '../core/virtual.mjs';
 import { handlesOf } from '../core/status.mjs';
-import { $, localizeTree } from '../ui/dom.mjs';
+import { $, make, localizeTree } from '../ui/dom.mjs';
 import { banner } from '../ui/banner.mjs';
 import { current, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
@@ -30,6 +32,18 @@ extend({
   ],
   langLabel: ['Language', '语言', '言語', '언어'],
   langAuto: ['Follow browser', '跟随浏览器', 'ブラウザーに合わせる', '브라우저 설정 따르기'],
+  virtualEmptyTitle: [
+    'This virtual book is empty',
+    '这本虚拟书还没有内容',
+    'この仮想ブックはまだ空です',
+    '이 가상 책은 아직 비어 있습니다',
+  ],
+  virtualEmptyHint: [
+    'Mark a range: hold Shift+F (or Shift+Enter) at two places to add everything between them to a virtual book.',
+    '标记范围：在两处各长按一次 Shift+F（或 Shift+Enter），把两处之间的内容添加到虚拟书。',
+    '範囲をマーク：2 か所で Shift+F（または Shift+Enter）を長押しすると、その間の内容を仮想ブックに追加できます。',
+    '범위 표시: 두 곳에서 각각 Shift+F(또는 Shift+Enter)를 길게 누르면 그 사이의 내용이 가상 책에 추가됩니다.',
+  ],
 });
 let ctx, hudTimer;
 // 文件夹找不到、句柄失效的提示条：按钮的动作由 actions.mjs 按 data-act 委托（授权 / 定位原文件 / 打开书架）。
@@ -85,6 +99,10 @@ export function updateProgress(flash = false) {
   paint('meta', meta, (v) => ($('bookMeta').textContent = v));
   paint('room', pos ? `${'0'.repeat(d)} / ${'0'.repeat(d)} · 100%` : '', (v) => ($('bookMeta').dataset.room = v));
   paint('page', pos ? `${pos.i + 1} / ${pos.n}` : '', (v) => ($('pageNum').textContent = v));
+  paint('empty', !!current && isVirtual(current) && !current.pages.length, (v) => {
+    const el = $('virtualEmpty');
+    if (el) el.hidden = !v;
+  });
   paint('bar', ratio, (v) => ($('barProgress').style.transform = `scaleX(${v})`));
   paint('ring', ratio, (v) => ($('ring').style.strokeDashoffset = String(100 - v * 100)));
   if (flash && pos) {
@@ -127,8 +145,23 @@ function setLang(code) {
   setLangValue(code || detect(navigator.languages || [navigator.language]));
   relocalize();
 }
+// 没有内容的虚拟书：阅读区显示空状态与「标记范围」的用法提示（updateProgress 按当前书显示 / 隐藏）。
+function virtualEmpty() {
+  const box = make('section'),
+    title = make('h2'),
+    hint = make('p');
+  box.id = 'virtualEmpty';
+  box.hidden = true;
+  title.dataset.t = 'virtualEmptyTitle';
+  hint.dataset.t = 'virtualEmptyHint';
+  title.textContent = t('virtualEmptyTitle');
+  hint.textContent = t('virtualEmptyHint');
+  box.append(title, hint);
+  $('empty').after(box);
+}
 export function install(c) {
   ctx = c;
+  virtualEmpty();
   prefs.sync('lang', (code) => {
     setLangValue(code || detect(navigator.languages || [navigator.language]));
     relocalize();

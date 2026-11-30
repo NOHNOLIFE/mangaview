@@ -62,3 +62,31 @@
 #toolbar.open ~ #access {
   top: calc(var(--top) + var(--bar-gap) + var(--bar-h) + 12px);
 }
+
+/* 没有内容的虚拟书：阅读区居中的空状态与「标记范围」的用法提示（reader/shell.mjs 的 virtualEmpty）；不挡操作。 */
+#virtualEmpty {
+  position: fixed;
+  inset: 0;
+  left: var(--dockL);
+  right: var(--dock);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 56px 24px 32px;
+  text-align: center;
+  pointer-events: none;
+}
+#virtualEmpty[hidden] {
+  display: none;
+}
+#virtualEmpty h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#virtualEmpty p {
+  max-width: 30rem;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}

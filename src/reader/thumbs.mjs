@@ -1,5 +1,6 @@
 import { thumbs } from '../core/store.mjs';
 import { shrinkOff } from './shrink.mjs';
+import { origin } from '../core/virtual.mjs';
 // 缩略图的存取与会话缓存：封面 / 书签缩略图（getThumb，存 IndexedDB）与页面小图（pageThumb，只在内存）；
 // 解码与缩小在 shrink.mjs（Worker），视频画面在 grab.mjs / frames.mjs，正文图的读取队列在 imagequeue.mjs。
 // 缩略图只存压缩后的 WebP（默认宽 320px），不复制原图：书架瀑布流、过期书和书签都不必再读原图。
@@ -89,7 +90,7 @@ export async function dropThumbs(bookId) {
 
 // 页面小图（缩略图栏与全屏缩略图共用）：会话级内存缓存，不写 IndexedDB，关闭应用即清空。
 // 每项是缩小到宽 ≤256px 的 WebP Blob（漫画页约 10–40KB），按字节 LRU 封顶 PAGE_BYTES；不缓存原尺寸位图。
-// 键按页对象标识生成（同一会话里页对象在排序、刷新后保留），不依赖文件名，多文件夹的书也不会串图。
+// 键按页对象标识生成（同一会话里页对象在排序、刷新后保留），不依赖文件名，多文件夹的书也不会串图；虚拟书的页用它原页的键（pageKey）。
 // stamp 是生成时文件的 lastModified + size；窗口重新获得焦点后（可能在别处改过文件），每项下次显示时校验一次。
 const PAGE_BYTES = 64 * 1024 * 1024,
   pageIds = new WeakMap(),
@@ -100,7 +101,10 @@ let pageBytes = 0,
 addEventListener('focus', () => {
   epoch++;
 });
+// 虚拟书的页（core/virtual.mjs）按原页的键：同一张图只做一份小图、不读第二遍。
 export function pageKey(book, page) {
+  const o = page.ref && origin(page);
+  if (o) [book, page] = [o.book, o.page];
   let id = pageIds.get(page);
   if (id == null) pageIds.set(page, (id = ++nextPage));
   return book.id + ':' + id;

@@ -1,8 +1,10 @@
 // 书的可用状态（纯逻辑）：过期、合并作品缺卷数、散图图集缺页，书引用的文件夹句柄与启动 / 刷新前的句柄探测（probeAll）。
 import { down, isLive, isLoose, allPages } from './sources.mjs';
 import { isDead, probe } from './handles.mjs';
-// 过期：全部源（文件夹）都找不到，或没有任何可用的文件来源（导入的备份、重启后的文件选择器散图）。记录保留，手动删除才清除。
+import { virtualExpired } from './virtual.mjs';
+// 过期：全部源（文件夹）都找不到，或没有任何可用的文件来源（导入的备份、重启后的文件选择器散图）；虚拟书是全部页的引用都失效。记录保留，手动删除才清除。
 export function expired(b) {
+  if (b.virtual) return virtualExpired(b);
   return b.sources?.length
     ? b.sources.every((s) => down(b, s))
     : !b.pages.some((p) => p.handle && !isDead(p.handle)) && !isLive(b);

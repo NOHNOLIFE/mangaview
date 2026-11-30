@@ -1,8 +1,10 @@
 // 同目录的附属文件：PotPlayer 书签（.pbf）与外挂字幕按文件名与媒体页配对、记在页上，以及读它们用的 File（pbfFile / subFile）。
+// 虚拟书的页（page.ref）转到原页配对的 .pbf 与字幕（origin）。
 import { fileOf, natural, pairPbf, pairSubs } from './model.mjs';
 import { timed } from './handles.mjs';
 import { pbfLive, subLive } from './live.mjs';
 import { allPages, keyOf, sourceOf } from './sources.mjs';
+import { origin } from './virtual.mjs';
 // PotPlayer 书签（.pbf，pbf.mjs）：列目录时顺带看到，按文件名与同一目录（散图为同一批拖入）的媒体页配对（model.mjs pairPbf），不为此多读盘。
 // 配上的记在页上：文件夹里的页为 page.pbf.file（文件名，经源文件夹读取），散图为 page.pbf.handle；文件选择器回退只在本次会话持有 File（pbfLive）。
 // page.pbf 另记读过时的 size、mtime 和已处理过的条目 done（pbf.mjs），配对消失时只去掉文件名 / 句柄，done 保留。
@@ -30,6 +32,8 @@ export function pairSource(book, s, map) {
 }
 // 读 .pbf 用的 File（只取元数据，内容由调用方按需读取）；没有配对时为 null。经源文件夹或句柄读取的都限时（timed）。
 export async function pbfFile(book, page) {
+  const o = page.ref && origin(page);
+  if (o) return pbfFile(o.book, o.page);
   const f = pbfLive.get(page);
   if (f) return f;
   const h = page.pbf?.handle;
@@ -106,14 +110,18 @@ export function pairSubsSource(book, s, map) {
   for (const p of allPages(book)) if (keyOf(p) === s.key && setSubs(p, map.get(fileOf(p)) ?? [])) changed = true;
   return changed;
 }
-// 页上配对的字幕文件名（按文件名顺序）。
+// 页上配对的字幕文件名（按文件名顺序）；虚拟书的页沿用原页配对的字幕。
 export function subsOf(page) {
+  const o = page.ref && origin(page);
+  if (o) return subsOf(o.page);
   const set = new Set(subEntries(page).map((e) => e.file));
   for (const f of subLive.get(page)?.keys() ?? []) set.add(f);
   return [...set].sort(natural);
 }
 // 读字幕用的 File（只取元数据，内容由调用方按需读取）：本次会话的 File、散图的句柄，或经源文件夹按文件名取；经句柄的都限时（timed）。
 export async function subFile(book, page, file) {
+  const o = page.ref && origin(page);
+  if (o) return subFile(o.book, o.page, file);
   const live = subLive.get(page)?.get(file);
   if (live) return live;
   const e = subEntries(page).find((x) => x.file === file),

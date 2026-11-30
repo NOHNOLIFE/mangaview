@@ -442,3 +442,30 @@ test('导入只看扩展名：视频、音频与图片一样成书，只有媒�
   assert.deepEqual(await listDir(d([file('1.mp3'), file('2.avi'), file('3.webm')])), ['1.mp3', '3.webm']);
   assert.equal(await listDir(d([file('2.avi')])), 'gone');
 });
+
+test('虚拟书的页取文件时转到原书的原页，引用失效找不到文件', async () => {
+  const { bind } = await import('../../src/core/virtual.mjs');
+  const { isLoose } = await import('../../src/core/sources.mjs');
+  const { live } = await import('../../src/core/live.mjs');
+  const [orig] = fileGroups([new File(['abc'], '1.png', { lastModified: 5 })]);
+  const books = new Map([[orig.id ?? 'A', orig]]);
+  orig.id = 'A';
+  books.set('A', orig);
+  bind((id) => books.get(id));
+  const v = {
+    id: 'V',
+    virtual: true,
+    sources: [],
+    pages: [{ name: 'v1', file: '1.png', ref: { book: 'A', page: '1.png' } }],
+  };
+  const f = await source(v, v.pages[0]);
+  assert.equal(f, live.get(orig.pages[0]));
+  assert.equal(isLoose(v), false, '虚拟书不是散图图集');
+  assert.equal(isLoose(orig), true);
+  await assert.rejects(source(v, { name: 'v2', file: 'x.png', ref: { book: 'A', page: 'x.png' } }), {
+    name: 'NotFoundError',
+  });
+  await assert.rejects(source(v, { name: 'v3', file: 'x.png', ref: { book: 'none', page: '1.png' } }), {
+    name: 'NotFoundError',
+  });
+});

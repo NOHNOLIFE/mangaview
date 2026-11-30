@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortPlan, applySort, missingTimes } from '../../src/core/sortplan.mjs';
+import { needsSort } from '../../src/core/model.mjs';
 
 const page = (name, lastModified) => ({ name, lastModified });
 const book = (extra = {}) => ({ pages: [page('b.jpg', 2), page('a.jpg', 1), page('c.jpg', 3)], ...extra });
@@ -54,4 +55,23 @@ test('落实：默认的乱序记下版本，本书自己的排序不记', () =>
   const own = book({ sort: 'shuffle' });
   applySort(own, sortPlan(own, d, true), d);
   assert.equal('shuffleRevision' in own, false);
+});
+
+test('计划：虚拟书只有手动顺序，不重排也不读时间', () => {
+  const v = { virtual: true, pages: [page('b.jpg'), page('a.jpg')] };
+  assert.deepEqual(sortPlan(v, def), { own: null, mode: 'manual', reorder: false, times: false });
+  assert.deepEqual(sortPlan(v, { mode: 'timeAsc', revision: 0 }, true), {
+    own: null,
+    mode: 'manual',
+    reorder: false,
+    times: false,
+  });
+  assert.equal(needsSort(v, { mode: 'shuffle', revision: 3 }), false);
+  applySort(v, sortPlan(v, def), def, () => '');
+  assert.deepEqual(
+    v.pages.map((p) => p.name),
+    ['b.jpg', 'a.jpg'],
+    "The order is the user's",
+  );
+  assert.equal(v.ordered, 'manual');
 });

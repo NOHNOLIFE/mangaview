@@ -2,6 +2,7 @@ import { thumbs } from '../core/store.mjs';
 import { withTimeout, idle } from '../core/async.mjs';
 import { getThumb, forget, fileStamp } from './thumbs.mjs';
 import { FRAME_MS, frameOf, grabFrame, posterFrame } from './grab.mjs';
+import { origin } from '../core/virtual.mjs';
 // 视频画面的小图与调度（ctx.frames）：截取本身在 grab.mjs，缓存与存取在 thumbs.mjs。
 // 用哪个画面：该视频时间最早的媒体书签（{page,t}，t 为秒），没有时为 null。来源标记（src）变了就重新生成。
 function firstMark(book, page) {
@@ -16,17 +17,22 @@ function firstMark(book, page) {
       m = x;
   return m;
 }
+// 虚拟书里带时间范围的媒体（core/virtual.mjs）的画面取范围起点（a）处，来源标记里带上它；
 const frameSrc = (book, page) => {
   const m = firstMark(book, page);
-  return m ? 'bm:' + m.id + '@' + m.t : 'auto';
+  return m ? 'bm:' + m.id + '@' + m.t : Number.isFinite(page.a) ? 'auto@' + page.a : 'auto';
 };
-const frameKey = (book, page) => book.id + ':vt:' + page.name;
+// 虚拟书里整个文件的媒体用原页的键（同一个文件只截一次），带范围的用虚拟书自己的键。
+const frameKey = (book, page) => {
+  const o = page.ref && !Number.isFinite(page.a) && origin(page);
+  return o ? o.book.id + ':vt:' + o.page.name : book.id + ':vt:' + page.name;
+};
 // 播放位置的画面（视频文件的小图跟随播放位置，见 installFrames 的 keep）：{blob,w,h,stamp,t（秒）,at（写入时间，毫秒）}。
 const posKey = (book, page) => book.id + ':vp:' + page.name;
 
 // 视频页的缩略图（缩略图栏、全屏缩略图、画中画列表的详情框）与封面共用截帧的实现（ctx.frames）：
 // - 文件的小图按优先级取：播放位置的画面（posKey，keep 写入）> 时间最早的书签的缩略图（书签模块生成，键为 ctx.marks.thumbKey；
-//   书签还没有缩略图时按书签时间自己截一张）> posterFrame（片长约 10% 处）。书的封面不用播放位置的画面（get 只按书签 / 10% 处，
+//   书签还没有缩略图时按书签时间自己截一张）> posterFrame（片长约 10% 处；虚拟书里带时间范围的页取范围起点 a 处）。书的封面不用播放位置的画面（get 只按书签 / 10% 处，
 //   fp.src 不因播放位置失效）。
 // - 截出的小图持久化在 thumbs（键 frameKey），记下生成时文件的大小 + 修改时间（stamp）和来源（src）；文件没变、来源没变就直接用。
 //   本次会话第一次显示（以及窗口重新获得焦点后）只读文件信息（不读内容）校验一次；播放位置的画面同样按 stamp 校验，文件变了即删掉。
@@ -217,7 +223,11 @@ export function installFrames(ctx) {
         const done = await thumbs('get', key); // 排队期间别的请求已经截好
         if (done?.blob && done.src === src && done.stamp === stamp) return key;
         try {
-          const shot = m ? await grabFrame(file, m.t) : await posterFrame(file);
+          const shot = m
+            ? await grabFrame(file, m.t)
+            : Number.isFinite(page.a)
+              ? await grabFrame(file, page.a)
+              : await posterFrame(file);
           await thumbs('put', { blob: shot.blob, w: shot.w, h: shot.h, stamp, src }, key);
           forget(key);
           if (page.vfail) {

@@ -99,24 +99,9 @@ await browserTest(
         `sortOptions.querySelector('[data-scope="folder"]').click();sortOptions.querySelector('[data-mode="${mode}"]').click()`,
       );
     };
-    // 排序对话框：文件名正序以外的选项带限制图标，底部一行说明。
+    // 排序对话框的限制图标与说明已由虚拟书的限制取代（reader/sort.mjs），这里不再断言；打开一次以便截图。
     await js(`document.querySelector('#bar [data-act="sort"]').click()`);
     await wait(() => js('sortOptions.open'));
-    assert.deepEqual(
-      await js(
-        `['nameAsc','nameDesc','timeAsc','timeDesc','shuffle'].map(m=>{const l=sortOptions.querySelector('[data-mode="'+m+'"] .sort-limit');return !!l&&!l.hidden&&l.title;})`,
-      ),
-      [false, ...Array(4).fill('Unavailable in this order')],
-    );
-    assert.equal(
-      await js(`sortOptions.querySelector('[data-mode="default"] .sort-limit').hidden`),
-      true,
-      'Follow default (name ascending) has no limit icon',
-    );
-    assert.match(
-      await js(`sortOptions.querySelector('.sort-note').textContent`),
-      /only work with “Filename · ascending”/,
-    );
     await shot('markfolds-sort');
     await js('sortOptions.close()');
     const hint = 'Image section bookmarks and image fold mode only work with “Filename · ascending”';
