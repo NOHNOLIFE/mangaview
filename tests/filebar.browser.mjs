@@ -633,7 +633,7 @@ try {
           b.panel[0] >= b.bar[0] - 0.5 && b.panel[1] <= b.bar[1] + 0.5,
           tag + 'the panel is not wider than the bar: ' + JSON.stringify(b),
         );
-        assert.equal(b.panel[3], 150, tag + 'the panel height');
+        assert.equal(b.panel[3], 124, tag + 'the panel height');
         await shot('filebar-panel-' + w);
         await closePanel();
       }

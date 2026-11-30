@@ -122,7 +122,7 @@ try {
       `(b=>({disabled:b.disabled,aria:b.getAttribute('aria-disabled'),pressed:b.getAttribute('aria-pressed'),label:b.getAttribute('aria-label'),hidden:b.hidden}))(${MP(id)})`,
     );
 
-  // ---- 位置：播放键触发时左缘对齐总控栏左缘，时间触发时右缘对齐总控栏右缘；约 460 × 190，在触发处上方，不宽于总控栏。
+  // ---- 位置：播放键触发时左缘对齐总控栏左缘，时间触发时右缘对齐总控栏右缘；320 × 124，在触发处上方，不宽于总控栏。
   await js(`toPage(${JSON.stringify(LONG)})`);
   await showBar();
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'the video');
@@ -132,7 +132,7 @@ try {
     p = await rectOf('.mp'),
     tr = await rectOf('#filebar .fb-play');
   assert.ok(Math.abs(p.left - bar.left) <= 1, 'Play trigger: left edges aligned: ' + JSON.stringify([p, bar]));
-  assert.deepEqual([p.width, p.height], [460, 150]);
+  assert.deepEqual([p.width, p.height], [320, 124]);
   assert.ok(p.bottom <= tr.top && tr.top - p.bottom <= 16, 'Above the trigger: ' + JSON.stringify([p, tr]));
   assert.ok(p.right <= bar.right + 0.5, 'Not wider than the bar');
   await shot('mediapanel-play');
@@ -141,33 +141,61 @@ try {
   p = await rectOf('.mp');
   tr = await rectOf('#filebar .fb-time');
   assert.ok(Math.abs(p.right - bar.right) <= 1, 'Time trigger: right edges aligned: ' + JSON.stringify([p, bar]));
-  assert.deepEqual([p.width, p.height], [460, 150]);
+  assert.deepEqual([p.width, p.height], [320, 124]);
   assert.ok(p.bottom <= tr.top && tr.top - p.bottom <= 16, 'Above the time: ' + JSON.stringify([p, tr]));
   await shot('mediapanel-time');
-  // 三段：头部 40px（类型图标、文件名与图钉、画中画、全屏）、主区（一行：两个 48px 大按钮 + 音量滑杆，没有播放速率的滑杆与档位）、底部（36px 按钮，标记组 | 播放方式组）。
+  // 三行同一套列：头部（文件名块 + 全屏）、主区（音量：静音键 + 短滑杆，不标数值 | 上一个 / 下一个 + 占两格的画中画，没有播放速率的滑杆与档位）、底部（32px 按钮，标记组 | 播放方式组）。
   const parts = await js(
     `(()=>{const q=s=>document.querySelector('.mp '+s),h=s=>Math.round(q(s).getBoundingClientRect().height);
       return {head:h('.mp-head'),foot:h('.mp-foot'),icon:q('.mp-name .i use')?.getAttribute('href')??q('.mp-name .i')?.innerHTML.slice(0,80),
-        big:[...document.querySelectorAll('.mp .mp-big')].map(b=>[b.dataset.id,b.offsetWidth,b.offsetHeight]),
-        foot36:[...document.querySelectorAll('.mp-foot .mp-btn')].map(b=>[b.dataset.id,b.offsetWidth,b.offsetHeight]),
+        big:[...document.querySelectorAll('.mp [data-id="mp-prev"],.mp [data-id="mp-next"]')].map(b=>[b.dataset.id,b.offsetWidth,b.offsetHeight]),
+        foot32:[...document.querySelectorAll('.mp-foot .mp-btn')].map(b=>[b.dataset.id,b.offsetWidth,b.offsetHeight]),
         groups:[...document.querySelectorAll('.mp-foot > *')].map(e=>e.className),
         marks:[...document.querySelectorAll('.mp-marks .mp-btn')].map(b=>b.dataset.id),modes:[...document.querySelectorAll('.mp-modes .mp-btn,.mp-modes [data-id]')].map(b=>b.dataset.id),
         head3:[...document.querySelectorAll('.mp-head > *')].map(b=>b.dataset.id??b.className),
         sliders:[...document.querySelectorAll('.mp .mp-main input[type=range]')].map(r=>r.dataset.id)};})()`,
   );
-  assert.equal(parts.head, 40);
+  assert.equal(parts.head, 36);
   assert.deepEqual(parts.big, [
-    ['mp-prev', 48, 48],
-    ['mp-next', 48, 48],
+    ['mp-prev', 32, 32],
+    ['mp-next', 32, 32],
   ]);
   assert.ok(
-    parts.foot36.every(([, w, h]) => w === 36 && h === 36),
-    'Footer buttons are 36px: ' + JSON.stringify(parts.foot36),
+    parts.foot32.every(([, w, h]) => w === 32 && h === 32),
+    'Footer buttons are 32px: ' + JSON.stringify(parts.foot32),
   );
   assert.deepEqual(parts.groups, ['mp-group mp-marks', 'mp-sep', 'mp-group mp-modes']);
   assert.deepEqual(parts.marks, ['mp-bookmark', 'mp-section', 'mp-cover']);
   assert.deepEqual(parts.modes, ['mp-rate', 'mp-scope', 'mp-merge', 'mp-subs']);
-  assert.deepEqual(parts.head3, ['mp-name', 'mp-pip', 'mp-full']);
+  assert.deepEqual(parts.head3, ['mp-name', 'mp-full']);
+  // 上下行逐列对齐：主区与底部的按钮左缘逐格相同，两道分隔线在同一处；画中画是占两格的普通按钮，右缘与全屏、字幕对齐；
+  // 文件名块的左缘与第一列对齐；没有横向分割线，没有音量数值；内容不超出面板。
+  const cols = await js(
+    `(()=>{const P=document.querySelector('.mp'),p=P.getBoundingClientRect(),r=id=>{const b=P.querySelector('[data-id="mp-'+id+'"]').getBoundingClientRect();return [Math.round(b.left-p.left),Math.round(b.right-p.left),Math.round(b.height)];},
+      seps=[...P.querySelectorAll('.mp-sep')].map(s=>Math.round(s.getBoundingClientRect().left-p.left)),name=P.querySelector('.mp-name').getBoundingClientRect(),pip=P.querySelector('.mp-pip');
+      return {mute:r('mute'),volume:r('volume'),prev:r('prev'),next:r('next'),pip:r('pip'),full:r('full'),bookmark:r('bookmark'),cover:r('cover'),rate:r('rate'),scope:r('scope'),merge:r('merge'),subs:r('subs'),seps,
+        name:[Math.round(name.left-p.left),Math.round(name.right-p.left)],value:!!P.querySelector('.mp-main .dial-value'),
+        lines:[...P.querySelectorAll('.mp-head,.mp-main,.mp-foot,.mp-group')].map(e=>getComputedStyle(e)).filter(s=>parseFloat(s.borderTopWidth)||parseFloat(s.borderBottomWidth)||parseFloat(s.borderRightWidth)).length,
+        pipLook:[getComputedStyle(pip).backgroundColor,getComputedStyle(pip).borderTopColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).backgroundColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).borderTopColor],
+        inside:[...P.querySelectorAll('.mp-btn,.mp-rate,.mp-name,input')].filter(e=>e.offsetParent).every(e=>{const b=e.getBoundingClientRect();return b.left>=p.left&&b.right<=p.right&&b.top>=p.top&&b.bottom<=p.bottom;})};})()`,
+  );
+  const L = (k) => cols[k][0],
+    R = (k) => cols[k][1];
+  assert.deepEqual(
+    [L('mute'), L('prev'), L('next'), L('pip'), R('pip'), R('pip')],
+    [L('bookmark'), L('rate'), L('scope'), L('merge'), R('subs'), R('full')],
+    'Columns line up between the rows: ' + JSON.stringify(cols),
+  );
+  assert.equal(cols.name[0], L('bookmark'), 'The name block starts at the first column');
+  assert.ok(cols.name[1] < L('full'), 'The name block ends before the fullscreen button');
+  assert.ok(cols.seps.length === 2 && cols.seps[0] === cols.seps[1], 'One separator position: ' + cols.seps);
+  assert.ok(R('cover') < cols.seps[0] && cols.seps[0] < L('rate'), 'The separator sits between the two groups');
+  assert.ok(R('volume') < cols.seps[0] && L('volume') >= R('mute'), 'A short slider inside the left group');
+  assert.ok(R('volume') - L('volume') <= 100, 'The slider is short: ' + cols.volume);
+  assert.equal(R('pip') - L('pip'), 66, 'Picture-in-picture spans two cells (a larger target)');
+  assert.equal(cols.pip[2], 32);
+  assert.deepEqual(cols.pipLook.slice(0, 2), cols.pipLook.slice(2), 'Picture-in-picture looks like the other buttons');
+  assert.deepEqual([cols.value, cols.lines, cols.inside], [false, 0, true]);
   assert.deepEqual(parts.sliders, ['mp-volume'], 'Only the volume slider is on the panel itself');
   assert.equal(await js(`document.querySelector('.mp .mp-name').title`), 'Follow: off\n' + LONG);
   assert.equal(
@@ -227,12 +255,11 @@ try {
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`));
   await showBar();
 
-  // ---- 音量：静音键 + 滑杆 + 百分比；滚轮、方向键逐档；静音键的状态与提示。
+  // ---- 音量：静音键 + 短滑杆；滚轮、方向键逐档；静音键的状态与提示。
   await openPanel();
   const vol = () => js('[mvCtx.media.volume,mvCtx.media.muted]');
   await js(`(r=>{r.value=50;r.dispatchEvent(new Event('input',{bubbles:true}));})(${MP('volume')})`);
   await wait(async () => (await vol())[0] === 0.5, 'the slider sets the volume');
-  assert.equal(await js(`document.querySelector('.mp .mp-vol .dial-value').textContent`), '50%');
   await tap('.mp [data-id="mp-mute"]');
   await wait(async () => (await vol())[1] === true, 'mute');
   assert.deepEqual(
@@ -261,7 +288,7 @@ try {
   assert.equal(await js(`${MP('rate')}.textContent`), '1.0', 'The button shows the speed');
   assert.deepEqual(
     await js(`[${MP('rate')}.offsetWidth,${MP('rate')}.offsetHeight]`),
-    [36, 36],
+    [32, 32],
     'Same size as the other footer buttons',
   );
   await hover('.mp [data-id="mp-rate"]');
@@ -352,7 +379,7 @@ try {
   await js(`mvCtx.media.merge.set({on:false})`);
   await closePanel();
 
-  // ---- 画中画与全屏：头部右端；画中画入口作用于当前文件，全屏只有视频；不支持画中画的浏览器里不出现。
+  // ---- 画中画与全屏：主区右端的按钮、头部右端；画中画入口作用于当前文件，全屏只有视频；不支持画中画的浏览器里不出现。
   await openPanel();
   assert.equal((await btnState('pip')).hidden, false);
   await tap('.mp [data-id="mp-pip"]');
@@ -393,7 +420,7 @@ try {
   await showBar();
 
   t.pass(
-    'media panel: opens above the play button (left edges aligned) or the time (right edges aligned), 460 x 150, three parts (head with the follow name button, one-row main area with previous / next and the volume, footer), keyboard entry, previous / next media, volume (slider, mute, wheel, arrows), playback speed button (the dial component: pop with slider and presets that keeps the panel open, wheel, arrows, reset), bookmark / section / cover, loop scope, merge options without the duration permit and without closing the panel, picture-in-picture entry and fullscreen, updates only while open, closes with the control bar',
+    'media panel: opens above the play button (left edges aligned) or the time (right edges aligned), 320 x 124, three rows on one column grid (name block and fullscreen, volume | previous / next and picture-in-picture, marks | play mode), keyboard entry, previous / next media, volume (slider, mute, wheel, arrows), playback speed button (the dial component: pop with slider and presets that keeps the panel open, wheel, arrows, reset), bookmark / section / cover, loop scope, merge options without the duration permit and without closing the panel, picture-in-picture entry and fullscreen, updates only while open, closes with the control bar',
   );
 } finally {
   await t.close();

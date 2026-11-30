@@ -1,6 +1,6 @@
 // 画中画窗口（Document Picture-in-Picture）：一个始终置顶的小窗口，显示后台播放的画面并在里面完成全部播放列表操作（面板见 pipview.mjs）。
 // 它不是另一套播放：曲目、进度、列表与主窗口是同一份，只是当前曲目的画面显示在哪里不同（ctx.media.stage，track.mjs）。
-// - 入口：总控栏媒体功能面板头部的「画中画」（media/mediapanel.mjs：调用 ctx.pip.entry(当前文件)，按下状态与提示取 ctx.pip.look(当前文件)；
+// - 入口：总控栏媒体功能面板的「画中画」（media/mediapanel.mjs：调用 ctx.pip.entry(当前文件)，按下状态与提示取 ctx.pip.look(当前文件)；
 //   浏览器不支持时 ctx.pip.supported 为假、面板里不出现）、音频卡片按钮行上的同一个按钮（ctx.player.add，只上音频卡片）、Z 键（ctx.keys，键位登记在
 //   panels/help.mjs）。作用的文件：面板 / Z 是当前文件（ctx.media.target()），音频卡片是该卡片。做什么由 core/pip.mjs entry 决定：视频、音频成为当前曲目并开始播放（已在播放的不中断、进度不变），画面搬进窗口
 //   （没开就打开）；它的画面已在窗口里时再按即关闭窗口；图片（有当前曲目时文件栏显示的总是它，所以只在没有曲目时）只打开窗口，
@@ -183,7 +183,7 @@ export function install(ctx) {
   // 主窗口刷新或关闭：画中画窗口随之关闭（浏览器本来也会关掉它）。
   window.addEventListener('pagehide', close);
 
-  // ---- 入口（面板头部的按钮在 media/mediapanel.mjs，经 ctx.pip.entry / look）
+  // ---- 入口（面板的按钮在 media/mediapanel.mjs，经 ctx.pip.entry / look）
   ctx.player.add({
     id: 'pip',
     icon: 'pip',

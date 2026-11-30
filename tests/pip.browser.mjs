@@ -69,7 +69,7 @@ try {
     window.rows=()=>[...(D()?.querySelectorAll('.pip-item')??[])].sort((a,b)=>a.dataset.i-b.dataset.i);
     window.rowOf=name=>rows().find(r=>r.item.page.name===name)??null;
     window.pkey=(key,code,type='keydown',o={})=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true,...o}));`);
-  // 入口的状态（面板头部的按钮取同一个 look；图片页上没有面板，入口是 Z 键）。
+  // 入口的状态（面板的按钮取同一个 look；图片页上没有面板，入口是 Z 键）。
   const pipLook = () => js('mvCtx.pip.look(mvCtx.media.target())');
   const showBar = async () => {
     await wait(() => js(`!controlbar.classList.contains('leaving')`), 'fade finished');
@@ -106,7 +106,7 @@ try {
     if (data) await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
   };
 
-  // ---- 入口：总控栏媒体面板头部的「画中画」（见 mediapanel.browser.mjs）与 Z 键；显示的是图片时只打开窗口（没有曲目时是一句说明），再按关闭。
+  // ---- 入口：总控栏媒体面板的「画中画」（见 mediapanel.browser.mjs）与 Z 键；显示的是图片时只打开窗口（没有曲目时是一句说明），再按关闭。
   await js(`openBook('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha');
   assert.ok(await js(`toPage('01.svg')`));

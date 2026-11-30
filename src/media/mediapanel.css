@@ -1,39 +1,70 @@
-/* 媒体功能面板（mediapanel.mjs）：文件行上悬停 / 聚焦播放键或时间时弹出的矩形面板（popover，top layer；位置与宽度由脚本定，约 460 × 150）。
-   三段，主次分明：头部（类型图标 + 文件名两行 + 图钉（跟随）+ 画中画、全屏）、主区（一行：两个大按钮上一个 / 下一个媒体，右边是直接可调的音量）、
-   底部（两组图标按钮：标记 | 播放方式，中间一道分隔线）。滑杆、数值、档位的样式沿用 controlbar.css 的 .dial-*；播放速率按钮是总控栏滚动速率按钮的同一个组件（.cb-rate），
-   合并选项在 pipmerge.css，循环范围在 ui/cycle.css。不可用的按钮变暗占位，位置不变。 */
+/* 媒体功能面板（mediapanel.mjs）：文件行上悬停 / 聚焦播放键或时间时弹出的矩形面板（popover，top layer；位置与宽度由脚本定，320 × 124）。
+   三行共用一套列网格（九列、列距 2px：左四格 | 分隔 | 右四格），按钮都是占一格（32px）的普通图标按钮，上下行逐列对齐：
+   头部（文件名块占前八列：浅底圆角，同顶部工具栏的名称区；第九列是全屏）、主区（音量：静音键 + 占三格的滑杆 | 上一个 / 下一个媒体 + 占两格的画中画）、
+   底部（标记 | 播放方式）。没有横向分割线，两组之间只有一道短竖线（同顶部工具栏的 .sep）。滑杆、档位的样式沿用 controlbar.css 的 .dial-*；
+   播放速率按钮是总控栏滚动速率按钮的同一个组件（.cb-rate），合并选项在 pipmerge.css，循环范围在 ui/cycle.css。不可用的按钮变暗占位，位置不变。 */
 .mp {
   container: mp / inline-size;
   box-sizing: border-box;
-  width: 460px;
-  height: 150px;
-  padding: 4px 10px 6px;
+  width: 320px;
+  height: 124px;
+  padding: 7px;
 }
 .mp:popover-open {
   display: grid;
-  grid-template-rows: 40px 1fr 36px;
+  grid-template-rows: 36px 32px 32px;
   row-gap: 4px;
 }
-/* ---- 头部 */
-.mp-head {
-  display: flex;
+/* ---- 列网格：三行相同；组占四格，里面再分四格（与外层的列重合）。 */
+.mp-head,
+.mp-main,
+.mp-foot {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  column-gap: 2px;
   align-items: center;
-  gap: 4px;
   min-width: 0;
 }
-.mp-name {
-  flex: 1 1 0;
+.mp-group {
+  grid-column: span 4;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 2px;
+  align-items: center;
   min-width: 0;
-  max-height: 38px;
-  padding: 2px 6px;
+}
+.mp-sep {
+  justify-self: center;
+  width: 1px;
+  height: 20px;
+  background: var(--line2);
+}
+.mp-btn,
+.mp .mp-rate {
+  position: relative;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  border-radius: 9px;
+}
+.mp-btn .i {
+  width: 18px;
+  height: 18px;
+}
+/* ---- 头部 */
+.mp-name {
+  grid-column: span 8;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
   overflow: hidden;
   border: 0;
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 17px;
+  line-height: 16px;
   text-align: left;
   justify-content: flex-start;
   cursor: pointer;
@@ -61,102 +92,23 @@
   margin-right: 6px;
   color: var(--muted);
 }
-.mp-btn {
-  position: relative;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-}
-.mp-btn .i {
-  width: 18px;
-  height: 18px;
-}
-.mp-head .mp-btn[hidden] {
-  display: none;
-}
 /* ---- 主区 */
-.mp-main {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 12px;
-  min-height: 0;
-  border-top: 1px solid var(--line2);
-  border-bottom: 1px solid var(--line2);
-}
-.mp-steps {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  gap: 8px;
-  padding-right: 12px;
-  border-right: 1px solid var(--line2);
-}
-.mp .mp-big {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
-}
-.mp .mp-big .i {
-  width: 24px;
-  height: 24px;
-}
-.mp .mp-big:disabled {
-  color: var(--muted);
-}
-.mp-line {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 40px;
-  align-items: center;
-  column-gap: 6px;
-  min-width: 0;
-}
-.mp .mp-cell {
-  width: 44px;
-  height: 28px;
-  border-radius: 8px;
-}
-.mp .mp-cell .i {
-  width: 18px;
-  height: 18px;
-}
-.mp .mp-vol .dial-value {
-  width: 40px;
-}
 .mp input.dial-range {
-  width: 100%;
+  grid-column: span 3;
+  justify-self: center;
+  width: calc(100% - 8px);
   height: 28px;
 }
-/* ---- 底部 */
-.mp-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
+/* 画中画：普通图标按钮，占两格（点击范围宽一倍）。 */
+.mp .mp-pip {
+  grid-column: span 2;
 }
-.mp-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.mp-foot .mp-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-}
-.mp-foot .mp-btn .i {
+.mp .mp-pip .i {
   width: 20px;
   height: 20px;
 }
-.mp-sep {
-  flex: none;
-  width: 1px;
-  height: 20px;
-  background: var(--line2);
+.mp .mp-pip[hidden] {
+  display: none;
 }
 /* 合并进度条正在读时长：按钮右上角的小进度（同画中画面板 pipview.css / piplist.css）。 */
 .mp [data-id='mp-merge'][data-pending]::after {

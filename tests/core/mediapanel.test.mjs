@@ -2,23 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { panelBox, headIcon, disabledOf, RATE_PRESETS, PANEL_W, PANEL_H, MIN_W } from '../../src/core/mediapanel.mjs';
 
-test('面板的尺寸：约 460 × 150，矮胖', () => {
-  assert.equal(PANEL_W, 460);
-  assert.equal(PANEL_H, 150);
-  assert.ok(PANEL_W / PANEL_H > 2.5 && PANEL_W / PANEL_H < 4);
+test('面板的尺寸：320 × 124，紧凑', () => {
+  assert.equal(PANEL_W, 320);
+  assert.equal(PANEL_H, 124);
+  assert.ok(PANEL_W / PANEL_H >= 2.5 && PANEL_W / PANEL_H <= 3);
 });
 
 test('播放键触发：左缘对齐总控栏左缘；时间触发：右缘对齐总控栏右缘', () => {
   const bar = { left: 100, right: 1100 };
-  assert.deepEqual(panelBox({ trigger: 'play', bar, vw: 1200 }), { left: 100, width: 460 });
-  assert.deepEqual(panelBox({ trigger: 'time', bar, vw: 1200 }), { left: 640, width: 460 });
+  assert.deepEqual(panelBox({ trigger: 'play', bar, vw: 1200 }), { left: 100, width: 320 });
+  assert.deepEqual(panelBox({ trigger: 'time', bar, vw: 1200 }), { left: 780, width: 320 });
 });
 
 test('不宽于总控栏，也不出窗口', () => {
   // 总控栏比面板窄：面板与总控栏同宽、两个触发处对齐的是同一个范围
-  const bar = { left: 8, right: 360 };
-  assert.deepEqual(panelBox({ trigger: 'play', bar, vw: 368 }), { left: 8, width: 352 });
-  assert.deepEqual(panelBox({ trigger: 'time', bar, vw: 368 }), { left: 8, width: 352 });
+  const bar = { left: 8, right: 316 };
+  assert.deepEqual(panelBox({ trigger: 'play', bar, vw: 324 }), { left: 8, width: 308 });
+  assert.deepEqual(panelBox({ trigger: 'time', bar, vw: 324 }), { left: 8, width: 308 });
   // 极窄的总控栏：不小于下限，窗口放不下时夹在窗口内
   const tiny = panelBox({ trigger: 'time', bar: { left: 10, right: 100 }, vw: 320 });
   assert.equal(tiny.width, MIN_W);
