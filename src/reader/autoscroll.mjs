@@ -11,15 +11,14 @@
 //   滑动中松开也滑完、到位后照常播放。
 // - 别人挪动了位置（用户的滚动、别的跳转）：自动滚动停 QUIET 毫秒再从新位置接着走（不与滚轮的平滑滚动、拖动、惯性叠加）；
 //   正文重排的校正由运动器平移，不算挪动。
-import { travel, stopsOf, stride, chained, parked, leaving, DWELL } from '../core/engine.mjs';
+import { travel, stopsOf, stride, chained, parked, leaving, DWELL, WAIT } from '../core/engine.mjs';
 
-export const QUIET = 250,
-  WAIT = 30000; // 等媒体开始播放的上限（挂源、读元数据另有超时，这里只防万一）
+export const QUIET = 250;
 
 // 每本书媒体一侧的区段筛选（ctx.media.run.allowed，按页名）：书签变化、切书、开关变化时重取。
 let cache = null;
 function allowed(ctx, book) {
-  if (cache?.book !== book) cache = { book, ok: ctx.media?.run?.allowed?.(book) ?? (() => true) };
+  if (cache?.book !== book) cache = { book, ok: ctx.media.run.allowed(book) };
   return cache.ok;
 }
 export function installSteps(ctx) {
@@ -29,10 +28,10 @@ export function installSteps(ctx) {
 export function docks(ctx, book, mode = ctx.transport.mode, fold = book === ctx.current) {
   if (mode === 'comic') return () => false;
   const ok = allowed(ctx, book),
-    run = ctx.media?.run;
+    run = ctx.media.run;
   return (i) => {
     const pg = book.pages[i];
-    return !!run?.playable(pg) && ok(pg) && !(fold && ctx.fold.hidden(i));
+    return run.playable(pg) && ok(pg) && !(fold && ctx.fold.hidden(i));
   };
 }
 // 这一帧的几何（书坐标的中线）：中线范围 lo..hi 与停靠媒体的停靠点；版面还没排好时为 null。
@@ -60,7 +59,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
   const own = auto ? 'auto' : 'walk', // 运动器的 owner
     by = auto ? 'scroll' : 'walk', // 播放器的 by
     motion = ctx.motion,
-    run = () => ctx.media?.run;
+    run = () => ctx.media.run;
   let prev = null,
     quiet = 0,
     moves = null,
@@ -69,7 +68,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     arriving = null, // 正在滑向的媒体页序号
     eager = false, // W / S 滑动中按下的：到位后不停留
     shifted = false; // W / S 停留中被别人挪过位置
-  const last = (geo) => (landed?.book === geo.book && ctx.media?.focus()?.i === landed.i ? landed.i : null);
+  const last = (geo) => (landed?.book === geo.book && ctx.media.focus()?.i === landed.i ? landed.i : null);
   // 落到第 r.i 页的媒体：先落焦再滑到它居中处（运动器；不需要滑时直接到位）。
   function reach(geo, r, now = performance.now()) {
     const book = geo.book,
@@ -103,12 +102,12 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     }
     if (book !== ctx.current) return;
     const page = book.pages[i],
-      play = ctx.transport.mode !== 'comic' && (auto || !run()?.busy?.());
+      play = ctx.transport.mode !== 'comic' && (auto || !run().busy());
     on = { book, i, page, since: now, until: auto || eager ? now : now + DWELL, play: auto && play };
     eager = false;
     shifted = false;
     leave = null;
-    if (play) run()?.play(page, by, true); // 新落到的：有折叠规则时从头（或第一个区段）开始
+    if (play) run().play(page, by, true); // 新落到的：有折叠规则时从头（或第一个区段）开始
   }
   // 从停着的第 i 页接着走：紧挨的停靠媒体（影音模式：方向上的下一个停靠媒体）就滑过去，否则从这里滚出去（离开它的页之前不吸回）。
   function depart(geo, i, now) {
@@ -124,7 +123,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
   }
   // 自动滚动停着的媒体：播完、播不了、被滚出视窗就接着走，在视窗里被别处暂停即停止运行，单文件循环重播。
   function watch(now, book) {
-    const s = run()?.state(on.page) ?? 'away';
+    const s = run().state(on.page) ?? 'away';
     if (s === 'playing' || (s === 'wait' && now - on.since < WAIT)) return;
     if (s === 'paused') return stopped();
     after(s, now, book);
@@ -132,7 +131,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
   function after(s, now, book) {
     if (s === 'done' && ctx.transport.loop === 'file') {
       on.since = now;
-      return run()?.play(on.page, by);
+      return run().play(on.page, by);
     }
     const i = on.i;
     on = null;
@@ -232,7 +231,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     // 媒体播完（窗口在后台时没有动画帧，由事件接着走）。
     ended(page) {
       if (!on?.play || on.page !== page) return;
-      after(run()?.state(page) === 'failed' ? 'failed' : 'done', performance.now(), ctx.current);
+      after(run().state(page) === 'failed' ? 'failed' : 'done', performance.now(), ctx.current);
     },
     // 滑到 y（书坐标的视窗顶部，循环回书首），滑动期间不推进。
     go(y) {
@@ -276,7 +275,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     hold(i) {
       const book = ctx.current;
       on = { book, i, page: book.pages[i], since: performance.now(), until: 0, play: true };
-      run()?.play(on.page, by);
+      run().play(on.page, by);
     },
     get playing() {
       return on?.play ? on.page : null;

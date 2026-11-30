@@ -147,7 +147,7 @@ export function install(ctx) {
   });
   tips();
   ctx.on('lang', tips);
-  ctx.prefs?.sync('edgeTop');
+  ctx.prefs.sync('edgeTop');
   ctx.settings.push({
     id: 'edgeTop',
     group: 'toolbar',

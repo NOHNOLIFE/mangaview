@@ -2,6 +2,7 @@
 // 内容与导航由各自的 hooks 提供（overview-pages.mjs、overview-marks.mjs）。
 import { viewButton, modeOf } from '../ui/viewmode.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
+import { openDialog } from '../ui/dom.mjs';
 const ACTS = {
   arrowleft: 'left',
   a: 'left',
@@ -109,7 +110,6 @@ export function install(ctx) {
     q.autocomplete = 'off';
     q.spellcheck = false;
     find.append(ctx.icon('search'), q);
-    clear.type = 'button';
     none.hidden = true;
     none.append(noneText, clear);
     clear.onclick = () => {
@@ -143,7 +143,7 @@ export function install(ctx) {
       },
       is: (e) => plain(e) && keys.includes(e.key.toLowerCase()),
       open(quiet = false) {
-        if (dialog.open || document.querySelector('dialog[open]')) return false;
+        if (dialog.open || openDialog()) return false;
         q.value = '';
         kinds.clear();
         syncKinds(); // 搜索词和类型只在一次打开期间有效（关闭后立即重新打开时 close 事件可能还没到）

@@ -80,10 +80,10 @@ export function motion(ctx) {
     view.goal = null;
     view.follow();
     if (why) {
-      if (s.focus != null) ctx.media?.land?.(-1);
+      if (s.focus != null) ctx.media.land(-1);
       s.cancel?.(why);
     } else {
-      if (s.focus != null) ctx.media?.land?.(s.focus);
+      if (s.focus != null) ctx.media.land(s.focus);
       s.done?.();
     }
   }
@@ -160,7 +160,7 @@ export function motion(ctx) {
         slide = null; // 被接管：落焦由新的运动重新设
         cancelAnimationFrame(frame);
         frame = 0;
-        if (was.focus != null && focus == null) ctx.media?.land?.(-1);
+        if (was.focus != null && focus == null) ctx.media.land(-1);
         was.cancel?.('taken');
       }
       stopFling();
@@ -169,7 +169,7 @@ export function motion(ctx) {
       slide = s;
       view.goal = s.y;
       view.follow();
-      if (focus != null) ctx.media?.land?.(focus, s.y);
+      if (focus != null) ctx.media.land(focus, s.y);
       if (instant || fresh || plan === 'jump' || view.single || calm?.matches || document.hidden) {
         put(s.y, owner);
         v = 0;

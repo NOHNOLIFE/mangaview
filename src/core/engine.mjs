@@ -160,6 +160,8 @@ export function chained(stops, i, skip = new Set(), dir = 1) {
 // 停靠媒体由调用方给出（能播放、按影音折叠模式的规则应播、没有被折叠）。停在媒体上之后：W / S 停留 DWELL 毫秒后仍按住就接着走，
 // 自动滚动等它播完再走；接着走时紧挨的下一页（dir 方向）也是停靠媒体就滑到它（chained），否则从居中处滚出去，离开它的页之前不再吸回（leave）。
 export const DWELL = 600;
+// 自动滚动（长条与单文件模式）等媒体开始播放的上限，毫秒（挂源、读元数据另有超时，这里只防万一）。
+export const WAIT = 30000;
 // 中线停在哪个媒体上：last（上次落到的页序号）的停靠点仍在中线上时是它（书首、书尾几个媒体夹在同一处时分得清），
 // 否则是中线所在、停靠点就在中线上的媒体页；都不是为 null。
 export function parked(stops, c, last = null) {

@@ -35,7 +35,7 @@ import {
   arrange,
   LOOPS,
 } from '../core/control.mjs';
-import { make, icon } from '../ui/dom.mjs';
+import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
 import { morePop, hoverPop } from '../ui/hoverpop.mjs';
@@ -111,7 +111,6 @@ export function install(ctx) {
   const { main, t, fmt } = ctx;
   const T = () => ctx.transport,
     M = () => ctx.media;
-  const dialog = () => document.querySelector('dialog[open]');
 
   // ---- DOM：#controlbar 是弹出层，内含文件栏的行容器与三区那一行。
   const bar = make('div');
@@ -135,7 +134,6 @@ export function install(ctx) {
   const btns = {};
   function btn(id, name, label, action, cls = '') {
     const b = make('button', 'cb-btn ' + cls);
-    b.type = 'button';
     b.dataset.id = id;
     b.append(icon(name));
     b.label = label;
@@ -143,11 +141,6 @@ export function install(ctx) {
     btns[id] = b;
     return b;
   }
-  const setIcon = (b, name) => b.querySelector('use').setAttribute('href', '#i-' + name);
-  const setLabel = (b, text) => {
-    if (b.title !== text) b.title = text;
-    if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text);
-  };
   const labelOf = (b) => (typeof b.label === 'function' ? b.label() : t(b.label));
   const pressed = (b, on) => b.setAttribute('aria-pressed', String(!!on));
   const sep = () => {
@@ -235,14 +228,13 @@ export function install(ctx) {
   };
   // 图片区段只在文件名正序下有效（ctx.marks.sectionable，marks/ 提供；没有时按有效处理）。无效时图片开关不用原生 disabled
   // （它吞掉悬停与点击）：aria-disabled + 变暗，提示写原因（ctx.marks.sectionHint，没有时用 cbNameOnly），点击弹出同一句提示、不切换。
-  const sectionable = () => !ctx.current || (ctx.marks?.sectionable?.(ctx.current) ?? true);
-  const nameOnlyHint = () => ctx.marks?.sectionHint?.(ctx.current) || t('cbNameOnly');
+  const sectionable = () => !ctx.current || (ctx.marks.sectionable?.(ctx.current) ?? true);
+  const nameOnlyHint = () => ctx.marks.sectionHint?.(ctx.current) || t('cbNameOnly');
   const sections = btn('sections', 'sections', () => t(anySec() ? 'cbSecExit' : 'cbSections'), null, 'cb-secs'),
     secPop = make('div', 'cb-pop cb-sec-pop'),
     secItems = SECS.map(([id, name, label, get, set, tip]) => {
       const b = make('button', 'cb-btn cb-sec-item'),
         check = icon('check');
-      b.type = 'button';
       b.dataset.id = id;
       check.classList.add('pick-check');
       b.append(icon(name), check);
@@ -255,7 +247,6 @@ export function install(ctx) {
     }),
     secSep = sep(),
     secExit = make('button', 'cb-btn cb-sec-exit');
-  secExit.type = 'button';
   secExit.dataset.id = 'secExit';
   secExit.append(icon('fold-exit'));
   secExit.addEventListener('click', exitSecs);
@@ -313,7 +304,7 @@ export function install(ctx) {
   const volDial = volumeDial(ctx);
   btns.volume = volDial.button;
   // 字幕：作用于文件栏显示的那个媒体（ctx.media.target()），开关与选择菜单用字幕模块登记的同一份控件（ctx.player.add 的 'subs'）。
-  const subsControl = () => ctx.player?.controls().find((x) => x.id === 'subs');
+  const subsControl = () => ctx.player.controls().find((x) => x.id === 'subs');
   const subsTarget = () => {
     const p = M()?.target?.()?.player ?? null;
     return p && p.state !== 'failed' ? p : null;
@@ -382,7 +373,7 @@ export function install(ctx) {
   }
   function syncBooks() {
     const o = others(),
-      scoped = !!ctx.filtering?.();
+      scoped = !!ctx.filtering();
     for (const b of [prevBook, nextBook]) {
       b.disabled = !o;
       b.classList.toggle('scoped', scoped);
@@ -541,12 +532,12 @@ export function install(ctx) {
   });
   document.addEventListener('pointermove', (e) => {
     const mouse = e.pointerType === 'mouse' && !e.buttons;
-    const low = mouse && ctx.current && nearBottom(e) && !showing() && !dialog() && ctx.get('edgeBottom', true);
+    const low = mouse && ctx.current && nearBottom(e) && !showing() && !openDialog() && ctx.get('edgeBottom', true);
     if (!low) cancel();
     else if (!showTimer)
       showTimer = setTimeout(() => {
         showTimer = 0;
-        if (ctx.current && !dialog()) show(true, true);
+        if (ctx.current && !openDialog()) show(true, true);
       }, DWELL);
     if (showing() && e.pointerType === 'mouse' && !docked()) {
       if (bar.contains(e.target)) auto = true;
@@ -564,7 +555,7 @@ export function install(ctx) {
   });
   // ---- 固定：停靠在阅读区底部常显，阅读区让出它的高度（--cbpin）。
   const PIN = 'cbPin';
-  ctx.prefs?.add(PIN);
+  ctx.prefs.add(PIN);
   let pinned = ctx.get(PIN, false) === true,
     isDocked = false;
   const docked = () => isDocked;
@@ -605,7 +596,7 @@ export function install(ctx) {
     if (!ctx.atEnd()) ctx.toEnd();
   };
   texts();
-  ctx.prefs?.sync('edgeBottom');
+  ctx.prefs.sync('edgeBottom');
   ctx.settings.push({
     id: 'edgeBottom',
     group: 'toolbar',
@@ -615,6 +606,6 @@ export function install(ctx) {
     set: (v) => ctx.put('edgeBottom', !!v),
   });
   // show(是否显示)：按 T 时与工具栏一起开关（keys.mjs；固定时不收起）；fileRow：文件栏的行容器；showing()：总控栏是否显示；
-  // pinned()：是否开着「固定」；pin(开关)：固定 / 取消（派发 'controlbar'（是否显示, 'pin')）；docked()：是否正停靠在底部（固定且不在视频全屏）。
-  ctx.controlBar = { show: (on) => show(!!on), fit, fileRow, showing, pinned: () => pinned, pin, docked };
+  // pinned()：是否开着「固定」；pin(开关)：固定 / 取消（派发 'controlbar'（是否显示, 'pin')）。
+  ctx.controlBar = { show: (on) => show(!!on), fileRow, showing, pinned: () => pinned, pin };
 }

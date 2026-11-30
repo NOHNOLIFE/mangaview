@@ -122,7 +122,6 @@ export function install(ctx) {
     for (let j = a; j < a + shown; j++) strip.append(cell(book, book.pages[j]));
     const more = ctx.make('span', 'fold-more', n > shown ? '+' + (n - shown) : '');
     const exit = ctx.make('button', 'fold-exit');
-    exit.type = 'button';
     exit.dataset.nodrag = '';
     exit.append(ctx.icon('unfold'), ctx.make('span', null, ctx.t('foldExit')));
     exit.onclick = () => ctx.fold.exit();
@@ -174,8 +173,8 @@ export function install(ctx) {
         pageKey(book, page),
       );
     } else {
-      c.append(ctx.mediaTile?.(page) ?? ctx.icon(kind === 'video' ? 'film' : 'music'));
-      if (kind === 'video') ctx.frames?.show?.(c, book, page, true);
+      c.append(ctx.mediaTile(page) ?? ctx.icon(kind === 'video' ? 'film' : 'music'));
+      if (kind === 'video') ctx.frames.show(c, book, page, true);
     }
     return c;
   }
@@ -184,7 +183,7 @@ export function install(ctx) {
   function anchorNow() {
     const a = view.anchor();
     if (a || !view.folded || !ctx.current) return a;
-    const f = ctx.media?.focus?.();
+    const f = ctx.media.focus();
     if (f?.book === ctx.current && f.page && !view.folded.hide[f.i]) return { name: f.page.name, f: 0.5 };
     const s = view.panes[0].starts;
     if (s.length !== ctx.current.pages.length + 1) return null;
@@ -198,7 +197,7 @@ export function install(ctx) {
     const old = view.folded,
       s = view.panes[0].starts,
       n = book.pages.length,
-      focus = ctx.media?.focus?.();
+      focus = ctx.media.focus();
     let anchor, i;
     if (focus?.book === book && focus.i >= 0 && !old?.hide[focus.i] && s.length === n + 1) {
       i = focus.i;
@@ -258,7 +257,6 @@ export function install(ctx) {
   const note = ctx.make('div', 'fold-note'),
     noteText = ctx.make('p', 'fold-note-text'),
     noteExit = ctx.make('button', 'fold-note-exit');
-  noteExit.type = 'button';
   noteExit.onclick = () => ctx.fold.exit();
   note.id = 'foldNote';
   note.hidden = true;

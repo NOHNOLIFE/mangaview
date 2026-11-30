@@ -3,7 +3,7 @@
 // 混合在图片上匀速滚动（stepSpeed：650 px/s × 总控的滚动速率）、中线进入停靠媒体即带着当前速度滑到它居中处、落焦并播放（'walk'），
 // 影音朝方向滑到下一个停靠媒体）；停留 DWELL 后仍按住就接着走（紧挨的媒体滑过去，图片从居中处滚出去），不等播完；松开后滑完、播完都不自动切。
 // 按下时已停在媒体上则不停留、直接接着走；滑动中再按：接着滑向下一个（见 autoscroll.mjs）。位置经运动器（ctx.motion）写入，书坐标（超长的书窗口化）。
-import { $, main, shelf, safe, showing } from '../ui/dom.mjs';
+import { $, main, shelf, safe, showing, openDialog } from '../ui/dom.mjs';
 import { books } from '../core/books.mjs';
 import { current, step, flush } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
@@ -30,13 +30,13 @@ function cancelPage() {
   const p = pageHold;
   if (!p) return;
   clearTimeout(p.fire);
-  if (p.done) ctx.pageHold?.stop?.();
+  if (p.done) ctx.pageHold.stop();
   pageHold = null;
 }
 // 翻屏（A / D / ← / → 短按）：滑过去，不瞬移（tap.mjs turnTo）；翻过去之后有视频进入播放范围时，这一次直接落在该视频居中处（位置由 ctx.media.align 算出），
 // 否则照常翻一屏；滑动中再按，从正在滑向的位置再翻一屏、接着滑过去（不再对齐）；单文件模式下是翻页（screenStep）。
 function turn(d) {
-  const to = ctx.single?.active || turnTarget() != null ? null : ctx.media?.align?.(d, screenSpan());
+  const to = ctx.single.active || turnTarget() != null ? null : ctx.media.align(d, screenSpan());
   if (to == null) return screenStep(d);
   turnTo(to);
 }
@@ -45,7 +45,7 @@ function startHold(code, d) {
   if (hold === code) return;
   stop();
   hold = code;
-  const w = walker(ctx, { dir: d, speed: () => stepSpeed(ctx.transport?.scrollRate) });
+  const w = walker(ctx, { dir: d, speed: () => stepSpeed(ctx.transport.scrollRate) });
   w.press();
   const loop = (now) => {
     frame = requestAnimationFrame(loop);
@@ -75,7 +75,7 @@ export function install(c) {
       if (!e.repeat) shelf.close();
       return;
     }
-    if (document.querySelector('dialog[open]')) return;
+    if (openDialog()) return;
     if (e.key === 'Escape') {
       showBar(false);
       if (!pinned) preview(false);
@@ -113,7 +113,7 @@ export function install(c) {
     if (['s', 'arrowdown', 'w', 'arrowup'].includes(k)) {
       e.preventDefault();
       const d = ['w', 'arrowup'].includes(k) ? -1 : 1;
-      if (ctx.single?.active) flip(d, e.repeat);
+      if (ctx.single.active) flip(d, e.repeat);
       else startHold(e.code, d);
       return;
     }
@@ -124,7 +124,7 @@ export function install(c) {
       const p = (pageHold = { code: e.code, d: ['a', 'arrowleft'].includes(k) ? -1 : 1, done: false });
       p.fire = setTimeout(() => {
         p.done = true;
-        ctx.pageHold?.start?.(p.d);
+        ctx.pageHold.start(p.d);
       }, HOLD_LONG);
       return;
     }
@@ -134,7 +134,7 @@ export function install(c) {
     if (k === 'home') toStart();
     else if (k === 'end') toEnd();
     else if (k === 'delete') safe(remove)(current);
-    else if (ctx.single?.active)
+    else if (ctx.single.active)
       flip(k === 'pageup' ? -1 : 1); // 单文件模式：上一个 / 下一个文件
     else step(k === 'pageup' ? -1 : 1);
   });

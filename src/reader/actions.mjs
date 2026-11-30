@@ -61,7 +61,7 @@ export const actions = {
 };
 // 可以输入文字的元素：保留系统右键菜单（粘贴、拼写检查等）。
 const TEXT_INPUT = /^(?:|text|search|url|email|tel|password|number)$/;
-export const editable = (el) =>
+const editable = (el) =>
   !!el &&
   (el.isContentEditable ||
     el.localName === 'textarea' ||

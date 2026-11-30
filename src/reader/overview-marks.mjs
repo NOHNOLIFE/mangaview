@@ -51,7 +51,7 @@ export function install(ctx, { sheet, sheets }) {
       all = groups.map(({ book, items }) => ({
         book,
         items,
-        ents: ctx.marks?.entries(items) ?? items.map((x) => ({ x, end: false })),
+        ents: ctx.marks.entries(items) ?? items.map((x) => ({ x, end: false })),
       }));
       hays.clear();
       const start = prefer ?? sm().start();
@@ -109,7 +109,7 @@ export function install(ctx, { sheet, sheets }) {
       pick(msel);
     },
     cleanup() {
-      ctx.fileCard?.hide();
+      ctx.fileCard.hide();
       cancelAnimationFrame(mframe);
       mframe = 0;
       vg.clear();
@@ -128,7 +128,7 @@ export function install(ctx, { sheet, sheets }) {
     if (h != null) return h;
     const file = (i) => (i >= 0 && book.pages[i] ? shownName(book.pages[i]) : '');
     h = norm(
-      [ctx.title(book), book.title ?? '', file(x.i), x.bm.end ? file(x.e) : '', ctx.marks?.name(book, x.bm) ?? ''].join(
+      [ctx.title(book), book.title ?? '', file(x.i), x.bm.end ? file(x.e) : '', ctx.marks.name(book, x.bm) ?? ''].join(
         ' ',
       ),
     );
@@ -158,7 +158,7 @@ export function install(ctx, { sheet, sheets }) {
       const own = new Map(); // 本组里各书签的序号（区段书签那一项沿用它起点的）
       for (const x of items) if (!pass || pass.has(x)) own.set(x.bm.id, ++count);
       const list = pass ? ents.filter((e) => pass.has(e.x)) : ents,
-        hide = ctx.marks?.hides?.(book),
+        hide = ctx.marks.hides?.(book),
         tiles = hide && list.some(hide) ? ctx.marks.folds(list, hide) : list;
       gl.push({ book, n: tiles.length });
       for (const e of tiles) {
@@ -255,7 +255,7 @@ export function install(ctx, { sheet, sheets }) {
       node.classList.toggle('mate', !!mateId && !node.dataset.fold && node.dataset.id === mateId);
     },
     keep: () => [msel],
-    drop: (node) => ctx.marks?.release?.(node),
+    drop: (node) => ctx.marks.release?.(node),
   });
   function item(m) {
     if (m.fold) {
@@ -289,7 +289,7 @@ export function install(ctx, { sheet, sheets }) {
       artFit(book);
     }
     // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型角标、区段标记、名称（bookmarks.mjs）。
-    ctx.marks?.face(node, img, book, x, end);
+    ctx.marks.face(node, img, book, x, end);
     // 铅笔按钮：就地重命名（与 F2 相同）。
     node.append(ctx.iconButton('pencil', t('bmRename'), () => rename(node), 'bm-ren'));
     return node;
@@ -300,8 +300,8 @@ export function install(ctx, { sheet, sheets }) {
       ctx.title(book) +
         ' · ' +
         (end
-          ? t('secEnd') + ' · ' + (ctx.marks?.where(book, x, true) ?? fmt('bmPage', { n: x.e + 1 }))
-          : (ctx.marks?.where(book, x) ?? fmt('bmPage', { n: x.i + 1 })) + (x.bm.end ? ' · ' + t('secStart') : '')),
+          ? t('secEnd') + ' · ' + (ctx.marks.where(book, x, true) ?? fmt('bmPage', { n: x.e + 1 }))
+          : (ctx.marks.where(book, x) ?? fmt('bmPage', { n: x.i + 1 })) + (x.bm.end ? ' · ' + t('secStart') : '')),
     );
   }
   // 重命名选中的书签（F2 或铅笔按钮），改完后同一书签的两项都更新名称；焦点回到列表。改名期间这一格不回收（ui/vgrid.mjs）。
@@ -433,10 +433,10 @@ export function install(ctx, { sheet, sheets }) {
     const i = x ? (end ? x.e : x.i) : -1,
       page = i >= 0 ? m.book.pages[i] : null;
     if (node && page && pageKind(page) !== 'image')
-      ctx.fileCard?.show(node, { book: m.book, page, mark: { id: x.bm.id, end } });
-    else ctx.fileCard?.hide();
+      ctx.fileCard.show(node, { book: m.book, page, mark: { id: x.bm.id, end } });
+    else ctx.fileCard.hide();
   }
-  body.addEventListener('pointerleave', () => ctx.fileCard?.hide());
+  body.addEventListener('pointerleave', () => ctx.fileCard.hide());
   // 区段书签那一项跳到区段书签；折叠块跳到这一串的第一个书签（正文落在对应的折叠行上）。
   function pick(i) {
     const m = marks[i],

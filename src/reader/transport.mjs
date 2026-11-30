@@ -15,11 +15,7 @@
 //   切换模式（以及折叠模式开关）即停止自动滚动（折叠变化，reader/fold.mjs），所以运行中不会换驱动器。
 // - 任何状态变化派发 ctx.emit('transport', 字段名, 是否本窗口的操作)。
 import { modeOf, rateOf, loopOf } from '../core/control.mjs';
-import { pageKind } from '../core/model.mjs';
 import { install as folding } from './fold.mjs';
-
-// 书里有没有图片（漫画模式只滚图片）。
-export const hasImages = (book) => !!book?.pages.some((pg) => pageKind(pg) === 'image');
 
 // 字段 → 偏好键名与读入时的归一化。
 const FIELDS = {
@@ -77,7 +73,6 @@ export function install(ctx) {
     }
     active = name;
     const ok = d.start() !== false;
-    if (ok) active = name;
     running(ok);
     return ok;
   }
@@ -111,10 +106,6 @@ export function install(ctx) {
     },
     get running() {
       return state.running;
-    },
-    // 当前模式实际使用的驱动器名（尚未登记的模式为 'media'）。
-    get driver() {
-      return effective();
     },
     setMode: (m) => set('mode', m),
     setScrollRate: (x) => set('scrollRate', x),

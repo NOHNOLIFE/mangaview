@@ -94,7 +94,7 @@ export function install(ctx) {
   ctx.on('lang', pvSync);
   // 缩略图栏里的视频、音频：悬停 / 聚焦时显示文件详情框（media/filecard.mjs），取代提示；浮出的缩略图栏淡入完成后才弹。
   const nav = document.getElementById('preview');
-  ctx.fileCard?.attach(
+  ctx.fileCard.attach(
     nav,
     (target) => {
       const node = target.closest('.page'),

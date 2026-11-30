@@ -116,9 +116,9 @@ export function readingList() {
   return ctx.orderBooks([...books.values()].filter((b) => inList(b, list) && !expired(b) && ctx.matchFilter(b)));
 }
 // 上一本 / 下一本按钮此刻会切到的书（与 step 同一规则；没有可切的书、或只会切回自己时为 null）。保险区的小封面用它。
-export function neighbor(d) {
+function neighbor(d) {
   if (!current) return null;
-  const next = ctx.fold?.on ? ctx.fold.next(d) : stepBook(readingList(), current, d, ctx.orderBooks);
+  const next = ctx.fold.on ? ctx.fold.next(d) : stepBook(readingList(), current, d, ctx.orderBooks);
   return next && next !== current ? next : null;
 }
 // 正文首尾的保险区（view.mjs 的「保险区」）：顶部中间是书名（单行，过长省略末尾，同作品名的规则；完整书名在提示里），底部中间是「已看完」；
@@ -128,7 +128,6 @@ function zone(el, book, which) {
   const side = (d) => {
     const b = neighbor(d),
       btn = ctx.make('button', 'zone-book ' + (d < 0 ? 'prev' : 'next'));
-    btn.type = 'button';
     btn.dataset.nodrag = '';
     if (!b) {
       btn.classList.add('none'); // 不显示，仍占位
@@ -156,7 +155,7 @@ function zone(el, book, which) {
 // 有折叠规则生效（ctx.fold.on，reader/fold.mjs）时只在符合的书（ctx.fold.fits）之间切换，到头回绕；
 // 找不到别的书（其余的书都被整本折叠）时弹确认框「是否退出折叠模式」，确认即退出折叠（不切书）。
 export async function step(d) {
-  if (ctx.fold?.on) {
+  if (ctx.fold.on) {
     const next = ctx.fold.next(d);
     if (next) select(next);
     else if (await ctx.confirm(t('foldOthers'), { ok: t('foldExit') })) ctx.fold.exit();

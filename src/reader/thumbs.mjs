@@ -363,13 +363,13 @@ export function installFrames(ctx) {
   addEventListener('focus', () => {
     checked.clear();
   });
-  const markKey = (book, m) => ctx.marks?.thumbKey?.(book, m) ?? book.id + ':bm:' + m.id;
+  const markKey = (book, m) => ctx.marks.thumbKey?.(book, m) ?? book.id + ':bm:' + m.id;
   const idle = (ms = 1000) =>
     new Promise((r) =>
       window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: ms }) : setTimeout(r, 100),
     );
-  const playing = () => (ctx.player?.list?.() ?? []).some((p) => p.state === 'ready' && !p.el.paused);
-  const reading = () => !!ctx.view.busy?.();
+  const playing = () => (ctx.player.list() ?? []).some((p) => p.state === 'ready' && !p.el.paused);
+  const reading = () => !!ctx.view.busy();
   // ---- 截帧的排程（见上）：jobs 里每项 {rank, fn, ok, no, signal}；drain 串行执行。
   const jobs = [];
   let draining = false,

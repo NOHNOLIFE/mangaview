@@ -61,7 +61,6 @@ export function install(ctx) {
     bar.setAttribute('role', 'status');
     bar.popover = 'manual';
     const now = make('button', 'primary');
-    now.type = 'button';
     now.append(icon('refresh'), make('span'));
     now.onclick = () => {
       now.disabled = true;
