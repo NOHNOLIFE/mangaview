@@ -48,9 +48,9 @@ export function install(ctx) {
   });
   // 显示模式、筛选面板展开状态和当前筛选条件随「还原默认设置」重置；预设（shelfPresets、shelfSets）和最近用过的标签（recentTags）是用户数据，保留。
   // 显示模式 shelfDisplay（全图显示 / 填充 / 瀑布流，默认填充）。
-  ctx.prefs.add('shelfDisplay');
-  ctx.prefs.add('shelfView'); // 当前在书架还是书库
-  ctx.prefs.add('shelfPanel');
+  ctx.prefs.add('shelfDisplay', 'fill');
+  ctx.prefs.add('shelfView', 'shelf'); // 当前在书架还是书库
+  ctx.prefs.add('shelfPanel', false);
   ctx.prefs.add('shelfFilter');
   // S：子模块之间共享的状态与函数。状态：view 当前列表、shown 显示中的书、activeId 选中的卡片、viewMode 显示模式、
   // picked 多选中的书、F 筛选条件、presets 搜索预设的存取（presetstore.mjs）；
@@ -91,7 +91,7 @@ export function install(ctx) {
       draw(soonReason);
     });
   };
-  S.view = get('shelfView', 'shelf');
+  S.view = get('shelfView');
   if (!['shelf', 'library', 'all'].includes(S.view)) S.view = 'shelf';
   // 阅读列表（reader/session.mjs 的 readingList）按当前选中的页签；选中「过期书籍」时沿用之前选中的页签（lastList）。
   // 页签的选择与 shelfView 偏好一样各窗口独立，最后选中的书架 / 书库 / 全部作为下次启动的值。

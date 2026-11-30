@@ -92,7 +92,7 @@ export function install(ctx, S) {
   };
   const pref = {};
   for (const [field, [key, norm]] of Object.entries(FIELDS)) {
-    pref[field] = norm(get(key, null));
+    pref[field] = norm(get(key));
     ctx.prefs.sync(key, (v) => setPref(field, v, false));
   }
   function setPref(field, value, local = true) {

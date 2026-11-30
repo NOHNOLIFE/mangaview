@@ -42,9 +42,9 @@ const grip = $('grip');
 export function install(c) {
   ctx = c;
   toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
-  ctx.prefs.add('preview'); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
-  ctx.prefs.add('width');
-  pinned = get('preview', false);
+  ctx.prefs.add('preview', false); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
+  ctx.prefs.add('width', 190);
+  pinned = get('preview');
   edgeReveal(ctx, {
     side: 'right',
     dwell: SIDE_DWELL,
@@ -66,7 +66,7 @@ export function install(c) {
   $('panel').onpointerleave = () => {
     if (!pinned && !resizing) preview(false);
   };
-  setWidth(get('width', 190));
+  setWidth(get('width'));
   grip.onpointerdown = (e) => {
     if (e.button !== 0) return;
     resizing = true;

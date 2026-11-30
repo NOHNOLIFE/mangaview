@@ -223,7 +223,7 @@ export function install(ctx) {
       after: () => later(),
     });
     const { head, line } = bar;
-    let mode = pinMode(ctx.get(PIN, null));
+    let mode = pinMode(ctx.get(PIN));
     // 「固定」：三段的轮换按钮（PINS 的顺序），在标题行右端。
     const pinCycle = cycle({
       id: 'pin',

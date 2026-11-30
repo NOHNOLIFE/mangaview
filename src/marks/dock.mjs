@@ -238,9 +238,9 @@ export function install(ctx, S) {
   });
   dock.addEventListener('contextmenu', (e) => e.preventDefault());
   // 与右侧缩略图栏相同：默认不常驻，鼠标贴近左缘稍作停留即浮动弹出，离开后淡出收起；常驻时停靠在左侧，正文让出宽度。
-  ctx.prefs.add('shelfmarks'); // 布局类偏好：书架书签栏是否常驻、宽度，各窗口各用各的
-  ctx.prefs.add('shelfmarksWidth');
-  let pinned = ctx.get('shelfmarks', false) === true;
+  ctx.prefs.add('shelfmarks', false); // 布局类偏好：书架书签栏是否常驻、宽度，各窗口各用各的
+  ctx.prefs.add('shelfmarksWidth', 260);
+  let pinned = ctx.get('shelfmarks') === true;
   const pressed = () =>
     document.querySelector('#bar [data-act="shelfmarks"]')?.setAttribute('aria-pressed', String(pinned));
   // later：安装时先只定好开合状态，格子等其他模块（如封面 ctx.coverBg）都装好后再建（复用的格子不会再补画）。
@@ -287,7 +287,7 @@ export function install(ctx, S) {
       atEdge('left', e) &&
       !ctx.showing(dock) &&
       !openDialog() &&
-      ctx.get('edgeLeft', true);
+      ctx.get('edgeLeft');
     if (!near) cancelEdge();
     else if (!edgeTimer)
       edgeTimer = setTimeout(() => {
@@ -323,7 +323,7 @@ export function install(ctx, S) {
     document.documentElement.style.setProperty('--sm-w', w + 'px');
     return w;
   };
-  width(ctx.get('shelfmarksWidth', 260));
+  width(ctx.get('shelfmarksWidth'));
   let resizing = false;
   dockGrip.onpointerdown = (e) => {
     if (e.button !== 0) return;

@@ -36,7 +36,7 @@ const CACHE = 32,
 
 export function install(ctx) {
   const { t, make, icon, get, put } = ctx;
-  let on = get('subs', true) !== false;
+  let on = get('subs') !== false;
   const cache = new Map(), // 书 id、页名、字幕文件名 → {stamp,cues}，最近用过的在末尾
     state = new WeakMap(), // 播放器 → {box,cue,file,cues,loading,token,frame,sig}
     failed = new Set(), // 本次会话已提示过读不到的字幕
@@ -274,10 +274,14 @@ export function install(ctx) {
     for (const p of ctx.player.list()) show(p);
     ctx.player.refresh();
   }
-  ctx.prefs.sync('subs', (v) => {
-    on = v !== false;
-    apply();
-  });
+  ctx.prefs.sync(
+    'subs',
+    (v) => {
+      on = v !== false;
+      apply();
+    },
+    true,
+  );
   const control = {
     id: 'subs',
     icon: 'subtitles',

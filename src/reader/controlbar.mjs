@@ -518,7 +518,7 @@ export function install(ctx) {
   edgeReveal(ctx, {
     side: 'bottom',
     dwell: DWELL,
-    allow: () => !!ctx.current && !showing() && !openDialog() && ctx.get('edgeBottom', true),
+    allow: () => !!ctx.current && !showing() && !openDialog() && ctx.get('edgeBottom'),
     near: nearBottom,
     open: () => show(true, true),
   });
@@ -529,8 +529,8 @@ export function install(ctx) {
   });
   // ---- 固定：停靠在阅读区底部常显，阅读区让出它的高度（--cbpin）。
   const PIN = 'cbPin';
-  ctx.prefs.add(PIN);
-  let pinned = ctx.get(PIN, false) === true,
+  ctx.prefs.add(PIN, false);
+  let pinned = ctx.get(PIN) === true,
     isDocked = false;
   const docked = () => isDocked;
   function dock() {

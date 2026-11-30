@@ -91,13 +91,17 @@ export function install() {
   note.textContent = t('secSortNote');
   $('sortList').after(note);
   for (const b of $('sortList').children) b.dataset.mode = b.dataset.sort;
-  prefs.sync('defaultSort', (value) => {
-    if (!value?.mode) return;
-    defaultSort = value;
-    if (sortOptions.open) showSortChoices();
-    if (current && folderSort(current) === null && needsSort(current, defaultSort)) safe(arrange)(current);
-  });
-  defaultSort = get('defaultSort', { mode: 'nameAsc', revision: 0 });
+  prefs.sync(
+    'defaultSort',
+    (value) => {
+      if (!value?.mode) return;
+      defaultSort = value;
+      if (sortOptions.open) showSortChoices();
+      if (current && folderSort(current) === null && needsSort(current, defaultSort)) safe(arrange)(current);
+    },
+    { mode: 'nameAsc', revision: 0 },
+  );
+  defaultSort = get('defaultSort');
   sortScope.onchange = showSortChoices;
   sortOptions.onclick = safe(async (e) => {
     const scope = e.target.closest('[data-scope]');

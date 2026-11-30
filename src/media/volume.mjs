@@ -6,18 +6,26 @@ export function install(ctx, S) {
   const { get, put } = ctx;
   // ---- 统一音量：全应用一套音量和静音，所有媒体共用；设置类偏好，跨窗口即时同步，去抖保存。
   const level = (v) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(1, Math.max(0, +v)) : 1);
-  S.volume = level(get('volume', 1));
-  S.muted = !!get('muted', false);
   let saveTimer = 0;
   ctx.prefs
-    .sync('volume', (v) => {
-      S.volume = level(v ?? 1);
-      applyVolume();
-    })
-    .sync('muted', (v) => {
-      S.muted = !!v;
-      applyVolume();
-    });
+    .sync(
+      'volume',
+      (v) => {
+        S.volume = level(v ?? 1);
+        applyVolume();
+      },
+      1,
+    )
+    .sync(
+      'muted',
+      (v) => {
+        S.muted = !!v;
+        applyVolume();
+      },
+      false,
+    );
+  S.volume = level(get('volume'));
+  S.muted = !!get('muted');
   function applyVolume() {
     for (const p of S.all()) {
       p.el.volume = S.volume;

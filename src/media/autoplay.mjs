@@ -48,7 +48,7 @@ export function install(ctx, S) {
     }
   }
   let settleTimer = 0;
-  const allowed = () => get('autoplay', false) === true && ctx.transport.mode !== 'comic';
+  const allowed = () => get('autoplay') === true && ctx.transport.mode !== 'comic';
   function settled() {
     if (!allowed() || !armed || document.hidden || ctx.transport.running) return;
     if (S.all().some((p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay)) return;

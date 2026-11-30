@@ -41,7 +41,7 @@ export function install(ctx, S) {
     drawFilterUI();
   }
   toggle.onclick = () => showPanel(panel.hidden);
-  panel.hidden = !get('shelfPanel', false);
+  panel.hidden = !get('shelfPanel');
   function toggleTag(tag) {
     const k = norm(tag),
       has = S.F.tags.some((x) => norm(x) === k);

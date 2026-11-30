@@ -30,7 +30,7 @@ const FIELDS = {
 export function install(ctx) {
   const { get, put } = ctx;
   const state = { running: false };
-  for (const [field, [key, norm]] of Object.entries(FIELDS)) state[field] = norm(get(key, null));
+  for (const [field, [key, norm]] of Object.entries(FIELDS)) state[field] = norm(get(key));
   const drivers = new Map();
   let active = null; // 正在运行的驱动器名
   const effective = () => (drivers.has(state.mode) ? state.mode : 'media');

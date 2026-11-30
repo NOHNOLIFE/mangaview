@@ -24,7 +24,7 @@ export function install(ctx, S) {
 
   // ---- 筛选：关键词、页数、评分、标签、只看有书签、类型。条件持久保存（去抖写入），在书架 / 书库 / 所有书籍之间切换时保持；
   // 上一本 / 下一本和书架书签列表也只在符合条件的书里进行（ctx.matchFilter，见 reader/session.mjs 的 readingList）。
-  S.F = clean(get('shelfFilter', null));
+  S.F = clean(get('shelfFilter'));
   // 搜索预设：列表 shelfPresets，当前预设 shelfPreset（布局类偏好，各窗口各自的）。
   ctx.prefs.add('shelfPreset');
   S.presets = presetStore(ctx, {

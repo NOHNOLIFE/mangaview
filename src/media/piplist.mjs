@@ -50,7 +50,7 @@ extend({
 });
 const SIDE_KEY = 'pipSide';
 // 装配（pipview.mjs 的 install 调用）：登记列表宽度的布局类偏好。
-export const install = (ctx) => ctx.prefs.add(SIDE_KEY);
+export const install = (ctx) => ctx.prefs.add(SIDE_KEY, SIDE);
 const ROW = 32, // 行高（与 piplist.css 一致）
   FOLLOW = 3000, // 手动滚动列表后这么久之内，当前曲目变了也不把列表滚过去
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 piplist.css 的淡入长）
@@ -74,7 +74,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
   side.append(grip, list, foot);
 
   // ---- 停靠 / 浮出
-  let width = sideWidth(ctx.get(SIDE_KEY, SIDE)),
+  let width = sideWidth(ctx.get(SIDE_KEY)),
     resizing = false;
   const docked = () => root.classList.contains('side-docked');
   const peek = peeker(

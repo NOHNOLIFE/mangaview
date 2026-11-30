@@ -39,7 +39,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
   // 当前收藏：{id, base}，base 为载入 / 保存 / 更新那一刻的列表（数组引用）。
   let cur = null,
     cache = null; // 解析好的收藏列表；null 为要重新读
-  const all = () => (cache ??= favoritesOf(get(FAVORITES, null)));
+  const all = () => (cache ??= favoritesOf(get(FAVORITES)));
   // 修改前重新读存储里的最新值（别的窗口可能刚改过）。
   const fresh = () => ((cache = null), all());
   function write(list) {

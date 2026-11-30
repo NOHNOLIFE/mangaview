@@ -38,7 +38,7 @@ export function install(ctx, S) {
     S.viewMode = modeOf(m, 'fill');
     grid.classList.toggle('fit', S.viewMode === 'fit');
   }
-  setViewMode(get('shelfDisplay', 'fill'));
+  setViewMode(get('shelfDisplay'));
   function place(animate = false) {
     const w = innerWidth(),
       gap = w < 520 ? 10 : 16,

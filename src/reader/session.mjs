@@ -88,8 +88,8 @@ export function createView() {
       emit('layout');
     }, // 重新排版后（缩略图栏的书签标记据此重新定位）
   });
-  prefs.add('fit'); // 布局类偏好：适应宽度，各窗口各用各的
-  view.fit = get('fit', true);
+  prefs.add('fit', true); // 布局类偏好：适应宽度，各窗口各用各的
+  view.fit = get('fit');
   return view;
 }
 // 书架进度按保存的阅读位置估算，当前书使用实时位置。
