@@ -39,7 +39,7 @@ export function install(c) {
   window.addEventListener(
     'contextmenu',
     (e) => {
-      if (!editable(e.target?.nodeType === 1 ? e.target : e.target?.parentElement)) e.preventDefault();
+      if (!editable(e.target instanceof Element ? e.target : e.target?.parentElement)) e.preventDefault();
     },
     true,
   );

@@ -1,5 +1,5 @@
 // 进度条的悬停预览：鼠标停在进度条上时，在指针上方显示一个小浮层——视频是该时间点的画面 + 时间，音频是它的图（art.mjs：书的封面或占位图）
-// + 该时间点的字幕（没有则不显示这一行）+ 时间。用于 seekbar.mjs makeBar 建的全部可交互的进度条（文件栏、画中画、音频卡片；
+// + 该时间点的字幕（没有则不显示这一行）+ 时间。用于 seekbar.mjs makeBar 建的全部可交互的进度条（文件栏、播放器、音频卡片；
 // 文件详情框里的不可交互，不接）。时间轴（core/timeline.mjs）上按指针所在的 span 取对应的文件与时间（合并进度条同样），时间显示为轴上的位置。
 // - 指向书签标记时标记的提示优先（marks.mjs 的 layer._hot），这时不显示预览，两者不重叠。
 // - 画面的取法与硬盘约束（开发约定「硬盘与性能」）：
@@ -11,8 +11,8 @@
 //     在途的定位完成后若最新的目标还没取到，紧接着取它（不排队）。打开文件、定位都有时限，读不出的文件本次会话不再取。
 //   - 没取到之前先显示同一文件已缓存的、时间最近的画面（没有则只显示时间），取到后替换；离开进度条即取消在途的请求、
 //     释放那个 <video> 的源（不保持文件打开）。
-// - 浮层不拦指针（inert、pointer-events: none），popover（top layer）建在进度条所在的文档里（画中画窗口里的显示在画中画的文档里），
-//   水平方向夹在所在面板内（画中画面板 .deck，否则是窗口），上方放不下时放到进度条下方。样式在 trackbar.css（.mv-peek）。
+// - 浮层不拦指针（inert、pointer-events: none），popover（top layer），
+//   水平方向夹在所在面板内（播放器面板 .deck，否则是窗口），上方放不下时放到进度条下方。样式在 trackbar.css（.mv-peek）。
 // peek(ctx, 进度条, source)：source() → {tl: 时间轴, player: 进度条作用的播放器} 或 null（这时不预览）。
 import { until, limit, openMedia } from '../ui/openmedia.mjs';
 import { clock, pageKind } from '../core/model.mjs';
@@ -140,16 +140,15 @@ function cancel(owner) {
   drop();
 }
 
-// ---- 浮层：每个文档一个（画中画窗口里建在那个文档里）。
-const pops = new WeakMap();
-function popOf(ctx, doc) {
-  let P = pops.get(doc);
-  if (P?.el.isConnected) return P;
-  const el = doc.createElement('div'),
-    pic = doc.createElement('canvas'),
-    art = doc.createElement('div'),
-    sub = doc.createElement('div'),
-    time = doc.createElement('div');
+// ---- 浮层：全应用一个。
+let popup = null;
+function popOf() {
+  if (popup?.el.isConnected) return popup;
+  const el = document.createElement('div'),
+    pic = document.createElement('canvas'),
+    art = document.createElement('div'),
+    sub = document.createElement('div'),
+    time = document.createElement('div');
   el.className = 'mv-peek';
   el.popover = 'manual';
   el.inert = true;
@@ -159,10 +158,8 @@ function popOf(ctx, doc) {
   sub.className = 'mv-peek-sub';
   time.className = 'mv-peek-time';
   el.append(pic, art, sub, time);
-  doc.body.append(el);
-  P = { el, pic, art, sub, time, drawn: null, artPage: null };
-  pops.set(doc, P);
-  return P;
+  document.body.append(el);
+  return (popup = { el, pic, art, sub, time, drawn: null, artPage: null });
 }
 function paint(P, e) {
   if (!e) {
@@ -184,10 +181,9 @@ export function peek(ctx, bar, source) {
     over = false,
     cur = null; // 正显示的 {fk, t, key, kind}
   const owner = { got: () => cur && update() };
-  const pop = () => popOf(ctx, bar.ownerDocument);
   function hide() {
     cur = null;
-    const P = pops.get(bar.ownerDocument);
+    const P = popup;
     if (P?.el.matches(':popover-open')) P.el.hidePopover();
   }
   function update() {
@@ -206,7 +202,7 @@ export function peek(ctx, bar, source) {
     const { book, page } = here.span,
       kind = pageKind(page),
       fk = fileKey(book, page),
-      P = pop();
+      P = popOf();
     P.time.textContent = clock(u);
     P.el.dataset.kind = kind;
     if (kind === 'audio') {
@@ -240,10 +236,9 @@ export function peek(ctx, bar, source) {
     place(P, r);
   }
   function place(P, r) {
-    const el = P.el,
-      win = bar.ownerDocument.defaultView;
+    const el = P.el;
     if (!el.matches(':popover-open')) el.showPopover();
-    const box = bar.closest('.deck')?.getBoundingClientRect() ?? { left: 0, top: 0, right: win.innerWidth },
+    const box = bar.closest('.deck')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth },
       w = el.offsetWidth,
       h = el.offsetHeight;
     const left = Math.min(box.right - w - EDGE, Math.max(box.left + EDGE, x - w / 2));
@@ -255,7 +250,7 @@ export function peek(ctx, bar, source) {
   // 每帧至多更新一次（标记的指向在同一个 pointermove 里由 marks.mjs 判定，等它判定完再看）。
   const soon = () => {
     if (!frame)
-      frame = bar.ownerDocument.defaultView.requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
         frame = 0;
         update();
       });

@@ -1,13 +1,13 @@
-// 字幕列表：单击字幕文字（当前曲目上的，surface.mjs → ctx.media.subs.open，subtitles.mjs）在字幕所在的窗口里弹出的模态对话框（top layer）：
-// 主窗口（页内视频、音频卡片、全屏）与画中画窗口是同一套，按字幕元素所在的文档各建一个对话框（样式在 sublist.css，画中画窗口经 deckview.mjs 的样式表列表加载）。
+// 字幕列表：单击字幕文字（当前曲目上的，surface.mjs → ctx.media.subs.open，subtitles.mjs）弹出的模态对话框（top layer）：
+// 页内视频、音频卡片、全屏、播放器是同一套，全应用一个对话框（样式在 sublist.css）。
 // - 列出当前字幕文件的全部条目（开始时间 + 文字，文字最多两行），只在弹窗里滚动；虚拟列表（固定行高 ROW，只画看得到的行），上千条也不卡；照常可以按住拖动滚动。
 // - 高亮当前时间对应的一条（core/subtitles.mjs cueIndex：正在显示的，否则之前最近的，都没有则第一条，与最近书签同一规则）；
 //   打开时选中它并滚到列表中部；随播放（timeupdate、seeked）更新高亮，高亮变了时选中项与滚动位置跟过去，
 //   但指针在列表上、刚滚动过或刚用方向键选过（CALM 毫秒内）时不抢。
 // - 顶部的搜索框输入即过滤（findCues，不区分大小写与全角半角）；焦点留在搜索框里：↑ ↓（Page Up / Page Down）移动选中项，Enter 跳到选中的一条；
 //   点一条即跳到它的开始时间。跳转不改变播放 / 暂停，弹窗不关闭。悬停与选中同一种样式。
-// - Esc、点弹窗外（背景）、关闭按钮关闭；字幕变了、源被卸载、当前曲目换了、所在窗口关闭时自动关闭。弹窗里的按键不冒泡到窗口
-//   （画中画窗口的按键、主窗口的快捷键都不响应）。大小按所在窗口自适应（画中画窗口小时几乎占满它）。
+// - Esc、点弹窗外（背景）、关闭按钮关闭；字幕变了、源被卸载、当前曲目换了、窗口关闭时自动关闭。弹窗里的按键不冒泡到窗口
+//   （全局快捷键、播放器的按键都不响应）。大小按窗口自适应（窗口小时几乎占满它）。
 // sublist(ctx) → {open(播放器, cue 列表, 字幕元素) → 是否打开, drop(播放器)（这个播放器的列表开着时关闭）}。
 import { extend } from '../core/lang.mjs';
 import { clock } from '../core/model.mjs';
@@ -28,7 +28,7 @@ const ROW = 44,
 
 export function sublist(ctx) {
   const { t, make, icon } = ctx;
-  const views = new WeakMap(); // 文档 → 对话框
+  let view = null; // 对话框
   let open = null; // 开着的 {view, p, cues, off()}
   let seq = 0;
   // 当前曲目换了：关闭（列表只属于打开时的那个曲目）。
@@ -36,7 +36,7 @@ export function sublist(ctx) {
     if (why === 'track' && open && ctx.media.track() !== open.p) open.view.dialog.close();
   });
 
-  function build(doc) {
+  function build() {
     const dialog = make('dialog', 'sub-list'),
       head = make('div', 'sl-head'),
       find = make('label', 'sl-find'),
@@ -62,9 +62,8 @@ export function sublist(ctx) {
     head.append(find, shut);
     list.append(space);
     dialog.append(head, list, none);
-    doc.body.append(dialog);
+    document.body.append(dialog);
     const v = {
-      doc,
       dialog,
       q,
       shut,
@@ -138,7 +137,7 @@ export function sublist(ctx) {
       if (v.ours) v.ours = false;
       else v.touched = performance.now();
       if (!v.frame)
-        v.frame = doc.defaultView.requestAnimationFrame(() => {
+        v.frame = requestAnimationFrame(() => {
           v.frame = 0;
           paint(v);
         });
@@ -152,11 +151,7 @@ export function sublist(ctx) {
     });
     return v;
   }
-  const viewOf = (doc) => {
-    let v = views.get(doc);
-    if (!v || !v.dialog.isConnected) views.set(doc, (v = build(doc)));
-    return v;
-  };
+  const viewOf = () => (view?.dialog.isConnected ? view : (view = build()));
 
   // ---- 虚拟列表：只画可见范围（上下各多 OVER 行）里的行（ui/vrows.mjs，行元素循环使用）。
   function paint(v) {
@@ -223,14 +218,12 @@ export function sublist(ctx) {
   }
 
   return {
-    // p：当前曲目的播放器；cues：它正在显示的字幕（非空）；from：被点的字幕元素（决定在哪个窗口里打开）。
-    open(p, cues, from) {
-      const doc = from?.ownerDocument;
-      if (!doc?.body || !cues?.length) return false;
+    // p：当前曲目的播放器；cues：它正在显示的字幕（非空）；from：被点的字幕元素（不再起作用）。
+    open(p, cues) {
+      if (!cues?.length) return false;
       if (open) open.view.dialog.close();
       finish();
-      const v = viewOf(doc),
-        win = doc.defaultView,
+      const v = viewOf(),
         el = p.el;
       v.shut.title = t('close');
       v.shut.setAttribute('aria-label', t('close'));
@@ -252,7 +245,7 @@ export function sublist(ctx) {
         };
       for (const type of ['timeupdate', 'seeked']) el.addEventListener(type, tick);
       el.addEventListener('emptied', gone);
-      win.addEventListener('pagehide', leave);
+      addEventListener('pagehide', leave);
       open = {
         view: v,
         p,
@@ -260,7 +253,7 @@ export function sublist(ctx) {
         off() {
           for (const type of ['timeupdate', 'seeked']) el.removeEventListener(type, tick);
           el.removeEventListener('emptied', gone);
-          win.removeEventListener('pagehide', leave);
+          window.removeEventListener('pagehide', leave);
         },
       };
       v.dialog.showModal();

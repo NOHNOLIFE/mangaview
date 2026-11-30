@@ -1,10 +1,9 @@
 // 排序选项的共用组件：阅读区的排序对话框（reader/sort.mjs，持续生效的排序，当前项按下）、书架的「整理顺序」菜单（shelf/sort.mjs）、
-// 画中画的「整理书的顺序」「整理文件顺序」（media/deckview.mjs；后两者是一次性的整理）都用 sortItem 建选项：图标 + 短描述，同一套样式（sortmenu.css）。
+// 播放器的「整理书的顺序」「整理文件顺序」（media/deckview.mjs；后两者是一次性的整理）都用 sortItem 建选项：图标 + 短描述，同一套样式（sortmenu.css）。
 // 图标按种类（SORT_ICON）：名称正序 / 反序是 ↑A-Z / ↓A-Z，时间（修改时间、文件夹时间）正序 / 反序是顺时针 / 逆时针的弯箭头（中间是表针），
 // 添加时间同样的弯箭头、中间是加号；其余各有图标（打乱、跟随默认、书架顺序、书内顺序）。正序：A→Z、从旧到新。
 // 选项因条件不可用（虚拟书只有手动顺序，reader/sort.mjs）时由调用方设 aria-disabled 与说明原因的 title，这里不管。
 // 文案经 data-t 登记在描述上：阅读区的对话框随 index.html 的静态标签一起换语言（reader/shell.mjs localize），别处用 relabel(根元素)。
-// 可装进别的文档（画中画）：元素在主文档里建好再搬过去，图标引用 sprite（画中画复制了主窗口的 sprite），样式表由 deckview.mjs 注入。
 import { t } from '../core/locale.mjs';
 import { make, icon } from './dom.mjs';
 

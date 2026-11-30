@@ -1,5 +1,4 @@
 // 全应用统一的鼠标拖动滚动与惯性：在 document 上委托，按下时分别找横向、纵向最近的可滚动祖先，新界面无需另接。
-// 另一个文档（画中画窗口）里的界面不经主文档的委托：对它的窗口调用 install(那个窗口) 接上同样的行为。
 // 只对鼠标主键（右键只用于横向定位手势，见下）；位移超过 SLOP 像素才算拖动，拖动后这一下不再触发点击（click 在捕获阶段被拦下，包括正文的点击翻屏和列表项的点击）；没有拖动的点击不受影响。
 // 不参与拖动（按下处，或从它到滚动容器之间的元素）：
 // - 需要自己按住拖动或输入的控件：输入框、下拉框、可编辑区、滑杆、进度条、分隔条（调宽手柄）及其他 resize 光标的元素、带 data-nodrag 的元素；
@@ -52,7 +51,7 @@ export function sideways(handler) {
 // 停止惯性滑行（程序性跳转、切书前调用）。
 export function stop() {
   if (!flight) return;
-  flight.win.cancelAnimationFrame(flight.frame);
+  cancelAnimationFrame(flight.frame);
   flight = null;
 }
 const isMoving = () => !!flight && Math.hypot(flight.vx, flight.vy) >= START;
@@ -66,13 +65,12 @@ const unpress = (g) => {
   g.btn = null;
 };
 
-// 元素所在窗口的计算样式（元素可以在别的文档里，如画中画窗口）。
-const css = (el) => el.ownerDocument.defaultView.getComputedStyle(el);
+const css = (el) => getComputedStyle(el);
 // 从 el 往上分别找纵向、横向可滚动的最近祖先。
 function scrollers(el) {
   let x = null,
     y = null;
-  for (; el && el !== el.ownerDocument.documentElement && !(x && y); el = el.parentElement) {
+  for (; el && el !== document.documentElement && !(x && y); el = el.parentElement) {
     const s = css(el);
     if (!y && SCROLLS.test(s.overflowY) && el.scrollHeight - el.clientHeight > 1) y = el;
     if (!x && SCROLLS.test(s.overflowX) && el.scrollWidth - el.clientWidth > 1) x = el;
@@ -101,7 +99,7 @@ function selectable(el) {
 function onText(el, x, y) {
   const texts = [...el.childNodes].filter((n) => n.nodeType === 3 && n.data.trim());
   if (!texts.length || !selectable(el)) return false;
-  const range = el.ownerDocument.createRange();
+  const range = document.createRange();
   return texts.some((n) => {
     range.selectNodeContents(n);
     return [...range.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom);
@@ -110,7 +108,7 @@ function onText(el, x, y) {
 // 这次按下能否开始拖动；能则返回要滚动的容器。
 function start(e) {
   const t = e.target;
-  if (t?.nodeType !== 1 || t.closest(BLOCK)) return null;
+  if (!(t instanceof Element) || t.closest(BLOCK)) return null;
   const { x, y } = scrollers(t);
   if (!x && !y) return null;
   const outer = x && y ? (x.contains(y) ? x : y) : x || y;
@@ -130,9 +128,9 @@ function scroll(el, prop, d, carry, key) {
   carry[key] = Math.abs(want - got) < 1 ? want - got : 0;
   return got;
 }
-// 拖动之后的这次 click（右键横向拖动之后的 contextmenu）不再派发（拖动、按下只为停住惯性）。win 为拖动所在的窗口；
+// 拖动之后的这次 click（右键横向拖动之后的 contextmenu）不再派发（拖动、按下只为停住惯性）。
 // ms：等它多久（click 与松手在同一个任务里；contextmenu 在松手的输入事件之后，多等一会儿，下次按下时作废）。
-function swallowClick(win, type = 'click', ms = 0) {
+function swallowClick(type = 'click', ms = 0) {
   const kill = (e) => {
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -140,19 +138,18 @@ function swallowClick(win, type = 'click', ms = 0) {
     },
     off = () => {
       clearTimeout(timer);
-      win.removeEventListener(type, kill, true);
-      win.removeEventListener('pointerdown', off, true);
+      window.removeEventListener(type, kill, true);
+      window.removeEventListener('pointerdown', off, true);
     },
     timer = setTimeout(off, ms);
-  win.addEventListener(type, kill, true);
-  if (ms) win.addEventListener('pointerdown', off, true);
+  addEventListener(type, kill, true);
+  if (ms) addEventListener('pointerdown', off, true);
 }
 function fling(g, now) {
   stop();
   const v = velocity(g.samples, now),
     prev = caught && now - caught.t <= CHAIN ? caught : null,
     f = {
-      win: g.win,
       x: g.x,
       y: g.y,
       vx: g.x ? stack(prev?.x === g.x ? prev.vx : 0, -v.x) : 0,
@@ -166,7 +163,7 @@ function fling(g, now) {
   if (Math.hypot(f.vx, f.vy) < START) return false;
   // 拖动还没写入的位移（重采样、防抖落后于最后位置的部分）交给惯性补上，每帧只写一次。
   if (g.frame) {
-    g.win.cancelAnimationFrame(g.frame);
+    cancelAnimationFrame(g.frame);
     g.frame = 0;
     const last = g.samples.at(-1);
     f.pend = { x: g.ax - last.x, y: g.ay - last.y };
@@ -202,10 +199,10 @@ function fling(g, now) {
       if (Math.abs(f[key]) < END) f[key] = 0;
     }
     if (!f.vx && !f.vy && !f.pend.x && !f.pend.y) flight = null;
-    else f.frame = f.win.requestAnimationFrame(tick);
+    else f.frame = requestAnimationFrame(tick);
   };
   flight = f;
-  f.frame = f.win.requestAnimationFrame(tick);
+  f.frame = requestAnimationFrame(tick);
   return true;
 }
 // commit：横向定位松手时是否定位（指针取消、丢了捕获时不定位）。
@@ -214,18 +211,18 @@ function end(e, glideOn, commit = glideOn) {
   gesture = null;
   if (!g.moved || !glideOn) caught = null; // 按住后没有再甩（点按、移出窗口松开）：不再叠加
   // 右键手势里扣下的 contextmenu（按下时就触发的系统）：不是横向定位就在原处补发。
-  const replay = () => g.menu && g.menu.target.dispatchEvent(new g.win.MouseEvent('contextmenu', g.menu.init));
+  const replay = () => g.menu && g.menu.target.dispatchEvent(new window.MouseEvent('contextmenu', g.menu.init));
   if (!g.moved) return void replay();
   unpress(g);
   if (g.held?.hasPointerCapture(g.id)) g.held.releasePointerCapture(g.id);
   if (g.mask === 2) {
     if (g.mode === 'seek') {
-      swallowClick(g.win, 'contextmenu', 400);
+      swallowClick('contextmenu', 400);
       if (!g.cancelled) commit ? g.side.end() : g.side.cancel();
     } else replay();
     return;
   }
-  swallowClick(g.win);
+  swallowClick();
   if (g.mode === 'seek') {
     if (!g.cancelled) commit ? g.side.end() : g.side.cancel();
     return;
@@ -235,9 +232,8 @@ function end(e, glideOn, commit = glideOn) {
 
 // 容器上的"点按"（正文翻屏、缩略图栏定位）：主键按下后没有拖动就松开，回调收到 click 事件和按下事件（target、pointerType 以按下时为准）。
 // 按在 data-nodrag 区域或滚动条上的不算；拖动、按下只为停住惯性，或按下事件被上层拦下（stopPropagation）时都不触发。
-// el 可以在另一个文档里（画中画窗口：该窗口须已 install）；返回注销函数。
+// 返回注销函数。
 export function tap(el, fn) {
-  const win = el.ownerDocument.defaultView;
   let down = null;
   // 每次按下先清掉上一次（拖动后的 click 被拦下，记录会留着）；按下被上层拦下时就不会误用旧记录。
   const reset = () => (down = null);
@@ -254,35 +250,33 @@ export function tap(el, fn) {
     down = null;
     if (d) fn(e, d);
   };
-  win.addEventListener('pointerdown', reset, true);
+  addEventListener('pointerdown', reset, true);
   el.addEventListener('pointerdown', press);
   el.addEventListener('click', click);
   return () => {
-    win.removeEventListener('pointerdown', reset, true);
+    window.removeEventListener('pointerdown', reset, true);
     el.removeEventListener('pointerdown', press);
     el.removeEventListener('click', click);
   };
 }
 
-// win：接上拖动滚动的窗口（默认主窗口；画中画窗口打开时对它再调用一次）。
-export function install(win = window) {
-  const doc = win.document;
+export function install() {
   // 任何按下、滚轮、按键都先停住惯性（按下时记下剩下的速度，供同方向再甩叠加）；滑行较快时按在滑行的列表里，这一下不触发点击。
-  win.addEventListener(
+  addEventListener(
     'pointerdown',
     (e) => {
       if (!flight) return;
       caught = { x: flight.x, y: flight.y, vx: flight.vx, vy: flight.vy, t: e.timeStamp };
       const box = [flight.x, flight.y].filter(Boolean);
       if (isMoving() && box.some((el) => el.contains(e.target)))
-        win.addEventListener('pointerup', () => swallowClick(win), { capture: true, once: true });
+        addEventListener('pointerup', () => swallowClick(), { capture: true, once: true });
       stop();
     },
     true,
   );
-  for (const type of ['wheel', 'keydown']) win.addEventListener(type, stop, { capture: true, passive: true });
+  for (const type of ['wheel', 'keydown']) addEventListener(type, stop, { capture: true, passive: true });
   // 右键手势进行中的 contextmenu（macOS、Linux 在按下时触发）：先扣下，松手时再定（见 end）。Windows 上它在松开之后才来，不经这里。
-  win.addEventListener(
+  addEventListener(
     'contextmenu',
     (e) => {
       const g = gesture;
@@ -311,7 +305,7 @@ export function install(win = window) {
     true,
   );
   // 横向定位中按 Esc：取消这次定位（本次手势余下的移动都不再生效，松手也不触发点击）。
-  win.addEventListener(
+  addEventListener(
     'keydown',
     (e) => {
       const g = gesture;
@@ -323,17 +317,17 @@ export function install(win = window) {
     },
     true,
   );
-  doc.addEventListener('pointerdown', (e) => {
+  document.addEventListener('pointerdown', (e) => {
     const right = e.button === 2;
     if (gesture || e.pointerType !== 'mouse' || (e.button !== 0 && !right) || !e.isPrimary || e.defaultPrevented)
       return;
     // 右键：只给横向定位的接手者，不滚动。
     const s = right ? null : start(e);
     let side = null;
-    if (e.target?.nodeType !== 1 || !e.target.closest(BLOCK)) for (const h of sides) if ((side = h.grab(e))) break;
+    if (!(e.target instanceof Element) || !e.target.closest(BLOCK))
+      for (const h of sides) if ((side = h.grab(e))) break;
     if (!s && !side) return;
     gesture = {
-      win,
       id: e.pointerId,
       x: s?.x ?? null,
       y: s?.y ?? null,
@@ -367,7 +361,7 @@ export function install(win = window) {
       else if (s.t === last.t) g.samples[g.samples.length - 1] = s;
     }
     if (g.samples.length > 512) g.samples.splice(0, 256);
-    if (!g.frame) g.frame = win.requestAnimationFrame((time) => step(g, time));
+    if (!g.frame) g.frame = requestAnimationFrame((time) => step(g, time));
   };
   const step = (g, time) => {
     g.frame = 0;
@@ -384,7 +378,7 @@ export function install(win = window) {
     g.ax = x;
     g.ay = y;
     // 还落后于最后的位置（指针停下、松手后不带惯性）：下一帧接着追上
-    if (!done) g.frame = win.requestAnimationFrame((t) => step(g, t));
+    if (!done) g.frame = requestAnimationFrame((t) => step(g, t));
   };
   const scroller = (g) => (g.x && g.y ? (g.x.contains(g.y) ? g.y : g.x) : g.x || g.y);
   const move = (e) => {
@@ -403,7 +397,7 @@ export function install(win = window) {
       g.held.setPointerCapture(g.id);
       g.btn = g.target?.closest?.('button') ?? null;
       g.btn?.classList.add('dragged');
-      win.getSelection()?.removeAllRanges();
+      window.getSelection()?.removeAllRanges();
     }
     if (g.side && !g.mode) {
       const dir = direction(dx, dy);
@@ -429,16 +423,16 @@ export function install(win = window) {
     if (g.mode === 'idle') return;
     follow(g, e);
   };
-  win.addEventListener('pointermove', move, true);
+  addEventListener('pointermove', move, true);
   // 这次按下可能成为拖动（按在可选文字上的不在此列，见 start）：不开始选中文字。
-  win.addEventListener(
+  addEventListener(
     'selectstart',
     (e) => {
       if (gesture) e.preventDefault();
     },
     true,
   );
-  win.addEventListener(
+  addEventListener(
     'pointerup',
     (e) => {
       const g = gesture;
@@ -448,7 +442,7 @@ export function install(win = window) {
     },
     true,
   );
-  win.addEventListener(
+  addEventListener(
     'pointercancel',
     (e) => {
       if (gesture && e.pointerId === gesture.id) end(e, false);
@@ -456,7 +450,7 @@ export function install(win = window) {
     true,
   );
   // 滚动容器被移除、隐藏等原因丢了捕获：结束拖动，不滑行。
-  doc.addEventListener(
+  document.addEventListener(
     'lostpointercapture',
     (e) => {
       if (gesture?.moved && e.pointerId === gesture.id && e.target === gesture.held) end(e, false);

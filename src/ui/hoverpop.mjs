@@ -1,6 +1,5 @@
 // 悬停 / 聚焦弹出的浮层：总控栏的速率、音量小面板与「⋯」，轮换按钮（ui/cycle.mjs）的选项，文件栏与音频卡片的「⋯」，
-// 画中画窗口与全屏界面的「筛选」、书架卡片的「⋯」共用。
-// 按钮可以在别的文档里（画中画窗口）：焦点、窗口尺寸、Esc 都取按钮所在的文档与窗口（浮层须与按钮在同一个文档里）。
+// 播放器与全屏界面的「筛选」、书架卡片的「⋯」共用。
 // - 指针悬停或键盘聚焦按钮时在按钮正上方弹出（水平居中、夹在窗口内，placeAbove；上方放不下时（如窗口顶部标题行里的按钮）改在正下方，
 //   浮层带 .below），移开（或焦点离开）后稍等收起。
 // - 同一时间只显示一组：弹出一个时收起其他的；嵌套的除外（「⋯」里的速率按钮弹出自己的小面板时「⋯」保持打开，
@@ -16,23 +15,23 @@
 //   hide(true) 收起并把焦点还给按钮，这次聚焦不再弹出（Esc、选了浮层里的项之后）。
 //   opts.hold()：返回真时浮层不收起（浮层里有不在它的 DOM 里的嵌套弹层开着，如字幕菜单；它收起后调用返回的 check() 让浮层按指针与焦点的位置决定是否收起）。
 //   按钮也可以是容器（如文件行的时间：聚焦它里面的按钮等同聚焦它）。
-// Esc 的监听每个窗口只挂一个（模块级，不随实例增加）：主窗口里收起全部打开着的浮层，别的窗口里收起按钮在那个窗口的；
+// Esc 的监听只挂一个（模块级，不随实例增加），收起全部打开着的浮层；
 // 实例只在打开期间登记在 open 里，收起后不再被任何长期存在的对象引用（随卡片等宿主一起回收）。
 const CLOSE = 220; // 指针离开后多久收起（毫秒）
 const open = []; // 打开着的浮层（外层在前）：{btn, pop, hide, check}
-const wins = new WeakSet();
-function escOn(win) {
-  if (wins.has(win)) return;
-  wins.add(win);
-  win.addEventListener('keydown', (e) => {
+let escOn = false;
+function listenEsc() {
+  if (escOn) return;
+  escOn = true;
+  addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    for (const o of [...open].reverse()) if (win === window || o.btn.ownerDocument.defaultView === win) o.hide();
+    for (const o of [...open].reverse()) o.hide();
   });
 }
 
 // 定位：按钮正上方 8px，水平居中，夹在窗口内（浮层已显示，尺寸可读）；上方放不下而下方放得下时改在正下方 8px（.below）。
 export function placeAbove(btn, pop) {
-  const { innerWidth, innerHeight } = btn.ownerDocument.defaultView,
+  const { innerWidth, innerHeight } = window,
     r = btn.getBoundingClientRect(),
     w = pop.offsetWidth,
     h = pop.offsetHeight,
@@ -49,7 +48,7 @@ function popCore(pop, { fill, after, hold } = {}) {
   let timer = 0,
     muted = null; // hide(true) 还焦点的那个按钮：这次聚焦不弹出
   const isOpen = () => pop.matches(':popover-open'),
-    active = () => pop.ownerDocument.activeElement;
+    active = () => document.activeElement;
   const me = { btn: null, pop, hide, check };
   // 里层：按钮在这个浮层里的、打开着的浮层。
   const inner = () => open.filter((o) => o !== me && pop.contains(o.btn));
@@ -70,7 +69,6 @@ function popCore(pop, { fill, after, hold } = {}) {
     me.btn = btn;
     for (const o of [...open].reverse()) if (!o.pop.contains(btn)) o.hide();
     open.push(me);
-    escOn(btn.ownerDocument.defaultView);
     fill?.(btn);
     pop.showPopover();
     placeAbove(btn, pop);
@@ -128,10 +126,9 @@ function popCore(pop, { fill, after, hold } = {}) {
     if (e.newState === 'closed' && open.includes(me)) hide();
     else if (e.newState === 'open' && !open.includes(me) && me.btn) {
       open.push(me);
-      escOn(me.btn.ownerDocument.defaultView);
     }
   });
-  escOn(window);
+  listenEsc();
   return { me, show, hide, bind, open: isOpen };
 }
 
@@ -181,7 +178,7 @@ export function sharedPop(pop, opts) {
 export function menuKeys(menu, selector) {
   menu.addEventListener('keydown', (e) => {
     const items = [...menu.querySelectorAll(selector)],
-      i = items.indexOf(menu.ownerDocument.activeElement),
+      i = items.indexOf(document.activeElement),
       n = items.length;
     if (!n) return;
     const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];

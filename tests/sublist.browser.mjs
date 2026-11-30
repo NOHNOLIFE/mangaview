@@ -1,5 +1,5 @@
 // 字幕上的操作与音频卡片的音柱：字幕样式（无底色、白字黑描边）、单击字幕打开字幕列表（高亮、搜索、键盘与点击跳转、随播放更新、Esc / 点外面关闭、
-// 上千条的虚拟列表、画中画窗口里在它自己的文档中打开）、右键横向拖动跳到上一条 / 下一条（没有字幕时提示缺少字幕）、左键在字幕上横向拖动快进 / 快退、不是当前曲目时照旧；音频卡片的字幕纵向居中；
+// 上千条的虚拟列表）、右键横向拖动跳到上一条 / 下一条（没有字幕时提示缺少字幕）、左键在字幕上横向拖动快进 / 快退、不是当前曲目时照旧；音频卡片的字幕纵向居中；
 // 没有字幕的音频的音柱（铺满字幕区、播放中跳动、暂停与减少动态效果时静止、不可见或在画中画里时停止、取不到真实音频时退回随机波形且照常播放）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 现场生成，字幕在测试页里现场构造，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -403,34 +403,10 @@ await browserTest(
       'Nothing jumps, no bookmark panel',
     );
 
-    // ---- 画中画窗口：字幕在那个窗口里，列表也在那个窗口里打开（不在主窗口），大小随窗口。
-    await tap(`#reader .page[data-name="${SONG}"] .mv-card [data-control="deck"]`);
-    await wait(
-      () => js(`!!mvCtx.deck.window()?.document.querySelector('.deck-screen .mv-cue:not([hidden])')`),
-      'the song in the window',
-    );
-    const deckOpen =
-      await js(`(async()=>{const w=mvCtx.deck.window(),d=w.document,c=d.querySelector('.deck-screen .mv-cue');
-      c.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'}));c.dispatchEvent(new w.MouseEvent('click',{bubbles:true,button:0}));
-      await new Promise(r=>setTimeout(r,50));const g=dlg(d),r=g?.getBoundingClientRect();
-      return {deck:!!g?.open,main:!!dlg()?.open,on:state(d)?.on,inside:!!r&&r.left>=0&&r.top>=0&&r.right<=w.innerWidth&&r.bottom<=w.innerHeight};})()`);
-    assert.deepEqual(
-      deckOpen,
-      { deck: true, main: false, on: 'Lyric one', inside: true },
-      'The list opens in the window of the subtitle',
-    );
-    await js(
-      `(()=>{const d=mvCtx.deck.window().document,q=dlg(d).querySelector('input');q.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));})()`,
-    );
-    assert.equal(await js(`state(mvCtx.deck.window().document).sel`), 'Lyric two', 'Keys work in the window');
-    await js(`mvCtx.deck.window().close()`);
-    await wait(() => js('!mvCtx.deck.window()'), 'the window closes');
-    assert.equal(await js('!!dlg()?.open'), false);
-
     return (
       'subtitle style (no background, outlined white text); a click on the cue of the current track opens the subtitle list ' +
       '(modal, highlight and selection on the current cue, search, arrows / Enter / click jump without playing, follows playback, Esc / outside click close, ' +
-      '1500 cues virtualised, opens in the picture-in-picture window of the subtitle); other media: a click on the cue plays as before; ' +
+      '1500 cues virtualised); other media: a click on the cue plays as before; ' +
       'right-button sideways drag anywhere on the picture jumps one cue like swiping a screen (left: next, right: previous) with the hint (none before the first, a missing-subtitles hint without subtitles, Esc cancels, not a click, no bookmark panel; an upright right drag does not scroll, a plain right click still opens the panel); a left drag on the cue seeks; audio card cue centred; ' +
       'bars across the subtitle area moving while playing (' +
       mode +

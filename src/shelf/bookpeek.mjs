@@ -172,7 +172,7 @@ export function install(ctx) {
   function attach(box, resolve, { ready = null } = {}) {
     let over = null, // 指针所在的元素（离开 box 时清空）
       inside = null; // 键盘焦点所在的元素（焦点移出 box 时清空）
-    const info = (target) => (target?.nodeType === 1 && (!ready || ready()) ? resolve(target) : null);
+    const info = (target) => (target instanceof Element && (!ready || ready()) ? resolve(target) : null);
     const pick = (target) => {
       const i = info(target);
       if (i?.el) show(i.el, i, box);
@@ -216,7 +216,7 @@ export function install(ctx) {
     // 面板（box 或它的祖先）的进场动画、过渡结束即复查。
     if (ready) {
       const settle = (e) => {
-        if (cur?.box === box || e.target.nodeType !== 1 || !e.target.contains(box)) return;
+        if (cur?.box === box || !(e.target instanceof Element) || !e.target.contains(box)) return;
         const target = over?.isConnected && box.contains(over) ? over : inside?.isConnected ? inside : null;
         if (target) pick(target);
       };

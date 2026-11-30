@@ -107,17 +107,15 @@ export function install(ctx, S) {
     layer._marks = marks;
   }
   // 提示：一个浮在最上层（popover）的小条，跟着指向 / 聚焦的标记，不受面板裁切（视频全屏时也在最上层）；
-  // 建在进度条所在的文档里（画中画窗口里的显示在那个窗口里），每个文档一个。
-  const tips = new WeakMap();
-  function tip(b, doc = document) {
-    let tipEl = tips.get(doc);
+  // 只有一个。
+  let tipEl = null;
+  function tip(b) {
     if (!tipEl?.isConnected) {
-      tipEl = doc.createElement('div');
+      tipEl = document.createElement('div');
       tipEl.className = 'mv-tip';
       tipEl.popover = 'manual';
       tipEl.setAttribute('aria-hidden', 'true');
-      doc.body.append(tipEl);
-      tips.set(doc, tipEl);
+      document.body.append(tipEl);
     }
     if (!b) {
       if (tipEl.matches(':popover-open')) tipEl.hidePopover();
@@ -128,8 +126,7 @@ export function install(ctx, S) {
     const r = b.getBoundingClientRect(),
       w = tipEl.offsetWidth,
       h = tipEl.offsetHeight;
-    tipEl.style.left =
-      Math.round(Math.min(doc.defaultView.innerWidth - w - 4, Math.max(4, r.left + r.width / 2 - w / 2))) + 'px';
+    tipEl.style.left = Math.round(Math.min(innerWidth - w - 4, Math.max(4, r.left + r.width / 2 - w / 2))) + 'px';
     tipEl.style.top = Math.round(r.top - h - 6 < 4 ? r.bottom + 6 : r.top - h - 6) + 'px';
   }
   // 指向 / 聚焦的标记（null 为没有）：只高亮它自己。
@@ -137,7 +134,7 @@ export function install(ctx, S) {
     if (layer._hot === b) return;
     layer._hot = b;
     for (const el of layer.children) el.classList.toggle('hot', !!b && el === b);
-    tip(b, layer.ownerDocument);
+    tip(b);
   }
   // 离指针最近的标记：按到它的距离；NEAR 像素以外为 null。
   function nearest(layer, e) {
@@ -166,7 +163,7 @@ export function install(ctx, S) {
       if (e.pointerType !== 'touch' && !e.buttons) hot(layer, nearest(layer, e));
     });
     bar.addEventListener('pointerleave', () => {
-      const f = layer.ownerDocument.activeElement;
+      const f = document.activeElement;
       hot(layer, layer.contains(f) ? f : null);
     });
     bar.addEventListener(
@@ -196,7 +193,7 @@ export function install(ctx, S) {
       if (!layer.contains(e.relatedTarget)) hot(layer, null);
     });
   }
-  // 播放器（media.mjs 的 ctx.player）的进度条：音频卡片上的（视频画面内没有）；文件栏、画中画的进度条（trackbar.mjs）经
+  // 播放器（media.mjs 的 ctx.player）的进度条：音频卡片上的（视频画面内没有）；文件栏、播放器的进度条（trackbar.mjs）经
   // ctx.player.drawMarks(进度条, 播放器, 时间轴?, seek?) 画（时间轴省略为它自己的；seek(t, {book, page}) 省略为在这个播放器里定位，
   // 别的文件上的标记不响应），没有播放器时清空。
   const drawFor = (bar, p, tl = null, seek = null) =>
