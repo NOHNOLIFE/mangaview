@@ -3,7 +3,7 @@
 // 读文件经 ctx.source(书, 页)（限时 limits.read），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
 // 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.mjs 调用）。
-// 壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 order.mjs（finished）。
+// 壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 driver.mjs（finished）。
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
 import { fileStamp } from '../reader/thumbs.mjs';

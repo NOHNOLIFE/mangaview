@@ -1,14 +1,12 @@
-// 自动播放与翻屏对齐视频：
+// 自动播放：
 // - 自动播放（设置里的「自动播放」，默认关闭）：未在自动滚动、混合 / 影音模式、没有任何媒体在播放（含后台播放的当前曲目）时，
 //   滚动停稳后阅读焦点（track.mjs）是视频就播放它（音频不自动开始；播不了的、手动暂停过、播完的在它中线离开视窗之前不再自动播放；
 //   不碰当前曲目）。启动或切书后，本窗口有过用户操作才自动播放，避免一打开就出声。
 // - 由自动播放开始的视频（p.by === 'auto'）与 W / S 落到媒体开始播放的（'walk'，reader/autoscroll.mjs）成为当前曲目，
 //   但中线离开视窗（全屏中的除外）或切书即暂停并取消（core/selection.mjs），播完不接续，不重建播放列表；
 //   用户手动接管（点它播放 / 暂停，driver.mjs press）后按后台播放对待。
-// - 翻屏对齐（align，keys.mjs 的 A / D / ← / →）：翻过去之后有视频进入播放范围时，直接落在该视频居中处（漫画模式、自动播放关闭时不对齐）。
+// - 翻屏对齐（driver.mjs 的 align，A / D / ← / →）与自动播放共用开关 S.autoplayOn（漫画模式、自动播放关闭时都不生效）。
 import { extend } from '../core/lang.mjs';
-import { pageKind } from '../core/model.mjs';
-import { turnTo } from '../core/engine.mjs';
 
 extend({
   mvAutoplay: ['Autoplay media', '自动播放', 'メディアを自動再生', '미디어 자동 재생'],
@@ -59,22 +57,6 @@ export function install(ctx, S) {
     S.select(p, 'play');
     S.start(p);
   }
-  // 翻屏的落点：从当前位置翻 d 屏（step 像素）后有视频进入播放范围时为该视频居中的位置（书坐标，ctx.view.top），否则为 null（照常翻屏）。
-  // 只在未运行、混合 / 影音模式、自动播放开启时对齐；播不了的视频不算。
-  function align(d, step) {
-    const book = ctx.current,
-      starts = ctx.view.panes?.[0]?.starts ?? [];
-    if (!book || !allowed() || ctx.transport.running || starts.length !== book.pages.length + 1) return null;
-    const videos = [];
-    book.pages.forEach((pg, i) => {
-      if (pageKind(pg) === 'video' && S.playable(pg)) videos.push({ mid: (starts[i] + starts[i + 1]) / 2 });
-    });
-    if (!videos.length) return null;
-    const top = ctx.view.top,
-      max = ctx.view.max,
-      to = turnTo({ top, d, step, viewH: main.clientHeight, max, videos });
-    return Math.abs(to - Math.min(max, Math.max(0, top + d * step))) < 0.5 ? null : to;
-  }
   main.addEventListener(
     'scroll',
     () => {
@@ -109,5 +91,5 @@ export function install(ctx, S) {
     get: () => get('autoplay', false) === true,
     set: (v) => put('autoplay', v),
   });
-  Object.assign(S, { align });
+  S.autoplayOn = allowed;
 }

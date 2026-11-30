@@ -23,19 +23,19 @@
 // - 播放位置记忆：会话内存在 times，持久化在书目记录的 book.mediaPos=[{id:页名,t:秒}]（按条目合并，见 merge.mjs），
 //   只在暂停、离开视窗、切书、关闭窗口时保存，播放中至多每 POS_EVERY 毫秒保存一次；播到结尾（剩余不足 5 秒）清除。
 // 本文件是唯一入口：建立子模块共享的 S，按顺序装配子模块，对外提供 ctx.media、ctx.player（含 api）和正文的 ctx.view.hooks.media。
-// 子模块（安装顺序）：volume 统一音量；order 播完后的去向、自动滚动（影音模式）的切换、待接手的播放请求；sections 影音折叠模式的媒体一侧；
-// position 播放位置记忆；hud 提示浮层；tile 缩略图里的占位；shell 壳的 DOM 与状态显示；player 播放器的状态（挂源、失败、播放 / 暂停）；
-// track 当前曲目、显示位置与当前文件；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接；
+// 子模块（安装顺序）：volume 统一音量；sections 影音折叠模式的媒体一侧；
+// position 播放位置记忆；hud 提示浮层；shell 壳的 DOM 与状态显示；player 播放器的状态（挂源、失败、播放 / 暂停）；
+// track 当前曲目、显示位置与当前文件；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
 // queue 播放列表；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装）。
-import { isAvPage } from '../core/model.mjs';
+import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
+import { midName } from '../reader/view.mjs';
 import { addIcons } from '../ui/icons.mjs';
+import { mediaTile } from './art.mjs';
 import { install as volume } from './volume.mjs';
-import { install as order } from './order.mjs';
 import { install as sections } from './sections.mjs';
 import { install as position } from './position.mjs';
 import { install as hud } from './hud.mjs';
-import { install as tiles } from './tile.mjs';
 import { install as shell } from './shell.mjs';
 import { install as player } from './player.mjs';
 import { install as track } from './track.mjs';
@@ -64,16 +64,16 @@ export function install(ctx) {
   addIcons(ICONS);
   // S：子模块之间共享的状态与函数。状态：players 正文里的媒体页节点 → 播放器（不含停放中的当前曲目；全部播放器用 S.all()）、
   // times 会话内的播放位置、controls / decorators 登记的按钮与装饰、failedPages 打不开的页、
-  // queued 待接手的播放请求、track 当前曲目（track.mjs）、api 播放器对外的操作；
+  // track 当前曲目（track.mjs）、api 播放器对外的操作；
   // volume / muted（volume.mjs）、only（sections.mjs）由各子模块维护。函数由各子模块安装时登记，经 S 互相调用。
   // S 的全部成员（按安装的子模块登记，函数调用时才取，所以子模块之间不必关心安装先后）：
-  //   状态与登记：players times controls decorators failedPages queued track api；all() find(书, 页) playable(页)；
-  //   volume.mjs：volume muted setVolume setMuted volIcon；order.mjs：candidates finished claim claimNow fresh；
+  //   状态与登记：players times controls decorators failedPages track api；all() find(书, 页) playable(页)；
+  //   volume.mjs：volume muted setVolume setMuted volIcon；
   //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos remember；hud.mjs：hud makeHud；
-  //   tile.mjs：tile；shell.mjs：button build layoutControls fitter makeBar makeTime paintBar timeWidth sizeTime progress render decorate refreshAll
+  //   shell.mjs：button build layoutControls fitter makeBar makeTime paintBar timeWidth sizeTime progress render decorate refreshAll
   //   fullscreen leaveFull follow full；player.mjs：seek events load unload dispose start selfSeek；
   //   track.mjs：stage hosted host lift unlift playerOf letGo unpark select release after stop inView focusFile land focusSoon target current here pick；
-  //   autoplay.mjs：align；keys.mjs：hold；driver.mjs：press mark markNow on pause changed notify；
+  //   autoplay.mjs：autoplayOn；keys.mjs：hold；driver.mjs：press mark markNow on pause changed notify finished claim；
   //   queue.mjs：proceed ensure routeItems playItem；merge.mjs：onDuration mergeNext takeWarm；marks.mjs（书签模块安装）：drawPlayer drawBar。
   // 播放器对象 p 的全部字段在 shell.mjs build() 里一次声明（含 by、hop 等的含义）。
   const S = {
@@ -82,7 +82,6 @@ export function install(ctx) {
     controls: [],
     decorators: [],
     failedPages: new WeakSet(), // 本次会话里打不开的页：自动切换时跳过
-    queued: null, // 自动滚动要播放的页 {page,time,play,hop,by}：该页的播放器出现在视窗里时接手
     track: null,
   };
   // 能播放的视频、音频页：是影音类型，没有记为播不了（page.bad），本次会话里也没打不开过。各处判断「能不能停下来播放」都经它。
@@ -110,11 +109,9 @@ export function install(ctx) {
   };
   S.api = api;
   volume(ctx, S);
-  order(ctx, S);
   sections(ctx, S);
   position(ctx, S);
   hud(ctx, S);
-  tiles(ctx, S);
   shell(ctx, S);
   player(ctx, S);
 
@@ -124,7 +121,7 @@ export function install(ctx) {
   // 停放中的当前曲目的页回到正文：放回页里（track.mjs host），不重新加载。当前曲目不可见时也不卸载源（后台播放）。
   ctx.view.hooks.media = (node, book, page, kind, k, visible) => {
     if (k) {
-      if (!node.firstChild) node.append(S.tile(page, kind));
+      if (!node.firstChild) node.append(ctx.mediaTile(page, book));
       return;
     }
     let p = players.get(node);
@@ -136,7 +133,7 @@ export function install(ctx) {
     p.visible = visible;
     S.mark();
     S.focusSoon();
-    if (visible && S.queued?.page === page) S.claim(p);
+    if (visible) S.claim(p);
     if (visible) {
       if (p.state === 'idle') S.load(p);
     } else if (p !== S.track && (p.state === 'loading' || p.state === 'ready')) S.unload(p);
@@ -144,6 +141,8 @@ export function install(ctx) {
   autoplay(ctx, S);
 
   // 画面的点击与横向拖动（ctx.media.tap、ctx.media.surface）在 surface.mjs。
+  ctx.mediaTile = (page, book = ctx.current) =>
+    mediaTile(ctx, page, pageKind(page), book, midName(stem(shownName(page))));
   ctx.media = {
     current: () => S.current(),
     here: () => S.here(),

@@ -271,7 +271,7 @@ export function install(ctx, { sheet }) {
       // 视频、音频：固定样式的占位（media.mjs）；视频叠上真实画面（ctx.frames，持久化，只为可见项生成），音频不读文件。
       const kind = pageKind(page);
       if (kind !== 'image') {
-        if (!node.firstChild.firstChild) node.firstChild.append(ctx.mediaTile(page));
+        if (!node.firstChild.firstChild) node.firstChild.append(ctx.mediaTile(page, b));
         if (kind === 'video') ctx.frames?.show(node.firstChild, b, page, visible);
         return;
       }

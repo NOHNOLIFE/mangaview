@@ -93,10 +93,10 @@ export function install(ctx, S) {
       done: false,
       narrow: null,
       extra: new Map(),
-      by: null, // 谁开始播放它：'user' 后台播放、'scroll' 自动滚动、'auto' 自动播放、'walk' W / S（driver.mjs、order.mjs）
+      by: null, // 谁开始播放它：'user' 后台播放、'scroll' 自动滚动、'auto' 自动播放、'walk' W / S（driver.mjs）
       visible: false, // 与视窗相交（media.mjs hooks.media 维护）
       // ---- 以下字段由各模块之后写入，这里一次声明（谁写谁读见注释）。
-      hop: false, // 播放列表或自动滚动自动切到的，播不了即跳过（order.mjs claim、player.mjs fail）
+      hop: false, // 播放列表或自动滚动自动切到的，播不了即跳过（driver.mjs claim、player.mjs fail）
       sec: null, // 开着影音折叠模式时当前所在的区段序号（player.mjs seek、sections.mjs、keys.mjs）
       selfSeek: false, // 下一次 seeking 是自己引起的，不清 sec（player.mjs、keys.mjs）
       ranges: null, // 这个媒体的区段书签并集（sections.mjs rangesOf 的缓存，书签变化时置空）
