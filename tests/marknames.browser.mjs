@@ -1,5 +1,5 @@
 // 书签的显示与命名的端到端测试：独立临时配置 + OPFS 里现场生成的测试图和媒体，不读取用户的书库或浏览器配置。
-// 设置封面不重叠、区段的起点 / 终点两项与配色、媒体书签的名称（新增、旧书签补名）、就地重命名（面板 / 书架书签栏 / 全屏书签）、音频以书的封面作背景、备份带上新字段。
+// 设置封面不重叠、书签一项一格、媒体书签的名称（新增、旧书签补名）、就地重命名（面板 / 书架书签栏 / 全屏书签）、音频以书的封面作背景、备份带上新字段。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
 const t = await openBrowser({ name: 'marknames', media: true, lang: 'en-US', open: false });
@@ -72,13 +72,13 @@ try {
     await wait(() => js(`bookTitle.textContent==='Names'&&!!document.querySelector('#reader .page')`));
   };
 
-  // ==== 1. 写入书签：24 个图片书签（每页两个）、一个图片区段，以及媒体书签（含 .pbf 导入的） ====
+  // ==== 1. 写入书签：24 个图片书签（每页两个），以及媒体书签（含 .pbf 导入的） ====
+  // 旧存档里书签上的 end 字段不再读：照常是一个普通书签（s5 带着一个旧的 end）。
   const rec = await record();
   const imgMarks = pics.flatMap(([name], i) => [
     { id: 'i' + i + 'a', page: name, f: 0.25, created: 1 },
     { id: 'i' + i + 'b', page: name, f: 0.75, created: 1 },
   ]);
-  imgMarks[2].end = { page: '02.svg', f: 0.5, created: 1 }; // 01.svg@.25 → 02.svg@.5
   await patch('Names', {
     bookmarks: [
       ...imgMarks,
@@ -92,7 +92,7 @@ try {
   await js(`(async()=>{const {thumbs}=await import('./src/core/store.mjs'),{makeThumb}=await import('./src/reader/thumbs.mjs');
     const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Names');
     for(const m of ${JSON.stringify(imgMarks)}){const th=await makeThumb(await (await dir.getFileHandle(m.page)).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(rec.id)}+':bm:'+m.id);
-      if(m.end){const e=await makeThumb(await (await dir.getFileHandle(m.end.page)).getFile(),{width:240});await thumbs('put',{blob:e.blob,w:e.w,h:e.h},${JSON.stringify(rec.id)}+':bm:'+m.id+':end');}}})()`);
+}})()`);
   await reload();
   // 媒体书签的名称读入后原样保留（不改写、不额外保存字段）。
   assert.deepEqual(
@@ -145,7 +145,8 @@ try {
   await cdp('Emulation.clearDeviceMetricsOverride');
   await delay(200);
 
-  // ==== 3. 书签面板：区段的起点和终点是前后紧挨、同样大小的两项，区段配色；媒体书签显示文件名与名称（各占一行） ====
+  // ==== 3. 书签面板：一个书签一格；媒体书签显示文件名与名称（各占一行） ====
+  // 旧的 end 字段（s5 上）不再生成第二项。
   const helpers = `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
@@ -161,31 +162,28 @@ try {
     await wait(() => js('!document.querySelector(".bm-panel").hidden'));
     await delay(200);
   }
-  const SEC = 'rgb(90, 180, 255)';
   const items = (root = '.bm-panel') =>
     js(
       `[...document.querySelectorAll('${root} .bm-item')].map(e=>[e.dataset.id,'end' in e.dataset,e.getAttribute('aria-label'),e.querySelector(':scope>.bm-thumb>.bm-name,:scope>.bm-thumb>.bm-row>.bm-name')?.textContent??null,e.querySelector(':scope>.bm-thumb>.mv-fname>.mid-name')?.textContent??null])`,
     );
   await menu();
   const list1 = await items();
-  assert.equal(list1.length, 30, '28 bookmarks and two section bookmarks, one item each');
-  assert.equal(await js(`document.querySelector('.bm-head .count').textContent`), '28', 'Section ends are not counted');
-  // 按位置排序：区段书签（02.svg 的中间）夹在 02.svg 的两个书签之间，区段内的书签在起点和它之间。
-  assert.deepEqual(list1.slice(1, 7), [
+  assert.equal(list1.length, 28, '28 bookmarks, one item each');
+  assert.equal(await js(`document.querySelector('.bm-head .count').textContent`), '28');
+  // 按页序、页内位置排序。
+  assert.deepEqual(list1.slice(1, 6), [
     ['i0b', false, 'Page 1', null, null],
-    ['i1a', false, 'Page 2 · Section start', null, null],
+    ['i1a', false, 'Page 2', null, null],
     ['i1b', false, 'Page 2', null, null],
     ['i2a', false, 'Page 3', null, null],
-    ['i1a', true, 'Section bookmark · Page 3', null, null],
     ['i2b', false, 'Page 3', null, null],
   ]);
   // 媒体书签：名称不带文件名；文件名（不带扩展名）在最底下的文件名条上，读屏说明里同样是不带扩展名的文件名；图片书签没有文件名条。
-  assert.deepEqual(list1.slice(25), [
+  assert.deepEqual(list1.slice(24), [
     ['c1', false, 'Page 13 · clip · 0:01 · Bookmark1', 'Bookmark1', 'clip'],
     ['s2', false, 'Page 14 · song · 0:02 · Bookmark1', 'Bookmark1', 'song'],
     ['s3', false, 'Page 14 · song · 0:03 · Verse', 'Verse', 'song'],
-    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2 · Section start', 'Bookmark2', 'song'],
-    ['s5', true, 'Section bookmark · Page 14 · song · 0:08', 'Bookmark2', 'song'],
+    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2', 'Bookmark2', 'song'],
   ]);
   const nth = (n, sel = '') => '.bm-panel .bm-item:nth-child(' + n + ')' + sel;
   // 按版面尺寸比（最近书签那一格画得小一圈，marks/bookmarks.css .active 的缩放不改变版面）。
@@ -193,52 +191,20 @@ try {
     js(
       `(()=>{const e=document.querySelector(${JSON.stringify(sel)});return {width:e.offsetWidth,height:e.offsetHeight};})()`,
     );
-  const [t1, ts, te] = await Promise.all([
-    box(nth(1, ' .bm-thumb')),
-    box(nth(3, ' .bm-thumb')),
-    box(nth(6, ' .bm-thumb')),
-  ]);
-  const [l1, ls, le] = await Promise.all([
-    lay(nth(1, ' .bm-thumb')),
-    lay(nth(3, ' .bm-thumb')),
-    lay(nth(6, ' .bm-thumb')),
-  ]);
+  const [l1, l3] = await Promise.all([lay(nth(1, ' .bm-thumb')), lay(nth(3, ' .bm-thumb'))]);
   assert.ok(
-    Math.abs(ls.width - le.width) < 0.5 && Math.abs(ls.height - le.height) < 0.5 && Math.abs(ls.width - l1.width) < 0.5,
-    'Start and section bookmark are the same size as other items',
+    Math.abs(l1.width - l3.width) < 0.5 && Math.abs(l1.height - l3.height) < 0.5,
+    'Every bookmark is one cell of the same size',
   );
-  assert.equal(await js(`getComputedStyle(document.querySelector('${nth(3, ' .bm-mk.start')}')).color`), SEC);
-  assert.equal(await js(`getComputedStyle(document.querySelector('${nth(6, ' .bm-mk.end')}')).color`), SEC);
-  // 区段的两项平时不描边，只靠互相呼应的标记区分；悬停 / 选中时才一起高亮。
-  for (const n of [1, 3, 6])
-    assert.equal(
-      await js(`getComputedStyle(document.querySelector('${nth(n, ' .bm-thumb')}'),'::after').content`),
-      'none',
-    );
-  const ring = (sel) => js(`getComputedStyle(document.querySelector('${sel}')).boxShadow`);
-  // 悬停区段书签：起点一起高亮（区段配色）；夹在中间的书签和其他项不高亮。
-  await mouse('mouseMoved', te.x, te.y);
-  await wait(
-    async () => /rgb\(90, 180, 255\) 0px 0px 0px 2px/.test(await ring(nth(3, ' .bm-thumb'))),
-    'start highlighted',
-  );
-  assert.match(await ring(nth(6, ' .bm-thumb')), /rgb\(90, 180, 255\) 0px 0px 0px 2px/);
-  assert.doesNotMatch(await ring(nth(4, ' .bm-thumb')), /0px 0px 0px 2px/);
-  assert.doesNotMatch(await ring(nth(8, ' .bm-thumb')), /0px 0px 0px 2px/);
-  // 悬停起点：区段书签一起高亮。
-  await mouse('mouseMoved', ts.x, ts.y);
-  await wait(
-    async () => /rgb\(90, 180, 255\) 0px 0px 0px 2px/.test(await ring(nth(6, ' .bm-thumb'))),
-    'Hovering the start highlights the end',
-  );
+  assert.equal(await js(`document.querySelectorAll('.bm-panel .bm-item[data-end]').length`), 0);
   // 文件名条叠在缩略图下沿、占满宽度，底色接近不透明；其上一行左端是书签名、右端是类型角标，两者不重叠（各处的细节见 marktiles.browser.mjs）。
   await js(`document.querySelector('.bm-panel .bm-grid').scrollTop=1e5`);
   await delay(100);
   const [nt, nn, nb, nf] = await Promise.all([
-    box(nth(27, ' .bm-thumb')),
-    box(nth(27, ' .bm-row>.bm-name')),
-    box(nth(27, ' .bm-type')),
-    box(nth(27, ' .mv-fname')),
+    box(nth(26, ' .bm-thumb')),
+    box(nth(26, ' .bm-row>.bm-name')),
+    box(nth(26, ' .bm-type')),
+    box(nth(26, ' .mv-fname')),
   ]);
   assert.ok(
     Math.abs(nf.bottom - nt.bottom) < 0.5 && Math.abs(nf.left - nt.left) < 0.5 && Math.abs(nf.right - nt.right) < 0.5,
@@ -247,23 +213,23 @@ try {
   assert.ok(nb.bottom <= nf.top + 0.5 && nn.bottom <= nf.top + 0.5, 'Name and type badge above the file strip');
   assert.ok(nn.left < nb.left && nn.right <= nb.left + 0.5, 'Name on the left, type badge on the right');
   assert.equal(
-    await js(`getComputedStyle(document.querySelector('${nth(27, ' .mv-fname')}')).backgroundColor`),
+    await js(`getComputedStyle(document.querySelector('${nth(26, ' .mv-fname')}')).backgroundColor`),
     'rgba(10, 10, 12, 0.88)',
   );
   assert.equal(
-    await js(`getComputedStyle(document.querySelector('${nth(27, ' .bm-row>.bm-name')}')).backgroundColor`),
+    await js(`getComputedStyle(document.querySelector('${nth(26, ' .bm-row>.bm-name')}')).backgroundColor`),
     'rgba(0, 0, 0, 0.78)',
   );
   // 音频书签：书有封面（默认封面取自第一张图）时以封面作背景。
   await wait(() =>
     js(
-      `(document.querySelector('${nth(27, ' .bm-ph.audio')}')?.style.getPropertyValue('--cover')||'').includes('blob:')`,
+      `(document.querySelector('${nth(26, ' .bm-ph.audio')}')?.style.getPropertyValue('--cover')||'').includes('blob:')`,
     ),
   );
-  assert.ok(await js(`document.querySelector('${nth(27, ' .bm-ph.audio')}').classList.contains('has-cover')`));
+  assert.ok(await js(`document.querySelector('${nth(26, ' .bm-ph.audio')}').classList.contains('has-cover')`));
   // 书签图与缩略图一样完整显示（不裁剪）：图片书签的图、音频书签的封面。
   assert.equal(
-    await js(`getComputedStyle(document.querySelector('${nth(27, ' .bm-ph.audio')}')).backgroundSize`),
+    await js(`getComputedStyle(document.querySelector('${nth(26, ' .bm-ph.audio')}')).backgroundSize`),
     'contain',
   );
   assert.equal(
@@ -271,13 +237,13 @@ try {
     'contain',
   );
   await shot('marknames-panel');
-  // 点区段书签那一项：跳到区段书签的位置。
+  // 点一项：跳到那个书签的位置。
   await js(`document.querySelector('.bm-panel .bm-grid').scrollTop=0`);
   await delay(100);
-  const end1 = await box(nth(6, ' .bm-thumb'));
+  const end1 = await box(nth(5, ' .bm-thumb'));
   await click(end1.x, end1.y);
   await wait(() => js('document.querySelector(".bm-panel").hidden'));
-  await wait(async () => JSON.stringify(await js('center()')) === JSON.stringify(['02.svg', 0.5]));
+  await wait(async () => JSON.stringify(await js('center()')) === JSON.stringify(['02.svg', 0.25]));
 
   // ==== 4. 就地重命名（书签面板）：F2 / 铅笔按钮，回车确认、Esc 取消，清空恢复默认 ====
   const marksOf = async () =>
@@ -302,17 +268,17 @@ try {
   // Esc 取消：名称不变，面板不关闭。
   await js(`document.querySelector('.bm-panel .bm-grid').scrollTop=1e5`);
   await delay(100);
-  p = await box(nth(27, ' .bm-thumb'));
+  p = await box(nth(26, ' .bm-thumb'));
   await mouse('mouseMoved', p.x, p.y);
-  await wait(() => js(`getComputedStyle(document.querySelector('${nth(27, ' .bm-ren')}')).opacity==='1'`));
-  p = await box(nth(27, ' .bm-ren'));
+  await wait(() => js(`getComputedStyle(document.querySelector('${nth(26, ' .bm-ren')}')).opacity==='1'`));
+  p = await box(nth(26, ' .bm-ren'));
   await click(p.x, p.y);
   assert.deepEqual(await editor(), ['Bookmark1', 'Bookmark1', 's2']);
   // 媒体书签：输入框盖住文件名条上方的书签名一行，不盖住文件名条。
-  const ed = await box(nth(27, ' .bm-edit')),
-    th = await box(nth(27, ' .bm-thumb')),
-    row = await box(nth(27, ' .bm-row')),
-    fs = await box(nth(27, ' .mv-fname'));
+  const ed = await box(nth(26, ' .bm-edit')),
+    th = await box(nth(26, ' .bm-thumb')),
+    row = await box(nth(26, ' .bm-row')),
+    fs = await box(nth(26, ' .mv-fname'));
   assert.ok(
     ed.top <= row.top + 0.5 && Math.abs(ed.bottom - fs.top) < 0.5 && Math.abs(ed.width - th.width) < 0.5,
     'Editor over the name',
@@ -330,7 +296,7 @@ try {
   await wait(async () => (await marksOf()).s2[0] === 'Intro');
   assert.deepEqual((await marksOf()).s2, ['Intro', true]);
   await js(`document.querySelector('.bm-panel .bm-grid').scrollTop=1e5`);
-  p = await box(nth(27, ' .bm-thumb'));
+  p = await box(nth(26, ' .bm-thumb'));
   await mouse('mouseMoved', p.x + 1, p.y);
   await tap('F2');
   assert.deepEqual(await editor(), ['Intro', 'Bookmark3', 's2']);
@@ -365,17 +331,18 @@ try {
     ['song.wav', 'Bookmark4', false, false],
   );
 
-  // ==== 6. 书架书签栏：同样两项各占一格，F2 重命名悬停的项 ====
+  // ==== 6. 书架书签栏：F2 重命名悬停的项 ====
+
   await js(`document.querySelector('#bar [data-act="shelfmarks"]').click()`);
   await wait(() =>
-    js(`!document.getElementById('shelfmarks').hidden&&document.querySelectorAll('#shelfmarks .bm-item').length===31`),
+    js(`!document.getElementById('shelfmarks').hidden&&document.querySelectorAll('#shelfmarks .bm-item').length===29`),
   );
-  assert.deepEqual(
+  assert.equal(
     await js(
-      `(()=>{const [a,b]=document.querySelectorAll('#shelfmarks .bm-item[data-id="i1a"]');return [b.previousElementSibling.dataset.id,'end' in b.dataset,!!b.querySelector('.bm-mk.end'),b.querySelector('.bm-del').getAttribute('aria-label'),Math.abs(a.offsetWidth-b.offsetWidth)<1&&Math.abs(a.offsetHeight-b.offsetHeight)<1];})()`,
+      `document.querySelectorAll('#shelfmarks .bm-item[data-id="i1a"],#shelfmarks .bm-item[data-id="s5"]').length`,
     ),
-    ['i2a', true, true, 'Delete section bookmark', true],
-    'Start and section bookmark as two items in position order in the shelf bookmarks too',
+    2,
+    'One item per bookmark in the shelf bookmarks too',
   );
   await js(`document.querySelector('#shelfmarks .bm-item[data-id="i3a"]').scrollIntoView({block:'center'})`);
   await delay(150);
@@ -395,7 +362,7 @@ try {
   await wait(() => js(`document.getElementById('shelfmarks').hidden`));
   await js('reader.focus()');
 
-  // ==== 7. 全屏书架书签：区段书签是单独的一项（键盘可达），选中一项两项一起高亮；回车跳到区段书签；F2 / 铅笔按钮重命名 ====
+  // ==== 7. 全屏书架书签：一项一个书签（键盘可达）；回车跳到选中的书签；F2 / 铅笔按钮重命名 ====
   const sheetOpen = () =>
     js(
       `document.getElementById('shelfOverview').open&&!document.getElementById('shelfOverview').classList.contains('closing')`,
@@ -403,11 +370,10 @@ try {
   await tap('c');
   await wait(sheetOpen);
   await delay(250);
-  const ovNodes = () =>
-    js(`[...document.querySelectorAll('#shelfOverview .ov-mark')].map(n=>n.dataset.id+('end' in n.dataset?':end':''))`);
+  const ovNodes = () => js(`[...document.querySelectorAll('#shelfOverview .ov-mark')].map(n=>n.dataset.id)`);
   const ids = await ovNodes();
-  assert.equal(ids.length, 31);
-  assert.deepEqual(ids.slice(2, 7), ['i1a', 'i1b', 'i2a', 'i1a:end', 'i2b']);
+  assert.equal(ids.length, 29);
+  assert.deepEqual(ids.slice(2, 6), ['i1a', 'i1b', 'i2a', 'i2b']);
   const ovNode = (k) => '#shelfOverview .ov-mark[data-k="' + k + '"]';
   await js(`document.querySelector('${ovNode(2)}').scrollIntoView({block:'center'})`);
   await delay(150);
@@ -415,34 +381,17 @@ try {
   await mouse('mouseMoved', p.x + 1, p.y + 1);
   await mouse('mouseMoved', p.x, p.y);
   await wait(() => js(`document.querySelector('${ovNode(2)}').classList.contains('sel')`));
-  // 选中起点：它的区段书签一起以区段配色高亮。
-  for (const k of [2, 5])
-    await wait(async () =>
-      /rgb\(90, 180, 255\) 0px 0px 0px 3px/.test(
-        await js(`getComputedStyle(document.querySelector('${ovNode(k)}')).boxShadow`),
-      ),
-    );
-  assert.ok(await js(`document.querySelector('${ovNode(5)}').classList.contains('mate')`));
-  assert.equal(
-    await js(`document.querySelector('#shelfOverview .ov-pos').textContent`),
-    'Bookmark 3 / 29 · Names',
-    'Ends are not counted',
-  );
-  // 方向键以项为单位：区段书签是单独的一项（位置文字显示它起点的序号）。
-  await tap('ArrowRight');
-  await wait(() => js(`document.querySelector('${ovNode(3)}').classList.contains('sel')`));
-  assert.equal(await js(`document.querySelector('#shelfOverview .ov-pos').textContent`), 'Bookmark 4 / 29 · Names');
-  assert.equal(await js(`document.querySelectorAll('#shelfOverview .ov-mark.mate').length`), 0);
-  await tap('ArrowRight');
-  await tap('ArrowRight');
-  await wait(() => js(`document.querySelector('${ovNode(5)}').classList.contains('sel')`));
-  assert.ok(await js(`document.querySelector('${ovNode(2)}').classList.contains('mate')`));
   assert.equal(await js(`document.querySelector('#shelfOverview .ov-pos').textContent`), 'Bookmark 3 / 29 · Names');
+  // 方向键以项为单位。
+  await tap('ArrowRight');
+  await tap('ArrowRight');
+  await wait(() => js(`document.querySelector('${ovNode(4)}').classList.contains('sel')`));
+  assert.equal(await js(`document.querySelector('#shelfOverview .ov-pos').textContent`), 'Bookmark 5 / 29 · Names');
   await shot('marknames-overview');
-  // 回车：跳到区段书签。
+  // 回车：跳到选中的书签（02.svg 里的第一个）。
   await tap('Enter');
   await wait(async () => !(await js(`document.getElementById('shelfOverview').open`)));
-  await wait(async () => JSON.stringify(await js('center()')) === JSON.stringify(['02.svg', 0.5]));
+  await wait(async () => JSON.stringify(await js('center()')) === JSON.stringify(['02.svg', 0.25]));
   await js('reader.focus()');
   await tap('c');
   await wait(sheetOpen);
@@ -462,8 +411,8 @@ try {
   assert.deepEqual((await marksOf()).s5, ['Chorus', true]);
   assert.deepEqual(
     await js(`[...document.querySelectorAll('#shelfOverview .ov-mark[data-id="s5"] .bm-name')].map(n=>n.textContent)`),
-    ['Chorus', 'Chorus'],
-    'Both items of the section show the new name',
+    ['Chorus'],
+    'The item shows the new name',
   );
   assert.ok(await sheetOpen(), 'Still open after renaming');
   assert.equal(
@@ -554,7 +503,7 @@ try {
   assert.deepEqual(pick(await record()), want, 'Imported');
 
   t.pass(
-    'cover picker without overlapping cells or hint, start and section bookmark as two items in position order with the section colour and paired highlight, jump to the end, media bookmark names (new, .pbf), file name line and names over thumbnails, in-place rename (panel, shelf bookmarks, full-screen; F2 / pencil, Enter / Esc, clear restores the default), audio covers from the book cover (updates on change, none for text covers), backup keeps the name fields',
+    'cover picker without overlapping cells or hint, one cell per bookmark (an old end field is ignored), jump to a bookmark, media bookmark names (new, .pbf), file name line and names over thumbnails, in-place rename (panel, shelf bookmarks, full-screen; F2 / pencil, Enter / Esc, clear restores the default), audio covers from the book cover (updates on change, none for text covers), backup keeps the name fields',
   );
 } finally {
   await t.close();

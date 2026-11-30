@@ -3,22 +3,16 @@ import { norm } from '../core/match.mjs';
 import { artRatio, knownRatio } from '../media/art.mjs';
 import { layout, cell, range, near as nearest } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
-import { FOLD_TILE_FULL } from '../marks/list.mjs';
-import { ikey, withFolds } from '../marks/listview.mjs';
+import { crossFolds } from '../marks/list.mjs';
+import { ikey } from '../marks/listview.mjs';
 import { say } from '../ui/dom.mjs';
-import { extend } from '../core/lang.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
-// 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：同一本书里连续的一串（搜索、过滤之后）合成一个带「已折叠」字样的折叠块
-// （ctx.marks.foldItem，独占一行的矮横条），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，它没有铅笔按钮与文件详情框。
-// 整本（搜索、筛选之后剩下的项）都被折叠的书不再各占「组头 + 一条横条」：连续的若干本这样的书合成一组，组头「已折叠 · N 本书」，
-// 组里每本书一格（普通格子的大小，按格子排布、放不下换行）：这本书的折叠块样式（一叠小图 + ×书签数）加书名（最多两行），点击 / Enter 跳到它的第一个书签；
-// 只有一本时同样处理；部分被折叠的书保持现状（组内的横条）。
-extend({
-  ovFoldedBook: ['Folded · 1 book', '已折叠 · 1 本书', '折りたたみ · 1 冊', '접힘 · 1권'],
-  ovFoldedBooks: ['Folded · {n} books', '已折叠 · {n} 本书', '折りたたみ · {n} 冊', '접힘 · {n}권'],
-});
+// 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：各书的书签（搜索、过滤之后）首尾相接，任何一段连续被折叠的合成一个折叠块
+// （list.mjs 的 crossFolds、ctx.marks.foldItem，与普通书签一样占一格），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，
+// 它没有铅笔按钮与文件详情框。一段只在一本书里的留在该书的分组里；跨了书的（含连续多本整本被折叠的书）独立成组、没有书名小标题，
+// 无论多少本只占一格，整本都在其中的书没有自己的分组。
 const MIN = 150,
   GAP = 4,
   SEC = 10, // 与 overview.css 一致：格子的最小宽度与间距；组头与格子之间、组的下边距
@@ -30,9 +24,9 @@ export function install(ctx, { sheet, sheets }) {
   // 瀑布流：按缩略图自身比例在每组里逐列排布（还没读到比例的按默认比例，读到后重排，视窗里的内容不跳）；
   // 音频书签按音频的图的比例（书的封面图，没有封面时占位图的正方形，media/art.mjs artRatio）。
   // 按书分组并显示书名，当前书高亮。上下按排布找最近的一格。
-  // all：打开时的全部书签 [{book, items, ents}]（按书分组，ents 为列表里的项）；搜索只在其中过滤后重排，不重新读取书架。
-  // marks：当前结果里的项 [{book, x, end, n, key}]（n：位置文字里的序号；折叠块为 {book, fold: [项…], n, key}，整本被折叠的书那一格另有 cell: true）；
-  // gl：当前结果的分组 [{book, n}]，整本被折叠的书的一组是 {key, folded: true, books, n}。
+  // all：打开时的全部书签 [{book, items}]（按书分组，items 为 list.mjs 的 list 结果）；搜索只在其中过滤后重排，不重新读取书架。
+  // marks：当前结果里的项 [{book, x, n, key}]（n：位置文字里的序号；折叠块为 {book, fold: [项…], n, key}，跨书的折叠块的项各带 .book）；
+  // gl：当前结果的分组 [{book, n}]，跨书折叠块的一组是 {key, cross: true, books, n: 1}。
   let all = [],
     marks = [],
     gl = [],
@@ -41,8 +35,7 @@ export function install(ctx, { sheet, sheets }) {
     mframe = 0,
     mfollow = false,
     headH = 0,
-    mateId = null, // 选中项是生效区段的一项时，它的书签 id（两项一起高亮）
-    prefer = null; // prefer：重建时保留的选中项 {book, id, end}
+    prefer = null; // prefer：重建时保留的选中项 {book, id}
   const ratios = new Map(), // 书签图的比例（高 / 宽，瀑布流用）：项的键 → 比例，图加载后记下
     arts = new Map(), // 书 id → 音频的图的比例
     hays = new Map(); // 书签（list.mjs 的项）→ 搜索用的文字，本次打开期间有效
@@ -59,11 +52,7 @@ export function install(ctx, { sheet, sheets }) {
       }
       shelfSheet.name.textContent = t('shelfmarks');
       shelfSheet.body.style.setProperty('--bm-ar', sm().ratio());
-      all = groups.map(({ book, items }) => ({
-        book,
-        items,
-        ents: ctx.marks.entries(items) ?? items.map((x) => ({ x, end: false })),
-      }));
+      all = groups;
       hays.clear();
       const start = prefer ?? sm().start();
       prefer = null;
@@ -133,25 +122,20 @@ export function install(ctx, { sheet, sheets }) {
   });
   const sc = shelfSheet.scroller,
     body = shelfSheet.body;
-  // 匹配作品名（含原文件夹名）、书签所在文件和区段终点所在文件的文件名、书签名称；作品名命中即显示该作品的全部书签。
+  // 匹配作品名（含原文件夹名）、书签所在文件的文件名、书签名称；作品名命中即显示该作品的全部书签。
   function hayMark(book, x) {
     let h = hays.get(x);
     if (h != null) return h;
     const file = (i) => (i >= 0 && book.pages[i] ? shownName(book.pages[i]) : '');
-    h = norm(
-      [ctx.title(book), book.title ?? '', file(x.i), x.bm.end ? file(x.e) : '', ctx.marks.name(book, x.bm) ?? ''].join(
-        ' ',
-      ),
-    );
+    h = norm([ctx.title(book), book.title ?? '', file(x.i), ctx.marks.name(book, x.bm) ?? ''].join(' '));
     hays.set(x, h);
     return h;
   }
-  // 第 k 项是哪一项：{book, id, end}（end：区段书签那一项），重建后据此找回选中项。
-  const first = (m) => (m.fold ? m.fold[0] : m),
-    at = (k) => (marks[k] ? { book: marks[k].book, id: first(marks[k]).x.bm.id, end: !!first(marks[k]).end } : null);
-  // 按当前搜索词重建结果（只是数据，排布与格子在 relayout / 重画时），start 为要选中的项 {book, id, end}（打开时为最近书签，见 dock.mjs 的 start）。
-  // 与书签列表相同，区段的起点和区段书签各是一项，按位置排序（ctx.marks.entries）；键盘导航把区段书签当作单独的一项，
-  // 选中其中一项时两项一起高亮（.mate，区段配色），Enter / 空格或点击跳到选中的那一项。位置文字只数书签（区段书签显示它起点的序号）。
+  // 第 k 项是哪一项：{book, id}，重建后据此找回选中项（折叠块是这一串第一个书签）。
+  const first = (m) => (m.fold ? m.fold[0] : m.x),
+    at = (k) => (marks[k] ? { book: first(marks[k]).book ?? marks[k].book, id: first(marks[k]).bm.id } : null);
+  // 按当前搜索词重建结果（只是数据，排布与格子在 relayout / 重画时），start 为要选中的项 {book, id}（打开时为最近书签，见 dock.mjs 的 start）。
+  // 位置文字按显示的书签数排序号。
   function build(start) {
     const words = norm(shelfSheet.query()).split(' ').filter(Boolean),
       ks = shelfSheet.kinds(),
@@ -163,38 +147,32 @@ export function install(ctx, { sheet, sheets }) {
     const keep = (book, x) =>
       (!ks.size || ks.has(pageKind(book.pages[x.i] ?? { name: '' }))) &&
       (!words.length || ((h) => words.every((w) => h.includes(w)))(hayMark(book, x)));
-    let shut = null; // 连续的整本被折叠的书所在的组
-    for (const { book, items, ents } of all) {
-      const pass = on ? new Set(items.filter((x) => keep(book, x))) : null;
-      if (pass && !pass.size) continue;
-      const own = new Map(); // 本组里各书签的序号（区段书签那一项沿用它起点的）
-      for (const x of items) if (!pass || pass.has(x)) own.set(x.bm.id, ++count);
-      const list = pass ? ents.filter((e) => pass.has(e.x)) : ents,
-        tiles = withFolds(list, ctx.marks.hides?.(book));
-      if (tiles.length === 1 && tiles[0].fold) {
-        if (!shut) gl.push((shut = { key: 'folded:' + book.id, folded: true, books: [], n: 0 }));
-        shut.books.push(book);
-        shut.n++;
-        marks.push({
-          book,
-          fold: tiles[0].fold,
-          n: own.get(tiles[0].fold[0].x.bm.id),
-          key: ikey(book, tiles[0]),
-          cell: true,
-        });
+    const parts = [],
+      ord = new Map(); // 各书签的序号：书 id + 书签 id
+    for (const { book, items } of all) {
+      const pass = on ? items.filter((x) => keep(book, x)) : items;
+      if (!pass.length) continue;
+      for (const x of pass) ord.set(book.id + ':' + x.bm.id, ++count);
+      const hide = ctx.marks.hides?.(book);
+      parts.push({ book, items: pass, hid: hide ? pass.map(hide) : null });
+    }
+    const num = (book, x) => ord.get(book.id + ':' + x.bm.id);
+    for (const g of crossFolds(parts)) {
+      if (g.run) {
+        const f = g.run[0];
+        gl.push({ key: ikey(f.book, { fold: g.run }), cross: true, books: g.books, n: 1 });
+        marks.push({ book: f.book, fold: g.run, n: num(f.book, f), key: ikey(f.book, { fold: g.run }) });
         continue;
       }
-      shut = null;
-      gl.push({ book, n: tiles.length });
-      for (const e of tiles) {
-        if (e.fold) marks.push({ book, fold: e.fold, n: own.get(e.fold[0].x.bm.id), key: ikey(book, e) });
-        else marks.push({ book, x: e.x, end: e.end, n: own.get(e.x.bm.id), key: ikey(book, e) });
-      }
+      gl.push({ book: g.book, n: g.tiles.length });
+      for (const e of g.tiles)
+        if (e.fold) marks.push({ book: g.book, fold: e.fold, n: num(g.book, e.fold[0]), key: ikey(g.book, e) });
+        else marks.push({ book: g.book, x: e, n: num(g.book, e), key: ikey(g.book, e) });
     }
-    const is = (e) => e.x.bm.id === start.id && !!e.end === !!start.end;
+    const is = (e, book) => e.bm.id === start?.id && (e.book ?? book) === start.book;
     msel = Math.max(
       0,
-      marks.findIndex((m) => !!start && m.book === start.book && (m.fold ? m.fold.some(is) : is(m))),
+      marks.findIndex((m) => !!start && (m.fold ? m.fold.some((e) => is(e, m.book)) : is(m.x, m.book))),
     );
     shelfSheet.none(!marks.length);
   }
@@ -209,11 +187,7 @@ export function install(ctx, { sheet, sheets }) {
     headH = head.offsetHeight;
     probe.remove();
   }
-  const isAudio = (m) => {
-    if (!m.x) return false;
-    const i = m.end ? m.x.e : m.x.i;
-    return i >= 0 && pageKind(m.book.pages[i]) === 'audio';
-  };
+  const isAudio = (m) => !!m.x && m.x.i >= 0 && pageKind(m.book.pages[m.x.i]) === 'audio';
   const ratioOf = (m) => ratios.get(m.key) ?? (isAudio(m) ? (arts.get(m.book.id) ?? knownRatio(m.book)) : undefined);
   // 按当前宽度与显示模式排布（等大的格子或瀑布流），并补齐可见范围（paint 为 false 时由随后的滚动定位补齐）。
   function relayout(paint = true) {
@@ -229,10 +203,8 @@ export function install(ctx, { sheet, sheets }) {
           gap: GAP,
           ratio: def,
           pad: [0, 0, SEC, 0],
-          head: headH + SEC,
+          head: (g) => (gl[g].cross ? 0 : headH + SEC), // 跨书的折叠块没有书名小标题
           masonry: m ? (k) => ratioOf(marks[k]) : null,
-          band: marks.some((x) => x.fold && !x.cell) ? (k) => !!marks[k]?.fold && !marks[k].cell : null,
-          bandH: FOLD_TILE_FULL,
         },
       ),
     );
@@ -243,7 +215,7 @@ export function install(ctx, { sheet, sheets }) {
     space: body,
     sized: true,
     extra: 16, // .ov-marks 的下内边距
-    gkey: (g) => gl[g].key ?? gl[g].book.id,
+    gkey: (g) => (gl[g].cross ? gl[g].key : gl[g].book.id),
     group(g) {
       const sec = make('section', 'ov-sec'),
         head = make('div', 'ov-sec-head');
@@ -252,11 +224,12 @@ export function install(ctx, { sheet, sheets }) {
       return sec;
     },
     gplace(sec, g) {
-      const { book, n, folded } = gl[g],
+      const { book, n, cross } = gl[g],
         [name, num] = sec.firstChild.children,
-        text = folded ? (n === 1 ? t('ovFoldedBook') : fmt('ovFoldedBooks', { n })) : ctx.title(book),
-        total = folded ? '' : String(n);
-      sec.classList.toggle('current', !folded && book === ctx.current);
+        text = cross ? '' : ctx.title(book),
+        total = cross ? '' : String(n);
+      sec.classList.toggle('current', !cross && book === ctx.current);
+      sec.classList.toggle('ov-folds', !!cross);
       if (name.textContent !== text) name.textContent = text;
       if (num.textContent !== total) num.textContent = total;
     },
@@ -270,32 +243,25 @@ export function install(ctx, { sheet, sheets }) {
         node.classList.toggle('sel', on);
         node.setAttribute('aria-selected', String(on));
       }
-      node.classList.toggle('mate', !!mateId && !node.dataset.fold && node.dataset.id === mateId);
     },
     keep: () => [msel],
     drop: (node) => ctx.marks.release?.(node),
   });
   function item(m) {
     if (m.fold) {
-      const node = m.cell
-        ? ctx.marks.foldItem(m.book, m.fold, 'ov-item ov-fold ov-foldbook', false, ctx.title(m.book))
-        : ctx.marks.foldItem(m.book, m.fold, 'ov-item ov-fold', true);
+      const node = ctx.marks.foldItem(m.book, m.fold, 'ov-item ov-fold');
       node.setAttribute('role', 'option');
       return node;
     }
-    const { book, x, end } = m,
-      node = make(
-        'div',
-        'ov-item ov-mark' + (x.live ? (end ? ' sec-end' : ' sec-start') : '') + (end && !x.live ? ' off' : ''),
-      ),
+    const { book, x } = m,
+      node = make('div', 'ov-item ov-mark'),
       img = make('img'),
-      i = end ? x.e : x.i;
+      i = x.i;
     img.alt = '';
     img.draggable = false;
     node.dataset.id = x.bm.id;
-    if (end) node.dataset.end = '';
     node.setAttribute('role', 'option');
-    label(node, book, x, end);
+    label(node, book, x);
     img.onload = () => {
       const r = Math.min(2.5, Math.max(0.4, img.naturalHeight / img.naturalWidth));
       if (ratios.get(m.key) === r) return;
@@ -308,23 +274,19 @@ export function install(ctx, { sheet, sheets }) {
       node.classList.add('ov-audio');
       artFit(book);
     }
-    // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型角标、区段标记、名称（bookmarks.mjs）。
-    ctx.marks.face(node, img, book, x, end);
+    // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型角标、名称（bookmarks.mjs）。
+    ctx.marks.face(node, img, book, x);
     // 铅笔按钮：就地重命名（与 F2 相同）。
     node.append(ctx.iconButton('pencil', t('bmRename'), () => rename(node), 'bm-ren'));
     return node;
   }
-  function label(node, book, x, end) {
+  function label(node, book, x) {
     node.setAttribute(
       'aria-label',
-      ctx.title(book) +
-        ' · ' +
-        (end
-          ? t('secEnd') + ' · ' + (ctx.marks.where(book, x, true) ?? fmt('bmPage', { n: x.e + 1 }))
-          : (ctx.marks.where(book, x) ?? fmt('bmPage', { n: x.i + 1 })) + (x.bm.end ? ' · ' + t('secStart') : '')),
+      ctx.title(book) + ' · ' + (ctx.marks.where(book, x) ?? fmt('bmPage', { n: x.i + 1 })),
     );
   }
-  // 重命名选中的书签（F2 或铅笔按钮），改完后同一书签的两项都更新名称；焦点回到列表。改名期间这一格不回收（ui/vgrid.mjs）。
+  // 重命名选中的书签（F2 或铅笔按钮），改完后更新名称；焦点回到列表。改名期间这一格不回收（ui/vgrid.mjs）。
   function rename(node) {
     const m = marks[+node.dataset.k];
     if (!m || m.fold || !ctx.marks) return;
@@ -332,9 +294,9 @@ export function install(ctx, { sheet, sheets }) {
     ctx.marks.edit(node, m.book, m.x.bm, () => {
       vg.each((o) => {
         const p = marks[+o.dataset.k];
-        if (p?.x.bm === m.x.bm) {
+        if (p?.x?.bm === m.x.bm) {
           ctx.marks.named(o, p.book, p.x.bm);
-          label(o, p.book, p.x, p.end);
+          label(o, p.book, p.x);
         }
       });
       hays.delete(m.x);
@@ -367,7 +329,6 @@ export function install(ctx, { sheet, sheets }) {
     }
     msel = Math.max(0, Math.min(marks.length - 1, i));
     const m = marks[msel];
-    mateId = m.x?.live ? m.x.bm.id : null;
     if (paint) vg.paint();
     shelfSheet.pos.textContent = shelfSheet.pos.title = fmt('bmN', { n: m.n, m: count }) + ' · ' + ctx.title(m.book);
   }
@@ -444,26 +405,24 @@ export function install(ctx, { sheet, sheets }) {
     if (body.clientWidth !== vg.width) markSchedule();
     else vg.paint();
   }).observe(sc);
-  // 文件详情框：选中（悬停或键盘移动）的是视频、音频书签时弹出（区段书签那一项是区段书签那一端），其余收起；指针离开列表时收起。
+  // 文件详情框：选中（悬停或键盘移动）的是视频、音频书签时弹出，其余收起；指针离开列表时收起。
   function card(k) {
     const m = marks[k],
       x = m?.x,
-      end = !!m?.end,
       node = vg.node(k);
-    const i = x ? (end ? x.e : x.i) : -1,
-      page = i >= 0 ? m.book.pages[i] : null;
+    const page = x && x.i >= 0 ? m.book.pages[x.i] : null;
     if (node && page && pageKind(page) !== 'image')
-      ctx.fileCard.show(node, { book: m.book, page, mark: { id: x.bm.id, end } });
+      ctx.fileCard.show(node, { book: m.book, page, mark: { id: x.bm.id } });
     else ctx.fileCard.hide();
   }
   body.addEventListener('pointerleave', () => ctx.fileCard.hide());
-  // 区段书签那一项跳到区段书签；折叠块跳到这一串的第一个书签（正文落在对应的折叠行上）。
+  // 折叠块跳到这一串的第一个书签（正文落在对应的折叠行上）。
   function pick(i) {
     const m = marks[i],
       e = m && first(m);
-    if (!e || (e.end ? e.x.e : e.x.i) < 0) return;
+    if (!e || e.i < 0) return;
     shelfSheet.close();
-    sm()[e.end ? 'goEnd' : 'go'](m.book, e.x);
+    sm().go(e.book ?? m.book, e);
   }
   // 折叠规则变了：开着时按新的折叠结果重排，保留选中项（落进折叠块时选中折叠块）。
   ctx.on('fold', () => {

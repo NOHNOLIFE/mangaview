@@ -1,4 +1,4 @@
-// 媒体书签、区段书签与影音折叠模式、播放顺序与循环、播放位置记忆的端到端测试。
+// 媒体书签、「标记范围」入口、播放顺序与循环、播放位置记忆的端到端测试。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -89,11 +89,6 @@ try {
     await press(n, 'keyDown', m);
     await delay(700);
     await press(n, 'keyUp', m);
-  };
-  // 添加区段书签先弹出「选择起点」：等它打开后回车确认默认选中的（最近的）起点。
-  const confirmStart = async () => {
-    await wait(() => js(`!!document.querySelector('.start-pick')?.open`), 'start picker');
-    await tapKey('Enter');
   };
   const ctl = (name, id) => `node(${JSON.stringify(name)}).querySelector('[data-control="${id}"]')`;
   const bar = (id) => `document.querySelector('#controlbar [data-id="${id}"]')`; // 总控栏上的按钮
@@ -204,9 +199,7 @@ try {
   await js(`${ctl('03 long.wav', 'bookmark')}.click()`);
   await said('Bookmark added');
   const mediaMarks = async () =>
-    (await record()).bookmarks
-      .filter((b) => b.t != null)
-      .map((b) => [b.page, +b.t.toFixed(1), ...(b.end ? [+b.end.t.toFixed(1)] : [])]);
+    (await record()).bookmarks.filter((b) => b.t != null).map((b) => [b.page, +b.t.toFixed(1)]);
   assert.deepEqual(await mediaMarks(), [
     ['03 long.wav', 5],
     ['03 long.wav', 12],
@@ -245,77 +238,46 @@ try {
   );
   assert.deepEqual(th, [240, 135, 'image/webp']);
 
-  // ---- 区段书签在同一文件内按时间配对；进度条上成对标记，悬停高亮区段。
+  // ---- 「标记范围」：长按 Shift+F 与播放器上的按钮只转给 ctx.range.mark（第二批提供），不添加书签；进度条上只有书签的圆点。
   await toPageReady('03 long.wav');
   await at('03 long.wav', 9);
   await hold(true);
-  await confirmStart();
-  await said('Section bookmark added');
+  await delay(200);
+  assert.equal(await text(), '', 'Without ctx.range nothing happens');
+  await js(`mvCtx.range={mark:p=>{(window.__ranged??=[]).push(p?.page?.name??null);}}`);
+  await hold(true);
+  await wait(() => js('window.__ranged?.length===1'), 'Shift+F hands over to ctx.range.mark');
+  await js(`${ctl('03 long.wav', 'section')}.click()`);
+  await wait(() => js('window.__ranged?.length===2'), 'the player button too');
+  assert.deepEqual(await js('window.__ranged'), [null, '03 long.wav'], 'The button passes its player');
   assert.deepEqual(await mediaMarks(), [
     ['02 clip.webm', 1],
-    ['03 long.wav', 5, 9],
+    ['03 long.wav', 5],
     ['03 long.wav', 12],
     ['04 clip.webm', 0.8],
   ]);
   assert.deepEqual(
     (await dots()).map((d) => d[0]),
-    ['start', 'end', 'mark'],
+    ['mark', 'mark'],
   );
-  const startBox = await js(
-    `(()=>{const r=node('03 long.wav').querySelector('.mv-mk.start').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+  const markBox = await js(
+    `(()=>{const r=node('03 long.wav').querySelector('.mv-mk.mark').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
   );
-  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: startBox[0], y: startBox[1] });
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: markBox[0], y: markBox[1] });
   await wait(
-    () =>
-      js(
-        `node('03 long.wav').querySelector('.mv-span').classList.contains('hot')&&node('03 long.wav').querySelector('.mv-mk.end').classList.contains('hot')`,
-      ),
-    'hovering the start highlights the section',
-  );
-  await delay(200);
-  await shot('mediamarks-bar');
-  await wait(
-    async () => (await js(`getComputedStyle(node('03 long.wav').querySelector('.mv-span')).opacity`)) === '1',
-    'section shown',
-  );
-  assert.match(
-    await js(`node('03 long.wav').querySelector('.mv-mk.start').getAttribute('aria-label')`),
-    /^Section start 0:05 – 0:09/,
+    () => js(`node('03 long.wav').querySelector('.mv-mk.mark').classList.contains('hot')`),
+    'hovering a marker highlights it',
   );
   assert.match(
     await js(`document.querySelector('.mv-tip:popover-open')?.textContent`),
-    /^Section start 0:05 – 0:09/,
-    'The tooltip gives both ends',
+    /^0:05 · Bookmark1/,
+    'The tooltip gives the time and the name',
   );
-  // 一对方括号各在自己的时间点上，与圆点一样在轨道中线上（没有顶线、不分层）；区段只在轨道上显示。
-  assert.ok(
-    await js(
-      `(()=>{const n=node('03 long.wav'),c=(s)=>{const r=n.querySelector(s).getBoundingClientRect();return r.top+r.height/2;};return [c('.mv-mk.end'),c('.mv-mk.mark'),c('.mv-span')].every(y=>Math.abs(y-c('.mv-mk.start'))<1)&&n.querySelector('.mv-span').getBoundingClientRect().height<=4;})()`,
-    ),
-    'Brackets on the track line, the section on the track',
-  );
+  await shot('mediamarks-bar');
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 200 }); // 移开（不靠近四边，免得弹出侧栏）
-  await wait(() => js(`!node('03 long.wav').querySelector('.mv-span.hot')`), 'highlight cleared');
-  await wait(
-    async () => (await js(`getComputedStyle(node('03 long.wav').querySelector('.mv-span')).opacity`)) === '0',
-    'section hidden when not pointed at',
-  );
-  // 延长：在区段之后、下一个普通书签之前添加，延长这个区段。
-  await at('03 long.wav', 10);
-  await hold(true);
-  await confirmStart();
-  await said('Section end updated');
-  assert.deepEqual(
-    (await mediaMarks()).find((m) => m[1] === 5),
-    ['03 long.wav', 5, 10],
-  );
-  // 图片与媒体互不配对：图片页前面只有媒体书签时不添加。
-  await js(`toPage('05.svg')`);
-  await delay(100);
-  await hold(true);
-  await said('No bookmark before this point to pair with — add a bookmark first');
+  await wait(() => js(`!node('03 long.wav').querySelector('.mv-mk.hot')`), 'highlight cleared');
 
-  // 书签列表：媒体书签带类型角标和时间点；音频是占位小块；区段书签单独一项，按时间排在区段内的书签之后；视频书签的缩略图在列表里可见时才截取。
+  // 书签列表：媒体书签带类型角标和时间点；音频是占位小块；视频书签的缩略图在列表里可见时才截取。
   assert.ok(!(await thumbKeys()).includes((await record()).id + ':bm:lazy'), 'Not generated before it is shown');
   await js(`reader.scrollTop=0`);
   await delay(100);
@@ -324,14 +286,13 @@ try {
   await wait(() => js(`!document.querySelector('.bm-panel').hidden`), 'panel');
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.querySelector('.bm-thumb .bm-type')?.textContent??null,!!e.querySelector('.bm-thumb>.bm-ph.audio'),e.querySelector(':scope>.bm-thumb>.bm-row>.bm-name')?.textContent??null,'end' in e.dataset])`,
+      `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.querySelector('.bm-thumb .bm-type')?.textContent??null,!!e.querySelector('.bm-thumb>.bm-ph.audio'),e.querySelector(':scope>.bm-thumb>.bm-row>.bm-name')?.textContent??null])`,
     ),
     [
-      ['Page 2 · 02 clip · 0:01 · Bookmark1', '0:01', false, 'Bookmark1', false],
-      ['Page 3 · 03 long · 0:05 · Bookmark1 · Section start', '0:05', true, 'Bookmark1', false],
-      ['Section bookmark · Page 3 · 03 long · 0:10', '0:10', true, 'Bookmark1', true],
-      ['Page 3 · 03 long · 0:12 · Bookmark2', '0:12', true, 'Bookmark2', false],
-      ['Page 4 · 04 clip · 0:00 · Bookmark1', '0:00', false, 'Bookmark1', false],
+      ['Page 2 · 02 clip · 0:01 · Bookmark1', '0:01', false, 'Bookmark1'],
+      ['Page 3 · 03 long · 0:05 · Bookmark1', '0:05', true, 'Bookmark1'],
+      ['Page 3 · 03 long · 0:12 · Bookmark2', '0:12', true, 'Bookmark2'],
+      ['Page 4 · 04 clip · 0:00 · Bookmark1', '0:00', false, 'Bookmark1'],
     ],
   );
   await wait(
@@ -347,14 +308,14 @@ try {
   );
   await shot('mediamarks-panel');
   await tapKey('Escape');
-  // 全屏书架书签里同样带类型角标（区段书签同样是单独的一项）。
+  // 全屏书架书签里同样带类型角标。
   await tapKey('c');
   await wait(() => js(`document.getElementById('shelfOverview').open`), 'full-screen bookmarks');
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('#shelfOverview .ov-mark')].map(e=>e.querySelector('.bm-type').textContent+('end' in e.dataset?' end':''))`,
+      `[...document.querySelectorAll('#shelfOverview .ov-mark')].map(e=>e.querySelector('.bm-type').textContent)`,
     ),
-    ['0:01', '0:05', '0:10 end', '0:12', '0:00'],
+    ['0:01', '0:05', '0:12', '0:00'],
   );
   await tapKey('c');
   await wait(async () => !(await js(`document.getElementById('shelfOverview').open`)), 'closed');
@@ -447,67 +408,6 @@ try {
   await stopAll();
   await storage('loopMode', null);
 
-  // ---- 影音折叠模式。03 有区段 5–10 和 12–14，06 有区段 2–4，04 没有区段（自动切换时跳过）。
-  await deselect(); // 最后选中的媒体不再是当前文件，长按 Shift+F 作用于视窗中心的 03
-  await toPageReady('03 long.wav');
-  await at('03 long.wav', 14);
-  await hold(true);
-  await confirmStart();
-  await said('Section bookmark added');
-  await toPageReady('06 tail.wav');
-  await at('06 tail.wav', 2);
-  await js(`${ctl('06 tail.wav', 'bookmark')}.click()`);
-  await said('Bookmark added');
-  await at('06 tail.wav', 4);
-  await js(`${ctl('06 tail.wav', 'section')}.click()`);
-  await confirmStart();
-  await said('Section bookmark added');
-  await toPageReady('03 long.wav');
-  await js(`${bar('secMedia')}.click()`);
-  assert.equal(await js(`node('03 long.wav').classList.contains('sec-only')`), true);
-  // 进度条按折叠模式（core/fold.mjs）：5–10、12–14 首尾相接（共 7 秒），段间一道分隔，没有变暗的部分。
-  await wait(() => js(`node('03 long.wav').querySelectorAll('.mv-sep').length===1`), 'the bar folds to the sections');
-  assert.deepEqual(
-    await js(
-      `[node('03 long.wav').querySelectorAll('.mv-dim').length,...[...node('03 long.wav').querySelectorAll('.mv-sep')].map(d=>Math.round(parseFloat(d.style.left)))]`,
-    ),
-    [0, 71],
-    'Only the sections, end to end',
-  );
-  await at('03 long.wav', 0);
-  await key(' ', 'Space', 32, { modifiers: 8 }); // 影音模式的自动滚动从视窗里的 03 开始
-  await wait(async () => {
-    const t = await now('03 long.wav');
-    return t >= 5 && t < 6;
-  }, 'starts at the first section');
-  await at('03 long.wav', 9.6);
-  await wait(async () => {
-    const t = await now('03 long.wav');
-    return t >= 12 && t < 13;
-  }, 'jumps to the next section');
-  await at('03 long.wav', 13.6);
-  await wait(
-    async () => !(await paused('06 tail.wav')) && (await paused('03 long.wav')) && (await paused('04 clip.webm')),
-    'after the last section: the next media with sections (04 skipped)',
-  );
-  const t6 = await now('06 tail.wav');
-  assert.ok(t6 >= 2 && t6 < 3.5, 'From its first section: ' + t6);
-  // 手动拖到区段之外：不强行跳回。
-  await at('06 tail.wav', 5);
-  await delay(600);
-  assert.ok((await now('06 tail.wav')) > 5.3 && !(await paused('06 tail.wav')), 'Plays on outside the sections');
-  await stopAll();
-  await shot('mediamarks-only');
-  const onColor = await js(`getComputedStyle(${bar('sections')}).color`);
-  await js(`${bar('secMedia')}.click()`);
-  await delay(250);
-  assert.notEqual(await js(`getComputedStyle(${bar('sections')}).color`), onColor, 'The button shows its state');
-  assert.deepEqual(await js(`[mvCtx.transport.sectionsImage,localStorage.getItem('mv2:sectionsMedia')]`), [
-    false,
-    'false',
-  ]);
-  await shot('mediamarks');
-
   // ---- 视频书签的缩略图截不到（文件打不开）时，连同文件的大小和修改时间记入页记录（page.vfail），重新打开后文件没变就不再尝试。
   await storage('playMode', 'mixed'); // 混合模式：图片不折叠，视频在视窗之外
   await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Broken',{create:true});
@@ -548,7 +448,7 @@ try {
   await tapKey('Escape');
 
   t.pass(
-    'no play order button, loop synced, media mode moves on in page order (book loop wraps, file loop repeats), play position memory, media bookmarks (hold F, shell buttons, 2 s duplicates, time markers on the seek bar, type badges, lazy video thumbnails), media section bookmarks paired by time, F jumps into media, play bookmark sections only, bookmark thumbnail failures recorded with the file size and time',
+    'no play order button, loop synced, media mode moves on in page order (book loop wraps, file loop repeats), play position memory, media bookmarks (hold F, shell buttons, 2 s duplicates, time markers on the seek bar, type badges, lazy video thumbnails), Shift+F / the player button forward to ctx.range.mark, F jumps into media, bookmark thumbnail failures recorded with the file size and time',
   );
 } finally {
   await t.close();

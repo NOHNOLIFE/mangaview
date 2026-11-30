@@ -104,62 +104,29 @@ test('上下导航按排布数据：方向上最近的一行里横向最近的�
   assert.equal(near(M, 2, -1), 1);
 });
 
-test('横条（折叠块）：独占一行、占满宽度、高度为 bandH，之后另起一行；瀑布流里各列都从它下面接着排；可见范围与逐项比较一致', () => {
-  // 3 列（每列 72，行高 90，间距 6）：0 1 | 横条 2 | 3 4 5 | 6 | 横条 7 | 横条 8
-  const bands = new Set([2, 7, 8]);
-  const L = layout([9], { width: 228, min: 68, gap: 6, ratio: 1.25, band: (k) => bands.has(k), bandH: 40 });
-  assert.deepEqual(
-    [0, 1, 2, 3, 5, 6, 7, 8].map((k) => cell(L, k)).map((c) => [c.x, c.y, c.w, c.h]),
-    [
-      [0, 0, 72, 90],
-      [78, 0, 72, 90],
-      [0, 96, 228, 40],
-      [0, 142, 72, 90],
-      [156, 142, 72, 90],
-      [0, 238, 72, 90],
-      [0, 334, 228, 40],
-      [0, 380, 228, 40],
-    ],
-  );
-  assert.equal(L.height, 420);
-  for (const [lo, hi] of [
-    [0, 0],
-    [95, 97],
-    [130, 140],
-    [236, 335],
-    [400, 900],
-  ]) {
-    const brute = [];
-    for (let k = 0; k < L.total; k++) {
-      const c = cell(L, k);
-      if (c.top + c.h >= lo && c.top <= hi) brute.push(k);
-    }
-    assert.deepEqual(range(L, lo, hi).items, brute, lo + '–' + hi);
-  }
-  // 上下导航：横条上下都是它上一行 / 下一行里横向最近的一格。
-  assert.equal(near(L, 1, 1), 2);
-  assert.equal(near(L, 2, 1), 4);
-  assert.equal(near(L, 2, -1), 1);
-  // 瀑布流：横条在各列最低处之下，之后各列从它下面接着排。
-  const r = [2, 1, 0, 1, 1];
-  const M = layout([5], {
-    width: 204,
-    min: 100,
+test('组头可以按组给出：没有书名小标题的组（跨书的折叠块）头高为 0', () => {
+  // 三组：书、跨书折叠块（一格，没有组头）、书；每组下内边距 10、间距 4。
+  const L = layout([2, 1, 3], {
+    width: 304,
+    min: 150,
     gap: 4,
     ratio: 1,
-    masonry: (k) => r[k],
-    band: (k) => k === 2,
-    bandH: 30,
+    pad: [0, 0, 10, 0],
+    head: (g) => (g === 1 ? 0 : 40),
   });
   assert.deepEqual(
-    [0, 1, 2, 3, 4].map((k) => cell(M, k)).map((c) => [c.x, c.y, c.w, c.h]),
+    L.groups.map((g) => [g.y, g.h, g.top]),
     [
-      [0, 0, 100, 200],
-      [104, 0, 100, 100],
-      [0, 204, 204, 30],
-      [0, 238, 100, 100],
-      [104, 238, 100, 100],
+      [0, 40 + 150 + 10, 40],
+      [200, 150 + 10, 0],
+      [360, 40 + 2 * 150 + 4 + 10, 40],
     ],
   );
-  assert.equal(M.height, 338);
+  assert.deepEqual(cell(L, 2), { g: 1, j: 0, x: 0, y: 0, w: 150, h: 150, top: 200 });
+  assert.deepEqual(cell(L, 3), { g: 2, j: 0, x: 0, y: 40, w: 150, h: 150, top: 400 });
+  assert.equal(L.height, 360 + 354);
+  assert.deepEqual(range(L, 205, 215).items, [2], 'Only the folded cell');
+  assert.equal(near(L, 1, 1), 2);
+  assert.equal(near(L, 2, 1), 3);
+  assert.equal(near(L, 2, -1), 0);
 });

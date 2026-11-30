@@ -77,15 +77,8 @@ test('.pbf 与同目录主文件名相同的媒体配对，也接受 X.flac.pbf�
 test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动改过的除外），删过的不加回', () => {
   const user = { id: 'u', page: 'a.mp4', t: 10.4, created: 1, name: 'Bookmark1' },
     other = { id: 'o', page: 'b.mp4', t: 20, created: 1, name: 'Bookmark1' },
-    sec = {
-      id: 's',
-      page: 'a.mp4',
-      t: 40,
-      created: 1,
-      name: 'Bookmark2',
-      end: { page: 'a.mp4', t: 50, created: 1 },
-    };
-  const marks = [user, other, sec],
+    later = { id: 's', page: 'a.mp4', t: 40, created: 1, name: 'Bookmark2' };
+  const marks = [user, other, later],
     naming = { word: 'Bookmark' };
   let r = mergePbf(
     marks,
@@ -94,7 +87,6 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
       { ms: 10000, name: 'Intro' },
       { ms: 20000, name: 'Chorus' },
       { ms: 20500, name: 'Near' },
-      { ms: 49500, name: 'At end' },
       { ms: 30000, name: '' },
     ],
     [],
@@ -123,7 +115,7 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
         from: 'pbf',
       },
     ],
-    'Within 1 s of an existing bookmark (or a section end, or another new one) is the same; other files do not count; ' +
+    'Within 1 s of an existing bookmark (or another new one) is the same; other files do not count; ' +
       'The .pbf name as it is, unnamed ones numbered after the highest number in this file',
   );
   assert.equal(user.name, 'Intro', 'An app bookmark that has no .pbf name yet takes it');
@@ -132,7 +124,7 @@ test('合并 .pbf：只增不删，1 秒内去重，名称跟随 .pbf（手动�
   assert.equal(other.name, 'Bookmark1');
   assert.deepEqual(
     r.done.sort((a, b) => a - b),
-    [10000, 20000, 20500, 30000, 49500],
+    [10000, 20000, 20500, 30000],
   );
   assert.equal(pbfId('a.mp4', 20000), pbfId('a.mp4', 20000), 'Ids depend only on the page and the time');
   assert.notEqual(pbfId('a.mp4', 20000), pbfId('b.mp4', 20000));

@@ -2,7 +2,7 @@ import { pageKind } from '../core/model.mjs';
 import { forget, fileStamp } from '../reader/thumbs.mjs';
 import { grabFrames, frameOf } from '../reader/grab.mjs';
 import { withTimeout, idle } from '../core/async.mjs';
-import { isMedia, key, endKey } from './list.mjs';
+import { isMedia, key } from './list.mjs';
 import { audioArt, typeBadge } from '../media/art.mjs';
 // 书签缩略图：添加书签时截取（图片截视口区域、视频截当前画面），列表里绘制缩略图与媒体占位，视频书签画面的懒生成队列；
 // 截好后经 S.thumbed（bookmarks.mjs）只重建列表里用到这张图的格子。
@@ -12,8 +12,7 @@ const THUMB_W = 240,
 export function install(ctx, S) {
   const { make, icon } = ctx;
   // 缩略图：截取屏幕中心所在那张图、以中心为准、与视口等比例的区域，换算到原图像素。
-  // end：截的是区段书签（终点）的缩略图，保存到它自己的键；期间终点又被更新或删除就丢弃。
-  async function snap(book, bm, page, p, vw, vh, end = null) {
+  async function snap(book, bm, page, p, vw, vh) {
     let crop = null;
     if (page.w && page.h) {
       const s = page.h / p.h,
@@ -28,8 +27,8 @@ export function install(ctx, S) {
       };
     }
     const thumb = await ctx.makeThumb(await ctx.source(book, page), { width: THUMB_W, crop });
-    if (!book.bookmarks.includes(bm) || (end && bm.end !== end)) return;
-    const k = end ? endKey(book, bm) : key(book, bm);
+    if (!book.bookmarks.includes(bm)) return;
+    const k = key(book, bm);
     await ctx.saveThumb(k, thumb);
     S.thumbed([k]);
   }
@@ -38,30 +37,28 @@ export function install(ctx, S) {
     forget(k);
     await ctx.thumbs('delete', k);
   }
-  // 媒体书签的缩略图：视频在播放器里正停在书签时间时直接截当前画面；截不到就删掉旧图（更新区段书签时），等它在列表里可见时再截。音频没有画面。
-  async function shoot(book, bm, player, end = null) {
-    const k = end ? endKey(book, bm) : key(book, bm),
-      m = end ?? bm,
+  // 媒体书签的缩略图：视频在播放器里正停在书签时间时直接截当前画面；截不到就删掉旧图，等它在列表里可见时再截。音频没有画面。
+  async function shoot(book, bm, player) {
+    const k = key(book, bm),
       v = player.el;
     if (player.kind !== 'video') return;
     const th =
-      player.state === 'ready' && !v.seeking && Math.abs(v.currentTime - m.t) < 0.3
+      player.state === 'ready' && !v.seeking && Math.abs(v.currentTime - bm.t) < 0.3
         ? await frameOf(v, { width: THUMB_W }).catch(() => null)
         : null;
-    if (!book.bookmarks.includes(bm) || (end && bm.end !== end)) return;
+    if (!book.bookmarks.includes(bm)) return;
     if (th) await ctx.saveThumb(k, th);
     else await dropThumb(k);
     S.thumbed([k]);
   }
-  // ---- 书签缩略图（书签面板、书架书签、全屏书架书签、设置封面共用）：holder 为缩略图容器，img 为其中的 <img>，end 为区段终点那一项。
+  // ---- 书签缩略图（书签面板、书架书签、全屏书架书签、设置封面共用）：holder 为缩略图容器，img 为其中的 <img>。
   // 图片书签：保存的缩略图，没有时显示空白占位。视频书签：书签时间点的画面，还没有时先显示占位，进入可见范围后排队截取；
   // 音频书签：音频的图（media/art.mjs：书的当前封面，没有时按文件名配色的占位图；封面换了跟着变），不压暗、没有大图标。
   // 名称和时间点另叠在格子上（tile.mjs）。
-  function paint(holder, img, book, x, end = false) {
-    const m = end ? x.bm.end : x.bm,
-      k = end ? endKey(book, x.bm) : key(book, x.bm),
-      i = end ? x.e : x.i,
-      page = i >= 0 ? book.pages[i] : null;
+  function paint(holder, img, book, x) {
+    const m = x.bm,
+      k = key(book, m),
+      page = x.i >= 0 ? book.pages[x.i] : null;
     if (!isMedia(m)) {
       const none = () => {
         img.remove();
@@ -94,18 +91,17 @@ export function install(ctx, S) {
       (th) => {
         if (th) show(th);
         else {
-          holder._shot = { book, bm: x.bm, end: end ? m : null, k, page: m.page, t: m.t, show };
+          holder._shot = { book, bm: m, k, page: m.page, t: m.t, show };
           seen.observe(holder);
         }
       },
       () => {},
     );
   }
-  // 类型角标：视频 / 音频的图标 + 时间点（end：区段终点的时间），叠在缩略图一角，不改变排布。
-  function mediaBadge(book, x, end = false) {
-    const i = end ? x.e : x.i,
-      page = i >= 0 ? book.pages[i] : null;
-    return typeBadge(ctx, page && pageKind(page) === 'audio' ? 'audio' : 'video', (end ? x.bm.end : x.bm).t);
+  // 类型角标：视频 / 音频的图标 + 时间点，叠在缩略图一角，不改变排布。
+  function mediaBadge(book, x) {
+    const page = x.i >= 0 ? book.pages[x.i] : null;
+    return typeBadge(ctx, page && pageKind(page) === 'audio' ? 'audio' : 'video', x.bm.t);
   }
   // 懒生成：缩略图进入可见范围才排队；串行、空闲时进行，同一个视频的多个书签一次打开截完；截好即保存（别的窗口经 'thumbs' 同步）。
   // 文件打不开（播不了、没有画面）：连同文件的大小和修改时间记入页记录（page.vfail，与视频缩略图共用，见 reader/frames.mjs），文件没变就不再尝试；
@@ -146,7 +142,7 @@ export function install(ctx, S) {
           page = book.pages.find((p) => p.name === first.page),
           todo = [];
         for (const j of batch) {
-          if (!book.bookmarks.includes(j.bm) || (j.end && j.bm.end !== j.end)) continue;
+          if (!book.bookmarks.includes(j.bm)) continue;
           const th = await ctx.getThumb(j.k).catch(() => null);
           if (th) {
             for (const f of j.shows) f(th);
@@ -183,7 +179,7 @@ export function install(ctx, S) {
             failedShots.add(j.k + '@' + j.t);
             continue;
           }
-          if (!book.bookmarks.includes(j.bm) || (j.end && j.bm.end !== j.end)) continue;
+          if (!book.bookmarks.includes(j.bm)) continue;
           await ctx.saveThumb(j.k, th);
           const got = await ctx.getThumb(j.k).catch(() => null);
           for (const f of j.shows) f(got);
