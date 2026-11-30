@@ -1,5 +1,8 @@
 // 刷新：按源（文件夹）列目录更新书（sync）；全部刷新（refreshAll：启动时的自动检查与手动刷新）；切回窗口时检查当前书。
-import { timed, listDir, applyNames, settle, down } from '../core/sources.mjs';
+import { timed } from '../core/handles.mjs';
+import { listDir } from '../core/scan.mjs';
+import { applyNames } from '../core/rebind.mjs';
+import { settle, down } from '../core/sources.mjs';
 import { fmt } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books, persist } from '../core/books.mjs';

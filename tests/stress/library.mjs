@@ -275,7 +275,7 @@ async function loadCosts() {
 // 列一个文件夹（P 项）：原生 for await 与应用的 listDir（每一项都经 timed 限时），区分浏览器与应用的开销。
 async function listCost() {
   const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('L1'),
-    { listDir } = await import('./src/core/sources.mjs');
+    { listDir } = await import('./src/core/scan.mjs');
   let t = performance.now(),
     n = 0;
   for await (const e of d.values()) if (e) n++;

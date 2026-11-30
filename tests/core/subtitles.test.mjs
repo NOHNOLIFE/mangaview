@@ -12,21 +12,10 @@ import {
   cueDir,
   findCues,
 } from '../../src/core/subtitles.mjs';
-import {
-  skipped,
-  scan,
-  listDir,
-  applyNames,
-  pairFrom,
-  handleGroups,
-  looseImages,
-  fileGroups,
-  addLoose,
-  addLooseSubs,
-  reconnect,
-  subsOf,
-  subFile,
-} from '../../src/core/sources.mjs';
+import { skipped, scan, listDir, handleGroups, looseImages, fileGroups } from '../../src/core/scan.mjs';
+import { applyNames, reconnect } from '../../src/core/rebind.mjs';
+import { pairFrom, subsOf, subFile } from '../../src/core/sidecars.mjs';
+import { addLoose, addLooseSubs } from '../../src/core/loose.mjs';
 import { strip } from '../../src/core/backup.mjs';
 
 const cues = (text, name) => parseSubs(text, name).map((c) => [c.start, c.end, c.text]);

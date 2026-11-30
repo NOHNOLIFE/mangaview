@@ -5,7 +5,8 @@ import { t, fmt, title, lang, langPref, setLangValue } from '../core/locale.mjs'
 import { emit } from '../core/events.mjs';
 import { get, put, prefs } from '../core/prefs.mjs';
 import { books } from '../core/books.mjs';
-import { isDead, isLoose } from '../core/sources.mjs';
+import { isDead } from '../core/handles.mjs';
+import { isLoose } from '../core/sources.mjs';
 import { handlesOf } from '../core/status.mjs';
 import { $ } from '../ui/dom.mjs';
 import { current, view } from './session.mjs';

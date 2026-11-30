@@ -1,28 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortedPages, fileOf, shownName } from '../../src/core/model.mjs';
+import { skipped, handleGroups, fileGroups, scan, listDir, looseImages, looseFiles } from '../../src/core/scan.mjs';
+import { reconnect, applyNames } from '../../src/core/rebind.mjs';
 import {
-  skipped,
-  handleGroups,
-  fileGroups,
-  scan,
-  reconnect,
   source,
   readMissingTimes,
   mergeKeys,
-  applyNames,
   settle,
   down,
   makePage,
   allPages,
-  listDir,
   dirOf,
-  addLoose,
-  looseImages,
-  looseFiles,
   isLive,
-  mediaSizes,
 } from '../../src/core/sources.mjs';
+import { addLoose, mediaSizes } from '../../src/core/loose.mjs';
 
 test('时间元数据按需读取并复用，失败的文件不丢失，过期请求不写回', async () => {
   let reads = 0;

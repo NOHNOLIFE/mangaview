@@ -1,5 +1,5 @@
 // 拖放导入：拖入覆盖层（默认区域、「添加为单个作品」、「添加到散图图集」三块）与窗口的拖放事件。拖放不经过选择框。
-import { skipped } from '../core/sources.mjs';
+import { skipped } from '../core/scan.mjs';
 import { t } from '../core/locale.mjs';
 import { $, safe } from '../ui/dom.mjs';
 import { importAs, importPlace } from './import.mjs';

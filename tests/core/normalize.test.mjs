@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newBook, sourceOf, normalize } from '../../src/core/normalize.mjs';
+import { newBook, folderSource, normalize } from '../../src/core/normalize.mjs';
 
 test('newBook：建书记录的默认值只在这里，传入的字段覆盖默认', () => {
   const a = newBook(),
@@ -13,11 +13,16 @@ test('newBook：建书记录的默认值只在这里，传入的字段覆盖默�
   assert.notEqual(a.tags, b.tags, '各本书的数组互不共用');
   assert.deepEqual([b.title, b.place, b.rank], ['B', 'library', 3]);
 });
-test('sourceOf：一组文件对应的源，路径与句柄有才带', () => {
+test('folderSource：一组文件对应的源，路径与句柄有才带', () => {
   const dir = { kind: 'directory' };
-  assert.deepEqual(sourceOf({ title: 'A', dir, path: 'x/A', pages: [] }), { key: '', title: 'A', path: 'x/A', dir });
-  assert.deepEqual(sourceOf({ title: 'V1', path: 'V1', pages: [] }, 'V1'), { key: 'V1', title: 'V1', path: 'V1' });
-  assert.deepEqual(sourceOf({ pages: [] }), { key: '', title: null });
+  assert.deepEqual(folderSource({ title: 'A', dir, path: 'x/A', pages: [] }), {
+    key: '',
+    title: 'A',
+    path: 'x/A',
+    dir,
+  });
+  assert.deepEqual(folderSource({ title: 'V1', path: 'V1', pages: [] }, 'V1'), { key: 'V1', title: 'V1', path: 'V1' });
+  assert.deepEqual(folderSource({ pages: [] }), { key: '', title: null });
 });
 test('读入时：数组字段不是数组就置空，place 取不到认识的值放书架，不补 added', () => {
   const b = normalize({ id: 'a', place: 'x', tags: 'bad', mediaPos: {}, subPick: null, pages: [{ name: '1.png' }] });

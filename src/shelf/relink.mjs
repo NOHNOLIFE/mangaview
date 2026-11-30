@@ -1,16 +1,10 @@
 // 把书的源接到文件夹上（导入、刷新、恢复共用）：link / relink / relinkAll，
 // 合并作品的查找（findMerged，按句柄或相对路径）与按新的扫描结果重建（rebuild）。
-import {
-  sameEntry,
-  applyNames,
-  pairFrom,
-  reconnect,
-  addLoose,
-  settle,
-  isMerged,
-  keyOf,
-  makePage,
-} from '../core/sources.mjs';
+import { sameEntry } from '../core/handles.mjs';
+import { applyNames, reconnect } from '../core/rebind.mjs';
+import { pairFrom } from '../core/sidecars.mjs';
+import { addLoose } from '../core/loose.mjs';
+import { settle, isMerged, keyOf, makePage } from '../core/sources.mjs';
 import { emit } from '../core/events.mjs';
 import { books } from '../core/books.mjs';
 import { forgetPages } from '../reader/thumbs.mjs';

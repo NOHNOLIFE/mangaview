@@ -1,4 +1,4 @@
-// 书目记录：新建（newBook、sourceOf：建书记录只在这里）与读入存储时的归一化（normalize：类型防御，不做版本迁移）。
+// 书目记录：新建（newBook、folderSource：建书记录只在这里）与读入存储时的归一化（normalize：类型防御，不做版本迁移）。
 import { sortMode, sortedPages } from './model.mjs';
 import { dirOf } from './sources.mjs';
 // 新建一本书的记录，fields 覆盖默认值。place 区分书架 / 书库；tags、bookmarks 随书目保存，导出时一并带走；
@@ -18,7 +18,7 @@ export const newBook = (fields = {}) => ({
   ...fields,
 });
 // 导入的一组文件（sources.mjs 的 scan / handleGroups 等产出的 group）对应的源：key 为卷的 key（单文件夹的书用 ''）。
-export const sourceOf = (group, key = '') => ({
+export const folderSource = (group, key = '') => ({
   key,
   title: group.title ?? null,
   ...(group.path && { path: group.path }),

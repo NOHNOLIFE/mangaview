@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { limits } from '../../src/core/sources.mjs';
+import { limits } from '../../src/core/handles.mjs';
 import {
   ACCEPT,
   PICK_TYPES,

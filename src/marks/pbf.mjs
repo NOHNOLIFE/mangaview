@@ -1,5 +1,5 @@
 import { extend } from '../core/lang.mjs';
-import { pbfFile, hasPbf } from '../core/sources.mjs';
+import { pbfFile, hasPbf } from '../core/sidecars.mjs';
 import { withTimeout, idle } from '../core/async.mjs';
 import { nameOf, autoName, nextNumber } from './names.mjs';
 // PotPlayer 书签（.pbf）导入。
