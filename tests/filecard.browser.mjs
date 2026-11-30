@@ -108,13 +108,13 @@ try {
   await tap('Escape');
   await wait(() => js('bar.hidden'));
 
-  // ==== 2. 全屏界面的标题行：布局切换、橙色加宽的书架按钮、关闭依次在右侧，没有按键说明 ====
+  // ==== 2. 全屏界面的标题行：布局切换、批量操作、橙色加宽的书架按钮、关闭依次在右侧，没有按键说明 ====
   await tap('v');
   await wait(() => js("overview.open&&!overview.classList.contains('closing')"));
   const headRow = await js(
-    "(()=>{const h=document.querySelector('#overview .ov-head'),kids=[...h.children];return {hint:!!h.querySelector('.ov-hint'),tail:kids.slice(-3).map(k=>k.classList.contains('ov-layout')?'layout':k.classList.contains('ov-shelf')?'shelf':k.querySelector('use')?.getAttribute('href')),text:h.textContent.includes('WASD')}})()",
+    "(()=>{const h=document.querySelector('#overview .ov-head'),kids=[...h.children];return {hint:!!h.querySelector('.ov-hint'),tail:kids.slice(-4).map(k=>k.classList.contains('ov-layout')?'layout':k.classList.contains('ov-shelf')?'shelf':k.querySelector('use')?.getAttribute('href')),text:h.textContent.includes('WASD')}})()",
   );
-  assert.deepEqual(headRow, { hint: false, tail: ['layout', 'shelf', '#i-close'], text: false });
+  assert.deepEqual(headRow, { hint: false, tail: ['layout', '#i-bulk', 'shelf', '#i-close'], text: false });
   const shelfBtn = await js(
     "(()=>{const b=document.querySelector('#overview .ov-shelf'),l=document.querySelector('#overview .ov-layout'),s=getComputedStyle(b);return {w:b.getBoundingClientRect().width,lw:l.getBoundingClientRect().width,bg:s.backgroundColor,right:l.getBoundingClientRect().right<=b.getBoundingClientRect().left}})()",
   );

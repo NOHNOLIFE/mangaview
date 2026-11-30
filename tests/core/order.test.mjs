@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SORTS, rankOf, byRank, arrange, lift, topRank, sorter, pickRange } from '../../src/shelf/order.mjs';
+import { SORTS, rankOf, byRank, arrange, lift, topRank, sorter } from '../../src/shelf/order.mjs';
 
 const apply = (pairs) => {
   for (const [b, r] of pairs) b.rank = r;
@@ -74,12 +74,4 @@ test('一次性排序：添加时间、文件夹时间（未知的排在最后�
   assert.equal(by('nameAsc'), 'abcd');
   assert.equal(by('nameDesc'), 'dcba');
   for (const k of SORTS) assert.equal(typeof sorter(k), 'function');
-});
-test('Shift+右键选一段：按显示顺序取两本之间（含两端），方向不限', () => {
-  const order = ['a', 'b', 'c', 'd', 'e'];
-  assert.deepEqual(pickRange(order, 'b', 'd'), ['b', 'c', 'd']);
-  assert.deepEqual(pickRange(order, 'd', 'b'), ['b', 'c', 'd']);
-  assert.deepEqual(pickRange(order, 'c', 'c'), ['c']);
-  assert.deepEqual(pickRange(order, 'gone', 'c'), ['c'], 'The previous pick is no longer listed: only this one');
-  assert.deepEqual(pickRange(order, 'a', 'gone'), []);
 });

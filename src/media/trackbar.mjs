@@ -10,9 +10,9 @@
 //   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）。
 // - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签与区段标记、悬停预览 peek.mjs）、
 //   时间（seekbar.mjs makeTime：「轴上的位置 / 轴总长」，悬停换成快退 / 快进，提示在宿主给的浮层里）。
-//   没有播放器、或文件不是视频 / 音频时带 .tb-void（文件栏据此只隐藏、不让位）；播放中带 .playing，开着影音折叠模式（进度条只显示区段书签范围）时带 .sec-only。
+//   没有播放器、或文件不是视频 / 音频时带 .tb-void（文件栏据此只隐藏、不让位）；播放中带 .playing。
 // - 进度条的时间轴（core/timeline.mjs）：显示的是当前曲目、且 ctx.media.merge?.timelineOf?.(播放器) 返回含它的 {spans} 时用这条
-//   （合并进度条，media/merge.mjs），否则是播放器自己的（整个文件，或开着影音折叠模式时它的区段并集）。'media' 事件的 'merge' 到来时
+//   （合并进度条，media/merge.mjs），否则是播放器自己的（整个文件，页带时间范围时是那一段）。'media' 事件的 'merge' 到来时
 //   宿主调用 refresh 重新取。定位：目标在这个文件里照旧定位，在别的文件里交给 ctx.media.merge.seek(span, t)（拖动中只移动滑块、松开才切）；
 //   书签标记画出轴上所有文件的，点击别的文件上的标记同样经 merge.seek。播放越过 span 边界由播放一侧负责，这里只跟着显示。
 // - 两处的差异作为参数传入：所在文档（元素先在主文档建好、由宿主放进去）、按钮的样子（button 工厂）、各元素另带的类名（names）、
@@ -222,7 +222,6 @@ export function trackBar(
     play.disabled = !playable(tg) || failed;
     time.sync(p);
     line.classList.toggle('playing', on);
-    line.classList.toggle('sec-only', !!p?.node?.classList.contains('sec-only'));
     line.classList.toggle('tb-void', !p || !isAv(tg?.kind));
     kit.states();
     layoutTools();
