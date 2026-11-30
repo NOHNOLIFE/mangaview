@@ -175,18 +175,35 @@ export function reorderShown(items, shown, f) {
   return [...lead, ...next.flatMap((x) => [x, ...after.get(x)])];
 }
 export const sameOrder = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-// ---- 收藏列表（media/queue.mjs，存在 localStorage 的 'playlists'，属于用户数据，随备份导出）：
-// [{id, name, items: [{book: 书的 id, page: 页名}]}]。读入时只留格式正确的，坏数据跳过。
+// ---- 收藏列表（media/queuefav.mjs，存在 localStorage 的 'playlists'，属于用户数据，随备份导出）：
+// [{id, name, runs: [{book: 书的 id, pages: [页名…]}]}]——连续的同一本书的项合成一段，书 id 只写一次（紧凑；与列表里的「一段」同一个概念，runsOf）。
+// 读入时只留格式正确的，坏数据跳过（旧版的逐项 items 格式不再认，读作坏数据）。
 export function favoritesOf(v) {
   if (!Array.isArray(v)) return [];
   const ok = (s) => typeof s === 'string' && !!s;
   return v
-    .filter((f) => f && typeof f === 'object' && ok(f.id) && typeof f.name === 'string' && Array.isArray(f.items))
+    .filter((f) => f && typeof f === 'object' && ok(f.id) && typeof f.name === 'string' && Array.isArray(f.runs))
     .map((f) => ({
       id: f.id,
       name: f.name,
-      items: f.items.filter((x) => x && ok(x.book) && ok(x.page)).map((x) => ({ book: x.book, page: x.page })),
+      runs: f.runs
+        .filter((r) => r && ok(r.book) && Array.isArray(r.pages))
+        .map((r) => ({ book: r.book, pages: r.pages.filter(ok) }))
+        .filter((r) => r.pages.length),
     }));
+}
+// 收藏的项数。
+export const favoriteCount = (f) => f.runs.reduce((n, r) => n + r.pages.length, 0);
+// 收藏展开成项 [{book: 书的 id, page: 页名}]（按顺序）。
+export const favoriteItems = (f) => f.runs.flatMap((r) => r.pages.map((page) => ({ book: r.book, page })));
+// 项 [{book: 书的 id, page: 页名}] 折成段（连续的同一本书合成一段），favoriteItems 的逆。
+export function favoriteRuns(items) {
+  const runs = [];
+  for (const { book, page } of items) {
+    if (runs.at(-1)?.book === book) runs.at(-1).pages.push(page);
+    else runs.push({ book, pages: [page] });
+  }
+  return runs;
 }
 // 收藏的默认名：base（列表第一项所在的书名），与已有的名称重复时加上序号「base (2)」「base (3)」…
 export function defaultName(base, taken = []) {

@@ -408,7 +408,7 @@ export function install(ctx) {
       dockPeek.check();
       L.check();
     };
-    const fav = favorites(ctx, { root, button: B.fav, onClose: () => checkAll() });
+    const fav = favorites(ctx, { root, button: B.fav, size: () => L.info().n, onClose: () => checkAll() });
     for (const p of [pop, booksPop, filesPop, vol.pop, mg.pop])
       p.addEventListener('toggle', () => queueMicrotask(() => checkAll()));
     dock.addEventListener('focusin', () => dockPinned() || dockPeek.want(true, 0));

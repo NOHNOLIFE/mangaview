@@ -20,6 +20,9 @@ import {
   stepIn,
   afterRemove,
   favoritesOf,
+  favoriteItems,
+  favoriteRuns,
+  favoriteCount,
   defaultName,
   runOf,
   runsOf,
@@ -197,23 +200,49 @@ test('移除当前曲目之后：后面最近的可接续项，后面没有时�
   assert.equal(afterRemove([], 0), null);
 });
 
-test('收藏列表：读入时只留格式正确的；默认名与已有的重名时加序号', () => {
+test('收藏列表：读入时只留格式正确的（旧的逐项格式不再认）；紧凑的段与项互相转换；默认名与已有的重名时加序号', () => {
   assert.deepEqual(favoritesOf(null), []);
   assert.deepEqual(favoritesOf('x'), []);
   assert.deepEqual(
     favoritesOf([
-      { id: 'a', name: 'A', items: [{ book: 'b1', page: '01.wav' }, { book: '', page: 'x' }, null, { book: 'b2' }] },
-      { id: '', name: 'B', items: [] },
-      { id: 'c', name: 3, items: [] },
+      {
+        id: 'a',
+        name: 'A',
+        runs: [
+          { book: 'b1', pages: ['01.wav', '', 3] },
+          { book: '', pages: ['x'] },
+          null,
+          { book: 'b2' },
+          { book: 'b3', pages: [] },
+        ],
+      },
+      { id: '', name: 'B', runs: [] },
+      { id: 'c', name: 3, runs: [] },
       { id: 'd', name: 'D' },
+      { id: 'old', name: 'Old', items: [{ book: 'b1', page: '01.wav' }] },
       null,
-      { id: 'e', name: '', items: [], extra: 1 },
+      { id: 'e', name: '', runs: [], extra: 1 },
     ]),
     [
-      { id: 'a', name: 'A', items: [{ book: 'b1', page: '01.wav' }] },
-      { id: 'e', name: '', items: [] },
+      { id: 'a', name: 'A', runs: [{ book: 'b1', pages: ['01.wav'] }] },
+      { id: 'e', name: '', runs: [] },
     ],
   );
+  const items = [
+    { book: 'x', page: '1' },
+    { book: 'x', page: '2' },
+    { book: 'y', page: '1' },
+    { book: 'x', page: '3' },
+  ];
+  const runs = favoriteRuns(items);
+  assert.deepEqual(runs, [
+    { book: 'x', pages: ['1', '2'] },
+    { book: 'y', pages: ['1'] },
+    { book: 'x', pages: ['3'] },
+  ]);
+  assert.deepEqual(favoriteItems({ runs }), items, 'Runs expand back to the same items in order');
+  assert.equal(favoriteCount({ runs }), 4);
+  assert.deepEqual(favoriteRuns([]), []);
   assert.equal(defaultName('Alpha', []), 'Alpha');
   assert.equal(defaultName('Alpha', ['Alpha']), 'Alpha (2)');
   assert.equal(defaultName('Alpha', ['Alpha', 'Alpha (2)', 'Beta']), 'Alpha (3)');

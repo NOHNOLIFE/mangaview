@@ -13,7 +13,8 @@
 //   提示里写明收藏名，菜单里那一项打勾、按下；列表之后被改动时按钮带圆点、提示与那一项注明「已修改」，那一项多一个「用当前列表更新」。
 // - 菜单里 ↑ ↓ 在按钮之间移动焦点；菜单里的按键不传到面板的按键处理（不会切换播放、移动列表的选中项）。
 // - 收藏或列表变了（'queue' 的 'favorites' / 'list'）时重画按钮的状态，菜单开着且没有在编辑名称就重画菜单。
-// favorites(ctx, {root, button, onClose}) → {menu, refresh(), open(), close()}；onClose 在菜单收起时调用（功能栏据此决定是否淡出）。
+// favorites(ctx, {root, button, size, onClose}) → {menu, refresh(), open(), close()}；size() 为播放列表的项数（空白列表按钮据此置灰，不为此重算整个列表）；
+// onClose 在菜单收起时调用（功能栏据此决定是否淡出）。
 import { extend } from '../core/lang.mjs';
 import { setLabel } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
@@ -47,7 +48,7 @@ const GAP = 6,
   EDGE = 6;
 const FIRST = 'button:not(:disabled)'; // 菜单重画后焦点落到的第一个可用按钮
 
-export function favorites(ctx, { root, button, onClose = () => {} }) {
+export function favorites(ctx, { root, button, size, onClose = () => {} }) {
   const { t, fmt, make, icon } = ctx;
   const F = () => ctx.media.queue.favorites;
   const menu = make('div', 'pip-menu');
@@ -84,7 +85,8 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
     return b;
   }
   function draw() {
-    const out = [];
+    const out = [],
+      cur = F().current();
     if (editing === 'new')
       out.push(
         nameForm(F().defaultName(), (name) => {
@@ -129,14 +131,13 @@ export function favorites(ctx, { root, button, onClose = () => {} }) {
           'pip-menu-leave',
         ),
         head = make('div', 'pip-menu-head');
-      blank.disabled = !ctx.media.queue.items().length;
-      leave.disabled = !F().current();
+      blank.disabled = !size();
+      leave.disabled = !cur;
       head.append(add, blank, leave);
       out.push(head);
     }
     if (note) out.push(make('p', 'pip-menu-note', note));
     const all = F().list(),
-      cur = F().current(),
       box = make('div', 'pip-menu-list');
     if (!all.length) box.append(make('p', 'pip-menu-empty', t('pipFavEmpty')));
     for (const f of all) {
