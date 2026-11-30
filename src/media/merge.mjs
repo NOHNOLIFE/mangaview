@@ -1,5 +1,5 @@
 // 合并进度条（ctx.media.merge）：画中画里的一个功能，把播放列表里相邻的多个媒体的进度条拼成一条长进度条（合并段），
-// 或把很长的媒体切成固定长度的几段（强制切分）。规则在 core/stitch.mjs，按钮与选项在 pipmerge.mjs，时长在 durations.mjs。
+// 或把很长的媒体切成固定长度的几段（强制切分）。规则在 core/stitch.mjs（拼段）与 core/mergerules.mjs（段上的连接、下一项、回到段首），按钮与选项在 pipmerge.mjs，时长在 durations.mjs。
 // - 只是进度条显示上的换算：播放列表还是原来的列表（不合并、不改顺序）；书签、区段书签保存到实际的文件和时间；播放位置记忆、收藏列表、
 //   「已修改」都不受影响。上一个 / 下一个仍按列表项切换；点击播放列表里的项照常播放，进度条显示它所在的段、位置在它对应处。
 // - 动态拼装：按当前生效的列表（queue.mjs 的路线：播得了、没被过滤、没被折叠，按列表顺序）算；每项贡献它的时间轴：开着影音折叠模式且它有
@@ -26,6 +26,7 @@
 import { pageKind } from '../core/model.mjs';
 import { stitch, finder, mergeOf } from '../core/stitch.mjs';
 import { union } from '../core/sections.mjs';
+import { linksOf, joinName, nextSpan, cutBack } from '../core/mergerules.mjs';
 import { durations } from './durations.mjs';
 
 // 一「分钟」的秒数（测试里调小，用几秒的素材验证拼装）。
@@ -83,18 +84,8 @@ export function install(ctx, S) {
       return d ? [{ a: 0, b: d }] : null;
     });
     const segs = stitch(ranges, pref.minutes * unit.minute, { force: pref.force }),
-      at = new Map(list.map((e, k) => [e.page, k])),
-      links = new Map();
-    // 相邻两项在同一段里：前一项 down、后一项 up。
-    for (const seg of segs)
-      for (let j = 1; j < seg.spans.length; j++) {
-        const x = seg.spans[j - 1].index,
-          y = seg.spans[j].index;
-        if (x === y) continue;
-        links.set(x, (links.get(x) ?? 0) | 2);
-        links.set(y, (links.get(y) ?? 0) | 1);
-      }
-    M = { list, ranges, segs, find: finder(segs), at, links, views: new Map() };
+      at = new Map(list.map((e, k) => [e.page, k]));
+    M = { list, ranges, segs, find: finder(segs), at, links: linksOf(segs), views: new Map() };
     return M;
   }
   const indexIn = (m, book, page) => {
@@ -184,13 +175,8 @@ export function install(ctx, S) {
   const loopFile = () => Q()?.scope === 'file';
   // 段内某一项之后的那一项（循环当前段时最后一项之后回到第一项）：{book, page, time}，没有为 null。
   function after(m, n, k, wrap) {
-    const seg = m.segs[n];
-    if (!seg || seg.alone) return null;
-    let j = -1;
-    seg.spans.forEach((s, i) => s.index === k && (j = i));
-    if (j < 0) return null;
-    const s = j < seg.spans.length - 1 ? seg.spans[j + 1] : wrap ? seg.spans[0] : null;
-    return s && { book: m.list[s.index].book, page: m.list[s.index].page, time: s.a, same: s.index === k };
+    const s = nextSpan(m.segs[n], k, wrap);
+    return s && { book: m.list[s.index].book, page: m.list[s.index].page, time: s.a, same: s.same };
   }
   // queue.mjs proceed：当前曲目播完、循环范围为单文件时去哪（循环当前合并段）；不在合并段里为 null（照旧重播它自己）。
   S.mergeNext = (p) => {
@@ -216,11 +202,8 @@ export function install(ctx, S) {
       seg = m.segs[n];
     // 强制切分 + 单文件循环：本段在这个文件中间结束（切点），播到切点即回到段首。
     if (pref.force && loopFile() && seen?.p === p && S.on(p)) {
-      const was = m.segs[seen.n],
-        last = was?.spans.at(-1),
-        own = m.ranges[k]?.at(-1)?.b ?? Infinity;
-      if (was && !was.alone && last.index === k && last.b < own - 0.01 && t >= last.b - LOOP && t - seen.t < 2) {
-        const first = was.spans[0];
+      const first = cutBack(m.segs[seen.n], k, m.ranges[k]?.at(-1)?.b ?? Infinity, t, seen.t, LOOP);
+      if (first) {
         go({ book: m.list[first.index].book, page: m.list[first.index].page, time: first.a }, p);
         seen = { p, n: seen.n, t: first.a };
         return;
@@ -301,7 +284,7 @@ export function install(ctx, S) {
       const m = model(),
         k = indexIn(m, book, page),
         v = k < 0 ? 0 : (m.links.get(k) ?? 0);
-      return v === 3 ? 'both' : v === 2 ? 'down' : v === 1 ? 'up' : null;
+      return joinName(v);
     },
   };
 }

@@ -23,6 +23,7 @@ const shell = [
     'src/core/locale.mjs',
     'src/core/match.mjs',
     'src/core/merge.mjs',
+    'src/core/mergerules.mjs',
     'src/core/model.mjs',
     'src/core/normalize.mjs',
     'src/core/pip.mjs',
