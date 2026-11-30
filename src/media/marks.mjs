@@ -1,6 +1,6 @@
 import { clock } from '../core/model.mjs';
 import { union } from '../core/sections.mjs';
-import { EMPTY, whole, ofRanges, length, at, toAxis, seps, files, sig as sigOf } from '../core/timeline.mjs';
+import { EMPTY, ownLine, length, at, toAxis, seps, files, sig as sigOf } from '../core/timeline.mjs';
 import { list, isMedia } from '../marks/list.mjs';
 // 播放器上的书签：进度条上的书签标记与区段、「添加书签」「添加区段书签」按钮（音频卡片与文件栏）。由 marks/bookmarks.mjs 安装（S 为书签模块的共享对象）。
 // 进度条标记只依赖进度条元素本身（drawBar / wireBar：给一个进度条和它的书、页、时长、定位函数（以及可选的时间轴，core/timeline.mjs）就能画、能交互），
@@ -34,7 +34,7 @@ export function install(ctx, S) {
       secs = mine.filter((x) => x.live),
       all = union(secs.map((x) => ({ a: x.bm.t, b: x.bm.end.t })));
     const folded = own && !!ctx.transport?.sectionsMedia && all.length > 0; // 自己的轴只含区段书签范围
-    if (own) tl = folded ? ofRanges(book, page, all) : d && page ? whole(book, page, d) : EMPTY;
+    if (own) tl = page ? ownLine(book, page, d, folded ? all : []) : EMPTY;
     const L = length(tl),
       groups = own
         ? page && L

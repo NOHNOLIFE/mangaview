@@ -70,7 +70,7 @@ export function install(ctx) {
   //   状态与登记：players times controls decorators failedPages track api；all() find(书, 页) playable(页)；
   //   volume.mjs：volume muted setVolume setMuted volIcon；
   //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos resume rest forget remember；hud.mjs：hud makeHud；
-  //   shell.mjs：button build layoutControls fitter makeBar makeTime paintBar timeWidth sizeTime progress render decorate refreshAll
+  //   shell.mjs：button build layoutControls fitter makeBar makeTime paintBar paintLine timeWidth sizeTime progress render decorate refreshAll
   //   fullscreen leaveFull follow full；player.mjs：seek events load unload dispose start selfSeek；
   //   track.mjs：stage hosted host lift unlift playerOf letGo unpark select release after stop inView focusFile land focusSoon target current here pick；
   //   autoplay.mjs：autoplayOn；keys.mjs：hold；driver.mjs：press mark markNow on pause changed notify finished claim；
@@ -169,7 +169,7 @@ export function install(ctx) {
   // add({id,icon,label(文案 key),order?,secondary?=true,card?=true,kinds?:['video','audio'],click(播放器,api,按钮),state?(播放器,api,按钮)→{disabled,pressed,icon,label}})
   // 文件栏用：controls() 登记的按钮；seekBar(get) 建一条进度条（get() 为它作用的播放器），paintBar(进度条, 播放器) 画进度、返回时间文字；
   // timeBox(get, 类名, 提示浮层?) 建时间（悬停换成快退 / 快进，提示显示在给出的浮层里，省略为主窗口的，见 shell.mjs makeTime）；timeWidth(时长) 时间文字的宽度（ch）。
-  // 文件详情框（filecard.mjs）用：seekBar、paintBar、position(书, 页)。
+  // 文件详情框（filecard.mjs）用：seekBar、paintLine(进度条, 时间轴, 书, 页, 时间)（没有播放器时直接按时间轴画）、position(书, 页)。
   ctx.player = {
     add(c) {
       controls.push(c);
@@ -179,6 +179,7 @@ export function install(ctx) {
     seekBar: (get) => S.makeBar(get),
     timeBox: (get, cls, hud) => S.makeTime(get, cls, hud),
     paintBar: (parts, p, at) => S.paintBar(parts, p, at),
+    paintLine: (parts, tl, book, page, t) => S.paintLine(parts, tl, book, page, t),
     decorate(fn) {
       decorators.push(fn);
       for (const p of S.all())

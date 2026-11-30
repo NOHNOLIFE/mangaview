@@ -20,7 +20,7 @@
 import { extend } from '../core/lang.mjs';
 import { shownName, stem, clock } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
-import { EMPTY, whole, ofRanges, length, toAxis, fromAxis } from '../core/timeline.mjs';
+import { EMPTY, ownLine, length, toAxis, fromAxis } from '../core/timeline.mjs';
 import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { audioArt } from './art.mjs';
@@ -332,7 +332,7 @@ export function install(ctx, S) {
       rs = d ? S.secOf(p) : [],
       c = p._line;
     if (c && c.d === d && c.rs === rs) return c.tl;
-    const tl = rs.length ? ofRanges(p.book, p.page, rs) : whole(p.book, p.page, d);
+    const tl = ownLine(p.book, p.page, d, rs);
     p._line = { d, rs, tl };
     return tl;
   }
@@ -340,10 +340,12 @@ export function install(ctx, S) {
   // 画进度：parts 为 makeBar 的结果（播放器自己的就是 p），p 为作用的播放器（null 为空），at 为指定的时间（拖动、定位时）。
   // 位置与时间都是时间轴上的（见 makeBar）。
   function paintBar(parts, p, at) {
-    const tl = p ? lineFor(parts, p) : EMPTY,
-      total = length(tl),
-      t = p ? (at ?? api.time(p)) : 0,
-      now = parts.hold ?? (p ? (toAxis(tl, p.book, p.page, t) ?? 0) : 0),
+    return paintLine(parts, p ? lineFor(parts, p) : EMPTY, p?.book, p?.page, p ? (at ?? api.time(p)) : 0);
+  }
+  // 按时间轴 tl 画进度：位置是 page 这个文件里的时间 t（page 为空画在开头）；文件详情框这类没有播放器的地方直接用它。
+  function paintLine(parts, tl, book, page, t) {
+    const total = length(tl),
+      now = parts.hold ?? (page ? (toAxis(tl, book, page, t) ?? 0) : 0),
       f = total ? Math.min(1, Math.max(0, now / total)) : 0,
       text = clock(now) + ' / ' + (total ? clock(total) : '-:--');
     parts.axis = tl; // 画的是哪条时间轴（宿主据此重画标记、按轴长设时间的宽度）
@@ -569,6 +571,7 @@ export function install(ctx, S) {
     makeBar,
     makeTime,
     paintBar,
+    paintLine,
     timeWidth,
     sizeTime,
     progress,

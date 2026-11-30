@@ -47,11 +47,7 @@ export function install(ctx, S) {
     if (!rs.length || rs.some((r) => r.a <= now && now < r.b - EPS)) return;
     const s = sectionStart(rs, now);
     p.sec = rs.findIndex((r) => r.a === s);
-    if (p.state === 'ready') S.selfSeek(p, s);
-    else {
-      S.rest(p.page, s, p);
-      S.progress(p, s);
-    }
+    S.moveTo(p, s, { snap: false, own: true });
   }
   const touched = (book) => book === S.track?.book && intoSections();
   ctx.on('marks', touched);
@@ -88,7 +84,7 @@ export function install(ctx, S) {
     }
     const r = sectionStep(rs, p.el.currentTime, p.sec ?? null);
     p.sec = r.k;
-    if (r.seek != null) S.selfSeek(p, r.seek);
+    if (r.seek != null) S.moveTo(p, r.seek, { snap: false, own: true });
     else if (r.done) {
       p.done = true;
       S.forget(p.page, p);

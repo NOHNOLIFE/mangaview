@@ -3,7 +3,7 @@
 // 读文件经 ctx.source(书, 页)（限时 limits.read），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
 // 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.mjs 调用）。
-// 壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 driver.mjs（finished）。
+// 所有「设置当前时间」都经 moveTo（含区段吸附与 p.sec / selfSeek 的标记）。壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 driver.mjs（finished）。
 import { withTimeout } from '../core/async.mjs';
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
@@ -33,24 +33,29 @@ const META = 20000;
 export function install(ctx, S) {
   const { t, make, icon } = ctx,
     { failedPages, fitter } = S;
-  // 定位：开着影音折叠模式且该媒体有区段时，目标落在区段书签范围外的取到范围内（sections.mjs secAim）。
-  function seek(p, s) {
-    if (!Number.isFinite(s)) return;
-    const aim = S.secAim(p, S.api.time(p), s);
-    if (aim) {
-      s = aim.t;
-      if (p.state === 'ready') {
-        p.sec = aim.k;
-        p.selfSeek = true;
-      }
+  // 定位到 t 秒（所有「设置当前时间」都经这里，返回实际落点）。
+  // snap（默认）：开着影音折叠模式且该媒体有区段时，落点取到区段书签范围内（sections.mjs secAim）并同步 p.sec，标为自己引起的 seeking（不清 p.sec）；
+  //   没挂上源的顺带挂上源。snap 为 false 的由调用方自己算好落点（区段之间的接续、接手时的起点）。
+  // own：标为自己引起的 seeking（seeking 事件里不清 p.sec），并记下 p.time。
+  // 没挂上源（不是 ready）的只记位置，挂上源后按它定位；最后刷新进度。
+  function moveTo(p, t, { snap = true, own = false } = {}) {
+    if (!Number.isFinite(t)) return t;
+    const aim = snap ? S.secAim(p, S.api.time(p), t) : null;
+    if (aim) t = aim.t;
+    if (p.state === 'ready') {
+      if (aim) p.sec = aim.k;
+      if (aim || own) p.selfSeek = true;
+      if (own) p.time = t;
+      p.el.currentTime = t;
+    } else {
+      S.rest(p.page, t, p);
+      if (snap && p.state === 'idle') load(p);
     }
-    if (p.state === 'ready') p.el.currentTime = s;
-    else {
-      S.rest(p.page, s, p);
-      if (p.state === 'idle') load(p);
-    }
-    S.progress(p, s);
+    S.progress(p, t);
+    return t;
   }
+  const seek = (p, t) => void moveTo(p, t);
+  const selfSeek = (p, t) => void moveTo(p, t, { snap: false, own: true });
   function events(p) {
     const { el, page } = p;
     el.addEventListener('loadedmetadata', () => {
@@ -276,11 +281,5 @@ export function install(ctx, S) {
       if (p.state === 'idle') load(p);
     }
   }
-  function selfSeek(p, s) {
-    p.selfSeek = true;
-    p.el.currentTime = s;
-    p.time = s;
-    S.progress(p, s);
-  }
-  Object.assign(S, { seek, events, load, unload, dispose, start, selfSeek });
+  Object.assign(S, { moveTo, seek, events, load, unload, dispose, start, selfSeek });
 }

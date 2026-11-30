@@ -24,17 +24,11 @@ export function install(ctx, S) {
     let to = Math.max(0, from + d * seekStep(performance.now() - t0));
     if (end) to = Math.min(end, to);
     // 开着影音折叠模式且该媒体有区段：目标落在区段书签范围外的取到范围内，偏移与目标按区段的时间轴显示（与进度条一致，core/timeline.mjs）。
-    const aim = S.secAim(p, from, to),
-      tl = aim ? ofRanges(p.book, p.page, S.secOf(p)) : null,
+    const rs = S.secOf(p),
+      tl = rs.length ? ofRanges(p.book, p.page, rs) : null,
       on = (s) => (tl ? toAxis(tl, p.book, p.page, s) : s);
-    if (aim) {
-      to = aim.t;
-      p.sec = aim.k;
-      p.selfSeek = true;
-    }
-    el.currentTime = to;
+    to = S.moveTo(p, to);
     held.moved += on(to) - on(from);
-    S.progress(p, to);
     hud.show(
       d > 0 ? 'fast-forward' : 'rewind',
       (held.moved < 0 ? '−' : '+') + clock(Math.abs(held.moved)) + ' → ' + clock(on(to)),
