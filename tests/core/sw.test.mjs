@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { Script } from 'node:vm';
+
+const await_sw = await readFile(new URL('../../sw.js', import.meta.url), 'utf8');
 
 test('页面标题与离线缓存使用同一版本号', async () => {
   const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8'),
@@ -8,6 +11,9 @@ test('页面标题与离线缓存使用同一版本号', async () => {
   const version = html.match(/<title>MangaView v([\d.]+)<\/title>/)?.[1];
   assert.ok(version);
   assert.equal(sw.match(/cacheName\s*=\s*prefix\s*\+\s*'([^']+)'/)?.[1], version);
+});
+test('sw.js 能通过语法解析（写坏了浏览器注册不上，页面只是悄悄失去离线缓存）', async () => {
+  assert.doesNotThrow(() => new Script(await_sw));
 });
 test('离线缓存的 shell 列表一项一行、按字母序，正好是根目录的壳文件加 src/ 下全部 .mjs / .css', async () => {
   const root = new URL('../../', import.meta.url),
