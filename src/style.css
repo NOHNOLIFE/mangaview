@@ -301,7 +301,7 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 可点击的文件名（ui/names.mjs fileName：文件栏、画中画标题行共用）：点击 / Enter 定位到该文件；手形指针，悬停、键盘聚焦时高亮，文字不可选中。 */
+/* 视频、音频的文件名按钮（ui/names.mjs followName：文件栏、画中画标题行共用）：点击 / Enter 开 / 关跟随；手形指针，悬停、键盘聚焦时高亮，文字不可选中。 */
 .name-btn {
   display: flex;
   min-width: 0;
@@ -324,6 +324,20 @@ kbd {
 }
 .name-btn > .mid-name {
   cursor: inherit;
+}
+/* 视频、音频的文件名按钮里的图钉（ui/names.mjs followName，media/follow.mjs）：跟随开着（aria-pressed）时是强调色，关着时变暗。 */
+.follow-pin {
+  flex: none;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 5px;
+  color: var(--muted);
+  opacity: 0.6;
+}
+[aria-pressed='true'] > .follow-pin {
+  color: var(--accent);
+  opacity: 1;
 }
 /* 多行的中间省略（ui/names.mjs 的 midLines / fitLines 按宽度截断）：可在任意字符处换行，首行开头可带一个图标。 */
 .mid-lines {

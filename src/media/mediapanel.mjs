@@ -1,33 +1,34 @@
-// 媒体功能面板：文件行（reader/filebar.mjs）上指针悬停或键盘聚焦「播放键」「时间」时在其上方弹出的矩形面板（约 460 × 190，矮胖，不宽于总控栏），
+// 媒体功能面板：文件行（reader/filebar.mjs）上指针悬停或键盘聚焦「播放键」「时间」时在其上方弹出的矩形面板（约 460 × 150，矮胖，不宽于总控栏），
 // 把当前媒体（视频、音频，作用对象是 ctx.media.target()）要用到的功能集中在一处：画中画功能栏中组的全部功能 + 「打开画中画」+ 原总控栏右区与文件栏标题行的媒体功能。
 // 点击播放键仍是播放 / 暂停（面板只是展开，不算动作）。同一个面板、两个触发处：播放键触发时左缘对齐总控栏左缘，时间触发时右缘对齐总控栏右缘
 // （core/mediapanel.mjs panelBox）；弹出、定位、收起经 ui/hoverpop.mjs 的 sharedPop（top layer，悬停与聚焦等同）。
 // 三段，主次分明（不是并排换行的一排按钮）：
-// - 头部（40px）：类型图标 + 文件名（最多两行、省略中间，点击定位到该文件，同 ui/names.mjs fileName 的行为），右端是画面的去向：「画中画」
-//   （ctx.pip：打开 / 在画中画显示 / 关闭，浏览器不支持时不出现）、「全屏」（只有视频可用，音频时变暗占位）。
-// - 主区（约 96px，两栏）：左栏两个大按钮（48px）「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换）；
-//   右栏两条直接可调的滑杆（不再套一层弹层，controlbar-dial.mjs 的 slider 与总控栏的速率、音量小面板同一份）：音量（静音键 + 滑杆 + 百分比）、
-//   播放速率（数值键，点击回到 1.0× + 滑杆 + 一排常用档位）；在滑杆行上转滚轮、在数值键 / 静音键上按方向键逐档。
-// - 底部（36px 图标按钮，两组，中间一道分隔线）：标记组「添加书签」「添加区段书签」（media/trackbar.mjs markKit，与文件行共用）「设置为封面」（音频时变暗占位）；
-//   播放方式组「循环范围」（播放列表的 queue.scope 轮换按钮，与画中画同一个偏好）「影音折叠模式」（ctx.transport.sectionsMedia，与总控栏折叠模式里的同一个偏好）
+// - 头部（40px）：类型图标 + 文件名 + 图钉（文件名按钮，ui/names.mjs followName，与文件行、画中画标题行是同一个按钮：点击开 / 关「跟随」，
+//   media/follow.mjs；最多两行、省略中间），右端是画面的去向：「画中画」（ctx.pip：打开 / 在画中画显示 / 关闭，浏览器不支持时不出现）、
+//   「全屏」（只有视频可用，音频时变暗占位）。
+// - 主区（一行）：左边两个大按钮（48px）「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换），
+//   右边音量（静音键 + 滑杆 + 百分比，controlbar-dial.mjs 的 slider 与总控栏的音量小面板同一份）；在滑杆行上转滚轮、在静音键上按方向键逐档。
+// - 底部（36px 图标按钮，两组，中间一道分隔线）：标记组「添加书签」「标记范围」（media/trackbar.mjs markKit，与文件行共用）「设置为封面」（音频时变暗占位）；
+//   播放方式组「播放速率」（显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件 controlbar-dial.mjs 的 dial：悬停或键盘聚焦弹出滑杆与常用档位，
+//   点击回到 1.0×，滚轮或方向键逐档）「循环范围」（播放列表的 queue.scope 轮换按钮，与画中画同一个偏好）
 //   「合并进度条」（pipmerge.mjs mergeButton，不登记读时长的许可）「字幕」（subtitles.mjs 登记的控件，菜单按这个按钮定位）。
-// 面板里的 data-id 都带 mp- 前缀（mp-prev、mp-next、mp-pip、mp-full、mp-mute、mp-volume（滑杆）、mp-rate（数值键）、mp-rate-slider（滑杆）、mp-scope、mp-sections、mp-merge、mp-subs……，书签三个按钮另带 data-slot）：
+// 面板里的 data-id 都带 mp- 前缀（mp-prev、mp-next、mp-pip、mp-full、mp-mute、mp-volume（滑杆）、mp-rate（播放速率按钮）、mp-scope、mp-merge、mp-subs……，书签三个按钮另带 data-slot）：
 // 面板在总控栏的 DOM 里，不能与总控栏按钮的 data-id 重名。
-// 位置稳定：不可用的按钮变暗占位、不移除；因条件不可用的用 aria-disabled + 原因（书签按钮，同 trackbar.mjs）。面板里嵌套的弹层（循环范围、合并选项、字幕菜单）
+// 位置稳定：不可用的按钮变暗占位、不移除；因条件不可用的用 aria-disabled + 原因（书签按钮，同 trackbar.mjs）。面板里嵌套的弹层（播放速率、循环范围、合并选项、字幕菜单）
 // 开着时面板不收起（字幕菜单不在面板的 DOM 里，经 sharedPop 的 hold 判断，收起后 check 重新按指针与焦点决定）。状态只在面板开着时更新，
 // 随 'media'（不含 'time'）、'transport'、'queue'、'marks'、'fold'、'select'、'lang' 事件重画。
 // 键盘：焦点在触发处时按 ↑ 进入面板（面板里 Esc 收起）。
 // mediaPanel(ctx, {host, trigger?}) → {pop, attach(元素, 'play' | 'time'), show(触发处), hide(), open(), sync()}：host 为放面板的容器（总控栏里，指针在面板上不算离开总控栏）。
 import { extend } from '../core/lang.mjs';
-import { isAv, shownName, stem } from '../core/model.mjs';
 import { panelBox, headIcon, disabledOf, RATE_PRESETS, PANEL_H } from '../core/mediapanel.mjs';
-import { RATES, RATE_STEP, rateOf, stepRate, rateLabel } from '../core/control.mjs';
+import { RATES, RATE_STEP, rateOf, stepRate, rateText, rateLabel } from '../core/control.mjs';
 import { make, icon, setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
-import { midLines, fitLines } from '../ui/names.mjs';
+import { followName, fitLines } from '../ui/names.mjs';
+import { isAv } from '../core/model.mjs';
 import { sharedPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { SCOPES } from '../core/playlist.mjs';
-import { slider, wheelOn, arrows, volumeModel } from '../reader/controlbar-dial.mjs';
+import { dial, slider, wheelOn, arrows, volumeModel } from '../reader/controlbar-dial.mjs';
 import { markKit } from './trackbar.mjs';
 import { mergeButton } from './pipmerge.mjs';
 import { SCOPE_ICON, SCOPE_LABEL } from './pipview.mjs';
@@ -41,7 +42,7 @@ extend({
 });
 
 export function mediaPanel(ctx, { host }) {
-  const { t, fmt } = ctx;
+  const { t } = ctx;
   const M = () => ctx.media,
     Q = () => ctx.media.queue,
     T = () => ctx.transport;
@@ -78,19 +79,14 @@ export function mediaPanel(ctx, { host }) {
     });
   nameBtn.type = 'button';
   nameBtn.dataset.nodrag = '';
-  nameBtn.addEventListener('click', () => {
-    const f = file();
-    if (f) Q()?.locate({ book: f.book, page: f.page });
-  });
   head.append(nameBtn, pipBtn, fullBtn);
 
-  // 主区：两个大按钮 + 两条滑杆。
+  // 主区：两个大按钮 + 音量。
   const main = make('div', 'mp-main'),
     steps = make('div', 'mp-steps'),
     prev = btn('prev', 'skip-back', 'cbMediaPrev', () => M()?.step(-1), 'mp-big'),
     next = btn('next', 'skip-forward', 'cbMediaNext', () => M()?.step(1), 'mp-big');
   steps.append(prev, next);
-  const sliders = make('div', 'mp-sliders');
   // 音量：静音键 + 滑杆 + 百分比。
   const vm = volumeModel(ctx),
     vs = slider({ slider: vm.slider, presets: [] }),
@@ -100,29 +96,7 @@ export function mediaPanel(ctx, { host }) {
   volLine.append(mute, vs.range, vs.value);
   wheelOn(volLine, vm.nudge);
   arrows(mute, vm.nudge);
-  // 播放速率：数值键（点击回到 1.0×）+ 滑杆 + 常用档位。
-  const rs = slider({
-      slider: {
-        min: RATES.play.min,
-        max: RATES.play.max,
-        step: RATE_STEP,
-        get: () => T().playRate,
-        set: (v) => T().setPlayRate(rateOf(v, 'play')),
-        text: rateLabel,
-      },
-      presets: RATE_PRESETS.map((v) => ({ value: v, text: rateLabel(v) })),
-    }),
-    rate = btn('rate', 'more', 'mpRate', () => T().setPlayRate(1), 'mp-cell mp-rate'),
-    rateLine = make('div', 'mp-line mp-spd');
-  rate.replaceChildren();
-  rs.range.dataset.id = 'mp-rate-slider';
-  rs.presets.classList.add('mp-presets');
-  rateLine.append(rate, rs.range);
-  const nudgeRate = (d) => T().setPlayRate(stepRate(T().playRate, d, 'play'));
-  wheelOn(rateLine, nudgeRate);
-  arrows(rate, nudgeRate);
-  sliders.append(volLine, rateLine, rs.presets);
-  main.append(steps, sliders);
+  main.append(steps, volLine);
 
   // 底部：标记组、播放方式组。
   const foot = make('div', 'mp-foot'),
@@ -148,8 +122,28 @@ export function mediaPanel(ctx, { host }) {
     cls: 'icon-btn mp-btn',
   });
   keepFocus(scope.button);
-  const sections = btn('sections', 'sec-media', 'cbSecMedia', () => T().setSectionsMedia(!T().sectionsMedia));
-  delete sections.dataset.label; // 提示是名称 + 说明，在 sync 里写
+  // 播放速率：显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件（dial）；小面板放在本面板里（嵌套弹层，开着时本面板不收起）。
+  const rate = dial({
+    id: 'mp-rate',
+    cls: 'cb-rate mp-rate',
+    label: () => t('mpRate') + ' ' + rateLabel(T().playRate),
+    face: (b) => {
+      b.textContent = rateText(T().playRate);
+    },
+    click: () => T().setPlayRate(1),
+    nudge: (d) => T().setPlayRate(stepRate(T().playRate, d, 'play')),
+    slider: {
+      min: RATES.play.min,
+      max: RATES.play.max,
+      step: RATE_STEP,
+      get: () => T().playRate,
+      set: (v) => T().setPlayRate(rateOf(v, 'play')),
+      text: rateLabel,
+    },
+    presets: RATE_PRESETS.map((v) => ({ value: v, text: rateLabel(v) })),
+  });
+  keepFocus(rate.button);
+  pop.append(rate.pop);
   const merge = mergeButton(ctx, { root: pop, watch: false, cls: 'mp-btn' });
   merge.button.dataset.id = 'mp-merge';
   const subs = btn('subs', 'subtitles', 'mvSubs', () => {
@@ -159,7 +153,7 @@ export function mediaPanel(ctx, { host }) {
   });
   subs.dataset.control = 'subs'; // 字幕菜单按 [data-control="subs"] 判断是否点在同一个按钮上（再点一次即收起）
   delete subs.dataset.label;
-  modes.append(scope.button, sections, merge.button, subs);
+  modes.append(rate.button, scope.button, merge.button, subs);
   const sep = make('span', 'mp-sep');
   sep.setAttribute('aria-hidden', 'true');
   foot.append(marks, sep, modes);
@@ -214,7 +208,7 @@ export function mediaPanel(ctx, { host }) {
   const open = () => shared.open();
   function hide() {
     shared.hide();
-    for (const x of [scope, merge]) x.hide();
+    for (const x of [rate, scope, merge]) x.hide();
   }
 
   // ---- 状态（只在开着时更新）
@@ -231,9 +225,7 @@ export function mediaPanel(ctx, { host }) {
       failed = p?.state === 'failed';
     // 头部
     if (f.page !== shown || force) {
-      const full = shownName(f.page);
-      nameBtn.replaceChildren(midLines(stem(full.slice(full.lastIndexOf('/') + 1)), { lead: icon(headIcon(f.kind)) }));
-      nameBtn.title = full;
+      followName(f.page, M().follow, { lines: 2, lead: icon(headIcon(f.kind)), button: nameBtn });
       shown = f.page;
       if (open()) fitName();
     }
@@ -263,17 +255,12 @@ export function mediaPanel(ctx, { host }) {
     setIcon(mute, M().volIcon());
     press(mute, M().muted);
     setLabel(mute, t(M().muted ? 'cbUnmute' : 'cbMute'));
-    rs.sync(t('mpRate'));
-    rate.textContent = rateLabel(T().playRate);
-    setLabel(rate, t('mpRate') + ' ' + rateLabel(T().playRate));
+    rate.sync();
     // 底部
     kit.states();
     coverBtn.disabled = off.has('cover');
     setLabel(coverBtn, t('coverHere'));
     scope.sync();
-    const secText = fmt('cbNamed', { name: t('cbSecMedia'), text: t('cbSecMediaTip') });
-    press(sections, T().sectionsMedia);
-    setLabel(sections, secText);
     merge.refresh();
     const ctl = subsControl(),
       s = p && ctl?.state ? (ctl.state(p, ctx.player.api, subs) ?? {}) : { disabled: true };

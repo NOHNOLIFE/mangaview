@@ -1,5 +1,5 @@
 // 媒体功能面板（src/media/mediapanel.mjs、src/core/mediapanel.mjs）：悬停或聚焦文件行的播放键 / 时间时在其上方弹出；位置（播放键触发左缘对齐总控栏、时间触发右缘对齐）、三段结构、
-// 各控件的动作与状态（上一个 / 下一个媒体、音量与静音、播放速率与档位、书签 / 区段 / 封面、循环范围、影音折叠模式、合并进度条、字幕、画中画、全屏）、嵌套弹层不收起面板、
+// 各控件的动作与状态（上一个 / 下一个媒体、音量与静音、播放速率按钮与它的小面板、书签 / 标记范围 / 封面、循环范围、合并进度条、字幕、画中画、全屏、文件名按钮开关跟随）、嵌套弹层不收起面板、
 // 只在开着时更新、总控栏收起时面板随之收起、窄窗口。文件行本身见 filebar.browser.mjs。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -132,7 +132,7 @@ try {
     p = await rectOf('.mp'),
     tr = await rectOf('#filebar .fb-play');
   assert.ok(Math.abs(p.left - bar.left) <= 1, 'Play trigger: left edges aligned: ' + JSON.stringify([p, bar]));
-  assert.deepEqual([p.width, p.height], [460, 190]);
+  assert.deepEqual([p.width, p.height], [460, 150]);
   assert.ok(p.bottom <= tr.top && tr.top - p.bottom <= 16, 'Above the trigger: ' + JSON.stringify([p, tr]));
   assert.ok(p.right <= bar.right + 0.5, 'Not wider than the bar');
   await shot('mediapanel-play');
@@ -141,10 +141,10 @@ try {
   p = await rectOf('.mp');
   tr = await rectOf('#filebar .fb-time');
   assert.ok(Math.abs(p.right - bar.right) <= 1, 'Time trigger: right edges aligned: ' + JSON.stringify([p, bar]));
-  assert.deepEqual([p.width, p.height], [460, 190]);
+  assert.deepEqual([p.width, p.height], [460, 150]);
   assert.ok(p.bottom <= tr.top && tr.top - p.bottom <= 16, 'Above the time: ' + JSON.stringify([p, tr]));
   await shot('mediapanel-time');
-  // 三段：头部 40px（类型图标、文件名、画中画、全屏）、主区（两个 48px 大按钮 + 音量与速率滑杆）、底部（36px 按钮，标记组 | 播放方式组）。
+  // 三段：头部 40px（类型图标、文件名与图钉、画中画、全屏）、主区（一行：两个 48px 大按钮 + 音量滑杆，没有播放速率的滑杆与档位）、底部（36px 按钮，标记组 | 播放方式组）。
   const parts = await js(
     `(()=>{const q=s=>document.querySelector('.mp '+s),h=s=>Math.round(q(s).getBoundingClientRect().height);
       return {head:h('.mp-head'),foot:h('.mp-foot'),icon:q('.mp-name .i use')?.getAttribute('href')??q('.mp-name .i')?.innerHTML.slice(0,80),
@@ -153,7 +153,7 @@ try {
         groups:[...document.querySelectorAll('.mp-foot > *')].map(e=>e.className),
         marks:[...document.querySelectorAll('.mp-marks .mp-btn')].map(b=>b.dataset.id),modes:[...document.querySelectorAll('.mp-modes .mp-btn,.mp-modes [data-id]')].map(b=>b.dataset.id),
         head3:[...document.querySelectorAll('.mp-head > *')].map(b=>b.dataset.id??b.className),
-        sliders:[...document.querySelectorAll('.mp input[type=range]')].map(r=>r.dataset.id)};})()`,
+        sliders:[...document.querySelectorAll('.mp .mp-main input[type=range]')].map(r=>r.dataset.id)};})()`,
   );
   assert.equal(parts.head, 40);
   assert.deepEqual(parts.big, [
@@ -166,10 +166,24 @@ try {
   );
   assert.deepEqual(parts.groups, ['mp-group mp-marks', 'mp-sep', 'mp-group mp-modes']);
   assert.deepEqual(parts.marks, ['mp-bookmark', 'mp-section', 'mp-cover']);
-  assert.deepEqual(parts.modes, ['mp-scope', 'mp-sections', 'mp-merge', 'mp-subs']);
+  assert.deepEqual(parts.modes, ['mp-rate', 'mp-scope', 'mp-merge', 'mp-subs']);
   assert.deepEqual(parts.head3, ['mp-name', 'mp-pip', 'mp-full']);
-  assert.deepEqual(parts.sliders, ['mp-volume', 'mp-rate-slider']);
-  assert.equal(await js(`document.querySelector('.mp .mp-name').title`), LONG);
+  assert.deepEqual(parts.sliders, ['mp-volume'], 'Only the volume slider is on the panel itself');
+  assert.equal(await js(`document.querySelector('.mp .mp-name').title`), 'Follow: off\n' + LONG);
+  assert.equal(
+    await js(
+      `document.querySelectorAll('.mp .dial-preset').length>0&&!!document.querySelector('.mp .mp-main .dial-preset')`,
+    ),
+    false,
+    'No speed presets in the main area',
+  );
+  assert.deepEqual(
+    await js(
+      `(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin'),b.dataset.path])(document.querySelector('.mp .mp-name'))`,
+    ),
+    ['false', true, LONG],
+    'The name is the follow button with its pin',
+  );
   assert.equal(await js(`document.querySelector('.mp').getAttribute('role')`), 'group');
   await closePanel();
 
@@ -237,28 +251,59 @@ try {
   await wait(async () => (await vol())[0] < v1, 'arrow keys nudge the volume');
   await closePanel();
 
-  // ---- 播放速率：数值键（点击回到 1.0×）+ 滑杆 + 常用档位；转滚轮、方向键逐档。
+  // ---- 播放速率：显示当前倍数的按钮（总控栏滚动速率按钮的同一个组件）：悬停弹出滑杆与常用档位（嵌套弹层，面板不收起），点击回到 1.0，滚轮、方向键逐档。
   await openPanel();
-  assert.deepEqual(await js(`[...document.querySelectorAll('.mp .dial-preset')].map(b=>b.textContent)`), [
+  const RATE_POP = '.dial-pop[data-for="mp-rate"]';
+  assert.equal(
+    await js(`${MP('rate')}.classList.contains('cb-rate')&&${MP('rate')}.classList.contains('cb-dial')`),
+    true,
+  );
+  assert.equal(await js(`${MP('rate')}.textContent`), '1.0', 'The button shows the speed');
+  assert.deepEqual(
+    await js(`[${MP('rate')}.offsetWidth,${MP('rate')}.offsetHeight]`),
+    [36, 36],
+    'Same size as the other footer buttons',
+  );
+  await hover('.mp [data-id="mp-rate"]');
+  await wait(
+    () => js(`!!document.querySelector('${RATE_POP}:popover-open')`),
+    'hovering the speed button opens its pop',
+  );
+  assert.deepEqual(await js(`[...document.querySelectorAll('${RATE_POP} .dial-preset')].map(b=>b.textContent)`), [
     '0.8×',
     '1.0×',
     '1.2×',
     '1.5×',
     '2.0×',
   ]);
-  await tap('.mp .dial-preset:nth-child(4)');
+  {
+    const [x, y] = await center(RATE_POP + ' .dial-preset:nth-child(4)');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await delay(500);
+    assert.equal(await panelOpen(), true, 'The panel stays while the speed pop is open');
+  }
+  await tap(RATE_POP + ' .dial-preset:nth-child(4)');
   await wait(() => js('mvCtx.transport.playRate===1.5'), 'a preset sets the speed');
-  assert.equal(await js(`${MP('rate')}.textContent`), '1.5×', 'The value button shows the speed');
+  assert.equal(await js(`${MP('rate')}.textContent`), '1.5', 'The button shows the speed');
   assert.equal(
-    await js(`document.querySelector('.mp .mp-presets .dial-preset[aria-pressed="true"]')?.textContent`),
+    await js(`document.querySelector('${RATE_POP} .dial-preset[aria-pressed="true"]')?.textContent`),
     '1.5×',
     'The current preset is marked',
   );
-  await js(`(r=>{r.value=1.2;r.dispatchEvent(new Event('input',{bubbles:true}));})(${MP('rate-slider')})`);
+  assert.equal(await js(`${MP('rate')}.getAttribute('aria-label')`), 'Playback speed 1.5×');
+  await js(
+    `(r=>{r.value=1.2;r.dispatchEvent(new Event('input',{bubbles:true}));})(document.querySelector('${RATE_POP} input'))`,
+  );
   await wait(() => js('mvCtx.transport.playRate===1.2'), 'the slider sets the speed');
-  await tap('.mp .mp-rate');
-  await wait(() => js('mvCtx.transport.playRate===1'), 'the value button resets to 1.0×');
-  assert.equal(await js(`${MP('rate')}.textContent`), '1.0×');
+  await js(`${MP('rate')}.focus()`);
+  await key('ArrowUp', 'ArrowUp', 38);
+  await wait(() => js('mvCtx.transport.playRate===1.3'), 'arrow keys step the speed');
+  const [rx, ry] = await center('.mp [data-id="mp-rate"]');
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: rx, y: ry, deltaX: 0, deltaY: 100 });
+  await wait(() => js('mvCtx.transport.playRate===1.2'), 'the wheel steps the speed');
+  await tap('.mp [data-id="mp-rate"]');
+  await wait(() => js('mvCtx.transport.playRate===1'), 'clicking resets to 1.0');
+  assert.equal(await js(`${MP('rate')}.textContent`), '1.0');
   await closePanel();
 
   // ---- 标记：书签（视频的当前时间）、区段书签（需要先有书签：点开起点选择）、封面；与文件行同一个组件。
@@ -285,7 +330,7 @@ try {
   );
   await closePanel();
 
-  // ---- 循环范围（播放列表的 queue.scope 轮换，与画中画同一个偏好）、影音折叠模式（与总控栏折叠模式同一个偏好）。
+  // ---- 循环范围（播放列表的 queue.scope 轮换，与画中画同一个偏好）。
   await openPanel();
   const scope0 = await js('mvCtx.media.queue.scope');
   await tap('.mp [data-id="mp-scope"]');
@@ -296,17 +341,6 @@ try {
   await wait(async () => (await js('mvCtx.media.queue.scope')) !== scope1, 'rotates again');
   await js(`mvCtx.media.queue.setScope(${JSON.stringify(scope0)})`);
   await wait(async () => (await js('mvCtx.media.queue.scope')) === scope0);
-  const fold0 = await js('mvCtx.transport.sectionsMedia');
-  await tap('.mp [data-id="mp-sections"]');
-  await wait(async () => (await js('mvCtx.transport.sectionsMedia')) === !fold0, 'the fold mode toggles');
-  // 本书没有区段书签：折叠后媒体都不在了，没有当前文件，面板随之收起；关掉折叠后回来，按钮的状态跟着。
-  await wait(async () => !(await panelOpen()), 'no current file while everything is folded: the panel closes');
-  await js('mvCtx.transport.setSectionsMedia(false)');
-  await js(`toPage(${JSON.stringify(LONG)})`);
-  await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'the file is back');
-  await openPanel();
-  assert.equal((await btnState('sections')).pressed, 'false', 'and the button shows it');
-  await closePanel();
 
   // ---- 合并进度条：按钮与选项在面板里，选项弹层开着时面板不收起；主窗口的面板不登记读时长的许可（合并开着也不读）。
   await js(`mvCtx.media.merge.set({on:true})`);
@@ -366,7 +400,7 @@ try {
   await showBar();
 
   t.pass(
-    'media panel: opens above the play button (left edges aligned) or the time (right edges aligned), 460 x 190, three parts, keyboard entry, previous / next media, volume (slider, mute, wheel, arrows), playback speed (slider, presets, reset), bookmark / section / cover, loop scope, fold mode, merge options without the duration permit and without closing the panel, picture-in-picture entry and fullscreen, updates only while open, closes with the control bar',
+    'media panel: opens above the play button (left edges aligned) or the time (right edges aligned), 460 x 150, three parts (head with the follow name button, one-row main area with previous / next and the volume, footer), keyboard entry, previous / next media, volume (slider, mute, wheel, arrows), playback speed button (the dial component: pop with slider and presets that keeps the panel open, wheel, arrows, reset), bookmark / section / cover, loop scope, merge options without the duration permit and without closing the panel, picture-in-picture entry and fullscreen, updates only while open, closes with the control bar',
   );
 } finally {
   await t.close();

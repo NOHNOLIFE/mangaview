@@ -342,21 +342,36 @@ try {
     'locate centres the file',
   );
   assert.deepEqual(await js(`[track(),!elOf('05 b.wav').paused]`), ['05 b.wav', true], 'Locating does not play');
-  // 标题行的文件名（按钮，与文件栏同一表现）：点击即定位到当前曲目；完整路径在 title；没有单独的「定位」按钮。
+  // 标题行的文件名（按钮，与文件栏、媒体功能面板同一个跟随按钮）：点击开 / 关跟随（打开的那一刻主窗口定位到当前曲目）；title 是「跟随：关」加完整路径；没有单独的「定位」按钮。
   assert.deepEqual(
     await js(
       `(()=>{const b=pq('.pip-name > .name-btn'),s=W().getComputedStyle(b);return [b.tagName,b.title,s.cursor,s.userSelect,b.textContent,!!pq('[data-id="locate"]:not(.pip-ib)')];})()`,
     ),
-    ['BUTTON', '05 b.wav', 'pointer', 'none', '05 b', false],
-    'The name is a locate button',
+    ['BUTTON', 'Follow: off\n05 b.wav', 'pointer', 'none', '05 b', false],
+    'The name is the follow button',
   );
+  assert.deepEqual(
+    await js(`(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin')])(pq('.pip-name > .name-btn'))`),
+    ['false', true],
+  );
+  await js(`reader.scrollTop=0`); // 滚走：打开跟随时回到当前曲目
   await js(`pq('.pip-name > .name-btn').click()`);
   await wait(
     () =>
       js(
         `(()=>{const n=node('05 b.wav');return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
       ),
-    'locate the track',
+    'turning follow on locates the track',
+  );
+  assert.deepEqual(
+    await js(`(b=>[b.getAttribute('aria-pressed'),b.title])(pq('.pip-name > .name-btn'))`),
+    ['true', 'Follow: on\n05 b.wav'],
+    'The pressed state and title follow the preference',
+  );
+  await js(`pq('.pip-name > .name-btn').click()`);
+  await wait(
+    () => js(`pq('.pip-name > .name-btn').getAttribute('aria-pressed')==='false'&&!mvCtx.media.follow.on`),
+    'clicking again turns it off',
   );
 
   // ---- 上一个 / 下一个（保持显示位置）；移除别的项、移除当前曲目（接着播下一项）、移除最后一项（停止）。

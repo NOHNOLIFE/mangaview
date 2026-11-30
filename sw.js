@@ -77,6 +77,7 @@ const shell = [
     'src/media/durations.mjs',
     'src/media/filecard.css',
     'src/media/filecard.mjs',
+    'src/media/follow.mjs',
     'src/media/fullscreen.mjs',
     'src/media/hud.mjs',
     'src/media/keys.mjs',

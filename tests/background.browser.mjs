@@ -108,7 +108,7 @@ try {
   );
   await showBar();
   await wait(async () => (await fbName()) === '02 song', 'file bar shows the track');
-  assert.equal(await js(`!!filebar.querySelector('.fb-name > .name-btn')`), true, 'The name is a locate button');
+  assert.equal(await js(`!!filebar.querySelector('.fb-name > .name-btn')`), true, 'The name is a follow button');
   await onlyOne('song away');
   // ---- 播完按列表接续：下一项（视频）在停放处播放，主窗口不滚动、不跳转。
   const top = await js('reader.scrollTop');
@@ -151,6 +151,7 @@ try {
     'locate centres the file',
   );
   assert.equal(await js(`!elOf('05 b.wav').paused`), true, 'Locating does not interrupt');
+  await js(`mvCtx.media.follow.set(false)`); // 点文件名是打开跟随：之后的跨书接续不要把主窗口带走
   // ---- 移除列表的全部项：最后移除当前曲目时没有可接续项，停止播放、取消当前曲目，文件栏回到视窗中心所在的页。
   await js(`mvClearQueue()`);
   await wait(() => js(`on().length===0&&track()===null`), 'stopped');
