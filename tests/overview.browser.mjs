@@ -618,13 +618,13 @@ try {
   await press('Escape');
   await wait(closed);
   assert.equal(await js('document.body.classList.contains("docked")'), true, 'Docked strip stays');
-  // 两个侧栏的最小宽度一致（marks/dock.mjs 的 SIDE_MIN）：保存的过小宽度在读取时也被夹住。
+  // 两个侧栏的最小宽度一致（core/tilegrid.mjs 的 SIDE_MIN）：保存的过小宽度在读取时也被夹住。
   await js(`localStorage.setItem('mv2:width','60');localStorage.setItem('mv2:shelfmarksWidth','60');`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Short'`));
   assert.deepEqual(
     await js(
-      'import("./src/marks/dock.mjs").then(m=>[document.getElementById("panel").offsetWidth,document.getElementById("shelfmarks").offsetWidth,m.SIDE_MIN,m.SIDE_MIN])',
+      'import("./src/core/tilegrid.mjs").then(m=>[document.getElementById("panel").offsetWidth,document.getElementById("shelfmarks").offsetWidth,m.SIDE_MIN,m.SIDE_MIN])',
     ).then((a) => [a[0] - a[2], a[1] - a[3]]),
     [0, 0],
   );

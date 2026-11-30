@@ -183,7 +183,7 @@ try {
       ),
     );
     const n =
-      await js(`import('./src/marks/dock.mjs').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
+      await js(`import('./src/core/tilegrid.mjs').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
       a=[...d.querySelectorAll('.sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()),g=d.querySelector('.sm-grip').getBoundingClientRect();
       return {min:m.SIDE_MIN,w:d.offsetWidth,cols:new Set(a.map(r=>Math.round(r.left))).size,tile:a[0].width,fits:a.every(r=>r.right<=g.left+g.width/2+.5&&r.left>=0),
         room:l.clientWidth-parseFloat(getComputedStyle(l).paddingRight)};})`);

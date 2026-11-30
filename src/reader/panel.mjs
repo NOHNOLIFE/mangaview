@@ -2,7 +2,7 @@
 import { get, put } from '../core/prefs.mjs';
 import { $, fade, showing, openDialog } from '../ui/dom.mjs';
 import { current } from './session.mjs';
-import { SIDE_MIN } from '../marks/dock.mjs';
+import { SIDE_MIN } from '../core/tilegrid.mjs';
 import { edgeReveal } from './edge.mjs';
 let ctx;
 export let pinned = false;
@@ -29,7 +29,7 @@ export function togglePinned() {
 // 边缘触发区（ctx.atEdge）：顶缘工具栏（toolbar.mjs）、左缘书架书签（bookmarks.mjs）、右缘缩略图栏（这里）同为 EDGE 像素，底缘总控栏（controlbar.mjs）为 EDGE_BOTTOM。
 // 改距离只改 app.mjs 的 EDGE / EDGE_BOTTOM；各自的停留延迟（DWELL）用来防误触，可以不同。
 // 鼠标贴近右缘停留 SIDE_DWELL 毫秒即弹出缩略图栏，离开后自动收起；左侧书架书签相同。
-// 两侧栏拖宽度的下限是同一个 SIDE_MIN（书架书签栏单列格子的最小宽度，定义在 marks/dock.mjs）。
+// 两侧栏拖宽度的下限是同一个 SIDE_MIN（书架书签栏单列格子的最小宽度，定义在 core/tilegrid.mjs）。
 const SIDE_DWELL = 150;
 let resizing = false;
 function setWidth(value) {

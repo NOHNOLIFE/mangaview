@@ -26,6 +26,10 @@ import { sortMode } from '../core/model.mjs';
 // - snap.mjs：snap、shoot、dropThumb、paint、mediaBadge、release。
 // - panel.mjs：panel、render、followPanel、close、panelThumbs；actions.mjs：last（最近一次跳到的书签）、goTo、add、addSection、drop、dropEnd、
 //   changed、jumpTo、nearest、cancel、canSection；startpick.mjs：pickStart。
+// 安装顺序里隐含的依赖（改顺序前先看这里；其余 S 成员都在事件或点击时才取，那时已全部装好）：
+// - 安装时就读 S 的：panel.mjs 与 dock.mjs 调用 S.cards（tile.mjs 提供），所以 tile 先于 panel、dock；
+// - 本文件最后建 ctx.marks 时按值取 S.face、S.named、S.where、S.name、S.edit、S.release、S.changed、S.hides、S.foldItem、S.badge，
+//   提供者（tile、names、rename、snap、actions、pagemarks）都要在它之前装好；S.drawBar 由最后装的 media/marks.mjs 提供（它也补上 S.canSection 的播放器一侧），所以 ctx.marks 里用转发函数延迟取。
 // - dock.mjs（panel、actions 之后）：dock、renderDock、markDock、reveal、shelfBooks、emptyKey、pinned、dockThumbs；
 //   media/marks.mjs：drawPlayer、drawBar、canSection 的播放器一侧；pagemarks.mjs：badge。
 extend({

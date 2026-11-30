@@ -1,6 +1,6 @@
 import { cached, folds, key, endKey, FOLD_TILE } from './list.mjs';
 import { markGrid, isNear, NARROW } from './listview.mjs';
-import { layout, cell, groupOf } from '../core/tilegrid.mjs';
+import { layout, cell, groupOf, CELL_MIN, SIDE_MIN } from '../core/tilegrid.mjs';
 import { openDialog, setLabel } from '../ui/dom.mjs';
 import { toggle } from '../panels/settings.mjs';
 // 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书的顺序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
@@ -13,13 +13,10 @@ const DWELL = 150; // 与右侧缩略图栏（reader/panel.mjs）一致；边缘
 // 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度
 // （106px：栏窄于两列所需的宽度时是一列），组间距。
 const PAD = 0,
-  CELL = 106,
+  CELL = CELL_MIN,
   GAP = 0,
   SPACE = 6;
-// 左右两侧栏（这里与右侧缩略图栏 reader/panel.mjs）拖宽度的共同下限，只在这里定义：书架书签栏刚好放下一列最窄的格子——
-// 格子 CELL + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px（共 123px）。
-// 已保存的更小的宽度读入时夹到它（width）。
-export const SIDE_MIN = CELL + 5 + 11 + 1;
+// 左右两侧栏拖宽度的共同下限 SIDE_MIN 与格子最小宽度 CELL_MIN 在 core/tilegrid.mjs；已保存的更小的宽度读入时夹到它（width）。
 export function install(ctx, S) {
   const { main, t, fmt, notice, make } = ctx;
   // 书架书签：开关打开后在左侧常驻一列（正文让出宽度），按阅读列表的顺序集中显示列表里所有书的书签。
