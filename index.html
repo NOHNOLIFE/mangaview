@@ -129,40 +129,6 @@
 <div id="books"></div>
 </dialog>
 
-<dialog id="tagEditor" aria-labelledby="tagTitle">
-<header><h2 id="tagTitle" data-t="editTags"></h2><button class="icon-btn" data-close data-label="close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
-<p id="tagBook" class="tag-book"></p>
-<div id="tagList" class="tag-list"></div>
-<form id="tagForm" class="tag-form"><input id="tagInput" data-placeholder="addTag" autocomplete="off" maxlength="40" role="combobox" aria-autocomplete="list" aria-controls="tagSuggest" aria-expanded="false"><button class="icon-btn primary" type="submit" data-label="add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button><div id="tagSuggest" class="tag-suggest" role="listbox" data-aria="editTags" hidden></div></form>
-</dialog>
-
-<dialog id="renameBook" aria-labelledby="renameTitle">
-<header><h2 id="renameTitle" data-t="rename"></h2><button class="icon-btn" data-close data-label="close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
-<form id="renameForm" class="tag-form"><input id="renameInput" autocomplete="off" maxlength="200" data-placeholder="renameHolder"><button class="icon-btn primary" type="submit" data-label="renameSave"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></button></form>
-<p id="renameHint" class="tag-book"></p>
-</dialog>
-
-<dialog id="addDialog" aria-labelledby="addTitle">
-<header><h2 id="addTitle"></h2><button class="icon-btn" data-close data-label="close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
-<p id="addHint" class="hint"></p>
-<div class="add-box"><ul id="addList" class="add-list"></ul><p id="addEmpty" class="add-empty" hidden></p></div>
-<div class="add-more"><button type="button" id="addFolder"><svg class="i" aria-hidden="true"><use href="#i-folder-plus"/></svg><span></span></button><button type="button" id="addFiles"><svg class="i" aria-hidden="true"><use href="#i-file-plus"/></svg><span></span></button></div>
-<footer><button type="button" id="addOne"></button><button type="button" id="addMany" class="primary"></button><button type="button" id="addLoose" class="primary" data-t="files" hidden></button></footer>
-</dialog>
-
-<dialog id="restore" aria-labelledby="restoreTitle">
-<header><h2 id="restoreTitle"></h2><button class="icon-btn" data-close data-label="close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
-<p id="restoreHint" class="hint"></p>
-<div id="restoreList" class="restore-list"></div>
-<footer><span class="spacer"></span><button data-close data-t="cancel"></button><button id="restoreGo" class="primary"></button></footer>
-</dialog>
-
-<dialog id="sortOptions" aria-labelledby="sortTitle">
-<header><h2 id="sortTitle" data-t="sort"></h2><button class="icon-btn" data-close data-label="close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
-<div class="segmented" role="group" data-aria="sortScope"><button type="button" data-scope="folder" data-t="folderSort"></button><button type="button" data-scope="global" data-t="globalSort"></button></div>
-<div class="options" id="sortList"></div>
-</dialog>
-
 <dialog id="help" aria-labelledby="helpTitle">
 <header><h2 id="helpTitle" data-t="help"></h2><button class="icon-btn" data-close data-label="close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></header>
 <div id="helpBody"></div>

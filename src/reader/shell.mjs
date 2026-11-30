@@ -8,7 +8,7 @@ import { books } from '../core/books.mjs';
 import { isDead } from '../core/handles.mjs';
 import { isLoose } from '../core/sources.mjs';
 import { handlesOf } from '../core/status.mjs';
-import { $ } from '../ui/dom.mjs';
+import { $, localizeTree } from '../ui/dom.mjs';
 import { banner } from '../ui/banner.mjs';
 import { current, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
@@ -34,18 +34,8 @@ export function markProbed() {
 }
 export function localize() {
   document.documentElement.lang = lang;
-  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  localizeTree();
   queueMicrotask(() => accessState());
-  for (const el of document.querySelectorAll('[data-label]')) {
-    el.title = t(el.dataset.label);
-    el.setAttribute('aria-label', el.title);
-  }
-  for (const el of document.querySelectorAll('[data-title]')) el.title = t(el.dataset.title); // 只换悬停提示、不动读屏名称
-  for (const el of document.querySelectorAll('[data-aria]')) el.setAttribute('aria-label', t(el.dataset.aria)); // 只给读屏，不显示悬停文字
-  for (const el of document.querySelectorAll('[data-placeholder]')) {
-    el.placeholder = t(el.dataset.placeholder);
-    el.setAttribute('aria-label', el.placeholder);
-  }
 }
 export function toolsState() {
   $('bookTitle').textContent = $('bookTitle').title = $('barTitle').title = current ? title(current) : 'MangaView';

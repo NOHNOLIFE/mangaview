@@ -6,6 +6,21 @@ export const $ = (id) => document.getElementById(id),
   main = $('reader'),
   nav = $('preview'),
   shelf = $('shelf');
+// 把 root 里带本地化标注的元素写成当前语言：data-t（文字）、data-label（悬停提示与读屏名称）、data-title（只有悬停提示）、
+// data-aria（只给读屏）、data-placeholder（占位文字与读屏名称）。静态标签随界面语言刷新（reader/shell.mjs 的 localize），新建的块一建好就调用一次。
+export function localizeTree(root = document) {
+  for (const el of root.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const el of root.querySelectorAll('[data-label]')) {
+    el.title = t(el.dataset.label);
+    el.setAttribute('aria-label', el.title);
+  }
+  for (const el of root.querySelectorAll('[data-title]')) el.title = t(el.dataset.title);
+  for (const el of root.querySelectorAll('[data-aria]')) el.setAttribute('aria-label', t(el.dataset.aria));
+  for (const el of root.querySelectorAll('[data-placeholder]')) {
+    el.placeholder = t(el.dataset.placeholder);
+    el.setAttribute('aria-label', el.placeholder);
+  }
+}
 export function make(tag, className, text) {
   const el = document.createElement(tag);
   if (tag === 'button') el.type = 'button'; // 表单里的提交按钮由调用方显式改成 submit

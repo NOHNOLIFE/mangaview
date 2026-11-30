@@ -8,10 +8,16 @@ import { extend } from '../core/lang.mjs';
 import { t, fmt } from '../core/locale.mjs';
 import { skipped } from '../core/scan.mjs';
 import { $, make, icon, notice, safe, setLabel } from '../ui/dom.mjs';
-import { onClosed } from '../ui/dialog.mjs';
+import { onClosed, modal } from '../ui/dialog.mjs';
 import { importAs, importPlace } from './import.mjs';
 import { choose } from './pick.mjs';
 import { append, typeOf, hasFolder, hasFiles, dragCounter, itemsOfDrop } from './addlist.mjs';
+
+modal({
+  id: 'addDialog',
+  titleId: 'addTitle',
+  html: `<p id="addHint" class="hint"></p><div class="add-box"><ul id="addList" class="add-list"></ul><p id="addEmpty" class="add-empty" hidden></p></div><div class="add-more"><button type="button" id="addFolder"><svg class="i" aria-hidden="true"><use href="#i-folder-plus"/></svg><span></span></button><button type="button" id="addFiles"><svg class="i" aria-hidden="true"><use href="#i-file-plus"/></svg><span></span></button></div><footer><button type="button" id="addOne"></button><button type="button" id="addMany" class="primary"></button><button type="button" id="addLoose" class="primary" data-t="files" hidden></button></footer>`,
+});
 
 extend({
   addHint: [

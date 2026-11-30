@@ -4,6 +4,7 @@ import { hue } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
 import { tagsOf, normTag } from './criteria.mjs';
 import { $ } from '../ui/dom.mjs';
+import { modal } from '../ui/dialog.mjs';
 import { toolsState } from '../reader/shell.mjs';
 
 extend({
@@ -17,6 +18,18 @@ extend({
 });
 export function install(ctx, S) {
   const { books, t, fmt, make, icon, safe, get, put } = ctx;
+  modal({
+    id: 'tagEditor',
+    titleId: 'tagTitle',
+    titleKey: 'editTags',
+    html: `<p id="tagBook" class="tag-book"></p><div id="tagList" class="tag-list"></div><form id="tagForm" class="tag-form"><input id="tagInput" data-placeholder="addTag" autocomplete="off" maxlength="40" role="combobox" aria-autocomplete="list" aria-controls="tagSuggest" aria-expanded="false"><button class="icon-btn primary" type="submit" data-label="add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button><div id="tagSuggest" class="tag-suggest" role="listbox" data-aria="editTags" hidden></div></form>`,
+  });
+  modal({
+    id: 'renameBook',
+    titleId: 'renameTitle',
+    titleKey: 'rename',
+    html: `<form id="renameForm" class="tag-form"><input id="renameInput" autocomplete="off" maxlength="200" data-placeholder="renameHolder"><button class="icon-btn primary" type="submit" data-label="renameSave"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></button></form><p id="renameHint" class="tag-book"></p>`,
+  });
   function allTags(filter = () => true) {
     const counts = new Map();
     for (const b of books.values())

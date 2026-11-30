@@ -15,6 +15,7 @@ import { books, persist } from '../core/books.mjs';
 import { $, notice, safe } from '../ui/dom.mjs';
 import { current, here, reloadView, savePos } from './session.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
+import { modal } from '../ui/dialog.mjs';
 extend({
   secSortLimit: [
     'Image section bookmarks and image fold mode are unavailable in this order',
@@ -64,7 +65,12 @@ export async function arrange(book, manual = false, anchor) {
     notice(null, fmt('secSorted', { sort: t(mode) }));
   await persist(book);
 }
-export const sortOptions = $('sortOptions');
+export const sortOptions = modal({
+  id: 'sortOptions',
+  titleId: 'sortTitle',
+  titleKey: 'sort',
+  html: `<div class="segmented" role="group" data-aria="sortScope"><button type="button" data-scope="folder" data-t="folderSort"></button><button type="button" data-scope="global" data-t="globalSort"></button></div><div class="options" id="sortList"></div>`,
+});
 let scope = 'folder'; // 对话框里改的是哪一个：'folder' 当前这本书，'global' 默认排序（没有当前书时只能是 'global'）
 export function showSortChoices() {
   const global = scope === 'global';
