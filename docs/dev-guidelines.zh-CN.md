@@ -305,8 +305,7 @@
     - `toolbar.css`：顶部工具栏的样式。
     - `toolbar.mjs`：顶部工具栏与其下方的名称区（块级按钮，点击打开书架）。
     - `transport.mjs`：总控状态与自动滚动（`ctx.transport`：滚动模式、速率、单文件、循环、两个折叠模式的开关 `sectionsImage`（图片折叠模式）/ `sectionsMedia`（影音折叠模式）（旧偏好 `sectionsOnly` 读作两个都开）；任何书都能开始：不符合折叠规则时先切到下一本符合的书），不含界面；随之安装折叠（`fold.mjs`）。
-    - `update.css`：「新版本已就绪」提示的样式（与 `#dbUpgraded` 共用的版式在 `style.css`）。
-    - `update.mjs`：版本更新：注册 Service Worker、检查新版本，新版本就绪时的常驻提示与「立即刷新」（所有窗口一起换到新版）。
+    - `update.mjs`：版本更新：注册 Service Worker、检查新版本，新版本就绪时的常驻提示与「立即刷新」（所有窗口一起换到新版），以及存储结构在别的窗口升级的提示（`core/windows.mjs` 派发 `dbUpgraded`）。
     - `view.css`：阅读区的样式：正文与缩略图栏的滚动区、长条与页、首尾的保险区。
     - `view.mjs`：虚拟化的正文与缩略图栏 `Reader`（正文超过 `limits.strip` 时窗口化，读写位置用书坐标的 `top` / `height` / `max`）、正文首尾的保险区（`ZONE_H`）、折叠的页与折叠行 / 缩略图栏的折叠块（按段跳过、`refold` 的过渡、跳到被折叠的页落在折叠行上 `onRow`）。
     - `zones.mjs`：正文首尾保险区的内容：书名 / 「已看完」与前后两本书的小封面（经 `view.hooks.zone`），书目、折叠规则、语言变化时标记过期。
@@ -350,6 +349,7 @@
     - `tags.css`：标签与书名编辑对话框的样式。
     - `tags.mjs`：标签与书名编辑。
   - `src/ui/`：通用界面小工具
+    - `banner.mjs`：提示条（横幅）：图标 + 一句话 + 按钮，样式 `style.css` 的 `.banner`；找不到文件夹的 `#access`、存储已升级的 `#dbUpgraded`、新版本就绪的 `#swUpdate` 共用。
     - `confirm.mjs`：自绘确认框（`ctx.confirm`）：模态、多行文字在框内滚动、Enter / Esc / 点遮罩、危险操作的样式与默认焦点、关闭后焦点复原。
     - `cycle.css`：轮换按钮的样式（图标始终强调色、弹出的一排图标按钮）。
     - `cycle.mjs`：轮换按钮（`cycle`：一个按钮显示当前状态，点击轮换，悬停 / 聚焦弹出全部状态直接选，方向键逐个切换；可装进别的文档）；轮换的顺序 `step` 在 `core/cycle.mjs`。

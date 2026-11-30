@@ -443,13 +443,9 @@ h1 {
   -webkit-app-region: drag;
 }
 
-/* 存储结构已在其他窗口升级（windows.mjs）：常驻提示，popover 放在顶层，对话框打开时也看得见。 */
-#dbUpgraded,
-#swUpdate {
-  position: fixed;
-  inset: calc(var(--top) + 72px) auto auto 50%;
-  transform: translateX(-50%);
-  margin: 0;
+/* 提示条（ui/banner.mjs）：图标 + 一句话 + 按钮，默认是提醒的暖色；.neutral 为中性底色与强调色图标。
+   用 popover 的（存储结构已在其他窗口升级 #dbUpgraded、新版本已就绪 #swUpdate）放在顶层，对话框打开时也看得见；#access 的定位在 reader/shell.css。 */
+.banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -463,12 +459,36 @@ h1 {
   color: inherit;
   box-shadow: var(--shadow);
 }
-#dbUpgraded > .i {
+.banner[popover] {
+  position: fixed;
+  inset: calc(var(--top) + 72px) auto auto 50%;
+  transform: translateX(-50%);
+  margin: 0;
+}
+.banner > .i {
   color: var(--warn);
 }
-#dbUpgraded > span,
-#swUpdate > span {
+.banner > span {
   flex: 1 1 14rem;
+}
+.banner .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.banner.neutral {
+  flex-wrap: nowrap;
+  border-color: var(--line2);
+  background: rgba(36, 37, 43, 0.97);
+}
+.banner.neutral > .i {
+  color: var(--accent);
+}
+.banner.neutral > span {
+  flex: 1 1 auto;
+}
+.banner.neutral .actions {
+  flex: none;
 }
 /* 通知 */
 #notice {

@@ -9,10 +9,24 @@ import { isDead } from '../core/handles.mjs';
 import { isLoose } from '../core/sources.mjs';
 import { handlesOf } from '../core/status.mjs';
 import { $ } from '../ui/dom.mjs';
+import { banner } from '../ui/banner.mjs';
 import { current, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { sortOptions, showSortChoices } from './sort.mjs';
 let ctx, hudTimer;
+// 文件夹找不到、句柄失效的提示条：按钮的动作由 actions.mjs 按 data-act 委托（授权 / 定位原文件 / 打开书架）。
+const access = banner({
+  id: 'access',
+  icon: 'alert',
+  text: 'missing',
+  hidden: true,
+  role: null,
+  actions: [
+    { act: 'allow', key: 'allow', icon: 'unlock', primary: true },
+    { act: 'locate', key: 'locate', icon: 'search' },
+    { act: 'shelf', key: 'openShelf', icon: 'library' },
+  ],
+});
 // 启动时的句柄探测完成后才记下浏览器版本（accessState）。
 let probed = false;
 export function markProbed() {
@@ -26,6 +40,7 @@ export function localize() {
     el.title = t(el.dataset.label);
     el.setAttribute('aria-label', el.title);
   }
+  for (const el of document.querySelectorAll('[data-title]')) el.title = t(el.dataset.title); // 只换悬停提示、不动读屏名称
   for (const el of document.querySelectorAll('[data-aria]')) el.setAttribute('aria-label', t(el.dataset.aria)); // 只给读屏，不显示悬停文字
   for (const el of document.querySelectorAll('[data-placeholder]')) {
     el.placeholder = t(el.dataset.placeholder);
@@ -79,15 +94,15 @@ export function accessState(show) {
   const n = staleCount(),
     was = get('ua'),
     now = browserVer(),
-    bar = $('access');
+    bar = access.el;
   if (probed && !n && now) put('ua', now); // 记下句柄完好时的浏览器版本，失效时用来说明是哪次更新之后出的问题
   bar.classList.toggle('stale', !!n);
-  bar.querySelector('span').textContent = n
+  access.text.textContent = n
     ? was && now && was !== now
       ? fmt('staleUp', { a: was, b: now, n })
       : fmt('stale', { n })
     : t('missing');
-  bar.querySelector('[data-act="allow"] span').textContent = t(n ? 'restoreAll' : 'allow');
+  access.buttons.allow.lastChild.textContent = t(n ? 'restoreAll' : 'allow');
   if (show && n) bar.hidden = false;
   else if (show === false && !n && bar.classList.contains('wasStale')) bar.hidden = true;
   bar.classList.toggle('wasStale', !!n);
