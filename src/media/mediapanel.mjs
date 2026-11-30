@@ -35,6 +35,9 @@ import { SCOPE_ICON, SCOPE_LABEL } from './pipview.mjs';
 extend({
   mpPanel: ['Media controls', '媒体功能', 'メディア操作', '미디어 기능'],
   mpRate: ['Playback speed', '播放速率', '再生速度', '재생 속도'],
+  // 「上一个 / 下一个媒体」：本面板与画中画面板的按钮行（media/pipview.mjs）共用。
+  cbMediaPrev: ['Previous media', '上一个媒体', '前のメディア', '이전 미디어'],
+  cbMediaNext: ['Next media', '下一个媒体', '次のメディア', '다음 미디어'],
 });
 
 export function mediaPanel(ctx, { host }) {
