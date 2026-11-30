@@ -1,7 +1,11 @@
 import { extend } from '../core/lang.mjs';
 import { addIcons } from '../ui/icons.mjs';
+import { dialogHeader, backdropClose } from '../ui/dialog.mjs';
 // 设置面板：打开时按 group 分节渲染 ctx.settings。条目字段见 app.mjs，另支持可选字段：
 // hint(说明文案 key)；button 可加 action(按钮文字 key，缺省用 label)、icon、danger；type:'custom' 时 render(ctx)→Node 自绘整行。
+// 布尔开关用导出的 toggle(ctx, {id, group, label, hint?, def?, apply?}) 登记（偏好登记与条目一处完成）；其余类型直接 push 到 ctx.settings。
+// 开关、选项切换后只更新控件自己的状态，不重建整个面板；打开、换语言、别的窗口改了设置、按钮项执行后才整体重画。
+// 文案 key 必须已登记（缺了会在渲染时抛错，让问题在开发时暴露）。点背景、右上角的关闭按钮或 Esc 关闭（ui/dialog.mjs）。
 extend({
   setGeneral: ['General', '常规', '一般', '일반'],
   setReading: ['Reading', '阅读', '閲覧', '읽기'],
@@ -33,88 +37,104 @@ const icons = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
 };
-export { addIcons }; // 原先定义在这里，现移到 src/ui/icons.mjs；保留导出名
+
+// 声明式的开关登记：一处完成偏好登记（设置类，跨窗口同步，「还原默认设置」重置）与设置条目。
+// toggle(ctx, {id, group, label(文案 key), hint?, def?, apply?})：偏好键就是 id，值是布尔，缺省为 def（默认 true）；
+// apply(开关) 在本窗口切换、别的窗口切换（跨窗口同步）后调用，用来落实效果。
+export function toggle(ctx, { id, group, label, hint, def = true, apply }) {
+  ctx.prefs.sync(id, apply && ((v) => apply(!!(v ?? def))));
+  ctx.settings.push({
+    id,
+    group,
+    label,
+    hint,
+    type: 'toggle',
+    get: () => !!ctx.get(id, def),
+    set(v) {
+      ctx.put(id, !!v);
+      apply?.(!!v);
+    },
+  });
+}
 
 export function install(ctx) {
   const { make, icon, t } = ctx;
   addIcons(icons);
-  const label = (key) => {
-    try {
-      return t(key);
-    } catch {
-      return key;
-    }
-  }; // 未注册文案时直接显示 key，不让整个面板渲染失败
+  const label = (key) => t(key);
   const dialog = make('dialog');
   dialog.id = 'settings';
   dialog.setAttribute('aria-labelledby', 'settingsTitle');
-  const head = make('header'),
-    title = make('h2', '', ''),
-    body = make('div', 'set-body'),
-    close = ctx.iconButton('close', '', () => dialog.close());
-  title.id = 'settingsTitle';
-  close.removeAttribute('title');
-  head.append(title, close);
-  dialog.append(head, body);
+  const header = dialogHeader({ id: 'settingsTitle', onClose: () => dialog.close() }),
+    body = make('div', 'set-body');
+  dialog.append(header.head, body);
   document.body.append(dialog);
+  backdropClose(dialog);
+  // 开关与选项在切换后只更新控件自己的状态（不重建整个面板，存储占用等耗时的自绘项不重新读取）：
+  // 每个控件登记一个 sync，任何一项改动后全部核对一次（设置之间可能互相影响）。
+  let syncs = [];
+  const syncAll = () => syncs.forEach((f) => f());
   function control(s) {
     if (s.type === 'toggle') {
-      const on = !!s.get(),
-        el = make('button', 'set-switch');
-      el.type = 'button';
+      const el = make('button', 'set-switch');
       el.setAttribute('role', 'switch');
-      el.setAttribute('aria-checked', String(on));
       el.append(make('span', 'knob'));
+      const sync = () => el.setAttribute('aria-checked', String(!!s.get()));
+      sync();
+      syncs.push(sync);
       el.onclick = ctx.safe(async () => {
         await s.set(!s.get());
-        draw();
+        syncAll();
       });
       return el;
     }
     if (s.type === 'choice') {
-      const value = s.get(),
-        text = (o) => o.text ?? label(o.label);
+      const text = (o) => o.text ?? label(o.label);
       if (s.options.length <= 3) {
         // 选项少时用分段按钮，多时用下拉框
-        const box = make('div', 'set-seg');
+        const box = make('div', 'set-seg'),
+          buttons = s.options.map((o) => {
+            const b = make('button', '', text(o));
+            b.onclick = ctx.safe(async () => {
+              if (o.value !== s.get()) await s.set(o.value);
+              syncAll();
+            });
+            return b;
+          });
         box.setAttribute('role', 'group');
         box.style.setProperty('--n', s.options.length);
-        for (const o of s.options) {
-          const b = make('button', '', text(o));
-          b.type = 'button';
-          b.setAttribute('aria-pressed', String(o.value === value));
-          b.onclick = ctx.safe(async () => {
-            if (o.value !== s.get()) await s.set(o.value);
-            draw();
-          });
-          box.append(b);
-        }
-        box.style.setProperty(
-          '--i',
-          Math.max(
-            0,
-            s.options.findIndex((o) => o.value === value),
-          ),
-        );
+        box.append(...buttons);
+        const sync = () => {
+          const value = s.get();
+          s.options.forEach((o, i) => buttons[i].setAttribute('aria-pressed', String(o.value === value)));
+          box.style.setProperty(
+            '--i',
+            Math.max(
+              0,
+              s.options.findIndex((o) => o.value === value),
+            ),
+          );
+        };
+        sync();
+        syncs.push(sync);
         return box;
       }
       const sel = make('select', 'set-select');
       for (const o of s.options) {
         const opt = make('option', '', text(o));
         opt.value = o.value;
-        opt.selected = o.value === value;
         sel.append(opt);
       }
+      const sync = () => (sel.value = s.get());
+      sync();
+      syncs.push(sync);
       sel.onchange = ctx.safe(async () => {
-        const o = s.options[sel.selectedIndex];
-        await s.set(o.value);
-        draw();
+        await s.set(s.options[sel.selectedIndex].value);
+        syncAll();
       });
       return sel;
     }
     if (s.type === 'button') {
       const b = make('button', s.danger ? 'danger' : '');
-      b.type = 'button';
       if (s.icon) b.append(icon(s.icon));
       b.append(make('span', '', label(s.action ?? s.label)));
       b.onclick = ctx.safe(async () => {
@@ -150,11 +170,11 @@ export function install(ctx) {
     if (ctl) el.append(ctl);
     return el;
   }
+  // 整体重画：打开、换语言、别的窗口改了设置、按钮项执行之后。
   function draw() {
     const focus = dialog.contains(document.activeElement) && document.activeElement.closest('[data-id]')?.dataset.id;
-    title.textContent = t('settings');
-    close.setAttribute('aria-label', t('close'));
-    close.title = t('close');
+    header.sync(t('settings'));
+    syncs = [];
     const order = [...groups, ...new Set(ctx.settings.map((s) => s.group).filter((g) => !groups.includes(g)))];
     body.replaceChildren(
       ...order.flatMap((g) => {
@@ -181,7 +201,6 @@ export function install(ctx) {
       b = make('button');
     el.dataset.id = 'resetPrefs';
     hint.id = 'set-resetPrefs';
-    b.type = 'button';
     b.setAttribute('aria-describedby', hint.id);
     b.append(icon('history'), make('span', '', t('resetPrefs')));
     b.onclick = async () => {

@@ -170,6 +170,7 @@ const shell = [
     'src/ui/confirm.mjs',
     'src/ui/cycle.css',
     'src/ui/cycle.mjs',
+    'src/ui/dialog.mjs',
     'src/ui/dom.mjs',
     'src/ui/dragscroll.mjs',
     'src/ui/hoverpop.mjs',

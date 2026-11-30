@@ -6,6 +6,7 @@
 import { extend } from '../core/lang.mjs';
 import { t } from '../core/locale.mjs';
 import { make } from './dom.mjs';
+import { onClosed, backdropClose } from './dialog.mjs';
 
 extend({
   confirmOk: ['OK', '确定', 'OK', '확인'],
@@ -21,7 +22,6 @@ function build() {
   dialog.setAttribute('role', 'alertdialog');
   text.id = 'confirmText';
   dialog.setAttribute('aria-describedby', text.id);
-  no.type = yes.type = 'button';
   row.append(no, yes);
   dialog.append(text, row);
   document.body.append(dialog);
@@ -42,13 +42,8 @@ function build() {
     e.preventDefault();
     b.finish(false);
   });
-  dialog.addEventListener('close', () => !dialog.open && b.finish(false)); // 关闭后紧接着又打开的不算
-  // 点遮罩：点在 <dialog> 自身的矩形之外（内容都在子元素里）。
-  dialog.addEventListener('click', (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) b.finish(false);
-  });
+  onClosed(dialog, () => b.finish(false));
+  backdropClose(dialog, () => b.finish(false));
   dialog.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key !== 'Enter' || e.isComposing || e.repeat) return;
