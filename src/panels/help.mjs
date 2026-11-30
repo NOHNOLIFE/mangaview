@@ -466,6 +466,7 @@ export function install(ctx) {
   }
   // 图例放在标题行（窄窗口时自动换行），省出竖向空间。
   function render() {
+    stale = false;
     hide();
     dialog.querySelector('.hk-legend')?.remove();
     dialog.querySelector('header>[data-close]').before(legend());
@@ -541,6 +542,13 @@ export function install(ctx) {
     { passive: true },
   );
   dialog.addEventListener('close', hide);
-  render();
-  ctx.on('lang', render);
+  // 键位图第一次打开时才建（没打开过就不建）；换语言后只在打开着时重建，否则标脏、下次打开再建。
+  let stale = true;
+  new MutationObserver(() => {
+    if (dialog.open && stale) render();
+  }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+  ctx.on('lang', () => {
+    stale = true;
+    if (dialog.open) render();
+  });
 }

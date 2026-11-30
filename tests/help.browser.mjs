@@ -91,9 +91,7 @@ try {
   const load = async (lang) => {
     await js('localStorage.setItem("mv2:lang",' + JSON.stringify(JSON.stringify(lang)) + ')');
     await cdp('Page.reload');
-    await wait(() =>
-      js('document.querySelector("#empty")?.hidden===false&&!!document.querySelector("#helpBody .hk-key")'),
-    );
+    await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!document.getElementById("help")'));
   };
   const open = async () => {
     await js('help.open||document.querySelector("#bar [data-act=help]").click()');
