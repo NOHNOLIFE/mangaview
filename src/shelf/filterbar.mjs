@@ -4,9 +4,9 @@
 // 输入框不写 placeholder，悬停显示最少页数 / 最多页数 / 最低评分 / 最高评分（data-label，aria-label 同）；页数的图标（双页）在这里登记，评分用五角星。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
-import { EMPTY } from './criteria.mjs';
+import { EMPTY, PART_RESET, parts, normTag } from './criteria.mjs';
 import { addIcons } from '../ui/icons.mjs';
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 
 // 页数条件前的图标：摊开的两页（与其他 24×24 线条图标同样占满画布）。
 addIcons({
@@ -29,9 +29,7 @@ export function install(ctx, S) {
   const allTags = (...a) => S.allTags(...a);
   const inView = (...a) => S.inView(...a);
   const chip = (...a) => S.chip(...a);
-  const rangeText = (...a) => S.rangeText(...a);
-  const rateRangeText = (...a) => S.rateRangeText(...a);
-  const kindText = (...a) => S.kindText(...a);
+  const partText = (...a) => S.partText(...a);
   const setActive = (...a) => S.setActive(...a);
   // ---- 筛选界面：一行主工具条；页数、评分、书签、类型、标签在可折叠的筛选面板里；面板收起且有筛选时，下方一行显示生效的条件（各条可单独移除）。
   const panel = $('filterPanel'),
@@ -49,33 +47,14 @@ export function install(ctx, S) {
       has = S.F.tags.some((x) => norm(x) === k);
     setFilter({ ...S.F, tags: has ? S.F.tags.filter((x) => norm(x) !== k) : [...S.F.tags, tag] }, { inputs: false });
   }
-  function drawFilterUI() {
-    const n = extraFilters();
-    // 工具条按钮都只显示图标（文字在提示里），宽度固定：角标叠在按钮角上，“清除筛选”无条件时禁用而不移除。
-    $('filterBadge').textContent = n || '';
-    toggle.classList.toggle('on', n > 0);
-    toggle.setAttribute('aria-expanded', String(!panel.hidden));
-    toggle.title = t(panel.hidden ? 'filters' : 'filtersHide');
-    toggle.setAttribute('aria-label', t('filters'));
-    $('clearBtn').disabled = !filtering() && !S.presetId;
-    // 页数、评分前的图标：说明随界面语言（不是 index.html 的静态标签），整组的 aria-label 同。
-    for (const [id, key] of [
-      ['pageRange', 'fPages'],
-      ['rateRange', 'fRating'],
-    ]) {
-      $(id).setAttribute('aria-label', t(key));
-      $(id).querySelector('.nf-icon').title = t(key);
-    }
-    $('markedToggle').setAttribute('aria-pressed', String(S.F.marked));
-    for (const b of $('kindFilter').querySelectorAll('[data-kind]'))
-      b.setAttribute('aria-pressed', String(S.F.kinds.includes(b.dataset.kind)));
-    // 标签：当前列表中的标签按使用次数排列，已选的排在最前（即使当前列表里没有）。默认只显示一行，可展开或搜索。
+  // 标签：当前列表中的标签按使用次数排列，已选的排在最前（即使当前列表里没有）。默认只显示一行，可展开或搜索。
+  function drawTags() {
     const tags = allTags((b) => inView(b)),
       counts = new Map(tags),
-      on = new Set(S.F.tags.map(norm)),
+      on = new Set(S.F.tags.map(normTag)),
       q = norm($('tagQuery').value);
     const items = [
-      ...S.F.tags.map((x) => [norm(x), { tag: x, n: counts.get(norm(x))?.n ?? 0 }]),
+      ...S.F.tags.map((x) => [normTag(x), { tag: x, n: counts.get(normTag(x))?.n ?? 0 }]),
       ...tags.filter(([k]) => !on.has(k)),
     ].filter(([k]) => !q || k.includes(q));
     $('tagSection').hidden = !tags.length && !S.F.tags.length;
@@ -88,7 +67,7 @@ export function install(ctx, S) {
     );
     const more = $('tagMore');
     more.hidden = true;
-    if (!panel.hidden && !q) {
+    if (!q) {
       const kids = [...bar.children],
         top = kids[0]?.offsetTop ?? 0,
         hidden = tagsOpen ? 0 : kids.filter((c) => c.offsetTop > top + 4).length + Math.max(0, items.length - 300);
@@ -97,6 +76,28 @@ export function install(ctx, S) {
         more.textContent = tagsOpen ? t('lessTags') : fmt('moreTags', { n: hidden });
       }
     }
+  }
+  function drawFilterUI() {
+    const n = extraFilters();
+    // 工具条按钮都只显示图标（文字在提示里），宽度固定：角标叠在按钮角上，“清除筛选”无条件时禁用而不移除。
+    $('filterBadge').textContent = n || '';
+    toggle.classList.toggle('on', n > 0);
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    toggle.title = t(panel.hidden ? 'filters' : 'filtersHide');
+    toggle.setAttribute('aria-label', t('filters'));
+    $('clearBtn').disabled = !filtering() && !S.presets.current();
+    // 页数、评分前的图标：说明随界面语言（不是 index.html 的静态标签），整组的 aria-label 同。
+    for (const [id, key] of [
+      ['pageRange', 'fPages'],
+      ['rateRange', 'fRating'],
+    ]) {
+      $(id).setAttribute('aria-label', t(key));
+      $(id).querySelector('.nf-icon').title = t(key);
+    }
+    $('markedToggle').setAttribute('aria-pressed', String(S.F.marked));
+    for (const b of $('kindFilter').querySelectorAll('[data-kind]'))
+      b.setAttribute('aria-pressed', String(S.F.kinds.includes(b.dataset.kind)));
+    if (!panel.hidden) drawTags(); // 标签栏只在筛选面板展开时建（数千本书时统计标签不便宜）
     // 生效条件摘要（关键词就在搜索框里，不重复显示）
     const sum = $('filterSummary');
     sum.hidden = !panel.hidden || !n;
@@ -113,15 +114,15 @@ export function install(ctx, S) {
       };
       sum.replaceChildren(
         make('span', 'flabel', t('filterOn')),
-        ...S.F.tags.map((tag) => chip(tag, { remove: () => toggleTag(tag) })),
-        ...(S.F.min || S.F.max ? [x(rangeText(S.F), () => setFilter({ ...S.F, min: '', max: '' }))] : []),
-        ...(S.F.rmin || S.F.rmax ? [x(rateRangeText(S.F), () => setFilter({ ...S.F, rmin: '', rmax: '' }))] : []),
-        ...(S.F.marked ? [x(t('hasBookmarks'), () => setFilter({ ...S.F, marked: false }))] : []),
-        ...(S.F.kinds.length ? [x(kindText(S.F), () => setFilter({ ...S.F, kinds: [] }))] : []),
+        ...parts(S.F).map((p) =>
+          p.type === 'tag'
+            ? chip(p.tag, { remove: () => toggleTag(p.tag) })
+            : x(partText(p), () => setFilter({ ...S.F, ...PART_RESET[p.type] })),
+        ),
       );
     }
     // 预设按钮的状态（打开着的菜单一并重画）见 presetmenu.mjs。
-    S.syncPresets?.();
+    S.syncPresets();
   }
   $('tagMore').onclick = () => {
     tagsOpen = !tagsOpen;
@@ -149,7 +150,7 @@ export function install(ctx, S) {
     const v = (id) => $(id).value;
     setFilter(
       { ...S.F, q: v('query'), min: v('min'), max: v('max'), rmin: v('rmin'), rmax: v('rmax') },
-      { inputs: false },
+      { inputs: false, soon: true },
     );
   };
   form.onreset = () => queueMicrotask(clearFilters);
@@ -192,6 +193,7 @@ export function install(ctx, S) {
       if (S.activeId) setActive(S.activeId, { focus: true, scroll: 'nearest' });
     }
   });
+  S.panelOpen = () => !panel.hidden;
   S.drawFilterUI = drawFilterUI;
   S.clearFilters = clearFilters;
 }

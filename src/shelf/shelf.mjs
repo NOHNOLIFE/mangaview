@@ -1,12 +1,14 @@
 // 书架界面：书架（在读列表）/ 书库（大量藏书）/ 全部 / 过期书籍；纯封面的列表（显示模式：全图显示 / 填充 / 瀑布流）、筛选与搜索预设、
 // 书架预设、标签、多选与批量操作、恢复。
 // 本文件是书架的唯一入口：建立子模块共享的 S，按顺序装配各子模块，并负责重画（draw）、列表页签、显示模式切换与关闭处理。
+// 另有存储空间检查（接近配额时提示删除旧书记录）。
 // 子模块：sort 书的顺序与「整理顺序」菜单（order 为纯逻辑）；covercache 封面与指纹的后台生成；filter 筛选状态（criteria 为纯逻辑）；layout 列表布局与焦点；card 卡片；
-// actions 卡片上的操作按钮；select 多选（picks 为纯逻辑）；bulk 批量操作；filterbar 筛选界面；presets 搜索预设；shelfsets 书架预设
-// （两种预设的菜单是 presetmenu）；storage 存储空间；rename 书名；tags 标签；restore 恢复（pairing 为配对规则）。共用的小工具在 util.mjs。
+// actions 卡片上的操作按钮；select 多选；bulk 批量操作；filterbar 筛选界面；presets 搜索预设；shelfsets 书架预设（setlogic 为纯逻辑；
+// 两种预设共用 presetmenu 的菜单与 presetstore 的存取）；tags 标签与书名编辑；restore 恢复（pairing 为配对规则）。
+// 「改完之后」的收尾（重画并通知）统一经 S.changed，单本书的变化经 S.cardChanged，键盘输入引起的重画经 S.drawSoon（每帧至多一次）。
 import { extend } from '../core/lang.mjs';
 import { addIcons } from '../ui/icons.mjs';
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 import { listOf } from '../core/reading.mjs';
 import { viewButton } from '../ui/viewmode.mjs';
 import { install as sorting } from './sort.mjs';
@@ -20,13 +22,20 @@ import { install as bulk } from './bulk.mjs';
 import { install as filterbar } from './filterbar.mjs';
 import { install as presets } from './presets.mjs';
 import { install as shelfSets } from './shelfsets.mjs';
-import { install as storage } from './storage.mjs';
-import { install as rename } from './rename.mjs';
 import { install as tags } from './tags.mjs';
 import { install as restore } from './restore.mjs';
 
+extend({
+  storageHigh: [
+    'Browser storage is {p}% full. Delete records of books you no longer need (covers and bookmark thumbnails take most of the space).',
+    '浏览器存储空间已用 {p}%，建议删除不再需要的旧书记录（主要占用来自封面和书签缩略图）。',
+    'ブラウザーの保存領域が {p}% 使用されています。不要になった本の記録を削除してください（主に表紙としおりのサムネイルが容量を使います）。',
+    '브라우저 저장 공간이 {p}% 찼습니다. 더 이상 필요 없는 책 기록을 삭제하세요(표지와 책갈피 썸네일이 대부분을 차지합니다).',
+  ],
+});
+
 export function install(ctx) {
-  const { books, t, make, icon, safe, get, put, shelf } = ctx,
+  const { books, t, fmt, notice, make, icon, safe, get, put, shelf } = ctx,
     holder = $('books');
   addIcons({
     photo:
@@ -38,20 +47,41 @@ export function install(ctx) {
     plus: '<path d="M12 5v14M5 12h14"/>',
   });
   // 显示模式、筛选面板展开状态和当前筛选条件随「还原默认设置」重置；预设（shelfPresets、shelfSets）和最近用过的标签（recentTags）是用户数据，保留。
-  // 显示模式 shelfDisplay（全图显示 / 填充 / 瀑布流，默认填充）；旧的 shelfLayout 为 masonry 时首次沿用瀑布流，之后删掉旧键（layout.mjs）。
+  // 显示模式 shelfDisplay（全图显示 / 填充 / 瀑布流，默认填充）。
   ctx.prefs.add('shelfDisplay');
   ctx.prefs.add('shelfPanel');
   ctx.prefs.add('shelfFilter');
-  // S：子模块之间共享的状态与函数。状态：view 当前列表、shown 显示中的书、activeId 选中的卡片、viewMode 显示模式、layoutMode 排法
-  // （grid / masonry）、picked 多选中的书、F 筛选条件、presets / presetId 搜索预设、sets / setId 书架预设；
+  // S：子模块之间共享的状态与函数。状态：view 当前列表、shown 显示中的书、activeId 选中的卡片、viewMode 显示模式、
+  // picked 多选中的书、F 筛选条件、presets 搜索预设的存取（presetstore.mjs）；
   // 函数由各子模块安装时登记（S.draw 等），子模块之间经 S 互相调用。
   const S = { draw };
+  // 改完书之后的收尾：重画书架（没打开时 draw 什么也不做）并通知其他模块 'books'。reason 同 draw。
+  S.changed = (reason) => {
+    draw(reason);
+    ctx.emit('books');
+  };
+  // 单本书变了（评分、标签）：没有筛选、筛选面板也没展开时，列表成员、顺序、标签栏都不受影响，只更新这张卡片；否则整个重画。
+  S.cardChanged = (b) => {
+    if (!shelf.open) return;
+    if (S.filtering() || S.panelOpen()) draw();
+    else ctx.refreshCard(b);
+  };
+  // 键盘输入（搜索框逐字）引起的重画合并到下一帧，每帧至多一次；期间有同步的重画时由它接替（'update' 沿用待办的原因）。
+  let soon = 0,
+    soonReason = 'update';
+  S.drawSoon = (reason) => {
+    soonReason = reason;
+    soon ||= requestAnimationFrame(() => {
+      soon = 0;
+      draw(soonReason);
+    });
+  };
   S.view = get('shelfView', 'shelf');
   if (!['shelf', 'library', 'all'].includes(S.view)) S.view = 'shelf';
-  // 阅读列表（reader/session.mjs 的 readingList）按当前选中的页签；选中「过期书籍」时沿用之前选中的页签（S.list）。
+  // 阅读列表（reader/session.mjs 的 readingList）按当前选中的页签；选中「过期书籍」时沿用之前选中的页签（lastList）。
   // 页签的选择与 shelfView 偏好一样各窗口独立，最后选中的书架 / 书库 / 全部作为下次启动的值。
-  S.list = S.view;
-  ctx.listView = () => listOf(S.view, S.list);
+  let lastList = S.view;
+  ctx.listView = () => listOf(S.view, lastList);
   sorting(ctx, S);
   covers(ctx, S);
   filter(ctx, S);
@@ -71,7 +101,6 @@ export function install(ctx) {
   const { grid, empty, nodes } = S;
   let opened = false,
     introTimer = 0;
-  const checkStorage = (...a) => S.checkStorage(...a);
   const filtered = (...a) => S.filtered(...a);
   const filtering = (...a) => S.filtering(...a);
   const drawFilterUI = (...a) => S.drawFilterUI(...a);
@@ -86,16 +115,25 @@ export function install(ctx) {
   // ---- 绘制。reason：open 打开书架（焦点落在当前书并居中）；view 切换列表；filter 改筛选（回到第一本）；sort 整理了顺序；
   // update（默认，外部调用）数据变化后增量更新：保留滚动位置和焦点，被删的书由相邻的书接替焦点。
   function draw(reason = 'update') {
+    if (soon) {
+      cancelAnimationFrame(soon);
+      soon = 0;
+      if (reason === 'update') reason = soonReason;
+    }
     if (!opened) {
       if (!shelf.open) return;
       opened = true;
       reason = 'open';
       safe(checkStorage)();
     }
-    const counts = { shelf: 0, library: 0, all: 0, expired: 0 };
+    S.freshProgress(); // 阅读进度每次重画读一次
+    const counts = { shelf: 0, library: 0, all: 0, expired: 0 },
+      gone = new Set(); // 这一次重画里已判过的过期书，筛选、统计不重复判
     for (const b of books.values()) {
-      if (ctx.expired(b)) counts.expired++;
-      else {
+      if (ctx.expired(b)) {
+        gone.add(b);
+        counts.expired++;
+      } else {
         counts.all++;
         counts[b.place === 'library' ? 'library' : 'shelf']++;
       }
@@ -111,7 +149,7 @@ export function install(ctx) {
     const before = S.shown,
       oldIndex = before.findIndex((b) => b.id === S.activeId),
       hadFocus = holder.contains(document.activeElement) || document.activeElement === document.body;
-    S.shown = filtered();
+    S.shown = filtered((b) => gone.has(b));
     if (reason === 'open') S.clearPicks();
     S.prunePicks();
     // 筛选结果数显示在搜索框内右侧（叠加显示，不占工具条宽度）。
@@ -176,7 +214,7 @@ export function install(ctx) {
     S.activeId = target ?? null;
     if (was && was.dataset.id !== S.activeId) mark(was, false);
     viewBtn.sync();
-    S.drawSets?.();
+    if (reason === 'open' || reason === 'update' || reason === 'sort') S.drawSets(); // 书的归属与顺序没变时（筛选、切页签、换显示模式）预设按钮的状态也不变
     drawSortBtn();
     place((reason === 'update' || reason === 'layout') && before.length > 0);
     setActive(S.activeId, { focus, scroll });
@@ -193,7 +231,7 @@ export function install(ctx) {
     S.view = tab.dataset.view;
     S.clearPicks();
     if (S.view !== 'expired') {
-      S.list = S.view;
+      lastList = S.view;
       put('shelfView', S.view);
     }
     draw('view');
@@ -226,8 +264,39 @@ export function install(ctx) {
   ctx.clearFilters = clearFilters;
   ctx.actions.copy = () => ctx.copy(filtered().map(ctx.title).join('\n'));
 
-  storage(ctx, S);
-  rename(ctx, S);
   tags(ctx, S);
   restore(ctx, S);
+
+  // ---- 存储空间：低频检查（启动后一次、打开书架时最多每 10 分钟一次）。占用达到配额的 85% 时提示删除旧书记录。
+  let storageAt = 0,
+    storageInfo = null,
+    storageWarned = false;
+  async function checkStorage(force = false) {
+    if (!navigator.storage?.estimate) return null;
+    if (!force && storageInfo && Date.now() - storageAt < 6e5) return storageInfo;
+    storageAt = Date.now();
+    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    storageInfo = { usage, quota, p: quota ? usage / quota : 0 };
+    const high = storageInfo.p >= 0.85,
+      pct = Math.round(storageInfo.p * 100),
+      warn = $('storageWarn');
+    warn.hidden = !high;
+    if (high) {
+      warn.textContent = fmt('storageHigh', { p: pct });
+      if (!storageWarned && !shelf.open) {
+        storageWarned = true;
+        notice(null, fmt('storageHigh', { p: pct }), 12000);
+      }
+    }
+    return storageInfo;
+  }
+  // 启动后：检查占用；并申请持久存储，避免磁盘紧张时浏览器自动清除书目（不弹窗，由浏览器自行决定）。
+  setTimeout(
+    safe(async () => {
+      await checkStorage(true);
+      if (navigator.storage?.persisted && !(await navigator.storage.persisted()))
+        await navigator.storage.persist().catch(() => {});
+    }),
+    8000,
+  );
 }

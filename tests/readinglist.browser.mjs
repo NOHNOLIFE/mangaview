@@ -85,7 +85,7 @@ try {
   await cdp('Runtime.enable');
   await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});if(localStorage.getItem('mv2:shelfmarks')===null){localStorage.setItem('mv2:shelfmarks','true');localStorage.setItem('mv2:shelfSort','"nameAsc"');}`,
+    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});if(localStorage.getItem('mv2:shelfmarks')===null){localStorage.setItem('mv2:shelfmarks','true');}`,
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));

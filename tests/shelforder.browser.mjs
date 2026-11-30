@@ -1,5 +1,5 @@
 // 书的顺序（shelf/order.mjs、sort.mjs）：整理顺序是一次性的、之后不随数据重排，按文件夹时间整理后列表不再变动；移动到顶部（卡片菜单、批量操作）；
-// 移入书架 / 书库、重复添加的书排在最前；书架预设保存并恢复顺序；旧版排序设置的一次性迁移。
+// 移入书架 / 书库、重复添加的书排在最前；书架预设保存并恢复顺序。
 // 独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { browserTest, answerConfirm } from './harness.mjs';
@@ -123,7 +123,6 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
     `(async()=>{const b=[...mvCtx.books.values()].find(b=>b.title==='A');delete b.name;await mvCtx.persist(b);mvCtx.drawShelf();})()`,
   );
   await wait(async () => (await order()) === 'ABCD', 'name restored');
-  assert.equal(await js(`localStorage.getItem('mv2:shelfSort')`), null);
   await cdp('Page.reload');
   await wait(
     () => js('document.readyState==="complete"&&!!window.mvCtx&&bookTitle.textContent!=="MangaView"'),
@@ -270,10 +269,10 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   };
   const stored = () =>
     js(
-      `(()=>{const t=new Map([...mvCtx.books.values()].map(b=>[b.id,b.title]));return JSON.parse(localStorage.getItem('mv2:shelfSets')||'[]').map(p=>p.name+':'+p.ids.map(i=>t.get(i)).join('')+(p.ordered?'*':''));})()`,
+      `(()=>{const t=new Map([...mvCtx.books.values()].map(b=>[b.id,b.title]));return JSON.parse(localStorage.getItem('mv2:shelfSets')||'[]').map(p=>p.name+':'+p.ids.map(i=>t.get(i)).join(''));})()`,
     );
   await saveAs('Four');
-  assert.deepEqual(await stored(), ['Four:BCDA*'], 'The preset stores the books in display order');
+  assert.deepEqual(await stored(), ['Four:BCDA'], 'The preset stores the books in display order');
   assert.equal(await setState(), 'Shelf preset: Four|false');
   await arrange('nameAsc');
   await wait(async () => (await order()) === 'ABCD', 'rearranged');
@@ -283,7 +282,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   );
   await openSets();
   await js(`setPop.querySelector('.pp-row.on [aria-label="Update with the current shelf"]').click()`);
-  assert.deepEqual(await stored(), ['Four:ABCD*']);
+  assert.deepEqual(await stored(), ['Four:ABCD']);
   assert.equal(await setState(), 'Shelf preset: Four|false');
   await js('setPop.hidePopover()');
   // 另存一个只有 D、B（这个先后）的预设。
@@ -294,7 +293,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   await arrange('nameDesc');
   await wait(async () => (await order()) === 'DB', 'two books, descending');
   await saveAs('Two');
-  assert.deepEqual(await stored(), ['Four:ABCD*', 'Two:DB*']);
+  assert.deepEqual(await stored(), ['Four:ABCD', 'Two:DB']);
   await applySet('Four');
   await wait(async () => (await order()) === 'ABCD', 'Four restores its books and their order');
   assert.equal(await setState(), 'Shelf preset: Four|false');
@@ -305,41 +304,5 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   await wait(async () => (await order()) === 'AC', 'books sent to the library go first, in their order');
   await tab('shelf');
   await shot('shelf-order-presets');
-  // 旧预设没有存顺序：只按有哪些书处理（移进书架的排在最前），顺序不同不算已修改。
-  await js(`(()=>{const id=n=>[...mvCtx.books.values()].find(b=>b.title===n).id;const v=JSON.stringify([...JSON.parse(localStorage.getItem('mv2:shelfSets')),{id:'old',name:'Old',ids:[id('B'),id('C'),id('D')]}]);
-    localStorage.setItem('mv2:shelfSets',v);window.dispatchEvent(new StorageEvent('storage',{key:'mv2:shelfSets',newValue:v,storageArea:localStorage}));})()`);
-  await applySet('Old');
-  await wait(
-    async () => (await order()) === 'CDB',
-    'an unordered preset only moves books; the one moved in goes first',
-  );
-  assert.equal(await setState(), 'Shelf preset: Old|false');
-  await js(`${card('B')}.querySelector('.actions .to-top').click()`);
-  await wait(async () => (await order()) === 'BCD', 'B to the top');
-  assert.equal(await setState(), 'Shelf preset: Old|false', 'Order does not count for a preset without one');
-  await openSets();
-  await js(`setPop.querySelector('.pp-leave').click()`);
-  await js('setPop.hidePopover()');
-
-  // 9. 旧版的排序设置：载入时按它整理一次，之后删掉这个键，顺序照常保存。
-  await js(`localStorage.setItem('mv2:shelfSort','"nameDesc"')`);
-  await cdp('Page.reload');
-  await wait(
-    () => js('document.readyState==="complete"&&!!window.mvCtx&&bookTitle.textContent!=="MangaView"'),
-    'reloaded again',
-  );
-  assert.equal(await js(`localStorage.getItem('mv2:shelfSort')`), null, 'The legacy sort key is dropped');
-  await openShelf();
-  await tab('all');
-  await wait(async () => (await order()) === 'DCBA', 'legacy sort applied once');
-  await wait(
-    async () =>
-      (await records())
-        .sort((a, b) => b.rank - a.rank)
-        .map((b) => b.title)
-        .join('') === 'DCBA',
-    'order written to the records',
-  );
-  await tab('shelf');
-  return 'arrange once (added / folder time / name) for all or the selected books, the list stays put afterwards, order kept across reloads, move to top (card button, batch), moved and re-added books go first, shelf presets keep the order, prev / next follow it, legacy sort setting migrated once';
+  return 'arrange once (added / folder time / name) for all or the selected books, the list stays put afterwards, order kept across reloads, move to top (card button, batch), moved and re-added books go first, shelf presets keep the order, prev / next follow it';
 });

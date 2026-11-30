@@ -1,9 +1,9 @@
-// 书架筛选：筛选条件的状态（关键词、页数、评分、标签、书签、类型）与持久化、按条件匹配书（ctx.matchFilter）、当前列表的书；预设的读取与保存。
-// 筛选界面见 filterbar.mjs，预设菜单见 presets.mjs，条件的纯逻辑见 criteria.mjs。
-import { norm } from '../core/match.mjs';
+// 书架筛选：筛选条件的状态（关键词、页数、评分、标签、书签、类型）与持久化、按条件匹配书（ctx.matchFilter）、当前列表的书、条件的文字说明；
+// 搜索预设的存取（S.presets，presetstore.mjs）。筛选界面见 filterbar.mjs，预设菜单见 presets.mjs，条件的纯逻辑（含匹配规则）见 criteria.mjs。
 import { extend } from '../core/lang.mjs';
-import { clean, KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf } from './criteria.mjs';
-import { $ } from './util.mjs';
+import { clean, KIND_LABEL, parts, filtering as isFiltering, compileFilter } from './criteria.mjs';
+import { presetStore, cleanList } from './presetstore.mjs';
+import { $ } from '../ui/dom.mjs';
 
 extend({
   pagesFrom: ['≥ {n} pages', '≥ {n} 页', '{n} ページ以上', '{n}쪽 이상'],
@@ -18,18 +18,20 @@ export function install(ctx, S) {
   const draw = (...a) => S.draw(...a);
   const inOrder = (...a) => S.inOrder(...a);
   // 过期书只出现在“过期书籍”里，其他列表不显示，避免被当成可读的书。
-  const inView = (b, v = S.view) => (ctx.expired(b) ? v === 'expired' : v === 'all' || b.place === v);
+  // expired：判断过期的函数（重画时传入这一次已判过的结果）。
+  const inView = (b, v = S.view, expired = ctx.expired) =>
+    expired(b) ? v === 'expired' : v === 'all' || b.place === v;
 
   // ---- 筛选：关键词、页数、评分、标签、只看有书签、类型。条件持久保存（去抖写入），在书架 / 书库 / 所有书籍之间切换时保持；
   // 上一本 / 下一本和书架书签列表也只在符合条件的书里进行（ctx.matchFilter，见 reader/session.mjs 的 readingList）。
-  const saved = get('shelfFilter', null);
-  S.F = clean(saved);
-  const loadPresets = () =>
-    (Array.isArray(get('shelfPresets', [])) ? get('shelfPresets', []) : [])
-      .filter((p) => p && typeof p.name === 'string' && p.name.trim())
-      .map((p) => ({ id: String(p.id || crypto.randomUUID()), name: p.name.trim().slice(0, 60), f: clean(p.f) }));
-  S.presets = loadPresets();
-  S.presetId = S.presets.some((p) => p.id === saved?.preset) ? saved.preset : null;
+  S.F = clean(get('shelfFilter', null));
+  // 搜索预设：列表 shelfPresets，当前预设 shelfPreset（布局类偏好，各窗口各自的）。
+  ctx.prefs.add('shelfPreset');
+  S.presets = presetStore(ctx, {
+    key: 'shelfPresets',
+    currentKey: 'shelfPreset',
+    clean: (v) => cleanList(v, (p) => ({ f: clean(p.f) })),
+  });
   let saveTimer = 0;
   const storeFilter = () => {
     clearTimeout(saveTimer);
@@ -39,89 +41,24 @@ export function install(ctx, S) {
     if (!saveTimer) return;
     clearTimeout(saveTimer);
     saveTimer = 0;
-    put('shelfFilter', { ...S.F, preset: S.presetId });
+    put('shelfFilter', S.F);
   }
-  const savePresets = () => put('shelfPresets', S.presets);
-  let parsed;
-  function compile() {
-    const qtags = [],
-      words = [];
-    for (const w of S.F.q.trim().split(/\s+/))
-      if (w.length > 1 && w.startsWith('#')) qtags.push(norm(w.slice(1)));
-      else if (w) words.push(norm(w));
-    parsed = {
-      words,
-      qtags,
-      min: +S.F.min || 0,
-      max: S.F.max !== '' ? +S.F.max : Infinity,
-      rated: !!(S.F.rmin || S.F.rmax),
-      rmin: +S.F.rmin || 0,
-      rmax: S.F.rmax !== '' ? +S.F.rmax : Infinity,
-      tags: S.F.tags.map(norm),
-      marked: S.F.marked,
-      kinds: S.F.kinds,
-    };
-  }
-  compile();
-  // 搜索文本按书缓存，书名、路径、标签或合并作品各卷（源文件夹）的名称、路径变化时才重新归一化。
-  const hays = new WeakMap();
-  function hay(b) {
-    const key = [
-      ctx.title(b),
-      b.title ?? '',
-      b.path ?? '',
-      ...tagsOf(b),
-      ...(Array.isArray(b.sources) && b.sources.length > 1
-        ? b.sources.flatMap((s) => [s.title ?? '', s.path ?? ''])
-        : []),
-    ].join('\n');
-    let h = hays.get(b);
-    if (h?.key !== key) {
-      h = { key, text: norm(key.replace(/\n/g, ' ')) };
-      hays.set(b, h);
-    }
-    return h.text;
-  }
-  function matches(b) {
-    const p = parsed,
-      n = pagesOf(b);
-    if (n < p.min || n > p.max || (p.marked && !marksOf(b))) return false;
-    if (p.rated) {
-      const r = ratingOf(b);
-      if (r == null || r < p.rmin || r > p.rmax) return false;
-    }
-    if (p.kinds.length) {
-      const mine = kindsOf(b);
-      if (!p.kinds.some((k) => mine.has(k))) return false;
-    }
-    if (p.tags.length || p.qtags.length) {
-      const mine = tagsOf(b).map(norm);
-      for (const k of p.tags) if (!mine.includes(k)) return false;
-      for (const k of p.qtags) if (!mine.some((x) => x.startsWith(k))) return false;
-    }
-    if (p.words.length) {
-      const h = hay(b);
-      if (!p.words.every((w) => h.includes(w))) return false;
-    }
-    return true;
-  }
+  let test = compileFilter(S.F);
+  const matches = (b) => test(b, ctx.title);
   ctx.matchFilter = matches;
-  const filtering = () =>
-    !!(S.F.q.trim() || S.F.min || S.F.max || S.F.rmin || S.F.rmax || S.F.tags.length || S.F.marked || S.F.kinds.length);
+  const filtering = () => isFiltering(S.F);
   ctx.filtering = filtering; // 总控栏（reader/controlbar.mjs）据此标出“只在筛选结果内切书”
-  const extraFilters = () =>
-    S.F.tags.length +
-    (S.F.min || S.F.max ? 1 : 0) +
-    (S.F.rmin || S.F.rmax ? 1 : 0) +
-    (S.F.marked ? 1 : 0) +
-    (S.F.kinds.length ? 1 : 0);
-  function setFilter(next, { preset = S.presetId, inputs = true } = {}) {
+  // 筛选面板里生效的条件数（工具条按钮上的角标）。
+  const extraFilters = () => parts(S.F).length;
+  // soon：键盘输入时的重画合并到下一帧（S.drawSoon），其余同步重画。
+  function setFilter(next, { preset, inputs = true, soon = false } = {}) {
     S.F = clean(next);
-    S.presetId = preset;
-    compile();
+    if (preset !== undefined) S.presets.setCurrent(preset);
+    test = compileFilter(S.F);
     storeFilter();
     if (inputs) syncInputs();
-    draw('filter');
+    if (soon) S.drawSoon('filter');
+    else draw('filter');
   }
   function syncInputs() {
     $('query').value = S.F.q;
@@ -131,48 +68,35 @@ export function install(ctx, S) {
     $('rmax').value = S.F.rmax;
   }
   syncInputs();
-  function filtered() {
-    return inOrder([...books.values()].filter((b) => inView(b) && matches(b)));
+  function filtered(expired) {
+    return inOrder([...books.values()].filter((b) => inView(b, S.view, expired) && matches(b)));
   }
-  const rangeText = (f) =>
-    f.min && f.max
-      ? fmt('pagesRange', { a: f.min, b: f.max })
-      : f.min
-        ? fmt('pagesFrom', { n: f.min })
-        : f.max
-          ? fmt('pagesTo', { n: f.max })
-          : '';
-  const rateRangeText = (f) =>
-    f.rmin && f.rmax
-      ? fmt('rateRange', { a: f.rmin, b: f.rmax })
-      : f.rmin
-        ? fmt('rateFrom', { n: f.rmin })
-        : f.rmax
-          ? fmt('rateTo', { n: f.rmax })
-          : '';
-  const kindText = (f) => f.kinds.map((k) => t(KIND_LABEL[k])).join(' / ');
+  // 一项条件（criteria.mjs 的 parts）的文字：标签 #x，页数 / 评分范围，有书签，类型；f 默认是当前条件。
+  const range = (lo, hi, both, from, to) =>
+    lo && hi ? fmt(both, { a: lo, b: hi }) : lo ? fmt(from, { n: lo }) : hi ? fmt(to, { n: hi }) : '';
+  function partText(p, f = S.F) {
+    switch (p.type) {
+      case 'tag':
+        return '#' + p.tag;
+      case 'pages':
+        return range(f.min, f.max, 'pagesRange', 'pagesFrom', 'pagesTo');
+      case 'rate':
+        return range(f.rmin, f.rmax, 'rateRange', 'rateFrom', 'rateTo');
+      case 'marked':
+        return t('hasBookmarks');
+      case 'kinds':
+        return f.kinds.map((k) => t(KIND_LABEL[k])).join(' / ');
+    }
+  }
   const describe = (f) =>
-    [
-      f.q.trim() && '“' + f.q.trim() + '”',
-      ...f.tags.map((x) => '#' + x),
-      rangeText(f),
-      rateRangeText(f),
-      f.marked && t('hasBookmarks'),
-      kindText(f),
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    [f.q.trim() && '“' + f.q.trim() + '”', ...parts(f).map((p) => partText(p, f))].filter(Boolean).join(' · ');
   S.inView = inView;
-  S.loadPresets = loadPresets;
   S.storeFilter = storeFilter;
   S.flushFilter = flushFilter;
-  S.savePresets = savePresets;
   S.filtering = filtering;
   S.extraFilters = extraFilters;
   S.setFilter = setFilter;
   S.filtered = filtered;
-  S.rangeText = rangeText;
-  S.rateRangeText = rateRangeText;
-  S.kindText = kindText;
+  S.partText = partText;
   S.describe = describe;
 }

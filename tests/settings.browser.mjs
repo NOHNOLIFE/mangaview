@@ -356,7 +356,7 @@ try {
 
   // 7. 还原默认设置：需确认；只清除设置和布局（偏好键），书籍、书签、标签、缩略图、阅读位置和未知键都保留；重新载入后提示。
   await js(`localStorage.setItem('mv2:fit','false');localStorage.setItem('mv2:shelfmarks','true');localStorage.setItem('mv2:width','300');localStorage.setItem('mv2:edgeTop','false');localStorage.setItem('mv2:custom','1');
-    localStorage.setItem('mv2:ovLayout','"masonry"');localStorage.setItem('mv2:shelfLayout','"masonry"');localStorage.setItem('mv2:shelfPanel','true');localStorage.setItem('mv2:shelfFilter','{"q":"Al","min":"","max":"","tags":[],"marked":false,"preset":null}');
+    localStorage.setItem('mv2:ovLayout','"masonry"');localStorage.setItem('mv2:shelfPanel','true');localStorage.setItem('mv2:shelfFilter','{"q":"Al","min":"","max":"","tags":[],"marked":false,"preset":null}');
     localStorage.setItem('mv2:shelfView','"library"');localStorage.setItem('mv2:shelfmarksWidth','300');
     localStorage.setItem('mv2:shelfPresets','[{"id":"p1","name":"Mine","f":{"q":"Al"}}]');localStorage.setItem('mv2:recentTags','["action"]')`);
   await go(other);
@@ -387,7 +387,6 @@ try {
     'ovLayout',
     'ovPagesView',
     'ovMarksView',
-    'shelfLayout',
     'shelfDisplay',
     'shelfPanel',
     'shelfFilter',

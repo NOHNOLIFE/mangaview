@@ -1,10 +1,10 @@
 // 书籍列表的布局与焦点：显示模式（全图显示 / 填充为等大的格子，封面完整显示 / 裁剪铺满；瀑布流按封面比例）、绝对定位、只挂载可见范围附近的卡片（虚拟列表）、
 // 选中的卡片（鼠标与键盘同一状态）与方向键导航。卡片内容见 card.mjs，何时重画见 shelf.mjs 的 draw。
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 import { modeOf } from '../ui/viewmode.mjs';
 
 export function install(ctx, S) {
-  const { books, make, safe, get, put, shelf } = ctx,
+  const { books, make, safe, get, shelf } = ctx,
     holder = $('books');
   const card = (...a) => S.card(...a);
   const fill = (...a) => S.fill(...a);
@@ -32,15 +32,9 @@ export function install(ctx, S) {
     const s = getComputedStyle(holder);
     return holder.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
   };
-  // 显示模式：shelfDisplay，默认填充；旧版的 shelfLayout 为 masonry 时首次沿用瀑布流，之后删掉旧键。
-  const legacy = get('shelfLayout', null);
-  if (legacy != null) {
-    if (get('shelfDisplay', null) == null && legacy === 'masonry') put('shelfDisplay', 'masonry');
-    ctx.dropKey('shelfLayout');
-  }
+  // 显示模式：shelfDisplay，默认填充。
   function setViewMode(m) {
     S.viewMode = modeOf(m, 'fill');
-    S.layoutMode = S.viewMode === 'masonry' ? 'masonry' : 'grid';
     grid.classList.toggle('fit', S.viewMode === 'fit');
   }
   setViewMode(get('shelfDisplay', 'fill'));
@@ -50,15 +44,16 @@ export function install(ctx, S) {
       cols = Math.max(2, Math.floor((w + gap) / (MIN + gap))),
       cw = (w - gap * (cols - 1)) / cols,
       hs = Array(cols).fill(0),
-      ch = Math.round(cw * 1.42);
+      ch = Math.round(cw * 1.42),
+      masonry = S.viewMode === 'masonry';
     slots = new Map();
     columns = Array.from({ length: cols }, () => []);
     laidWidth = w;
     S.shown.forEach((b, i) => {
       let k = 0;
-      if (S.layoutMode === 'grid') k = i % cols;
+      if (!masonry) k = i % cols;
       else for (let j = 1; j < cols; j++) if (hs[j] < hs[k] - 1) k = j;
-      const h = S.layoutMode === 'grid' ? ch : Math.round(cw * ratioOf(b));
+      const h = masonry ? Math.round(cw * ratioOf(b)) : ch;
       slots.set(b.id, { x: k * (cw + gap), y: hs[k], w: cw, h, i, col: k, row: columns[k].length });
       columns[k].push(b);
       hs[k] += h + gap;
@@ -245,7 +240,6 @@ export function install(ctx, S) {
   S.nodes = nodes;
   S.setViewMode = setViewMode;
   S.place = place;
-  S.mount = mount;
   S.relayoutSoon = relayoutSoon;
   S.mark = mark;
   S.setActive = setActive;

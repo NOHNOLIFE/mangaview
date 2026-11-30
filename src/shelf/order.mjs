@@ -6,6 +6,7 @@
 //   原有位次相同的依次减 1 拉开。只返回位次有变化的。
 // - lift(要移到最前的书（按期望顺序）, 全部书, 现在) → [[书, 新位次]]：位次都大于其余的书；已经在最前且顺序相同时为空。
 // - topRank(全部书, 现在) → 比所有书都靠前的位次（新添加、重复添加的书用）。
+// - pickRange(显示顺序的 id 列表, 上一次点选的 id, 这次的 id) → 两者之间（含两端）的 id，按显示顺序；上一次的不在列表里时只有这次的（Shift+右键选一段，select.mjs）。
 // - sorter(种类, 名称比较) → 一次性排序的比较函数。种类：添加时间 addedNew / addedOld、文件夹时间 folderNew / folderOld（未知的排在最后）、
 //   名称 nameAsc / nameDesc；时间相同或未知时按名称。
 export const SORTS = ['addedNew', 'addedOld', 'folderNew', 'folderOld', 'nameAsc', 'nameDesc'];
@@ -32,6 +33,13 @@ export function lift(list, all, now = Date.now()) {
   if (list.every((b, i) => rankOf(b) > max && (!i || rankOf(b) < rankOf(list[i - 1])))) return [];
   const top = Math.max(now, max + list.length);
   return list.map((b, i) => [b, top - i]);
+}
+export function pickRange(order, from, to) {
+  const a = order.indexOf(from),
+    b = order.indexOf(to);
+  if (b < 0) return [];
+  if (a < 0) return [to];
+  return order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 export function sorter(kind, name = () => 0) {
   const num = (key, dir) => (a, b) => {

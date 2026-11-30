@@ -4,14 +4,14 @@
 //   只在这些书原有的位置之间重排。按文件夹时间整理时先读完还没有文件夹时间的书（只读文件元数据，串行，显示进度），读完后一次排好，
 //   其间列表不动；再次整理即放弃上一次未完成的。
 //   读文件夹时间的 readTimes 也给播放列表的「整理书籍顺序 · 文件夹时间」用（ctx.readFolderTimes(书, active)）。
-// - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）；移入书架 / 书库、重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
-// 旧版的排序设置 shelfSort（持续生效的排序）：首次载入时按它整理一次，之后删掉这个键。
+// - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）、移入书架 / 书库（S.move，卡片按钮与批量操作菜单）；重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
 import { natural } from '../core/model.mjs';
 import { readMissingTimes } from '../core/sources.mjs';
 import { extend } from '../core/lang.mjs';
-import { $, anchor } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
 import { SORTS, byRank, arrange, lift, sorter } from './order.mjs';
+import { anchor } from './presetmenu.mjs';
 
 extend({
   arrangeHint: [
@@ -32,8 +32,7 @@ extend({
 });
 // S：书架各子模块共享的状态与函数（见 shelf.mjs）。
 export function install(ctx, S) {
-  const { books, t, fmt, make, notice, get, dropKey } = ctx;
-  const draw = (...a) => S.draw(...a);
+  const { books, t, fmt, make, notice } = ctx;
   const queue = (...a) => S.queue(...a);
   const byName = (a, b) => natural(ctx.title(a), ctx.title(b));
   // 显示顺序：位次大的在前，相同时按名称。
@@ -53,8 +52,14 @@ export function install(ctx, S) {
   S.toTop = async (list) => {
     await saveAll(S.lift(list));
     notice(null, fmt('toppedN', { n: list.length }));
-    draw();
-    ctx.emit('books');
+    S.changed();
+  };
+  // 移入书架 / 书库（place 为 'shelf' | 'library'）：移过去的排到最前（保持它们之间的先后）；每本书只保存一次。
+  S.move = async (list, place) => {
+    for (const b of list) b.place = place;
+    await saveAll([...new Set([...list, ...S.lift(list)])], ['place', 'rank']);
+    notice(null, fmt(place === 'shelf' ? 'movedShelfN' : 'movedLibraryN', { n: list.length }));
+    S.changed();
   };
   // 文件夹时间：浏览器读不到文件夹本身的修改时间，用其中最新一个文件的修改时间代替，记在书上（内容变化时由刷新、重新关联清掉）。
   // 只读还没有的；过期书读不到，按未知处理。
@@ -90,8 +95,7 @@ export function install(ctx, S) {
     const list = picked.map((b) => books.get(b.id)).filter(Boolean);
     await saveAll(S.arrangeAs([...list].sort(sorter(kind, byName))));
     notice(null, fmt('arranged', { n: list.length }));
-    draw('sort');
-    ctx.emit('books');
+    S.changed('sort');
   }
   // 菜单：与预设菜单同样的弹出层；顶部一行说明对象（同批量操作菜单），各项点一次整理一次，没有“当前排序”。
   // 各项是 ui/sortmenu.mjs 的 sortItem（图标 + 短描述，与阅读区的排序对话框、播放列表的整理按钮同一组件）。
@@ -145,12 +149,6 @@ export function install(ctx, S) {
     e.preventDefault();
     items[j].focus();
   });
-  // 旧版的排序设置：按它整理一次（文件夹时间只用已经算出的），之后删掉；默认的「添加时间 · 反序」与没有位次时的顺序相同，不用写。
-  const old = get('shelfSort', null);
-  if (old != null) {
-    dropKey('shelfSort');
-    if (SORTS.includes(old) && old !== 'addedNew') saveAll(S.arrangeAs([...books.values()].sort(sorter(old, byName))));
-  }
   S.inOrder = inOrder;
   S.drawSortBtn = drawSortBtn;
   anchor(sortPop, sortBtn, true);

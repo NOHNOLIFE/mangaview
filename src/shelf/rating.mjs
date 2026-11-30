@@ -2,13 +2,13 @@
 // 评分是书的字段 rating（1–10，步进 0.5；没有即未评分），经 ctx.persist 保存（多窗口按字段合并、随备份导出）；取值、显示、配色、星的填充见 criteria.mjs。
 // - 每颗星左半 / 右半各 0.5 分（最低 1 分）：悬停预览、点击即保存并收起；键盘 ← → 每次 0.5（↑ ↓ 同），Home / End 到 1 / 10，回车确认，Esc 取消；
 //   「清除评分」删掉这个字段。弹出层里显示（预览中的）分数，星按分数配色（与封面上的评分角标同一个函数）。
-// - 保存后只增量重画（S.draw），设了评分筛选时这本书随之进出列表；收起后焦点回到评分按钮。
+// - 保存后只更新这张卡片（S.cardChanged；设了筛选时整个重画，这本书随之进出列表）；收起后焦点回到评分按钮。
 // - 快捷键：主键盘（字母上方一排）的数字键 1–9、0 长按评 1–10 分（0 为 10 分）：按下 SHOW 后出现长按进度环（ui/dom.mjs holdRing，
 //   与长按 F / Enter 添加书签同一套），满 HOLD 即保存，并在进度环处用亮色提示「评分 N」；提前松开取消，按键重复不响应。
 //   阅读时作用于当前书（经 ctx.keys 接入，输入框内、对话框打开时、带修饰键时由 reader/keys.mjs 让路）；书架打开时作用于选中的卡片
 //   （S.activeId：键盘焦点或悬停），进度环这时搬进书架对话框（顶层）；输入框内、书架上另有对话框或弹出层时、带修饰键时不响应。
 import { extend } from '../core/lang.mjs';
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 import { STARS, RATE_MIN, RATE_MAX, ratingOf, rateText, rateColor, starFill, starValue, rateKey } from './criteria.mjs';
 import { placeAbove } from '../ui/hoverpop.mjs';
 
@@ -22,7 +22,7 @@ extend({
 const SHOW = 150, // 按下多久后出现进度环、满多久评分（与长按 F / Enter 添加书签相同；进度环的填充动画 0.4 秒）
   HOLD = 550;
 // 数字键对应的分数：Digit1–Digit9 为 1–9，Digit0 为 10；不是主键盘的数字键为 null（按物理键位，与输入法、布局无关）。
-export const digitRating = (code) => (/^Digit\d$/.test(code) ? +code[5] || 10 : null);
+const digitRating = (code) => (/^Digit\d$/.test(code) ? +code[5] || 10 : null);
 export function install(ctx, S) {
   const { books, t, fmt, make, icon, iconButton, safe, shelf } = ctx;
   const pop = make('div', 'menu-pop rate-pop'),
@@ -65,7 +65,7 @@ export function install(ctx, S) {
     if (refocus && btnOf?.isConnected) btnOf.focus({ preventScroll: true });
   }
   function open(b, btn) {
-    S.closeMenu?.();
+    S.closeMenu();
     close(false);
     forId = b.id;
     btnOf = btn;
@@ -88,7 +88,7 @@ export function install(ctx, S) {
     if (v == null) delete b.rating;
     else b.rating = v;
     await ctx.persist(b);
-    S.draw();
+    S.cardChanged(b);
     ctx.emit('books');
   }
   // 指针所在的半颗星对应的分数。
@@ -185,7 +185,7 @@ export function install(ctx, S) {
     if (!books.has(b.id) || ratingOf(b) === v) return;
     b.rating = v;
     await ctx.persist(b);
-    if (shelf.open) S.draw();
+    S.cardChanged(b);
     ctx.emit('books');
   }
   // 开始长按：book 为评分的对象，ring 为显示进度的长按进度环。

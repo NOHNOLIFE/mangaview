@@ -1,10 +1,11 @@
-// 筛选条件的纯逻辑：条件的归一化与比较，书的标签、书签数、页数、页类型、评分（取值、显示、配色、星的填充），不碰 DOM，可在 Node 里测试。
+// 筛选条件的纯逻辑：条件的归一化与比较、哪些条件生效（parts）、按条件匹配书（compileFilter），书的标签、书签数、页数、页类型、评分（取值、显示、配色、星的填充），
+// 不碰 DOM，可在 Node 里测试（tests/core/criteria.test.mjs）。
 import { pageKind } from '../core/model.mjs';
 import { norm } from '../core/match.mjs';
 
 // 筛选条件：{q 关键词, min/max 页数（字符串，空为不限）, rmin/rmax 评分（字符串，0.5 步进、1–10，空为不限；设了任一个时未评分的书不匹配）,
 // tags 选中的标签, marked 只看有书签的书, kinds 页的类型（含有任一所选类型的页即匹配，空为不限）}。
-// 旧数据或损坏的数据归一化为空条件（旧预设没有评分条件，即不限）。
+// 缺字段或损坏的数据归一化为空条件（缺的字段即不限）。
 export const KINDS = ['image', 'video', 'audio'],
   KIND_LABEL = { image: 'kindImage', video: 'kindVideo', audio: 'kindAudio' };
 export const EMPTY = { q: '', min: '', max: '', rmin: '', rmax: '', tags: [], marked: false, kinds: [] };
@@ -74,16 +75,17 @@ export function clean(f) {
 }
 export const same = (a, b) => {
   const k = (f) =>
-    JSON.stringify([f.q.trim(), f.min, f.max, f.rmin ?? '', f.rmax ?? '', f.tags.map(norm).sort(), f.marked, f.kinds]);
+    JSON.stringify([f.q.trim(), f.min, f.max, f.rmin, f.rmax, f.tags.map(norm).sort(), f.marked, f.kinds]);
   return k(a) === k(b);
 };
-export const tagsOf = (b) => (Array.isArray(b.tags) ? b.tags : []),
-  marksOf = (b) => (Array.isArray(b.bookmarks) ? b.bookmarks.length : 0),
-  pagesOf = (b) => b.pages?.length ?? 0;
+// 书的标签、书签数、页数（书一律经 core/normalize.mjs 读入，这几个字段一定在）。
+export const tagsOf = (b) => b.tags,
+  marksOf = (b) => b.bookmarks.length,
+  pagesOf = (b) => b.pages.length;
 // 书中含有的页类型（'image' | 'video' | 'audio'，只按扩展名），按页表缓存：类型筛选和封面上的类型角标用。
 const kindCache = new WeakMap();
 export const kindsOf = (b) => {
-  const pages = b.pages || [];
+  const pages = b.pages;
   let c = kindCache.get(b);
   if (!c || c.pages !== pages || c.n !== pages.length) {
     c = { pages, n: pages.length, set: new Set(pages.map(pageKind)) };
@@ -91,3 +93,89 @@ export const kindsOf = (b) => {
   }
   return c.set;
 };
+
+// 生效的条件项（不含关键词，即筛选面板里的那些）：每个标签一项，页数、评分、书签、类型各一项。摘要、角标数、是否在筛选都由它得出。
+export function parts(f) {
+  return [
+    ...f.tags.map((tag) => ({ type: 'tag', tag })),
+    ...(f.min || f.max ? [{ type: 'pages' }] : []),
+    ...(f.rmin || f.rmax ? [{ type: 'rate' }] : []),
+    ...(f.marked ? [{ type: 'marked' }] : []),
+    ...(f.kinds.length ? [{ type: 'kinds' }] : []),
+  ];
+}
+// 去掉某一类条件时要覆盖的字段（标签按个去掉，不在这里）。
+export const PART_RESET = {
+  pages: { min: '', max: '' },
+  rate: { rmin: '', rmax: '' },
+  marked: { marked: false },
+  kinds: { kinds: [] },
+};
+export const filtering = (f) => !!f.q.trim() || parts(f).length > 0;
+
+// 标签的归一化按字符串记忆：数千本书逐本比较、统计时不重复做 NFKC。
+const tagNorms = new Map();
+export function normTag(x) {
+  let k = tagNorms.get(x);
+  if (k === undefined) {
+    if (tagNorms.size > 20000) tagNorms.clear();
+    k = norm(x);
+    tagNorms.set(x, k);
+  }
+  return k;
+}
+// 搜索文本按书缓存：书名、路径、标签或合并作品各卷（源文件夹）的名称、路径变化时才重新归一化。
+const hays = new WeakMap();
+function hay(b, title) {
+  const key = [
+    title(b),
+    b.title ?? '',
+    b.path ?? '',
+    ...tagsOf(b),
+    ...(b.sources?.length > 1 ? b.sources.flatMap((s) => [s.title ?? '', s.path ?? '']) : []),
+  ].join('\n');
+  let h = hays.get(b);
+  if (h?.key !== key) {
+    h = { key, text: norm(key.replace(/\n/g, ' ')) };
+    hays.set(b, h);
+  }
+  return h.text;
+}
+// 编译条件 f（已 clean）→ 匹配函数 (书, 书名函数) → 是否符合：
+// 关键词按空白分词、全部包含才算（'#标签' 一词匹配以它开头的标签）；页数在范围内；设了评分范围时未评分的书不匹配；
+// 类型含有任一所选的；选中的标签都要有；只看有书签的。
+export function compileFilter(f) {
+  const qtags = [],
+    words = [];
+  for (const w of f.q.trim().split(/\s+/))
+    if (w.length > 1 && w.startsWith('#')) qtags.push(norm(w.slice(1)));
+    else if (w) words.push(norm(w));
+  const min = +f.min || 0,
+    max = f.max !== '' ? +f.max : Infinity,
+    rated = !!(f.rmin || f.rmax),
+    rmin = +f.rmin || 0,
+    rmax = f.rmax !== '' ? +f.rmax : Infinity,
+    tags = f.tags.map(norm);
+  return (b, title) => {
+    const n = pagesOf(b);
+    if (n < min || n > max || (f.marked && !marksOf(b))) return false;
+    if (rated) {
+      const r = ratingOf(b);
+      if (r == null || r < rmin || r > rmax) return false;
+    }
+    if (f.kinds.length) {
+      const mine = kindsOf(b);
+      if (!f.kinds.some((k) => mine.has(k))) return false;
+    }
+    if (tags.length || qtags.length) {
+      const mine = tagsOf(b).map(normTag);
+      for (const k of tags) if (!mine.includes(k)) return false;
+      for (const k of qtags) if (!mine.some((x) => x.startsWith(k))) return false;
+    }
+    if (words.length) {
+      const h = hay(b, title);
+      if (!words.every((w) => h.includes(w))) return false;
+    }
+    return true;
+  };
+}

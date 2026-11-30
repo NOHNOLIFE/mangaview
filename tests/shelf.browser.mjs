@@ -141,8 +141,11 @@ try {
   await wait(async () => JSON.stringify(await cards()) === '["Alpha"]');
   await js(`filters.reset()`);
   await wait(async () => (await cards()).length === 3);
+  await js('filterToggle.click()'); // 标签栏只在筛选面板展开时建
+  await wait(() => js(`!!tagBar.querySelector('button.tag')`));
   await js(`[...tagBar.querySelectorAll('button.tag')].find(x=>x.textContent.startsWith('热血')).click()`);
   await wait(async () => JSON.stringify(await cards()) === '["Alpha"]');
+  await js('filterToggle.click()');
   assert.equal(await js('filterSummary.hidden'), false, 'Active tag filter is shown while the filter panel is closed');
   await js(`clearBtn.click()`);
   await wait(async () => (await cards()).length === 3);
