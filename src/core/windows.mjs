@@ -126,7 +126,6 @@ export function install(ctx) {
   function gained() {
     disk.owner = true;
     wake();
-    ctx.emit('disk', true);
     if (ctx.started && !disk.checked && ctx.get('autoCheck', true))
       ctx
         .refreshAll(false)
@@ -181,7 +180,6 @@ export function install(ctx) {
     release = null;
     r?.();
     wake();
-    ctx.emit('disk', false);
   }
   async function yieldIfWanted() {
     const q = await locks?.query().catch(() => null);

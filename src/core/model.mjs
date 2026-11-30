@@ -88,10 +88,9 @@ export function shuffled(list) {
   if (out.length > 1 && out.every((v, i) => v === list[i])) [out[0], out[1]] = [out[1], out[0]];
   return out;
 }
-export const sortMode = (book) => book.sortMode ?? (book.random ? 'shuffle' : 'nameAsc');
-// 旧书只有实际顺序字段；保留已有设置。新记录用 null 明确表示跟随默认。
-export const folderSort = (book) =>
-  book.sortOverride === undefined ? (book.sortMode ?? (book.random ? 'shuffle' : null)) : book.sortOverride;
+export const sortMode = (book) => book.sortMode ?? 'nameAsc';
+// 本书自己的排序设置；null 表示跟随默认。
+export const folderSort = (book) => book.sortOverride ?? null;
 export function needsSort(book, defaults) {
   const override = folderSort(book),
     mode = override ?? defaults.mode;

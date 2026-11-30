@@ -248,8 +248,7 @@ try {
     await openSettings();
     await js(`settings.querySelector('[data-id=bakImport] button').click()`);
   };
-  // 旧版本的备份里可能带着书架排序设置（shelfSort）：合并时不带入。
-  await importFile(JSON.stringify({ ...data, storage: { ...data.storage, 'mv2:shelfSort': '"nameDesc"' } }));
+  await importFile(JSON.stringify(data));
   await wait(() => js(`document.querySelector('dialog.bak-ask')?.open`));
   assert.match(await js(`document.querySelector('.bak-ask .bak-summary').textContent`), /2 books and \d+ thumbnails/);
   assert.match(await js(`document.querySelector('.bak-ask .bak-note').textContent`), /reconnect each folder/);
@@ -286,7 +285,6 @@ try {
   assert.equal(s.ls['mv2:lang'], '"zh"');
   assert.equal(s.ls['mv2:custom'], '1');
   await wait(() => js(`notice.textContent.includes('导入完成：新增 1 本，合并 1 本')`));
-  assert.equal(s.ls['mv2:shelfSort'], undefined);
   assert.equal(
     await js(
       `(async()=>{const {library}=await ${store};return (await library('getAll')).filter(b=>b.title!=='Beta'&&'rank' in b).length;})()`,

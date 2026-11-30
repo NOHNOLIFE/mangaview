@@ -34,7 +34,14 @@ prefs.sync = (key, apply = null) => {
   own.delete(key);
   return prefs;
 };
-const isPref = (k) => prefs.has(k) || [...prefs].some((p) => p.endsWith('*') && k.startsWith(p.slice(0, -1)));
+// 以 * 结尾的键登记时拆出前缀，判断一个键是不是偏好时不必每次展开整个集合。
+const wild = [],
+  addKey = Set.prototype.add;
+prefs.add = function (key) {
+  if (key.endsWith('*')) wild.push(key.slice(0, -1));
+  return addKey.call(this, key);
+};
+const isPref = (k) => prefs.has(k) || wild.some((p) => k.startsWith(p));
 const layout = (k) => !synced.has(k) && isPref(k),
   own = new Map(); // own：本窗口的布局类偏好
 export function get(key, otherwise = null) {

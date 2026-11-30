@@ -420,7 +420,7 @@ try {
 
   // ---- 备份：页记录里的字幕信息（文件名、选择）随导出 / 导入，句柄不进备份。
   const backup =
-    await js(`(async()=>{const {library}=await import('./src/core/store.mjs'),m=await import('./src/panels/backup.mjs');
+    await js(`(async()=>{const {library}=await import('./src/core/store.mjs'),m=await import('./src/core/backup.mjs');
     const books=new Map((await library('getAll')).map(b=>[b.id,b]));
     const out=await m.build({flush(){},books,thumbs:async()=>[]});const parsed=await m.parse(new File([out.blob],'b.json'));
     const json=JSON.parse(await out.blob.text());

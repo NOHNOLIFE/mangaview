@@ -223,7 +223,6 @@ const strings = {
   addTag: ['New tag, press Enter', '输入标签，回车添加', 'タグを入力して Enter', '태그 입력 후 Enter'],
   add: ['Add', '添加', '追加', '추가'],
   cancel: ['Cancel', '取消', 'キャンセル', '취소'],
-  clearTags: ['Clear tag filter', '清除标签筛选', 'タグ絞り込みを解除', '태그 필터 해제'],
   filters: ['Filters', '筛选', '絞り込み', '필터'],
   bulk: ['Batch actions', '批量操作', '一括操作', '일괄 작업'],
   filterOn: ['Filtered', '筛选中', '絞り込み中', '필터 적용 중'],

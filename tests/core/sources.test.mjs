@@ -20,7 +20,6 @@ import {
   addLoose,
   looseImages,
   looseFiles,
-  looseNames,
   isLive,
   mediaSizes,
 } from '../../src/core/sources.mjs';
@@ -268,20 +267,15 @@ test('散图图集：同一个文件只留一份（句柄 isSameEntry / 无句�
   assert.equal(stored.pages.length, 2);
   assert.equal(isLive(stored), true);
 });
-test('旧散图图集的页名带相对目录：载入时补出 file / path，页名不变；定位原文件按相对目录 + 文件名匹配', async () => {
-  const book = { sources: [], pages: [{ name: 'A/deep/1.jpg' }, { name: '1.jpg' }, { name: 'B/1.jpg' }] };
-  looseNames(book);
-  assert.deepEqual(
-    book.pages.map((p) => [p.name, p.path, fileOf(p)]),
-    [
-      ['A/deep/1.jpg', 'A/deep', '1.jpg'],
-      ['1.jpg', undefined, '1.jpg'],
-      ['B/1.jpg', 'B', '1.jpg'],
+test('散图图集定位原文件：按相对目录 + 文件名匹配', async () => {
+  const book = {
+    sources: [],
+    pages: [
+      { name: 'A/deep/1.jpg', path: 'A/deep', file: '1.jpg' },
+      { name: '1.jpg' },
+      { name: 'B/1.jpg', path: 'B', file: '1.jpg' },
     ],
-  );
-  const merged = { sources: [{ key: 'v' }], pages: [makePage('v', '1.jpg')] };
-  looseNames(merged);
-  assert.equal(merged.pages[0].file, undefined, '有源的书不处理');
+  };
   const fh = (name) => ({ kind: 'file', name });
   const dir = (name, entries) => ({
     name,

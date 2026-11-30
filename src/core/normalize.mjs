@@ -1,9 +1,9 @@
-// 旧记录读入时的归一化（纯逻辑）：补齐新字段，旧版单文件夹记录转为一个源，清掉只在一次会话内有效的标记。
+// 书目记录的归一化（纯逻辑；读入存储中的记录、新建书时都经它）：补齐默认值、对坏数据做类型防御，清掉只在一次会话内有效的标记。
 import { sortMode, sortedPages } from './model.mjs';
-import { looseNames, dirOf } from './sources.mjs';
-// 旧记录补齐新字段：place 区分书架 / 书库；tags、bookmarks 随书目保存，导出时一并带走。
-// v2.1 及以前的书只有一个文件夹（b.dir / b.title / b.path），转为一个 key 为 '' 的源。找不到的标记只在本次会话有效，
-// 载入时清掉并把暂存的页放回原位，由启动时的检查重新判断。
+import { dirOf } from './sources.mjs';
+// place 区分书架 / 书库；tags、bookmarks 随书目保存，导出时一并带走。added：新建的书（shelf/import.mjs）靠它补上添加时间。
+// 单文件夹的写法（shelf/import.mjs 新建书时用）：b.dir / b.title / b.path 转为一个 key 为 '' 的源。
+// 找不到的标记只在本次会话有效，载入时清掉并把暂存的页放回原位，由启动时的检查重新判断。
 export function normalize(b) {
   b.place ??= 'shelf';
   b.added ??= Date.now();
@@ -19,7 +19,6 @@ export function normalize(b) {
   for (const s of b.sources) delete s.missing;
   delete b.dir;
   delete b.missing;
-  looseNames(b);
   if (b.parked?.length) {
     b.pages = b.pages.concat(b.parked);
     delete b.parked;

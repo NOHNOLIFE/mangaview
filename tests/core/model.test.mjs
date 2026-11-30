@@ -50,8 +50,7 @@ test('排序不会漏图、重复或修改原序列', () => {
   assert.deepEqual([...b].sort(natural), a);
   assert.deepEqual(shuffled([]), []);
 });
-test('旧书保留乱序；文件名和修改时间可反向，未知时间始终在末尾', () => {
-  assert.equal(sortMode({ random: true }), 'shuffle');
+test('文件名和修改时间可反向，未知时间始终在末尾', () => {
   assert.equal(sortMode({}), 'nameAsc');
   const pages = [
     { name: '10', lastModified: 5 },
@@ -65,13 +64,11 @@ test('旧书保留乱序；文件名和修改时间可反向，未知时间始�
   assert.deepEqual(names('timeAsc'), ['3', '2', '10', '1']);
   assert.deepEqual(names('timeDesc'), ['2', '10', '3', '1']);
 });
-test('默认和单书偏好独立；历史乱序不因升级或重开而重洗', () => {
+test('默认和单书偏好独立；乱序不因重开而重洗', () => {
   const defaults = { mode: 'shuffle', revision: 'one' };
   assert.equal(folderSort({}), null);
-  assert.equal(folderSort({ random: true }), 'shuffle');
-  assert.equal(folderSort({ sortMode: 'timeDesc' }), 'timeDesc');
-  assert.equal(needsSort({ sortMode: 'timeDesc' }, defaults), false);
-  assert.equal(needsSort({ random: true }, defaults), false);
+  assert.equal(folderSort({ sortOverride: 'timeDesc' }), 'timeDesc');
+  assert.equal(needsSort({ sortOverride: 'timeDesc', sortMode: 'timeDesc' }, defaults), false);
   const inherited = { sortOverride: null, sortMode: 'shuffle', shuffleRevision: 'one' };
   assert.equal(needsSort(inherited, defaults), false);
   assert.equal(needsSort(inherited, { ...defaults, revision: 'two' }), true);

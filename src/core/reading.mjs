@@ -2,7 +2,7 @@
 // 阅读列表 = 书架页当前选中的页签（书架 / 书库 / 全部；选中「过期书籍」时沿用之前选中的页签）里、符合书架页筛选条件的书，按书架页里的顺序（书的位次，shelf/order.mjs）排列，
 // 过期书不在其中。上一本 / 下一本、跨书运行、书签快捷键跨书、书架书签列表、删除当前书后切到哪本都按它。
 // order：按书的位次排好一组书（ctx.orderBooks），用来确定不在列表里的书“按顺序应在的位置”。
-export const LISTS = ['shelf', 'library', 'all'];
+const LISTS = ['shelf', 'library', 'all'];
 // 页签 view 对应的列表；last：之前选中的书架 / 书库 / 全部页签。
 export const listOf = (view, last = 'shelf') => (LISTS.includes(view) ? view : LISTS.includes(last) ? last : 'shelf');
 // 书是否在列表 list 的范围里（与书架页各页签显示的书一致，过期另判）。

@@ -27,7 +27,7 @@ import {
   subsOf,
   subFile,
 } from '../../src/core/sources.mjs';
-import { strip } from '../../src/panels/backup.mjs';
+import { strip } from '../../src/core/backup.mjs';
 
 const cues = (text, name) => parseSubs(text, name).map((c) => [c.start, c.end, c.text]);
 
