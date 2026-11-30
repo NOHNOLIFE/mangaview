@@ -274,8 +274,10 @@
     - `overview-sheet.mjs`：全屏总览的面板外壳：搜索与「过滤」、显示模式按钮、点空白处关闭。
     - `overview.css`：全屏总览的样式。
     - `overview.mjs`：全屏总览入口：文案、图标、显示模式偏好（各界面各存各的），装配两个全屏界面与缩略图栏顶部的打开按钮，缩略图栏的文件详情框。
+    - `panel.css`：缩略图栏面板的样式（浮出与停靠、调宽手柄）。
     - `panel.mjs`：右侧缩略图栏的开合与调宽（最小宽度与书架书签栏共用 `marks/dock.mjs` 的 `SIDE_MIN`）。
     - `session.mjs`：当前书与阅读位置、切书（其余的书都被整本折叠时确认是否退出折叠）、阅读范围（`readingList`）、上一本 / 下一本此刻会切到的书（`neighbor`）。
+    - `shell.css`：页码浮标与授权提示的样式。
     - `shell.mjs`：阅读区外壳的状态显示（书名、进度、提示条）与切换界面语言。
     - `shrink.mjs`：图片在 Worker 里的解码与缩小（`shrinkOff`，Worker 不可用或解不了时为 null）、矢量图判断。
     - `single.css`：单文件模式的样式。
@@ -286,7 +288,9 @@
     - `toolbar.css`：顶部工具栏的样式。
     - `toolbar.mjs`：顶部工具栏与其下方的名称区（块级按钮，点击打开书架）。
     - `transport.mjs`：总控状态与自动滚动（`ctx.transport`：滚动模式、速率、单文件、循环、两个折叠模式的开关 `sectionsImage`（图片折叠模式）/ `sectionsMedia`（影音折叠模式）（旧偏好 `sectionsOnly` 读作两个都开）；任何书都能开始：不符合折叠规则时先切到下一本符合的书），不含界面；随之安装折叠（`fold.mjs`）。
+    - `update.css`：「新版本已就绪」提示的样式（与 `#dbUpgraded` 共用的版式在 `style.css`）。
     - `update.mjs`：版本更新：注册 Service Worker、检查新版本，新版本就绪时的常驻提示与「立即刷新」（所有窗口一起换到新版）。
+    - `view.css`：阅读区的样式：正文与缩略图栏的滚动区、长条与页、首尾的保险区。
     - `view.mjs`：虚拟化的正文与缩略图栏 `Reader`（正文超过 `limits.strip` 时窗口化，读写位置用书坐标的 `top` / `height` / `max`）、正文首尾的保险区（`ZONE_H`）、折叠的页与折叠行 / 缩略图栏的折叠块（按段跳过、`refold` 的过渡、跳到被折叠的页落在折叠行上 `onRow`）。
     - `zones.mjs`：正文首尾保险区的内容：书名 / 「已看完」与前后两本书的小封面（经 `view.hooks.zone`），书目、折叠规则、语言变化时标记过期。
   - `src/shelf/`：书架；子模块之间经 `shelf.mjs` 建立的共享对象 `S` 互相调用

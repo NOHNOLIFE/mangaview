@@ -1,0 +1,60 @@
+/* 缩略图栏（reader/panel.mjs）：浮出或停靠在右侧的面板、调宽手柄。 */
+#panel {
+  position: fixed;
+  z-index: 4;
+  right: 0;
+  top: var(--top);
+  bottom: 0;
+  width: min(var(--panel), 55vw);
+  border-left: 1px solid var(--line2);
+  background: rgba(16, 17, 20, 0.94);
+  backdrop-filter: blur(20px);
+  box-shadow: -14px 0 44px rgba(0, 0, 0, 0.45);
+  animation: slide 0.22s var(--ease);
+}
+body.docked #panel {
+  background: var(--solid);
+  backdrop-filter: none;
+  box-shadow: none;
+  animation: none;
+}
+/* 缩略图的宽度 = 栏宽 − 左边框 1px − 左侧 5px − 细滚动条约 11px：与书架书签栏相同（SIDE_MIN 按这些数值算，marks/dock.mjs），
+   栏拖到最窄时缩略图与书签格子一样宽。调宽手柄一半压在阅读区上（同书架书签栏的 .sm-grip）。 */
+#preview {
+  position: absolute;
+  inset: 0 0 0 5px;
+}
+#grip {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 -5px;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+#grip::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: calc(50% - 20px);
+  width: 4px;
+  height: 40px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  transition:
+    background-color 0.15s,
+    height 0.2s var(--ease),
+    top 0.2s var(--ease);
+}
+#grip:hover::after,
+#grip:focus-visible::after {
+  top: calc(50% - 32px);
+  height: 64px;
+  background: var(--accent);
+}
+#grip:focus-visible {
+  outline: none;
+}
+#panel {
+  --leave-x: 16px;
+}
