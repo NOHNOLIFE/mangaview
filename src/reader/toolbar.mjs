@@ -173,6 +173,7 @@ export function bindBar() {
 }
 // 窗口副本：新开一个同样的应用窗口。先把阅读位置与本窗口的整套播放设置写入存档（ctx.flush、ctx.prefs.save），新窗口照常启动，读到的就是这本书、这个位置和这套设置
 // （播放列表、播放器模式不复制）。应用窗口里（不是浏览器标签页）新窗口为 popup，宽高与当前窗口相同、位置向右下偏移 OFFSET；浏览器标签页里开新标签页。
+// 都带 noopener：新窗口不带打开者的 sessionStorage、不与它共用进程，两个窗口互不拖累。
 const OFFSET = 32;
 function cloneWindow(ctx) {
   ctx.flush();
@@ -182,8 +183,8 @@ function cloneWindow(ctx) {
     location.href,
     '_blank',
     app
-      ? `popup,width=${innerWidth},height=${innerHeight},left=${window.screenX + OFFSET},top=${window.screenY + OFFSET}`
-      : undefined,
+      ? `noopener,popup,width=${innerWidth},height=${innerHeight},left=${window.screenX + OFFSET},top=${window.screenY + OFFSET}`
+      : 'noopener',
   );
 }
 export function install(ctx) {

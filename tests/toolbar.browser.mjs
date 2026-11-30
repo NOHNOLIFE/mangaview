@@ -680,7 +680,7 @@ try {
       await js(
         `[opened.length,opened[0][0]===location.href,opened[0][1],opened[0][2]??null,JSON.parse(localStorage.getItem('mv2:play')).scrollRate]`,
       ),
-      [1, true, '_blank', null, 2.5],
+      [1, true, '_blank', 'noopener', 2.5],
       'A new tab after writing the whole set',
     );
     await js(
@@ -691,7 +691,7 @@ try {
     const features = await js('opened[1]?.[2]');
     assert.match(
       String(features),
-      /^popup,width=\d+,height=\d+,left=-?\d+,top=-?\d+$/,
+      /^noopener,popup,width=\d+,height=\d+,left=-?\d+,top=-?\d+$/,
       'An app window opens a popup: ' + JSON.stringify(await js('opened')),
     );
   }
