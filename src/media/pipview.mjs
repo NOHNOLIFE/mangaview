@@ -32,10 +32,10 @@
 //   快进 / 快退（同一套判定与换算），按钮（占位的「在画中画显示」）、带 data-nodrag 的元素除外；竖向拖动什么也不做。
 // - 提示浮层（hud.mjs，与主窗口同一个组件、同一套样式，在内容区中上部，按内容区大小缩放）：这个面板里发生的操作——内容区的拖动与滚轮、
 //   窗口里的按键（← → / A D、Q / E）、时间处的快退 / 快进、音量按钮——提示都显示在这里，不显示到主窗口。
-// - 按键（装在 keys 上：画中画窗口是它的 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
+// - 按键（pipkeys.mjs，装在 keys 上：画中画窗口是它的 window，普通容器是容器本身；处理过的按键不再冒泡，不会作用到主窗口的全局快捷键）：
 //   空格 播放 / 暂停；← → / A D 点按 2 秒、按住递增快退 / 快进（ctx.pageHold，与长按 A / D 同一份逻辑）；↑ ↓ 在列表里移动选中项，Enter 播放它；
 //   Q / ; 、E / ' 音量（提示带音量条）；Shift+Q / ; 、Shift+E / ' 播放列表的上一个 / 下一个（按住不连续切换）。焦点在按钮上时空格、Enter 交给按钮；菜单、输入框里的按键不在这里处理。
-// - 装进别的文档时自带所需的样式表（STYLES：由主窗口取文本后注入，那个文档自己不发请求，离线时也有样式，见 styles；装好之前面板不显示）、
+// - 装进别的文档时自带所需的样式表（STYLES：由主窗口取文本后注入，那个文档自己不发请求，离线时也有样式，装好之前面板不显示；步骤见 ui/hostdoc.mjs）、
 //   图标 sprite、lang 属性，并对那个窗口接上拖动滚动（ui/dragscroll.mjs install）；
 //   主文档上靠 document 委托的东西（全局点击分派、快捷键）在那里不生效，面板里只用元素自己的事件（悬停弹层 ui/hoverpop.mjs 按按钮所在的文档工作）。
 // - 尺寸：容器是 size 查询容器（pip）；内容区占去其余高度（画面 object-fit 保持比例），窗口变矮时依次收起按钮行、标题行，
@@ -44,20 +44,22 @@
 // mount(容器, {keys, resize}) → {root, screen（交给 stage.take 的容器）, ready（样式表载入完成的 Promise）, destroy()}；resize 为真时切换「固定」
 // 会调整容器所在窗口的大小（只给真实的画中画窗口）；destroy 时画面若在这里，先收回页内。
 import { extend } from '../core/lang.mjs';
-import { nudge } from '../core/model.mjs';
 import { SCOPES, toggleType } from '../core/playlist.mjs';
 import { pinResize, pinMode, pinParts, PINS, STAGE_MIN } from '../core/pip.mjs';
 import { cycle } from '../ui/cycle.mjs';
-import { install as dragScroll } from '../ui/dragscroll.mjs';
+import { hostDoc } from '../ui/hostdoc.mjs';
+import { peeker } from '../ui/peeker.mjs';
+import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { volumeDial } from '../reader/controlbar-dial.mjs';
 import { audioArt } from './art.mjs';
 import { trackBar } from './trackbar.mjs';
 import { sortItem, relabel } from '../ui/sortmenu.mjs';
-import { playlist, SIDE_KEY } from './piplist.mjs';
+import { playlist, install as installList } from './piplist.mjs';
 import { favorites } from './pipfav.mjs';
 import { mergeButton } from './pipmerge.mjs';
+import { pipKeys } from './pipkeys.mjs';
 
 extend({
   pipPanel: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
@@ -139,71 +141,17 @@ const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' }
   PIN_ICON = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
   PIN_LABEL = { bar: 'pipPinBar', all: 'pipPinAll', none: 'pipPinNone' };
 const PIN = 'pipPin',
-  DWELL = 150, // 浮出前的停留（毫秒），防误触（与主窗口的侧栏一致）
-  LEAVE = 400, // 指针离开后多久淡出
   RESIZED = 300; // 调整窗口大小后最多等这么久的 'resize'，之后照常切换布局
 
-// 样式表：主文档里用 <link>（还没有的补上）。别的文档（画中画窗口）不受 Service Worker 控制，它自己发出的请求直接走网络，
-// 离线或本地服务器没开时一张也拿不到（主窗口靠离线缓存照常运行）；所以由主窗口取样式表的文本（这里的 fetch 经 Service Worker），
-// 按 STYLES 的顺序以 <style data-href> 注入，那个文档自己不发请求。取不到的（失败、超时）退回 <link>。
-// 样式表里的 url() 因此只能是 data: 或绝对地址。返回全部装好（或失败、超时）的 Promise。
-const WAIT = 2000; // 一张样式表最多等这么久
+// 样式表的绝对地址（装进别的文档的步骤见 ui/hostdoc.mjs）。
 const hrefs = STYLES.map((s) => new URL(s, import.meta.url).href);
-function link(doc, href) {
-  const l = doc.createElement('link');
-  l.rel = 'stylesheet';
-  l.href = href;
-  doc.head.append(l);
-  return new Promise((r) => {
-    l.onload = l.onerror = r;
-    setTimeout(r, WAIT);
-  });
-}
-const texts = new Map(); // 地址 → Promise<文本 | null>；取到的留着（再开窗口不再取），失败的下次重取
-function sheetText(href) {
-  let p = texts.get(href);
-  if (p) return p;
-  p = Promise.race([
-    fetch(href).then(
-      (r) => (r.ok ? r.text() : null),
-      () => null,
-    ),
-    new Promise((r) => setTimeout(r, WAIT, null)),
-  ]);
-  texts.set(href, p);
-  p.then((text) => text == null && texts.get(href) === p && texts.delete(href));
-  return p;
-}
-const styled = new WeakMap(); // 别的文档 → 装样式的 Promise（同一个文档只装一次）
-function styles(doc) {
-  if (doc === document) {
-    const have = new Set([...doc.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.href));
-    return Promise.all(hrefs.filter((href) => !have.has(href)).map((href) => link(doc, href)));
-  }
-  let done = styled.get(doc);
-  if (!done) {
-    done = Promise.all(hrefs.map(sheetText)).then((list) =>
-      Promise.all(
-        list.map((text, i) => {
-          if (text == null) return link(doc, hrefs[i]);
-          const s = doc.createElement('style');
-          s.dataset.href = hrefs[i];
-          s.textContent = text;
-          doc.head.append(s);
-        }),
-      ),
-    );
-    styled.set(doc, done);
-  }
-  return done;
-}
 
 export function install(ctx) {
   const { t, fmt, make, icon } = ctx;
   const Q = () => ctx.media.queue,
     M = () => ctx.media;
   ctx.prefs.add(PIN);
-  ctx.prefs.add(SIDE_KEY);
+  installList(ctx);
   const views = new Set();
   const each = (fn) => {
     for (const v of views) fn(v);
@@ -216,43 +164,27 @@ export function install(ctx) {
   ctx.on('select', () => each((v) => v.states()));
   ctx.on('synced', (book, keys) => keys.includes('bookmarks') && each((v) => v.marks(book)));
   ctx.on('lang', () => each((v) => v.lang()));
-  const wired = new WeakSet(); // 已接上拖动滚动的窗口
 
   return function mount(box, { keys = box, resize = false } = {}) {
     const doc = box.ownerDocument,
-      win = doc.defaultView,
-      own = doc !== document;
-    const ready = styles(doc);
-    if (own) {
-      doc.documentElement.style.background = '#0e0f11'; // 样式装好之前窗口也是深色（style.css 的 --bg）
-      if (!doc.querySelector('svg.sprite')) doc.body.prepend(document.querySelector('svg.sprite').cloneNode(true));
-      doc.documentElement.lang = document.documentElement.lang;
-      doc.title = t('pipTitle');
-      if (!wired.has(win)) {
-        wired.add(win);
-        dragScroll(win);
-      }
-    }
+      win = doc.defaultView;
+    const host = hostDoc(doc, { sheets: hrefs, title: t('pipTitle') }),
+      { own, ready } = host;
     // 播放器：当前曲目的（与主窗口的当前文件无关），没有为 null。
-    const tp = () => M().track?.() ?? null;
+    const tp = () => M().track() ?? null;
 
     // ---- DOM
     // 按钮：鼠标点击不夺焦点（之后按空格仍是播放 / 暂停，不会再点一次它）；键盘仍可 Tab 聚焦。
     function btn(id, name, label, action, cls = '') {
-      const b = ctx.iconButton(name, t(label), action, cls);
+      const b = keepFocus(ctx.iconButton(name, t(label), action, cls));
       b.dataset.id = id;
       b.dataset.label = label;
-      b.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse') e.preventDefault();
-      });
       return b;
     }
-    const setIcon = (b, name) => b.querySelector('use').setAttribute('href', '#i-' + name);
-    const setLabel = (b, key) => {
+    // 按文案 key 设提示与读屏名称，并记下 key（labels() 在语言变了时据此刷新）。
+    const setKey = (b, key) => {
       b.dataset.label = key;
-      const s = t(key);
-      if (b.title !== s) b.title = s;
-      if (b.getAttribute('aria-label') !== s) b.setAttribute('aria-label', s);
+      setLabel(b, t(key));
     };
     const press = (b, on) => b.setAttribute('aria-pressed', String(!!on));
     const root = make('div', 'pip'),
@@ -291,11 +223,6 @@ export function install(ctx) {
     });
     const { head, line } = bar;
     let mode = pinMode(ctx.get(PIN, null));
-    // 轮换按钮（ui/cycle.mjs）：鼠标点击不夺焦点（同 btn）。
-    const noSteal = (b) =>
-      b.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse') e.preventDefault();
-      });
     // 「固定」：三段的轮换按钮（PINS 的顺序），在标题行右端。
     const pinCycle = cycle({
       id: 'pin',
@@ -306,12 +233,10 @@ export function install(ctx) {
       cls: 'icon-btn pip-hb pip-pin',
     });
     const pinBtn = pinCycle.button;
-    noSteal(pinBtn);
+    keepFocus(pinBtn); // 轮换按钮（ui/cycle.mjs）：鼠标点击不夺焦点（同 btn）
     // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「合并进度条」。
     const vol = volumeDial(ctx, { cls: 'pip-vol', hud });
-    vol.button.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') e.preventDefault();
-    });
+    keepFocus(vol.button);
     bar.setTools([pinBtn]);
     // 循环范围：三段的轮换按钮（SCOPES 的顺序）。
     const scopeCycle = cycle({
@@ -322,7 +247,7 @@ export function install(ctx) {
       label: (s) => t(SCOPE_LABEL[s]),
       cls: 'icon-btn',
     });
-    noSteal(scopeCycle.button);
+    keepFocus(scopeCycle.button);
     // 按钮行：中组（上一个、下一个、循环范围、影音折叠模式、合并进度条、音量）居中，右组（过滤、整理、收藏列表）在右端。
     const B = {
       prev: btn('prev', 'skip-back', 'cbMediaPrev', () => Q().prev()),
@@ -355,9 +280,8 @@ export function install(ctx) {
       const p = make('div', 'pip-pop pip-sort');
       for (const [kind, label] of list) {
         const b = sortItem(kind, label);
-        b.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && e.preventDefault());
         b.addEventListener('click', () => run(kind));
-        p.append(b);
+        p.append(keepFocus(b));
       }
       return p;
     }
@@ -376,37 +300,7 @@ export function install(ctx) {
     const filterPop = morePop(B.filter, pop),
       sortPops = [morePop(B.books, booksPop), morePop(B.files, filesPop)];
 
-    // ---- 浮出：功能栏（不固定时）与播放列表（不固定或太窄时）。want(是否显示, 延迟)；busy() 为真时不收起（check() 在它变化后补收起）；
-    // changed(是否显示) 在类切换之后调用。
-    function peeker(cls, busy, changed = () => {}) {
-      let target = false,
-        timer = 0;
-      const shown = () => root.classList.contains(cls);
-      const set = (v) => {
-        if (shown() === v) return;
-        root.classList.toggle(cls, v);
-        changed(v);
-      };
-      const apply = () => {
-        timer = 0;
-        if (!target && busy()) return;
-        set(target);
-      };
-      return {
-        shown,
-        want(v, ms = v ? DWELL : LEAVE) {
-          if (v === target && (timer || shown() === v)) return;
-          target = v;
-          clearTimeout(timer);
-          timer = 0;
-          if (ms) timer = setTimeout(apply, ms);
-          else apply();
-        },
-        check() {
-          if (!target && !timer && shown() && !busy()) set(false);
-        },
-      };
-    }
+    // ---- 浮出：功能栏（不固定时）与播放列表（不固定或太窄时），状态机见 ui/peeker.mjs。
     const dockPinned = () => pinParts(mode).dock;
     // 右组（过滤、两个整理按钮、收藏列表）在哪里：「全部隐藏」时在播放列表这一栏的底部一行（随列表浮出），其余两段在按钮行右端。
     const endInSide = () => mode === 'none';
@@ -415,17 +309,17 @@ export function install(ctx) {
     const endBusy = () => filterPop.open() || sortPops.some((p) => p.open()) || fav.open();
     const dockBusy = () =>
       dock.matches(':hover') || dock.matches(':focus-within') || (!endInSide() && endBusy()) || volOpen() || mg.open();
-    const dockPeek = peeker('dock-peek', dockBusy);
+    const dockPeek = peeker(root, 'dock-peek', dockBusy);
     const checkAll = () => {
       dockPeek.check();
       L.check();
     };
-    const fav = favorites(ctx, { root, button: B.fav, onClose: () => checkAll() });
+    const fav = favorites(ctx, { root, button: B.fav, size: () => L.info().n, onClose: () => checkAll() });
     for (const p of [pop, booksPop, filesPop, vol.pop, mg.pop])
       p.addEventListener('toggle', () => queueMicrotask(() => checkAll()));
     dock.addEventListener('focusin', () => dockPinned() || dockPeek.want(true, 0));
     dock.addEventListener('focusout', () => queueMicrotask(() => dockPeek.check()));
-    const L = playlist(ctx, { win, root, peeker, busy: () => endInSide() && endBusy() });
+    const L = playlist(ctx, { win, root, busy: () => endInSide() && endBusy() });
     body.append(L.side);
     // 把右组放到当前段该在的地方；切换时先收起它的弹出层（按钮换了位置，弹出层按新的位置再弹）。
     function placeEnd() {
@@ -461,7 +355,6 @@ export function install(ctx) {
         from,
         to: next,
         width: win.innerWidth,
-        height: win.innerHeight,
         side: L.width(),
         dock: dock.offsetHeight,
         stageMin: STAGE_MIN,
@@ -490,20 +383,29 @@ export function install(ctx) {
     placeEnd();
     paintPin();
     // 指针在面板上移动：下部（功能栏所在的高度）浮出功能栏；右缘浮出播放列表（piplist.mjs），功能栏的高度范围内右缘不触发。
+    // 指针移动的几何（面板的矩形、功能栏的高）：缓存，面板或功能栏的尺寸变了、指针进入时才重取，移动时不读布局。
+    let geo = null;
+    const unmeasure = () => (geo = null);
+    root.addEventListener('pointerenter', unmeasure);
+    const rootSize = new win.ResizeObserver(unmeasure);
+    rootSize.observe(root);
     root.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
-      const b = root.getBoundingClientRect(),
-        band = e.clientY >= b.bottom - dock.offsetHeight && e.clientY <= b.bottom;
+      const { box: b, dockH } = (geo ??= { box: root.getBoundingClientRect(), dockH: dock.offsetHeight }),
+        band = e.clientY >= b.bottom - dockH && e.clientY <= b.bottom;
       // 指针在已浮出的列表上（如列表底部一行的按钮）时功能栏不浮出：列表盖在功能栏之上，两者不同时争指针。
       if (!dockPinned()) dockPeek.want(e.clientX >= b.left && e.clientX <= b.right && band && !L.over(e));
-      L.hover(e, band);
+      L.hover(e, band, b);
     });
     root.addEventListener('pointerleave', () => {
       dockPeek.want(false);
       L.hide();
     });
     // 浮出的操作面板盖在内容区上时，字幕让到它上面（--dock-h）。
-    const dockSize = new win.ResizeObserver(() => root.style.setProperty('--dock-h', dock.offsetHeight + 'px'));
+    const dockSize = new win.ResizeObserver(() => {
+      unmeasure();
+      root.style.setProperty('--dock-h', dock.offsetHeight + 'px');
+    });
     dockSize.observe(dock);
 
     // ---- 内容区与状态
@@ -534,7 +436,6 @@ export function install(ctx) {
       if (key && key !== idleKey) {
         if (tr) {
           const go = make('button', 'pip-show');
-          go.type = 'button';
           go.append(icon('pip'), make('span', '', t('pipShow')));
           go.addEventListener('click', () => M().stage.take(screen));
           idle.replaceChildren(icon(tr.kind === 'audio' ? 'music' : 'film'), make('p', '', t('pipHere')), go);
@@ -548,7 +449,7 @@ export function install(ctx) {
       bar.states();
       // 播放键按播放列表的状态（含等着播放）。
       setIcon(bar.play, on ? 'pause' : 'play');
-      setLabel(bar.play, on ? 'mvPause' : 'mvPlay');
+      setKey(bar.play, on ? 'mvPause' : 'mvPlay');
       line.classList.toggle('playing', on);
       stage.classList.toggle('playing', on);
       B.prev.disabled = !q.canStep(-1);
@@ -561,8 +462,7 @@ export function install(ctx) {
       press(B.sections, ctx.transport.sectionsMedia);
       // 影音折叠模式：提示 = 名称 + 说明（与总控栏折叠模式弹出层里的影音开关一致）。
       const secText = fmt('cbNamed', { name: t('cbSecMedia'), text: t('cbSecMediaTip') });
-      if (B.sections.title !== secText) B.sections.title = secText;
-      if (B.sections.getAttribute('aria-label') !== secText) B.sections.setAttribute('aria-label', secText);
+      setLabel(B.sections, secText);
       // 整理：书籍顺序要有两本以上的书，文件顺序要有两项以上。
       const n = L.info();
       B.books.disabled = n.books < 2;
@@ -572,11 +472,11 @@ export function install(ctx) {
     function progress() {
       if (bar.progress()) paintStage();
     }
-    function refresh() {
+    function refresh(list = true) {
       paintStage();
       bar.refresh();
       states();
-      L.paint();
+      if (list) L.paint();
     }
 
     // ---- 内容区的交互（media/surface.mjs）：单击播放 / 暂停当前曲目，横向拖动定位，提示在这个面板里。
@@ -603,79 +503,33 @@ export function install(ctx) {
       if (!e.target.closest?.('input,textarea,[contenteditable="true"]')) e.preventDefault();
     });
 
-    // ---- 按键
-    let holding = null;
-    function stopHold() {
-      if (!holding) return;
-      holding = null;
-      ctx.pageHold?.stop();
-    }
-    function down(e) {
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-      const tg = e.target?.nodeType === 1 ? e.target : null;
-      if (tg?.closest('input,textarea,[contenteditable="true"],.pip-menu')) return;
-      const k = e.key,
-        low = k.toLowerCase();
-      if (tg?.closest('button') && (k === ' ' || k === 'Enter')) return e.stopPropagation();
-      if (k === ' ') {
-        if (!e.repeat) Q().toggle();
-      } else if (['arrowleft', 'arrowright', 'a', 'd'].includes(low)) {
-        if (!e.repeat && !holding && Q().track()) {
-          holding = e.code;
-          ctx.pageHold?.start(low === 'arrowleft' || low === 'a' ? -1 : 1, tp(), hud);
-        }
-      } else if (low === 'arrowup' || low === 'arrowdown') {
-        L.move(low === 'arrowup' ? -1 : 1);
-      } else if (k === 'Enter') {
-        if (!e.repeat) L.enter();
-      } else if (
-        low === 'q' ||
-        low === ';' ||
-        e.code === 'Semicolon' ||
-        low === 'e' ||
-        low === "'" ||
-        e.code === 'Quote'
-      ) {
-        const d = low === 'q' || low === ';' || e.code === 'Semicolon' ? -1 : 1;
-        if (!e.shiftKey) M().setVolume(nudge(M().volume, d), hud);
-        else if (!e.repeat) Q().step(d);
-      } else return;
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    function up(e) {
-      if (!holding || e.code !== holding) return;
-      stopHold();
-      e.stopPropagation();
-    }
-    keys.addEventListener('keydown', down);
-    keys.addEventListener('keyup', up);
-    win.addEventListener('blur', stopHold);
+    // ---- 按键（pipkeys.mjs）
+    const pipkeys = pipKeys(ctx, { keys, win, player: tp, hud, list: L });
 
     // ---- 更新（这个窗口的动画帧：主窗口在后台时画中画照常更新）
-    let frame = 0;
-    function later() {
+    let frame = 0,
+      listDirty = false;
+    function later(list = true) {
+      listDirty ||= list;
       if (!frame)
         frame = win.requestAnimationFrame(() => {
           frame = 0;
-          refresh();
+          refresh(listDirty);
+          listDirty = false;
         });
     }
     function labels() {
-      for (const b of root.querySelectorAll('button[data-label]')) setLabel(b, b.dataset.label);
-      for (const b of root.querySelectorAll('button[data-text]')) b.textContent = t(b.dataset.text);
+      for (const b of root.querySelectorAll('button[data-label]')) setKey(b, b.dataset.label);
       relabel(root);
       pinCycle.sync();
       scopeCycle.sync();
       root.setAttribute('aria-label', t('pipPanel'));
       bar.lang();
       L.lang();
-      if (own) {
-        doc.documentElement.lang = document.documentElement.lang;
-        doc.title = t('pipTitle');
-      }
+      host.refresh(t('pipTitle'));
     }
     const view = {
+      // 'media' 事件只响应面板用得上的键（白名单）：别的（'current'、'focus'：主窗口的阅读焦点，'full'）与面板无关，面板只显示当前曲目。
       media(key) {
         if (key === 'time') return progress();
         if (key === 'state') {
@@ -684,9 +538,17 @@ export function install(ctx) {
           return L.paint();
         }
         if (key === 'volume') return vol.sync();
-        if (key === 'current') return; // 当前文件（主窗口滚动）与面板无关：面板只显示当前曲目
-        if (key === 'track') L.track();
-        later();
+        if (key === 'track') {
+          L.track();
+          return later(false);
+        }
+        if (key === 'merge') {
+          // 合并进度条的分段、读取进度变了：列表的小线、按钮与选项、进度条随之更新。
+          L.relist();
+          mg.refresh();
+          return later(false);
+        }
+        if (key === 'display' || key === 'pip' || key === 'controls') later();
       },
       queue(key) {
         if (key === 'list') {
@@ -704,6 +566,7 @@ export function install(ctx) {
       lang() {
         labels();
         vol.sync();
+        mg.refresh(true);
         fav.refresh();
         later();
       },
@@ -719,7 +582,7 @@ export function install(ctx) {
       ready,
       destroy() {
         if (!views.delete(view)) return;
-        stopHold();
+        pipkeys.destroy();
         L.destroy();
         filterPop.hide();
         for (const p of sortPops) p.hide();
@@ -731,9 +594,7 @@ export function install(ctx) {
         unsurface();
         hud.hide();
         dockSize.disconnect();
-        keys.removeEventListener('keydown', down);
-        keys.removeEventListener('keyup', up);
-        win.removeEventListener('blur', stopHold);
+        rootSize.disconnect();
         if (M().stage.container === screen) M().stage.drop();
         root.remove();
       },

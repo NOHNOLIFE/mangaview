@@ -58,18 +58,18 @@ export function revealTop(i, row, top, height) {
   return top;
 }
 // 播放列表的行：列表跨多本书时，每段连续的同一本书的项前加一行书名小标题（与项同样的行高，虚拟列表按行计算）；只有一本书时不加。
-// 被折叠的项（foldOf(项) 为真，影音折叠模式开着时，media/queue.mjs）：连续的几项（可以跨书）合成一行 {fold: 项数, i: 第一项的序号}；
+// 被折叠的项（项的 folded 为真，影音折叠模式开着时，media/queue.mjs）：连续的几项（可以跨书）合成一行 {fold: 项数, i: 第一项的序号}；
 // 折叠行从新的一本书开始时前面照常有小标题，并进去的别的书不另加；折叠行之后的项与最近的小标题不是同一本书时补一行小标题。
-// items 为列表的项，bookOf(项) 取它所在的书。返回 {rows, at}：rows 为 {head: 书}、{item: 项, i: 项的序号} 或 {fold, i}，
+// items 为列表的项（项的 book 为它所在的书）。返回 {rows, at}：rows 为 {head: 书}、{item: 项, i: 项的序号} 或 {fold, i}，
 // at[i] 为第 i 项所在的行号（被折叠的项为它所在的折叠行）。
-export function listRows(items, bookOf = (it) => it.book, foldOf = (it) => !!it.folded) {
-  const many = new Set(items.map(bookOf)).size > 1,
+export function listRows(items) {
+  const many = new Set(items.map((it) => it.book)).size > 1,
     rows = [],
     at = [];
   let last, headed; // 上一项的书、最近一行小标题的书
   items.forEach((item, i) => {
-    const b = bookOf(item);
-    if (foldOf(item)) {
+    const b = item.book;
+    if (item.folded) {
       const r = rows.at(-1);
       if (r?.fold) r.fold++;
       else {
@@ -94,10 +94,9 @@ export function listRows(items, bookOf = (it) => it.book, foldOf = (it) => !!it.
   return { rows, at };
 }
 // 「固定」（布局类偏好 'pipPin'）有三段，一个轮换按钮（ui/cycle.mjs）按 PINS 的顺序切换：'bar' 底部固定（功能栏常显在窗口底部、播放列表浮出，默认）→
-// 'all' 底部和播放列表固定（列表停靠在功能栏以上的右侧）→ 'none' 全部隐藏（两者都浮出）。旧值 true（功能栏与列表一起固定）读作 'all'，
-// 其余不认识的值读作默认。pinParts：这一段固定了哪些（dock 功能栏、list 播放列表）。
+// 'all' 底部和播放列表固定（列表停靠在功能栏以上的右侧）→ 'none' 全部隐藏（两者都浮出）。不认识的值读作默认。pinParts：这一段固定了哪些（dock 功能栏、list 播放列表）。
 export const PINS = ['bar', 'all', 'none'];
-export const pinMode = (v) => (v === true || v === 'all' ? 'all' : v === 'none' ? 'none' : 'bar');
+export const pinMode = (v) => (v === 'all' || v === 'none' ? v : 'bar');
 export const pinParts = (v) => ({ dock: pinMode(v) !== 'none', list: pinMode(v) === 'all' });
 // 固定的播放列表停靠在右侧、只占功能栏以上的高度（内容区在它左边）。列表的宽度可以拖动左边缘调节
 // （布局类偏好 'pipSide'，停靠与浮出共用，夹在 [SIDE_MIN, SIDE_MAX]，默认 SIDE）；内容区至少留 STAGE_MIN 宽时才停靠（docks），
@@ -105,8 +104,7 @@ export const pinParts = (v) => ({ dock: pinMode(v) !== 'none', list: pinMode(v) 
 export const SIDE = 220,
   SIDE_MIN = 160,
   SIDE_MAX = 420,
-  STAGE_MIN = 200,
-  DOCK_MIN = SIDE + STAGE_MIN;
+  STAGE_MIN = 200;
 // 列表宽度的归一化：不是数字的用默认值，夹在上下限之内并取整。
 export const sideWidth = (v) =>
   Number.isFinite(+v) && v !== null && v !== '' ? Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, +v))) : SIDE;
@@ -117,9 +115,9 @@ export const sideRoom = (width, docked, stageMin = STAGE_MIN) =>
   Math.max(SIDE_MIN, Math.min(SIDE_MAX, docked ? width - stageMin : width));
 // 真实画中画窗口里「固定」从 from 段切到 to 段时窗口要变化的尺寸，使内容区（画面）的宽高保持不变：功能栏由浮出变为固定时高度加上功能栏高、
 // 反之减去；列表由浮出变为停靠时宽度加上列表宽、反之减去（停靠只在内容区留得出 stageMin 时成立：切换之前看窗口宽，之后看内容区宽）。
-// width / height：窗口当前的内尺寸；side：列表的宽；dock：功能栏的高；stageMin：停靠时内容区的最小宽。
-// 返回 {dw, dh}（resizeBy 的参数）与目标内尺寸 {width, height}。
-export function pinResize({ from, to, width, height, side = SIDE, dock = 0, stageMin = STAGE_MIN }) {
+// width：窗口当前的内宽；side：列表的宽；dock：功能栏的高；stageMin：停靠时内容区的最小宽。
+// 返回 {dw, dh}（resizeBy 的参数）。
+export function pinResize({ from, to, width, side = SIDE, dock = 0, stageMin = STAGE_MIN }) {
   const a = pinParts(from),
     b = pinParts(to),
     before = a.list && docks(width, side, stageMin), // 切换之前列表是否停靠
@@ -127,5 +125,5 @@ export function pinResize({ from, to, width, height, side = SIDE, dock = 0, stag
     after = b.list && stage >= stageMin, // 切换之后列表是否停靠
     dw = (after ? side : 0) - (before ? side : 0),
     dh = Math.max(0, dock) * (Number(b.dock) - Number(a.dock));
-  return { dw, dh, width: Math.max(0, width + dw), height: Math.max(0, height + dh) };
+  return { dw, dh };
 }

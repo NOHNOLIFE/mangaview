@@ -1294,7 +1294,13 @@ try {
     `${bq('.pip-grip')}.focus();${bq('.pip-grip')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}))`,
   );
   g = await geo();
-  assert.deepEqual([g.side[2], await js(`localStorage.getItem('mv2:pipSide')`)], [264, '264'], '→ narrows it by 16px');
+  assert.deepEqual(
+    [g.side[2], await js(`localStorage.getItem('mv2:pipSide')`)],
+    [264, '280'],
+    '→ narrows it by 16px; only saved once the key is released',
+  );
+  await js(`${bq('.pip-grip')}.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowRight',bubbles:true}))`);
+  assert.equal(await js(`localStorage.getItem('mv2:pipSide')`), '264', 'Saved on key up');
   // 浮出时用同一个宽度。
   await js(`${bq('.pip-grip')}.blur();${bq('.pip-pin')}.click()`);
   await move(470, 200);

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  following,
   sectionStart,
   sectionStep,
   scopeOf,
@@ -21,6 +20,9 @@ import {
   stepIn,
   afterRemove,
   favoritesOf,
+  favoriteItems,
+  favoriteRuns,
+  favoriteCount,
   defaultName,
   runOf,
   runsOf,
@@ -32,59 +34,6 @@ import {
 } from '../../src/core/playlist.mjs';
 import * as playlist from '../../src/core/playlist.mjs';
 import { union } from '../../src/core/sections.mjs';
-
-test('影音模式的接续：按页序，循环与否', () => {
-  assert.deepEqual(
-    Object.keys(playlist).sort(),
-    [
-      'EPS',
-      'KINDS',
-      'SCOPES',
-      'afterEnd',
-      'afterRemove',
-      'append',
-      'defaultName',
-      'favoritesOf',
-      'filtering',
-      'folded',
-      'following',
-      'groupBooks',
-      'markKind',
-      'markedOf',
-      'mediaOf',
-      'moveItem',
-      'moveRun',
-      'nearestOk',
-      'passes',
-      'reorderShown',
-      'runOf',
-      'runsOf',
-      'sameOrder',
-      'scopeOf',
-      'sectionStart',
-      'sectionStep',
-      'sortWithin',
-      'stepIn',
-      'stepTo',
-      'timeOrder',
-      'toggleType',
-      'typeOk',
-      'typesOf',
-    ],
-    'No shuffle, no play order',
-  );
-  const list = [1, 3, 4, 7];
-  assert.equal(following({ list, cur: 3 }).next, 4);
-  assert.equal(
-    following({ list, cur: 5 }).next,
-    7,
-    'A media not in the list (e.g. without sections) continues with the next one in page order',
-  );
-  assert.equal(following({ list, cur: 7 }).next, null);
-  assert.equal(following({ loop: true, list, cur: 7 }).next, 1);
-  assert.equal(following({ loop: true, list: [4], cur: 4 }).next, 4, 'A single media loops onto itself');
-  assert.equal(following({ list: [], cur: 2 }).next, null);
-});
 
 test('影音折叠模式：从哪里开始、何时跳到下一个区段', () => {
   const rs = [
@@ -122,12 +71,11 @@ test('影音折叠模式：嵌套、交叉的区段按并集播放，重叠的�
   assert.deepEqual(sectionStep(rs, 16, 1), { k: null, done: true });
 });
 
-test('播放列表的偏好：循环范围（默认列表，旧值「本书」读作列表）、过滤（类型全不选即不限、只含书签）', () => {
+test('播放列表的偏好：循环范围（默认列表，不认识的值读作列表）、过滤（类型全不选即不限、只含书签）', () => {
   assert.equal(scopeOf('file'), 'file');
   assert.equal(scopeOf('list'), 'list');
   assert.equal(scopeOf('books'), 'books');
-  assert.equal(scopeOf('book'), 'list', 'The old "this book" value reads as the list');
-  for (const v of [null, undefined, 'none', true, 3]) assert.equal(scopeOf(v), 'list', String(v));
+  for (const v of [null, undefined, 'none', 'book', true, 3]) assert.equal(scopeOf(v), 'list', String(v));
   assert.deepEqual(typesOf(['video', 'audio', 'image', 'video']), ['audio', 'video'], 'Known kinds only, fixed order');
   assert.deepEqual(typesOf('audio'), []);
   assert.deepEqual(typesOf(null), []);
@@ -252,30 +200,55 @@ test('移除当前曲目之后：后面最近的可接续项，后面没有时�
   assert.equal(afterRemove([], 0), null);
 });
 
-test('收藏列表：读入时只留格式正确的；默认名与已有的重名时加序号', () => {
+test('收藏列表：读入时只留格式正确的（旧的逐项格式不再认）；紧凑的段与项互相转换；默认名与已有的重名时加序号', () => {
   assert.deepEqual(favoritesOf(null), []);
   assert.deepEqual(favoritesOf('x'), []);
   assert.deepEqual(
     favoritesOf([
-      { id: 'a', name: 'A', items: [{ book: 'b1', page: '01.wav' }, { book: '', page: 'x' }, null, { book: 'b2' }] },
-      { id: '', name: 'B', items: [] },
-      { id: 'c', name: 3, items: [] },
+      {
+        id: 'a',
+        name: 'A',
+        runs: [
+          { book: 'b1', pages: ['01.wav', '', 3] },
+          { book: '', pages: ['x'] },
+          null,
+          { book: 'b2' },
+          { book: 'b3', pages: [] },
+        ],
+      },
+      { id: '', name: 'B', runs: [] },
+      { id: 'c', name: 3, runs: [] },
       { id: 'd', name: 'D' },
+      { id: 'old', name: 'Old', items: [{ book: 'b1', page: '01.wav' }] },
       null,
-      { id: 'e', name: '', items: [], extra: 1 },
+      { id: 'e', name: '', runs: [], extra: 1 },
     ]),
     [
-      { id: 'a', name: 'A', items: [{ book: 'b1', page: '01.wav' }] },
-      { id: 'e', name: '', items: [] },
+      { id: 'a', name: 'A', runs: [{ book: 'b1', pages: ['01.wav'] }] },
+      { id: 'e', name: '', runs: [] },
     ],
   );
+  const items = [
+    { book: 'x', page: '1' },
+    { book: 'x', page: '2' },
+    { book: 'y', page: '1' },
+    { book: 'x', page: '3' },
+  ];
+  const runs = favoriteRuns(items);
+  assert.deepEqual(runs, [
+    { book: 'x', pages: ['1', '2'] },
+    { book: 'y', pages: ['1'] },
+    { book: 'x', pages: ['3'] },
+  ]);
+  assert.deepEqual(favoriteItems({ runs }), items, 'Runs expand back to the same items in order');
+  assert.equal(favoriteCount({ runs }), 4);
+  assert.deepEqual(favoriteRuns([]), []);
   assert.equal(defaultName('Alpha', []), 'Alpha');
   assert.equal(defaultName('Alpha', ['Alpha']), 'Alpha (2)');
   assert.equal(defaultName('Alpha', ['Alpha', 'Alpha (2)', 'Beta']), 'Alpha (3)');
 });
 
-test('循环范围的读法（旧值与不认识的值读作列表），类型开关逐个切换、结果按固定顺序', () => {
-  assert.equal(scopeOf('book'), 'list', 'The old value reads as the list');
+test('循环范围的读法（不认识的值读作列表），类型开关逐个切换、结果按固定顺序', () => {
   assert.equal(scopeOf('junk'), 'list', 'An unknown value reads as the list');
   assert.deepEqual(SCOPES, ['file', 'list', 'books']);
   assert.deepEqual(toggleType([], 'video'), ['video']);
@@ -285,47 +258,46 @@ test('循环范围的读法（旧值与不认识的值读作列表），类型�
   assert.deepEqual(toggleType(null, 'audio'), ['audio']);
 });
 
-// 项写成「书+序号」的字符串，书是首字母。
-const B = (x) => x[0];
-const L = (s) => s.split(' ');
-const J = (a) => a.join(' ');
+// 项写成 {book, n}，书是首字母；文字形式「书+序号」：a1 a2 b1 …
+const L = (s) => s.split(' ').map((x) => ({ book: x[0], n: x.slice(1) }));
+const J = (a) => a.map((x) => x.book + x.n).join(' ');
 test('整理顺序：一段的范围，置顶 / 置底只在它所在的一段之内，整本书的一段移到列表两端', () => {
   const list = L('a1 a2 a3 b1 b2 a4');
-  assert.deepEqual(runOf(list, 1, B), [0, 3]);
-  assert.deepEqual(runOf(list, 5, B), [5, 6]);
-  assert.equal(runOf(list, 6, B), null);
-  assert.deepEqual(runsOf(list, B), [
+  assert.deepEqual(runOf(list, 1), [0, 3]);
+  assert.deepEqual(runOf(list, 5), [5, 6]);
+  assert.equal(runOf(list, 6), null);
+  assert.deepEqual(runsOf(list), [
     [0, 3],
     [3, 5],
     [5, 6],
   ]);
-  assert.deepEqual(runsOf([], B), []);
-  assert.equal(J(moveItem(list, 2, 'top', B)), 'a3 a1 a2 b1 b2 a4');
-  assert.equal(J(moveItem(list, 0, 'bottom', B)), 'a2 a3 a1 b1 b2 a4');
-  assert.equal(J(moveItem(list, 3, 'bottom', B)), 'a1 a2 a3 b2 b1 a4');
-  assert.equal(moveItem(list, 0, 'top', B), list, 'Already at the top: unchanged');
-  assert.equal(moveItem(list, 5, 'bottom', B), list, 'A one-item run cannot move');
-  assert.equal(J(moveRun(list, 4, 'top', B)), 'b1 b2 a1 a2 a3 a4');
-  assert.equal(J(moveRun(list, 1, 'bottom', B)), 'b1 b2 a4 a1 a2 a3');
-  assert.equal(moveRun(list, 2, 'top', B), list);
-  assert.equal(moveRun(list, 5, 'bottom', B), list);
+  assert.deepEqual(runsOf([]), []);
+  assert.equal(J(moveItem(list, 2, 'top')), 'a3 a1 a2 b1 b2 a4');
+  assert.equal(J(moveItem(list, 0, 'bottom')), 'a2 a3 a1 b1 b2 a4');
+  assert.equal(J(moveItem(list, 3, 'bottom')), 'a1 a2 a3 b2 b1 a4');
+  assert.equal(moveItem(list, 0, 'top'), list, 'Already at the top: unchanged');
+  assert.equal(moveItem(list, 5, 'bottom'), list, 'A one-item run cannot move');
+  assert.equal(J(moveRun(list, 4, 'top')), 'b1 b2 a1 a2 a3 a4');
+  assert.equal(J(moveRun(list, 1, 'bottom')), 'b1 b2 a4 a1 a2 a3');
+  assert.equal(moveRun(list, 2, 'top'), list);
+  assert.equal(moveRun(list, 5, 'bottom'), list);
 });
 test('整理书籍顺序：同一本书的项归并成连续的一段，段内先后不变；整理文件顺序：只在每本书原来占的位置之间重排', () => {
   const list = L('b2 a3 b1 c1 a1'),
     byBook = (x, y) => (x < y ? -1 : x > y ? 1 : 0),
-    byItem = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
-  assert.equal(J(groupBooks(list, byBook, B)), 'a3 a1 b2 b1 c1');
-  assert.equal(J(groupBooks(list, (x, y) => byBook(y, x), B)), 'c1 b2 b1 a3 a1');
-  assert.equal(J(groupBooks(list, () => 0, B)), 'b2 b1 a3 a1 c1', 'Ties keep the first appearance');
+    byItem = (x, y) => byBook(x.book + x.n, y.book + y.n);
+  assert.equal(J(groupBooks(list, byBook)), 'a3 a1 b2 b1 c1');
+  assert.equal(J(groupBooks(list, (x, y) => byBook(y, x))), 'c1 b2 b1 a3 a1');
+  assert.equal(J(groupBooks(list, () => 0)), 'b2 b1 a3 a1 c1', 'Ties keep the first appearance');
   const grouped = L('a1 a2 b1');
-  assert.equal(groupBooks(grouped, byBook, B), grouped, 'Unchanged: the same array');
-  assert.equal(J(sortWithin(list, byItem, B)), 'b1 a1 b2 c1 a3', 'Each book keeps its places');
-  assert.equal(J(sortWithin(list, (x, y) => byItem(y, x), B)), 'b2 a3 b1 c1 a1');
-  assert.equal(sortWithin(grouped, byItem, B), grouped);
+  assert.equal(groupBooks(grouped, byBook), grouped, 'Unchanged: the same array');
+  assert.equal(J(sortWithin(list, byItem)), 'b1 a1 b2 c1 a3', 'Each book keeps its places');
+  assert.equal(J(sortWithin(list, (x, y) => byItem(y, x))), 'b2 a3 b1 c1 a1');
+  assert.equal(sortWithin(grouped, byItem), grouped);
 });
 test('只重排显示出来的项：不显示的跟在原来它前面的项之后', () => {
   const list = L('x0 a1 x1 a2 b1 x2'),
-    shown = (x) => x[0] !== 'x',
+    shown = (x) => x.book !== 'x',
     rev = (vis) => [...vis].reverse();
   assert.equal(J(reorderShown(list, shown, rev)), 'x0 b1 x2 a2 a1 x1');
   assert.equal(

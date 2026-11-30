@@ -185,3 +185,60 @@ test('finding the segment by item and time', () => {
   assert.equal(f2(0, 30), 0);
   assert.equal(f2(0, 65), 1);
 });
+
+// 强制切分的参照实现：对每一刀扫描整个 run（切点多、项多时是二次的），用来核对线性的实现结果一致。
+function forcedBrute(items, T) {
+  const lens = items.map(lengthOf),
+    run = items.map((_, k) => k),
+    offs = [];
+  run.reduce((o, k) => (offs.push(o), o + lens[k]), 0);
+  const segs = [];
+  for (const [s, e] of cuts(
+    run.map((k) => lens[k]),
+    T,
+  )) {
+    const spans = [];
+    run.forEach((k, m) => {
+      const o = offs[m],
+        from = Math.max(s, o) - o,
+        to = Math.min(e, o + lens[k]) - o;
+      if (to > from) spans.push(...slice(items[k], from, to, k));
+    });
+    const only = run.filter((k, m) => offs[m] < e && offs[m] + lens[k] > s),
+      m0 = run.indexOf(only[0]);
+    if (spans.length) segs.push({ spans, alone: only.length === 1 && s <= offs[m0] && e >= offs[m0] + lens[only[0]] });
+  }
+  return segs;
+}
+
+test('forced cuts give the same segments as scanning every item for every cut', () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let round = 0; round < 40; round++) {
+    const n = 1 + Math.floor(rnd() * 30),
+      items = Array.from({ length: n }, () => {
+        const d = rnd() < 0.15 ? 0 : 1 + Math.floor(rnd() * 90);
+        return rnd() < 0.2
+          ? [
+              { a: 3, b: 3 + d / 2 },
+              { a: 10, b: 10 + d / 2 },
+            ]
+          : W(d);
+      }),
+      T = 10 + Math.floor(rnd() * 60);
+    assert.deepEqual(stitch(items, T, { force: true }), forcedBrute(items, T), 'round ' + round);
+  }
+});
+
+test('forced cuts over thousands of items cover every item once and stay linear', () => {
+  const items = Array.from({ length: 5000 }, (_, k) => W(100 + (k % 5))),
+    t0 = performance.now(),
+    segs = stitch(items, 120, { force: true });
+  assert.ok(performance.now() - t0 < 1000, 'linear in items + cuts');
+  const total = items.length ? segs.flatMap((s) => s.spans).reduce((a, x) => a + x.b - x.a, 0) : 0;
+  assert.equal(
+    total,
+    items.reduce((a, x) => a + x[0].b, 0),
+    'nothing lost or doubled',
+  );
+});

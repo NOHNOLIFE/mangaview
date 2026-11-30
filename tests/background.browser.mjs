@@ -333,17 +333,15 @@ try {
     `(async()=>{const b=bookOf('Alpha');window.oldMarks=b.bookmarks;b.bookmarks=[{id:'qm1',name:'05 b.wav',t:0.5,at:1,label:'x'},{id:'qm3',name:'05 b.wav',t:1.5,at:4,label:'v'},{id:'qm2',name:'02 song.wav',t:0.2,at:2,label:'y',end:{name:'02 song.wav',t:1,at:3,label:'z'}}];qev=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
   );
   assert.deepEqual(
-    await js(
-      `[mvCtx.media.queue.items().map(x=>x.page.name+':'+x.marks+':'+x.count+':'+x.filtered),qev.includes('list')]`,
-    ),
-    [['02 song.wav:section:1:false', '04 clip.webm:none:0:true', '05 b.wav:mark:2:false'], true],
-    'Marks and the bookmark count per item; bookmarked ones pass the filter',
+    await js(`[mvCtx.media.queue.items().map(x=>x.page.name+':'+x.marks+':'+x.filtered),qev.includes('list')]`),
+    [['02 song.wav:section:false', '04 clip.webm:none:true', '05 b.wav:mark:false'], true],
+    'Marks per item; bookmarked ones pass the filter',
   );
   await js(`mvCtx.media.queue.setMarked(false)`);
   // 收藏列表：只存没有被过滤的项，默认名为第一项所在的书名（跨书时注明本数）；改名、删除；别的窗口的改动经 storage 事件同步。
   await js(`mvCtx.media.queue.addBook(bookOf('Beta'));mvCtx.media.queue.setTypes(['audio']);qev=[]`);
   const fav = await js(
-    `(()=>{const f=mvCtx.media.queue.favorites,d=f.defaultName(),a=f.save(),b=f.save('  Mine  ');return {d,a,b,list:f.list(),stored:JSON.parse(localStorage.getItem('mv2:playlists')).map(x=>x.items.map(i=>i.page).join())};})()`,
+    `(()=>{const f=mvCtx.media.queue.favorites,d=f.defaultName(),a=f.save(),b=f.save('  Mine  ');return {d,a,b,list:f.list(),stored:JSON.parse(localStorage.getItem('mv2:playlists')).map(x=>x.runs.map(r=>r.pages.join()).join('|'))};})()`,
   );
   assert.equal(fav.d, 'Alpha and more (2 books)');
   assert.deepEqual(
@@ -351,7 +349,11 @@ try {
     ['Alpha and more (2 books)', 3, 'Mine', 3],
     'Only items that are not filtered are saved',
   );
-  assert.deepEqual(fav.stored, ['02 song.wav,05 b.wav,02 tune.wav', '02 song.wav,05 b.wav,02 tune.wav']);
+  assert.deepEqual(
+    fav.stored,
+    ['02 song.wav,05 b.wav|02 tune.wav', '02 song.wav,05 b.wav|02 tune.wav'],
+    'Stored compactly: one run per book, the book id written once',
+  );
   assert.equal(
     await js(`mvCtx.media.queue.favorites.defaultName()`),
     'Alpha and more (2 books) (2)',
@@ -365,7 +367,7 @@ try {
     [true, false, true, false, ['Alpha and more (2 books):3'], 4],
   );
   await js(
-    `(()=>{const v=JSON.stringify([...JSON.parse(localStorage.getItem('mv2:playlists')),{id:'gone',name:'Gone',items:[{book:'nope',page:'1.wav'},{book:bookOf('Alpha').id,page:'missing.wav'}]}]);localStorage.setItem('mv2:playlists',v);qev=[];dispatchEvent(new StorageEvent('storage',{key:'mv2:playlists',newValue:v,storageArea:localStorage}));})()`,
+    `(()=>{const v=JSON.stringify([...JSON.parse(localStorage.getItem('mv2:playlists')),{id:'gone',name:'Gone',runs:[{book:'nope',pages:['1.wav']},{book:bookOf('Alpha').id,pages:['missing.wav']}]}]);localStorage.setItem('mv2:playlists',v);qev=[];dispatchEvent(new StorageEvent('storage',{key:'mv2:playlists',newValue:v,storageArea:localStorage}));})()`,
   );
   assert.deepEqual(
     await js(`[qev.includes('favorites'),mvCtx.media.queue.favorites.list().map(x=>x.name).join()]`),

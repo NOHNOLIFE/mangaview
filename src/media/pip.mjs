@@ -51,7 +51,7 @@ export function middle(box, resolve, ctx) {
     if (!f) return;
     e.preventDefault();
     e.stopPropagation();
-    ctx.pip?.play(f);
+    ctx.pip.play(f);
   });
 }
 const SIZE_KEY = 'pipWindow', // 布局类偏好：窗口的内尺寸 {width, height}
@@ -84,7 +84,7 @@ export function install(ctx) {
     stage = () => ctx.media.stage;
   ctx.pip = {
     supported: !!api,
-    entry: (file) => act(file),
+    entry: act,
     play,
     close,
     window: () => P.win,
@@ -102,20 +102,20 @@ export function install(ctx) {
   function act(file) {
     const w = what(file);
     if (w === 'close') return close();
-    if (w === 'show') {
-      const tr = Q().track();
-      if (!tr || tr.book !== file.book || tr.page !== file.page) Q().play({ book: file.book, page: file.page });
-      else if (!Q().playing()) Q().toggle();
-    }
+    if (w === 'show') startOn(file);
     open(() => P.view && stage().take(P.view.screen));
+  }
+  // 让 file 成为当前曲目并在播放（已是当前曲目的不重新开始，暂停着的继续）。
+  function startOn(file) {
+    const tr = Q().track();
+    if (!tr || tr.book !== file.book || tr.page !== file.page) Q().play({ book: file.book, page: file.page });
+    else if (!Q().playing()) Q().toggle();
   }
   // 中键：成为当前曲目并播放（已在播放的不中断），画面显示在画中画里（没开就打开）；不支持画中画时只开始播放。
   function play(file) {
     const kind = file?.page && pageKind(file.page);
     if (kind !== 'video' && kind !== 'audio') return;
-    const tr = Q().track();
-    if (!tr || tr.book !== file.book || tr.page !== file.page) Q().play({ book: file.book, page: file.page });
-    else if (!Q().playing()) Q().toggle();
+    startOn(file);
     const now = Q().track();
     if (!api || !now || now.book !== file.book || now.page !== file.page) return; // 播不了的不打开窗口
     open(() => P.view && stage().take(P.view.screen));
@@ -201,7 +201,7 @@ export function install(ctx) {
     const on = what(file) === 'close';
     return { pressed: on, label: on ? 'pipClose' : 'pipOpen' };
   };
-  ctx.fileBar?.addHead({ id: 'pip', icon: 'pip', label: 'pipOpen', order: 20, click: (tg) => act(tg), state: look });
+  ctx.fileBar.addHead({ id: 'pip', icon: 'pip', label: 'pipOpen', order: 20, click: (tg) => act(tg), state: look });
   ctx.player.add({
     id: 'pip',
     icon: 'pip',

@@ -205,7 +205,7 @@ await browserTest(
 
     // ---- 归并：载入一个交错的收藏列表，整理书籍顺序后同一本书连成一段；之后标「已修改」。
     await js(
-      `mvCtx.put('playlists',[{id:'mix',name:'Mix',items:[{book:bookOf('Zed').id,page:'z2.wav'},{book:bookOf('Alpha').id,page:'a1.wav'},{book:bookOf('Zed').id,page:'z1.wav'}]}]);Q().favorites.load('mix')`,
+      `mvCtx.put('playlists',[{id:'mix',name:'Mix',runs:[{book:bookOf('Zed').id,pages:['z2.wav']},{book:bookOf('Alpha').id,pages:['a1.wav']},{book:bookOf('Zed').id,pages:['z1.wav']}]}]);dispatchEvent(new StorageEvent('storage',{key:'mv2:playlists',newValue:localStorage.getItem('mv2:playlists'),storageArea:localStorage}));Q().favorites.load('mix')`,
     );
     await wait(() => js(`names()==='z2.wav a1.wav z1.wav'&&track()==='z2.wav'`), 'the mixed list');
     assert.equal(await js(`Q().favorites.current().modified`), false);
