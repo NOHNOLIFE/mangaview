@@ -1,5 +1,5 @@
-import { cached, folds, key, endKey, FOLD_TILE } from './list.mjs';
-import { markGrid, isNear, NARROW } from './listview.mjs';
+import { cached, crossFolds, key, endKey, FOLD_TILE } from './list.mjs';
+import { markGrid, isNear, ikey, NARROW } from './listview.mjs';
 import { layout, cell, groupOf, CELL_MIN, SIDE_MIN } from '../core/tilegrid.mjs';
 import { openDialog, setLabel } from '../ui/dom.mjs';
 import { toggle } from '../panels/settings.mjs';
@@ -9,8 +9,10 @@ import { atEdge } from '../reader/edge.mjs';
 // 列表只为可见范围建分组与格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）：书签再多，节点数、读缩略图也只与可见范围成正比；
 // 切书只改高亮（当前书、最近书签）并定位；阅读位置变化（正文滚动、媒体的播放时间）时当前标记跟随，只改前后两个格子，它不在可见范围时列表滚过去（follow）；
 // 增删改书签与 'books' 只重算排布、更新可见范围；各书整理好的书签按书缓存。
-// 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：同一本书里连续的一串合成一个折叠块（tile.mjs 的 foldItem，独占一行的矮横条），
-// 随 'fold' 重排；点击它跳到这一串的第一个书签；当前标记落在折叠块里时高亮折叠块；F / Enter 跨书跳转时跳过被折叠的书签。
+// 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：各书的书签首尾相接当作一条长列表，任何一段连续被折叠的书签合成一个折叠块
+// （tile.mjs 的 foldItem，独占一行的矮横条；list.mjs 的 crossFolds）：一段只在一本书里的留在该书的分组里；跨了书的独立成组、不属于任何一本书
+// （整本都在这一段里的书不再有自己的分组），小图取这一段前几个书签所在的页（可来自不同的书）。随 'fold' 重排；点击它跳到这一串的第一个书签；
+// 当前标记落在折叠块里时高亮折叠块；F / Enter 跨书跳转时跳过被折叠的书签。
 const DWELL = 150; // 与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 reader/edge.mjs 的 atEdge
 // 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度
 // （106px：栏窄于两列所需的宽度时是一列），组间距。
@@ -64,31 +66,22 @@ export function install(ctx, S) {
     }
     return p;
   }
-  // 各书整理好的书签（list.mjs 的 cached）之上再按书缓存折叠块：tiles 为列表里的项（折叠生效时连续被折叠的合成折叠块，list.mjs 的 folds），
-  // 各项是否被折叠也算进签名（fsig），变了才重新合并。
-  const folded = new WeakMap();
-  function marksOf(book) {
-    const c = cached(book),
-      hide = S.hides(book),
-      fsig = hide ? c.ents.map((e) => (hide(e) ? 1 : 0)).join('') : '';
-    let f = folded.get(book);
-    if (!f || f.c !== c || f.fsig !== fsig) {
-      folded.set(book, (f = { c, fsig, tiles: fsig.includes('1') ? folds(c.ents, hide) : c.ents }));
-    }
-    return { items: c.items, ents: c.ents, tiles: f.tiles };
-  }
-  // 列表的数据：groups 为有书签的书 [{book, n 项数, ents 这次重画取到的项（含折叠块）}]，排布只要各组的项数（书签数 + 区段书签数；
-  // 折叠生效时先合并折叠块），项的内容到它进入可见范围时才取。bands：折叠块的序号（排布里的横条）。
+  // 各书整理好的书签（list.mjs 的 cached）：items 为区段书签合并前的项，ents 为列表里的项（区段书签单独一项）。
+  const marksOf = (book) => cached(book);
+  // 列表的数据：groups 为分组 [{key, book, n 项数, ents 这次重画取到的项（含折叠块）, cross, books}]：有书签的书各一组（book），
+  // 折叠生效时另有跨书的折叠块（cross：独占一组，只有一项 {fold: 各项（带 .book）}，book 是第一项所在的书，books 是涉及的书）。
+  // 排布只要各组的项数（书签数 + 区段书签数；折叠生效时先合并折叠块），项的内容到它进入可见范围时才取。bands：折叠块的序号（排布里的横条）。
   // 最近书签那一项的序号在 lv.near。
   let groups = [],
-    index = new Map(), // 书 id → 组序号
+    index = new Map(), // 书 id → 书的分组序号
+    crossOf = new Map(), // 书 id → 含它的跨书折叠块的组序号（最多两个：书头一个、书尾一个；整本被折叠的在其中一个）
     bands = new Set();
   const count = (book) => book.bookmarks.reduce((n, b) => n + (b.end ? 2 : 1), 0);
   const at = (k) => {
     const L = lv.vg.layout,
       g = groupOf(L, k),
       G = groups[g],
-      ents = (G.ents ??= marksOf(G.book).tiles);
+      ents = (G.ents ??= marksOf(G.book).ents);
     return { book: G.book, e: ents[k - L.groups[g].start] };
   };
   const lv = markGrid(S, {
@@ -97,44 +90,74 @@ export function install(ctx, S) {
     withBook: true,
     mate,
     at,
-    gkey: (g) => groups[g].book.id,
+    gkey: (g) => groups[g].key,
     group(g) {
       const section = make('section', 'sm-book');
-      section.dataset.book = groups[g].book.id;
+      if (groups[g].cross) section.classList.add('sm-folds');
+      else section.dataset.book = groups[g].book.id;
       return section;
     },
     gplace(section, g) {
-      const name = ctx.title(groups[g].book);
+      const G = groups[g],
+        name = G.cross ? ctx.fmt('bmFoldedBooks', { n: G.ents[0].fold.length, m: G.books.length }) : ctx.title(G.book);
       if (section.getAttribute('aria-label') !== name) section.setAttribute('aria-label', name);
-      section.classList.toggle('current', groups[g].book === ctx.current);
+      section.classList.toggle('current', !G.cross && G.book === ctx.current);
     },
   });
   const vg = lv.vg;
-  // 最近书签在列表里的序号。
+  // 最近书签在列表里的序号（先找它所在书的分组，被折叠时可能在跨书折叠块里）。
   function locate(r) {
-    const g = r ? index.get(r.book.id) : undefined,
-      L = vg.layout;
-    if (g == null || !L) return -1;
-    const G = groups[g],
-      j = (G.ents ??= marksOf(G.book).tiles).findIndex(isNear(r));
-    return j < 0 ? -1 : L.groups[g].start + j;
+    const L = vg.layout;
+    if (!r || !L) return -1;
+    const near = isNear(r),
+      g = index.get(r.book.id);
+    if (g != null) {
+      const G = groups[g],
+        j = (G.ents ??= marksOf(G.book).ents).findIndex(near);
+      if (j >= 0) return L.groups[g].start + j;
+    }
+    for (const c of crossOf.get(r.book.id) ?? []) if (near(groups[c].ents[0])) return L.groups[c].start;
+    return -1;
   }
   // 重画：按阅读列表重建数据、重算排布（等大的格子，列数按宽度，同 CSS 的 auto-fill），只为可见范围建格子；已建的格子内容没变就原样保留。
   function renderDock() {
     if (dock.hidden) return;
     if (S.editing(dockList)) return S.later(renderDock); // 正在就地改名：改完再重画
-    const books = shelfBooks().filter((b) => b.bookmarks?.length),
-      folding = !!ctx.fold.on;
+    const books = shelfBooks().filter((b) => b.bookmarks?.length);
+    groups = ctx.fold.on
+      ? crossFolds(
+          books.map((book) => {
+            const { ents } = marksOf(book),
+              hide = S.hides(book);
+            return { book, ents, hid: hide ? ents.map(hide) : null };
+          }),
+        ).map((g) =>
+          g.run
+            ? {
+                key: ikey(g.run[0].book, { fold: g.run }),
+                cross: true,
+                book: g.run[0].book,
+                books: g.books,
+                n: 1,
+                ents: [{ fold: g.run }],
+              }
+            : { key: g.book.id, book: g.book, n: g.tiles.length, ents: g.tiles },
+        )
+      : books.map((book) => ({ key: book.id, book, n: count(book), ents: null }));
     bands = new Set();
+    index = new Map();
+    crossOf = new Map();
     let k = 0;
-    groups = books.map((book) => {
-      const ents = folding ? marksOf(book).tiles : null,
-        n = ents ? ents.length : count(book);
-      if (ents && ents !== marksOf(book).ents) ents.forEach((e, j) => e.fold && bands.add(k + j));
-      k += n;
-      return { book, n, ents };
+    groups.forEach((G, g) => {
+      G.ents?.forEach((e, j) => e.fold && bands.add(k + j));
+      k += G.n;
+      if (!G.cross) index.set(G.book.id, g);
+      else
+        for (const b of G.books) {
+          if (!crossOf.has(b.id)) crossOf.set(b.id, []);
+          crossOf.get(b.id).push(g);
+        }
     });
-    index = new Map(books.map((b, g) => [b.id, g]));
     dock.setAttribute('aria-label', t('shelfmarks'));
     setLabel(dockGrip, t('smWidth'));
     setLabel(dockOpen, t('smOvOpen'));
@@ -222,7 +245,7 @@ export function install(ctx, S) {
     const L = vg.layout;
     if (dock.hidden || !L) return;
     if (force || (!dock.matches(':hover') && !lv.browsing())) {
-      const g = index.get(ctx.current?.id),
+      const g = index.get(ctx.current?.id) ?? crossOf.get(ctx.current?.id)?.[0],
         { top, h } = lv.near >= 0 ? cell(L, lv.near) : g != null ? { top: L.groups[g].y, h: L.groups[g].h } : {};
       if (top != null) lv.center(top, h);
     }

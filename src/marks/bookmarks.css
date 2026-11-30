@@ -131,6 +131,35 @@
   justify-content: center;
   background: none;
 }
+/* 全屏书架书签里整本被折叠的书（overview-marks.mjs，连续的若干本合成一组，每本一格）：普通格子大小，折叠块在上、书名在下（最多两行，省略末尾）。 */
+.ov-item.ov-foldbook {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 4px;
+}
+.ov-foldbook > .fold-tile {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.ov-foldname {
+  flex: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ov-item.ov-foldbook.sel > .ov-foldname {
+  color: var(--text);
+}
 /* 不能用的「添加区段书签」（图片、不是文件名正序，panel.mjs）：变暗但仍可悬停、点击（点击提示原因）。 */
 .bm-add[aria-disabled='true'] {
   opacity: 0.45;
@@ -501,6 +530,10 @@ body.shelfmarks {
 }
 .sm-book.current {
   background: rgba(255, 122, 89, 0.08);
+}
+/* 跨书的折叠块（dock.mjs，不属于任何一本书）：独占一组、只有一个横条，没有书的衬底。 */
+.sm-book.sm-folds {
+  background: none;
 }
 .sm-book.current::after {
   content: '';
