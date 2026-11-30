@@ -123,22 +123,6 @@
   width: 20px;
   height: 20px;
 }
-.cb-btn:not(:disabled):hover {
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text);
-}
-.cb-btn:disabled {
-  opacity: 0.3;
-}
-.cb-btn[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.cb-btn[aria-pressed='true']:not(:disabled):hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--accent-hi);
-}
 .cb-book .i {
   color: var(--accent-hi);
 }
@@ -195,16 +179,7 @@
 /* 弹出层（悬停 / 聚焦在按钮正上方弹出，ui/hoverpop.mjs）：「⋯」收进来的次要按钮排成一行；
    速率、音量的小面板（滑杆 + 常用档位，音量另有静音）。 */
 .cb-pop {
-  position: fixed;
-  inset: auto;
-  margin: 0;
   padding: 6px;
-  border: 1px solid var(--line2);
-  border-radius: 12px;
-  background: var(--solid);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  overflow: visible;
 }
 .cb-more-pop:popover-open,
 .fb-more-pop:popover-open {

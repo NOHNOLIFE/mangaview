@@ -8,16 +8,7 @@ button.cycle-btn:not(:disabled):hover {
   color: var(--accent-hi);
 }
 .cycle-pop {
-  position: fixed;
-  inset: auto;
-  margin: 0;
   padding: 6px;
-  border: 1px solid var(--line2);
-  border-radius: 12px;
-  background: var(--solid);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  overflow: visible;
 }
 .cycle-pop:popover-open {
   display: flex;

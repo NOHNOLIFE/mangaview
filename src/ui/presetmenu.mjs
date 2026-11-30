@@ -205,7 +205,7 @@ export function presetMenu(ctx, btn, pop, o) {
   function nameRow(value, done) {
     const f = make('form', 'pp-name'),
       input = make('input'),
-      ok = make('button', 'primary', t('renameSave'));
+      ok = iconButton('check', t('renameSave'), () => {}, 'primary');
     input.value = value;
     input.maxLength = 60;
     input.placeholder = t(o.nameHint || 'presetName');
