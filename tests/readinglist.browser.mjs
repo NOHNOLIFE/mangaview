@@ -160,6 +160,7 @@ try {
     b.click();await frame();
     let t=performance.now();b.click();await frame();out.dock=Math.round(performance.now()-t);
     out.groups=document.querySelectorAll('#shelfmarks .sm-book').length;out.items=document.querySelectorAll('#shelfmarks .bm-item').length;out.count=document.querySelector('#shelfmarks .sm-head .count').textContent;
+    const idl=[];let p0=performance.now();for(let i=0;i<80;i++){await new Promise(r=>requestAnimationFrame(r));const n=performance.now();idl.push(n-p0);p0=n;}out.idleLong=idl.filter(g=>g>50).length;
     const list=document.querySelector('#shelfmarks .sm-list'),gaps=[];let last=performance.now();
     for(let i=0;i<80;i++){list.scrollTop+=300;await new Promise(r=>requestAnimationFrame(r));const now=performance.now();gaps.push(now-last);last=now;}
     out.scrollMax=Math.round(Math.max(...gaps));out.scrollLong=gaps.filter(g=>g>50).length;
@@ -182,9 +183,10 @@ try {
   // 只建可见范围后：打开约 40–50ms / 90–200ms（原先约 370ms / 500–550ms）。书架书签栏滚动时现建格子，4 倍降速、每帧 300px 下实测 3 个左右的长帧。
   assert.ok(cost.dock < 400, 'Shelf bookmarks render quickly with many books: ' + cost.dock);
   assert.ok(cost.overview < 600, 'Full-screen shelf bookmarks open quickly with many books: ' + cost.overview);
+  // 长帧数以同样降速下什么都不做时的长帧数（idleLong，机器忙时它也会多）为底：只比较滚动比空转多出来的部分。
   assert.ok(
-    cost.scrollLong <= 8 && cost.ovScrollLong <= 8,
-    'Scrolling stays smooth: ' + [cost.scrollLong, cost.ovScrollLong],
+    cost.scrollLong <= 8 + cost.idleLong && cost.ovScrollLong <= 8 + cost.idleLong,
+    'Scrolling stays smooth: ' + [cost.scrollLong, cost.ovScrollLong, 'idle ' + cost.idleLong],
   );
   t.pass(
     'the reading list follows the shelf tab (expired keeps the previous one), filters and sort for previous / next book and shelf bookmarks; deleting the current book (Delete, card button, clearing, another window) moves to the next / previous one or back to the shelf; shelf bookmarks stay quick with 2000 books',

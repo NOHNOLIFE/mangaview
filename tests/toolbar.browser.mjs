@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { openBrowser } from './harness.mjs';
+import { openBrowser, dwell } from './harness.mjs';
 
 const t = await openBrowser({ name: 'toolbar' });
 const { cdp, js, wait, delay, origin } = t;
@@ -40,14 +40,11 @@ try {
   const before = await geometry();
   assert.equal(await js('bar.hidden'), true);
   await move(400, 400);
-  await move(400, 2);
-  await delay(40);
-  assert.equal(await js('bar.hidden'), true, 'Edge needs a short dwell');
-  await wait(() =>
-    js(
-      '!bar.hidden&&document.getElementById("toolbar").classList.contains("open")&&tab.getAttribute("aria-expanded")==="true"',
-    ),
-  );
+  const shownBar =
+    '!bar.hidden&&document.getElementById("toolbar").classList.contains("open")&&tab.getAttribute("aria-expanded")==="true"';
+  const waited = await dwell(t, shownBar, () => move(400, 2));
+  assert.ok(waited >= 40, 'Edge needs a short dwell: ' + waited);
+  await wait(() => js(shownBar));
   await settle('#bar');
   await settle('#barTitle');
   assert.equal(await geometry(), before, 'Panel overlays the reader without resizing it');
@@ -265,10 +262,8 @@ try {
   };
   assert.equal(await js('controlbar.getAttribute("aria-label")'), barName);
   await js('reader.scrollTop=1500');
-  await move(400, height - 3);
-  await delay(40);
-  assert.equal(await js('controlbar.hidden'), true, 'Bottom edge needs a short dwell');
-  await wait(() => js('!controlbar.hidden'));
+  const waited2 = await dwell(t, '!controlbar.hidden', () => move(400, height - 3));
+  assert.ok(waited2 >= 40, 'Bottom edge needs a short dwell: ' + waited2);
   await settle('#controlbar');
   // 只有一本书：上一本 / 下一本变灰（窄时书首 / 书尾在「⋯」里，按名称比）。
   assert.deepEqual(

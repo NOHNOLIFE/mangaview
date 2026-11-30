@@ -996,6 +996,7 @@ try {
     `(async()=>{const root=await navigator.storage.getDirectory(),nest=await root.getDirectoryHandle('Nest');window.showDirectoryPicker=async()=>nest;document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addOne.click();})()`,
   );
   await wait(() => js(`bookTitle.textContent==='Nest'`), 'merged book');
+  await wait(() => js(`!!reader.querySelector('.page.media')`), 'the media page is built');
   const deep = await js(`reader.querySelector('.page.media').dataset.name`);
   assert.match(deep, /\/07 deep\.wav$/);
   assert.deepEqual(

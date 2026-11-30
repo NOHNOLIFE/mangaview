@@ -25,6 +25,7 @@
 // 工具：origin、port（浏览器的远程调试端口，要连画中画窗口等别的页面目标时用）、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明, 时限毫秒 = 10000)（轮询到真值）、
 //   delay(ms)、shot(name)（设了环境变量 MV_SHOTS=目录 时截图存进去）、click(x, y)、tap(选择器)（真实鼠标点击元素中心）、
 //   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）、
+//   settled()（等页面里的过渡 / 动画结束，样式快照前用）、dwell(t, 表达式, 动作)（边缘悬停弹出的停留时间，见下）、
 //   reopen()（真正关闭当前标签页、在新标签页里继续，旧页面不会留在后退缓存里；重新装好初始化脚本，不自动打开首页）。
 // 素材缓存：服务器的 /__fixture/<键> 把页面里现场录制的视频存进 tests/.last/fixtures（见 media-fixtures.mjs 的 webm），
 //   同样参数的素材只在第一次运行时按真实时间录制。
@@ -56,13 +57,20 @@ export const answerConfirm = (answer) =>
   `window.asked.push(this.querySelector('.cf-text').textContent);const a=window.answer;setTimeout(()=>this.querySelector(a?'.cf-ok':'.cf-cancel').click());};})()`;
 
 // 轮询到真值；check 抛出也算还没好。时限按真实时间算（默认约 10 秒）。
+// 环境变量 MV_SLOW=毫秒：把耗时超过它的等待（wait）和固定延时（delay）的合计打印出来，找测试里的慢处用。
+const SLOW = Number(process.env.MV_SLOW) || 0;
+let delayed = 0;
 export async function wait(check, what = '', ms = 10000) {
-  const until = Date.now() + ms;
+  const t0 = Date.now(),
+    until = t0 + ms;
   let last;
   for (;;) {
     try {
       last = await check();
-      if (last) return last;
+      if (last) {
+        if (SLOW && Date.now() - t0 > SLOW) console.error('[slow wait ' + (Date.now() - t0) + ' ms] ' + what);
+        return last;
+      }
     } catch (e) {
       last = e;
     }
@@ -77,14 +85,19 @@ async function fixture(req, res, key) {
   if (req.method === 'PUT') {
     const chunks = [];
     for await (const c of req) chunks.push(c);
+    const body = Buffer.concat(chunks);
+    // 页面在上传途中被关掉时服务器只收到一部分（或一个空文件）：不完整的不存，否则缓存里留下坏文件，之后每次取到的都是残缺素材。
+    if (!req.complete || !body.length || body.length !== Number(req.headers['content-length'] ?? body.length))
+      throw Error('incomplete upload');
     await mkdir(fixtures, { recursive: true });
     const tmp = new URL(key + '.' + process.pid + '.tmp', fixtures);
-    await writeFile(tmp, Buffer.concat(chunks));
+    await writeFile(tmp, body);
     await rename(tmp, new URL(key, fixtures));
     res.writeHead(204);
     return res.end();
   }
   const data = await readFile(new URL(key, fixtures));
+  if (!data.length) throw Error('empty fixture'); // 残留的空文件当作没有（页面会重新录制）
   res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(data);
 }
@@ -124,6 +137,7 @@ export async function openBrowser({
   const pending = new Map(),
     errors = [];
   async function close() {
+    if (SLOW) console.error('[fixed delays in total ' + delayed + ' ms]');
     if (ws?.readyState === 1) {
       ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
       ws.close();
@@ -195,6 +209,9 @@ export async function openBrowser({
     const setup = async () => {
       await cdp('Runtime.enable');
       await cdp('Page.enable');
+      // 排查并行时偶发的时序失败：MV_THROTTLE=4 让页面的主线程慢 4 倍，在没有负载的机器上也能复现。
+      if (Number(process.env.MV_THROTTLE) > 1)
+        await cdp('Emulation.setCPUThrottlingRate', { rate: Number(process.env.MV_THROTTLE) });
       await cdp('Page.addScriptToEvaluateOnNewDocument', {
         source: `Object.defineProperty(navigator,'languages',{value:${JSON.stringify([].concat(lang))}});` + CTX_HOOK,
       });
@@ -218,11 +235,53 @@ export async function openBrowser({
       await attach(target);
       await setup();
     };
-    return { origin, port, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, reopen, close };
+    // 过渡 / 动画结束（页面里没有在跑的有限动画）：样式快照前用它，不用固定的 delay(300)——机器忙时过渡会拖长，取到的是中间值。
+    const settled = async () => {
+      await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      await wait(
+        () =>
+          js(
+            "document.getAnimations().every(a=>a.playState!=='running'||a.effect?.getComputedTiming().iterations===Infinity)",
+          ),
+        'animations and transitions finish',
+      );
+    };
+    const delayLogged = (ms) => ((delayed += ms), delay(ms));
+    return {
+      origin,
+      port,
+      cdp,
+      js,
+      wait,
+      delay: delayLogged,
+      shot,
+      move,
+      click,
+      tap,
+      key,
+      errors,
+      pass,
+      reopen,
+      close,
+      settled,
+    };
   } catch (e) {
     await close();
     throw e;
   }
+}
+
+// 悬停停留（边缘弹出的栏要停留一会儿才出现，快速划过不弹）：act() 做出指针动作，之后等 shown（页面里的布尔表达式）成立，
+// 返回「最后一次指针移动 → 面板出现」的毫秒数。页面里用 MutationObserver 在变化当下记时，不靠「过了 40 ms 还没出现」的固定延时断言：
+// 机器忙时那 40 ms 早已过去，面板正常地出现了。用法：assert.ok((await dwell(t, '!bar.hidden', () => move(400, 2))) >= 40)。
+export async function dwell({ js, wait }, shown, act) {
+  await js(`(()=>{window.__dwell={move:0,at:0};
+    if(!window.__dwellOn){window.__dwellOn=1;addEventListener('pointermove',()=>{if(!__dwell.at)__dwell.move=performance.now();},true);}
+    const check=()=>{if(!__dwell.at&&(${shown}))__dwell.at=performance.now();};
+    new MutationObserver(check).observe(document.documentElement,{attributes:true,subtree:true,childList:true});})()`);
+  await act();
+  await wait(() => js('__dwell.at'), 'the panel appears: ' + shown);
+  return js('__dwell.at-__dwell.move');
 }
 
 export async function browserTest(options, body) {

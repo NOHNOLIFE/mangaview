@@ -1,6 +1,6 @@
 // 全屏缩略图端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
-import { openBrowser } from './harness.mjs';
+import { openBrowser, dwell } from './harness.mjs';
 const t = await openBrowser({ name: 'overview', lang: 'en-US', open: false });
 const { cdp, js, wait, delay, shot } = t;
 try {
@@ -86,10 +86,8 @@ try {
   await move(W - 56, 500);
   await delay(400);
   assert.equal(await panelHidden(), true, '56px from the edge does not trigger');
-  await move(W - 40, 500);
-  await delay(60);
-  assert.equal(await panelHidden(), true, 'Edge needs a short dwell');
-  await wait(async () => !(await panelHidden()));
+  const waited = await dwell(t, '!document.getElementById("panel").hidden', () => move(W - 40, 500));
+  assert.ok(waited >= 40, 'Edge needs a short dwell: ' + waited);
   // 缩略图栏顶部：打开全屏缩略图的按钮（内侧，靠阅读区）、标题和页数；点击打开并收起浮动的窄条。
   // 头部就是一个占满整行的块状按钮（图标 + 文字 + 页数），点击区域大。
   assert.equal(await js('document.querySelector("#panel .pv-head").textContent'), 'Full screen40');

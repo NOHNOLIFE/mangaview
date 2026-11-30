@@ -129,7 +129,8 @@ await browserTest(
     const at12 = frames.filter((f) => near(f.c, g12.at)),
       at13 = frames.filter((f) => near(f.c, g13.at));
     const dwell = at12.at(-1).t - at12[0].t;
-    assert.ok(dwell > 320 && dwell < 700, 'Stays about 0.4 s on the audio: ' + dwell);
+    // 停留 600 ms（DWELL）后接着走；机器忙时首尾两帧的间隔会拉长，上限只防「永远停在那里」。
+    assert.ok(dwell > 320 && dwell < 1500, 'Stays about 0.6 s on the audio: ' + dwell);
     assert.ok(at13.at(-1).t - at13[0].t > 320, 'Stays on the video too');
     const after = frames.filter((f) => f.c > g13.at + 20);
     assert.ok(after.length > 5, 'Then scrolls out of the video');
@@ -270,7 +271,11 @@ await browserTest(
     );
     assert.ok(
       frames.every(
-        (f, k) => !k || (f.c >= frames[k - 1].c - 0.5 && (f.c - frames[k - 1].c < 120 || near(f.c, g12.at))),
+        // 步长按帧间隔折算（4.0× = 2600 px/s）：机器忙时帧间隔拉长，每帧的位移随之变大，不算跳变。
+        (f, k) =>
+          !k ||
+          (f.c >= frames[k - 1].c - 0.5 &&
+            (f.c - frames[k - 1].c < 120 + (2600 * (f.t - frames[k - 1].t)) / 1000 || near(f.c, g12.at))),
       ),
       'Continuous across windows',
     );

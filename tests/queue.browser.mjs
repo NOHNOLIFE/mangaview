@@ -121,7 +121,8 @@ try {
     `window.showDirectoryPicker=async()=>navigator.storage.getDirectory();document.querySelector('#access [data-act="allow"]').click()`,
   );
   await wait(() => js('access.hidden'));
-  assert.equal(await js('notice.textContent'), '已恢复 4 本');
+  // 恢复期间提示先是「正在扫描文件夹…」，结束后才换成结果：等到结果。
+  await wait(() => js("notice.textContent==='已恢复 4 本'"), 'the restore result notice');
   assert.deepEqual(await all(), before, 'Restoring reconnects the existing records and adds no new books');
   assert.equal(
     await js(`JSON.parse(localStorage.getItem('mv2:ua'))===navigator.userAgent.split('Chrome/')[1].split('.')[0]`),
