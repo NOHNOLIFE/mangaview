@@ -195,7 +195,7 @@ select(books.get(get('last')) || books.values().next().value);
 accessState(true);
 (listeners.books ??= []).push(() => accessState(false));
 ctx.started = true;
-if (get('autoCheck', true)) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
+if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
 // 从旧版 v1（dist/）迁移过来时提示安装新版。
 try {
   if (sessionStorage.getItem(prefix + 'reset')) {

@@ -43,14 +43,14 @@ const icons = {
 // toggle(ctx, {id, group, label(文案 key), hint?, def?, apply?})：偏好键就是 id，值是布尔，缺省为 def（默认 true）；
 // apply(开关) 在本窗口切换、别的窗口切换（跨窗口同步）后调用，用来落实效果。
 export function toggle(ctx, { id, group, label, hint, def = true, apply }) {
-  ctx.prefs.sync(id, apply && ((v) => apply(!!(v ?? def))));
+  ctx.prefs.sync(id, apply && ((v) => apply(!!(v ?? def))), def);
   ctx.settings.push({
     id,
     group,
     label,
     hint,
     type: 'toggle',
-    get: () => !!ctx.get(id, def),
+    get: () => !!ctx.get(id),
     set(v) {
       ctx.put(id, !!v);
       apply?.(!!v);

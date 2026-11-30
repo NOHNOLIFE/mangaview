@@ -128,7 +128,7 @@ export function install(ctx) {
   function gained() {
     disk.owner = true;
     wake();
-    if (ctx.started && !disk.checked && get('autoCheck', true)) emit('checkAll', () => disk.owner && !disk.checked);
+    if (ctx.started && !disk.checked && get('autoCheck')) emit('checkAll', () => disk.owner && !disk.checked);
   }
   const hold = () =>
     new Promise((r) => {
