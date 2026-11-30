@@ -56,6 +56,7 @@ const shell = [
     'src/core/virtual.mjs',
     'src/core/windows.mjs',
     'src/marks/actions.mjs',
+    'src/marks/addto.mjs',
     'src/marks/bookmarks.css',
     'src/marks/bookmarks.mjs',
     'src/marks/dock.mjs',
@@ -65,6 +66,7 @@ const shell = [
     'src/marks/pagemarks.mjs',
     'src/marks/panel.mjs',
     'src/marks/pbf.mjs',
+    'src/marks/range.mjs',
     'src/marks/rename.mjs',
     'src/marks/snap.mjs',
     'src/marks/tile.mjs',
@@ -228,6 +230,7 @@ const shell = [
     'src/ui/sortmenu.mjs',
     'src/ui/vgrid.mjs',
     'src/ui/viewmode.mjs',
+    'src/ui/virtmark.mjs',
     'src/ui/vrows.mjs',
   ].map((p) => new URL(p, self.registration.scope).href),
   index = new URL('index.html', self.registration.scope).href;

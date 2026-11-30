@@ -208,15 +208,48 @@
 - 测试：`mediapanel`、`filebar`、`names`、新 `follow`、`core/mediapanel`、`core/names`；`pip` 里只改「点击标题定位」的断言（其余归 A2）。
 - 备注：「影音折叠模式」按钮删除；标题行里「标记范围」按钮不再有「图片只在文件名正序下可用」的限制（`sectionable` / `sectionHint` 的引用删掉）。组件的 `locate` 参数保留签名、不再使用。
 
-### 第二批（三组并行，第一批合并且全量通过后；派发前统筹再补一次归属与骨架）
+### 第二批（三组并行，第一批已合并且全量通过）
 
-| 组 | 内容 | 主要文件 |
+第二批的基础提交已做：`ctx.range`（`marks/range.mjs`）、`ctx.addTo`（`marks/addto.mjs`）的空实现并已装配，`ui/virtmark.mjs` 的 `virtMark()` 与图标 `book-virtual`。三个文件开头的注释就是接口约定。
+
+**第一批落下的事实**（实现时以代码为准）
+
+- `ctx.virtual`（`shelf/virtual.mjs`，规则 `core/virtual.mjs`）：`is`、`list`、`originOf`、`lost`、`create`、`append`、`move`、`remove`、`settle`；失效的页在 `book.parked`，完整页序在 `book.order`。建书、加页、编辑只经它。
+- 时间范围：页记录上的 `a` / `b`，规则 `core/timeline.mjs`（`clipOf` 等），媒体一侧 `media/sections.mjs`。
+- 「标记范围」的各入口都调用 `ctx.marks.markRange(播放器?)`，它只转给 `ctx.range.mark`；入口的内部 id 是 `section`，文案 key `rangeMark`、`rangeKeep`。
+- 跟随：`ctx.media.follow`，文件名按钮 `ui/names.mjs` 的 `followName`。媒体功能面板底部两组：标记（添加书签、标记范围、设置为封面）、播放方式。
+- 书签列表的折叠块占一格（`ctx.fold.tile`）；`core/tilegrid.mjs` 的组头可以按组给出。
+
+**跨组约定**
+
+- `ctx.range.front()` 与事件 `'range'`：C 提供；D 在全屏缩略图的格子上按它标出前置标记（只读、只画）。缩略图栏、进度条、各入口图标上的标记归 C。
+- `ctx.addTo.open(items, {title?})`：C 提供；D 的「添加到虚拟书 N」只调用它。
+- `virtMark(cls?)`：E 提供样式（`ui/virtmark.css`）与最终的图标造型；C（对话框的列表）、D（全屏缩略图的书名处、片段标记的配色）只调用它或用 `--virt`，不另画。
+- `--sec` 与区段蓝（`style.css` 的 `--sec`、`--hint-sec`、`.hold.sec`，`ui/dom.mjs` 的 `sec` 类，`.bm-sec`）由 C 换成 `--virt` 并删除 `--sec`；D、E 的文件里还有 `--sec` 时各自换掉。
+
+| 组 | 分支 | 内容 |
 | --- | --- | --- |
-| C 标记范围 | 第 4、5 节与「在原书中显示」 | `marks/actions.mjs`、新 `marks/range.mjs`、新 `marks/addto.*`、新 `core/range.mjs`、`media/trackbar.mjs`、`reader/filebar.mjs`、`marks/panel.mjs`、`media/mediapanel.mjs`、`media/pipview.mjs`、`media/marks.mjs`、`marks/pagemarks.mjs`、`ui/icons.mjs`、`ui/dom.mjs`、`panels/help.mjs` |
-| D 多选与编辑 | 第 6 节 | `reader/overview-pages.mjs`、`reader/overview-sheet.mjs`、`reader/overview.css`、新 `reader/overview-pick.mjs`、`core/virtual.mjs`（编辑规则） |
-| E 标识 | 第 7 节 | 新的共用件（`ui/`）、`shelf/card.mjs`、`shelf/bookpeek.*`、`reader/toolbar.*`、`media/piplist.*`、`marks/dock.mjs`、`reader/overview-marks.mjs` |
+| C 标记范围 | `r18/range` | 第 4、5 节；第 2 节的「在原书中显示」；`--sec` 换成 `--virt` |
+| D 多选与编辑 | `r18/pick` | 第 6 节；全屏缩略图上的前置标记与书名处的标识 |
+| E 标识 | `r18/badge` | 第 7 节（全屏缩略图的书名处除外）；补一个测试：批量删除原书时虚拟书里的引用页一并移除 |
 
-跨组接线：C、D 调用 `ctx.virtual` 与第 5 节的对话框（对话框归 C，D 只调用）；E 的共用件由统筹在第二批的基础提交里给出空壳。
+**C**
+
+- 文件：`marks/range.mjs`、`marks/addto.mjs`（样式新建 `marks/addto.css`）、新 `core/range.mjs`、`marks/actions.mjs`、`marks/panel.mjs`、`marks/bookmarks.mjs`、`marks/bookmarks.css`、`marks/pagemarks.mjs`、`media/marks.mjs`、`media/media.css`、`media/trackbar.*`、`media/mediapanel.*`、`core/mediapanel.mjs`、`media/pipview.*`、`reader/filebar.*`、`core/filebar.mjs`、`ui/dom.mjs`、`src/style.css`、`panels/help.*`。
+- 测试：新 `core/range`、`range`、`addto`、`origin`；`marksoverview`、`bookmarks`、`filebar`、`mediapanel`、`mediamarks`、`audiocard`、`seekbar`、`help`、`core/help`、`core/filebar`、`core/mediapanel`；`pip` 里只改自己弄坏的断言，新的断言写在新文件里。
+- 备注：图标 `bm-section` 线条略粗、左半边亮起的状态（`ui/icons.mjs` 只动自己的行）。「在原书中显示」三处：文件行图片的按钮区、媒体功能面板的标记组、画中画功能栏，各自一组的末尾，只在虚拟书的页上出现。
+
+**D**
+
+- 文件：`reader/overview-pages.mjs`、`reader/overview-sheet.mjs`、`reader/overview.mjs`、`reader/overview.css`、新 `reader/overview-pick.mjs`、`core/virtual.mjs`、`shelf/virtual.mjs`、`core/selection.mjs`。
+- 测试：新 `overviewpick`；`overview`、`core/virtual`、`virtual`、`core/selection`、`thumbkeep`、`mediathumbs`。
+- 备注：`reader/overview-marks.mjs`（全屏书架书签）是 E 的文件。
+
+**E**
+
+- 文件：`ui/virtmark.mjs`、新 `ui/virtmark.css`、`shelf/card.mjs`、`shelf/shelf.css`、`shelf/bookcover.mjs`、`shelf/bookpeek.*`、`reader/toolbar.*`、`reader/zones.mjs`、`reader/panel.*`（缩略图栏的书名处）、`media/piplist.*`、`marks/dock.mjs`、`marks/listview.mjs`、`reader/overview-marks.mjs`。
+- 测试：新 `virtmark`（含批量删除原书的那一个）；`shelfui`、`shelf`、`toolbar`、`zones`、`shelfmarks`、`markcross`；`pip` 里只改自己弄坏的断言。
+- 备注：`marks/` 里只有 `dock.mjs`、`listview.mjs` 是 E 的，其余归 C。
 
 ## 14. 讨论中未明确、已按下面的默认写入的点
 

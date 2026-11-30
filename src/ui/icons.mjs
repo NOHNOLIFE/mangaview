@@ -23,6 +23,8 @@ export const ICONS = {
   'book-open': '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
   'book-prev':
     '<path d="M4 19.5v-15A1.5 1.5 0 0 1 5.5 3H20v18H5.5A1.5 1.5 0 0 1 4 19.5z"/><path d="M4 18h16M15.5 10.5H9M11.5 8 9 10.5l2.5 2.5"/>',
+  'book-virtual':
+    '<path d="M4 19.5v-15A1.5 1.5 0 0 1 5.5 3H20v18H5.5A1.5 1.5 0 0 1 4 19.5z" stroke-dasharray="3 2.6"/><path d="m8.5 9.5 3.5-2 3.5 2-3.5 2zM8.5 13l3.5 2 3.5-2"/>',
   bookmark: `<path d="${MARK}"/>`,
   bulk: '<path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
