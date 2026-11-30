@@ -87,5 +87,5 @@ export function install(ctx, S) {
     if (i < 0) return t('bmGone') + media + (n ? ' · ' + n : '');
     return fmt('bmPage', { n: i + 1 }) + (media ? media + ' · ' + clock(m.t) : '') + (n ? ' · ' + n : '');
   }
-  Object.assign(S, { where, name: (book, bm) => nameOf(bm), fresh, fallback, rename, word });
+  Object.assign(S, { where, name: (book, bm) => nameOf(bm), fresh, fallback, rename });
 }

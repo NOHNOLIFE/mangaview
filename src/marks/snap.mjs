@@ -202,7 +202,7 @@ export function install(ctx, S) {
         seen.unobserve(h);
         h._shot = null;
       }
-    el.querySelector?.('.fold-tile')?.release?.();
+    el.querySelector('.fold-tile')?.release?.();
   }
   S.snap = snap;
   S.dropThumb = dropThumb;

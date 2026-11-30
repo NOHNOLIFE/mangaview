@@ -175,7 +175,7 @@ export function install(ctx, S) {
       notice(null, S.sectionHint(book));
       return false;
     }
-    const opts = startsBefore(coords(list(book), p.player ? p.i : -1), p.player ? p.t : coord(p.i, p));
+    const opts = startsBefore(coords(cached(book).items, p.player ? p.i : -1), p.player ? p.t : coord(p.i, p));
     if (!opts.length) {
       notice(null, t('secNone'));
       return false;
@@ -237,7 +237,7 @@ export function install(ctx, S) {
   });
   function jumpTo(id, end = false) {
     const book = ctx.current,
-      x = book && list(book).find((x) => x.bm.id === id);
+      x = book && cached(book).items.find((x) => x.bm.id === id);
     if (!x) return;
     if (end) {
       if (x.e >= 0) goEnd(x);

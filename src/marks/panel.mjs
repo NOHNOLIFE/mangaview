@@ -56,7 +56,7 @@ export function install(ctx, S) {
     if (noSec) secBtn.setAttribute('aria-description', secBtn.title);
     else secBtn.removeAttribute('aria-description');
     label(coverBtn, t('coverHere'));
-    coverBtn.disabled = !ctx.canSetCover?.(); // 视窗中心是音频时没有画面可取
+    coverBtn.disabled = !ctx.canSetCover(); // 视窗中心是音频时没有画面可取
     const items = list(b);
     head.replaceChildren(make('span', '', t('bookmarks')), make('span', 'count', items.length || ''));
     if (b !== book) vg.clear();
@@ -212,5 +212,5 @@ export function install(ctx, S) {
     if (!panel.hidden) close();
     else open(null, null);
   };
-  Object.assign(S, { panel, render, markPanel, followPanel, close });
+  Object.assign(S, { panel, render, followPanel, close });
 }

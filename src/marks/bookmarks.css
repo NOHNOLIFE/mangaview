@@ -83,6 +83,7 @@
   position: relative;
 }
 .bm-item {
+  --hl: var(--accent); /* 悬停、聚焦、成对高亮与当前标记的描边色，区段的两项改用区段配色（.sec-start / .sec-end） */
   position: relative;
   min-width: 0;
   cursor: pointer;
@@ -351,9 +352,6 @@
    .active：当前标记（离阅读位置最近的书签，右键书签面板与书架书签列表一致），与悬停区分开、一眼能找到：格子缩小一圈，白色细线外再加粗描边，
    留边处衬上高亮色（密集布局里的强调用缩小 + 描边：缩小让出的位置正好容下描边，不压到相邻的格子）；悬停在它上面时仍是这个样子。
    作为当前标记的区段两项之一时用区段配色、只标那一项。 */
-.bm-item {
-  --hl: var(--accent);
-}
 .bm-item.sec-start,
 .bm-item.sec-end {
   --hl: var(--sec);
