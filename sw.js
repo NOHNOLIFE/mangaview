@@ -30,6 +30,7 @@ const shell = [
     'src/core/prefs.mjs',
     'src/core/reading.mjs',
     'src/core/recent.mjs',
+    'src/core/rows.mjs',
     'src/core/scrub.mjs',
     'src/core/sections.mjs',
     'src/core/selection.mjs',
@@ -188,6 +189,7 @@ const shell = [
     'src/ui/sortmenu.mjs',
     'src/ui/vgrid.mjs',
     'src/ui/viewmode.mjs',
+    'src/ui/vrows.mjs',
   ].map((p) => new URL(p, self.registration.scope).href),
   index = new URL('index.html', self.registration.scope).href;
 self.addEventListener('install', (e) =>

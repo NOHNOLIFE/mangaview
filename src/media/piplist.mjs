@@ -29,10 +29,12 @@
 // width() 为列表的当前宽度。
 import { extend } from '../core/lang.mjs';
 import { shownName, stem } from '../core/model.mjs';
-import { span, centerTop, revealTop, listRows, sideWidth, docks, sideRoom, SIDE } from '../core/pip.mjs';
+import { listRows, sideWidth, docks, sideRoom, SIDE } from '../core/pip.mjs';
+import { centerTop, revealTop } from '../core/rows.mjs';
 import { runsOf } from '../core/playlist.mjs';
 import { keepFocus } from '../ui/dom.mjs';
 import { peeker } from '../ui/peeker.mjs';
+import { vrows } from '../ui/vrows.mjs';
 import { midName } from '../reader/view.mjs';
 
 extend({
@@ -154,7 +156,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     if (isRevealed()) return;
     side.classList.add('revealed');
     const it = keyCard && items.find((x) => x.page === keyCard),
-      r = it && shown.get(it.page);
+      r = it && vr.rowOf(it.page);
     keyCard = null;
     if (r) card.show(r, { book: it.book, page: it.page });
     else cardHook?.recheck();
@@ -196,17 +198,15 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     sel = -1, // 选中项（悬停与键盘共用）
     hovering = false,
     scrolled = 0; // 用户上次滚动列表的时间
-  const shown = new Map(); // 项的页对象 / 小标题的键 → 行元素
   const card = ctx.fileCard.within(win, { thumb: true });
-  function itemRow(it) {
+  // 行元素（空的，内容由 paintRows 的 fill 写入；vrows 会把滚出范围的行留作备用）。
+  function itemRow() {
     const r = make('div', 'pip-item'),
-      full = shownName(it.page),
-      n = midName(stem(full.slice(full.lastIndexOf('/') + 1))),
       mk = make('span', 'pip-mk'),
       acts = make('span', 'pip-acts');
     r.setAttribute('role', 'option');
     mk.setAttribute('aria-hidden', 'true');
-    r.append(mk, n);
+    r.append(mk, make('span'));
     const top = rowButton('to-top', 'top', 'pipToTop', () => Q().toEdge(r.item, 'top')),
       bottom = rowButton('to-end', 'bottom', 'pipToBottom', () => Q().toEdge(r.item, 'bottom')),
       locate = rowButton('locate', 'locate', 'pipLocate', () => Q().locate(r.item)),
@@ -241,17 +241,29 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     return b;
   }
   // 书名小标题（列表跨多本书时）：行尾的「整本书置顶」「整本书置底」作用于这一段（r.item 为这一段的第一项）。
-  function headRow(book) {
+  function headRow() {
     const r = make('div', 'pip-group'),
-      s = make('span', '', ctx.title(book)),
+      s = make('span'),
       acts = make('span', 'pip-acts');
     r.setAttribute('role', 'presentation');
-    s.title = ctx.title(book);
     r._top = rowButton('to-top', 'top', 'pipBookTop', () => Q().bookToEdge(r.item, 'top'));
     r._bottom = rowButton('to-end', 'bottom', 'pipBookBottom', () => Q().bookToEdge(r.item, 'bottom'));
     acts.append(r._top, r._bottom);
     r.append(s, acts);
     return r;
+  }
+  // 小标题与项的名称随它指的书、页换（备用的行带着上一次的内容）。
+  function headText(r, book) {
+    const title = ctx.title(book),
+      s = r.firstChild;
+    if (s.textContent !== title) s.textContent = title;
+    s.title = title;
+  }
+  function itemName(r, page) {
+    if (r._page === page) return;
+    r._page = page;
+    const full = shownName(page);
+    r.children[1].replaceWith(midName(stem(full.slice(full.lastIndexOf('/') + 1))));
   }
   // 已在一端的置灰（占位）：first / last 为这一项（或这一段）已在最前 / 最后。
   function edges(r, first, last) {
@@ -268,52 +280,41 @@ export function playlist(ctx, { win, root, busy = () => false }) {
     runAt = [];
     for (const r of runsOf(items)) for (let i = r[0]; i < r[1]; i++) runAt[i] = r;
     books = new Set(items.map((it) => it.book)).size;
-    const keep = new Set(items.map((it) => it.page)),
-      heads = new Set(
-        flat.flatMap((row, k) =>
-          row.head
-            ? [headKey(items[flat[k + 1].i])]
-            : row.fold
-              ? ['f:' + items[row.i].book.id + '\n' + items[row.i].page.name]
-              : [],
-        ),
-      );
-    for (const [k, r] of shown)
-      if (typeof k === 'string' ? !heads.has(k) : !keep.has(k)) {
-        r.remove();
-        shown.delete(k);
-      }
     if (sel >= items.length) sel = items.length - 1;
     rows.style.height = flat.length * ROW + 'px';
     paintRows();
   }
-  function paintRows() {
-    const [from, to] = span(flat.length, ROW, list.scrollTop, list.clientHeight),
-      used = new Set();
-    for (let k = from; k < to; k++) {
+  // 行的键：折叠行、小标题按它们那一段的第一项指称，项按页对象。
+  const foldKey = (row) => 'f:' + items[row.i].book.id + '\n' + items[row.i].page.name;
+  const vr = vrows({
+    host: rows,
+    row: ROW,
+    key(k) {
       const row = flat[k];
-      let r;
+      return row.fold ? foldKey(row) : row.head ? headKey(items[flat[k + 1].i]) : row.item.page;
+    },
+    type: (k) => (flat[k].fold ? 'fold' : flat[k].head ? 'head' : 'item'),
+    build(type) {
+      if (type === 'item') return itemRow();
+      if (type === 'head') return headRow();
+      const r = make('div', 'pip-fold');
+      r.setAttribute('role', 'presentation');
+      return r;
+    },
+    fill(r, k) {
+      const row = flat[k];
       if (row.fold) {
-        const key = 'f:' + items[row.i].book.id + '\n' + items[row.i].page.name;
-        r = shown.get(key);
-        if (!r) {
-          shown.set(key, (r = make('div', 'pip-fold')));
-          r.setAttribute('role', 'presentation');
-        }
         const text = ctx.fmt('pipFolded', { n: row.fold });
         if (r.textContent !== text) r.textContent = text;
       } else if (row.head) {
         const first = items[flat[k + 1].i], // 下一行（项或折叠行）的第一项
-          key = headKey(first),
           run = runAt[flat[k + 1].i];
-        r = shown.get(key);
-        if (!r) shown.set(key, (r = headRow(row.head)));
+        headText(r, row.head);
         r.item = first;
         edges(r, run[0] === 0, run[1] === items.length);
       } else {
         const it = row.item;
-        r = shown.get(it.page);
-        if (!r) shown.set(it.page, (r = itemRow(it)));
+        itemName(r, it.page);
         r.item = it;
         r.dataset.i = String(row.i);
         marks(r._mk, it);
@@ -326,15 +327,10 @@ export function playlist(ctx, { win, root, busy = () => false }) {
         const run = runAt[row.i];
         edges(r, row.i === run[0], row.i === run[1] - 1);
       }
-      r.style.transform = 'translateY(' + k * ROW + 'px)';
-      used.add(r);
-      if (r.parentNode !== rows) rows.append(r);
-    }
-    for (const [k, r] of shown)
-      if (!used.has(r)) {
-        r.remove();
-        shown.delete(k);
-      }
+    },
+  });
+  function paintRows() {
+    vr.paint(flat.length, list.scrollTop, list.clientHeight);
     rows.classList.toggle('playing', Q().playing());
   }
   const currentIndex = () => items.findIndex((it) => it.current);
@@ -357,7 +353,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
       list.scrollTop = revealTop(k, ROW, revealTop(head, ROW, list.scrollTop, list.clientHeight), list.clientHeight);
     }
     paintRows();
-    const r = shown.get(items[sel].page);
+    const r = vr.rowOf(items[sel].page);
     if (byKey && r) {
       if (isRevealed()) card.show(r, { book: items[sel].book, page: items[sel].page });
       else keyCard = items[sel].page;
