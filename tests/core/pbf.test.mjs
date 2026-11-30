@@ -1,19 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isContent, isPbf, pairPbf } from '../../src/core/model.mjs';
-import {
-  skipped,
-  handleGroups,
-  fileGroups,
-  scan,
-  applyNames,
-  listDir,
-  addLoose,
-  looseImages,
-  pairFrom,
-  pbfFile,
-  hasPbf,
-} from '../../src/core/sources.mjs';
+import { skipped, handleGroups, fileGroups, scan, listDir, looseImages } from '../../src/core/scan.mjs';
+import { applyNames } from '../../src/core/rebind.mjs';
+import { addLoose } from '../../src/core/loose.mjs';
+import { pairFrom, pbfFile, hasPbf } from '../../src/core/sidecars.mjs';
 import { parsePbf, decodePbf, mergePbf, pbfId } from '../../src/marks/pbf.mjs';
 
 // ---- PotPlayer 书签（.pbf）：测试用的 .pbf 现场构造，不读任何真实文件。

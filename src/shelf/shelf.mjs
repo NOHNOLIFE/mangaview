@@ -49,6 +49,7 @@ export function install(ctx) {
   // 显示模式、筛选面板展开状态和当前筛选条件随「还原默认设置」重置；预设（shelfPresets、shelfSets）和最近用过的标签（recentTags）是用户数据，保留。
   // 显示模式 shelfDisplay（全图显示 / 填充 / 瀑布流，默认填充）。
   ctx.prefs.add('shelfDisplay');
+  ctx.prefs.add('shelfView'); // 当前在书架还是书库
   ctx.prefs.add('shelfPanel');
   ctx.prefs.add('shelfFilter');
   // S：子模块之间共享的状态与函数。状态：view 当前列表、shown 显示中的书、activeId 选中的卡片、viewMode 显示模式、

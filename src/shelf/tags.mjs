@@ -4,6 +4,7 @@ import { hue } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
 import { tagsOf, normTag } from './criteria.mjs';
 import { $ } from '../ui/dom.mjs';
+import { toolsState } from '../reader/shell.mjs';
 
 extend({
   tagRecent: ['Recent', '最近', '最近', '최근'],
@@ -228,7 +229,7 @@ export function install(ctx, S) {
       else delete b.name;
       await ctx.persist(b);
       $('renameBook').close();
-      ctx.toolsState();
+      toolsState();
       S.changed(); // 书名也决定同位次的书的先后，整个重画
     })();
   };

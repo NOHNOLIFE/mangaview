@@ -334,7 +334,7 @@ try {
     const books=new Map((await library('getAll')).map(b=>[b.id,b]));
     const out=await m.build({flush(){},books,thumbs:async()=>[]});const parsed=await m.parse(new File([out.blob],'b.json'));
     const json=JSON.parse(await out.blob.text());
-    const pick=list=>list.map(b=>[b.title,b.pages.map(p=>[p.name,p.subs??null]),b.subPick??null]).sort((x,y)=>String(x[0]).localeCompare(String(y[0])));
+    const pick=list=>list.map(b=>[b.title,b.pages.map(p=>[p.name,p.subs??null]),b.subPick?.length?b.subPick:null]).sort((x,y)=>String(x[0]).localeCompare(String(y[0])));
     return {exported:pick(json.books),imported:pick(parsed.books)};})()`);
   const want = [
     [null, [['tune.wav', [{ file: 'tune.en.lrc' }, { file: 'tune.srt' }]]], null],

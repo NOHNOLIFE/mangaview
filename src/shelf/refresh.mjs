@@ -1,5 +1,8 @@
 // 刷新：按源（文件夹）列目录更新书（sync）；全部刷新（refreshAll：启动时的自动检查与手动刷新）；切回窗口时检查当前书。
-import { timed, listDir, applyNames, settle, down } from '../core/sources.mjs';
+import { timed } from '../core/handles.mjs';
+import { listDir } from '../core/scan.mjs';
+import { applyNames } from '../core/rebind.mjs';
+import { settle, down } from '../core/sources.mjs';
 import { fmt } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books, persist } from '../core/books.mjs';
@@ -8,6 +11,7 @@ import { notice, safe } from '../ui/dom.mjs';
 import { current, here } from '../reader/session.mjs';
 import { arrange } from '../reader/sort.mjs';
 import { sameDir } from './relink.mjs';
+import { toggle } from '../panels/settings.mjs';
 let ctx;
 // 刷新：以源（文件夹）为单位，只列目录、不读图；同一个文件夹被多本书引用时只列一次，结果同步到所有引用它的书。
 // 浏览器无法区分“文件夹已删除”和“移动硬盘未连接”，所以找不到的源只做标记：全部源都找不到的书归入「过期书籍」，
@@ -142,6 +146,13 @@ export function refreshAll(manual) {
 }
 export function install(c) {
   ctx = c;
+  toggle(ctx, { id: 'autoCheck', group: 'general', label: 'autoCheck' });
+  // 本窗口接手后台磁盘任务、而启动时的全量检查还没有任何窗口完成：补做（windows.mjs 派发；more() 为 true 时再做一次）。
+  ctx.on('checkAll', (more) =>
+    refreshAll(false)
+      .then(() => more() && refreshAll(false))
+      .catch((e) => console.warn(e)),
+  );
   // 切回窗口时只检查当前书：在资源管理器里增删图片后回来即可看到变化。
   let focusCheck = 0;
   window.addEventListener(

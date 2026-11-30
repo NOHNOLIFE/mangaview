@@ -1,6 +1,8 @@
 import { extend } from './lang.mjs';
+import { t } from './locale.mjs';
+import { get } from './prefs.mjs';
+import { emit } from './events.mjs';
 import { on as onStore, freeze, isFrozen } from './store.mjs';
-import { forget } from '../reader/thumbs.mjs';
 // 多个窗口（包括同一本书）同时打开时的协调。各窗口各自持有内存中的书目，通过 BroadcastChannel 互相通知：
 // - 书目、缩略图的写入（store.mjs 的写入通知）合并成批转告其他窗口；收到的窗口按书重读，只更新受影响的项（core/books.mjs 的 pull）。
 // - 偏好经 localStorage 的 storage 事件同步（core/prefs.mjs，设置类 / 布局类的登记见 ctx.prefs）。
@@ -90,10 +92,10 @@ export function install(ctx) {
   function received({ books = [], thumbs = [] }) {
     if (isFrozen()) return;
     if (thumbs.length) {
-      for (const k of thumbs) forget(k);
-      ctx.emit('thumbs', thumbs);
+      emit('remoteWrite', thumbs);
+      emit('thumbs', thumbs);
     }
-    if (books.length) ctx.safe(ctx.pull)(books);
+    if (books.length) emit('remoteBooks', books);
   }
 
   // ---- 全局操作
@@ -126,13 +128,7 @@ export function install(ctx) {
   function gained() {
     disk.owner = true;
     wake();
-    if (ctx.started && !disk.checked && ctx.get('autoCheck', true))
-      ctx
-        .refreshAll(false)
-        .then(() => {
-          if (disk.owner && !disk.checked) return ctx.refreshAll(false);
-        })
-        .catch((e) => console.warn(e));
+    if (ctx.started && !disk.checked && get('autoCheck')) emit('checkAll', () => disk.owner && !disk.checked);
   }
   const hold = () =>
     new Promise((r) => {
@@ -255,8 +251,8 @@ export function install(ctx) {
   // ---- 存储结构升级：连接已让出（store.mjs），之后不能再保存，常驻提示重新载入；本窗口的升级被旧窗口挡住时提示关闭它们。
   onStore('versionchange', () => {
     const bar = ctx.make('div', '', null),
-      text = ctx.make('span', '', ctx.t('dbUpgraded')),
-      btn = ctx.make('button', 'primary', ctx.t('dbReload'));
+      text = ctx.make('span', '', t('dbUpgraded')),
+      btn = ctx.make('button', 'primary', t('dbReload'));
     bar.id = 'dbUpgraded';
     bar.setAttribute('role', 'alert');
     bar.popover = 'manual';

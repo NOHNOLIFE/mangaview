@@ -2,7 +2,8 @@
 // 并把配对接回原记录；普通「添加文件夹」时的自动接回（autoMatch）；含媒体的书在后台记下各媒体文件的精确大小（installSizes）。
 // 不含界面，流程与对话框见 restore.mjs。
 import { fileOf, isAvPage } from '../core/model.mjs';
-import { scan, allPages, keyOf, isLoose, down, source } from '../core/sources.mjs';
+import { scan } from '../core/scan.mjs';
+import { allPages, keyOf, isLoose, down, source } from '../core/sources.mjs';
 import { norm, coverName, grade, assign, overlap, digest, isMedia as mediaName } from '../core/match.mjs';
 import { idle } from '../core/async.mjs';
 import { books, persist } from '../core/books.mjs';

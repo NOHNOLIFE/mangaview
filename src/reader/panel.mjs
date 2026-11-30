@@ -4,6 +4,7 @@ import { $, fade, showing, openDialog } from '../ui/dom.mjs';
 import { current } from './session.mjs';
 import { SIDE_MIN } from '../core/tilegrid.mjs';
 import { edgeReveal } from './edge.mjs';
+import { toggle } from '../panels/settings.mjs';
 let ctx;
 export let pinned = false;
 // 临时弹出时浮在正文上方；常驻时停靠在右侧，正文让出宽度，不被遮挡。
@@ -40,11 +41,14 @@ function setWidth(value) {
 const grip = $('grip');
 export function install(c) {
   ctx = c;
+  toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
+  ctx.prefs.add('preview'); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
+  ctx.prefs.add('width');
   pinned = get('preview', false);
   edgeReveal(ctx, {
     side: 'right',
     dwell: SIDE_DWELL,
-    allow: () => !!current && !pinned && ctx.get('edgeRight', true) && !showing($('panel')) && !openDialog(),
+    allow: () => !!current && !pinned && ctx.get('edgeRight') && !showing($('panel')) && !openDialog(),
     open: () => preview(true),
   });
   document.addEventListener('pointermove', (e) => {

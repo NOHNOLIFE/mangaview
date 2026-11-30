@@ -1,7 +1,7 @@
 // 添加对话框（add.mjs）的待添加项，纯逻辑，不含界面。待添加项只记句柄，确认后才扫描，选入时不读盘。
 // 项：{ kind: 'directory' | 'file', name, handle }；没有 File System Access API 时（回退的 <input>）为
 // { kind, name, files: File[] }：一次文件夹选择是一个文件夹项（webkitRelativePath 的第一段是它的名称），选中的每个文件各是一项。
-import { sameEntry } from '../core/sources.mjs';
+import { sameEntry } from '../core/handles.mjs';
 import { kindOf, isPbf } from '../core/model.mjs';
 
 // 文件选择框接受的类型：图片、视频、音频，PotPlayer 书签，以及外挂字幕（字幕按原样交给导入流程）。

@@ -57,7 +57,7 @@ try {
       `new Promise(r=>{const q=indexedDB.open('mangaview-reader-v2');q.onsuccess=()=>{const g=q.result.transaction('books').objectStore('books').getAll();g.onsuccess=()=>r(g.result.filter(b=>b.title==='${title}').map(b=>({id:b.id,marks:(b.bookmarks||[]).length,missing:!!b.sources?.[0]?.missing})));};})`,
     );
   await js(
-    "Promise.all([import('./src/core/sources.mjs'),import('./src/reader/view.mjs')]).then(([s,v])=>{s.limits.first=500;s.limits.next=300;v.limits.read=5000;})",
+    "Promise.all([import('./src/core/handles.mjs'),import('./src/reader/view.mjs')]).then(([s,v])=>{s.limits.first=500;s.limits.next=300;v.limits.read=5000;})",
   );
   await add('Kept', 'k', '#bar [data-act="folder"]');
   await wait(() => shown('k'));
@@ -93,7 +93,7 @@ try {
   await wait(() => shown('k'));
   // 启动和刷新前并行探测：卡住的句柄不必各等一遍较长的首次时限。
   const probed = await js(
-    `(async()=>{const s=await import('./src/core/sources.mjs');s.limits.first=20000;s.limits.probe=300;const hs=[];const root=await navigator.storage.getDirectory();for(const n of ['Fine','Stuck'])hs.push(await root.getDirectoryHandle(n));window.bad=new WeakSet(hs);const t=performance.now();await s.probe(hs);return {ms:performance.now()-t,stuck:hs.every(s.isStuck)};})()`,
+    `(async()=>{const s=await import('./src/core/handles.mjs');s.limits.first=20000;s.limits.probe=300;const hs=[];const root=await navigator.storage.getDirectory();for(const n of ['Fine','Stuck'])hs.push(await root.getDirectoryHandle(n));window.bad=new WeakSet(hs);const t=performance.now();await s.probe(hs);return {ms:performance.now()-t,stuck:hs.every(s.isStuck)};})()`,
   );
   assert.ok(probed.stuck && probed.ms < 2000, 'Stuck handles are found in parallel: ' + JSON.stringify(probed));
   // 浏览器更新后旧句柄整体作废：启动时几秒内判定（不逐个等硬盘超时），提示条说明是浏览器更新所致并直接给出恢复入口；

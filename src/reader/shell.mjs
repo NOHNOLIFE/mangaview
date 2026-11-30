@@ -1,11 +1,12 @@
 // 阅读区外壳的状态显示：书名、页码与进度（toolsState / updateProgress），文件夹找不到、句柄失效的提示条（accessState），
 // 静态文案的本地化与切换界面语言（localize / setLang）。
-import { detect } from '../core/lang.mjs';
+import { detect, languageList } from '../core/lang.mjs';
 import { t, fmt, title, lang, langPref, setLangValue } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { get, put, prefs } from '../core/prefs.mjs';
 import { books } from '../core/books.mjs';
-import { isDead, isLoose } from '../core/sources.mjs';
+import { isDead } from '../core/handles.mjs';
+import { isLoose } from '../core/sources.mjs';
 import { handlesOf } from '../core/status.mjs';
 import { $ } from '../ui/dom.mjs';
 import { current, view } from './session.mjs';
@@ -98,7 +99,7 @@ function relocalize() {
   ctx.redrawShelf();
   emit('lang', lang);
 }
-export function setLang(code) {
+function setLang(code) {
   put('lang', code || null);
   setLangValue(code || detect(navigator.languages || [navigator.language]));
   relocalize();
@@ -108,6 +109,18 @@ export function install(c) {
   prefs.sync('lang', (code) => {
     setLangValue(code || detect(navigator.languages || [navigator.language]));
     relocalize();
+  });
+  ctx.settings.push({
+    id: 'lang',
+    group: 'general',
+    label: 'langLabel',
+    type: 'choice',
+    options: [
+      { value: '', label: 'langAuto' },
+      ...languageList.map((v) => ({ value: v, text: { en: 'English', zh: '中文', ja: '日本語', ko: '한국어' }[v] })),
+    ],
+    get: () => langPref() || '',
+    set: setLang,
   });
   window.addEventListener('languagechange', () => {
     if (langPref()) return;

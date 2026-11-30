@@ -2,20 +2,14 @@
 // 多个窗口共用这个库：写入完成后通知 on('write')（windows.mjs 转告其他窗口）；存储结构升级时（别的窗口以更高版本打开）
 // 本窗口立即让出连接并通知 on('versionchange')，不卡住新窗口；自己的升级被旧窗口挡住时通知 on('blocked')。
 // updateMany：读出最新记录、算出新记录、写回在同一个读写事务里（core/books.mjs 的 persist / persistFields 用）；putMany：一批记录一个事务（备份导入）。
-const listeners = { write: [], versionchange: [], blocked: [] };
+import { listeners, emit as emitEvent } from './events.mjs';
+// 写入、升级的通知经 events.mjs，事件名带 store: 前缀。
+const emit = (type, ...args) => emitEvent('store:' + type, ...args);
 let frozen = false,
   blocked = false;
 export function on(type, fn) {
-  listeners[type].push(fn);
+  (listeners['store:' + type] ??= []).push(fn);
   if (type === 'blocked' && blocked) fn();
-}
-function emit(type, ...args) {
-  for (const fn of listeners[type])
-    try {
-      fn(...args);
-    } catch (e) {
-      console.warn(e);
-    }
 }
 const db = new Promise((resolve, reject) => {
   const req = indexedDB.open('mangaview-reader-v2', 2);

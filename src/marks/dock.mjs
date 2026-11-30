@@ -237,6 +237,8 @@ export function install(ctx, S) {
   });
   dock.addEventListener('contextmenu', (e) => e.preventDefault());
   // 与右侧缩略图栏相同：默认不常驻，鼠标贴近左缘稍作停留即浮动弹出，离开后淡出收起；常驻时停靠在左侧，正文让出宽度。
+  ctx.prefs.add('shelfmarks'); // 布局类偏好：书架书签栏是否常驻、宽度，各窗口各用各的
+  ctx.prefs.add('shelfmarksWidth');
   let pinned = ctx.get('shelfmarks', false) === true;
   const pressed = () =>
     document.querySelector('#bar [data-act="shelfmarks"]')?.setAttribute('aria-pressed', String(pinned));

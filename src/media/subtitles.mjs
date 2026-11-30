@@ -14,7 +14,7 @@
 import { withTimeout } from '../core/async.mjs';
 import { extend } from '../core/lang.mjs';
 import { fileOf, defaultSub } from '../core/model.mjs';
-import { subsOf, subFile } from '../core/sources.mjs';
+import { subsOf, subFile } from '../core/sidecars.mjs';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
 import { upsertById } from './position.mjs';
 import { sublist } from './sublist.mjs';

@@ -1,20 +1,13 @@
 // 导入：把扫描到的文件夹建成书或并入引用它的书（add），添加为单个作品（addMerged），导入结果的提示。
 // 选择入口见 pick.mjs、添加对话框见 add.mjs、拖放见 drop.mjs；把源接到文件夹上的做法见 relink.mjs。
 import { natural, clipEnd } from '../core/model.mjs';
-import {
-  mergeKeys,
-  isLoose,
-  addLooseSubs,
-  skipped,
-  handleGroups,
-  fileGroups,
-  looseImages,
-  looseFiles,
-} from '../core/sources.mjs';
+import { mergeKeys, isLoose } from '../core/sources.mjs';
+import { addLooseSubs } from '../core/loose.mjs';
+import { skipped, handleGroups, fileGroups, looseImages, looseFiles } from '../core/scan.mjs';
 import { t, fmt, title } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books, persist } from '../core/books.mjs';
-import { normalize } from '../core/normalize.mjs';
+import { newBook, folderSource } from '../core/normalize.mjs';
 import { $, shelf, notice } from '../ui/dom.mjs';
 import { current, select } from '../reader/session.mjs';
 import { toolsState } from '../reader/shell.mjs';
@@ -73,7 +66,7 @@ async function addGroup(group, place = 'shelf', later = null) {
   }
   // 散图（title 为 null）一律加入唯一的散图图集，没有时新建。
   if (!group.title && !(book = [...books.values()].find(isLoose))) {
-    book = normalize({ id: crypto.randomUUID(), sortOverride: null, title: null, pages: [], place });
+    book = newBook({ title: null, place });
     books.set(book.id, book);
   }
   if (book) {
@@ -81,7 +74,14 @@ async function addGroup(group, place = 'shelf', later = null) {
     book.rank = front();
     await relink(book, group);
   } else {
-    book = normalize({ id: crypto.randomUUID(), sortOverride: null, ...group, place, rank: front() });
+    book = newBook({
+      title: group.title,
+      ...(group.path && { path: group.path }),
+      sources: [folderSource(group)],
+      pages: group.pages,
+      place,
+      rank: front(),
+    });
     books.set(book.id, book);
     await persist(book);
   }
@@ -198,20 +198,13 @@ export async function addMerged(roots, groups, place = importPlace(), odd = null
         return p;
       }),
     ); // 保持页对象本身（回退模式下与本次会话的 File 绑定）
-    book = normalize({
-      id: crypto.randomUUID(),
-      sortOverride: null,
+    book = newBook({
       title: first,
       ...(names.length === 1 && { path: names[0] }),
       ...(roots?.length && { roots }),
       place,
       rank: front(),
-      sources: order.map(({ group, key }) => ({
-        key,
-        title: group.title,
-        ...(group.path && { path: group.path }),
-        ...(group.dir && { dir: group.dir }),
-      })),
+      sources: order.map(({ group, key }) => folderSource(group, key)),
       pages,
     });
     books.set(book.id, book);

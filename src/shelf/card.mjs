@@ -6,6 +6,7 @@ import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rate
 import { $ } from '../ui/dom.mjs';
 import { kindIcon } from '../core/model.mjs';
 import { COVER_RATIO, coverKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.mjs';
+import { readRatio as readOf } from '../reader/session.mjs';
 
 extend({
   bmCount: ['{n} bookmarks', '{n} 个书签', 'しおり {n} 件', '책갈피 {n}개'],
@@ -29,7 +30,7 @@ export function install(ctx, S) {
   S.freshProgress = () => ratios.clear();
   const readRatio = (b) => {
     let r = ratios.get(b.id);
-    if (r === undefined) ratios.set(b.id, (r = ctx.readRatio(b)));
+    if (r === undefined) ratios.set(b.id, (r = readOf(b)));
     return r;
   };
   const coverOf = new WeakMap(); // 封面槽 → 书 id

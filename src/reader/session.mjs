@@ -6,7 +6,7 @@ import { source } from '../core/sources.mjs';
 import { t, fmt, title } from '../core/locale.mjs';
 import { extend } from '../core/lang.mjs';
 import { emit } from '../core/events.mjs';
-import { get, put } from '../core/prefs.mjs';
+import { get, put, prefs } from '../core/prefs.mjs';
 import { books, persist } from '../core/books.mjs';
 import { expired } from '../core/status.mjs';
 import { listOf, inList, stepBook, successor } from '../core/reading.mjs';
@@ -95,6 +95,7 @@ export function createView() {
     }, // 重新排版后（缩略图栏的书签标记据此重新定位）
     zone,
   });
+  prefs.add('fit'); // 布局类偏好：适应宽度，各窗口各用各的
   view.fit = get('fit', true);
   return view;
 }

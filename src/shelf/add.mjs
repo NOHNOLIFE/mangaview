@@ -6,7 +6,7 @@
 // 添加到散图图集：文件夹里的文件（含子文件夹）也全部并入图集。拖放到窗口的三块区域不经过这里（drop.mjs）。
 import { extend } from '../core/lang.mjs';
 import { t, fmt } from '../core/locale.mjs';
-import { skipped } from '../core/sources.mjs';
+import { skipped } from '../core/scan.mjs';
 import { $, make, icon, notice, safe, setLabel } from '../ui/dom.mjs';
 import { onClosed } from '../ui/dialog.mjs';
 import { importAs, importPlace } from './import.mjs';

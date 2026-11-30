@@ -1,14 +1,13 @@
 // 启动装配：建立 ctx（各模块共用的上下文），按顺序安装各模块，载入书目并打开上次读的书。
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
-import { languageList } from './core/lang.mjs';
 import { natural } from './core/model.mjs';
 import { thumbs } from './core/store.mjs';
 import { source } from './core/sources.mjs';
-import { t, fmt, title, lang, langPref } from './core/locale.mjs';
+import { t, fmt, title, lang } from './core/locale.mjs';
 import { listeners, emit } from './core/events.mjs';
 import { expired, lostSources, probeAll } from './core/status.mjs';
-import { prefs, prefix, get, put, resetPrefs } from './core/prefs.mjs';
-import { books, persist, persistFields, pull, load } from './core/books.mjs';
+import { prefs, prefix, get, put } from './core/prefs.mjs';
+import { books, persist, load } from './core/books.mjs';
 import {
   main,
   shelf,
@@ -25,16 +24,18 @@ import {
 } from './ui/dom.mjs';
 import { confirm } from './ui/confirm.mjs';
 import { getThumb, saveThumb, makeThumb, installFrames } from './reader/thumbs.mjs';
-import { current, view, createView, select, step, readingList, readRatio, flush } from './reader/session.mjs';
-import { localize, toolsState, accessState, setLang, markProbed } from './reader/shell.mjs';
+import { current, view, createView, select, step, readingList, flush } from './reader/session.mjs';
+import { localize, accessState, markProbed } from './reader/shell.mjs';
 import { actions } from './reader/actions.mjs';
-import { showBar, bindBar } from './reader/toolbar.mjs';
-import { toStart, toEnd, atStart, atEnd } from './reader/tap.mjs';
+import { bindBar } from './reader/toolbar.mjs';
+import { atEnd } from './reader/tap.mjs';
+import { atEdge } from './reader/edge.mjs';
 import { refreshAll } from './shelf/refresh.mjs';
 import { remove } from './shelf/remove.mjs';
 import { install as prefsSync } from './core/prefs.mjs';
 import { install as bookStore } from './core/books.mjs';
 import { install as session } from './reader/session.mjs';
+import { install as bookEvents } from './reader/bookevents.mjs';
 import { install as readerShell } from './reader/shell.mjs';
 import { install as pageSort } from './reader/sort.mjs';
 import { install as sidePanel } from './reader/panel.mjs';
@@ -49,7 +50,7 @@ import { install as tapInput } from './reader/tap.mjs';
 import { install as keyInput } from './reader/keys.mjs';
 import { install as windows } from './core/windows.mjs';
 import { install as shelfUI } from './shelf/shelf.mjs';
-import { install as settingsPanel, toggle } from './panels/settings.mjs';
+import { install as settingsPanel } from './panels/settings.mjs';
 import { install as backup } from './panels/backup.mjs';
 import { install as fileCard } from './media/filecard.mjs';
 import { install as bookmarks } from './marks/bookmarks.mjs';
@@ -68,21 +69,6 @@ import { install as fileBar } from './reader/filebar.mjs';
 import { install as pictureInPicture } from './media/pip.mjs';
 import { install as pbfImport } from './marks/pbf.mjs';
 
-// 边缘触发区（像素），见下方 atEdge：顶、左、右三边同为 EDGE；底缘（总控栏）为 EDGE_BOTTOM，宽一些，容易唤出。
-// inset：顶缘从窗口控件覆盖区（--top）以下算起。box：按这个矩形（如画中画面板）而不是主窗口的四边算。
-// 指针在按钮、输入框、进度条等控件上时不算（靠边的控件如音频卡片的播放键、工具栏两端的按钮不被弹出的栏盖住）。
-const EDGE = 48,
-  EDGE_BOTTOM = 72,
-  CONTROLS = 'button, a[href], input, select, textarea, [role="slider"], .mv-tbox';
-const atEdge = (side, e, inset = 0, box = null) =>
-  !e.target?.closest?.(CONTROLS) &&
-  (side === 'left'
-    ? e.clientX - (box?.left ?? 0) < EDGE
-    : side === 'right'
-      ? (box?.right ?? innerWidth) - e.clientX <= EDGE
-      : side === 'top'
-        ? e.clientY - (box?.top ?? 0) - inset < EDGE
-        : (box?.bottom ?? innerHeight) - e.clientY <= EDGE_BOTTOM);
 localize();
 const ring = holdRing();
 createView();
@@ -96,21 +82,13 @@ const ctx = {
   select,
   step,
   readingList,
-  readRatio,
   persist,
-  persistFields,
-  pull,
   flush,
   // ---- 正文与阅读区外壳（reader/）
   view,
   main,
   shelf,
   source,
-  toolsState,
-  showBar: (open) => showBar(open),
-  toStart,
-  toEnd,
-  atStart,
   atEnd,
   atEdge,
   actions,
@@ -118,7 +96,6 @@ const ctx = {
   expired,
   lostSources,
   // ---- 刷新、删除（shelf/）
-  refreshAll,
   remove,
   // ---- 文案与界面小工具（core/locale.mjs、reader/shell.mjs、ui/dom.mjs）
   get lang() {
@@ -142,7 +119,6 @@ const ctx = {
   get,
   put,
   prefs,
-  resetPrefs,
   // ---- 存储与缩略图（core/store.mjs、reader/thumbs.mjs）
   thumbs,
   getThumb,
@@ -175,6 +151,7 @@ readerShell(ctx);
 pageSort();
 bookStore(ctx);
 session(ctx);
+bookEvents(ctx); // 须在其余模块之前：书目事件先到阅读区
 sidePanel(ctx);
 importer(ctx);
 filePick();
@@ -186,22 +163,8 @@ bindBar();
 dragScroll();
 tapInput(ctx);
 keyInput(ctx);
-// 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}；
+// 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}，各模块在 install 里登记到 ctx.settings；
 // 开关用 panels/settings.mjs 的 toggle 登记（偏好与条目一处完成）。
-ctx.settings.push({
-  id: 'lang',
-  group: 'general',
-  label: 'langLabel',
-  type: 'choice',
-  options: [
-    { value: '', label: 'langAuto' },
-    ...languageList.map((v) => ({ value: v, text: { en: 'English', zh: '中文', ja: '日本語', ko: '한국어' }[v] })),
-  ],
-  get: () => langPref() || '',
-  set: (v) => setLang(v),
-});
-toggle(ctx, { id: 'autoCheck', group: 'general', label: 'autoCheck' });
-toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
 await load();
 // 功能模块：各自导出 install(ctx)，按依赖顺序安装。
 windows(ctx);
@@ -232,7 +195,7 @@ select(books.get(get('last')) || books.values().next().value);
 accessState(true);
 (listeners.books ??= []).push(() => accessState(false));
 ctx.started = true;
-if (get('autoCheck', true)) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
+if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
 // 从旧版 v1（dist/）迁移过来时提示安装新版。
 try {
   if (sessionStorage.getItem(prefix + 'reset')) {

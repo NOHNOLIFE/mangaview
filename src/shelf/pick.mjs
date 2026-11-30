@@ -1,17 +1,10 @@
 // 文件 / 文件夹选择入口：系统选择框（showDirectoryPicker / showOpenFilePicker）与不支持时回退的 <input>。
 // choose 给添加对话框（add.mjs）选文件夹或文件，只返回待添加项（句柄或本次会话的 File），不扫描；
 // pick 给单本书重新指定文件夹，relocate 给散图图集定位原文件。
-import {
-  skipped,
-  fileGroups,
-  looseImages,
-  looseFiles,
-  reconnect,
-  settle,
-  isMerged,
-  isLoose,
-  mediaSizes,
-} from '../core/sources.mjs';
+import { skipped, fileGroups, looseImages, looseFiles } from '../core/scan.mjs';
+import { reconnect } from '../core/rebind.mjs';
+import { settle, isMerged, isLoose } from '../core/sources.mjs';
+import { mediaSizes } from '../core/loose.mjs';
 import { t } from '../core/locale.mjs';
 import { $, notice, safe } from '../ui/dom.mjs';
 import { arrange } from '../reader/sort.mjs';
