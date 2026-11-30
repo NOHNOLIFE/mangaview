@@ -229,7 +229,7 @@ try {
   // 悬停不跳转，点击才跳转（跨书）。
   const item = (b, n) => box(`#shelfmarks .sm-book:nth-child(${b}) .bm-item:nth-child(${n}) .bm-thumb`);
   await laid(10); // 打开列表后正文变窄重排，等位置稳定再比较
-  // 格子无缝拼接（同缩略图栏）：组占满列表宽度（到调宽手柄或滚动条），格子之间没有间距、没有圆角；组之间留空。260px 宽时是一列（格子不窄于 106px）。
+  // 格子无缝拼接（同缩略图栏）：组占满列表宽度（到调宽手柄或滚动条），格子之间没有间距、没有圆角；组之间留空。260px 宽时是两列（格子最小宽 106px，列表可用宽约 243px）。
   {
     const g = await js(`(()=>{const R=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];},
       s=[...document.querySelectorAll('#shelfmarks .sm-book')],l=document.querySelector('#shelfmarks .sm-list'),a=[...s[0].querySelectorAll('.bm-item')],
@@ -245,7 +245,10 @@ try {
       Math.abs(i1[0] - g.groups[0][0]) <= 0.5 && Math.abs(i1[1] - g.groups[0][1]) <= 0.5,
       'No padding: ' + JSON.stringify(g),
     );
-    assert.ok(Math.abs(i2[1] - i1[3]) <= 0.5 && i2[0] === i1[0], 'No gap between tiles: ' + JSON.stringify(g));
+    assert.ok(
+      Math.abs(i2[0] - i1[2]) <= 0.5 && i2[1] === i1[1],
+      'Two columns, no gap between tiles: ' + JSON.stringify(g),
+    );
     assert.ok(Math.abs(g.groups[1][1] - g.groups[0][3] - 6) <= 0.5, 'Space between books: ' + JSON.stringify(g));
   }
   // 最小宽度（与缩略图栏共用的 SIDE_MIN，123px）：拖到最窄正好是一列 106px 的格子（不被调宽手柄、滚动条挡住），再拖回 260px。
@@ -282,7 +285,7 @@ try {
     await wait(
       () =>
         js(
-          `(a=>a.length===2&&a[0].width>230)([...document.querySelectorAll('#shelfmarks .sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()))`,
+          `(a=>a.length===2&&a[0].top===a[1].top&&a[0].width>=106)([...document.querySelectorAll('#shelfmarks .sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()))`,
         ),
       'tiles laid out again at the wider width',
     );
