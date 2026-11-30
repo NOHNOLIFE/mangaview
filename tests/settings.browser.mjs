@@ -49,6 +49,11 @@ try {
   // 2. 设置面板：分节、语言切换、开关持久化。
   assert.equal(await openSettings(), true);
   assert.deepEqual(await headings(), ['Settings', 'General', 'Reading', 'Edge pop-ups', 'Data']);
+  assert.equal(
+    await js(`!!settings.querySelector('[data-id=autoplay]')`),
+    false,
+    'Autoplay is a control bar button, not a setting',
+  );
   assert.match(
     await js(`settings.querySelector('[data-id=bakNote]').textContent`),
     /not the original files or folder access/,

@@ -297,16 +297,14 @@ try {
     'controls back inline',
   );
 
-  // 自动播放默认关闭：没有设置过时，设置里的开关是关的。
+  // 自动播放默认关闭：没有设置过时，总控栏的开关是关的（开关在总控栏里，设置里没有这一项）。
   assert.equal(await js(`localStorage.getItem('mv2:autoplay')`), null);
-  await js(`document.querySelector('#bar [data-act="settings"]').click()`);
-  await wait(() => js(`!!document.querySelector('#settings [data-id="autoplay"] [role=switch]')`));
   assert.equal(
-    await js(`document.querySelector('#settings [data-id="autoplay"] [role=switch]').getAttribute('aria-checked')`),
+    await js(`document.querySelector('#controlbar [data-id="autoplay"]').getAttribute('aria-pressed')`),
     'false',
     'Autoplay is off by default',
   );
-  await js(`document.querySelector('#settings').close()`);
+  assert.equal(await js(`mvCtx.settings.some((s) => s.id === 'autoplay')`), false, 'No autoplay entry in the settings');
   // 打开自动播放后：重新打开后没有用户操作时不自动播放；有过操作后，滚动停稳就播放离视窗中心最近的视频，音频不会；手动开始的媒体离开视窗照常播放（后台播放）；手动暂停的不再自动播放。
   await js(`localStorage.setItem('mv2:autoplay','true')`);
   await cdp('Page.navigate', { url: 'about:blank' });
@@ -363,15 +361,12 @@ try {
     1,
     'Only one media plays in a window',
   );
-  await js(`document.querySelector('#bar [data-act="settings"]').click()`);
-  await wait(() => js(`!!document.querySelector('#settings [data-id="autoplay"] [role=switch]')`));
   assert.equal(
-    await js(`document.querySelector('#settings [data-id="autoplay"] .set-label').textContent`),
-    'Autoplay media',
+    await js(`document.querySelector('#controlbar [data-id="autoplay"]').title`),
+    'Autoplay: play a video when scrolling stops on it',
   );
-  await js(`document.querySelector('#settings [data-id="autoplay"] [role=switch]').click()`);
+  await js(`document.querySelector('#controlbar [data-id="autoplay"]').click()`);
   await wait(() => js(`localStorage.getItem('mv2:autoplay')==='false'`));
-  await js(`document.querySelector('#settings').close()`);
   for (const m of await js(`[...reader.querySelectorAll('video,audio')].map(m=>m.closest('.page').dataset.name)`))
     await js(`el(${JSON.stringify(m)})?.pause()`);
   assert.ok(await js(`toPage('04 song.wav')`));
