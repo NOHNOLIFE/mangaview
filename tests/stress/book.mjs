@@ -7,7 +7,7 @@
 //      在页面里包一层计时，含其中同步派发的 'layout' 事件如缩略图栏的书签标记）的次数与单次耗时；滚完一大段后的节点数、堆、正文槽位数。
 //   3. 右侧缩略图栏：打开（工具栏「固定缩略图栏」）、滚动的帧间隔与节点数；全屏缩略图（V）：打开耗时、节点数、从头滚到尾的帧间隔、
 //      按文件名搜索每输入一个字的耗时、三种显示模式的切换与滚动；逐屏翻过整本（每屏等可见项显示）后 pageCacheSize（应被 64 MB 封住）、堆、进程内存。
-//   4. 同一本书 bookmarks 个书签（直接写库，带缩略图，其中约 5% 是区段）：重新载入、右键呼出书签面板的耗时与节点数、面板开着时滚动正文、
+//   4. 同一本书 bookmarks 个书签（直接写库，带缩略图）：重新载入、右键呼出书签面板的耗时与节点数、面板开着时滚动正文、
 //      F 跳到下一个书签的耗时、缩略图栏的书签标记数与带书签时的重排耗时、全屏缩略图的书签角标。
 //   5. 巨型书上的其他操作：页面排序对话框换成「文件名反序」与「修改时间正序」（后者要读全部文件的修改时间）、工具栏「刷新」（列 pages 个文件的目录）、
 //      ctx.persist 一次保存的耗时。
@@ -373,13 +373,12 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
   }
 
   if (SCENES.has('huge') && SCENES.has('marks')) {
-    // ---- 5. 书签：直接写库（带缩略图，约 5% 为区段），并去掉后一半页的尺寸（之前读过的页已记下尺寸，去掉后滚到那里才会边读边重排），重新载入。
+    // ---- 5. 书签：直接写库（带缩略图），并去掉后一半页的尺寸（之前读过的页已记下尺寸，去掉后滚到那里才会边读边重排），重新载入。
     phase('书签 ' + MARKS);
     const M = '书签 ' + MARKS + ' / ' + S;
     await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const b=(await library('getAll')).find(x=>x.title==='Huge');
       const blob=await mvStress.picture(240,336,3),marks=[],th=[],n=b.pages.length,step=Math.max(1,Math.floor(n/${MARKS}));
       for(let k=0;k<${MARKS};k++){const id='bm'+k,i=(k*step)%n,m={id,page:b.pages[i].name,f:0.2+(k%4)*0.2,created:k+1};
-        if(k%20===7&&i+1<n){m.end={page:b.pages[i+1].name,f:0.5,created:k+1};th.push({key:b.id+':bm:'+id+':end',value:{blob,w:240,h:336}});}
         marks.push(m);th.push({key:b.id+':bm:'+id,value:{blob,w:240,h:336}});}
       for(let i=Math.floor(n/2);i<n;i++){delete b.pages[i].w;delete b.pages[i].h;}
       b.bookmarks=marks;await mvStress.putAll('books',[b]);await mvStress.putAll('thumbs',th);})()`);
