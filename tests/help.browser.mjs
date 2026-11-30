@@ -332,7 +332,7 @@ try {
     await js('[...document.querySelectorAll("#helpBody .hk-btn")].map(e=>[e.textContent,e.hasAttribute("data-tip")])'),
     [
       ['翻屏（左 / 右半屏），点媒体播放 / 暂停，拖动滚动（在媒体上横向拖动定位）', false],
-      ['滚动，中键自动滚动（媒体上：在播放器模式里播放）', false],
+      ['滚动，中键自动滚动（媒体上：播放器模式）', false],
       ['书签面板，横向拖动跳到上 / 下一条字幕', false],
     ],
   );

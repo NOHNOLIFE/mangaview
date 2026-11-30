@@ -7,10 +7,10 @@
 import { extend } from '../core/lang.mjs';
 extend({
   hkTipDeck: [
-    'Player mode (inside: Space, A D, ↑ ↓ Enter for the list, Q E; Esc or Z exits)',
-    '播放器模式（里面：空格、A D、↑ ↓ Enter 选播放列表、Q E；Esc 或 Z 退出）',
-    'プレーヤーモード（内部：スペース、A D、↑ ↓ Enter でリスト、Q E；Esc か Z で終了）',
-    '플레이어 모드 (안: 스페이스, A D, ↑ ↓ Enter 목록, Q E; Esc 또는 Z로 종료)',
+    'Player mode (inside: Space, A D, ↑ ↓ Enter, Q E; Esc or Z exits)',
+    '播放器模式（里面：空格、A D、↑ ↓ Enter、Q E；Esc 或 Z 退出）',
+    'プレーヤーモード（中：Space、A D、↑ ↓ Enter、Q E；Esc / Z で終了）',
+    '플레이어 모드 (안: Space, A D, ↑ ↓ Enter, Q E; Esc / Z 종료)',
   ],
   hkLeft: ['Left hand', '左手', '左手', '왼손'],
   hkRight: ['Right hand', '右手', '右手', '오른손'],
@@ -114,10 +114,10 @@ extend({
     '화면 넘기기 (왼쪽 / 오른쪽 절반), 미디어: 재생 / 일시 정지, 드래그: 스크롤 (미디어에서 가로 드래그: 위치 이동)',
   ],
   hkMouseW: [
-    'Scroll, middle click: auto-scroll (on media: play in player mode)',
-    '滚动，中键自动滚动（媒体上：在播放器模式里播放）',
-    'スクロール、中クリックで自動スクロール（メディア上：プレーヤーモードで再生）',
-    '스크롤, 가운데 클릭: 자동 스크롤 (미디어: 플레이어 모드에서 재생)',
+    'Scroll, middle click: auto-scroll (on media: player mode)',
+    '滚动，中键自动滚动（媒体上：播放器模式）',
+    'スクロール、中クリックで自動スクロール（メディア上：プレーヤーモード）',
+    '스크롤, 가운데 클릭: 자동 스크롤 (미디어: 플레이어 모드)',
   ],
   hkMouseR: [
     'Bookmark panel, drag sideways: previous / next subtitle',
