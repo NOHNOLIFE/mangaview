@@ -1,42 +1,69 @@
-// 画中画窗口的纯规则（media/deck.mjs、media/deckview.mjs、media/decklist.mjs 调用，tests/core/deck.test.mjs 覆盖）：入口的作用、
-// 窗口尺寸（归一化、打开时请求的尺寸）、播放列表的行（书名小标题），列表的宽度与能否停靠，
+// 播放器模式的纯规则（media/deck.mjs、media/deckview.mjs、media/decklist.mjs 调用，tests/core/deck.test.mjs 覆盖）：入口的作用、
+// 应用窗口的外框（进入时改成播放器的外框、退出时还原），播放列表的行（书名小标题），列表的宽度与能否停靠，
 // 「固定」的三段与切换时窗口尺寸的变化。
-// 入口（媒体功能面板的「画中画」、音频卡片上的同一个按钮、Z 键）按作用的文件与窗口的状态决定做什么（entry）：
-// - 视频、音频：它是当前曲目且画面已在画中画窗口里 → 'close' 关闭窗口；否则 'show'：它成为当前曲目、开始播放（已在播放的不中断），
-//   画面搬进窗口（没开就打开）；
-// - 图片或没有文件：窗口开着 → 'close'，否则 'open' 只打开窗口（不搬动现有曲目的画面）。
-// 入口按钮在 entry 为 'close' 时显示为按下（pressed）。
-// open：窗口开着；kind：作用的文件的类型；track：它是当前曲目；out：当前曲目的画面在画中画窗口里。
-export function entry({ open = false, kind = null, track = false, out = false } = {}) {
-  if (kind === 'video' || kind === 'audio') return open && track && out ? 'close' : 'show';
-  return open ? 'close' : 'open';
+// 入口（媒体功能面板的「播放器模式」、音频卡片上的同一个按钮、Z 键）按作用的文件与是否已在播放器模式决定做什么（entry）：
+// - 已在播放器模式 → 'exit' 退出；
+// - 否则视频、音频 → 'play'：成为当前曲目、开始播放（已在播放的不中断）并进入；图片或没有文件 → 'enter' 只进入。
+// 入口按钮在 entry 为 'exit' 时显示为按下（pressed）。on：已在播放器模式；kind：作用的文件的类型。
+export function entry({ on = false, kind = null } = {}) {
+  if (on) return 'exit';
+  return kind === 'video' || kind === 'audio' ? 'play' : 'enter';
 }
-// 窗口尺寸（内尺寸，CSS 像素）：布局类偏好 'deckWindow' 存 {width, height}，打开时作为 requestWindow 的宽高。
-// 归一化：不是正数的（没有记录、坏数据）用默认的 480×480；夹在 [WIN_MIN, max] 之内并取整，max 为屏幕的可用尺寸（没有时 WIN_MAX）。
-export const WIN = { width: 480, height: 480 },
-  WIN_MIN = { width: 200, height: 150 },
-  WIN_MAX = { width: 4096, height: 4096 };
-const positive = (n) =>
-  (typeof n === 'number' || (typeof n === 'string' && n.trim() !== '')) && +n > 0 && Number.isFinite(+n);
-export function winSize(v, max = WIN_MAX) {
-  if (!v || typeof v !== 'object' || !positive(v.width) || !positive(v.height)) return { ...WIN };
-  const fit = (n, lo, hi) => Math.round(Math.min(Math.max(lo, hi || lo), Math.max(lo, +n)));
+// ---- 应用窗口的外框（只在应用窗口里改，见 media/deck.mjs）：外框 {x, y, width, height}（屏幕坐标，CSS 像素，对应 screenX / screenY /
+// outerWidth / outerHeight），area 为当前屏幕的可用区域 {x, y, width, height}（screenArea 由 window.screen 取得）。
+// 播放器的外框存为布局类偏好 'deckWindow'（{x, y, width, height}）：没有记录（或坏数据）时大小为 FRAME、位置不动（用进入时窗口的位置）；
+// 一律夹在可用区域之内（大小不超过它，也不小于 FRAME_MIN）。
+export const FRAME = { width: 480, height: 540 },
+  FRAME_MIN = { width: 200, height: 150 };
+const num = (n) => (typeof n === 'number' || (typeof n === 'string' && n.trim() !== '')) && Number.isFinite(+n);
+const positive = (n) => num(n) && +n > 0;
+// 当前屏幕的可用区域：没有 availLeft / availTop（旧浏览器）时从 0 算起，什么都没有时 null（不夹）。
+export function screenArea(s) {
+  if (!s || !positive(s.availWidth) || !positive(s.availHeight)) return null;
   return {
-    width: fit(v.width, WIN_MIN.width, max?.width ?? WIN_MAX.width),
-    height: fit(v.height, WIN_MIN.height, max?.height ?? WIN_MAX.height),
+    x: num(s.availLeft) ? +s.availLeft : 0,
+    y: num(s.availTop) ? +s.availTop : 0,
+    width: +s.availWidth,
+    height: +s.availHeight,
   };
 }
-export const sameSize = (a, b) => !!a && !!b && a.width === b.width && a.height === b.height;
-// 打开时请求的尺寸。Chromium 的画中画位置缓存（picture_in_picture_bounds_cache，按标签页、同源）只在请求的内容尺寸与上次的请求完全相同
-// （或不指定尺寸）时沿用上次窗口的位置与大小，否则忘掉并按请求的尺寸、默认位置打开；页面不能指定位置（不允许 moveTo）。所以本标签页里
-// 每次都用同一个尺寸请求：session 为本标签页的记录 {ask: 第一次请求的尺寸, saved: 之后这里最后存下的尺寸}（sessionStorage，随刷新保留、
-// 关掉标签页即没有，与浏览器的缓存同寿命）；存档的尺寸仍是这里最后存的（没有被「还原默认设置」或别的窗口改掉）时沿用 ask，
-// 否则（新的标签页、存档变了）用存档的尺寸，并成为新的 ask。saved 为偏好里的尺寸（可为空），max 同 winSize。
-export function askSize(saved, session = null, max = WIN_MAX) {
-  const now = winSize(saved, max);
-  if (session?.ask && session.saved && sameSize(winSize(session.saved, max), now)) return winSize(session.ask, max);
-  return now;
+// 把外框夹进可用区域（大小取整、不超过区域也不小于 FRAME_MIN，位置让整个窗口都在区域里）；没有区域时只取整、保证最小大小。
+export function fitRect(r, area = null) {
+  const fit = (n, lo, hi) => Math.round(Math.min(Math.max(lo, hi ?? Infinity), Math.max(lo, +n)));
+  const width = fit(r.width, FRAME_MIN.width, area?.width),
+    height = fit(r.height, FRAME_MIN.height, area?.height),
+    at = (n, lo, size, room) => Math.round(area ? Math.min(Math.max(+n, lo), lo + Math.max(0, room - size)) : +n);
+  return {
+    x: at(r.x, area?.x, width, area?.width),
+    y: at(r.y, area?.y, height, area?.height),
+    width,
+    height,
+  };
 }
+// 进入播放器模式时窗口要变成的外框：saved 为偏好里的记录，cur 为窗口现在的外框。
+export function deckRect(saved, cur, area = null) {
+  const s = saved && typeof saved === 'object' ? saved : {},
+    sized = positive(s.width) && positive(s.height),
+    placed = num(s.x) && num(s.y);
+  return fitRect(
+    {
+      x: placed ? +s.x : cur.x,
+      y: placed ? +s.y : cur.y,
+      width: sized ? +s.width : FRAME.width,
+      height: sized ? +s.height : FRAME.height,
+    },
+    area,
+  );
+}
+// 退出时还原进入前的外框：记录（sessionStorage 里的）读不出来时为 null（不动窗口）。
+export function backRect(v, area = null) {
+  if (!v || typeof v !== 'object' || ![v.x, v.y].every(num) || ![v.width, v.height].every(positive)) return null;
+  return fitRect(v, area);
+}
+export const sameRect = (a, b) =>
+  !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+// 窗口是否最大化（外框铺满可用区域，允许几像素的出入）：最大化与全屏时不改窗口。
+export const maximized = (cur, area) => !!area && cur.width >= area.width - 8 && cur.height >= area.height - 8;
 // 播放列表的行：列表跨多本书时，每段连续的同一本书的项前加一行书名小标题（与项同样的行高，虚拟列表按行计算）；只有一本书时不加。
 // items 为列表的项（项的 book 为它所在的书）。返回 {rows, at}：rows 为 {head: 书} 或 {item: 项, i: 项的序号}，at[i] 为第 i 项所在的行号。
 export function listRows(items) {

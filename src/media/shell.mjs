@@ -76,9 +76,7 @@ export function install(ctx, S) {
       hop: false, // 播放列表或自动滚动自动切到的，播不了即跳过（driver.mjs claim、player.mjs fail）
       _line: null, // 进度条自己的时间轴的缓存（seekbar.mjs lineOf）
       posEvery: 0, // 播放中定时记位置的定时器（player.mjs）
-      away: null, // 画面在外部容器时页内的占位按钮（stage.mjs）
       screen: null, // 画面在外部容器时的 .mv-screen（stage.mjs）
-      stillAt: 0, // 占位底下那一帧的序号（stage.mjs still）
       lifted: false, // 全屏时临时挂在阅读区里（stage.mjs lift）
       subs: null, // 字幕容器 .mv-subs（下面建；subtitles.mjs 读写）
       big: null, // 未选中时中央的大播放键（下面建）

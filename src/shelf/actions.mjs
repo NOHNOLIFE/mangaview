@@ -1,6 +1,6 @@
 // 书卡片上的操作按钮。卡片上固定五个位置：置顶（sort.mjs 的 S.toTop）、编辑标签（源文件夹找不到时为「恢复」）、移到书库 / 书架、
 // 评分（rating.mjs）、更多（⋯）；已失效的书：置顶、恢复、（空位）、评分、更多。按钮位置不随状态移动；卡片窄时五个按钮一起等量收窄。
-// 含视频、音频的书（未失效、浏览器支持画中画时）另有「影音文件添加到画中画播放列表」：在这一行按钮下方、靠右（不挤占固定位置），
+// 含视频、音频的书（未失效时）另有「影音文件添加到播放列表」：在这一行按钮下方、靠右（不挤占固定位置），
 // 点击把整本书的视频、音频追加到播放列表（ctx.media.queue.addBook：不替换、不播放），提示追加了几项（都已在列表里时也提示）。
 // 「更多」菜单（书架里共用一个弹出层 #cardMenu，经 ui/hoverpop.mjs 的 sharedPop：悬停、键盘聚焦或点击即在按钮上方弹出，移开稍等收起；
 // 弹出时按书生成菜单项）：重命名、设置封面、复制书名、删除（危险色，排最后，remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
@@ -100,8 +100,8 @@ export function install(ctx, S) {
   $('books').addEventListener('scroll', () => close(false), { passive: true });
   shelf.addEventListener('close', () => close(false));
   rating(ctx, S);
-  // 「添加到播放列表」：含视频、音频、未失效，且浏览器支持画中画（播放列表在画中画窗口里）。
-  const queueable = (b, ex) => !ex && !!ctx.deck?.supported && ['video', 'audio'].some((k) => kindsOf(b).has(k));
+  // 「添加到播放列表」：含视频、音频、未失效（播放列表在播放器面板里）。
+  const queueable = (b, ex) => !ex && ['video', 'audio'].some((k) => kindsOf(b).has(k));
   // 卡片上的按钮与批量操作菜单（bulk.mjs）共用：按给出的顺序逐本追加，提示一共追加了几项。
   function addToQueue(list) {
     let n = 0;

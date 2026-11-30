@@ -115,7 +115,7 @@ try {
     s.row.bottom <= s.zones.top + 1 && Math.abs(s.row.width - s.zones.width) < 1,
     'File row above the three zones, same width',
   );
-  // 图片：文件名在行的正中（不带扩展名，完整路径在提示），右端三个按钮：添加书签、标记范围、设置为封面；没有播放行，没有固定、画中画、全屏。
+  // 图片：文件名在行的正中（不带扩展名，完整路径在提示），右端三个按钮：添加书签、标记范围、设置为封面；没有播放行，没有固定、播放器模式、全屏。
   assert.deepEqual([s.name, s.title], ['01', '01.svg']);
   assert.deepEqual([s.headShown, s.lineShown], [true, false], 'The name row, not the playback row');
   assert.equal(s.head.height, 44, 'One row of 44px');
@@ -139,7 +139,7 @@ try {
       `!!filebar.querySelector('.fb-head [data-slot="subs"],.fb-head [data-slot="full"],.fb-head [data-slot="deck"],[data-head]')`,
     ),
     false,
-    'No subtitles, fullscreen, picture-in-picture or pin button in the row',
+    'No subtitles, fullscreen, player mode or pin button in the row',
   );
   assert.equal(await js('mvCtx.fileBar.addHead'), undefined, 'The title-row registry is gone');
   // 标记范围的按钮用普通颜色（与添加书签相同）；有前置标记时图标的左半边才是 --virt（见 range 测试）。
@@ -311,7 +311,7 @@ try {
   }
   await reshow();
 
-  // ---- 音频：播放行（没有按钮）；面板里全屏、封面、字幕变暗占位（不移除）；卡片自己的控件保留并与文件行同步（另有画中画按钮）；卡片上没有字幕按钮；未选中时卡片连同小图压暗（不变）。
+  // ---- 音频：播放行（没有按钮）；面板里全屏、封面、字幕变暗占位（不移除）；卡片自己的控件保留并与文件行同步（另有播放器模式按钮）；卡片上没有字幕按钮；未选中时卡片连同小图压暗（不变）。
   s = await js('fb()');
   assert.deepEqual([s.headShown, s.lineShown], [false, true], 'Playback row for audio');
   assert.equal(s.name, '03 song');
@@ -340,7 +340,7 @@ try {
   assert.deepEqual(
     await js(`[...node('03 song.wav').querySelectorAll('.mv-card [data-control]')].map(e=>e.dataset.control)`),
     ['bookmark', 'section', 'deck'],
-    'Card buttons: bookmark, section and picture-in-picture',
+    'Card buttons: bookmark, section and player mode',
   );
   assert.equal(await js(`node('03 song.wav').querySelector('.mv-head .mid-name').textContent`), '03 song');
   assert.equal(
@@ -646,14 +646,14 @@ try {
   await js('frame().then(frame)');
   await showBar();
 
-  // ---- 标题行没有「固定」「画中画」「全屏」，没有「⋯」，也没有 addHead 登记接口。
+  // ---- 标题行没有「固定」「播放器模式」「全屏」，没有「⋯」，也没有 addHead 登记接口。
   assert.equal(
     await js(`!!filebar.querySelector('.fb-more,[data-head],.fb-head-tools .fb-pin')`),
     false,
     'No ⋯, no registered title-row buttons',
   );
 
-  // ---- 文件名：视频、音频的文件名在面板头部、是跟随按钮（与画中画的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，文件名旁有图钉，
+  // ---- 文件名：视频、音频的文件名在面板头部、是跟随按钮（与播放器面板的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，文件名旁有图钉，
   // aria-pressed 表示跟随开着，提示写「跟随：开 / 关」再加完整路径；点击或 Enter 开 / 关，打开的那一刻主窗口定位到这个文件（不中断播放）。
   // 图片的文件名是文件行里的普通文字（可选中、不可点）。
   const nameLook = () =>
@@ -731,7 +731,7 @@ try {
   await js(`el(${JSON.stringify(LONG)}).pause()`);
 
   t.pass(
-    'file row above the control bar zones, one row of 44px for every kind (image: centred name without extension with the full path in the tooltip, bookmark / section / cover at the right end; video and audio: round play button, progress bar, time; no pin, picture-in-picture, fullscreen or registry in the row), media panel opened by hovering the play button or the time (subtitles menu does not close it, dimmed buttons stay for audio and unplayable media, bookmark, fullscreen, the name button toggles follow), section button in the normal colour, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the panel and hold D on the selected media, dimming (videos off the reading focus darker, the focused one as before with its big play button filled in (accent disc, dark triangle), hovering changes nothing, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump lands without selecting (Space plays it), video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, one row without overflow at 1280–200px (the progress bar gives way, the time goes last, an image name is cut in the middle, the panel fits the bar), no updates while hidden',
+    'file row above the control bar zones, one row of 44px for every kind (image: centred name without extension with the full path in the tooltip, bookmark / section / cover at the right end; video and audio: round play button, progress bar, time; no pin, player mode, fullscreen or registry in the row), media panel opened by hovering the play button or the time (subtitles menu does not close it, dimmed buttons stay for audio and unplayable media, bookmark, fullscreen, the name button toggles follow), section button in the normal colour, current file = the selected media (playing or paused, in view or not) else the centre page, bookmark from the panel and hold D on the selected media, dimming (videos off the reading focus darker, the focused one as before with its big play button filled in (accent disc, dark triangle), hovering changes nothing, selected not dimmed), stepped bars for audio without subtitles (playing / paused / reduced motion), rewind / fast-forward on the time (click 2 s, hold like A / D, keyboard), unplayable media, set as cover, bookmark jump lands without selecting (Space plays it), video fullscreen centred and covering the window (also a tall video with docked thumbnails) and back to the reading position, one row without overflow at 1280–200px (the progress bar gives way, the time goes last, an image name is cut in the middle, the panel fits the bar), no updates while hidden',
   );
 } finally {
   await t.close();

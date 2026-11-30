@@ -369,7 +369,7 @@ await browserTest(
       `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:300px;height:200px';document.body.append(box);mvCtx.media.stage.take(box)`,
     );
     await wait(async () => (await wave()) === 'still', 'stops while in picture-in-picture');
-    await js(`mvCtx.media.stage.back();box.remove()`);
+    await js(`mvCtx.media.stage.drop();box.remove()`);
     await wait(async () => /^(live|random)$/.test(await wave()), 'moves again back in the page');
     // 取不到真实音频（captureStream 抛错）：退回随机波形，照常出声播放。
     await js(`HTMLMediaElement.prototype.captureStream=function(){throw Error('no capture');}`);

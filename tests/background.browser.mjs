@@ -162,7 +162,7 @@ try {
   await showBar();
   await wait(async () => (await fbName()) === '05 b', 'file bar back to the centre page');
 
-  // ---- 画面交给外部容器（ctx.media.stage，画中画窗口用）：搬动不重新加载、不中断；页内显示占位，点占位收回。
+  // ---- 画面交给外部容器（ctx.media.stage，播放器面板用）：搬动不重新加载、不中断；drop 收回页内。
   await js(
     `window.box=document.createElement('div');box.id='testStage';box.style.cssText='position:fixed;right:0;top:0;width:320px;height:200px;z-index:50;background:#222';document.body.append(box)`,
   );
@@ -173,42 +173,38 @@ try {
   await js(`mvCtx.media.stage.take(box)`);
   assert.deepEqual(
     await js(
-      `(()=>{const s=box.querySelector('.mv-screen.audio'),n=node('02 song.wav');return [mvCtx.media.stage.where(),s?.querySelector('audio')?.dataset.mark,!!s?.querySelector('.mv-subs'),!!n.querySelector('.mv-card>.mv-away'),n.classList.contains('mv-out'),elOf('02 song.wav').paused,loads,mvCtx.media.stage.screen()===s];})()`,
+      `(()=>{const s=box.querySelector('.mv-screen.audio'),n=node('02 song.wav');return [mvCtx.media.stage.where(),s?.querySelector('audio')?.dataset.mark,!!s?.querySelector('.mv-subs'),n.classList.contains('mv-out'),elOf('02 song.wav').paused,loads,mvCtx.media.stage.screen()===s];})()`,
     ),
-    ['out', 's2', true, true, true, false, 0, true],
-    'Audio handed to the container with its subtitles area; a placeholder in the card',
+    ['out', 's2', true, true, false, 0, true],
+    'Audio handed to the container with its subtitles area',
   );
-  await shot('background-away-audio');
-  await tap('#reader .page[data-name="02 song.wav"] .mv-away');
-  await wait(() => js(`mvCtx.media.stage.where()==='page'`), 'the placeholder brings it back');
+  await js(`mvCtx.media.stage.drop()`);
   assert.deepEqual(
     await js(
-      `(()=>{const n=node('02 song.wav');return [n.querySelector('audio')?.dataset.mark,!!n.querySelector('.mv-card>.mv-subs'),!!n.querySelector('.mv-away'),!box.children.length,elOf('02 song.wav').paused,loads];})()`,
+      `(()=>{const n=node('02 song.wav');return [n.querySelector('audio')?.dataset.mark,!!n.querySelector('.mv-card>.mv-subs'),!box.children.length,elOf('02 song.wav').paused,loads];})()`,
     ),
-    ['s2', true, false, true, false, 0],
+    ['s2', true, true, false, 0],
     'Back in the page: same element, still playing',
   );
-  // 视频：占位盖住画面；列表内切换（下一项）时画面留在外部容器里。
+  // 视频：交给容器后，列表内切换（下一项）时画面留在容器里。
   assert.ok(await js(`toPage('04 clip.webm')`));
   await tap('#reader .page[data-name="04 clip.webm"]');
   await wait(() => js(`track()==='04 clip.webm'&&!elOf('04 clip.webm').paused`), 'clip plays');
   await js(`mvCtx.media.stage.take(box)`);
-  const away = await js(
-    `(()=>{const n=node('04 clip.webm'),a=n.querySelector(':scope>.mv-away'),r=a.getBoundingClientRect(),q=n.getBoundingClientRect();return {cover:[r.left,r.top,r.width,r.height].map(Math.round).join()===[q.left,q.top,q.width,q.height].map(Math.round).join(),inBox:box.querySelector('.mv-screen.video>video')===elOf('04 clip.webm'),text:a.textContent,playing:!elOf('04 clip.webm').paused};})()`,
-  );
   assert.deepEqual(
-    away,
-    { cover: true, inBox: true, text: 'Playing in picture-in-pictureClick to show it here', playing: true },
-    'Video handed out; the placeholder covers the picture',
+    await js(
+      `({inBox:box.querySelector('.mv-screen.video>video')===elOf('04 clip.webm'),playing:!elOf('04 clip.webm').paused})`,
+    ),
+    { inBox: true, playing: true },
+    'Video handed out and still playing',
   );
-  await shot('background-away-video');
   await js(`mvCtx.media.queue.next()`);
   await wait(() => js(`track()==='05 b.wav'`), 'next item');
   assert.deepEqual(
     await js(
-      `[!!box.querySelector('.mv-screen.audio>audio'),!box.querySelector('video'),node('04 clip.webm').querySelector(':scope>video')===elOf('04 clip.webm')||!P('04 clip.webm'),!node('04 clip.webm').querySelector('.mv-away')]`,
+      `[!!box.querySelector('.mv-screen.audio>audio'),!box.querySelector('video'),node('04 clip.webm').querySelector(':scope>video')===elOf('04 clip.webm')||!P('04 clip.webm')]`,
     ),
-    [true, true, true, true],
+    [true, true, true],
     'Switching within the list keeps the picture outside; the previous one goes back',
   );
   await js(`mvCtx.media.stage.drop()`);

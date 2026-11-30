@@ -13,7 +13,7 @@
 //      ctx.persist 一次保存的耗时。
 //   6. 媒体书：media 个短 WAV（复用同一个 Blob）+ 12 个短 WebM（生成一个、复用），经添加入口导入；整本滚一遍期间持有源（对象 URL / src）的媒体元素数量、
 //      播放器总数、堆与进程内存前后，滚完后堆里还活着的 audio 元素（Runtime.queryObjects）、window 上的 keydown 监听数与一次无关按键的处理耗时；
-//      全屏缩略图滚到第一个视频所在的行后生成的视频画面数与可见视频数；Z 打开画中画（播放列表 media+12 项）的耗时、列表渲染的行数与滚动帧间隔。
+//      全屏缩略图滚到第一个视频所在的行后生成的视频画面数与可见视频数；Z 进入播放器模式（播放列表 media+12 项）的耗时、列表渲染的行数与滚动帧间隔。
 //   7. 单个大文件：OPFS 里分块写一个 bigmb MB 的 WAV，作为一本书导入；不打开任何书重新载入作基线，再打开这本书：读到元数据的耗时、播放 / 定位的耗时与
 //      进程内存增量（应远小于文件大小）。
 // 参数（--键=值）：pages=20000、bookmarks=2000、media=2000、bigmb=512；scenes=huge,marks,ops,media,big（逗号分隔，marks / ops 依赖 huge）；
@@ -590,33 +590,32 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     );
     await esc();
     await until(() => js('!overview.open'), 'overview closes', 30000);
-    // 画中画：Z（真实按键，带用户手势）
+    // 播放器模式：Z（真实按键）
     await js('reader.focus()');
     let deck = null;
     try {
       deck = await real(
-        `mvCtx.deck.window()&&mvCtx.deck.window().document.querySelectorAll('.deck-item').length>0`,
+        `mvCtx.deck.on&&document.querySelectorAll('#deckLayer .deck-item').length>0`,
         () => key('z'),
         500,
       );
     } catch (e) {
-      row(D, 'Z 打开画中画', '未打开', '', String(e.message).slice(0, 80));
+      row(D, 'Z 进入播放器模式', '未进入', '', String(e.message).slice(0, 80));
     }
     if (deck) {
-      fr(D, 'Z 打开画中画', deck, '按键到列表行出现 ' + deck.out + 'ms');
-      const pl =
-        await js(`(async()=>{const W=mvCtx.deck.window(),d=W.document,tr=mvCtx.media.track();if(tr)mvCtx.player.api.pause(tr);
-        const l=d.querySelector('.deck-list');const r=await mvStress.scroll(l,{steps:300,step:96});
-        return {r,items:mvCtx.media.queue.items().length,rows:d.querySelectorAll('.deck-item').length,nodes:d.getElementsByTagName('*').length,h:l.scrollHeight,ch:l.clientHeight};})()`);
+      fr(D, 'Z 进入播放器模式', deck, '按键到列表行出现 ' + deck.out + 'ms');
+      const pl = await js(`(async()=>{const d=document,tr=mvCtx.media.track();if(tr)mvCtx.player.api.pause(tr);
+        const l=d.querySelector('#deckLayer .deck-list');const r=await mvStress.scroll(l,{steps:300,step:96});
+        return {r,items:mvCtx.media.queue.items().length,rows:d.querySelectorAll('#deckLayer .deck-item').length,nodes:d.querySelector('#deckLayer').getElementsByTagName('*').length,h:l.scrollHeight,ch:l.clientHeight};})()`);
       row(
         D,
-        '画中画播放列表项',
+        '播放器的播放列表项',
         pl.items,
         '项',
         '渲染 ' + pl.rows + ' 行；窗口文档节点 ' + pl.nodes + '；列表高 ' + pl.h + 'px，可视 ' + pl.ch + 'px',
       );
-      fr(D, '画中画列表滚动（300 帧 × 96px）', pl.r);
-      await js('mvCtx.deck.close()');
+      fr(D, '播放器列表滚动（300 帧 × 96px）', pl.r);
+      await js('mvCtx.deck.exit()');
     }
     await js('{const tr=mvCtx.media.track();if(tr)mvCtx.player.api.pause(tr);}');
     await mem(D, '结束时');

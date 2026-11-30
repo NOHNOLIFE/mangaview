@@ -7,10 +7,10 @@
 import { extend } from '../core/lang.mjs';
 extend({
   hkTipDeck: [
-    'Picture-in-picture (inside: Space, A D, ↑ ↓ Enter for the list, Q E)',
-    '画中画（窗口内：空格、A D、↑ ↓ Enter 选播放列表、Q E）',
-    'ピクチャーインピクチャー（内部：スペース、A D、↑ ↓ Enter でリスト、Q E）',
-    'PIP 화면 (창 안: 스페이스, A D, ↑ ↓ Enter 목록, Q E)',
+    'Player mode (inside: Space, A D, ↑ ↓ Enter for the list, Q E; Esc or Z exits)',
+    '播放器模式（里面：空格、A D、↑ ↓ Enter 选播放列表、Q E；Esc 或 Z 退出）',
+    'プレーヤーモード（内部：スペース、A D、↑ ↓ Enter でリスト、Q E；Esc か Z で終了）',
+    '플레이어 모드 (안: 스페이스, A D, ↑ ↓ Enter 목록, Q E; Esc 또는 Z로 종료)',
   ],
   hkLeft: ['Left hand', '左手', '左手', '왼손'],
   hkRight: ['Right hand', '右手', '右手', '오른손'],
@@ -114,10 +114,10 @@ extend({
     '화면 넘기기 (왼쪽 / 오른쪽 절반), 미디어: 재생 / 일시 정지, 드래그: 스크롤 (미디어에서 가로 드래그: 위치 이동)',
   ],
   hkMouseW: [
-    'Scroll, middle click: auto-scroll (on media: picture-in-picture)',
-    '滚动，中键自动滚动（媒体上：画中画播放）',
-    'スクロール、中クリックで自動スクロール（メディア上：PiP 再生）',
-    '스크롤, 가운데 클릭: 자동 스크롤 (미디어: PIP 재생)',
+    'Scroll, middle click: auto-scroll (on media: play in player mode)',
+    '滚动，中键自动滚动（媒体上：在播放器模式里播放）',
+    'スクロール、中クリックで自動スクロール（メディア上：プレーヤーモードで再生）',
+    '스크롤, 가운데 클릭: 자동 스크롤 (미디어: 플레이어 모드에서 재생)',
   ],
   hkMouseR: [
     'Bookmark panel, drag sideways: previous / next subtitle',
@@ -205,7 +205,7 @@ export const ZONES = [
 // 功能类别（图例按这个顺序；颜色在 help.css 的 [data-cat]，与长按、Shift 两种强调色及彼此明显区分）。
 export const CATS = [
   { id: 'nav', name: 'hkCatNav' }, // 滚动、翻屏、书首 / 书尾、切书
-  { id: 'media', name: 'hkCatMedia' }, // 播放、音量、切换媒体、画中画
+  { id: 'media', name: 'hkCatMedia' }, // 播放、音量、切换媒体、播放器模式
   { id: 'mark', name: 'bookmarks' }, // 书签的跳转、添加、重命名
   { id: 'view', name: 'hkCatView' }, // 书架、全屏书签 / 缩略图、工具栏与总控栏、Esc
   { id: 'del', name: 'hkCatDel' }, // 删除记录

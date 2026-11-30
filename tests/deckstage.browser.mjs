@@ -1,12 +1,10 @@
-// 画中画面板的内容区与主窗口的画面是同一套交互（src/media/surface.mjs）、同一个提示浮层（src/media/hud.mjs）：
-// 单击播放 / 暂停（按钮、占位的「在画中画显示」除外，拖动之后不算），横向拖动定位（字幕上也是），右键横向拖动跳字幕与主窗口同一方向（向左下一条），竖向拖动什么也不做；
+// 播放器面板的内容区与主窗口的画面是同一套交互（src/media/surface.mjs）、同一个提示浮层（src/media/hud.mjs）：
+// 单击播放 / 暂停（按钮除外，拖动之后不算），横向拖动定位（字幕上也是），右键横向拖动跳字幕与主窗口同一方向（向左下一条），竖向拖动什么也不做；
 // 面板里的操作（内容区拖动、窗口里的按键、时间处的快退 / 快进）提示都显示在面板里，样式与主窗口的相同、随内容区缩放；
-// 音频没有字幕时画中画里不显示音柱（页内音频卡片的不变）；字幕加大、离底部 max(20px, 8%)，浮出的功能栏盖住时让到它上面；
+// 音频没有字幕时面板里不显示音柱（页内音频卡片的不变）；字幕加大、离底部 max(20px, 8%)，浮出的功能栏盖住时让到它上面；
 // 内容区上转滚轮调音量（每格 5%），提示在面板里。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { openBrowser } from './harness.mjs';
 
 const t = await openBrowser({
@@ -17,7 +15,7 @@ const t = await openBrowser({
   lang: 'en-US',
   open: false,
 });
-const { port, cdp, js, wait, delay, shot, click, tap, origin } = t;
+const { cdp, js, wait, delay, shot, click, tap, origin } = t;
 try {
   const key = async (key, code, vk, opts = {}) => {
     const text = key.length === 1 ? key : undefined;
@@ -53,9 +51,6 @@ try {
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
-    window.W=()=>mvCtx.deck.window();window.D=()=>W()?.document??null;
-    window.pq=s=>D()?.querySelector(s)??null;
-    window.pkey=(key,code,type='keydown')=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true}));
     window.mainHud=()=>document.querySelector('body>.mv-hud');
     window.hudOf=root=>{const h=root.querySelector('.deck-stage>.mv-hud');return h&&!h.hidden?h.querySelector('.mv-hud-text').textContent:null;};`);
   const mouse = (type, x, y, button = 'left') =>
@@ -70,7 +65,7 @@ try {
   const at = (name, t) => wait(() => js(`Math.abs(elOf('${name}').currentTime-${t})<0.05`), name + ' at ' + t);
   const paused = (name) => js(`elOf('${name}').paused`);
 
-  // ---- 面板装进普通容器（无头模式下画中画窗口的大小不受控制，布局与真实鼠标在这里断言），当前曲目是视频，暂停在 1 秒。
+  // ---- 面板装进普通容器（尺寸可控，布局与真实鼠标在这里断言），当前曲目是视频，暂停在 1 秒。
   assert.ok(await js(`toPage('${CLIP}')`));
   await tap(`#reader .page[data-name="${CLIP}"]`);
   await wait(() => js(`track()==='${CLIP}'&&!elOf('${CLIP}').paused`), 'clip plays');
@@ -222,7 +217,7 @@ try {
   );
   await at(CLIP, 4);
 
-  // ---- 音频：没有字幕可显示时画中画里不显示音柱（字幕区空着）；单击整个内容区（图上）播放 / 暂停。
+  // ---- 音频：没有字幕可显示时面板里不显示音柱（字幕区空着）；单击整个内容区（图上）播放 / 暂停。
   await js(`(()=>{const q=mvCtx.media.queue;q.play(q.items().find(i=>i.page.name==='${SONG}'));})()`);
   await wait(
     () => js(`track()==='${SONG}'&&!!box.querySelector('.deck-screen audio')&&!elOf('${SONG}').paused`),
@@ -262,13 +257,10 @@ try {
   await click(...B(240, 120));
   await wait(() => paused(SONG), 'and pauses');
 
-  // ---- 画面收回页内：页内音频卡片的音柱不变（窄柱、没有底色）；占位上的「在画中画显示」只把画面收进来、不播放，占位的其余地方单击播放 / 暂停。
+  // ---- 画面收回页内（退出播放器模式、注销容器）：页内音频卡片的音柱不变（窄柱、没有底色）。
   assert.ok(await js(`toPage('${SONG}')`));
-  await js(`mvCtx.media.stage.back()`);
-  await wait(
-    () => js(`!box.querySelector('.deck-idle').hidden&&!!node('${SONG}').querySelector('.mv-card .mv-bars')`),
-    'back in the page',
-  );
+  await js(`mvCtx.media.stage.drop()`);
+  await wait(() => js(`!!node('${SONG}').querySelector('.mv-card .mv-bars')`), 'back in the page');
   assert.deepEqual(
     await js(
       `(()=>{const b=node('${SONG}').querySelector('.mv-bars'),c=getComputedStyle(b);return [c.display,c.backgroundColor,Math.round(b.querySelector('i').getBoundingClientRect().width)];})()`,
@@ -276,135 +268,9 @@ try {
     ['flex', 'rgba(0, 0, 0, 0)', 6],
     'The audio card keeps its bars',
   );
-  const show = await js(
-    `(()=>{const r=box.querySelector('.deck-show').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
-  );
-  await click(...show);
-  await wait(() => js(`mvCtx.media.stage.where()==='out'&&!!box.querySelector('.deck-screen audio')`), 'shown here');
-  await delay(200);
-  assert.equal(await paused(SONG), true, 'The button only moves the picture');
-  await js(`mvCtx.media.stage.back()`);
-  await wait(() => js(`!box.querySelector('.deck-idle').hidden`), 'placeholder');
-  await click(...B(240, 40));
-  await wait(async () => !(await paused(SONG)), 'a click on the placeholder plays');
-  await js(`mvCtx.media.queue.toggle()`);
-  await wait(() => paused(SONG), 'paused again');
   await js(`view.destroy();box.remove()`);
-
-  // ---- 真实的画中画窗口：窗口里的按键（← →、Q / E）、时间处的按钮、单击内容区；提示都显示在窗口里，不在主窗口。
-  const deckTarget = async () => {
-    const t = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
-      (x) => x.type === 'page' && x.url === 'about:blank',
-    );
-    const w = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => w.addEventListener('open', r, { once: true }));
-    let n = 0;
-    const back = new Map();
-    w.onmessage = ({ data }) => {
-      const m = JSON.parse(data);
-      if (m.id && back.has(m.id)) {
-        back.get(m.id)(m.result);
-        back.delete(m.id);
-      }
-    };
-    const send = (method, params = {}) =>
-      new Promise((r) => {
-        back.set(++n, r);
-        w.send(JSON.stringify({ id: n, method, params }));
-      });
-    return { send, close: () => w.close() };
-  };
-  await js('reader.focus()');
-  await key('z', 'KeyZ', 90);
-  await wait(() => js(`!!pq('.deck-screen audio')&&!elOf('${SONG}').paused`), 'song in the window');
-  await js(`mvCtx.media.queue.toggle()`);
-  await wait(() => paused(SONG), 'paused in the window');
-  await js(`elOf('${SONG}').currentTime=1`);
-  await at(SONG, 1);
-  await js(`pkey('ArrowRight','ArrowRight');pkey('ArrowRight','ArrowRight','keyup')`);
-  assert.deepEqual(
-    [await js('hudOf(D())'), await js('mainHud().hidden')],
-    ['+0:02 → 0:03', true],
-    '→ hint in the window',
-  );
-  await at(SONG, 3);
-  const vol = await js('mvCtx.media.volume');
-  await js(`pkey('q','KeyQ')`);
-  assert.deepEqual(
-    await js(
-      `[hudOf(D()),pq('.deck-stage>.mv-hud .mv-hud-bar').hidden,pq('.deck-stage>.mv-hud .mv-hud-bar').style.getPropertyValue('--v'),mainHud().hidden]`,
-    ),
-    [Math.round((vol - 0.05) * 100) + '%', false, String(Math.round((vol - 0.05) * 100) / 100), true],
-    'Q: the volume hint with its bar in the window',
-  );
-  await js(`pkey('e','KeyE')`);
-  await js(`pq('.deck-time .mv-step[data-d="-1"]').click()`);
-  assert.deepEqual(
-    [await js('hudOf(D())'), await js('mainHud().hidden')],
-    ['−0:02 → 0:01', true],
-    'Time buttons in the window',
-  );
-  await at(SONG, 1);
-  // 真实鼠标在窗口里单击内容区：播放，再单击暂停。
-  const deck = await deckTarget();
-  const mid = await js(
-    `(()=>{const r=pq('.deck-stage').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height*0.3];})()`,
-  );
-  const pclick = async ([x, y]) => {
-    await deck.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    for (const type of ['mousePressed', 'mouseReleased'])
-      await deck.send('Input.dispatchMouseEvent', {
-        type,
-        x,
-        y,
-        button: 'left',
-        buttons: type === 'mousePressed' ? 1 : 0,
-        clickCount: 1,
-      });
-  };
-  await pclick(mid);
-  await wait(async () => !(await paused(SONG)), 'a click in the window plays');
-  if (process.env.MV_SHOTS) {
-    await js(`pkey('ArrowRight','ArrowRight');pkey('ArrowRight','ArrowRight','keyup')`);
-    const { data } = await deck.send('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, 'deckstage-window.png'), Buffer.from(data, 'base64'));
-  }
-  await pclick(mid);
-  await wait(() => paused(SONG), 'and pauses');
-  // 拖动：横向定位，提示在窗口里；拖动之后不算点击。
-  await deck.send('Input.dispatchMouseEvent', {
-    type: 'mousePressed',
-    x: mid[0] - 60,
-    y: mid[1],
-    button: 'left',
-    buttons: 1,
-    clickCount: 1,
-  });
-  for (let dx = -40; dx <= 40; dx += 20)
-    await deck.send('Input.dispatchMouseEvent', {
-      type: 'mouseMoved',
-      x: mid[0] + dx,
-      y: mid[1] + 1,
-      button: 'left',
-      buttons: 1,
-    });
-  await wait(() => js('hudOf(D())?.startsWith("+")'), 'drag hint in the window');
-  assert.equal(await js('mainHud().hidden'), true);
-  await deck.send('Input.dispatchMouseEvent', {
-    type: 'mouseReleased',
-    x: mid[0] + 40,
-    y: mid[1] + 1,
-    button: 'left',
-    buttons: 0,
-    clickCount: 1,
-  });
-  await wait(() => js(`elOf('${SONG}').currentTime>1.5`), 'dragging seeks in the window');
-  await delay(300);
-  assert.equal(await paused(SONG), true, 'Dragging in the window is not a click');
-  deck.close();
-  await js(`mvCtx.deck.close()`);
   t.pass(
-    'picture-in-picture content area: click plays / pauses (not the show-here button, not after a drag; the placeholder too), sideways drag seeks, vertical drag does nothing, the same hint as the main window (upper middle, scaled with the content) for drags, keys (arrows, Q / E with the volume bar) and the time buttons, never in the main window; the wheel sets the volume (5% a notch) with the hint in the panel; no bars for audio without subtitles (the audio card keeps its own); larger subtitles max(20px, 8%) above the bottom, above the floating controls',
+    'player content area: click plays / pauses (not after a drag), sideways drag seeks, vertical drag does nothing, the same hint as the main window (upper middle, scaled with the content) for drags, keys (arrows, Q / E with the volume bar) and the time buttons, never in the main window; the wheel sets the volume (5% a notch) with the hint in the panel; no bars for audio without subtitles (the audio card keeps its own); larger subtitles max(20px, 8%) above the bottom, above the floating controls',
   );
 } finally {
   if (t.errors.length) console.error('Page errors:', t.errors);

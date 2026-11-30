@@ -1,4 +1,5 @@
 // 按键：全局快捷键的分派（功能模块的按键经 ctx.keys 接入），W / S 的逐个媒体推进，长按翻页键（交给 ctx.pageHold）。
+// 播放器模式开着时（阅读区被盖住，media/deck.mjs）全局快捷键一律让路（面板的按键在 media/deckkeys.mjs），对话框开着的除外。
 // W / S、↑ / ↓（长条）：按住即一个步进（autoscroll.mjs 的 walker，与自动滚动同一套，规则在 core/engine.mjs 的 stride，按滚动模式：图片模式只匀速滚动，
 // 混合在图片上匀速滚动（stepSpeed：650 px/s × 总控的滚动速率）、中线进入停靠媒体即带着当前速度滑到它居中处、落焦并播放（'walk'），
 // 影音朝方向滑到下一个停靠媒体）；停留 DWELL 后仍按住就接着走（紧挨的媒体滑过去，图片从居中处滚出去），不等播完；松开后滑完、播完都不自动切。
@@ -55,6 +56,7 @@ function startHold(code, d) {
 export function install(c) {
   ctx = c;
   window.addEventListener('keydown', (e) => {
+    if (ctx.deck?.on && !openDialog()) return; // 播放器模式盖住了阅读区：全局快捷键让路（面板的按键在 media/deckkeys.mjs）
     if (e.isComposing || e.target.closest('input,textarea,[contenteditable="true"]')) return;
     if (e.ctrlKey || e.metaKey) {
       if (books.size && !$('help').open && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()) {

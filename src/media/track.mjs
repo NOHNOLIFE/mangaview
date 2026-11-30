@@ -11,7 +11,7 @@ import { selectAfter, fileTarget, markTarget } from '../core/selection.mjs';
 
 export function install(ctx, S) {
   const { main } = ctx;
-  // stay：保持原来的显示位置；page：在页内显示（全屏）。其余按上一次的选择放后台播放的曲目（见文件开头）。
+  // stay：保持原来的显示位置；page：在页内显示（全屏）。其余登记着容器（播放器模式）就在容器里（见 stage.mjs）。
   function setTrack(p, stay = false, page = false) {
     const old = S.track;
     p ??= null;
