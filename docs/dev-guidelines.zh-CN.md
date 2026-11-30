@@ -303,7 +303,7 @@
     - `thumbs.mjs`：缩略图的存取与会话缓存：生成（`makeThumb`，经 `shrink.mjs` 在 Worker 里解码、缩小）、封面与书签缩略图的内存缓存（`getThumb`，按字节 LRU）、页面小图的会话缓存。
     - `thumbworker.mjs`：图片的解码与缩小（Worker，不占主线程）：缩略图栏与全屏缩略图的小图、正文图顺手生成的小图、封面与书签的缩略图。
     - `toolbar.css`：顶部工具栏的样式。
-    - `toolbar.mjs`：顶部工具栏与其下方的名称区（块级按钮，点击打开书架）。
+    - `toolbar.mjs`：顶部工具栏与其下方的名称区（块级按钮，点击打开书架）；属于别的模块的按钮由那个模块经 `addToolButton` 登记（与它的 `ctx.actions` 条目一起）。
     - `transport.mjs`：总控状态与自动滚动（`ctx.transport`：滚动模式、速率、单文件、循环、两个折叠模式的开关 `sectionsImage`（图片折叠模式）/ `sectionsMedia`（影音折叠模式）（旧偏好 `sectionsOnly` 读作两个都开）；任何书都能开始：不符合折叠规则时先切到下一本符合的书），不含界面；随之安装折叠（`fold.mjs`）。
     - `update.mjs`：版本更新：注册 Service Worker、检查新版本，新版本就绪时的常驻提示与「立即刷新」（所有窗口一起换到新版），以及存储结构在别的窗口升级的提示（`core/windows.mjs` 派发 `dbUpgraded`）。
     - `view.css`：阅读区的样式：正文与缩略图栏的滚动区、长条与页、首尾的保险区。

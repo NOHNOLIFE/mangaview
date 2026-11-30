@@ -2,6 +2,7 @@ import { list, entries, FOLD_TILE } from './list.mjs';
 import { markGrid, isNear, withFolds, NARROW } from './listview.mjs';
 import { layout, cell } from '../core/tilegrid.mjs';
 import { setLabel } from '../ui/dom.mjs';
+import { addToolButton } from '../reader/toolbar.mjs';
 // 书签面板（右键或快捷键呼出）：顶部是「添加书签」「添加区段书签」两个图标按钮和小的「设置为封面」按钮，下面是当前书的书签列表，点击跳转。
 // 列表每行 COLS 格，只为可见范围建格子（ui/vgrid.mjs，排布 core/tilegrid.mjs；书签再多节点数也有上限），关闭时释放。
 // 最近书签（当前标记）随阅读位置更新（节流与触发见 dock.mjs），打开时与它变化后不在可见范围时列表滚到它居中（用户正在浏览列表时不抢）。
@@ -208,6 +209,7 @@ export function install(ctx, S) {
   ctx.on('fold', () => {
     if (!panel.hidden) render();
   });
+  addToolButton({ act: 'bookmarks', icon: 'bookmark', label: 'bookmarks', before: 'sort' });
   ctx.actions.bookmarks = () => {
     if (!panel.hidden) close();
     else open(null, null);

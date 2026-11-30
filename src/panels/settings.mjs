@@ -1,6 +1,7 @@
 import { extend } from '../core/lang.mjs';
 import { resetPrefs } from '../core/prefs.mjs';
 import { dialogHeader, backdropClose } from '../ui/dialog.mjs';
+import { addToolButton } from '../reader/toolbar.mjs';
 // 设置面板：打开时按 group 分节渲染 ctx.settings。条目字段见 app.mjs，另支持可选字段：
 // hint(说明文案 key)；button 可加 action(按钮文字 key，缺省用 label)、icon、danger；type:'custom' 时 render(ctx)→Node 自绘整行。
 // 布尔开关用导出的 toggle(ctx, {id, group, label, hint?, def?, apply?}) 登记（偏好登记与条目一处完成）；其余类型直接 push 到 ctx.settings。
@@ -203,6 +204,7 @@ export function install(ctx) {
     el.append(hint, b);
     return el;
   }
+  addToolButton({ act: 'settings', icon: 'settings', label: 'settings', after: 'help' });
   ctx.actions.settings = () => {
     draw();
     if (!dialog.open) dialog.showModal();
