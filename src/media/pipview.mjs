@@ -119,15 +119,17 @@ const STYLES = [
   './sublist.css',
   './filecard.css',
   './trackbar.css',
+  './pipmerge.css',
   './pipview.css',
   './piplist.css',
   './pipfav.css',
   '../ui/presetmenu.css',
   '../ui/sortmenu.css',
 ];
-const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
-  SCOPE_LABEL = { file: 'cbLoopFile', list: 'pipLoopList', books: 'cbLoopBooks' },
-  PIN_ICON = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
+// 循环范围（三态）的图标与文案 key：主窗口的媒体功能面板（mediapanel.mjs）共用。
+export const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
+  SCOPE_LABEL = { file: 'cbLoopFile', list: 'pipLoopList', books: 'cbLoopBooks' };
+const PIN_ICON = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
   PIN_LABEL = { bar: 'pipPinBar', all: 'pipPinAll', none: 'pipPinNone' };
 const PIN = 'pipPin',
   RESIZED = 300; // 调整窗口大小后最多等这么久的 'resize'，之后照常切换布局

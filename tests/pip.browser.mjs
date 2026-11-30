@@ -69,7 +69,8 @@ try {
     window.rows=()=>[...(D()?.querySelectorAll('.pip-item')??[])].sort((a,b)=>a.dataset.i-b.dataset.i);
     window.rowOf=name=>rows().find(r=>r.item.page.name===name)??null;
     window.pkey=(key,code,type='keydown',o={})=>D().body.dispatchEvent(new (W().KeyboardEvent)(type,{key,code,bubbles:true,cancelable:true,...o}));`);
-  const H = (id) => `document.querySelector('#filebar [data-head="${id}"]')`;
+  // 入口的状态（面板头部的按钮取同一个 look；图片页上没有面板，入口是 Z 键）。
+  const pipLook = () => js('mvCtx.pip.look(mvCtx.media.target())');
   const showBar = async () => {
     await wait(() => js(`!controlbar.classList.contains('leaving')`), 'fade finished');
     if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);
@@ -105,16 +106,17 @@ try {
     if (data) await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
   };
 
-  // ---- 入口：文件栏标题行的「画中画」（标题行右端只有它）；显示的是图片时只打开窗口（没有曲目时是一句说明），再按关闭。
+  // ---- 入口：总控栏媒体面板头部的「画中画」（见 mediapanel.browser.mjs）与 Z 键；显示的是图片时只打开窗口（没有曲目时是一句说明），再按关闭。
   await js(`openBook('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha');
   assert.ok(await js(`toPage('01.svg')`));
   await showBar();
-  assert.deepEqual(
-    await js(`[...document.querySelectorAll('#filebar .fb-head-tools [data-head]')].map(b=>b.dataset.head)`),
-    ['pip', 'pin'],
+  assert.equal(
+    await js('document.querySelectorAll("#filebar [data-head]").length'),
+    0,
+    'The title row has no media buttons',
   );
-  assert.equal(await js(`${H('pip')}.getAttribute('aria-label')`), 'Picture-in-picture');
+  assert.deepEqual(await pipLook(), { pressed: false, label: 'pipPanel' });
   const top0 = await js('reader.scrollTop');
   // Shift+Q / E / ; / '（播放列表的上一个 / 下一个媒体）：没有当前曲目时没有效果：不按页序去找、不定位、不调音量。
   const vol0 = await js('mvCtx.media.volume');
@@ -131,8 +133,9 @@ try {
   // 窗口尺寸：存档的尺寸作为 requestWindow 的宽高；本标签页里之后每次都用同一个尺寸请求（浏览器才沿用上次的位置与大小，见 media/pip.mjs）。
   await js(`localStorage.setItem('mv2:pipWindow',JSON.stringify({width:520,height:400}));sessionStorage.removeItem('mv2:pipAsk');window.__asks=[];
     (()=>{const f=documentPictureInPicture.requestWindow.bind(documentPictureInPicture);documentPictureInPicture.requestWindow=o=>{__asks.push(o);return f(o);};})()`);
-  await tap(`${H('pip')}`);
-  await wait(isOpen, 'the window opens from the file bar');
+  await js('reader.focus()');
+  await key('z', 'KeyZ', 90);
+  await wait(isOpen, 'the window opens with Z');
   await wait(
     () => js(`!!pq('.pip')&&pq('.pip-idle')?.textContent.includes('Nothing is playing')`),
     'panel with the hint',
@@ -164,11 +167,12 @@ try {
     'The request of this tab stays',
   );
   await showBar();
-  await wait(() => js(`${H('pip')}.getAttribute('aria-pressed')==='true'`), 'entry pressed while open');
-  assert.equal(await js(`${H('pip')}.getAttribute('aria-label')`), 'Exit picture-in-picture');
-  await tap(`${H('pip')}`);
+  await wait(async () => (await pipLook()).pressed, 'entry pressed while open');
+  assert.equal((await pipLook()).label, 'pipClose');
+  await js('reader.focus()');
+  await key('z', 'KeyZ', 90);
   await wait(async () => !(await isOpen()), 'pressing again closes it');
-  await wait(() => js(`${H('pip')}.getAttribute('aria-pressed')==='false'`), 'entry released');
+  await wait(async () => !(await pipLook()).pressed, 'entry released');
 
   // ---- 音频卡片上的同一个按钮（书签、区段、画中画三个直接显示）：它成为当前曲目、开始播放，画面搬进窗口。
   assert.ok(await js(`toPage('02 song.wav')`));
@@ -1329,8 +1333,7 @@ try {
     [true, false, true, 0, null],
     'Back in the page, still playing',
   );
-  await showBar();
-  await wait(() => js(`${H('pip')}.getAttribute('aria-pressed')==='false'`), 'entry released after closing');
+  await wait(async () => !(await pipLook()).pressed, 'entry released after closing');
 
   // ---- 另一个 MangaView 窗口再开画中画：浏览器关掉这个窗口的，这里收回画面、继续后台播放。
   await key('z', 'KeyZ', 90);
@@ -1432,10 +1435,17 @@ try {
     `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');`,
   );
   await showBar();
-  assert.deepEqual(
-    await js(`[...document.querySelectorAll('#filebar .fb-head-tools [data-head]')].map(b=>b.dataset.head)`),
-    ['pin'],
+  await js("node('02 song.wav').scrollIntoView({block:'center'})");
+  await wait(
+    () => js("filebar.querySelector('.cb-round.media')&&!filebar.querySelector('.fb-line').hidden"),
+    'media row',
   );
+  const [px, py] = await js(
+    `(()=>{const r=filebar.querySelector('.cb-round.media').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+  );
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py });
+  await wait(() => js("!!document.querySelector('.mp:popover-open')"), 'media panel opens');
+  assert.equal(await js(`document.querySelector('.mp [data-id="mp-pip"]').hidden`), true, 'No pip button in the panel');
   assert.equal(await js(`document.querySelectorAll('#reader .mv-x[data-control="pip"]').length`), 0, 'No card button');
   await key('b', 'KeyB', 66);
   await wait(() => js('shelf.open&&document.querySelectorAll("#books .book").length>0'), 'shelf without the API');

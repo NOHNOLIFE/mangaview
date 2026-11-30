@@ -1,8 +1,8 @@
 // 画中画窗口（Document Picture-in-Picture）：一个始终置顶的小窗口，显示后台播放的画面并在里面完成全部播放列表操作（面板见 pipview.mjs）。
 // 它不是另一套播放：曲目、进度、列表与主窗口是同一份，只是当前曲目的画面显示在哪里不同（ctx.media.stage，track.mjs）。
-// - 入口：文件栏标题行的「画中画」（ctx.fileBar.addHead，order 20）、音频卡片按钮行上的同一个按钮（ctx.player.add，只上音频卡片，
-//   不进文件栏下行的按钮位）、Z 键（ctx.keys，键位登记在 panels/help.mjs）。作用的文件：文件栏 / Z 是当前文件（ctx.media.target()），
-//   音频卡片是该卡片。做什么由 core/pip.mjs entry 决定：视频、音频成为当前曲目并开始播放（已在播放的不中断、进度不变），画面搬进窗口
+// - 入口：总控栏媒体功能面板头部的「画中画」（media/mediapanel.mjs：调用 ctx.pip.entry(当前文件)，按下状态与提示取 ctx.pip.look(当前文件)；
+//   浏览器不支持时 ctx.pip.supported 为假、面板里不出现）、音频卡片按钮行上的同一个按钮（ctx.player.add，只上音频卡片）、Z 键（ctx.keys，键位登记在
+//   panels/help.mjs）。作用的文件：面板 / Z 是当前文件（ctx.media.target()），音频卡片是该卡片。做什么由 core/pip.mjs entry 决定：视频、音频成为当前曲目并开始播放（已在播放的不中断、进度不变），画面搬进窗口
 //   （没开就打开）；它的画面已在窗口里时再按即关闭窗口；图片（有当前曲目时文件栏显示的总是它，所以只在没有曲目时）只打开窗口，
 //   窗口开着时再按关闭。
 //   入口在用户手势里直接调用 requestWindow（不隔着异步）。浏览器不支持该接口时不登记任何入口，其余功能不受影响。
@@ -24,6 +24,7 @@
 //   不触发浏览器的中键自动滚动（其他地方照旧）；动作在松开时（auxclick）进行，仍在按下中键的用户手势里，可以直接打开窗口。
 // - 打开 / 关闭时派发 ctx.emit('media', 'pip')；打开 / 关闭与显示位置变化（'display'）时重画播放器上登记的按钮（入口按钮的按下状态）。
 // 接口 ctx.pip：supported（浏览器是否支持）；entry(文件)（入口的动作，须在用户手势里调用；文件为 {book, page, kind}，可为 null）；
+// look(文件) → {pressed, label}（入口按钮的状态：再按即关闭时按下，label 为文案 key）；
 // play(文件)（中键的动作，须在用户手势里调用；文件为 {book, page}，不是视频、音频的不做）；
 // close()；window()（打开着的画中画窗口，没有为 null）；mount(容器, {keys})（把面板装进任意容器，见 pipview.mjs）。
 import { extend } from '../core/lang.mjs';
@@ -65,6 +66,7 @@ export function install(ctx) {
   ctx.pip = {
     supported: !!api,
     entry: act,
+    look,
     play,
     close,
     window: () => P.win,
@@ -72,6 +74,11 @@ export function install(ctx) {
   };
   if (!api) return;
 
+  // 入口按钮的状态：再按即关闭时按下、提示写「退出画中画」。
+  function look(file) {
+    const on = !!api && what(file) === 'close';
+    return { pressed: on, label: on ? 'pipClose' : 'pipPanel' };
+  }
   // 入口作用于 file 时会做什么（'show' | 'open' | 'close'）。
   function what(file) {
     const tr = Q().track(),
@@ -176,12 +183,7 @@ export function install(ctx) {
   // 主窗口刷新或关闭：画中画窗口随之关闭（浏览器本来也会关掉它）。
   window.addEventListener('pagehide', close);
 
-  // ---- 入口
-  const look = (file) => {
-    const on = what(file) === 'close';
-    return { pressed: on, label: on ? 'pipClose' : 'pipPanel' };
-  };
-  ctx.fileBar.addHead({ id: 'pip', icon: 'pip', label: 'pipPanel', order: 20, click: (tg) => act(tg), state: look });
+  // ---- 入口（面板头部的按钮在 media/mediapanel.mjs，经 ctx.pip.entry / look）
   ctx.player.add({
     id: 'pip',
     icon: 'pip',
@@ -191,7 +193,7 @@ export function install(ctx) {
     click: (p) => act(p),
     state: (p) => look(p),
   });
-  // Z：等同文件栏的「画中画」（作用于当前文件）。
+  // Z：等同面板里的「画中画」（作用于当前文件）。
   ctx.keys.push({
     down(e) {
       if (e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return false;

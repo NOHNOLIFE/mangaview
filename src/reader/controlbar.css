@@ -155,8 +155,7 @@
 .cb-pop {
   padding: 6px;
 }
-.cb-more-pop:popover-open,
-.fb-more-pop:popover-open {
+.cb-more-pop:popover-open {
   display: flex;
   gap: 2px;
 }

@@ -239,7 +239,12 @@ try {
   await js(`el(${JSON.stringify(CLIP)}).currentTime=1`);
   await at(CLIP, 1);
   await showBar();
-  await tap('#filebar [data-slot="full"]'); // 全屏按钮在文件栏标题行右端（窄窗口时才收进「⋯」）
+  const [px, py] = await js(
+    `(()=>{const r=document.querySelector('#filebar .cb-round.media').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+  );
+  await mouse('mouseMoved', px, py); // 悬停播放键弹出媒体面板（不点它，点了会播放），全屏按钮在面板头部右端
+  await wait(() => js(`!!document.querySelector('.mp:popover-open')`), 'media panel');
+  await tap('.mp [data-id="mp-full"]');
   await wait(() => js(`node(${JSON.stringify(CLIP)}).classList.contains('mv-full')`), 'fullscreen');
   await js('frame().then(frame)');
   const fullTop = await js('reader.scrollTop');
