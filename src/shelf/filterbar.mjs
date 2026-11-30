@@ -102,22 +102,12 @@ export function install(ctx, S) {
     const sum = $('filterSummary');
     sum.hidden = !panel.hidden || !n;
     if (!sum.hidden) {
-      const x = (label, fn) => {
-        const c = make('span', 'fchip', label),
-          b = make('button', 'tag-x');
-        b.type = 'button';
-        b.setAttribute('aria-label', t('remove') + ' · ' + label);
-        b.append(icon('close'));
-        b.onclick = fn;
-        c.append(b);
-        return c;
-      };
       sum.replaceChildren(
         make('span', 'flabel', t('filterOn')),
         ...parts(S.F).map((p) =>
           p.type === 'tag'
             ? chip(p.tag, { remove: () => toggleTag(p.tag) })
-            : x(partText(p), () => setFilter({ ...S.F, ...PART_RESET[p.type] })),
+            : chip(partText(p), { plain: true, remove: () => setFilter({ ...S.F, ...PART_RESET[p.type] }) }),
         ),
       );
     }
@@ -156,20 +146,15 @@ export function install(ctx, S) {
   form.onreset = () => queueMicrotask(clearFilters);
   form.onsubmit = (e) => e.preventDefault();
   // 弹出层打开时 Esc 只关闭弹出层，不关闭整个书架。
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || !shelf.open || e.target.closest?.('.pp-name')) return;
-      const open = shelf.querySelector(':popover-open');
-      if (!open) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const btn = $({ presetPop: 'presetBtn', setPop: 'setBtn', sortPop: 'sortBtn' }[open.id] ?? 'bulkBtn');
-      open.hidePopover();
-      btn.focus();
-    },
-    true,
-  );
+  S.onEscape((e) => {
+    if (e.target.closest?.('.pp-name')) return false;
+    const open = shelf.querySelector(':popover-open');
+    if (!open) return false;
+    const btn = $({ presetPop: 'presetBtn', setPop: 'setBtn', sortPop: 'sortBtn' }[open.id] ?? 'bulkBtn');
+    open.hidePopover();
+    btn.focus();
+    return true;
+  });
   // 搜索框快捷键：/ 或 Ctrl+F 聚焦；在搜索框里按 ↓ 回到列表，Esc 先清空关键词、再回到列表。
   shelf.addEventListener('keydown', (e) => {
     const typing = e.target.closest('input,select,textarea');

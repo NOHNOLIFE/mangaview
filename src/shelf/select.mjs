@@ -70,18 +70,13 @@ export function install(ctx, S) {
     changed();
   });
   // Esc：有选中时先取消全部选中（不关闭书架）；弹出层、输入框里的 Esc 由它们自己处理。
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || !shelf.open || !S.picking() || shelf.querySelector(':popover-open')) return;
-      const el = e.target;
-      if (el?.closest?.('input,textarea,select') || (el !== document.body && !shelf.contains(el))) return;
-      e.preventDefault();
-      e.stopPropagation();
-      clear();
-    },
-    true,
-  );
+  S.onEscape((e) => {
+    if (!S.picking() || shelf.querySelector(':popover-open')) return false;
+    const el = e.target;
+    if (el?.closest?.('input,textarea,select') || (el !== document.body && !shelf.contains(el))) return false;
+    clear();
+    return true;
+  });
   shelf.addEventListener('close', () => {
     if (!shelf.open) clear();
   });

@@ -55,6 +55,20 @@ export function install(ctx) {
   // picked 多选中的书、F 筛选条件、presets 搜索预设的存取（presetstore.mjs）；
   // 函数由各子模块安装时登记（S.draw 等），子模块之间经 S 互相调用。
   const S = { draw };
+  // Esc 的处理栈（书架开着时）：各弹出层 / 状态登记 S.onEscape(e => 是否已处理)，按登记顺序（先装的优先）问，第一个处理的拦下这次 Esc，不关闭书架。
+  const escapes = [];
+  S.onEscape = (fn) => escapes.push(fn);
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || !shelf.open) return;
+      if (escapes.some((fn) => fn(e))) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
   // 改完书之后的收尾：重画书架（没打开时 draw 什么也不做）并通知其他模块 'books'。reason 同 draw。
   S.changed = (reason) => {
     draw(reason);
@@ -99,8 +113,7 @@ export function install(ctx) {
     },
   });
   const { grid, empty, nodes } = S;
-  let opened = false,
-    introTimer = 0;
+  let introTimer = 0;
   const filtered = (...a) => S.filtered(...a);
   const filtering = (...a) => S.filtering(...a);
   const drawFilterUI = (...a) => S.drawFilterUI(...a);
@@ -112,7 +125,8 @@ export function install(ctx) {
   const setActive = (...a) => S.setActive(...a);
   const flushFilter = (...a) => S.flushFilter(...a);
 
-  // ---- 绘制。reason：open 打开书架（焦点落在当前书并居中）；view 切换列表；filter 改筛选（回到第一本）；sort 整理了顺序；
+  // ---- 绘制。书架没打开时什么也不做；打开书架的唯一入口是 reader/actions.mjs 的 shelf（showModal 后 ctx.drawShelf('open')）。
+  // reason：open 打开书架（焦点落在当前书并居中）；view 切换列表；filter 改筛选（回到第一本）；sort 整理了顺序；
   // update（默认，外部调用）数据变化后增量更新：保留滚动位置和焦点，被删的书由相邻的书接替焦点。
   function draw(reason = 'update') {
     if (soon) {
@@ -120,12 +134,8 @@ export function install(ctx) {
       soon = 0;
       if (reason === 'update') reason = soonReason;
     }
-    if (!opened) {
-      if (!shelf.open) return;
-      opened = true;
-      reason = 'open';
-      safe(checkStorage)();
-    }
+    if (!shelf.open) return;
+    if (reason === 'open') safe(checkStorage)();
     S.freshProgress(); // 阅读进度每次重画读一次
     const counts = { shelf: 0, library: 0, all: 0, expired: 0 },
       gone = new Set(); // 这一次重画里已判过的过期书，筛选、统计不重复判
@@ -247,18 +257,11 @@ export function install(ctx) {
   filterbar(ctx, S);
   presets(ctx, S);
   shelfSets(ctx, S);
-  // close 事件异步派发：关闭后立刻重新打开时，迟到的事件不能清空新画好的列表。
+  // close 事件异步派发：关闭后立刻重新打开时，迟到的事件不能清掉新打开的列表的入场状态。
   shelf.addEventListener('close', () => {
     flushFilter();
-    if (!shelf.open) {
-      opened = false;
-      grid.classList.remove('intro');
-    }
+    if (!shelf.open) grid.classList.remove('intro');
   });
-  // close 事件是异步的：关闭后立刻再按 B 打开时它还没到，这里用属性变化（微任务）及时记下“已关闭”，下次绘制按“打开”处理。
-  new MutationObserver(() => {
-    if (!shelf.open) opened = false;
-  }).observe(shelf, { attributes: true, attributeFilter: ['open'] });
   ctx.drawShelf = draw;
   ctx.shelfView = () => S.view;
   ctx.clearFilters = clearFilters;

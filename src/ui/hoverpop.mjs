@@ -173,3 +173,17 @@ export function sharedPop(pop, opts) {
     owner: () => (c.open() ? c.me.btn : null),
   };
 }
+// 菜单的键盘导航：↑ ↓ 循环切换、Home / End 到首 / 尾；项由 selector 选出（如 '[role=menuitem]'）。
+export function menuKeys(menu, selector) {
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll(selector)],
+      i = items.indexOf(document.activeElement),
+      n = items.length;
+    if (!n) return;
+    const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    if (j == null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    items[j].focus();
+  });
+}

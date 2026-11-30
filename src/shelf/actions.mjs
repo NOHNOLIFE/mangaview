@@ -9,7 +9,7 @@
 import { extend } from '../core/lang.mjs';
 import { $ } from '../ui/dom.mjs';
 import { kindsOf } from './criteria.mjs';
-import { sharedPop } from '../ui/hoverpop.mjs';
+import { sharedPop, menuKeys } from '../ui/hoverpop.mjs';
 import { install as rating } from './rating.mjs';
 
 extend({
@@ -100,33 +100,13 @@ export function install(ctx, S) {
     if (menu.matches(':popover-open')) return;
     if (menu.contains(document.activeElement) || document.activeElement === document.body) close(true);
   });
-  menu.addEventListener('keydown', (e) => {
-    const list = [...menu.querySelectorAll('[role=menuitem]')],
-      i = list.indexOf(document.activeElement),
-      n = list.length;
-    if (!n) return;
-    const j = {
-      ArrowDown: (i + 1) % n,
-      ArrowUp: (i - 1 + n) % n,
-      Home: 0,
-      End: n - 1,
-    }[e.key];
-    if (j == null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    list[j].focus();
-  });
+  menuKeys(menu, '[role=menuitem]');
   // Esc 只关闭菜单并回到「更多」，不关闭书架（先于书架里其他弹出层的 Esc 处理）。
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || !shelf.open || !pop.open()) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      close(true);
-    },
-    true,
-  );
+  S.onEscape(() => {
+    if (!pop.open()) return false;
+    close(true);
+    return true;
+  });
   // 卡片滚动、书架关闭时菜单随之关闭（菜单固定定位，不跟着卡片移动）。
   $('books').addEventListener('scroll', () => close(false), { passive: true });
   shelf.addEventListener('close', () => close(false));

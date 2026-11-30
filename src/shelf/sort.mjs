@@ -10,6 +10,7 @@ import { readMissingTimes } from '../core/sources.mjs';
 import { extend } from '../core/lang.mjs';
 import { $ } from '../ui/dom.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
+import { menuKeys } from '../ui/hoverpop.mjs';
 import { SORTS, byRank, arrange, lift, sorter } from './order.mjs';
 import { anchor } from './presetmenu.mjs';
 
@@ -140,15 +141,7 @@ export function install(ctx, S) {
   sortPop.addEventListener('toggle', (e) => {
     if (e.newState === 'open') sortPop.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
   });
-  sortPop.addEventListener('keydown', (e) => {
-    const items = [...sortPop.querySelectorAll('button:not(:disabled)')],
-      i = items.indexOf(document.activeElement),
-      n = items.length;
-    const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
-    if (j == null || !n) return;
-    e.preventDefault();
-    items[j].focus();
-  });
+  menuKeys(sortPop, 'button:not(:disabled)');
   S.inOrder = inOrder;
   S.drawSortBtn = drawSortBtn;
   anchor(sortPop, sortBtn, true);
