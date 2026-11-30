@@ -1,6 +1,6 @@
 // 通用 DOM 小工具：取元素与三个主要区域（正文、缩略图栏、书架页）、建元素 / 图标 / 图标按钮（make 建的 button 默认 type=button）、
 // 换图标与提示（setIcon / setLabel）、可多选按钮的小勾（pickCheck）、鼠标点击不夺焦点（keepFocus）、有没有打开的对话框（openDialog）、浮动面板的淡出，
-// 提示条（notice）、异步动作的统一出错提示（safe）、复制到剪贴板、长按进度环（holdRing）。
+// 提示条（say / sayKey，旧签名 notice）、异步动作的统一出错提示（safe）、复制到剪贴板、长按进度环（holdRing）。
 import { t } from '../core/locale.mjs';
 export const $ = (id) => document.getElementById(id),
   main = $('reader'),
@@ -89,12 +89,17 @@ export function holdRing() {
     },
   };
 }
+// 提示条两个入口：say(文字, 毫秒?) 显示已经翻译好的文字，sayKey(文案 key, 毫秒?) 显示文案表里的一条。
 let noticeTimer;
-export function notice(key, text = t(key), ms = 3800) {
+export function say(text, ms = 3800) {
   clearTimeout(noticeTimer);
   $('notice').textContent = text;
   noticeTimer = setTimeout(() => ($('notice').textContent = ''), ms);
 }
+export const sayKey = (key, ms) => say(t(key), ms);
+// 旧签名（ctx.notice 仍是它）：notice(key) 显示文案表里的一条，notice(null, 文字) 显示文字，第三个参数是毫秒。
+// 新代码用 say / sayKey；调用点下一批统一换，之后删除这个签名。
+export const notice = (key, text = t(key), ms) => say(text, ms);
 export function safe(fn) {
   return (...args) =>
     Promise.resolve()
