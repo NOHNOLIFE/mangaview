@@ -34,9 +34,6 @@ try {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
     await delay(80);
   };
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `if(!localStorage.getItem('mv2:shelfSort'))localStorage.setItem('mv2:shelfSort','"nameAsc"');`,
-  });
   await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
   // 测试数据：每个文件夹若干张 SVG；f 里另有字幕和 .pbf 之外的散落文件。

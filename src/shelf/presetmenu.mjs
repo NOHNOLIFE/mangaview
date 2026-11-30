@@ -14,7 +14,6 @@
 //   idle 没有当前预设时按钮的提示（文案 key）；now 有当前预设时的提示（文案 key，{s} 为名称）。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
-import { anchor } from './util.mjs';
 import { addIcons } from '../ui/icons.mjs';
 
 extend({
@@ -28,6 +27,17 @@ extend({
   presetLeave: ['Exit preset', '退出预设', 'プリセットを終了', '프리셋 종료'],
   presetBlank: ['Blank preset', '空白预设', '空のプリセット', '빈 프리셋'],
 });
+// 弹出层放在按钮下方（不超出窗口）；right 为真时与按钮右对齐。预设菜单与「整理顺序」菜单（sort.mjs）共用。
+export function anchor(popEl, btn, right = false) {
+  popEl.addEventListener('toggle', (e) => {
+    if (e.newState !== 'open') return;
+    const r = btn.getBoundingClientRect(),
+      w = popEl.offsetWidth;
+    popEl.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - popEl.offsetHeight - 8)) + 'px';
+    popEl.style.left =
+      Math.max(8, Math.min(right ? r.right - w : r.left, document.documentElement.clientWidth - w - 8)) + 'px';
+  });
+}
 addIcons({ blank: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/>' });
 export function presetMenu(ctx, btn, pop, o) {
   const { t, fmt, notice, make, icon, iconButton } = ctx;

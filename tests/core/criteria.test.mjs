@@ -15,6 +15,10 @@ import {
   starFill,
   starValue,
   rateKey,
+  parts,
+  filtering,
+  compileFilter,
+  normTag,
 } from '../../src/shelf/criteria.mjs';
 
 test('筛选条件：旧数据或损坏的数据归一化，页数取非负整数，标签去重去空，类型只留已知的', () => {
@@ -104,14 +108,74 @@ test('评分的星：每颗左右两半各 0.5 分，最低 1 分；键盘每次
   assert.equal(rateKey(4, 'a'), null);
 });
 
-test('书的标签、书签数、页数、页类型：缺字段时按空处理，页类型随页表变化重新计算', () => {
-  assert.deepEqual(tagsOf({}), []);
+test('书的书签数、页数、页类型：页类型随页表变化重新计算', () => {
   assert.equal(marksOf({ bookmarks: [{}, {}] }), 2);
-  assert.equal(marksOf({}), 0);
-  assert.equal(pagesOf({}), 0);
+  assert.equal(pagesOf({ pages: [{}, {}, {}] }), 3);
+  assert.deepEqual(tagsOf({ tags: ['a'] }), ['a']);
   const b = { pages: [{ name: '1.jpg' }, { name: 'a.mp4' }] };
   assert.deepEqual([...kindsOf(b)].sort(), ['image', 'video']);
   b.pages.push({ name: 'b.mp3' });
   assert.deepEqual([...kindsOf(b)].sort(), ['audio', 'image', 'video']);
-  assert.deepEqual([...kindsOf({})], []);
+});
+
+test('生效的条件项：每个标签一项，页数、评分、书签、类型各一项；关键词不算在内', () => {
+  const f = (o) => clean({ ...EMPTY, ...o });
+  assert.deepEqual(parts(f({})), []);
+  assert.deepEqual(parts(f({ q: 'x' })), []);
+  assert.deepEqual(
+    parts(f({ tags: ['a', 'b'], max: '9', rmin: '5', marked: true, kinds: ['video'] })).map((p) => p.type),
+    ['tag', 'tag', 'pages', 'rate', 'marked', 'kinds'],
+  );
+  assert.equal(filtering(f({})), false);
+  assert.equal(filtering(f({ q: '  ' })), false);
+  assert.equal(filtering(f({ q: 'x' })), true);
+  assert.equal(filtering(f({ rmax: '3' })), true);
+});
+
+test('按条件匹配书：关键词分词全部包含，#标签前缀，页数、评分、类型、标签、书签', () => {
+  const title = (b) => b.name ?? b.title;
+  const book = (o) => ({ title: 'T', pages: [{ name: '1.jpg' }], tags: [], bookmarks: [], ...o });
+  const test = (f, b) => compileFilter(clean({ ...EMPTY, ...f }))(b, title);
+  const b = book({ title: 'Dir', name: 'Blue River', path: 'a/b', tags: ['Action', '冒险'], bookmarks: [{}] });
+  assert.equal(test({}, b), true);
+  assert.equal(test({ q: 'river blue' }, b), true, 'every word, any order, case-insensitive');
+  assert.equal(test({ q: 'river red' }, b), false);
+  assert.equal(test({ q: 'dir a/b' }, b), true, 'folder name and path count');
+  assert.equal(test({ q: '#act' }, b), true, 'a #word matches the start of a tag');
+  assert.equal(test({ q: '#ction' }, b), false);
+  assert.equal(test({ q: '#冒 blue' }, b), true);
+  assert.equal(test({ tags: ['action'] }, b), true, 'selected tags are exact, ignoring case');
+  assert.equal(test({ tags: ['act'] }, b), false);
+  assert.equal(test({ tags: ['action', 'nope'] }, b), false, 'all selected tags are needed');
+  assert.equal(test({ marked: true }, b), true);
+  assert.equal(test({ marked: true }, book({})), false);
+  const many = book({ pages: Array.from({ length: 30 }, (_, i) => ({ name: i + '.jpg' })) });
+  assert.equal(test({ min: '10', max: '30' }, many), true);
+  assert.equal(test({ min: '31' }, many), false);
+  assert.equal(test({ max: '29' }, many), false);
+  assert.equal(test({ rmin: '6' }, many), false, 'unrated books fail any rating range');
+  assert.equal(test({ rmin: '6', rmax: '8' }, { ...many, rating: 7 }), true);
+  assert.equal(test({ rmin: '6', rmax: '8' }, { ...many, rating: 9 }), false);
+  const av = book({ pages: [{ name: '1.jpg' }, { name: 'a.mp3' }] });
+  assert.equal(test({ kinds: ['audio'] }, av), true, 'any of the chosen kinds');
+  assert.equal(test({ kinds: ['video', 'audio'] }, book({})), false);
+  const merged = book({
+    sources: [
+      { title: 'Vol 1', path: 'x/v1' },
+      { title: 'Vol 2', path: 'x/v2' },
+    ],
+  });
+  assert.equal(test({ q: 'vol 2' }, merged), true, 'each volume of a merged work is searchable');
+  assert.equal(test({ q: 'vol 2' }, book({ sources: [{ title: 'Vol 2' }] })), false, 'a single source adds nothing');
+  // 搜索文本按书缓存：改了显示名后下一次匹配用新名称。
+  const named = book({ name: 'Old' });
+  assert.equal(test({ q: 'old' }, named), true);
+  named.name = 'Fresh';
+  assert.equal(test({ q: 'old' }, named), false);
+  assert.equal(test({ q: 'fresh' }, named), true);
+});
+
+test('标签归一化按字符串记忆，结果与 norm 一致', () => {
+  assert.equal(normTag('Ａction'), normTag('action'));
+  assert.equal(normTag('Ａction'), 'action');
 });

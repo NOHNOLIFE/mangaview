@@ -4,7 +4,7 @@
 // 菜单与按钮状态是与书架预设（shelfsets.mjs）共用的 presetmenu.mjs。
 import { extend } from '../core/lang.mjs';
 import { clean, same } from './criteria.mjs';
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 import { presetMenu } from './presetmenu.mjs';
 import { addIcons } from '../ui/icons.mjs';
 
@@ -56,15 +56,18 @@ export function install(ctx, S) {
   const { t, shelf } = ctx;
   const describe = (...a) => S.describe(...a);
   const filtering = (...a) => S.filtering(...a);
-  const storeFilter = (...a) => S.storeFilter(...a);
-  const savePresets = (...a) => S.savePresets(...a);
   const drawFilterUI = (...a) => S.drawFilterUI(...a);
   const setFilter = (...a) => S.setFilter(...a);
-  const loadPresets = (...a) => S.loadPresets(...a);
+  const store = S.presets;
+  const edit = (p, change) =>
+    store.save((list) => {
+      const x = list.find((q) => q.id === p.id);
+      if (x) change(x);
+    });
   const pop = $('presetPop');
   const menu = presetMenu(ctx, $('presetBtn'), pop, {
-    items: () => S.presets,
-    current: () => S.presetId,
+    items: store.items,
+    current: store.current,
     modified: (p) => !same(S.F, p.f),
     sub: (p) => describe(p.f) || t('presetAll'),
     addLabel: () => (filtering() ? t('presetSave') : t('presetNothing')),
@@ -72,40 +75,25 @@ export function install(ctx, S) {
     defaultName: () => describe(S.F).slice(0, 40),
     create(name) {
       const p = { id: crypto.randomUUID(), name, f: clean(S.F) };
-      S.presets.push(p);
-      S.presetId = p.id;
-      savePresets();
-      storeFilter();
+      store.save((list) => list.push(p));
+      store.setCurrent(p.id);
     },
     apply(p) {
       $('tagQuery').value = '';
       setFilter(p.f, { preset: p.id });
     },
-    update(p) {
-      p.f = clean(S.F);
-      savePresets();
-    },
-    rename(p, name) {
-      p.name = name;
-      savePresets();
-    },
+    update: (p) => edit(p, (x) => (x.f = clean(S.F))),
+    rename: (p, name) => edit(p, (x) => (x.name = name)),
     remove(p) {
-      S.presets = S.presets.filter((x) => x !== p);
-      if (S.presetId === p.id) {
-        S.presetId = null;
-        storeFilter();
-      }
-      savePresets();
+      store.save((list) => list.splice(0, list.length, ...list.filter((x) => x.id !== p.id)));
+      if (store.current() === p.id) store.setCurrent(null);
     },
     // 退出预设：只离开当前预设，搜索与筛选条件不动。
-    leave() {
-      S.presetId = null;
-      storeFilter();
-    },
+    leave: () => store.setCurrent(null),
     leaveHint: 'presetLeaveHint',
     // 空白预设：清空搜索与全部筛选条件并脱离当前预设；没有条件也没有当前预设时置灰。
     blank: () => S.clearFilters(),
-    blankDisabled: () => !filtering() && !S.presetId,
+    blankDisabled: () => !filtering() && !store.current(),
     blankHint: 'presetBlankHint',
     icon: 'list-search',
     changed: () => drawFilterUI(),
@@ -115,13 +103,6 @@ export function install(ctx, S) {
     now: 'presetNow',
   });
   // 别的窗口改了预设：重新读入，之后在本窗口保存时不会覆盖掉它们（正在命名时先不重画）。
-  ctx.on('storage', (key) => {
-    if (key !== 'shelfPresets') return;
-    S.presets = loadPresets();
-    if (S.presetId && !S.presets.some((p) => p.id === S.presetId)) S.presetId = null;
-    if (shelf.open) drawFilterUI();
-    else menu.sync();
-  });
-  S.drawPresets = menu.draw;
+  store.watch(() => (shelf.open ? drawFilterUI() : menu.sync()));
   S.syncPresets = menu.sync;
 }

@@ -3,7 +3,8 @@
 // 卡片的位置与挂载见 layout.mjs，卡片上的操作按钮与「更多」菜单见 actions.mjs，封面的后台生成见 covercache.mjs。
 import { extend } from '../core/lang.mjs';
 import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
+import { kindIcon } from '../core/model.mjs';
 
 extend({
   bmCount: ['{n} bookmarks', '{n} 个书签', 'しおり {n} 件', '책갈피 {n}개'],
@@ -22,6 +23,14 @@ export function install(ctx, S) {
   const chip = (...a) => S.chip(...a);
   const restoreOne = (...a) => S.restoreOne(...a);
   const cardActions = (...a) => S.cardActions(...a);
+  // 阅读进度（读 localStorage）按重画缓存：每次重画（shelf.mjs 的 draw）清空，同一次里每本书只读一次。
+  const ratios = new Map();
+  S.freshProgress = () => ratios.clear();
+  const readRatio = (b) => {
+    let r = ratios.get(b.id);
+    if (r === undefined) ratios.set(b.id, (r = ctx.readRatio(b)));
+    return r;
+  };
   const coverOf = new WeakMap(); // 封面槽 → 书 id
   // 自定义封面（cover.mjs）优先于默认封面；默认封面照常在后台生成，它的摘要用于识别，与自定义封面无关。
   // 默认封面的画面过期（如视频最早的书签变了）时签名带 ~：卡片换一个封面槽，进入视窗时重新生成。
@@ -71,14 +80,14 @@ export function install(ctx, S) {
     if (Math.abs(ratioOf(b) - th.h / th.w) > 0.01) {
       if (b.customCover) b.customCover.r = th.h / th.w;
       else b.coverRatio = th.h / th.w;
-      if (S.layoutMode === 'masonry') relayoutSoon();
+      if (S.viewMode === 'masonry') relayoutSoon();
     }
   }
   // 设置 / 重置封面后只更新这一张卡片（cover.mjs），其余卡片不动；瀑布流里比例变了才重排。
   ctx.refreshCard = (b) => {
     const el = nodes.get(b.id);
     if (el) fill(el, b);
-    if (S.layoutMode === 'masonry' && shelf.open && S.shown.includes(b)) relayoutSoon();
+    if (S.viewMode === 'masonry' && shelf.open && S.shown.includes(b)) relayoutSoon();
   };
   // 卡片显示的内容摘要：变了才重建卡片内容（封面节点保留，不重新加载）。
   const sig = (b) =>
@@ -86,7 +95,7 @@ export function install(ctx, S) {
       ctx.title(b),
       pagesOf(b),
       [...kindsOf(b)].join(),
-      ctx.expired(b) ? 'x' : Math.round(ctx.readRatio(b) * 100) + '/' + ctx.lostSources(b),
+      ctx.expired(b) ? 'x' : Math.round(readRatio(b) * 100) + '/' + ctx.lostSources(b),
       tagsOf(b).join('\x01'),
       b.place,
       b === ctx.current,
@@ -126,7 +135,7 @@ export function install(ctx, S) {
       'book' +
       (b === ctx.current ? ' current' : '') +
       (ex ? ' expired' : '') +
-      (S.menuFor?.() === b.id ? ' menu-open' : '');
+      (S.menuFor() === b.id ? ' menu-open' : '');
     // 封面换了（例如文件夹内容变化）才重新加载，否则保留已显示的图。
     if (!el._cover || el._hash !== hash) {
       const cover = make('span', 'cover');
@@ -140,7 +149,7 @@ export function install(ctx, S) {
     while (pick.lastChild !== el._cover) pick.lastChild.remove();
     pick.setAttribute('aria-label', ctx.title(b));
     const veil = make('span', 'veil'),
-      ratio = ex ? 0 : ctx.readRatio(b),
+      ratio = ex ? 0 : readRatio(b),
       pct = Math.round(ratio * 100),
       meta = make('span', 'meta'),
       marks = marksOf(b);
@@ -194,7 +203,7 @@ export function install(ctx, S) {
       const k = make('span', 'kind-flag');
       k.title = media.map((x) => t(KIND_LABEL[x])).join(' · ');
       k.setAttribute('aria-label', k.title);
-      for (const x of media) k.append(icon(x === 'video' ? 'film' : 'music'));
+      for (const x of media) k.append(icon(kindIcon(x)));
       pick.append(k);
     }
     // 评分角标：五角星与分数（未评分不显示），星的颜色按分数（criteria.mjs 的 rateColor）；在左下角那一行里书签数的右侧。

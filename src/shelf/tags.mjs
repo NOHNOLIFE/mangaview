@@ -1,9 +1,9 @@
-// 书的标签：标签芯片、标签统计（按使用次数）、标签编辑对话框（输入行下方的联想面板、最近用过的标签）。
+// 书的标签：标签芯片、标签统计（按使用次数）、标签编辑对话框（输入行下方的联想面板、最近用过的标签）；书名编辑对话框（同属「书的编辑对话框」）。
 import { natural } from '../core/model.mjs';
-import { norm, hue } from '../core/match.mjs';
+import { hue } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
-import { tagsOf } from './criteria.mjs';
-import { $ } from './util.mjs';
+import { tagsOf, normTag } from './criteria.mjs';
+import { $ } from '../ui/dom.mjs';
 
 extend({
   tagRecent: ['Recent', '最近', '最近', '최근'],
@@ -15,14 +15,13 @@ extend({
   ],
 });
 export function install(ctx, S) {
-  const { books, t, make, icon, safe, get, put, shelf } = ctx;
-  const draw = (...a) => S.draw(...a);
+  const { books, t, fmt, make, icon, safe, get, put } = ctx;
   function allTags(filter = () => true) {
     const counts = new Map();
     for (const b of books.values())
       if (filter(b))
         for (const x of tagsOf(b)) {
-          const k = norm(x),
+          const k = normTag(x),
             c = counts.get(k);
           counts.set(k, { tag: c?.tag ?? x, n: (c?.n ?? 0) + 1 });
         }
@@ -69,15 +68,15 @@ export function install(ctx, S) {
   }
   const lastPart = (v) => v.split(/[,，、#]/).pop();
   function suggestions() {
-    const have = new Set(tagsOf(tagging).map(norm)),
-      q = norm(lastPart($('tagInput').value)),
+    const have = new Set(tagsOf(tagging).map(normTag)),
+      q = normTag(lastPart($('tagInput').value)),
       all = allTags().filter(([k]) => !have.has(k));
     if (!q) {
       const byKey = new Map(all),
         out = [],
         seen = new Set();
       for (const x of recentTags()) {
-        const k = norm(x),
+        const k = normTag(x),
           c = byKey.get(k);
         if (c && !seen.has(k)) {
           seen.add(k);
@@ -156,14 +155,14 @@ export function install(ctx, S) {
       .split(/[,，、#]/)
       .map((s) => s.trim())
       .filter(Boolean)) {
-      x = known.get(norm(x)) ?? x; // 与已有标签只差大小写或全半角时沿用已有写法
-      if (!tagsOf(b).some((y) => norm(y) === norm(x))) {
+      x = known.get(normTag(x)) ?? x; // 与已有标签只差大小写或全半角时沿用已有写法
+      if (!tagsOf(b).some((y) => normTag(y) === normTag(x))) {
         b.tags = [...tagsOf(b), x];
         added.push(x);
       }
     }
     if (added.length) {
-      const r = recentTags().filter((x) => !added.some((y) => norm(y) === norm(x)));
+      const r = recentTags().filter((x) => !added.some((y) => normTag(y) === normTag(x)));
       put('recentTags', [...added.reverse(), ...r].slice(0, 12));
     }
     $('tagInput').value = '';
@@ -174,7 +173,7 @@ export function install(ctx, S) {
   async function saveTags(b) {
     await ctx.persist(b);
     drawTagEditor();
-    if (shelf.open) draw();
+    S.cardChanged(b);
   }
   $('tagForm').onsubmit = (e) => {
     e.preventDefault();
@@ -209,6 +208,34 @@ export function install(ctx, S) {
   $('tagEditor').addEventListener('close', () => {
     if (!$('tagEditor').open) tagging = null;
   }); // 同上：迟到的 close 不能让刚重新打开的编辑器失效
+  // ---- 书名编辑：只改显示名（b.name），文件夹名 b.title 仍用于识别同一文件夹和恢复过期书；留空恢复原名。
+  let renaming = null;
+  function editName(b) {
+    renaming = b;
+    $('renameInput').value = ctx.title(b);
+    $('renameHint').textContent = fmt('renameHint', { name: b.title ?? t('loose') });
+    $('renameBook').showModal();
+    $('renameInput').select();
+  }
+  $('renameForm').onsubmit = (e) => {
+    e.preventDefault();
+    safe(async () => {
+      const b = renaming,
+        v = $('renameInput').value.trim();
+      if (!b) return;
+      if (v && v !== (b.title ?? t('loose'))) b.name = v;
+      else delete b.name;
+      await ctx.persist(b);
+      $('renameBook').close();
+      ctx.toolsState();
+      S.changed(); // 书名也决定同位次的书的先后，整个重画
+    })();
+  };
+  // close 事件异步派发：关闭后立刻为另一本书重新打开时，迟到的事件不能清掉新的编辑对象。
+  $('renameBook').addEventListener('close', () => {
+    if (!$('renameBook').open) renaming = null;
+  });
+  S.editName = editName;
   S.allTags = allTags;
   S.chip = chip;
   S.editTags = editTags;

@@ -7,7 +7,7 @@ const t = await openBrowser({ name: 'readinglist', size: '1100,760', lang: 'en-U
 const { cdp, js, wait, delay, origin } = t;
 try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `if(localStorage.getItem('mv2:shelfmarks')===null){localStorage.setItem('mv2:shelfmarks','true');localStorage.setItem('mv2:shelfSort','"nameAsc"');}`,
+    source: `if(localStorage.getItem('mv2:shelfmarks')===null){localStorage.setItem('mv2:shelfmarks','true');}`,
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));

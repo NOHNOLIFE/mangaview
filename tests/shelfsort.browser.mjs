@@ -106,8 +106,9 @@ try {
   );
   assert.equal(rec.title, 'Book A');
   await js(`query.value='book a';query.dispatchEvent(new Event('input',{bubbles:true}))`);
-  assert.equal(await order(), 'Zeta', 'Search still matches the folder name');
+  await wait(async () => (await order()) === 'Zeta', 'Search still matches the folder name');
   await js(`query.value='';query.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await wait(async () => (await order()) === 'Zeta,Book B,Book C', 'Search cleared');
   await js(`${card('Book B')}.querySelector('.pick').click()`);
   await wait(() => js('!shelf.open'));
   await js(`barTitle.click()`);

@@ -8,7 +8,7 @@ try {
   // 书架书签列表默认不常驻，这里固定为常驻（检查导航范围）。存储占用打桩为 90%，测试满额提示。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `if(localStorage.getItem('mv2:shelfmarks')===null)localStorage.setItem('mv2:shelfmarks','true');
-    if(!localStorage.getItem('mv2:shelfSort'))localStorage.setItem('mv2:shelfSort','"nameAsc"');navigator.storage.estimate=async()=>({usage:90e6,quota:100e6});`,
+    navigator.storage.estimate=async()=>({usage:90e6,quota:100e6});`,
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
@@ -385,7 +385,7 @@ try {
   await wait(
     () =>
       js(
-        `(()=>{const f=JSON.parse(localStorage.getItem('mv2:shelfFilter'));return f.preset===null&&f.marked===true;})()`,
+        `(()=>{const f=JSON.parse(localStorage.getItem('mv2:shelfFilter'));return JSON.parse(localStorage.getItem('mv2:shelfPreset'))===null&&f.marked===true;})()`,
       ),
     'filters stored without the preset',
   );

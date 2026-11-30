@@ -7,7 +7,7 @@
 // 已失效的书只有重命名、设置封面、删除。在「更多」上按回车 / 空格 / ↓ 时焦点进入菜单；菜单里方向键、Home / End、回车操作，
 // Esc 关闭后焦点回到「更多」（不因此再弹出）。
 import { extend } from '../core/lang.mjs';
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 import { kindsOf } from './criteria.mjs';
 import { sharedPop } from '../ui/hoverpop.mjs';
 import { install as rating } from './rating.mjs';
@@ -51,7 +51,7 @@ export function install(ctx, S) {
     const add = (name, label, fn, danger) => list.push({ name, label, fn, danger });
     if (lost && !ex) add('tag', t('editTags'), () => S.editTags(live(b)));
     add('pencil', t('rename'), () => S.editName(live(b)));
-    add('cover', t('coverSet'), () => ctx.pickCover?.(live(b)));
+    add('cover', t('coverSet'), () => ctx.pickCover(live(b)));
     if (!ex) add('copy', t('titleCopy'), () => ctx.copy(ctx.title(live(b))));
     add('trash', t('remove'), () => ctx.remove(live(b)), true);
     return list;
@@ -82,7 +82,7 @@ export function install(ctx, S) {
       if (b) fillMenu(b);
     },
     after(btn) {
-      S.closeRate?.();
+      S.closeRate();
       for (const el of S.nodes.values()) el.classList.toggle('menu-open', el.dataset.id === menuFor);
       btn.setAttribute('aria-expanded', 'true');
     },

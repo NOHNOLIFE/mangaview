@@ -1,4 +1,4 @@
-// 书架的多选、批量操作菜单、书架预设与显示模式的旧偏好迁移（select.mjs、bulk.mjs、shelfsets.mjs、presetmenu.mjs、layout.mjs）。
+// 书架的多选、批量操作菜单、书架预设与显示模式（select.mjs、bulk.mjs、shelfsets.mjs、presetmenu.mjs、layout.mjs）。
 // 独立临时配置 + OPFS 测试图与现场生成的极短音频（tests/media-fixtures.mjs），不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { browserTest, answerConfirm } from './harness.mjs';
@@ -6,17 +6,11 @@ import { browserTest, answerConfirm } from './harness.mjs';
 await browserTest(
   { name: 'shelfselect', media: true, lang: 'en-US' },
   async ({ js, wait, cdp, delay, shot, key, move, click }) => {
-    // 旧版的布局偏好 shelfLayout = masonry：首次沿用为瀑布流，之后删掉旧键。
-    await js(`localStorage.setItem('mv2:shelfLayout','"masonry"');localStorage.setItem('mv2:shelfSort','"nameAsc"')`);
+    // 显示模式：存在偏好里的瀑布流在载入时沿用。
+    await js(`localStorage.setItem('mv2:shelfDisplay','"masonry"')`);
     await cdp('Page.reload');
     await wait(() => js('document.readyState==="complete"&&!!window.mvCtx'), 'reloaded');
-    assert.deepEqual(
-      await js(
-        `[layoutBtn.dataset.mode,localStorage.getItem('mv2:shelfLayout'),localStorage.getItem('mv2:shelfDisplay')]`,
-      ),
-      ['masonry', null, '"masonry"'],
-      'Legacy masonry layout carries over once',
-    );
+    assert.equal(await js('layoutBtn.dataset.mode'), 'masonry', 'The stored display mode is used');
     // 8 本书 A…H，C、F 里另有一个音频。
     await js(`(async()=>{const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('zz',{create:true});
     for(const n of 'ABCDEFGH'){const d=await root.getDirectoryHandle(n,{create:true});
@@ -515,6 +509,6 @@ await browserTest(
     );
     await shot('shelf-sets-narrow');
     await cdp('Emulation.clearDeviceMetricsOverride');
-    return 'multi-select (right-click, Shift range, Esc, exits, kept across redraws, pruned by filters), blue selection styles, batch menu for the selection or all books (counts, add to play list, delete selected, exit multi-select, no clear while selecting), shelf presets (save, modified, update, switch with / without asking, exit preset, rename, delete, other windows), legacy layout migration';
+    return 'multi-select (right-click, Shift range, Esc, exits, kept across redraws, pruned by filters), blue selection styles, batch menu for the selection or all books (counts, add to play list, delete selected, exit multi-select, no clear while selecting), shelf presets (save, modified, update, switch with / without asking, exit preset, rename, delete, other windows)';
   },
 );

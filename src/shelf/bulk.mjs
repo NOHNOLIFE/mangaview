@@ -3,9 +3,9 @@
 // 移入书架 / 书库（数量为实际会移动的，移过去的排在最前）、
 // 添加到播放列表（含视频、音频的书按显示顺序追加，与卡片上的按钮同一个动作，浏览器不支持画中画时没有）；多选时另有
 // 「删除已选书籍 N」（先确认（ctx.confirm，危险操作），只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选书籍 N」），
-// 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。移动书籍（S.move）也在这里。
+// 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。
 import { extend } from '../core/lang.mjs';
-import { $ } from './util.mjs';
+import { $ } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { discardAll } from './remove.mjs';
 
@@ -34,17 +34,8 @@ extend({
 });
 export function install(ctx, S) {
   const { books, t, fmt, notice, make, icon, safe } = ctx;
-  const draw = (...a) => S.draw(...a);
   const inView = (...a) => S.inView(...a);
   const restoreBatch = (...a) => S.restoreBatch(...a);
-  async function move(list, place) {
-    // 移过去的书排到最前（保持它们之间的先后）；每本书只保存一次。
-    for (const b of list) b.place = place;
-    await S.saveAll([...new Set([...list, ...S.lift(list)])], ['place', 'rank']);
-    notice(null, fmt(place === 'shelf' ? 'movedShelfN' : 'movedLibraryN', { n: list.length }));
-    draw();
-    ctx.emit('books');
-  }
   async function clearPlace(place) {
     const list = [...books.values()].filter((b) => inView(b, place));
     if (
@@ -57,8 +48,7 @@ export function install(ctx, S) {
       return;
     await discardAll(list);
     notice(null, fmt('clearedN', { n: list.length }));
-    draw();
-    ctx.emit('books');
+    S.changed();
   }
   async function removeAll(list) {
     if (
@@ -69,8 +59,7 @@ export function install(ctx, S) {
     )
       return;
     await discardAll(list);
-    draw();
-    ctx.emit('books');
+    S.changed();
   }
   // 删除已选的书：确认后只删除记录，之后退出多选。
   async function removePicked(list) {
@@ -85,8 +74,7 @@ export function install(ctx, S) {
     await discardAll(list);
     notice(null, fmt('clearedN', { n: list.length }));
     S.clearPicks();
-    draw();
-    ctx.emit('books');
+    S.changed();
   }
   let counts = { shelf: 0, library: 0, all: 0, expired: 0 };
   // counts：各页签的书数（shelf.mjs 的 draw 传入）；只有选中变化时（select.mjs）不传，沿用上次的。
@@ -137,8 +125,8 @@ export function install(ctx, S) {
       const toShelf = list.filter((b) => b.place !== 'shelf'),
         toLib = list.filter((b) => b.place !== 'library'),
         media = list.filter((b) => S.queueable(b, ctx.expired(b)));
-      if (toShelf.length) btn('library', fmt('bulkToShelf', { n: toShelf.length }), () => move(toShelf, 'shelf'));
-      if (toLib.length) btn('archive', fmt('bulkToLibrary', { n: toLib.length }), () => move(toLib, 'library'));
+      if (toShelf.length) btn('library', fmt('bulkToShelf', { n: toShelf.length }), () => S.move(toShelf, 'shelf'));
+      if (toLib.length) btn('archive', fmt('bulkToLibrary', { n: toLib.length }), () => S.move(toLib, 'library'));
       if (media.length) btn('list-plus', fmt('bulkQueue', { n: media.length }), () => S.addToQueue(media));
       if (picking) removeItem();
       // 清空：书架 / 书库整个列表（不受搜索、筛选和选中影响），确认后删除记录；多选时不显示，免得误以为只清空选中的。
@@ -167,6 +155,5 @@ export function install(ctx, S) {
   });
   bb.addEventListener('focus', (e) => quiet && e.stopImmediatePropagation());
   morePop(bb, $('bulkPop'));
-  S.move = move;
   S.drawBulk = drawBulk;
 }
