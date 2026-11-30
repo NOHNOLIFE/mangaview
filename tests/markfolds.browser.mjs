@@ -106,20 +106,22 @@ await browserTest(
       await js(
         `['nameAsc','nameDesc','timeAsc','timeDesc','shuffle'].map(m=>{const l=sortOptions.querySelector('[data-mode="'+m+'"] .sort-limit');return !!l&&!l.hidden&&l.title;})`,
       ),
-      [false, ...Array(4).fill('Image section bookmarks and image fold mode are unavailable in this order')],
+      [false, ...Array(4).fill('Unavailable in this order')],
     );
     assert.equal(
       await js(`sortOptions.querySelector('[data-mode="default"] .sort-limit').hidden`),
       true,
       'Follow default (name ascending) has no limit icon',
     );
-    assert.match(await js(`sortOptions.querySelector('.sort-note').textContent`), /only work when sorted by/);
+    assert.match(
+      await js(`sortOptions.querySelector('.sort-note').textContent`),
+      /only work with “Filename · ascending”/,
+    );
     await shot('markfolds-sort');
     await js('sortOptions.close()');
-    const hint =
-      'Sorted by “Filename · descending”: image section bookmarks and image fold mode only work when sorted by “Filename · ascending”';
+    const hint = 'Image section bookmarks and image fold mode only work with “Filename · ascending”';
     await sortBy('nameDesc');
-    await said('Sorted by “Filename · descending”: image section bookmarks and image fold mode are unavailable');
+    await said('Image section bookmarks and image fold mode only work with “Filename · ascending”');
     await wait(() => js(`!document.querySelector('#shelfmarks .bm-item.sec-start')`), 'the image section is inactive');
     assert.equal(await js('mvCtx.marks.sectionable(mvCtx.current)'), false);
     assert.equal(await js('mvCtx.marks.sectionHint(mvCtx.current)'), hint);
@@ -186,7 +188,7 @@ await browserTest(
     // 打开这本书（非文件名正序、有图片区段书签）：提醒一次。
     await cdp('Page.reload');
     await wait(() => js(`bookTitle.textContent==='Folds'`), 'reloaded');
-    await said('Sorted by “Filename · descending”: image section bookmarks and image fold mode are unavailable');
+    await said('Image section bookmarks and image fold mode only work with “Filename · ascending”');
     // 切回文件名正序：不提醒，区段恢复。
     await sortBy('nameAsc');
     await wait(() => js(`!!document.querySelector('#shelfmarks .bm-item.sec-start')`), 'the section is back');

@@ -10,27 +10,44 @@ import { morePop } from '../ui/hoverpop.mjs';
 import { discardAll } from './remove.mjs';
 
 extend({
+  confirmRemoveN: [
+    'Delete the records, tags, bookmarks and reading positions of these {n} books? The original files will not be deleted.',
+    '删除这 {n} 本书的记录、标签、书签和阅读进度？不会删除原文件。',
+    'この {n} 冊の記録・タグ・しおり・読書位置を削除しますか？ 元のファイルは削除されません。',
+    '이 {n}권의 기록, 태그, 책갈피, 읽기 위치를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
+  ],
   bulkHint: [
     'Right-click books to select them for batch actions',
-    '鼠标右键点选书籍进入批量选择',
-    '本を右クリックで選んで一括操作',
-    '책을 마우스 오른쪽 버튼으로 눌러 일괄 선택',
+    '右键点选书，可批量操作',
+    '本を右クリックで選ぶと一括操作できます',
+    '책을 오른쪽 클릭해 선택하면 일괄 작업을 할 수 있습니다',
   ],
-  bulkPicked: ['Selected books: {n}', '已选书籍 {n} 本', '選択した本 {n} 冊', '선택한 책 {n}권'],
-  bulkAll: ['All books: {n}', '全部书籍 {n} 本', 'すべての本 {n} 冊', '모든 책 {n}권'],
+  bulkPicked: ['Selected books: {n}', '已选 {n} 本书', '選択した本 {n} 冊', '선택한 책 {n}권'],
+  bulkAll: ['All books: {n}', '全部 {n} 本书', 'すべての本 {n} 冊', '모든 책 {n}권'],
   bulkCopy: ['Copy titles ({n})', '复制书名 {n}', '書名をコピー {n}', '제목 복사 {n}'],
   bulkExit: ['Exit multi-select', '退出多选', '複数選択を終了', '다중 선택 종료'],
-  bulkRemove: ['Delete selected books ({n})', '删除已选书籍 {n}', '選択した本を削除 {n}', '선택한 책 삭제 {n}'],
-  confirmRemovePicked: [
-    'Delete the records, tags and bookmarks of the {n} selected books? The original files will not be deleted.',
-    '删除已选的 {n} 本书的记录、标签和书签？不会删除原文件。',
-    '選択した {n} 冊の記録・タグ・しおりを削除しますか？ 元のファイルは削除されません。',
-    '선택한 {n}권의 기록, 태그, 책갈피를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
-  ],
+  bulkRemove: ['Delete selected books ({n})', '删除已选的书 {n}', '選択した本を削除 {n}', '선택한 책 삭제 {n}'],
   bulkTop: ['Move to top ({n})', '移动到顶部 {n}', '先頭へ移動 {n}', '맨 위로 이동 {n}'],
   bulkToShelf: ['Move to shelf ({n})', '移入书架 {n}', '本棚へ移動 {n}', '책장으로 이동 {n}'],
   bulkToLibrary: ['Move to library ({n})', '移入书库 {n}', 'ライブラリへ移動 {n}', '서고로 이동 {n}'],
   bulkQueue: ['Add to the play list ({n})', '添加到播放列表 {n}', '再生リストに追加 {n}', '재생 목록에 추가 {n}'],
+  bulk: ['Batch actions', '批量操作', '一括操作', '일괄 작업'],
+  removeAll: ['Delete all ({n})', '全部删除（{n}）', 'すべて削除（{n}）', '모두 삭제 ({n})'],
+  clearShelf: ['Clear shelf ({n})', '清空书架（{n}）', '本棚を空にする（{n}）', '책장 비우기 ({n})'],
+  clearLibrary: ['Clear library ({n})', '清空书库（{n}）', 'ライブラリを空にする（{n}）', '서고 비우기 ({n})'],
+  confirmClearShelf: [
+    'Clear the shelf? This deletes the records, tags, bookmarks and reading positions of all {n} books on it. The original files will not be deleted.',
+    '清空书架？将删除书架上全部 {n} 本书的记录、标签、书签和阅读进度，不会删除原文件。',
+    '本棚を空にしますか？ 本棚にある {n} 冊すべての記録・タグ・しおり・読書位置を削除します。元のファイルは削除されません。',
+    '책장을 비울까요? 책장에 있는 {n}권 모두의 기록, 태그, 책갈피, 읽기 위치가 삭제됩니다. 원본 파일은 삭제되지 않습니다.',
+  ],
+  confirmClearLibrary: [
+    'Clear the library? This deletes the records, tags, bookmarks and reading positions of all {n} books in it. The original files will not be deleted.',
+    '清空书库？将删除书库中全部 {n} 本书的记录、标签、书签和阅读进度，不会删除原文件。',
+    'ライブラリを空にしますか？ ライブラリにある {n} 冊すべての記録・タグ・しおり・読書位置を削除します。元のファイルは削除されません。',
+    '서고를 비울까요? 서고에 있는 {n}권 모두의 기록, 태그, 책갈피, 읽기 위치가 삭제됩니다. 원본 파일은 삭제되지 않습니다.',
+  ],
+  clearedN: ['{n} deleted', '已删除 {n} 本', '{n} 冊を削除しました', '{n}권 삭제됨'],
 });
 export function install(ctx, S) {
   const { books, t, fmt, make, icon, safe } = ctx;
@@ -52,7 +69,7 @@ export function install(ctx, S) {
   }
   async function removeAll(list) {
     if (
-      !(await ctx.confirm(fmt('confirmRemoveAll', { n: list.length }), {
+      !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }), {
         ok: fmt('removeAll', { n: list.length }),
         danger: true,
       }))
@@ -65,7 +82,7 @@ export function install(ctx, S) {
   async function removePicked(list) {
     if (
       !list.length ||
-      !(await ctx.confirm(fmt('confirmRemovePicked', { n: list.length }), {
+      !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }), {
         ok: fmt('bulkRemove', { n: list.length }),
         danger: true,
       }))

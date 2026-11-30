@@ -3,7 +3,7 @@
 // 各处自己的右键行为（阅读区打开书签面板、书架里点选书籍等）照常收到事件。
 import { put } from '../core/prefs.mjs';
 import { $, shelf, safe } from '../ui/dom.mjs';
-import { current, step, view } from './session.mjs';
+import { step, view } from './session.mjs';
 import { toolsState } from './shell.mjs';
 import { togglePinned } from './panel.mjs';
 import { openSort } from './sort.mjs';

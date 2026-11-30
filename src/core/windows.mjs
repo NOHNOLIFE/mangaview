@@ -1,5 +1,4 @@
 import { extend } from './lang.mjs';
-import { t } from './locale.mjs';
 import { get } from './prefs.mjs';
 import { emit } from './events.mjs';
 import { on as onStore, freeze, isFrozen } from './store.mjs';

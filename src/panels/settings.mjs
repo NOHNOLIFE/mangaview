@@ -10,18 +10,18 @@ import { addToolButton } from '../reader/toolbar.mjs';
 extend({
   setGeneral: ['General', '常规', '一般', '일반'],
   setReading: ['Reading', '阅读', '閲覧', '읽기'],
-  setToolbar: ['Toolbar', '工具栏', 'ツールバー', '도구 모음'],
+  setEdge: ['Edge pop-ups', '边缘弹出', '画面端での表示', '화면 가장자리 표시'],
   setData: ['Data', '数据', 'データ', '데이터'],
   resetPrefs: ['Restore default settings', '还原默认设置', '既定の設定に戻す', '기본 설정으로 복원'],
   resetPrefsHint: [
     'Settings and layout (side panels, widths, default sort…) go back to their defaults. Books, bookmarks, tags and reading progress are kept.',
-    '设置项和界面布局（侧栏、宽度、默认排序等）恢复默认；书籍、书签、标签和阅读进度不受影响。',
+    '设置项和界面布局（侧栏、宽度、默认排序等）恢复默认；书、书签、标签和阅读进度不受影响。',
     '設定とレイアウト（サイドパネル、幅、既定の並べ替えなど）を既定に戻します。本・しおり・タグ・読書位置はそのままです。',
     '설정과 레이아웃(사이드 패널, 너비, 기본 정렬 등)을 기본값으로 되돌립니다. 책, 책갈피, 태그, 읽기 위치는 유지됩니다.',
   ],
   confirmResetPrefs: [
     'Restore all settings and the layout to their defaults? The page will reload. Books, bookmarks, tags and reading progress are kept.',
-    '将所有设置和界面布局恢复为默认？页面会重新载入。书籍、书签、标签和阅读进度不受影响。',
+    '将所有设置和界面布局恢复为默认？页面会重新载入。书、书签、标签和阅读进度不受影响。',
     'すべての設定とレイアウトを既定に戻しますか？ ページを再読み込みします。本・しおり・タグ・読書位置はそのままです。',
     '모든 설정과 레이아웃을 기본값으로 되돌릴까요? 페이지를 다시 불러옵니다. 책, 책갈피, 태그, 읽기 위치는 유지됩니다.',
   ],
@@ -32,8 +32,9 @@ extend({
     '기본 설정으로 복원했습니다',
   ],
 });
-const groups = ['general', 'reading', 'toolbar', 'data'],
-  titles = { general: 'setGeneral', reading: 'setReading', toolbar: 'setToolbar', data: 'setData' };
+const groups = ['general', 'reading', 'edge', 'data'],
+  titles = { general: 'setGeneral', reading: 'setReading', edge: 'setEdge', data: 'setData' };
+
 // 声明式的开关登记：一处完成偏好登记（设置类，跨窗口同步，「还原默认设置」重置）与设置条目。
 // toggle(ctx, {id, group, label(文案 key), hint?, def?, apply?})：偏好键就是 id，值是布尔，缺省为 def（默认 true）；
 // apply(开关) 在本窗口切换、别的窗口切换（跨窗口同步）后调用，用来落实效果。

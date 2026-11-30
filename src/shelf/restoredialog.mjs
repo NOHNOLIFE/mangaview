@@ -17,6 +17,11 @@ extend({
     'メディアファイルの名前とサイズがほぼ一致',
     '미디어 파일 이름과 크기가 대부분 일치',
   ],
+  sameName: ['Same name', '名称相同', '同じ名前', '이름 같음'],
+  diffName: ['Different name', '名称不同', '名前が異なる', '이름 다름'],
+  sameCover: ['Same cover', '封面相同', '同じ表紙', '표지 같음'],
+  diffCover: ['Different cover', '封面不同', '表紙が異なる', '표지 다름'],
+  oldRecord: ['Record', '原记录', '記録', '기록'],
 });
 modal({
   id: 'restore',
@@ -80,7 +85,7 @@ export function openRestore({ title, hint, go, rows, checks = false, onGo }) {
         ),
         make('span', 'arrow', '→'),
         side(
-          t('newFolder'),
+          t('addFolder'),
           p.cand.title,
           [pages(p.cand.names.length), p.cand.path].filter(Boolean).join(' · '),
           async () => {

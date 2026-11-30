@@ -15,6 +15,25 @@ import { sourceMatches, relink, linkBatch, findMerged, rebuild } from './relink.
 import { autoMatch } from './pairing.mjs';
 import { split } from './addlist.mjs';
 import { topRank } from './order.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  mergedDone: [
+    'Imported as one book: {name} ({n} folders)',
+    '已合成一本：{name}（{n} 个文件夹）',
+    '1 冊にまとめました：{name}（{n} フォルダー）',
+    '한 권으로 가져왔습니다: {name} (폴더 {n}개)',
+  ],
+  addedShelfN: ['{n} added to the shelf', '已添加 {n} 本到书架', '{n} 冊を本棚に追加', '{n}권을 책장에 추가'],
+  addedLibraryN: ['{n} added to the library', '已添加 {n} 本到书库', '{n} 冊をライブラリに追加', '{n}권을 서고에 추가'],
+  unsupportedN: [
+    '{n} media files in unsupported formats were not imported ({exts})',
+    '有 {n} 个媒体文件的格式不受支持，未导入（{exts}）',
+    '{n} 個のメディアファイルは対応していない形式のため読み込みませんでした（{exts}）',
+    '지원하지 않는 형식의 미디어 파일 {n}개는 가져오지 않았습니다 ({exts})',
+  ],
+  scanning: ['Indexing local files…', '正在索引本地文件…', 'ファイルを確認中…', '로컬 파일 목록을 읽는 중…'],
+});
 let ctx;
 // 新添加和重复添加（已有记录、再次导入）的书都排到列表最前：位次（order.mjs）取比所有书都靠前的值，随这次保存一起写入。
 const front = () => topRank(books.values());

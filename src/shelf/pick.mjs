@@ -10,6 +10,11 @@ import { $, safe, sayKey } from '../ui/dom.mjs';
 import { arrange } from '../reader/sort.mjs';
 import { add } from './import.mjs';
 import { PICK_TYPES, ACCEPT, fromHandle, fromFiles } from './addlist.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  imageTypes: ['Images, videos and audio', '图片、视频和音频', '画像・動画・音声', '이미지, 동영상, 오디오'],
+});
 // 回退的 <input>：pendingInput 为要重新指定文件夹的书，或接收所选 File 的函数（添加对话框）。
 let pendingInput = null;
 function input(kind, target) {

@@ -10,7 +10,6 @@ import { install as startPick } from './startpick.mjs';
 import { install as dock } from './dock.mjs';
 import { install as playerMarks } from '../media/marks.mjs';
 import { install as pageMarkers } from './pagemarks.mjs';
-import { sortMode } from '../core/model.mjs';
 import { say } from '../ui/dom.mjs';
 // 书签：book.bookmarks=[{id,name,f,at,end?}]，按页名定位，重新排序后仍有效。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
 // 媒体（视频、音频）书签记录时间点而不是页内位置：{id,name,t(秒，毫秒精度),at,label,named?,pbfName?,from?,end?}。
@@ -33,9 +32,8 @@ import { say } from '../ui/dom.mjs';
 // - dock.mjs（panel、actions 之后）：dock、renderDock、markDock、reveal、shelfBooks、emptyKey、pinned、dockThumbs；
 //   media/marks.mjs：drawPlayer、drawBar、canSection 的播放器一侧；pagemarks.mjs：badge。
 extend({
+  smOpenLabel: ['Full screen', '全屏书签', '全画面で表示', '전체 화면'],
   bmAdd: ['Add bookmark', '添加书签', 'しおりを追加', '책갈피 추가'],
-  bmHold: ['Hold', '长按', '長押し', '길게'],
-  bmEmpty: ['No bookmarks yet', '还没有书签', 'しおりはまだありません', '아직 책갈피가 없습니다'],
   bmNone: [
     'No bookmarks yet — hold F or Enter to add one',
     '还没有书签，长按 F 或 Enter 添加',
@@ -87,18 +85,6 @@ extend({
     'この位置より前に組になるしおりがありません。先にしおりを追加してください',
     '앞쪽에 짝지을 책갈피가 없습니다. 먼저 책갈피를 추가하세요',
   ],
-  secHint: [
-    'Sorted by “{sort}”: image section bookmarks and image fold mode only work when sorted by “Filename · ascending”',
-    '当前是「{sort}」排序：图片的区段书签与图片折叠模式只在「文件名 · 正序」下可用',
-    '現在の並び順は「{sort}」です：画像の区間しおりと画像の折りたたみモードは「ファイル名 · 昇順」でのみ使えます',
-    '현재 정렬은 「{sort}」입니다: 이미지 구간 책갈피와 이미지 접기 모드는 「파일명 · 오름차순」에서만 사용할 수 있습니다',
-  ],
-  secSorted: [
-    'Sorted by “{sort}”: image section bookmarks and image fold mode are unavailable',
-    '「{sort}」排序下，图片的区段书签与图片折叠模式无法使用',
-    '「{sort}」の並び順では、画像の区間しおりと画像の折りたたみモードは使えません',
-    '「{sort}」 정렬에서는 이미지 구간 책갈피와 이미지 접기 모드를 사용할 수 없습니다',
-  ],
   bmFolded: ['{n} bookmarks folded', '已折叠 {n} 个书签', '{n} 件のしおりを折りたたみ', '책갈피 {n}개 접힘'],
   bmAllFolded: [
     'The bookmarks are all in folded content',
@@ -121,19 +107,18 @@ extend({
     '本棚の絞り込み結果にしおりはありません。絞り込みを解除するか変更してください',
     '현재 책장 필터 결과에 책갈피가 없습니다. 필터를 지우거나 바꿔 보세요',
   ],
-  smOpenLabel: ['Full screen', '全屏书签', '全画面で表示', '전체 화면'],
   smEdgeLeft: [
     'Show shelf bookmarks at the left edge (when not pinned)',
-    '书架书签未常驻时，鼠标移到左缘弹出',
-    '本棚のしおりを固定していないとき、左端で表示',
-    '책장 책갈피를 고정하지 않았을 때 왼쪽 가장자리에서 표시',
+    '鼠标移到左缘时弹出书架书签（未固定时）',
+    '左端で本棚のしおりを表示（固定していないとき）',
+    '왼쪽 가장자리에서 책장 책갈피 표시 (고정하지 않았을 때)',
   ],
   smWidth: ['Bookmark list width', '书签列表宽度', 'しおり一覧の幅', '책갈피 목록 너비'],
 });
 export function install(ctx) {
   const S = {}; // 子模块之间共享的函数与状态，各子模块在安装时登记自己的成员（S.last：最近一次跳到的书签，见 actions.mjs）
   // 图片区段因排序不可用时的原因与解决办法（悬停提示、点击 / 快捷键的提示共用一句）；可用时为空串。
-  S.sectionHint = (book) => (!book || sectionable(book) ? '' : ctx.fmt('secHint', { sort: ctx.t(sortMode(book)) }));
+  S.sectionHint = (book) => (!book || sectionable(book) ? '' : ctx.t('secOnlyName'));
   names(ctx, S);
   tiles(ctx, S);
   rename(ctx, S);
@@ -144,8 +129,7 @@ export function install(ctx) {
   ctx.on('select', () => {
     // 打开一本不是文件名正序、又有图片区段书签的书：提醒一次图片区段在这里无法使用（切换排序时的提醒在 reader/sort.mjs）。
     const b = ctx.current;
-    if (b && !sectionable(b) && b.bookmarks?.some((m) => m.end && !isMedia(m)))
-      say(ctx.fmt('secSorted', { sort: ctx.t(sortMode(b)) }));
+    if (b && !sectionable(b) && b.bookmarks?.some((m) => m.end && !isMedia(m))) say(ctx.t('secOnlyName'));
     S.cancel();
     S.close();
     if (S.last?.book !== ctx.current) S.last = null;

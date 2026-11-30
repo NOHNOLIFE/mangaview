@@ -66,7 +66,6 @@ extend({
   cbMedia: ['Media', '影音', 'メディア', '미디어'],
   cbMediaPrev: ['Previous media', '上一个媒体', '前のメディア', '이전 미디어'],
   cbMediaNext: ['Next media', '下一个媒体', '次のメディア', '다음 미디어'],
-  cbMore: ['More', '更多', 'その他', '더 보기'],
   cbAutoScroll: ['Auto-scroll', '自动滚动', '自動スクロール', '자동 스크롤'],
   cbAutoScrollStop: ['Stop auto-scroll', '停止自动滚动', '自動スクロールを停止', '자동 스크롤 중지'],
   cbSections: ['Fold mode', '折叠模式', '折りたたみモード', '접기 모드'],
@@ -80,21 +79,17 @@ extend({
   ],
   cbSecMediaTip: [
     'fold away audio & video outside the section bookmark ranges',
-    '折叠隐藏区段书签范围外的音视频',
+    '折叠隐藏区段书签范围外的媒体',
     '区間しおりの範囲外の音声・動画を折りたたむ',
     '구간 책갈피 범위 밖의 오디오·비디오 접기',
   ],
   cbNamed: ['{name}: {text}', '{name}：{text}', '{name}：{text}', '{name}: {text}'],
   cbSecExit: ['Exit fold mode', '退出折叠模式', '折りたたみモードを解除', '접기 모드 해제'],
-  cbNameOnly: [
-    'Image section bookmarks and image fold mode only work with file name order (ascending)',
-    '图片的区段书签与图片折叠模式只在「文件名正序」下可用',
-    '画像の区間しおりと画像の折りたたみモードは「ファイル名の昇順」でのみ使えます',
-    '이미지 구간 책갈피와 이미지 접기 모드는 「파일 이름 오름차순」에서만 쓸 수 있습니다',
-  ],
   cbLoopFile: ['Loop: single file', '循环：单文件', 'ループ：1 ファイル', '반복: 파일 하나'],
   cbLoopBook: ['Loop: this book', '循环：本书', 'ループ：この本', '반복: 이 책'],
   cbLoopBooks: ['Loop: across books', '循环：跨书', 'ループ：本をまたぐ', '반복: 책 넘어'],
+  toTop: ['Back to top', '回到顶部', '先頭へ', '맨 위로'],
+  toEnd: ['Jump to end', '滚到底部', '末尾へ', '맨 아래로'],
 });
 
 const MODE_ICON = { comic: 'mode-comic', mixed: 'mode-mixed', media: 'mode-media' },
@@ -147,7 +142,7 @@ export function install(ctx) {
   // （速率按钮除外：它的小面板在弹出层上方接着用，与「⋯」嵌套显示）。
   const dials = [];
   function more(id) {
-    const b = btn(id, 'more', 'cbMore', null, 'cb-more'),
+    const b = btn(id, 'more', 'more', null, 'cb-more'),
       pop = make('div', 'cb-pop cb-more-pop');
     return { b, pop, h: morePop(b, pop) };
   }
@@ -224,7 +219,7 @@ export function install(ctx) {
   // 图片区段只在文件名正序下有效（ctx.marks.sectionable，marks/ 提供；没有时按有效处理）。无效时图片开关不用原生 disabled
   // （它吞掉悬停与点击）：aria-disabled + 变暗，提示写原因（ctx.marks.sectionHint，没有时用 cbNameOnly），点击弹出同一句提示、不切换。
   const sectionable = () => !ctx.current || (ctx.marks.sectionable?.(ctx.current) ?? true);
-  const nameOnlyHint = () => ctx.marks.sectionHint?.(ctx.current) || t('cbNameOnly');
+  const nameOnlyHint = () => ctx.marks.sectionHint?.(ctx.current) || t('secOnlyName');
   const sections = btn('sections', 'sections', () => t(anySec() ? 'cbSecExit' : 'cbSections'), null, 'cb-secs'),
     secPop = make('div', 'cb-pop cb-sec-pop'),
     secItems = SECS.map(([id, name, label, get, set, tip]) => {
@@ -561,7 +556,7 @@ export function install(ctx) {
     if (!atEnd()) goEnd();
   };
   texts();
-  toggle(ctx, { id: 'edgeBottom', group: 'toolbar', label: 'tbEdgeBottom' });
+  toggle(ctx, { id: 'edgeBottom', group: 'edge', label: 'tbEdgeBottom' });
   // show(是否显示)：按 T 时与工具栏一起开关（keys.mjs；固定时不收起）；fileRow：文件栏的行容器；showing()：总控栏是否显示；
   // pinned()：是否开着「固定」；pin(开关)：固定 / 取消（派发 'controlbar'（是否显示, 'pin')）。
   ctx.controlBar = { show: (on) => show(!!on), fileRow, showing, pinned: () => pinned, pin };

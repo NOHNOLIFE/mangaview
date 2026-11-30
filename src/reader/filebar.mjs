@@ -178,7 +178,7 @@ export function install(ctx) {
       setLabel(b, t(s.label ?? LOOK[id].label));
     }
     more.disabled = !tg || failed;
-    setLabel(more, t('cbMore'));
+    setLabel(more, t('more'));
     for (const { spec, b } of heads) {
       const s = spec.state?.(tg) ?? {};
       b.disabled = !!s.disabled;

@@ -32,7 +32,6 @@ import { entry as decide, askSize, winSize, WIN_MAX } from '../core/pip.mjs';
 import { install as viewer } from './pipview.mjs';
 
 extend({
-  pipOpen: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
   pipClose: ['Exit picture-in-picture', '退出画中画', 'ピクチャーインピクチャーを終了', 'PIP 화면 종료'],
 });
 const SIZE_KEY = 'pipWindow', // 布局类偏好：窗口的内尺寸 {width, height}
@@ -180,13 +179,13 @@ export function install(ctx) {
   // ---- 入口
   const look = (file) => {
     const on = what(file) === 'close';
-    return { pressed: on, label: on ? 'pipClose' : 'pipOpen' };
+    return { pressed: on, label: on ? 'pipClose' : 'pipPanel' };
   };
-  ctx.fileBar.addHead({ id: 'pip', icon: 'pip', label: 'pipOpen', order: 20, click: (tg) => act(tg), state: look });
+  ctx.fileBar.addHead({ id: 'pip', icon: 'pip', label: 'pipPanel', order: 20, click: (tg) => act(tg), state: look });
   ctx.player.add({
     id: 'pip',
     icon: 'pip',
-    label: 'pipOpen',
+    label: 'pipPanel',
     order: 30,
     kinds: ['audio'],
     click: (p) => act(p),

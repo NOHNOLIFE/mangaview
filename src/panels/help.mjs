@@ -9,11 +9,9 @@ extend({
   hkLeft: ['Left hand', '左手', '左手', '왼손'],
   hkRight: ['Right hand', '右手', '右手', '오른손'],
   hkMouse: ['Mouse', '鼠标', 'マウス', '마우스'],
-  hkHold: ['Hold', '长按', '長押し', '길게'],
   hkHint: ['Hover a key to see what it does', '悬停按键查看功能', 'キーに重ねると説明を表示', '키에 올리면 설명 표시'],
   hkCatNav: ['Scroll & books', '滚动与切书', 'スクロール・本', '스크롤·책'],
   hkCatMedia: ['Media', '媒体', 'メディア', '미디어'],
-  hkCatMark: ['Bookmarks', '书签', 'しおり', '책갈피'],
   hkCatView: ['Panels', '界面', 'パネル', '패널'],
   hkCatDel: ['Delete', '删除', '削除', '삭제'],
   hkSpace: ['Space', '空格', 'スペース', '스페이스'],
@@ -59,12 +57,6 @@ extend({
     '音量を下げる、Shift で前のメディア',
     '볼륨 낮추기, Shift: 이전 미디어',
   ],
-  hkTipPip: [
-    'Picture-in-picture (inside: Space, A D, ↑ ↓ Enter for the list, Q E)',
-    '画中画（窗口内：空格、A D、↑ ↓ Enter 选播放列表、Q E）',
-    'ピクチャーインピクチャー（内部：スペース、A D、↑ ↓ Enter でリスト、Q E）',
-    'PIP 화면 (창 안: 스페이스, A D, ↑ ↓ Enter 목록, Q E)',
-  ],
   hkTipVolUp: [
     'Volume up, Shift: next media',
     '音量加，Shift 下一个媒体',
@@ -83,16 +75,12 @@ extend({
     "W S ↑ ↓ で本、Q E ; ' でメディアの切替、F・Enter で逆方向、スペースで自動スクロール",
     "W S ↑ ↓: 책 전환, Q E ; ': 미디어 전환, F·Enter: 반대로, 스페이스: 자동 스크롤",
   ],
-  hkTipMarks: ['Full-screen bookmarks', '全屏书签', '全画面しおり', '전체 화면 책갈피'],
   hkTipRename: [
     'Rename the selected bookmark',
     '重命名选中的书签',
     '選択中のしおりの名前を変更',
     '선택한 책갈피 이름 바꾸기',
   ],
-  hkTipThumbs: ['Full-screen thumbnails', '全屏缩略图', '全画面サムネイル', '전체 화면 미리보기'],
-  hkTipShelf: ['Shelf', '书架', '本棚', '책장'],
-  hkTipTools: ['Toolbar', '工具栏', 'ツール', '도구'],
   hkTipBars: ['Toolbar and control bar', '工具栏与总控栏', 'ツールとコントロールバー', '도구와 컨트롤 바'],
   hkTipStart: [
     'Start of book, again: previous book',
@@ -212,7 +200,7 @@ export const ZONES = [
 export const CATS = [
   { id: 'nav', name: 'hkCatNav' }, // 滚动、翻屏、书首 / 书尾、切书
   { id: 'media', name: 'hkCatMedia' }, // 播放、音量、切换媒体、画中画
-  { id: 'mark', name: 'hkCatMark' }, // 书签的跳转、添加、重命名
+  { id: 'mark', name: 'bookmarks' }, // 书签的跳转、添加、重命名
   { id: 'view', name: 'hkCatView' }, // 书架、全屏书签 / 缩略图、工具栏与总控栏、Esc
   { id: 'del', name: 'hkCatDel' }, // 删除记录
 ];
@@ -238,9 +226,9 @@ export const KEYS = {
   F: mark,
   C: marks,
   V: thumbs,
-  B: { tip: 'hkTipShelf', cat: 'view' },
+  B: { tip: 'viewShelf', cat: 'view' },
   T: { tip: 'hkTipBars', cat: 'view' },
-  Z: { tip: 'hkTipPip', cat: 'media' },
+  Z: { tip: 'pipPanel', cat: 'media' },
   Q: volDown,
   E: volUp,
   ShiftLeft: rev,
@@ -290,7 +278,7 @@ export const MOUSE = {
     { part: 'r', label: 'hkMouseR' },
   ],
   areas: [
-    { id: 'top', label: 'hkTipTools', tip: 'hkTipTop' },
+    { id: 'top', label: 'setToolbar', tip: 'hkTipTop' },
     { id: 'left', label: 'shelfmarks', tip: 'hkTipLeft' },
     { id: 'half-l', label: 'hkHalfL' },
     { id: 'half-r', label: 'hkHalfR' },

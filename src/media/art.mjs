@@ -7,14 +7,9 @@
 // （typeBadge：图标 + 时间点 / 时长；书签在这一行的左端另有书签名，marks/tile.mjs）。图片书签改过名时下沿是名称条（nameStrip）。
 // 所在的书有封面时显示书的当前封面（ctx.coverBg，自定义封面优先；封面换了经 'cover' 事件跟着变）；没有封面时是占位图：
 // 按文件名自动配色（同名同色）的浅色渐变 + 音符，由 art.css 现场画出，不用图片文件。
-import { extend } from '../core/lang.mjs';
 import { norm } from '../core/match.mjs';
 import { shownName, clock } from '../core/model.mjs';
 
-extend({
-  mvVideo: ['Video', '视频', '動画', '동영상'],
-  mvAudio: ['Audio', '音频', '音声', '오디오'],
-});
 // 占位图的配色：只看文件名（路径的最后一段，按标签配色的规则归一化），同名的文件颜色相同。
 // 与标签配色（match.mjs hue）同样按名称散列，另加一步混合，只差一个序号的文件（01.mp3 / 02.mp3）也互不相关；
 // h：主色相（0–359）；d：渐变另一端的色相偏移（±24–60）；a：渐变方向（度）。色相碰巧接近时，渐变的走向和方向通常也不同。
@@ -132,7 +127,7 @@ export const knownRatio = (book) => (book ? byBook.get(book.id) : undefined);
 export function mediaTile(ctx, page, kind, book, name) {
   const { t, make, icon } = ctx,
     el = make('div', 'mv-tile ' + kind);
-  el.setAttribute('aria-label', t(kind === 'video' ? 'mvVideo' : 'mvAudio') + ' · ' + shownName(page));
+  el.setAttribute('aria-label', t(kind === 'video' ? 'kindVideo' : 'kindAudio') + ' · ' + shownName(page));
   if (kind === 'audio') {
     audioArt(ctx, el, book, page);
     el.append(typeBadge(ctx, 'audio', page.d || undefined));

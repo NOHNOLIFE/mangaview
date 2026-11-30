@@ -13,9 +13,10 @@ extend({
   filtersHide: ['Hide filters', '收起筛选', '絞り込みを閉じる', '필터 접기'],
   fPages: ['Pages', '页数', 'ページ数', '쪽수'],
   fRating: ['Rating', '评分', '評価', '평점'],
+  filterOn: ['Filtered', '筛选中', '絞り込み中', '필터 적용 중'],
 });
 export function install(ctx, S) {
-  const { t, fmt, make, icon, get, put, shelf } = ctx;
+  const { t, fmt, make, get, put, shelf } = ctx;
   const setFilter = (...a) => S.setFilter(...a);
   const extraFilters = (...a) => S.extraFilters(...a);
   const filtering = (...a) => S.filtering(...a);

@@ -608,8 +608,8 @@ try {
     [true, true, ['pip:Picture-in-picture', 'pin:Pin the control bar'], true, true],
   );
   // 其他模块登记的按钮按 order 排列（本模块的按钮是 10，「固定」100），都在两个书签按钮之后：order 5 紧跟书签按钮，默认 50 排在「画中画」之后、「固定」之前；点击收到当前文件，state 照常生效。
-  await js(`(()=>{window.headClicks=[];mvCtx.fileBar.addHead({id:'late',icon:'more',label:'cbMore',click:(tg)=>headClicks.push(tg?.kind),state:(tg)=>({pressed:tg?.kind==='video'})});
-    mvCtx.fileBar.addHead({id:'early',icon:'more',label:'cbMore',order:5,click:()=>{}});})()`);
+  await js(`(()=>{window.headClicks=[];mvCtx.fileBar.addHead({id:'late',icon:'more',label:'more',click:(tg)=>headClicks.push(tg?.kind),state:(tg)=>({pressed:tg?.kind==='video'})});
+    mvCtx.fileBar.addHead({id:'early',icon:'more',label:'more',order:5,click:()=>{}});})()`);
   await wait(
     () => js(`fb().places.join()==='bookmark,section,early,cover,full,pip,late,pin'`),
     'registered buttons by order',

@@ -446,8 +446,8 @@ try {
     'Date added · ascending',
     'Folder time · descending',
     'Folder time · ascending',
-    'Name · ascending',
-    'Name · descending',
+    'Title · ascending',
+    'Title · descending',
   ]);
   await shot('shelf-sort-menu');
   await press('down');

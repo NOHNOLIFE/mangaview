@@ -420,14 +420,14 @@ await browserTest(
         `(()=>{const r=foldNote.getBoundingClientRect(),m=reader.getBoundingClientRect();return [foldNote.querySelector('p').textContent,foldNote.querySelector('button').textContent,
       Math.abs(r.left+r.width/2-(m.left+m.width/2))<=1,Math.abs(r.top+r.height/2-(m.top+m.height/2))<=1];})()`,
       ),
-      ['内容已被折叠，请退出折叠模式或者切换书籍', '退出折叠', true, true],
+      ['内容已被折叠，请退出折叠模式或者切换书', '退出折叠', true, true],
       'A note with an exit button in the middle of the reading area',
     );
     // 手动切书找不到别的书：确认框，取消不切书、不退出；确认即退出折叠。
     await js('void mvCtx.step(1)'); // 等确认框的回答：不等它的 Promise
     await wait(() => js('confirmBox.open'), 'the confirm box');
     assert.deepEqual(await js(`[confirmText.textContent,confirmBox.querySelector('.cf-ok').textContent]`), [
-      '其他书籍的内容均被折叠。是否退出折叠模式？',
+      '其他书的内容均被折叠。是否退出折叠模式？',
       '退出折叠',
     ]);
     await js(`confirmBox.querySelector('.cf-cancel').click()`);
@@ -437,7 +437,7 @@ await browserTest(
     await js('notice.textContent=""');
     assert.equal(await js(`${T}.start()`), false, 'Nothing to start');
     assert.equal(await js(`${T}.running`), false);
-    await wait(() => js(`notice.textContent==='其他书籍均被折叠，请先退出折叠模式'`), 'the notice when starting');
+    await wait(() => js(`notice.textContent==='其他书均被折叠，请先退出折叠模式'`), 'the notice when starting');
     assert.equal(await js('!!confirmBox.open'), false, 'No confirm box for automatic switching');
     await js('void mvCtx.step(-1)');
     await wait(() => js('confirmBox.open'), 'the confirm box again');
@@ -460,7 +460,7 @@ await browserTest(
     await js('notice.textContent=""');
     assert.equal(await js(`${T}.start()`), true, 'Starts in the book that fits');
     await wait(
-      () => js(`notice.textContent==='其他书籍均被折叠，请先退出折叠模式'&&!${T}.running`),
+      () => js(`notice.textContent==='其他书均被折叠，请先退出折叠模式'&&!${T}.running`),
       'at the end of the book: the notice and a stop',
     );
     assert.equal(await js('bookTitle.textContent'), 'Pics', 'Stays in the book');

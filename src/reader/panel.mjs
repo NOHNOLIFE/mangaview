@@ -5,6 +5,16 @@ import { current } from './session.mjs';
 import { SIDE_MIN } from '../core/tilegrid.mjs';
 import { edgeReveal, atEdge } from './edge.mjs';
 import { toggle } from '../panels/settings.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  edgeRight: [
+    'Show thumbnails at the right edge',
+    '鼠标移到右缘时弹出缩略图栏',
+    '右端でサムネイルを表示',
+    '오른쪽 가장자리에서 미리보기 표시',
+  ],
+});
 let ctx;
 export let pinned = false;
 // 临时弹出时浮在正文上方；常驻时停靠在右侧，正文让出宽度，不被遮挡。
@@ -41,7 +51,7 @@ function setWidth(value) {
 const grip = $('grip');
 export function install(c) {
   ctx = c;
-  toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
+  toggle(ctx, { id: 'edgeRight', group: 'edge', label: 'edgeRight' });
   ctx.prefs.add('preview', false); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
   ctx.prefs.add('width', 190);
   pinned = get('preview');

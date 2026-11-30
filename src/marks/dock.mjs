@@ -20,7 +20,7 @@ const PAD = 0,
   SPACE = 6;
 // 左右两侧栏拖宽度的共同下限 SIDE_MIN 与格子最小宽度 CELL_MIN 在 core/tilegrid.mjs；已保存的更小的宽度读入时夹到它（width）。
 export function install(ctx, S) {
-  const { main, t, fmt, make } = ctx;
+  const { main, t, make } = ctx;
   // 书架书签：开关打开后在左侧常驻一列（正文让出宽度），按阅读列表的顺序集中显示列表里所有书的书签。
   // 悬停不跳转，点击才跳转（可跨书）；此时短按 F / Enter（Shift 反向）也按这个列表跳到下一个书签，必要时切换书。
   const dock = make('aside', 'sm-dock'),
@@ -371,6 +371,6 @@ export function install(ctx, S) {
       return first ? { book, id: first.bm.id, end: false } : null;
     },
   };
-  toggle(ctx, { id: 'edgeLeft', group: 'reading', label: 'smEdgeLeft' });
+  toggle(ctx, { id: 'edgeLeft', group: 'edge', label: 'smEdgeLeft' });
   Object.assign(S, { dock, renderDock, markDock, reveal, shelfBooks, emptyKey, pinned: () => pinned });
 }

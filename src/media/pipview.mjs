@@ -61,7 +61,6 @@ import { mergeButton } from './pipmerge.mjs';
 import { pipKeys } from './pipkeys.mjs';
 
 extend({
-  pipPanel: ['Picture-in-picture', '画中画', 'ピクチャーインピクチャー', 'PIP 화면'],
   pipHere: ['Playing in the main window', '正在主窗口播放', 'メインウィンドウで再生中', '메인 창에서 재생 중'],
   pipShow: ['Show here', '在画中画显示', 'ここに表示', '여기에 표시'],
   pipEmpty: [
@@ -82,30 +81,26 @@ extend({
   ],
   pipPinNone: ['All hidden', '全部隐藏', 'すべて隠す', '모두 숨김'],
   pipLoopList: ['Loop: play list', '循环：列表', 'ループ：リスト', '반복: 목록'],
-  pipFilter: ['Filter', '过滤', 'フィルター', '필터'],
+  pipFilter: ['Filter', '筛选', '絞り込み', '필터'],
   pipAudio: ['Type: audio', '类型：音频', '種類：音声', '유형: 오디오'],
   pipVideo: ['Type: video', '类型：视频', '種類：動画', '유형: 동영상'],
   pipMarked: ['Only files with bookmarks', '只含书签', 'しおりのあるファイルだけ', '책갈피가 있는 파일만'],
-  pipSortBooks: ['Arrange the books', '整理书籍顺序', '本の順序を整理', '책 순서 정리'],
+  pipSortBooks: ['Arrange the books', '整理书的顺序', '本の順序を整理', '책 순서 정리'],
   pipSortFiles: ['Arrange the files', '整理文件顺序', 'ファイルの順序を整理', '파일 순서 정리'],
-  pipTitleAsc: ['Title · ascending', '书名 · 正序', '書名 · 昇順', '책 이름 · 오름차순'],
-  pipTitleDesc: ['Title · descending', '书名 · 反序', '書名 · 降順', '책 이름 · 내림차순'],
   pipShelfOrder: ['Shelf order', '书架顺序', '本棚の順序', '책장 순서'],
-  pipNameAsc: ['File name · ascending', '文件名 · 正序', 'ファイル名 · 昇順', '파일 이름 · 오름차순'],
-  pipNameDesc: ['File name · descending', '文件名 · 反序', 'ファイル名 · 降順', '파일 이름 · 내림차순'],
   pipPageOrder: ['Order in the book', '书内顺序', '本の中の順序', '책 안의 순서'],
 });
 // 整理顺序的二级按钮（一次性，queue.mjs arrangeBooks / arrangeFiles）：[种类, 文案]。时间：书按文件夹时间、文件按修改时间（与书架、阅读区的排序同名）。
 const SORT_BOOKS = [
-    ['nameAsc', 'pipTitleAsc'],
-    ['nameDesc', 'pipTitleDesc'],
+    ['nameAsc', 'bsNameAsc'],
+    ['nameDesc', 'bsNameDesc'],
     ['timeAsc', 'bsFolderOld'],
     ['timeDesc', 'bsFolderNew'],
     ['shelf', 'pipShelfOrder'],
   ],
   SORT_FILES = [
-    ['nameAsc', 'pipNameAsc'],
-    ['nameDesc', 'pipNameDesc'],
+    ['nameAsc', 'nameAsc'],
+    ['nameDesc', 'nameDesc'],
     ['timeAsc', 'timeAsc'],
     ['timeDesc', 'timeDesc'],
     ['pages', 'pipPageOrder'],

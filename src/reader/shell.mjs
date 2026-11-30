@@ -1,6 +1,6 @@
 // 阅读区外壳的状态显示：书名、页码与进度（toolsState / updateProgress），文件夹找不到、句柄失效的提示条（accessState），
 // 静态文案的本地化与切换界面语言（localize / setLang）。
-import { detect, languageList } from '../core/lang.mjs';
+import { extend, detect, languageList } from '../core/lang.mjs';
 import { t, fmt, title, lang, langPref, setLangValue } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { get, put, prefs } from '../core/prefs.mjs';
@@ -14,6 +14,23 @@ import { current, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { sortOptions, showSortChoices } from './sort.mjs';
 import { atEnd } from './nav.mjs';
+
+extend({
+  staleWhy: [
+    ' (browser updated: {a} → {b})',
+    '（浏览器已更新：{a} → {b}）',
+    '（ブラウザー更新：{a} → {b}）',
+    ' (브라우저 업데이트: {a} → {b})',
+  ],
+  stale: [
+    '{n} saved folders need access again{why}. Records, bookmarks and tags are kept — choose the folder that holds your comics to restore them.',
+    '{n} 个文件夹需要重新授权{why}。记录、书签和标签都在，重新选择漫画所在的文件夹即可恢复。',
+    '{n} 個のフォルダーの再許可が必要です{why}。記録・しおり・タグは残っています。漫画のあるフォルダーを選び直すと復元できます。',
+    '폴더 {n}개를 다시 허용해야 합니다{why}. 기록, 책갈피, 태그는 그대로입니다. 만화가 있는 폴더를 다시 선택하면 복원됩니다.',
+  ],
+  langLabel: ['Language', '语言', '言語', '언어'],
+  langAuto: ['Follow browser', '跟随浏览器', 'ブラウザーに合わせる', '브라우저 설정 따르기'],
+});
 let ctx, hudTimer;
 // 文件夹找不到、句柄失效的提示条：按钮的动作由 actions.mjs 按 data-act 委托（授权 / 定位原文件 / 打开书架）。
 const access = banner({
@@ -90,8 +107,8 @@ export function accessState(show) {
   bar.classList.toggle('stale', !!n);
   access.text.textContent = n
     ? was && now && was !== now
-      ? fmt('staleUp', { a: was, b: now, n })
-      : fmt('stale', { n })
+      ? fmt('stale', { n, why: fmt('staleWhy', { a: was, b: now }) })
+      : fmt('stale', { n, why: '' })
     : t('missing');
   access.buttons.allow.lastChild.textContent = t(n ? 'restoreAll' : 'allow');
   if (show && n) bar.hidden = false;

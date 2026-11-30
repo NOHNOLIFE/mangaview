@@ -15,31 +15,17 @@ import { sharedPop, menuKeys } from '../ui/hoverpop.mjs';
 import { install as rating } from './rating.mjs';
 
 extend({
-  cardMore: ['More', '更多', 'その他', '더 보기'],
-  qAddBook: [
-    'Add the video and audio files to the picture-in-picture play list',
-    '影音文件添加到画中画播放列表',
-    '動画・音声ファイルをピクチャーインピクチャーの再生リストに追加',
-    '동영상·오디오 파일을 PIP 재생 목록에 추가',
-  ],
+  qAddBook: ['Add to the play list', '添加到播放列表', '再生リストに追加', '재생 목록에 추가'],
   qAdded: [
     'Added {n} files to the play list',
     '已将 {n} 个文件添加到播放列表',
     '{n} 個のファイルを再生リストに追加しました',
     '파일 {n}개를 재생 목록에 추가했습니다',
   ],
-  qAddedNone: [
-    'All of them are already in the play list',
-    '这本书的文件都已在播放列表里',
-    'すべて再生リストに入っています',
-    '모두 이미 재생 목록에 있습니다',
-  ],
-  qAddedNoneN: [
-    'All of them are already in the play list',
-    '这些书的文件都已在播放列表里',
-    'すべて再生リストに入っています',
-    '모두 이미 재생 목록에 있습니다',
-  ],
+  qAddedNone: ['Already in the play list', '已在播放列表里', '再生リストに追加済みです', '이미 재생 목록에 있습니다'],
+  titleCopy: ['Copy title', '复制书名', '書名をコピー', '제목 복사'],
+  toShelf: ['Move to shelf', '移入书架', '本棚へ移動', '책장으로 이동'],
+  toLibrary: ['Move to library', '移入书库', 'ライブラリへ移動', '서고로 이동'],
 });
 export function install(ctx, S) {
   const { books, t, iconButton, make, icon, safe, shelf } = ctx;
@@ -62,7 +48,7 @@ export function install(ctx, S) {
     const ex = ctx.expired(b),
       lost = ex ? 0 : lostSources(b);
     menuFor = b.id;
-    menu.setAttribute('aria-label', t('cardMore'));
+    menu.setAttribute('aria-label', t('more'));
     menu.replaceChildren(
       ...items(b, ex, lost).map(({ name, label, fn, danger }) => {
         const it = make('button', 'cm-item' + (danger ? ' danger' : ''));
@@ -119,7 +105,7 @@ export function install(ctx, S) {
   function addToQueue(list) {
     let n = 0;
     for (const b of list) n += ctx.media?.queue?.addBook(live(b)) ?? 0;
-    say(n ? ctx.fmt('qAdded', { n }) : t(list.length > 1 ? 'qAddedNoneN' : 'qAddedNone'));
+    say(n ? ctx.fmt('qAdded', { n }) : t('qAddedNone'));
   }
   // ex：过期书；lost：找不到的源（卷）数。
   S.cardActions = (b, ex, lost) => {
@@ -137,7 +123,7 @@ export function install(ctx, S) {
         b.place === 'library'
           ? iconButton('library', t('toShelf'), () => S.move([live(b)], 'shelf'))
           : iconButton('archive', t('toLibrary'), () => S.move([live(b)], 'library'));
-    const more = iconButton('more', t('cardMore'), () => {}, 'more');
+    const more = iconButton('more', t('more'), () => {}, 'more');
     pop.attach(more);
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-controls', 'cardMenu');

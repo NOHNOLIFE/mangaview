@@ -20,6 +20,7 @@ import { install as shelfmarks } from './overview-marks.mjs';
 // 本文件是入口：文案、图标、按顺序装配面板外壳（overview-sheet.mjs）、全屏缩略图（overview-pages.mjs）、全屏书架书签（overview-marks.mjs），
 // 以及缩略图栏顶部的打开按钮和缩略图栏的文件详情框。
 extend({
+  pvOpenLabel: ['Full screen', '全屏缩略图', '全画面で表示', '전체 화면'],
   ovOpen: ['Full-screen thumbnails (V)', '全屏缩略图（V）', '全画面サムネイル（V）', '전체 화면 미리보기 (V)'],
   smOvOpen: [
     'Full-screen shelf bookmarks (C)',
@@ -27,8 +28,7 @@ extend({
     '全画面の本棚しおり（C）',
     '전체 화면 책장 책갈피 (C)',
   ],
-  ovFilter: ['Filter by type', '按类型过滤', '種類で絞り込み', '유형으로 필터'],
-  pvOpenLabel: ['Full screen', '全屏缩略图', '全画面で表示', '전체 화면'],
+  ovFilter: ['Filter by type', '按类型筛选', '種類で絞り込み', '유형으로 필터'],
   ovPos: ['Page {n} / {m}', '第 {n} / {m} 页', '{n} / {m} ページ', '{n} / {m} 페이지'],
   ovShelf: ['Bookshelf (B)', '书架（B）', '本棚（B）', '책장 (B)'],
   ovFindPages: ['Search file names', '搜索文件名', 'ファイル名を検索', '파일 이름 검색'],
@@ -38,7 +38,7 @@ extend({
     '作品名・ファイル名を検索',
     '작품명, 파일 이름 검색',
   ],
-  ovNoMatch: ['No matching items', '没有匹配的项', '一致する項目はありません', '일치하는 항목 없음'],
+  ovNoMatch: ['No matching items', '没有符合条件的项', '該当する項目はありません', '일치하는 항목 없음'],
   ovClear: ['Clear search', '清除搜索', '検索をクリア', '검색 지우기'],
 });
 // 两个全屏界面的显示模式偏好（各存各的）。

@@ -7,6 +7,22 @@ import { books } from '../core/books.mjs';
 import { dropThumbs } from '../reader/thumbs.mjs';
 import { current, setCurrent, select, flush, successorOf, leave } from '../reader/session.mjs';
 import { sortRequests } from '../reader/sort.mjs';
+import { extend } from '../core/lang.mjs';
+
+extend({
+  confirmClear: [
+    'Clear all books? This deletes the records, tags, bookmarks and reading positions of every book. The original files will not be deleted.',
+    '清空全部书？将删除所有书的记录、标签、书签和阅读进度，不会删除原文件。',
+    'すべての本を消去しますか？ すべての本の記録・タグ・しおり・読書位置を削除します。元のファイルは削除されません。',
+    '모든 책을 지울까요? 모든 책의 기록, 태그, 책갈피, 읽기 위치가 삭제됩니다. 원본 파일은 삭제되지 않습니다.',
+  ],
+  confirmRemove: [
+    "Delete this book's record, tags, bookmarks and reading positions? The original files will not be deleted.",
+    '删除这本书的记录、标签、书签和阅读进度？不会删除原文件。',
+    'この本の記録・タグ・しおり・読書位置を削除しますか？ 元のファイルは削除されません。',
+    '이 책의 기록, 태그, 책갈피, 읽기 위치를 삭제할까요? 원본 파일은 삭제되지 않습니다.',
+  ],
+});
 let ctx;
 // 先从内存移除再删库，删除期间后台任务对这本书的保存会被 persist 忽略。next：删除当前书后要切到的书（批量删除时由 discardAll 先算好）。
 export async function discard(book, next) {

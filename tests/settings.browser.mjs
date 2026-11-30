@@ -48,7 +48,7 @@ try {
 
   // 2. 设置面板：分节、语言切换、开关持久化。
   assert.equal(await openSettings(), true);
-  assert.deepEqual(await headings(), ['Settings', 'General', 'Reading', 'Toolbar', 'Data']);
+  assert.deepEqual(await headings(), ['Settings', 'General', 'Reading', 'Edge pop-ups', 'Data']);
   assert.match(
     await js(`settings.querySelector('[data-id=bakNote]').textContent`),
     /not the original files or folder access/,
@@ -93,7 +93,7 @@ try {
     `(()=>{const s=settings.querySelector('[data-id=lang] select');s.value='zh';s.dispatchEvent(new Event('change'));})()`,
   );
   await wait(
-    async () => JSON.stringify(await headings()) === JSON.stringify(['设置', '常规', '阅读', '工具栏', '数据']),
+    async () => JSON.stringify(await headings()) === JSON.stringify(['设置', '常规', '阅读', '边缘弹出', '数据']),
   );
   assert.equal(await js('document.documentElement.lang'), 'zh');
   assert.equal(await js(`localStorage.getItem('mv2:lang')`), '"zh"');
@@ -105,7 +105,7 @@ try {
   await openSettings();
   assert.equal(await sw('autoCheck'), 'false');
   assert.equal(await js(`settings.querySelector('[data-id=lang] select').value`), 'zh');
-  assert.deepEqual(await headings(), ['设置', '常规', '阅读', '工具栏', '数据']);
+  assert.deepEqual(await headings(), ['设置', '常规', '阅读', '边缘弹出', '数据']);
   await shot('settings-zh');
 
   // 3. 导出：拦截 showSaveFilePicker，检查 JSON 结构且不含句柄。
@@ -274,7 +274,7 @@ try {
   await openSettings();
   const resetBtn = `settings.querySelector('.set-foot button')`;
   assert.equal(await js(`${resetBtn}.textContent`), '还原默认设置');
-  assert.match(await js(`settings.querySelector('.set-foot small').textContent`), /书籍、书签、标签和阅读进度不受影响/);
+  assert.match(await js(`settings.querySelector('.set-foot small').textContent`), /书、书签、标签和阅读进度不受影响/);
   await shot('settings-reset');
   const kept = await state();
   await js(answerConfirm(false) + `;${resetBtn}.click()`);

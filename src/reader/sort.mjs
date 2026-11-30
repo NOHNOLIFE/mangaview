@@ -8,7 +8,7 @@ import { folderSort, needsSort, sortMode } from '../core/model.mjs';
 import { sortPlan, applySort, missingTimes } from '../core/sortplan.mjs';
 import { emit } from '../core/events.mjs';
 import { readMissingTimes, dirOf } from '../core/sources.mjs';
-import { t, fmt } from '../core/locale.mjs';
+import { t } from '../core/locale.mjs';
 import { extend } from '../core/lang.mjs';
 import { get, put, prefs } from '../core/prefs.mjs';
 import { books, persist } from '../core/books.mjs';
@@ -18,16 +18,18 @@ import { sortItem } from '../ui/sortmenu.mjs';
 import { modal } from '../ui/dialog.mjs';
 extend({
   secSortLimit: [
-    'Image section bookmarks and image fold mode are unavailable in this order',
-    '此排序下图片的区段书签与图片折叠模式不可用',
-    'この並び順では画像の区間しおりと画像の折りたたみモードは使えません',
-    '이 정렬에서는 이미지 구간 책갈피와 이미지 접기 모드를 사용할 수 없습니다',
+    'Unavailable in this order',
+    '此排序下不可用',
+    'この並び順では使えません',
+    '이 정렬에서는 사용할 수 없습니다',
   ],
-  secSortNote: [
-    'Image section bookmarks and image fold mode only work when sorted by “Filename · ascending”.',
-    '图片的区段书签与图片折叠模式只在「文件名 · 正序」下可用。',
-    '画像の区間しおりと画像の折りたたみモードは「ファイル名 · 昇順」でのみ使えます。',
-    '이미지 구간 책갈피와 이미지 접기 모드는 「파일명 · 오름차순」에서만 사용할 수 있습니다.',
+  followSort: ['Use default', '跟随默认排序', '既定順を使う', '기본 정렬 따르기'],
+  readingTimes: ['Reading modification times…', '正在读取文件修改时间…', '更新日時を取得中…', '수정 시간을 읽는 중…'],
+  unknownTimes: [
+    'Files with unavailable timestamps are listed last.',
+    '无法读取修改时间的文件已排在最后。',
+    '更新日時を取得できないファイルは末尾に表示します。',
+    '수정 시간을 알 수 없는 파일은 마지막에 표시합니다.',
   ],
 });
 const MODES = ['nameAsc', 'nameDesc', 'timeAsc', 'timeDesc', 'shuffle'];
@@ -62,7 +64,7 @@ export async function arrange(book, manual = false, anchor) {
   }
   if (changed) emit('marks', book);
   if (book === current && was !== mode && mode !== 'nameAsc' && $('notice').textContent !== t('unknownTimes'))
-    say(fmt('secSorted', { sort: t(mode) }));
+    say(t('secOnlyName'));
   await persist(book);
 }
 export const sortOptions = modal({
@@ -99,8 +101,8 @@ export function install() {
   );
   const note = document.createElement('p');
   note.className = 'sort-note';
-  note.dataset.t = 'secSortNote';
-  note.textContent = t('secSortNote');
+  note.dataset.t = 'secOnlyName';
+  note.textContent = t('secOnlyName');
   $('sortList').after(note);
   for (const b of $('sortList').children) b.dataset.mode = b.dataset.sort;
   prefs.sync(

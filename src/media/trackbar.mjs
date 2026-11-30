@@ -144,7 +144,7 @@ export function trackBar(
       let why = '';
       if (!off && tg.book && ctx.current && tg.book !== ctx.current) why = t('tbOtherBook');
       else if (!off && id === 'section' && tg.kind === 'image' && ctx.marks?.sectionable?.(tg.book) === false)
-        why = ctx.marks.sectionHint?.(tg.book) || t('cbNameOnly');
+        why = ctx.marks.sectionHint?.(tg.book) || t('secOnlyName');
       b.disabled = off || !!s.disabled;
       if (why) {
         b.dataset.why = why;

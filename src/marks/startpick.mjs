@@ -15,7 +15,6 @@ extend({
     'すでに区間あり：終点をここへ移動',
     '이미 구간이 있음: 끝을 여기로 이동',
   ],
-  spOk: ['OK', '确定', 'OK', '확인'],
 });
 export function install(ctx, S) {
   const { t, make } = ctx;
@@ -79,7 +78,7 @@ export function install(ctx, S) {
     sub.textContent = sub.title = p.player ? shownName(b.pages[p.i]) : ctx.title(b);
     setLabel(shut, t('cancel'));
     cancel.textContent = t('cancel');
-    ok.textContent = t('spOk');
+    ok.textContent = t('confirmOk');
     dialog.style.setProperty('--bm-ar', S.ratio());
     seen.disconnect();
     items = opts

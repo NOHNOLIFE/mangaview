@@ -21,7 +21,7 @@ const GAP = 6,
   MAX_RATIO = 3,
   TILE = 0.75;
 export function install(ctx, { sheet }) {
-  const { fmt, make, main, view } = ctx;
+  const { fmt, make, view } = ctx;
   // ---- 全屏缩略图 ----
   // items：每页的位置 {x,y,w,h,c(列),r(列内序号),k(结果内序号),tall}，不符合搜索的页为 null；cols：每列的页序号；shown：符合搜索的页序号。
   // 网格与瀑布流共用这套数据，导航也就一致，且只在结果内移动。

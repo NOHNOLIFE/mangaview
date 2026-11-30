@@ -395,7 +395,7 @@ try {
       [
         'true',
         'true',
-        'Image fold mode: Image section bookmarks and image fold mode only work with file name order (ascending)',
+        'Image fold mode: Image section bookmarks and image fold mode only work with “Filename · ascending”',
       ],
       'Kept pressed when on; own wording without sectionHint',
     );
