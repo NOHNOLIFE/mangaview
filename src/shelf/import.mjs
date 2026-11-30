@@ -130,6 +130,24 @@ export async function add(groups, place = importPlace(), odd = null) {
   imported(list, place, odd);
   return list;
 }
+async function* joined(...parts) {
+  for (const p of parts) if (p) yield* p;
+}
+// 三种导入方式的共同入口：how 为 'many'（文件夹各自成书、零散文件进散图图集）、'one'（并成一本，addMerged）、'loose'（全部并入散图图集）；
+// items 是待添加项（addlist.mjs：添加对话框的列表，或拖放事件里的 itemsOfDrop）。
+export async function importAs(how, items, place = importPlace(), odd = skipped()) {
+  const { handles, files, dirs } = split(items);
+  if (how === 'loose') {
+    notice('scanning');
+    const groups = [
+      ...(handles.length ? await looseImages(handles, odd) : []),
+      ...(files.length ? looseFiles(files, odd) : []),
+    ];
+    return add(groups, place, odd);
+  }
+  const groups = joined(handles.length && handleGroups(handles, odd), files.length && fileGroups(files, odd));
+  return how === 'one' ? addMerged(dirs.length ? dirs : null, groups, place, odd) : add(groups, place, odd);
+}
 // 添加为单个作品：所选的一个或多个文件夹（含其下所有带图片的子文件夹）合成一本书，每个文件夹是一个源。
 // 同一组所选文件夹（或同一组源）再次导入时更新已有的那本；只有一个带图片的文件夹时按普通导入处理。散图仍单独导入。
 // 作品名用所选（拖入）的根文件夹名，多个时取按文件名顺序的第一个。只有一个带图片的文件夹且它在根文件夹之下时，

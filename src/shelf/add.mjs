@@ -6,11 +6,11 @@
 // 添加到散图图集：文件夹里的文件（含子文件夹）也全部并入图集。拖放到窗口的三块区域不经过这里（drop.mjs）。
 import { extend } from '../core/lang.mjs';
 import { t, fmt } from '../core/locale.mjs';
-import { skipped, handleGroups, fileGroups, looseImages, looseFiles } from '../core/sources.mjs';
-import { $, make, icon, notice, safe } from '../ui/dom.mjs';
-import { add, addMerged, importPlace } from './import.mjs';
+import { skipped } from '../core/sources.mjs';
+import { $, make, icon, notice, safe, setLabel } from '../ui/dom.mjs';
+import { importAs, importPlace } from './import.mjs';
 import { choose } from './pick.mjs';
-import { append, split, typeOf, hasFolder, fromHandle, fromFiles } from './addlist.mjs';
+import { append, typeOf, hasFolder, hasFiles, dragCounter, itemsOfDrop } from './addlist.mjs';
 
 extend({
   addHint: [
@@ -57,9 +57,8 @@ const TYPE_ICON = { folder: 'folder', image: 'photo', video: 'film', audio: 'mus
   };
 let dlg,
   list = [],
-  mode = 'add', // 'add'：添加；'loose'：添加到散图图集
-  busy = false,
-  depth = 0;
+  busy = false;
+const drag = dragCounter();
 const rows = new WeakMap(); // 待添加项 → 列表行
 function draw() {
   const ul = $('addList');
@@ -70,14 +69,11 @@ function draw() {
         mark = make('span', 'add-type ' + type),
         name = make('span', 'add-name', it.name),
         x = make('button', 'icon-btn add-x');
-      mark.title = t(TYPE_LABEL[type]);
+      setLabel(mark, t(TYPE_LABEL[type]));
       mark.setAttribute('role', 'img');
-      mark.setAttribute('aria-label', mark.title);
       mark.append(icon(TYPE_ICON[type]));
       name.title = it.name;
-      x.type = 'button';
-      x.title = fmt('addRemove', { name: it.name });
-      x.setAttribute('aria-label', x.title);
+      setLabel(x, fmt('addRemove', { name: it.name }));
       x.append(icon('close'));
       x.onclick = () => removeAt(i);
       li.append(mark, name, x);
@@ -128,61 +124,37 @@ async function confirm(how) {
   if (!list.length || (how === 'one' && !hasFolder(list))) return;
   const items = list,
     place = importPlace(),
-    odd = skipped(),
-    { handles, files, dirs } = split(items);
+    odd = skipped();
   list = [];
   dlg.close();
-  if (how === 'loose') {
-    notice('scanning');
-    const groups = [
-      ...(handles.length ? await looseImages(handles, odd) : []),
-      ...(files.length ? looseFiles(files, odd) : []),
-    ];
-    await add(groups, place, odd);
-    return;
-  }
-  const groups = joined(handles.length && handleGroups(handles, odd), files.length && fileGroups(files, odd));
-  if (how === 'one') await addMerged(dirs.length ? dirs : null, groups, place, odd);
-  else await add(groups, place, odd);
-}
-async function* joined(...parts) {
-  for (const p of parts) if (p) yield* p;
+  await importAs(how, items, place, odd);
 }
 // 拖放到对话框：一次可以拖入多个文件夹和文件，追加进列表；拖放事件不再传到窗口（不弹出窗口的拖入覆盖层）。
 function dropping() {
-  const has = (e) => e.dataTransfer?.types.includes('Files');
   dlg.addEventListener('dragenter', (e) => {
     e.stopPropagation();
-    if (!has(e)) return;
+    if (!hasFiles(e)) return;
     e.preventDefault();
-    depth++;
+    drag.enter();
     dlg.classList.add('over');
   });
   dlg.addEventListener('dragleave', (e) => {
     e.stopPropagation();
-    if (has(e) && --depth <= 0) {
-      depth = 0;
-      dlg.classList.remove('over');
-    }
+    if (hasFiles(e) && drag.leave()) dlg.classList.remove('over');
   });
   dlg.addEventListener('dragover', (e) => {
     e.stopPropagation();
-    if (!has(e)) return;
+    if (!hasFiles(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
   });
   dlg.addEventListener('drop', (e) => {
     e.stopPropagation();
-    depth = 0;
+    drag.reset();
     dlg.classList.remove('over');
-    if (!has(e)) return;
+    if (!hasFiles(e)) return;
     e.preventDefault();
-    const items = [...e.dataTransfer.items].filter((x) => x.kind === 'file');
-    // 句柄要在 drop 事件里同步取出，之后 dataTransfer 就不可用了。
-    const got =
-      items.length && items[0].getAsFileSystemHandle
-        ? Promise.all(items.map((x) => x.getAsFileSystemHandle())).then((l) => l.filter(Boolean).map(fromHandle))
-        : Promise.resolve(fromFiles([...e.dataTransfer.files]));
+    const got = itemsOfDrop(e);
     safe(async () => take(await got))();
   });
 }
@@ -198,7 +170,7 @@ function setup() {
   dlg.addEventListener('close', () => {
     if (dlg.open) return;
     list = [];
-    depth = 0;
+    drag.reset();
     dlg.classList.remove('over');
     $('addList').replaceChildren();
   });
@@ -210,7 +182,6 @@ export async function openAdd(how) {
   if (dlg.open || busy) return;
   busy = true;
   try {
-    mode = how;
     list = [];
     const got = await choose(how === 'loose' ? 'file' : 'folder');
     await append(list, got);
@@ -218,7 +189,7 @@ export async function openAdd(how) {
   } finally {
     busy = false;
   }
-  const loose = mode === 'loose';
+  const loose = how === 'loose';
   // 文案每次打开时按当前语言写入（这些文案登记在本模块，不在 index.html 的静态标签里）。
   $('addTitle').textContent = t(loose ? 'files' : 'folder');
   $('addHint').textContent = t('addHint');

@@ -11,6 +11,9 @@ import {
   append,
   split,
   hasFolder,
+  hasFiles,
+  dragCounter,
+  itemsOfDrop,
 } from '../../src/shelf/addlist.mjs';
 
 // 模拟的句柄：isSameEntry 按 id 比较，并记下调用次数。
@@ -115,4 +118,45 @@ test('确认时交给导入流程：句柄、其中的文件夹（单个作品�
   );
   assert.equal(hasFolder([fromHandle(f)]), false);
   assert.equal(hasFolder([fromHandle(f), ...files]), true);
+});
+
+test('拖放：只认带文件的拖动；计数回到 0 才算离开；drop 里同步取出句柄，没有句柄 API 时退回 File', async () => {
+  assert.ok(hasFiles({ dataTransfer: { types: ['Files'] } }));
+  assert.ok(!hasFiles({ dataTransfer: { types: ['text/plain'] } }));
+  assert.ok(!hasFiles({}));
+  const c = dragCounter();
+  c.enter();
+  c.enter();
+  assert.equal(c.leave(), false);
+  assert.equal(c.leave(), true);
+  assert.equal(c.leave(), true, '多出的 leave 也只回到 0');
+  c.enter();
+  c.reset();
+  assert.equal(c.leave(), true);
+
+  const dir = handle('directory', 'A');
+  const withHandle = {
+    dataTransfer: {
+      items: [
+        { kind: 'file', getAsFileSystemHandle: async () => dir },
+        { kind: 'string' },
+        { kind: 'file', getAsFileSystemHandle: async () => null },
+      ],
+    },
+  };
+  const got = await itemsOfDrop(withHandle);
+  assert.deepEqual(
+    got.map((x) => [x.kind, x.name, x.handle]),
+    [['directory', 'A', dir]],
+    '取不到句柄的项跳过',
+  );
+  const noApi = { dataTransfer: { items: [{ kind: 'file' }], files: [file('B/1.jpg'), file('2.jpg')] } };
+  const fallback = await itemsOfDrop(noApi);
+  assert.deepEqual(
+    fallback.map((x) => [x.kind, x.name]),
+    [
+      ['directory', 'B'],
+      ['file', '2.jpg'],
+    ],
+  );
 });
