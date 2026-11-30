@@ -1,6 +1,7 @@
 import { extend } from '../core/lang.mjs';
 import { forget, grabFrame, frameOf } from '../reader/thumbs.mjs';
 import { pageKind, at } from '../core/model.mjs';
+import { expired } from '../core/status.mjs';
 import { install as bookCover, COVER_RATIO, customKey } from './bookcover.mjs';
 import { addIcons } from '../ui/icons.mjs';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
@@ -108,7 +109,7 @@ export function install(ctx) {
   async function choose(b, x) {
     let th = null;
     const page = x.i >= 0 ? b.pages[x.i] : null;
-    if (page && !ctx.expired(b))
+    if (page && !expired(b))
       try {
         const file = await ctx.source(b, page);
         th = ctx.marks.isMedia(x.bm)

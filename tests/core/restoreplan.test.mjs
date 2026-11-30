@@ -18,10 +18,22 @@ test('恢复计划：单文件夹书取得分最高的候选；完全匹配直�
   const b = book(),
     a = cand('A'),
     c = cand('C');
-  const sure = planRestore({ book: b, dir, cands: [a, c], mine: single(b), graded: [graded(b, a, 1), graded(b, c, 2)] });
+  const sure = planRestore({
+    book: b,
+    dir,
+    cands: [a, c],
+    mine: single(b),
+    graded: [graded(b, a, 1), graded(b, c, 2)],
+  });
   assert.equal(sure.kind, 'sure');
   assert.equal(sure.best.cand, c);
-  const maybe = planRestore({ book: b, dir, cands: [a, c], mine: single(b), graded: [graded(b, a, 0), graded(b, c, 1)] });
+  const maybe = planRestore({
+    book: b,
+    dir,
+    cands: [a, c],
+    mine: single(b),
+    graded: [graded(b, a, 0), graded(b, c, 1)],
+  });
   assert.equal(maybe.kind, 'force');
   assert.equal(maybe.best.cand, c);
 });

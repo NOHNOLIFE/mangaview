@@ -2,7 +2,8 @@
 // 串行读盘，多个窗口时只由持有后台磁盘任务的窗口进行。卡片上的显示见 card.mjs。
 // 逐本检查的扫描（sweep / sweepFrames）按时间片、由 sweep.mjs 统一调度；媒体文件大小的后台记录在 pairing.mjs。
 import { fileOf, nameOrder, pageKind } from '../core/model.mjs';
-import { keyOf, dirOf } from '../core/sources.mjs';
+import { keyOf, dirOf, down } from '../core/sources.mjs';
+import { expired } from '../core/status.mjs';
 import { digest } from '../core/match.mjs';
 import { defaultKey } from './bookcover.mjs';
 import { slicer, queue, onSweep, wake } from './sweep.mjs';
@@ -41,7 +42,7 @@ export function install(ctx, S) {
     const m = bySource(b);
     return b.sources
       .map((s) => [s, m.get(s.key) && firstPage(b, m.get(s.key))])
-      .filter(([s, p]) => p && s.fp?.name !== fileOf(p) && !ctx.isDown(b, s));
+      .filter(([s, p]) => p && s.fp?.name !== fileOf(p) && !down(b, s));
   };
   const needsFp = (b) => staleFp(b).length > 0;
   // 识别用的指纹（book.fp.cover）：首个文件（不论类型）的文件名、精确大小、头部 64KB 摘要。
@@ -83,9 +84,9 @@ export function install(ctx, S) {
     !fpFresh(b) || needsFp(b) || (!picFresh(b) && (visible || pageKind(picPage(b) ?? { name: '' }) !== 'video'));
   // visible：true 卡片可见（视频按「可见」档截帧），'back' 后台补全（「后台」档：轮到时不安静就返回 'busy'，什么也不改），false 不为视频截帧。
   async function ensureCover(b, visible = false) {
-    if (!books.has(b.id) || ctx.expired(b) || !needs(b, !!visible)) return;
+    if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
     await ctx.disk.turn(); // 多个窗口时只由一个窗口生成，其他窗口等书目同步过来后直接显示
-    if (!books.has(b.id) || ctx.expired(b) || !needs(b, !!visible)) return;
+    if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
     const page = coverPage(b);
     let file = null;
     if (page && !fpFresh(b)) {
@@ -147,7 +148,7 @@ export function install(ctx, S) {
         for (const b of [...books.values()]) {
           await slice.tick();
           await ctx.disk.turn();
-          if (needs(b, false) && !ctx.expired(b)) {
+          if (needs(b, false) && !expired(b)) {
             await queue(() => ensureCover(b));
             slice.rest();
           }
@@ -173,7 +174,7 @@ export function install(ctx, S) {
   };
   const wantsFrame = (b) =>
     !!ctx.frames.quiet &&
-    !ctx.expired(b) &&
+    !expired(b) &&
     !b.customCover &&
     !picFresh(b) &&
     pageKind(picPage(b) ?? { name: '' }) === 'video' &&
