@@ -291,7 +291,8 @@ await browserTest(
         js(`[...reader.querySelectorAll('audio')].some(m=>!m.paused&&m.closest('.page').dataset.name==='30 c.wav')`),
       'auto-scroll plays the audio',
     );
-    frames = await js('mvCtx.transport.stop();R.stop()');
+    // 到位与开始播放在同一帧：检测到播放时录帧可能还没记下到位的那一帧，停下自动滚动后多等一帧再取。
+    frames = await js('(async()=>{mvCtx.transport.stop();await frame();return R.stop()})()');
     await js('mvCtx.transport.setScrollRate(1)');
     // 逐帧记录比跳转晚一帧（播放可能在下一帧记下之前就被检测到）：居中按停下后的位置检查。
     assert.ok(near(await js('mid()'), g30.at), 'Stops with the audio centred: ' + (await js('mid()')) + ' / ' + g30.at);
