@@ -77,14 +77,19 @@ async function fixture(req, res, key) {
   if (req.method === 'PUT') {
     const chunks = [];
     for await (const c of req) chunks.push(c);
+    const body = Buffer.concat(chunks);
+    // 页面在上传途中被关掉时服务器只收到一部分（或一个空文件）：不完整的不存，否则缓存里留下坏文件，之后每次取到的都是残缺素材。
+    if (!req.complete || !body.length || body.length !== Number(req.headers['content-length'] ?? body.length))
+      throw Error('incomplete upload');
     await mkdir(fixtures, { recursive: true });
     const tmp = new URL(key + '.' + process.pid + '.tmp', fixtures);
-    await writeFile(tmp, Buffer.concat(chunks));
+    await writeFile(tmp, body);
     await rename(tmp, new URL(key, fixtures));
     res.writeHead(204);
     return res.end();
   }
   const data = await readFile(new URL(key, fixtures));
+  if (!data.length) throw Error('empty fixture'); // 残留的空文件当作没有（页面会重新录制）
   res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(data);
 }
@@ -195,6 +200,9 @@ export async function openBrowser({
     const setup = async () => {
       await cdp('Runtime.enable');
       await cdp('Page.enable');
+      // 排查并行时偶发的时序失败：MV_THROTTLE=4 让页面的主线程慢 4 倍，在没有负载的机器上也能复现。
+      if (Number(process.env.MV_THROTTLE) > 1)
+        await cdp('Emulation.setCPUThrottlingRate', { rate: Number(process.env.MV_THROTTLE) });
       await cdp('Page.addScriptToEvaluateOnNewDocument', {
         source: `Object.defineProperty(navigator,'languages',{value:${JSON.stringify([].concat(lang))}});` + CTX_HOOK,
       });

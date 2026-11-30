@@ -86,15 +86,21 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
     await idle();
     const frames = await js('R.stop()'),
       moving = frames.filter((f) => f.c > frames[0].c + 2),
-      // 按速度（像素 / 毫秒）而不是每帧位移比较：机器忙时帧间隔不均匀，每帧位移随之忽大忽小，速度只取决于曲线。
-      vs = moving.slice(1).map((f, k) => (f.c - moving[k].c) / Math.max(1, f.t - moving[k].t));
+      // 按真实时间的速度（像素 / 毫秒）、分成前中后三段比较：逐帧的位移受帧间隔和这一帧里运动与记录谁先执行的影响，机器一忙就忽大忽小，
+      // 分段的平均速度只取决于曲线（总是越来越慢）。
+      n = Math.floor((moving.length - 1) / 3),
+      vs = [0, 1, 2].map((k) => {
+        const a = moving[k * n],
+          b = moving[(k + 1) * n];
+        return (b.c - a.c) / Math.max(1, b.t - a.t);
+      });
     assert.ok(
       moving[0].c >= g14.at - h / 2 - 80,
       'The first frame is already near the target: ' + [moving[0].c, g14.at],
     );
     assert.ok(moving.length >= 6, 'Then slides in over several frames: ' + moving.length);
     assert.ok(
-      vs.every((v, k) => v >= 0 && (!k || v <= vs[k - 1] * 1.25 + 0.05)),
+      vs.every((v, k) => v >= 0 && (!k || v <= vs[k - 1] * 1.1 + 0.05)),
       'Only slowing down into it: ' + vs.map((v) => v.toFixed(2)),
     );
     assert.ok(near(await js('mid()'), g14.at), 'On the target');

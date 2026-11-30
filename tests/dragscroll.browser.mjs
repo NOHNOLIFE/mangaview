@@ -23,9 +23,18 @@ try {
   await wait(() => js(`bookTitle.textContent==='B01'&&!!document.querySelector('#shelfmarks .sm-list .bm-item')`));
   await js(`window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.hits=[];document.addEventListener('click',e=>hits.push(e.target.closest('[class]')?.className||e.target.id||e.target.tagName),true);`);
-  const mouse = (type, x, y, extra = {}) => cdp('Input.dispatchMouseEvent', { type, x, y, ...extra });
+  // 拖动里的指针事件带虚拟时间戳（每步 16 ms，停顿按 pause 算）：松手时的速度与惯性只取决于轨迹，不受机器忙闲、命令往返快慢的影响
+  // （按事件到达的真实时刻算，机器一忙步长就拉长、松手就晚于 REST，速度和叠加都量不准）。clock 为 null 时用真实时间。
+  let clock = null;
+  const pageClock = () => js('(performance.timeOrigin+performance.now())/1000');
+  const mouse = (type, x, y, extra = {}) =>
+    cdp('Input.dispatchMouseEvent', { type, x, y, ...(clock ? { timestamp: clock } : {}), ...extra });
   const press = (x, y) => mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
-  const release = (x, y) => mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
+  const release = async (x, y, pause = 0) => {
+    if (clock) clock += 0.016 + pause / 1000;
+    await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
+    clock = null;
+  };
   async function click(x, y) {
     await mouse('mouseMoved', x, y);
     await press(x, y);
@@ -33,14 +42,16 @@ try {
   }
   // 按住拖动：steps 步、每步约 16ms；pause 为松手前停住的毫秒数。
   async function drag(x, y, dx, dy, { steps = 8, pause = 0, up = true } = {}) {
+    clock = await pageClock();
     await mouse('mouseMoved', x, y);
     await press(x, y);
     for (let i = 1; i <= steps; i++) {
+      clock += 0.016;
       await mouse('mouseMoved', x + (dx * i) / steps, y + (dy * i) / steps, { button: 'left', buttons: 1 });
       await delay(16);
     }
     if (pause) await delay(pause);
-    if (up) await release(x + dx, y + dy);
+    if (up) await release(x + dx, y + dy, pause);
   }
   // 元素中心（或按比例的点）的视窗坐标。
   const at = (sel, fx = 0.5, fy = 0.5) =>
@@ -93,9 +104,10 @@ try {
   assert.deepEqual(await clicks(), [], 'No click after a drag (no screen turn)');
   // 松手前停住：不带惯性。
   await drag(mx, my, 0, -200, { pause: 150 });
-  const paused = (await pos('reader'))[1];
+  // 停住期间画面追上指针的最后一两像素不算滑行：真有惯性的话会再走几百像素。
+  const paused = (await still('reader'))[1];
   await delay(150);
-  assert.equal((await pos('reader'))[1], paused, 'No glide after pausing before release');
+  assert.ok(Math.abs((await pos('reader'))[1] - paused) <= 2, 'No glide after pausing before release');
   assert.deepEqual(await clicks(), []);
   // 没有拖动：照常点击翻屏（右半屏后一屏）；几像素以内的抖动仍算点击。
   const step = await js('reader.clientHeight-64');
@@ -163,37 +175,21 @@ try {
   await still('reader');
   const writes = await js('countOn=false,delete reader.scrollTop,writes');
   assert.ok(Math.max(...writes) <= 1 && writes.some((n) => n === 1), 'At most one scroll write per frame: ' + writes);
-  // 滑行未停时同方向再甩：速度叠加，比单独一甩快；反方向只按新的一甩。
-  const speedAfter = async () => {
-    const a = (await pos('reader'))[1];
-    await delay(100);
-    return ((await pos('reader'))[1] - a) / 100;
+  // 滑行未停时同方向再甩：速度叠加，滑得比单独一甩远；反方向只按新的一甩。
+  // 比较各次甩完之后滑到停下的总位移（解析积分，与帧率和量取的时刻无关），不比较「松手后某 100 ms 的速度」：机器忙时量取的时刻会漂。
+  const flung = async (from, ...drags) => {
+    await js('reader.scrollTop=' + from);
+    await still('reader');
+    for (const [k, [y, dy]] of drags.entries()) {
+      if (k) await delay(40);
+      await drag(mx, my - y, 0, dy, { steps: 6 });
+    }
+    return (await still('reader'))[1] - from;
   };
-  // 速度取决于指针事件到达的实际时刻，偶尔一轮量得不准：最多量三轮，有一轮同时满足即可。
-  let one, two, back;
-  const fits = () => one > 0.5 && two > one * 1.3 && back < 0 && -back < one * 1.3;
-  for (let round = 0; round < 3 && !fits(); round++) {
-    await js('reader.scrollTop=3000');
-    await still('reader');
-    await drag(mx, my, 0, -300, { steps: 6 });
-    one = await speedAfter();
-    await still('reader');
-    await js('reader.scrollTop=3000');
-    await still('reader');
-    await drag(mx, my, 0, -300, { steps: 6 });
-    await delay(40);
-    await drag(mx, my, 0, -300, { steps: 6 });
-    two = await speedAfter();
-    await still('reader');
-    await js('reader.scrollTop=6000');
-    await still('reader');
-    await drag(mx, my, 0, -300, { steps: 6 });
-    await delay(40);
-    await drag(mx, my - 300, 0, 300, { steps: 6 });
-    back = await speedAfter();
-    await still('reader');
-  }
-  assert.ok(one > 0.5 && two > one * 1.3, 'A second fling in the same direction adds up: ' + [one, two]);
+  const one = await flung(3000, [0, -300]),
+    two = await flung(3000, [0, -300], [0, -300]),
+    back = await flung(6000, [0, -300], [300, 300]);
+  assert.ok(one > 600 && two > one * 1.3, 'A second fling in the same direction adds up: ' + [one, two]);
   assert.ok(back < 0 && -back < one * 1.3, 'Flinging back goes back at its own speed: ' + [one, back]);
   await still('reader');
   // 惯性到书尾停下。
