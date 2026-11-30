@@ -32,6 +32,7 @@ const shell = [
     'src/core/scrub.mjs',
     'src/core/sections.mjs',
     'src/core/selection.mjs',
+    'src/core/sortplan.mjs',
     'src/core/sources.mjs',
     'src/core/status.mjs',
     'src/core/stitch.mjs',

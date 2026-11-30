@@ -4,7 +4,8 @@
 // 页序或排序变了即派发 'marks'（书签的更新途径）：图片区段只在文件名正序下生效（marks/list.mjs 的 sectionable），区段覆盖的页也随页序变化，
 // 折叠、缩略图上的标记、书签列表据此重算。当前书切到别的排序（本书的排序或默认排序导致）时提示图片区段在这里无法使用（marks/bookmarks.mjs 的 secSorted），
 // 切回文件名正序不提示。对话框里文件名正序以外的选项右侧带限制图标（「跟随默认排序」看默认排序是不是文件名正序），底部一行小字说明。
-import { byTime, sortedPages, folderSort, needsSort, sortMode } from '../core/model.mjs';
+import { folderSort, needsSort, sortMode } from '../core/model.mjs';
+import { sortPlan, applySort, missingTimes } from '../core/sortplan.mjs';
 import { emit } from '../core/events.mjs';
 import { readMissingTimes, dirOf } from '../core/sources.mjs';
 import { t, fmt } from '../core/locale.mjs';
@@ -32,15 +33,14 @@ const MODES = ['nameAsc', 'nameDesc', 'timeAsc', 'timeDesc', 'shuffle'];
 export let defaultSort;
 export const sortRequests = new WeakMap();
 export async function arrange(book, manual = false, anchor) {
-  const override = folderSort(book),
-    mode = override ?? defaultSort.mode;
-  const reorder = mode !== 'shuffle' || manual || needsSort(book, defaultSort);
-  book.sortOverride = override;
+  const plan = sortPlan(book, defaultSort, manual),
+    { mode } = plan;
+  book.sortOverride = plan.override;
   const request = Symbol();
   sortRequests.set(book, request);
   const active = () =>
     sortRequests.get(book) === request && books.has(book.id) && mode === (folderSort(book) ?? defaultSort.mode);
-  if (byTime(mode) && book.pages.some((p) => !Number.isFinite(p.lastModified))) {
+  if (plan.times) {
     if (book === current) {
       if (!manual) reloadView(anchor); // 导入已改变页表，不能让旧视图一直等待读盘。
       notice('readingTimes');
@@ -49,21 +49,18 @@ export async function arrange(book, manual = false, anchor) {
     await readMissingTimes(book, active);
     if (!active()) return;
     anchor = undefined; // 等待读盘期间，读者可能已经滚到了别处。
-    if (book === current && book.pages.some((p) => !Number.isFinite(p.lastModified))) notice('unknownTimes');
+    if (book === current && missingTimes(book)) notice('unknownTimes');
     else if ($('notice').textContent === t('readingTimes')) $('notice').textContent = '';
   }
   if (book === current && anchor === undefined) anchor = here();
-  const was = { mode: sortMode(book), pages: book.pages };
-  if (reorder) book.pages = sortedPages(book.pages, mode, dirOf(book));
-  if (!override && mode === 'shuffle') book.shuffleRevision = defaultSort.revision;
-  else delete book.shuffleRevision;
-  book.sortMode = mode;
+  const was = sortMode(book),
+    changed = applySort(book, plan, defaultSort, dirOf(book));
   if (book === current) {
     reloadView(anchor);
     savePos();
   }
-  if (was.mode !== mode || was.pages !== book.pages) emit('marks', book);
-  if (book === current && was.mode !== mode && mode !== 'nameAsc' && $('notice').textContent !== t('unknownTimes'))
+  if (changed) emit('marks', book);
+  if (book === current && was !== mode && mode !== 'nameAsc' && $('notice').textContent !== t('unknownTimes'))
     notice(null, fmt('secSorted', { sort: t(mode) }));
   await persist(book);
 }
