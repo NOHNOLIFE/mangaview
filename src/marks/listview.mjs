@@ -1,22 +1,23 @@
 import { vgrid } from '../ui/vgrid.mjs';
 import { cell } from '../core/tilegrid.mjs';
 import { folds, FOLD_TILE } from './list.mjs';
-// 书签列表的共用部分（书签面板 panel.mjs、书架书签栏 dock.mjs）：虚拟挂载的格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）的键、内容签名、新建与复用、
+// 书签列表的共用部分（书签面板 panel.mjs、书架书签栏 dock.mjs；书架书签栏的跨书折叠块 list.mjs crossFolds 的项自带书，at 给出它第一项所在的书）：虚拟挂载的格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）的键、内容签名、新建与复用、
 // 最近书签（当前标记，.active）的更新与定位、「用户刚手动浏览过列表」的判断、折叠块的合并。两个列表只留各自的数据来源（哪些书、怎么分组）与外壳。
 // 全屏书架书签（reader/overview-marks.mjs）是选项列表，不走这里，只共用 tile.mjs 的格子与折叠块。
 export const BROWSE = 1500, // 手动滚动列表后这段时间内不自动定位
   NARROW = 110; // 格子不宽于它时用窄格子的样式（bookmarks.css 的 .bm-narrow）
 
-// 项的键：书 + 书签 id（区段书签那一项加 /end），折叠块以它第一个书签为键。
+// 项的键：书 + 书签 id（区段书签那一项加 /end），折叠块以它第一个书签为键（跨书折叠块的项带 .book，书取第一项所在的书）。
 export const ikey = (book, e) => {
   const f = e?.fold?.[0];
   return e
-    ? book.id + (f ? '/fold/' + f.x.bm.id + (f.end ? '/end' : '') : '/' + e.x.bm.id + (e.end ? '/end' : ''))
+    ? (f?.book ?? book).id +
+        (f ? '/fold/' + f.x.bm.id + (f.end ? '/end' : '') : '/' + e.x.bm.id + (e.end ? '/end' : ''))
     : null;
 };
-// 最近书签 r（{id, end}）是不是这一项（在折叠块里时是这个折叠块）。
+// 最近书签 r（{book, id, end}）是不是这一项（在折叠块里时是这个折叠块；跨书折叠块里的项带 .book，要书也对得上）。
 export const isNear = (r) => {
-  const is = (e) => e.x.bm.id === r.id && e.end === !!r.end;
+  const is = (e) => e.x.bm.id === r.id && e.end === !!r.end && (!e.book || !r.book || e.book === r.book);
   return (e) => (e.fold ? e.fold.some(is) : is(e));
 };
 // 折叠生效时（hide 为 tile.mjs 的 hides）连续被折叠的项合成折叠块，没有被折叠的项时原样返回。

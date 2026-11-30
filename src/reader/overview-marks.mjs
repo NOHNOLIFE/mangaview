@@ -6,11 +6,19 @@ import { vgrid } from '../ui/vgrid.mjs';
 import { FOLD_TILE_FULL } from '../marks/list.mjs';
 import { ikey, withFolds } from '../marks/listview.mjs';
 import { say } from '../ui/dom.mjs';
+import { extend } from '../core/lang.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
 // 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：同一本书里连续的一串（搜索、过滤之后）合成一个带「已折叠」字样的折叠块
 // （ctx.marks.foldItem，独占一行的矮横条），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，它没有铅笔按钮与文件详情框。
+// 整本（搜索、筛选之后剩下的项）都被折叠的书不再各占「组头 + 一条横条」：连续的若干本这样的书合成一组，组头「已折叠 · N 本书」，
+// 组里每本书一格（普通格子的大小，按格子排布、放不下换行）：这本书的折叠块样式（一叠小图 + ×书签数）加书名（最多两行），点击 / Enter 跳到它的第一个书签；
+// 只有一本时同样处理；部分被折叠的书保持现状（组内的横条）。
+extend({
+  ovFoldedBook: ['Folded · 1 book', '已折叠 · 1 本书', '折りたたみ · 1 冊', '접힘 · 1권'],
+  ovFoldedBooks: ['Folded · {n} books', '已折叠 · {n} 本书', '折りたたみ · {n} 冊', '접힘 · {n}권'],
+});
 const MIN = 150,
   GAP = 4,
   SEC = 10, // 与 overview.css 一致：格子的最小宽度与间距；组头与格子之间、组的下边距
@@ -23,7 +31,8 @@ export function install(ctx, { sheet, sheets }) {
   // 音频书签按音频的图的比例（书的封面图，没有封面时占位图的正方形，media/art.mjs artRatio）。
   // 按书分组并显示书名，当前书高亮。上下按排布找最近的一格。
   // all：打开时的全部书签 [{book, items, ents}]（按书分组，ents 为列表里的项）；搜索只在其中过滤后重排，不重新读取书架。
-  // marks：当前结果里的项 [{book, x, end, n, key}]（n：位置文字里的序号；折叠块为 {book, fold: [项…], n, key}）；gl：当前结果的分组 [{book, n}]。
+  // marks：当前结果里的项 [{book, x, end, n, key}]（n：位置文字里的序号；折叠块为 {book, fold: [项…], n, key}，整本被折叠的书那一格另有 cell: true）；
+  // gl：当前结果的分组 [{book, n}]，整本被折叠的书的一组是 {key, folded: true, books, n}。
   let all = [],
     marks = [],
     gl = [],
@@ -154,6 +163,7 @@ export function install(ctx, { sheet, sheets }) {
     const keep = (book, x) =>
       (!ks.size || ks.has(pageKind(book.pages[x.i] ?? { name: '' }))) &&
       (!words.length || ((h) => words.every((w) => h.includes(w)))(hayMark(book, x)));
+    let shut = null; // 连续的整本被折叠的书所在的组
     for (const { book, items, ents } of all) {
       const pass = on ? new Set(items.filter((x) => keep(book, x))) : null;
       if (pass && !pass.size) continue;
@@ -161,6 +171,20 @@ export function install(ctx, { sheet, sheets }) {
       for (const x of items) if (!pass || pass.has(x)) own.set(x.bm.id, ++count);
       const list = pass ? ents.filter((e) => pass.has(e.x)) : ents,
         tiles = withFolds(list, ctx.marks.hides?.(book));
+      if (tiles.length === 1 && tiles[0].fold) {
+        if (!shut) gl.push((shut = { key: 'folded:' + book.id, folded: true, books: [], n: 0 }));
+        shut.books.push(book);
+        shut.n++;
+        marks.push({
+          book,
+          fold: tiles[0].fold,
+          n: own.get(tiles[0].fold[0].x.bm.id),
+          key: ikey(book, tiles[0]),
+          cell: true,
+        });
+        continue;
+      }
+      shut = null;
       gl.push({ book, n: tiles.length });
       for (const e of tiles) {
         if (e.fold) marks.push({ book, fold: e.fold, n: own.get(e.fold[0].x.bm.id), key: ikey(book, e) });
@@ -186,6 +210,7 @@ export function install(ctx, { sheet, sheets }) {
     probe.remove();
   }
   const isAudio = (m) => {
+    if (!m.x) return false;
     const i = m.end ? m.x.e : m.x.i;
     return i >= 0 && pageKind(m.book.pages[i]) === 'audio';
   };
@@ -206,7 +231,7 @@ export function install(ctx, { sheet, sheets }) {
           pad: [0, 0, SEC, 0],
           head: headH + SEC,
           masonry: m ? (k) => ratioOf(marks[k]) : null,
-          band: marks.some((x) => x.fold) ? (k) => !!marks[k]?.fold : null,
+          band: marks.some((x) => x.fold && !x.cell) ? (k) => !!marks[k]?.fold && !marks[k].cell : null,
           bandH: FOLD_TILE_FULL,
         },
       ),
@@ -218,7 +243,7 @@ export function install(ctx, { sheet, sheets }) {
     space: body,
     sized: true,
     extra: 16, // .ov-marks 的下内边距
-    gkey: (g) => gl[g].book.id,
+    gkey: (g) => gl[g].key ?? gl[g].book.id,
     group(g) {
       const sec = make('section', 'ov-sec'),
         head = make('div', 'ov-sec-head');
@@ -227,11 +252,13 @@ export function install(ctx, { sheet, sheets }) {
       return sec;
     },
     gplace(sec, g) {
-      const { book, n } = gl[g],
-        [name, num] = sec.firstChild.children;
-      sec.classList.toggle('current', book === ctx.current);
-      if (name.textContent !== ctx.title(book)) name.textContent = ctx.title(book);
-      if (num.textContent !== String(n)) num.textContent = String(n);
+      const { book, n, folded } = gl[g],
+        [name, num] = sec.firstChild.children,
+        text = folded ? (n === 1 ? t('ovFoldedBook') : fmt('ovFoldedBooks', { n })) : ctx.title(book),
+        total = folded ? '' : String(n);
+      sec.classList.toggle('current', !folded && book === ctx.current);
+      if (name.textContent !== text) name.textContent = text;
+      if (num.textContent !== total) num.textContent = total;
     },
     ikey: (k) => marks[k]?.key ?? null,
     item: (k) => item(marks[k]),
@@ -250,7 +277,9 @@ export function install(ctx, { sheet, sheets }) {
   });
   function item(m) {
     if (m.fold) {
-      const node = ctx.marks.foldItem(m.book, m.fold, 'ov-item ov-fold', true);
+      const node = m.cell
+        ? ctx.marks.foldItem(m.book, m.fold, 'ov-item ov-fold ov-foldbook', false, ctx.title(m.book))
+        : ctx.marks.foldItem(m.book, m.fold, 'ov-item ov-fold', true);
       node.setAttribute('role', 'option');
       return node;
     }

@@ -1,5 +1,5 @@
 // 书签列表的纯逻辑（不操作界面，可在 Node 里测试）：排序与区段是否生效、列表里的项（区段书签单独一项）、配对坐标、媒体区段、
-// 每页的标记汇总（含区段的嵌套层级）、缩略图键。
+// 每页的标记汇总（含区段的嵌套层级）、缩略图键、折叠块（同一本书内 folds；书架书签栏跨书 crossFolds）。
 // 书签的数据格式见 bookmarks.mjs 开头的说明。
 import { layers } from '../core/sections.mjs';
 import { line } from '../core/recent.mjs';
@@ -73,6 +73,40 @@ export function folds(ents, hidden) {
     if (!hidden(e)) out.push(e);
     else if (out.at(-1)?.fold) out.at(-1).fold.push(e);
     else out.push({ fold: [e] });
+  }
+  return out;
+}
+// 跨书折叠（书架书签栏）：把阅读列表里各书的项首尾相接当成一条长列表，任何一段连续被折叠的项合成一个折叠块，不分书：
+// 一段只在一本书里的，仍是该书分组里的折叠块（与 folds 相同）；跨了书的（前一本书结尾被折叠的 + 中间整本被折叠的若干本 + 后一本书开头被折叠的）
+// 合成一个折叠块，独立成组、不属于任何一本书，整本都在这一段里的书不再有自己的分组。
+// parts：[{book, ents（entries 的结果）, hid（与 ents 等长的真假数组：该项是否被折叠；没有折叠规则为 null）}]，按阅读列表的顺序。
+// 返回按顺序排列的组：{book, tiles}（书的分组，tiles 同 folds 的结果）或 {run, books}（跨书折叠块：run 为各项 {x, end, book}（book 是项所在的书），books 为涉及的书，去重、按顺序）。
+export function crossFolds(parts) {
+  const flat = [];
+  parts.forEach(({ ents, hid }, p) => ents.forEach((e, j) => flat.push({ p, e, h: !!hid?.[j] })));
+  const out = [];
+  let group = null;
+  const into = (p) => {
+    if (group?.p !== p) out.push((group = { p, book: parts[p].book, tiles: [] }));
+    return group.tiles;
+  };
+  for (let i = 0; i < flat.length;) {
+    if (!flat[i].h) {
+      into(flat[i].p).push(flat[i].e);
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < flat.length && flat[j].h) j++;
+    const run = flat.slice(i, j);
+    if (run[0].p === run[run.length - 1].p) into(run[0].p).push({ fold: run.map((r) => r.e) });
+    else {
+      const books = [];
+      for (const r of run) if (books.at(-1) !== parts[r.p].book) books.push(parts[r.p].book);
+      out.push({ run: run.map((r) => ({ ...r.e, book: parts[r.p].book })), books });
+      group = null;
+    }
+    i = j;
   }
   return out;
 }

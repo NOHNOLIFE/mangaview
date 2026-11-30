@@ -87,6 +87,13 @@ extend({
     '앞쪽에 짝지을 책갈피가 없습니다. 먼저 책갈피를 추가하세요',
   ],
   bmFolded: ['{n} bookmarks folded', '已折叠 {n} 个书签', '{n} 件のしおりを折りたたみ', '책갈피 {n}개 접힘'],
+  // 跨书的折叠块（书架书签栏）：n 个书签，m 本书。
+  bmFoldedBooks: [
+    '{n} bookmarks folded ({m} books)',
+    '已折叠 {n} 个书签（{m} 本书）',
+    '{n} 件のしおりを折りたたみ（{m} 冊）',
+    '책갈피 {n}개 접힘 ({m}권)',
+  ],
   bmAllFolded: [
     'The bookmarks are all in folded content',
     '书签都在被折叠的内容里',

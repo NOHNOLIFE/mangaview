@@ -15,6 +15,7 @@ import {
   spans,
   sectionable,
   folds,
+  crossFolds,
   pageOf,
 } from '../../src/marks/list.mjs';
 
@@ -220,4 +221,58 @@ test('cached：页表与书签没变就沿用上次整理的结果，增删、�
   const before = cached(b);
   b.pages = [...pages, { name: 'x' }];
   assert.notEqual(cached(b), before, 'The pages changed');
+});
+
+test('跨书折叠：连续被折叠的项不分书合成一个折叠块；只在一本书里的仍留在该书的分组', () => {
+  // 每本书的项用 id 字符串代替，折叠与否直接给出（'x' 为被折叠）。
+  const part = (name, ids) => ({
+    book: { id: name },
+    ents: [...ids].map((c, j) => ({ x: { bm: { id: name + j }, i: j }, end: false })),
+    hid: [...ids].map((c) => c === 'x'),
+  });
+  const show = (out) =>
+    out.map((g) =>
+      g.run
+        ? 'cross:' +
+          g.run.map((e) => e.book.id + e.x.bm.id.slice(1)).join(',') +
+          '/' +
+          g.books.map((b) => b.id).join('')
+        : g.book.id + ':' + g.tiles.map((e) => (e.fold ? 'fold' + e.fold.length : e.x.bm.id.slice(1))).join(','),
+    );
+  // 前一本结尾被折叠的 + 中间整本被折叠的 + 后一本开头被折叠的：一个跨书折叠块，独立成组，中间那本没有自己的分组。
+  assert.deepEqual(show(crossFolds([part('A', 'ooxx'), part('B', 'xx'), part('C', 'xoo')])), [
+    'A:0,1',
+    'cross:A2,A3,B0,B1,C0/ABC',
+    'C:1,2',
+  ]);
+  // 一段只在一本书里：与 folds 相同（该书分组里的折叠块），整本被折叠、前后的书都有没被折叠的项时也是自己的一组。
+  assert.deepEqual(show(crossFolds([part('A', 'oxo'), part('B', 'xx'), part('C', 'ooo')])), [
+    'A:0,fold1,2',
+    'B:fold2',
+    'C:0,1,2',
+  ]);
+  // 书的两头各有被折叠的：两头各与相邻的书合成跨书折叠块，中间的留在书的分组里。
+  assert.deepEqual(show(crossFolds([part('A', 'ox'), part('B', 'xox'), part('C', 'xo')])), [
+    'A:0',
+    'cross:A1,B0/AB',
+    'B:1',
+    'cross:B2,C0/BC',
+    'C:1',
+  ]);
+  // 连续的若干本整本被折叠：合成一个块，涉及的书去重、按顺序；开头、结尾都能成块。
+  assert.deepEqual(show(crossFolds([part('A', 'xx'), part('B', 'x'), part('C', 'x')])), ['cross:A0,A1,B0,C0/ABC']);
+  assert.deepEqual(show(crossFolds([part('A', 'o'), part('B', 'xx'), part('C', 'xx')])), [
+    'A:0',
+    'cross:B0,B1,C0,C1/BC',
+  ]);
+  // 没有折叠（hid 为 null）：只是各书的分组，项原样。
+  const plain = { book: { id: 'P' }, ents: [{ x: { bm: { id: 'p0' }, i: 0 }, end: false }], hid: null };
+  assert.deepEqual(show(crossFolds([plain])), ['P:0']);
+  assert.deepEqual(crossFolds([]), []);
+  // 跨书折叠块的项保留原来的项（x、end）并带上所在的书，不改原来的项。
+  const parts = [part('A', 'x'), part('B', 'x')],
+    out = crossFolds(parts);
+  assert.equal(out[0].run[1].x, parts[1].ents[0].x);
+  assert.equal(out[0].run[1].book, parts[1].book);
+  assert.equal('book' in parts[1].ents[0], false);
 });

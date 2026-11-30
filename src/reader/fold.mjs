@@ -14,12 +14,13 @@
 //   一叠错开的小图（最多 3 张）+ 右下角的「×N」，带说明（caption）时下方另有「已折叠」字样；提示为「已折叠 N 个文件」。
 // - 滚动模式或任一折叠模式变化（本窗口或别的窗口同步过来的，即任何进入、退出、切换折叠的操作）时停止正在进行的自动滚动；W / S 不受影响。
 // - 当前书整本被折叠（从书架打开、书签跨书跳转等强行进入）时，阅读区中央显示说明「内容已被折叠……」与醒目的「退出折叠」按钮（#foldNote），
-//   折叠行照常在；折叠退出或换到别的书后消失。上一本 / 下一本找不到别的书时（其余的书都被整本折叠）：手动的弹确认框是否退出折叠
+//   折叠行照常在；折叠退出或换到别的书后消失。原因是排序（开着图片折叠模式、书不是文件名正序，图片区段暂不生效而图片全部折叠）时说明里多一句 ctx.marks.sectionHint(书)。上一本 / 下一本找不到别的书时（其余的书都被整本折叠）：手动的弹确认框是否退出折叠
 //   （reader/session.mjs step，文案 foldOthers），自动的（开始自动滚动）只提示 foldNone 并停止。
 // 接口 ctx.fold：
 // - on：当前是否有折叠规则生效（滚动模式不是混合，或开着任一折叠模式）。
 // - hidden(i, 书 = 当前书)：该书第 i 页在当前规则下是否被折叠（单文件模式下恒为假；每本书的结果带缓存）。
-// - tile(书, 页序号数组, {n, caption, label}) → 元素（.fold-tile，样式在 fold.css）：建一个折叠块，页序号数组为要显示小图的页（取前 3 个），
+// - tile(书, 页序号数组, {n, caption, label}) → 元素（.fold-tile，样式在 fold.css）：建一个折叠块，页序号数组为要显示小图的页（取前 3 个；
+//   元素是数字时为「书」的页序号，也可以是 {book, i}，跨书的折叠块（书架书签栏）的页来自不同的书），
 //   n 为角标数量（默认为数组长度），caption 为真时带「已折叠」字样，label 替换提示文字（默认「已折叠 N 个文件」）。
 //   元素不再使用时调用它的 release()（停止小图的读取）。
 // - fits(书)：这本书在当前规则下至少有一页没被折叠（规则不生效时：有页即可）。
@@ -140,11 +141,14 @@ export function install(ctx) {
   function tile(book, pages, { n = pages.length, caption = false, label } = {}) {
     const el = ctx.make('div', 'fold-tile' + (caption ? ' caption' : '')),
       stack = ctx.make('div', 'fold-stack'),
-      shown = pages.slice(0, 3).filter((j) => book?.pages[j]),
+      shown = pages
+        .slice(0, 3)
+        .map((j) => (typeof j === 'number' ? { book, i: j } : j))
+        .filter((p) => p.book?.pages[p.i]),
       text = label ?? ctx.fmt('foldRow', { n });
     stack.style.setProperty('--m', shown.length);
-    for (const [k, j] of shown.entries()) {
-      const c = cell(book, book.pages[j]);
+    for (const [k, p] of shown.entries()) {
+      const c = cell(p.book, p.book.pages[p.i]);
       c.style.setProperty('--k', k);
       stack.append(c);
     }
@@ -255,18 +259,26 @@ export function install(ctx) {
   // ---- 整本被折叠时的说明（见文件开头）：挂在 body 上、位于阅读区中央，不随正文滚动。
   const note = ctx.make('div', 'fold-note'),
     noteText = ctx.make('p', 'fold-note-text'),
+    noteHint = ctx.make('p', 'fold-note-hint'),
     noteExit = ctx.make('button', 'fold-note-exit');
   noteExit.onclick = () => ctx.fold.exit();
   note.id = 'foldNote';
   note.hidden = true;
   note.setAttribute('role', 'status');
-  note.append(noteText, noteExit);
+  note.append(noteText, noteHint, noteExit);
   document.body.append(note);
   function noted() {
     const book = ctx.current,
       on = !!book?.pages.length && !view.single && ruling(rules()) && !fits(book);
     if (on) {
       noteText.textContent = ctx.t('foldAll');
+      // 整本被折叠的原因是排序时多一句说明：开着图片折叠模式、书有图片而排序不是文件名正序（图片区段暂不生效，图片全部折叠）。
+      const why =
+        ctx.transport.sectionsImage && book.pages.some((p) => pageKind(p) === 'image')
+          ? (ctx.marks?.sectionHint(book) ?? '')
+          : '';
+      noteHint.textContent = why;
+      noteHint.hidden = !why;
       noteExit.replaceChildren(ctx.icon('unfold'), ctx.make('span', null, ctx.t('foldExit')));
     }
     note.hidden = !on;

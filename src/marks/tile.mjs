@@ -5,7 +5,7 @@ import { shownName, stem } from '../core/model.mjs';
 import { setLabel } from '../ui/dom.mjs';
 // 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名条、书签名与类型角标、区段标记）、
 // 区段的起点与区段书签两项、成对高亮、显示比例，以及列表复用格子用的内容签名（tileSig）。列表只为可见范围建格子（ui/vgrid.mjs）。
-// 折叠块（三个书签列表共用）：所在页被折叠的书签（hides），同一本书里连续的一串在列表里合成一项（list.mjs 的 folds），
+// 折叠块（三个书签列表共用）：所在页被折叠的书签（hides），同一本书里连续的一串在列表里合成一项（list.mjs 的 folds；书架书签栏可跨书，crossFolds），
 // 画成 reader/fold.mjs 的 ctx.fold.tile（一叠小图 + 数量角标；全屏书签另带「已折叠」字样），外面套一层列表自己的项（foldItem）。
 // 列表里它是独占一行的矮横条（core/tilegrid.mjs 的 band，高度见 list.mjs 的 FOLD_TILE），点击跳到这一串的第一个书签（正文落在对应的折叠行上）。
 export function install(ctx, S) {
@@ -131,13 +131,18 @@ export function install(ctx, S) {
     return set;
   }
   // 列表里的一项（元素 el 或它里面的元素）→ {item, book, bm, id, end, gone}：书架书签栏的项在各书的分组（.sm-book）里，书签面板的是当前书；
+  // 折叠块自带书（data-book：它第一个书签所在的书，跨书折叠块不属于任何分组）；
   // end：区段书签那一项（折叠块是这一串第一个书签的那一项）；gone：所在页已不存在；不在项里为 null，书签已不存在时 bm 为空。
   // 书签列表里的点击、F2 重命名、文件详情框都经它找到书与书签。
   function itemOf(el) {
     const item = el.closest?.('.bm-item,.bm-fold');
     if (!item) return null;
     const group = item.closest('.sm-book'),
-      book = group ? ctx.books.get(group.dataset.book) : ctx.current,
+      book = item.dataset.book
+        ? ctx.books.get(item.dataset.book)
+        : group
+          ? ctx.books.get(group.dataset.book)
+          : ctx.current,
       bm = book?.bookmarks?.find((b) => b.id === item.dataset.id);
     return { item, book, bm, id: item.dataset.id, end: 'end' in item.dataset, gone: item.classList.contains('gone') };
   }
@@ -175,26 +180,51 @@ export function install(ctx, S) {
     };
   }
   // 列表里的折叠块：cls 为列表的项的类名（书签面板、书架书签栏是按钮 .bm-fold，全屏书架书签是选项 .ov-item.ov-fold），run 为这一串项，
-  // caption：带「已折叠」字样（全屏）。data-id / data-end 是这一串第一个书签（点击跳到它）。小图取这一串前几个书签所在的页（最多 3 页）。
-  function foldItem(book, run, cls, caption = false) {
+  // caption：带「已折叠」字样（全屏）；name：书名（全屏的「整本被折叠的书」一格：小图下方最多两行）。data-id / data-end 是这一串第一个书签（点击跳到它），
+  // data-book 是它所在的书。小图取这一串前几个书签所在的页（最多 3 页）。
+  // 跨书的一串（书架书签栏，项带 .book，见 list.mjs crossFolds）：小图的页可来自不同的书，提示为「已折叠 N 个书签（M 本书）」。
+  function foldItem(book, run, cls, caption = false, name = '') {
     const first = run[0],
+      home = first.book ?? book,
       n = run.length,
-      pages = [...new Set(run.map(pageOf))].slice(0, 3),
+      books = foldBooks(book, run),
+      pages = foldPages(book, run),
       el = make(cls.startsWith('ov-') ? 'div' : 'button', cls),
-      label = fmt('bmFolded', { n });
+      text = foldText(n, books);
     el.dataset.id = first.x.bm.id;
+    el.dataset.book = home.id;
     if (first.end) el.dataset.end = '';
     el.dataset.fold = String(n);
-    setLabel(el, label);
-    el.append(ctx.fold.tile(book, pages, { n, caption, label }));
+    setLabel(el, name ? name + ' · ' + text : text);
+    el.append(ctx.fold.tile(home, pages, { n, caption, label: text }));
+    if (name) el.append(make('span', 'ov-foldname', name));
     return el;
   }
-  const foldSig = (book, run, caption = false) =>
+  // 一串项涉及的书数、提示文字、小图取的页（最多 3 个不同的页：同一本书里是页序，跨书时是 {book, i}）。
+  const foldBooks = (book, run) => new Set(run.map((e) => e.book ?? book)).size,
+    foldText = (n, books) => (books > 1 ? fmt('bmFoldedBooks', { n, m: books }) : fmt('bmFolded', { n }));
+  function foldPages(book, run) {
+    const cross = foldBooks(book, run) > 1,
+      seen = new Set(),
+      out = [];
+    for (const e of run) {
+      const b = e.book ?? book,
+        i = pageOf(e),
+        k = b.id + ':' + i;
+      if (i < 0 || seen.has(k)) continue;
+      seen.add(k);
+      out.push(cross ? { book: b, i } : i);
+      if (out.length >= 3) break;
+    }
+    return out;
+  }
+  const foldSig = (book, run, caption = false, name = '') =>
     JSON.stringify([
       'fold',
       caption,
-      run.map((e) => [e.x.bm.id, e.end, pageOf(e)]),
-      fmt('bmFolded', { n: run.length }),
+      name,
+      run.map((e) => [e.book?.id, e.x.bm.id, e.end, pageOf(e)]),
+      foldText(run.length, foldBooks(book, run)),
     ]);
   Object.assign(S, { tile, tileSig, face, named, cards, itemOf, ratio, hides, foldItem, foldSig });
 }

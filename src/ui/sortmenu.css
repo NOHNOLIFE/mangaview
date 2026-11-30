@@ -26,7 +26,8 @@ button.sort-item:focus-visible {
   outline: none;
   background: rgba(255, 255, 255, 0.07);
 }
-button.sort-item:disabled {
+button.sort-item:disabled,
+button.sort-item[aria-disabled='true'] {
   opacity: 0.45;
 }
 button.sort-item .i {
