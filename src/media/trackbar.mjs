@@ -23,6 +23,7 @@
 //   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)、locate(文件)；playable(文件)：播放键可用与否（默认要有播放器）；
 //   after()：按钮点击之后（宿主重画）。
 import { isAv } from '../core/model.mjs';
+import { setIcon, setLabel } from '../ui/dom.mjs';
 import { fileName } from '../reader/view.mjs';
 import { length, sig, has } from '../core/timeline.mjs';
 import { extend } from '../core/lang.mjs';
@@ -50,12 +51,10 @@ export function trackBar(
   const { t, make } = ctx;
   const P = () => ctx.player,
     M = () => ctx.media;
-  const setIcon = (b, name) => b.querySelector('use')?.setAttribute('href', '#i-' + name);
-  const setLabel = (b, key) => {
+  // 按文案 key 换提示（带 data-label 的按钮同时记下 key，换语言时重画）。
+  const setKey = (b, key) => {
     if (b.dataset.label != null) b.dataset.label = key;
-    const s = t(key);
-    if (b.title !== s) b.title = s;
-    if (b.getAttribute('aria-label') !== s) b.setAttribute('aria-label', s);
+    setLabel(b, t(key));
   };
   let tg = null; // 显示的文件 {book, page, kind, player}
   const player = () => tg?.player ?? null;
@@ -130,7 +129,7 @@ export function trackBar(
       failed = p?.state === 'failed',
       on = !!p && p.state === 'ready' && !p.el.paused;
     setIcon(play, on ? 'pause' : 'play');
-    setLabel(play, on ? 'mvPause' : 'mvPlay');
+    setKey(play, on ? 'mvPause' : 'mvPlay');
     play.disabled = !playable(tg) || failed;
     time.sync(p);
     line.classList.toggle('playing', on);
@@ -155,7 +154,7 @@ export function trackBar(
         b.removeAttribute('aria-disabled');
       }
       setIcon(b, s.icon ?? c?.icon ?? LOOK[id].icon);
-      setLabel(b, s.label ?? LOOK[id].label);
+      setKey(b, s.label ?? LOOK[id].label);
       if (why) {
         if (b.title !== why) b.title = why;
         if (b.getAttribute('aria-label') !== why) b.setAttribute('aria-label', why);

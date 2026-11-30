@@ -14,6 +14,7 @@
 // - 浮层不拦指针（inert、pointer-events: none），popover（top layer）建在进度条所在的文档里（画中画窗口里的显示在画中画的文档里），
 //   水平方向夹在所在面板内（画中画面板 .pip，否则是窗口），上方放不下时放到进度条下方。样式在 trackbar.css（.mv-peek）。
 // peek(ctx, 进度条, source)：source() → {tl: 时间轴, player: 进度条作用的播放器} 或 null（这时不预览）。
+import { withTimeout } from '../core/async.mjs';
 import { clock, pageKind } from '../core/model.mjs';
 import { cuesAt } from '../core/subtitles.mjs';
 import { length, fromAxis, slot } from '../core/timeline.mjs';
@@ -85,11 +86,12 @@ function until(el, type, ms, signal) {
   });
 }
 function limit(p, ms, signal) {
-  return new Promise((ok, no) => {
-    const tm = setTimeout(() => no(new DOMException('', 'TimeoutError')), ms);
-    signal?.addEventListener('abort', () => no(new DOMException('', 'AbortError')), { once: true });
-    p.then(ok, no).finally(() => clearTimeout(tm));
-  });
+  const stop =
+    signal &&
+    new Promise((_, no) =>
+      signal.addEventListener('abort', () => no(new DOMException('', 'AbortError')), { once: true }),
+    );
+  return withTimeout(stop ? Promise.race([p, stop]) : p, ms);
 }
 // 释放源：不保持文件打开。
 function drop() {

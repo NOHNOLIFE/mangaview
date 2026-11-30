@@ -4,6 +4,7 @@
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
 // 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.mjs 调用）。
 // 壳的 DOM 与状态显示在 shell.mjs；播完之后做什么在 driver.mjs（finished）。
+import { withTimeout } from '../core/async.mjs';
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
 import { fileStamp } from '../reader/thumbs.mjs';
@@ -151,13 +152,10 @@ export function install(ctx, S) {
     p.node.classList.remove('mv-failed');
     let file;
     try {
-      let tm;
-      file = await Promise.race([
+      file = await withTimeout(
         Promise.resolve().then(() => ctx.source(p.book, p.page)),
-        new Promise((_, no) => {
-          tm = setTimeout(() => no(new DOMException('', 'TimeoutError')), limits.read);
-        }),
-      ]).finally(() => clearTimeout(tm));
+        limits.read,
+      );
     } catch (e) {
       if (p.state !== 'loading') return;
       fail(p, 'read');

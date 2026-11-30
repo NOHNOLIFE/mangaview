@@ -21,6 +21,7 @@ import { extend } from '../core/lang.mjs';
 import { shownName, stem, clock } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
 import { EMPTY, whole, ofRanges, length, toAxis, fromAxis } from '../core/timeline.mjs';
+import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { audioArt } from './art.mjs';
 import { wave } from './wave.mjs';
@@ -49,20 +50,10 @@ export function install(ctx, S) {
     { players, times, controls, decorators, api } = S;
   // 壳里的按钮：鼠标点击不夺焦点（否则之后按空格会再点一次它），键盘仍可 Tab 聚焦；不参与拖动滚动。
   function button(name, label, action, cls = '') {
-    const b = ctx.iconButton(name, label, action, cls);
+    const b = keepFocus(ctx.iconButton(name, label, action, cls));
     b.dataset.nodrag = '';
-    b.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') e.preventDefault();
-    });
     return b;
   }
-  const setIcon = (b, name) => b.querySelector('use').setAttribute('href', '#i-' + name);
-  const setLabel = (b, label) => {
-    if (b.title !== label) {
-      b.title = label;
-      b.setAttribute('aria-label', label);
-    }
-  };
 
   // ---- 播放器。node 为正文里的页节点；为 null 时（播放列表接续到不在正文里的文件）建在一个不在文档里的节点上，
   // 之后该页出现在正文里时由 track.mjs host 放进去。
