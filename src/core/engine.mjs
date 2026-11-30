@@ -1,6 +1,6 @@
 // 总控运行引擎与正文运动的纯逻辑，不碰界面和存储（reader/engine.mjs、reader/motion.mjs、reader/keys.mjs、media/ 调用，tests/core/engine.test.mjs 覆盖）：
 // 滚动速率换算成每帧位移、正文运动的曲线（glidePlan / slideStep / approach，常量集中在这里）、自动滚动与 W / S 共用的步进（stride：
-// 漫画只匀速滚动，混合在图片上匀速滚动、中线进入媒体页即滑到居中（walk / entering），影音朝方向找下一个停靠媒体（seek））、
+// 图片模式只匀速滚动，混合在图片上匀速滚动、中线进入媒体页即滑到居中（walk / entering），影音朝方向找下一个停靠媒体（seek））、
 // 单文件模式下按页推进、图片折叠模式用的图片区段（imageSpans，单文件模式按页推进用）、跨书循环的下一本、翻屏时对齐视频。
 // 坐标都是正文内容里的像素；「中线」指视窗中线（scrollTop + 视窗高度 / 2），停靠点用中线坐标表示。
 import { union } from './sections.mjs';
@@ -83,7 +83,7 @@ export function entering(stops, c, d = 0, dir = 1, skip = new Set()) {
   return list.find((s) => !skip.has(s.i) && dir * (s.at - c) >= -EPS && dir * (entry(s, dir) - c) <= d + EPS) ?? null;
 }
 // ---- 单文件模式：运行时按页推进，不连续滚动。
-// 漫画模式按间隔换到下一页（1.0× = PAGE_MS 一张，间隔 = PAGE_MS ÷ 滚动速率），跳过视频、音频页；
+// 图片模式按间隔换到下一页（1.0× = PAGE_MS 一张，间隔 = PAGE_MS ÷ 滚动速率），跳过视频、音频页；
 // 混合模式图片按间隔，媒体页停下播放、播完再换页；开着图片折叠模式时只经过图片区段书签范围内的页（及规则下应播的媒体）。
 export const PAGE_MS = 5000;
 export const pageInterval = (rate) => PAGE_MS / (rate > 0 ? rate : 1);
@@ -94,7 +94,7 @@ const inSpan = (s, j) => {
   return a < j + 1 && (b > j || (b === a && s.a.i === j));
 };
 // 每一页在运行中的处理：'play' 停下播放（stops 里的页：混合模式下应播的媒体），'show' 按间隔显示，
-// null 不经过（开着图片折叠模式时区段书签范围外的页、away 里的页：漫画模式下的视频、音频页）。
+// null 不经过（开着图片折叠模式时区段书签范围外的页、away 里的页：图片模式下的视频、音频页）。
 // n：页数；stops：应播媒体的页序号集合；spans：开着图片折叠模式时的图片区段 [{a:{i,f}, b:{i,f}}]（imageSpans 的结果），null 为不限；away：不经过的页序号集合。
 export function pagePlan({ n, stops = new Set(), spans = null, away = new Set() }) {
   return Array.from({ length: n }, (_, j) =>
@@ -154,7 +154,7 @@ export function chained(stops, i, skip = new Set(), dir = 1) {
 
 // ---- 步进（自动滚动与 W / S、↑ / ↓ 共用，reader/engine.mjs）：自动滚动等于替用户按住 S。差别只在参数（方向、速度、是否等媒体播完、书末的处理），
 // 这一帧怎么走只看滚动模式：
-// - 漫画（'comic'）：只匀速滚动，不停靠、不播放媒体（cruise）。
+// - 图片（'comic'）：只匀速滚动，不停靠、不播放媒体（cruise）。
 // - 混合（'mixed'）：中线在图片上匀速滚动；中线进入停靠媒体（从上或从下）即滑到它的停靠点（居中，书首、书尾夹到尽头）、落焦并播放（walk）。
 // - 影音（'media'）：不匀速滚动，朝方向找下一个停靠媒体滑过去（seek）。
 // 停靠媒体由调用方给出（能播放、按影音折叠模式的规则应播、没有被折叠）。停在媒体上之后：W / S 停留 DWELL 毫秒后仍按住就接着走，

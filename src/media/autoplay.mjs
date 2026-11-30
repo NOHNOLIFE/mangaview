@@ -5,17 +5,17 @@
 // - 由自动播放开始的视频（p.by === 'auto'）与 W / S 落到媒体开始播放的（'walk'，reader/autoscroll.mjs）成为当前曲目，
 //   但中线离开视窗（全屏中的除外）或切书即暂停并取消（core/selection.mjs），播完不接续，不重建播放列表；
 //   用户手动接管（点它播放 / 暂停，driver.mjs press）后按后台播放对待。
-// - 翻屏对齐（driver.mjs 的 align，A / D / ← / →）与自动播放共用开关 S.autoplayOn（漫画模式、自动播放关闭时都不生效）。
+// - 翻屏对齐（driver.mjs 的 align，A / D / ← / →）与自动播放共用开关 S.autoplayOn（图片模式、自动播放关闭时都不生效）。
 import { extend } from '../core/lang.mjs';
 import { toggle } from '../panels/settings.mjs';
 
 extend({
   mvAutoplay: ['Autoplay media', '自动播放', 'メディアを自動再生', '미디어 자동 재생'],
   mvAutoplayHint: [
-    'Play a video when scrolling stops on it (not in Comic mode)',
-    '滚动停在视频上时自动开始播放（漫画模式除外）',
-    'スクロールが止まったところの動画を再生します（漫画モードを除く）',
-    '스크롤이 멈춘 곳의 동영상을 재생합니다 (만화 모드 제외)',
+    'Play a video when scrolling stops on it (not in Image mode)',
+    '滚动停在视频上时自动开始播放（图片模式除外）',
+    'スクロールが止まったところの動画を再生します（画像モードを除く）',
+    '스크롤이 멈춘 곳의 동영상을 재생합니다 (이미지 모드 제외)',
   ],
 });
 // 自动播放：滚动停稳 SETTLE 毫秒后才开始。

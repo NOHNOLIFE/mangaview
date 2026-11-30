@@ -40,7 +40,7 @@ test('image sections fold images outside every image section; media sections fol
   assert.equal(list(folded({ kinds: k, sectionsImage: true })), '11101010');
   assert.equal(list(folded({ kinds: k, sectionsMedia: true })), '00010101');
   assert.equal(list(folded({ kinds: k, sectionsImage: true, sectionsMedia: true })), '11111111');
-  // 与模式同时生效：漫画模式下有区段的媒体也折叠；own 里的图片页不算。
+  // 与模式同时生效：图片模式下有区段的媒体也折叠；own 里的图片页不算。
   assert.equal(list(folded({ kinds: k, mode: 'comic', sectionsMedia: true, own: new Set([5, 0]) })), '00010101');
 });
 

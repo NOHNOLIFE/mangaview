@@ -51,7 +51,7 @@ export function install(ctx, S) {
     label(addBtn, t('bmAdd'), t('hkHold') + ' F / Enter');
     // 这里不能加区段书签（图片、不是文件名正序）：不用原生 disabled（它吞掉悬停与点击），变暗（aria-disabled），提示写原因，点击照常走 addSection 给出同一句提示。
     const noSec = !S.canSection();
-    label(secBtn, t('secAdd'), t('hkHold') + ' Shift+F / Shift+Enter');
+    label(secBtn, t('rangeMark'), t('hkHold') + ' Shift+F / Shift+Enter');
     if (noSec) secBtn.title = S.sectionHint(b);
     secBtn.setAttribute('aria-disabled', String(noSec));
     if (noSec) secBtn.setAttribute('aria-description', secBtn.title);

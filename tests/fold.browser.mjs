@@ -1,4 +1,4 @@
-// 折叠（reader/fold.mjs、规则 core/fold.mjs、排版 reader/view.mjs）：漫画 / 影音模式与图片 / 影音折叠模式把要跳过的页折成一行折叠行（上下留白、没有背景，
+// 折叠（reader/fold.mjs、规则 core/fold.mjs、排版 reader/view.mjs）：图片 / 影音模式与图片 / 影音折叠模式把要跳过的页折成一行折叠行（上下留白、没有背景，
 // 小图、「+N」、悬停显示强调色的「退出折叠」胶囊按钮），缩略图栏里连续被折叠的页合成一个折叠块（小图叠放、「×N」）；
 // 进入 / 退出 / 切换折叠即停止自动滚动；跳到被折叠的页落在折叠行上；规则变化后阅读位置不变、视野内有过渡；上一本 / 下一本与开始自动滚动只在符合的书之间；
 // 影音折叠模式下媒体的进度条只显示区段书签范围内（点击、定位只落在范围内，时间按范围内的算）；超长的书窗口化时折叠行的位置与书坐标一致。
@@ -53,7 +53,7 @@ await browserTest(
     const W = await js('reader.clientWidth');
     const imgH = Math.round((W * 1400) / 600);
 
-    // ---- 漫画模式：视频、音频折叠，3–4 页共用一行，6 页一行。
+    // ---- 图片模式：视频、音频折叠，3–4 页共用一行，6 页一行。
     assert.equal(await js('mvCtx.fold.on'), false, 'Mixed mode without sections folds nothing');
     await js(`${T}.setMode('comic')`);
     await wait(async () => (await heights())[3] === 0, 'folded in comic mode');
@@ -483,7 +483,7 @@ await browserTest(
       js(`frame().then(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished))).then(()=>{const v=${V},s=v.panes[0].starts,r=reader.getBoundingClientRect(),top=v.top,out=[];
     for(const [a,n] of v.panes[0].rows)out.push(['r'+a,Math.round(n.getBoundingClientRect().top-r.top-(s[a]-top))]);
     for(const [i,n] of v.panes[0].slots)out.push(['p'+i,Math.round(n.getBoundingClientRect().top-r.top-(s[i]-top))]);return out;})`);
-    // 漫画模式：音频折成行；阅读位置所在的音频被折叠，落到其后的图片（上沿对齐视窗顶），仍是窗口化的。
+    // 图片模式：音频折成行；阅读位置所在的音频被折叠，落到其后的图片（上沿对齐视窗顶），仍是窗口化的。
     await js(`${T}.setMode('comic')`);
     await wait(() => js('mvCtx.fold.hidden(50)'), 'audio folded');
     await js('frame()');

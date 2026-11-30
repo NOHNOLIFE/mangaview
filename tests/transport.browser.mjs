@@ -1,4 +1,4 @@
-// 自动滚动（上半）：漫画模式只匀速滚动、混合模式的滚动与停下播放、暂停与继续、书末的循环（本书 / 跨书）、手动操作不打断运行、低速不卡住。
+// 自动滚动（上半）：图片模式只匀速滚动、混合模式的滚动与停下播放、暂停与继续、书末的循环（本书 / 跨书）、手动操作不打断运行、低速不卡住。
 // 折叠模式、未运行时的自动播放、单文件模式 × 运行见 transportfold.browser.mjs（拆成两个文件，并行时不拖长总时间）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -93,7 +93,7 @@ try {
   const [rx, ry] = await center('#reader');
   const wheel = (deltaY) => cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: rx, y: ry, deltaX: 0, deltaY });
 
-  // ---- 漫画模式。按下播放匀速向下滚动：1.0× = 每秒视窗高度的 10%；低速下也在走、不倒退、每帧不跳；运行状态与大播放键一致。
+  // ---- 图片模式。按下播放匀速向下滚动：1.0× = 每秒视窗高度的 10%；低速下也在走、不倒退、每帧不跳；运行状态与大播放键一致。
   await open('Strip');
   await mode('comic');
   await js('reader.scrollTop=0');
@@ -172,7 +172,7 @@ try {
   assert.equal(await running(), true, 'Keeps running');
   await stopped();
 
-  // ---- 跨书循环：到书末进入阅读列表的下一本，从书首继续；最后一本之后回到第一本。漫画模式跳过没有图片的书（Next 只有音频）。
+  // ---- 跨书循环：到书末进入阅读列表的下一本，从书首继续；最后一本之后回到第一本。图片模式跳过没有图片的书（Next 只有音频）。
   await storage('loopMode', 'books');
   {
     const list = await js('listTitles()');
@@ -185,7 +185,7 @@ try {
     assert.equal(await running(), true, 'Keeps running in the next book');
     assert.ok((await top()) < 300, 'From the top of the next book');
     await stopped();
-    // 最后一本之后回到第一本（漫画模式下第一本有图片的书）。
+    // 最后一本之后回到第一本（图片模式下第一本有图片的书）。
     const last = list.at(-1),
       first = list.find((t) => t !== 'Next');
     assert.notEqual(last, 'Next');
@@ -198,7 +198,7 @@ try {
     await space();
     await wait(() => js(`titles.includes(${JSON.stringify(first)})`), 'loop: the first book');
     assert.equal(await running(), true);
-    assert.equal(await js(`titles.includes('Next')`), false, 'Comic mode skips a book without images');
+    assert.equal(await js(`titles.includes('Next')`), false, 'Image mode skips a book without images');
     await stopped();
   }
   await storage('loopMode', null);
@@ -242,7 +242,7 @@ try {
   await stopped();
   await mode('mixed');
 
-  // ---- 漫画模式只匀速滚动：不停靠、不播放媒体，也不在图片段之间跳段（视频、音频由折叠收起，reader/fold.mjs）；到书末按本书循环回到书首。
+  // ---- 图片模式只匀速滚动：不停靠、不播放媒体，也不在图片段之间跳段（视频、音频由折叠收起，reader/fold.mjs）；到书末按本书循环回到书首。
   await open('Mix');
   await mode('comic');
   await storage('scrollRate', 4);
@@ -270,7 +270,7 @@ try {
       'One steady scroll over images and media alike, no jumps: ' + Math.max(...steps),
     );
     assert.ok(run.filter((t, k) => k && t === run[k - 1]).length < run.length / 4, 'No holds');
-    assert.deepEqual(await playing(), [], 'Comic mode plays nothing');
+    assert.deepEqual(await playing(), [], 'Image mode plays nothing');
     assert.equal(
       await js(`[...reader.querySelectorAll('video,audio')].every(m=>m.currentTime===0)`),
       true,

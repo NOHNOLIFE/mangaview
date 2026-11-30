@@ -1,7 +1,7 @@
 // 正文的运动器（reader/motion.mjs 的 ctx.motion）与按滚动模式的步进（reader/autoscroll.mjs，W / S 与自动滚动共用）：
 // 滑动中遇到正文重排的校正不放弃、不重新起步（落焦只有一次、到位居中）；远处先定位到目标前半屏再减速滑入；点缩略图滑过去、缩略图栏在起跳时直接对准目标；
 // 影音模式的 W / S 直接滑到下一个停靠媒体并播放（'walk'），停留后接着走；混合模式 W / S 落到媒体即播放，'walk' 的媒体中线离开视窗即暂停；
-// 有后台曲目在播放时 W / S 只落焦；漫画模式只匀速滚动、不落到媒体；有折叠规则时滚动路线新落到的媒体从头播放，混合模式沿用播放位置记忆。
+// 有后台曲目在播放时 W / S 只落焦；图片模式只匀速滚动、不落到媒体；有折叠规则时滚动路线新落到的媒体从头播放，混合模式沿用播放位置记忆。
 // 独立临时配置 + OPFS 里现场生成的测试图与媒体，不碰任何真实数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -197,7 +197,7 @@ await browserTest({ name: 'motion', media: true, autoplay: true, lang: 'en-US' }
     await stopAll();
   }
 
-  // ---- 漫画模式的 W / S：只匀速滚动，穿过媒体页，不落焦、不播放。
+  // ---- 图片模式的 W / S：只匀速滚动，穿过媒体页，不落焦、不播放。
   {
     await js("mvCtx.transport.setMode('comic')");
     const g4 = await G(4),

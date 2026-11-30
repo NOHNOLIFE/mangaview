@@ -238,7 +238,7 @@ export function install(ctx, S) {
     player.add({
       id: 'section',
       icon: 'bm-section',
-      label: 'secAdd',
+      label: 'rangeMark',
       order: 21,
       click: (p) => ctx.safe(S.addSection)(p),
     });

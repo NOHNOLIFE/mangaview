@@ -340,7 +340,7 @@ test('single file mode: comic passes the images and skips media pages, mixed sto
   assert.deepEqual(all, ['show', 'show', 'show', 'show']);
   assert.deepEqual(pageAfter(all, 0), { type: 'show', i: 1 });
   assert.deepEqual(pageAfter(all, 3), { type: 'end' });
-  // 漫画模式：第 1、2 页是视频、音频，换页时跳过
+  // 图片模式：第 1、2 页是视频、音频，换页时跳过
   const comic = pagePlan({ n: 5, away: new Set([1, 2]) });
   assert.deepEqual(comic, ['show', null, null, 'show', 'show']);
   assert.deepEqual(pageAfter(comic, 0), { type: 'show', i: 3 });

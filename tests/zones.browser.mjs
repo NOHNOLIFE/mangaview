@@ -305,7 +305,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   );
   await cdp('Emulation.clearDeviceMetricsOverride');
   await wait(async () => (await count()) === before, 'and back in a wide one');
-  // 折叠规则生效时（漫画模式折叠视频、音频）整本被折叠的书不在其中，与「下一本」一致。
+  // 折叠规则生效时（图片模式折叠视频、音频）整本被折叠的书不在其中，与「下一本」一致。
   await js("mvCtx.select([...mvCtx.books.values()].find(b=>b.title==='Solo'))");
   await wait(() => js("bookTitle.textContent==='Solo'"), 'Solo');
   const names = () =>

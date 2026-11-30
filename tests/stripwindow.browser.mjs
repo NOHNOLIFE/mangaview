@@ -192,7 +192,7 @@ await browserTest(
       'Holding S keeps scrolling past the edge ' + JSON.stringify([at0, frames.at(-1)]),
     );
 
-    // ---- 自动滚动（漫画模式，最快速率）越过窗口边界。
+    // ---- 自动滚动（图片模式，最快速率）越过窗口边界。
     at0 = await nearEdge(200);
     await js(
       `mvCtx.transport.setMode('comic');mvCtx.transport.setScrollRate(4);window.R=rec();mvCtx.transport.start()`,

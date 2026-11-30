@@ -730,7 +730,7 @@ try {
     await js(
       `[...D().querySelectorAll('.pip-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
     ),
-    ['bookmark:Add bookmark', 'section:Add section bookmark', 'pin:Pinned: controls'],
+    ['bookmark:Add bookmark', 'section:Mark range', 'pin:Pinned: controls'],
     'Title row: the name, then the two bookmark buttons and the pin (saying its current mode)',
   );
   await js(`${favBtn}.click()`);

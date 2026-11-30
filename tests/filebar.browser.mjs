@@ -132,7 +132,7 @@ try {
   );
   assert.deepEqual(
     [s.slots.bookmark.label, s.slots.section.label, s.slots.cover.label],
-    ['Add bookmark', 'Add section bookmark', 'Set as cover'],
+    ['Add bookmark', 'Mark range', 'Set as cover'],
   );
   assert.equal(
     await js(

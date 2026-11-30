@@ -198,7 +198,7 @@ try {
     top.map((b) => [b.text, b.label]),
     [
       ['', 'Add bookmark'],
-      ['', 'Add section bookmark'],
+      ['', 'Mark range'],
       ['', 'Set as cover'],
     ],
   );

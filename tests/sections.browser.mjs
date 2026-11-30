@@ -232,7 +232,7 @@ try {
     ),
     [
       ['', 'Add bookmark', 'Add bookmark (Hold F / Enter)'],
-      ['', 'Add section bookmark', 'Add section bookmark (Hold Shift+F / Shift+Enter)'],
+      ['', 'Mark range', 'Mark range (Hold Shift+F / Shift+Enter)'],
       ['', 'Set as cover', 'Set as cover'],
     ],
   );

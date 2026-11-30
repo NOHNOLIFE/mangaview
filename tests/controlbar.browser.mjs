@@ -197,7 +197,7 @@ try {
   await openBar();
 
   // ---- 滚动模式：轮换按钮（ui/cycle.mjs）。栏上一个按钮显示当前模式的图标，图标始终是强调色、不用 aria-pressed，提示「滚动模式：混合」；
-  // 点击按漫画 → 混合 → 影音轮换；悬停在正上方弹出三个并列的图标（当前的按下），点一个直接切换、不收起；方向键左右逐个切换
+  // 点击按图片 → 混合 → 影音轮换；悬停在正上方弹出三个并列的图标（当前的按下），点一个直接切换、不收起；方向键左右逐个切换
   // （两端相接，键盘焦点留在按钮上，不滚动正文、不传到全局按键）。
   {
     const mb = B('mode'),
@@ -232,7 +232,7 @@ try {
         above: true,
         centred: true,
         items: [
-          ['mode-comic', 'false', 'Scroll mode: Comic', true],
+          ['mode-comic', 'false', 'Scroll mode: Image', true],
           ['mode-mixed', 'false', 'Scroll mode: Mixed', true],
           ['mode-media', 'true', 'Scroll mode: Media', true],
         ],
@@ -409,13 +409,13 @@ try {
   // ---- 位置稳定。切换模式、数字位数变化、按钮禁用，所有控件的位置和尺寸不变；右区不随模式禁用，影音模式下滚动速率禁用。
   const base = await rects();
   await js(`${B('mode-comic')}.click()`);
-  // 漫画模式：没有按钮被禁用（折叠随时可以退出）。
+  // 图片模式：没有按钮被禁用（折叠随时可以退出）。
   assert.deepEqual(
     await disabled(['scrollRate', 'mode', 'sections', 'play', 'single', 'loop', 'pin']),
     [],
     'Comic: nothing greys out; folding can be left',
   );
-  assert.equal(await rects(), base, 'Comic mode moves nothing');
+  assert.equal(await rects(), base, 'Image mode moves nothing');
   await js(`${B('mode-media')}.click()`);
   assert.deepEqual(await disabled(['scrollRate', 'play', 'loop']), ['scrollRate'], 'Media: scroll speed');
   assert.equal(await rects(), base, 'Media mode moves nothing');
@@ -557,7 +557,7 @@ try {
   assert.deepEqual(await state(), ['false', '1.0', 'book', 'false', 'false', 1, 1], 'Back to the defaults');
   await js('reader.focus()');
 
-  // ---- Shift+空格 = 自动滚动；影音模式下运行状态与它播放的媒体一致（漫画、混合模式的自动滚动见 transport.browser.mjs）。
+  // ---- Shift+空格 = 自动滚动；影音模式下运行状态与它播放的媒体一致（图片、混合模式的自动滚动见 transport.browser.mjs）。
   // 空格：运行中即停止；否则文件栏显示的是媒体就只播放 / 暂停它（后台播放，见 background.browser.mjs）。
   const running = () => pressed('play');
   const stopTrack = () => js(`mvClearQueue()`);
@@ -727,7 +727,7 @@ try {
   }
 
   // ---- 任何模式下单个媒体的播放键都是后台播放：播完按播放列表接续（本书循环），与滚动模式无关
-  // （漫画模式下视频、音频被折叠，没有播放键，这里用影音模式）。
+  // （图片模式下视频、音频被折叠，没有播放键，这里用影音模式）。
   await js(`${B('mode-media')}.click()`);
   assert.ok(await js(`toPage('04 c.wav')`));
   await tap('#reader .page[data-name="04 c.wav"] .mv-play');
@@ -900,7 +900,7 @@ try {
     'No media: nothing greys out',
   );
   await js(`${B('mode-comic')}.click()`);
-  assert.deepEqual(await disabled(['loop', 'play']), [], 'Comic mode without media: loop and auto-scroll work');
+  assert.deepEqual(await disabled(['loop', 'play']), [], 'Image mode without media: loop and auto-scroll work');
   await js(`${B('loop')}.click()`);
   assert.equal(await js(`${B('loop')}.dataset.loop`), 'books', 'Loop switches in a book of images');
   await js(`${B('loop')}.click()`);
@@ -933,18 +933,18 @@ try {
   );
   await key(' ', 'Space', 32);
   await wait(async () => (await running()) === 'false');
-  // 只有音频的书：漫画模式只滚图片，大按钮禁用并在提示里写明；空格提示、不开始。混合模式照常可用。
+  // 只有音频的书：图片模式只滚图片，大按钮禁用并在提示里写明；空格提示、不开始。混合模式照常可用。
   await js(
     `(async()=>{const root=await navigator.storage.getDirectory(),tunes=await root.getDirectoryHandle('Tunes');window.showDirectoryPicker=async()=>tunes;document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`,
   );
   await wait(() => js(`bookTitle.textContent==='Tunes'`), 'audio book');
   await openBar();
   await js(`${B('mode-comic')}.click()`);
-  assert.deepEqual(await disabled(['play']), [], 'Comic mode without images: the big button stays available');
+  assert.deepEqual(await disabled(['play']), [], 'Image mode without images: the big button stays available');
   assert.equal(await label('play'), 'Auto-scroll');
   await js('reader.focus()');
   await key(' ', 'Space', 32, { modifiers: 8 });
-  // 漫画模式下这本书不符合（reader/fold.mjs）：先切到之后第一本有图片的书再开始（transport.mjs start）。
+  // 图片模式下这本书不符合（reader/fold.mjs）：先切到之后第一本有图片的书再开始（transport.mjs start）。
   await wait(async () => (await js('bookTitle.textContent')) !== 'Tunes', 'Shift+Space moves to a book with images');
   assert.equal(await js('mvCtx.fold.fits(mvCtx.current)'), true);
   if ((await running()) === 'true') await key(' ', 'Space', 32, { modifiers: 8 });

@@ -413,7 +413,7 @@ try {
     `(async()=>{const b=bookOf('Alpha');b.bookmarks=oldMarks;(await import('./src/core/events.mjs')).emit('marks',b);mvCtx.media.queue.setTypes([]);localStorage.removeItem('mv2:playlists');})()`,
   );
 
-  // ---- 自动滚动与后台播放：后台曲目在漫画模式的自动滚动中照常播放；运行中空格只停止自动滚动；
+  // ---- 自动滚动与后台播放：后台曲目在图片模式的自动滚动中照常播放；运行中空格只停止自动滚动；
   // 没有当前曲目时上一个 / 下一个媒体只定位、不播放。
   await js(`open('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha again');

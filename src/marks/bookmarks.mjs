@@ -71,7 +71,7 @@ extend({
   bmPage: ['Page {n}', '第 {n} 页', '{n} ページ目', '{n}페이지'],
   bmGone: ['File missing', '文件已不存在', 'ファイルなし', '파일 없음'],
   bmDelete: ['Delete bookmark', '删除书签', 'しおりを削除', '책갈피 삭제'],
-  secAdd: ['Add section bookmark', '添加区段书签', '区間しおりを追加', '구간 책갈피 추가'],
+  rangeMark: ['Mark range', '标记范围', '範囲をマーク', '범위 표시'],
   secKeep: [
     'Keep holding to add a section bookmark',
     '继续按住添加区段书签',

@@ -1,5 +1,5 @@
 // 自动滚动（下半）：图片 / 影音折叠模式、影音模式的跨书循环、未运行时的自动播放与翻屏对齐视频、单文件模式 × 运行。
-// 书与辅助函数同 transport.browser.mjs（漫画 / 混合模式的运行见那里）。
+// 书与辅助函数同 transport.browser.mjs（图片 / 混合模式的运行见那里）。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -106,7 +106,7 @@ try {
     `window.vplayed=false;document.addEventListener('play',e=>{if(e.target.closest?.('.page')?.dataset.name==='04 v.webm')vplayed=true;},true)`,
   );
   const hidden = () => js('mvCtx.current.pages.map((_,i)=>mvCtx.fold.hidden(i)?1:0).join("")');
-  // 图片区段（漫画模式）：区段之外整页的图片（03）与视频、音频一起折成一行；图片连续滚动，滚过折叠行不跳段、不停留。
+  // 图片区段（图片模式）：区段之外整页的图片（03）与视频、音频一起折成一行；图片连续滚动，滚过折叠行不跳段、不停留。
   await mode('comic');
   await storage('sectionsImage', true);
   await wait(async () => (await hidden()) === '01110', 'image sections fold 03 with the media in comic mode');
@@ -231,7 +231,7 @@ try {
   await stopped();
   await mode('mixed');
 
-  // ---- 未运行时的自动播放：混合、影音模式下只有视频在滚动停稳时自动播放，音频不会；漫画模式下都不自动播放。
+  // ---- 未运行时的自动播放：混合、影音模式下只有视频在滚动停稳时自动播放，音频不会；图片模式下都不自动播放。
   await open('Mix');
   await js(`localStorage.setItem('mv2:autoplay','true')`);
   assert.ok(await js(`toPage('02 a.wav')`));
@@ -242,7 +242,7 @@ try {
   await wheel(4);
   await wait(async () => (await playing()).join() === '04 v.webm', 'video autoplays');
   await js(`el('04 v.webm').pause()`);
-  // 漫画模式：视频、音频被折叠（reader/fold.mjs），没有播放器，不会自动播放，翻屏也就没有视频可对齐。
+  // 图片模式：视频、音频被折叠（reader/fold.mjs），没有播放器，不会自动播放，翻屏也就没有视频可对齐。
   await mode('comic');
   await js('reader.scrollTop=0');
   await delay(300);
@@ -252,9 +252,9 @@ try {
   );
   await wheel(4);
   await delay(900);
-  assert.deepEqual(await playing(), [], 'Comic mode: no autoplay');
+  assert.deepEqual(await playing(), [], 'Image mode: no autoplay');
   await mode('mixed');
-  // 翻屏对齐：翻过去之后有视频进入播放范围，这一次直接落在视频居中处（一次滑动到位，不越过再校正）；漫画模式、自动播放关闭时照常翻一屏。
+  // 翻屏对齐：翻过去之后有视频进入播放范围，这一次直接落在视频居中处（一次滑动到位，不越过再校正）；图片模式、自动播放关闭时照常翻一屏。
   const turn = async () => {
     const [vm, h] = await js(`[mid('04 v.webm'),reader.clientHeight]`);
     const from = Math.round(vm - h - 100);
@@ -282,7 +282,7 @@ try {
     assert.equal(r.now, r.plain, 'Autoplay off: a plain screen turn');
   }
 
-  // ---- 单文件模式 × 运行：不连续滚动，按页推进。漫画模式按间隔换页（1.0× = 5 秒，间隔 = 5 秒 ÷ 滚动速率；4× 为 1.25 秒），
+  // ---- 单文件模式 × 运行：不连续滚动，按页推进。图片模式按间隔换页（1.0× = 5 秒，间隔 = 5 秒 ÷ 滚动速率；4× 为 1.25 秒），
   // 混合模式图片按间隔、媒体播完再换页，影音模式只在媒体之间切换；开着折叠模式时只经过区段书签范围内的页；手动翻页、暂停后都从当前页重新计时；
   // 运行中切换单文件模式不停止。
   await js(`import('./src/reader/single.mjs').then(m=>{window.S1=m;})`);
@@ -355,7 +355,7 @@ try {
     await stopped();
     await storage('loopMode', null);
   }
-  // 漫画模式下跳过视频、音频页（不显示、不播放），到书末回到第一页。
+  // 图片模式下跳过视频、音频页（不显示、不播放），到书末回到第一页。
   await open('Mix');
   await goPage(0);
   await js('trackPages()');
@@ -364,7 +364,7 @@ try {
   await stopped();
   assert.deepEqual((await js('trackOn=false,seenPages')).slice(0, 4), [0, 2, 4, 0], 'Comic: only image pages');
   assert.equal(await js(`!el('02 a.wav')||el('02 a.wav').currentTime===0`), true, 'Comic: the audio does not play');
-  // 漫画模式从媒体页开始：直接换到后面的图片页。
+  // 图片模式从媒体页开始：直接换到后面的图片页。
   await goPage(3);
   await js('trackPages()');
   await space();
