@@ -1,6 +1,6 @@
 // 书架书签与单列工具栏端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
-import { openBrowser, answerConfirm } from './harness.mjs';
+import { openBrowser, answerConfirm, dwell } from './harness.mjs';
 
 const t = await openBrowser({ name: 'shelfmarks', lang: 'en-US' });
 const { cdp, js, wait, delay, shot, origin } = t;
@@ -47,7 +47,14 @@ try {
       `(()=>{const c=Math.round((reader.scrollTop-${Z}+reader.clientHeight/2)/${p}*100)/100;return [bookTitle.textContent,Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
     );
   };
-  const text = () => js(`document.getElementById('notice').textContent`);
+  // 提示几秒后就消失，而跳转要滑一阵、等停稳才断言：页面里记下出现过的提示文字（每次按键前清空），断言看这份记录，不看此刻的文字。
+  // （页面重新载入后记录消失，每次按键前确认一次。）
+  const watch = () =>
+    js(
+      `window.said?said.length=0:(window.said=[],new MutationObserver(()=>{const t=notice.textContent;if(t&&said.at(-1)!==t)said.push(t);}).observe(notice,{childList:true,characterData:true,subtree:true}))`,
+    );
+  const said = (what, note = 'the notice "' + what + '"') =>
+    wait(() => js(`said.includes(${JSON.stringify(what)})`), note);
   const codes = { f: ['KeyF', 70, 'f'], F: ['KeyF', 70, 'F'] };
   async function key(name, type, shift) {
     const [code, vk, t] = codes[name];
@@ -62,6 +69,7 @@ try {
   }
   const tap = async (shift = false) => {
     const k = shift ? 'F' : 'f';
+    await watch();
     await key(k, 'keyDown', shift);
     await delay(40);
     await key(k, 'keyUp', shift);
@@ -107,7 +115,7 @@ try {
   await js('reader.scrollTop=0');
   await tap();
   await wait(async () => (await center())[1] === 3);
-  await wait(async () => (await text()) === 'Bookmark 1 / 1', 'the jump notice replaces the arrange notice');
+  await said('Bookmark 1 / 1');
   assert.equal(await js('document.getElementById("shelfmarks").hidden'), true);
 
   // 开启：左侧常驻列表，正文让出宽度；按书架顺序分组。
@@ -245,7 +253,7 @@ try {
   // 总控栏的循环不是跨书循环（默认本书循环）时：只在本书的书签之间跳，到头回到本书第一个，不进入别的书。
   await tap();
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 2, 0.5]));
-  assert.equal(await text(), 'Back to the first bookmark');
+  await said('Back to the first bookmark');
   await tap();
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 6, 0.5]));
   await js(`document.querySelector('#controlbar [data-id="loop"]').click()`); // 本书 → 跨书循环
@@ -253,36 +261,36 @@ try {
   // 跨书循环时：短按 F 沿列表跨书前进，末尾回到开头。
   await tap();
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Beta', 3, 0.5]));
-  assert.equal(await text(), 'Bookmark 3 / 3 · Beta');
+  await said('Bookmark 3 / 3 · Beta');
   await tap();
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 2, 0.5]));
-  assert.equal(await text(), 'Back to the first bookmark');
+  await said('Back to the first bookmark');
   await tap();
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 6, 0.5]));
-  assert.equal(await text(), 'Bookmark 2 / 3');
+  await said('Bookmark 2 / 3');
   // 从书中间开始：先找本书屏幕中心之后的书签。
   await goto(1, 0);
   await tap();
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 2, 0.5]));
-  assert.equal(await text(), 'Bookmark 1 / 3');
+  await said('Bookmark 1 / 3');
   p = await item(2, 1);
   await click(p.x, p.y);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Beta', 3, 0.5]));
   // Shift+F 沿列表跨书后退，开头之前回到末尾。
   await tap(true);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 6, 0.5]));
-  assert.equal(await text(), 'Bookmark 2 / 3 · Alpha');
+  await said('Bookmark 2 / 3 · Alpha');
   await tap(true);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 2, 0.5]));
-  assert.equal(await text(), 'Bookmark 1 / 3');
+  await said('Bookmark 1 / 3');
   await tap(true);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Beta', 3, 0.5]));
-  assert.equal(await text(), 'Back to the last bookmark');
+  await said('Back to the last bookmark');
   // 从书中间开始反向：先找本书屏幕中心之前的书签，没有则是前一本书的最后一个。
   await goto(1, 0);
   await tap(true);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 6, 0.5]));
-  assert.equal(await text(), 'Bookmark 2 / 3 · Alpha');
+  await said('Bookmark 2 / 3 · Alpha');
   p = await item(2, 1);
   await click(p.x, p.y);
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Beta', 3, 0.5]));
@@ -502,10 +510,12 @@ try {
   await mouse('mouseMoved', 56, 400);
   await delay(400);
   assert.equal(await js('document.getElementById("shelfmarks").hidden'), true, '56px from the edge does not trigger');
-  await mouse('mouseMoved', 40, 400);
-  await delay(40);
-  assert.equal(await js('document.getElementById("shelfmarks").hidden'), true, 'Edge needs a short dwell');
-  await wait(() => js(`(s=>!s.hidden&&s.classList.contains('floating'))(document.getElementById('shelfmarks'))`));
+  const waited = await dwell(
+    t,
+    `(s=>!s.hidden&&s.classList.contains('floating'))(document.getElementById('shelfmarks'))`,
+    () => mouse('mouseMoved', 40, 400),
+  );
+  assert.ok(waited >= 40, 'Edge needs a short dwell: ' + waited);
   assert.equal((await box('#reader')).left, 0, 'Floating list overlays the reader');
   await mouse('mouseMoved', 100, 300);
   await delay(300);

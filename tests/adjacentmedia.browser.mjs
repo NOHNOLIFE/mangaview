@@ -39,14 +39,24 @@ try {
   await js(`${B('mode-mixed')}.click()`);
   await js('reader.scrollTop=0;reader.focus()');
   await js('frame()');
+  // 每段只播一秒，机器忙时轮询可能整段错过：页面里按「开始播放」的事件记下依次播放的页，等的是这个顺序，不是某一刻的状态。
+  await js(
+    `window.order=[];document.addEventListener('play',e=>{const n=e.target.closest('.page')?.dataset.name;if(n&&order.at(-1)!==n)order.push(n);},true)`,
+  );
+  const inOrder = (...names) =>
+    wait(
+      () =>
+        js(`((o,w)=>{let i=0;for(const n of o)if(n===w[i])i++;return i===w.length})(order,${JSON.stringify(names)})`),
+      'plays in order: ' + names.join(' → '),
+    );
   await js('record()');
   await key(' ', 'Space', 32, { modifiers: 8 }); // Shift+空格：自动滚动（单按空格会后台播放视窗中心的音频）
-  await wait(async () => (await playing()).join() === '02 a.wav', 'plays the audio');
-  await wait(async () => (await playing()).join() === '03 v.webm', 'then the video right after it');
+  await inOrder('02 a.wav');
+  await inOrder('02 a.wav', '03 v.webm');
   const [a, v] = await js(`[mid('02 a.wav'),mid('03 v.webm')]`);
-  await wait(async () => (await playing()).join() === '05 c.wav', 'then the audio after the image');
+  await inOrder('02 a.wav', '03 v.webm', '05 c.wav');
   const [c, cTop] = await js(`[mid('05 c.wav'),node('05 c.wav').offsetTop]`);
-  await wait(async () => (await playing()).join() === '02 a.wav', 'book loop: back to the first audio');
+  await inOrder('02 a.wav', '03 v.webm', '05 c.wav', '02 a.wav'); // 书尾回到书首的循环
   await key(' ', 'Space', 32); // 运行中空格即停止
   await wait(async () => !(await running()), 'stopped by hand');
   const centres = await js('recOn=false,rec'),

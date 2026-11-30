@@ -233,6 +233,19 @@ export async function openBrowser({
   }
 }
 
+// 悬停停留（边缘弹出的栏要停留一会儿才出现，快速划过不弹）：act() 做出指针动作，之后等 shown（页面里的布尔表达式）成立，
+// 返回「最后一次指针移动 → 面板出现」的毫秒数。页面里用 MutationObserver 在变化当下记时，不靠「过了 40 ms 还没出现」的固定延时断言：
+// 机器忙时那 40 ms 早已过去，面板正常地出现了。用法：assert.ok((await dwell(t, '!bar.hidden', () => move(400, 2))) >= 40)。
+export async function dwell({ js, wait }, shown, act) {
+  await js(`(()=>{window.__dwell={move:0,at:0};
+    if(!window.__dwellOn){window.__dwellOn=1;addEventListener('pointermove',()=>{if(!__dwell.at)__dwell.move=performance.now();},true);}
+    const check=()=>{if(!__dwell.at&&(${shown}))__dwell.at=performance.now();};
+    new MutationObserver(check).observe(document.documentElement,{attributes:true,subtree:true,childList:true});})()`);
+  await act();
+  await wait(() => js('__dwell.at'), 'the panel appears: ' + shown);
+  return js('__dwell.at-__dwell.move');
+}
+
 export async function browserTest(options, body) {
   const t = await openBrowser(options);
   try {
