@@ -11,12 +11,12 @@
 //   列表级的控制（音量、折叠模式、上一个 / 下一个媒体、播放速率）在总控栏（reader/controlbar.mjs），经 ctx.media 读写；自动滚动的循环在总控（ctx.transport.loop），
 //   后台播放的循环范围、过滤与收藏列表在播放列表（ctx.media.queue，queue.mjs），它们的按钮和列表在画中画窗口（pip.mjs、pipview.mjs）；
 //   进度条上有一层 .mv-marks 容器，ctx.player.decorate(fn) 在每个播放器创建时（以及 ctx.player.refresh() 时）调用 fn(播放器) 画标记。
-// - 当前曲目、阅读焦点与当前文件（track.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；
+// - 当前曲目、阅读焦点与当前文件（track.mjs 与 readfocus.mjs，规则见 core/selection.mjs）：当前曲目即选中媒体，不压暗、没有大播放键；
 //   阅读焦点是当前书里「眼前的」一页（落焦动作设定，视窗动过即为视窗中线所在的页），ctx.media.focus() → {book, page, i, kind, player} 或 null，
 //   ctx.media.land(i) 落焦到当前书第 i 页（调用前已滚到位；正要滑过去的 land(i, 目标位置) 先落焦，被打断 land(-1)），变化时派发 ctx.emit('media', 'focus')；空格作用于它（能播放时，keys.mjs）；
 //   当前文件是当前曲目，否则阅读焦点所在的页，文件栏、长按 A / D 作用于它；ctx.media.current() 是其中的媒体播放器（没有为 null），
 //   ctx.media.here() 是书签作用的媒体播放器，ctx.media.track() 是当前曲目的播放器。
-//   当前曲目的画面的显示位置（页内 / 外部容器）是 ctx.media.stage（track.mjs）。
+//   当前曲目的画面的显示位置（页内 / 外部容器）是 ctx.media.stage（stage.mjs）。
 // - 后台播放与自动滚动的分工（driver.mjs）：点媒体本体、它自己的播放键、文件栏的播放键、空格只是后台播放它（不滚动、不跳转）；
 //   自动滚动播放的媒体（p.by === 'scroll'）播完由自动滚动决定下一步，后台播放的（'user'）按播放列表接续，自动播放开始的（'auto'）播完即停。
 // - 播完后的接续、播放列表、影音折叠模式（媒体一侧）的规则在 core/playlist.mjs；区段来自 bookmarks.mjs（ctx.marks.ranges）。
@@ -24,8 +24,8 @@
 //   只在暂停、离开视窗、切书、关闭窗口时保存，播放中至多每 POS_EVERY 毫秒保存一次；播到结尾（剩余不足 5 秒）清除。
 // 本文件是唯一入口：建立子模块共享的 S，按顺序装配子模块，对外提供 ctx.media、ctx.player（含 api）和正文的 ctx.view.hooks.media。
 // 子模块（安装顺序）：volume 统一音量；sections 影音折叠模式的媒体一侧；
-// position 播放位置记忆；hud 提示浮层；shell 壳的 DOM 与状态显示；player 播放器的状态（挂源、失败、播放 / 暂停）；
-// track 当前曲目、显示位置与当前文件；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
+// position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
+// stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
 // queue 播放列表；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装）。
 import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
@@ -36,9 +36,13 @@ import { install as volume } from './volume.mjs';
 import { install as sections } from './sections.mjs';
 import { install as position } from './position.mjs';
 import { install as hud } from './hud.mjs';
+import { install as seekbar } from './seekbar.mjs';
 import { install as shell } from './shell.mjs';
+import { install as fullscreen } from './fullscreen.mjs';
 import { install as player } from './player.mjs';
+import { install as stage } from './stage.mjs';
 import { install as track } from './track.mjs';
+import { install as readfocus } from './readfocus.mjs';
 import { install as autoplay } from './autoplay.mjs';
 import { install as keys } from './keys.mjs';
 import { install as surface } from './surface.mjs';
@@ -70,9 +74,10 @@ export function install(ctx) {
   //   状态与登记：players times controls decorators failedPages track api；all() find(书, 页) playable(页)；
   //   volume.mjs：volume muted setVolume setMuted volIcon；
   //   sections.mjs：only（getter）rangesOf sectionTick sectionMap secOf secAim secFresh；position.mjs：savedPos resume rest forget remember；hud.mjs：hud makeHud；
-  //   shell.mjs：button build layoutControls fitter makeBar makeTime paintBar paintLine timeWidth sizeTime progress render decorate refreshAll
-  //   fullscreen leaveFull follow full；player.mjs：seek events load unload dispose start selfSeek；
-  //   track.mjs：stage hosted host lift unlift playerOf letGo unpark select release after stop inView focusFile land focusSoon target current here pick；
+  //   seekbar.mjs：makeBar makeTime paintBar paintLine；shell.mjs：button build layoutControls fitter sizeTime progress render decorate refreshAll；
+  //   fullscreen.mjs：fullscreen leaveFull follow full；player.mjs：seek events load unload dispose start selfSeek；
+  //   stage.mjs：stage hosted host lift unlift playerOf letGo unpark seat chooseStage stageChanged；track.mjs：select release after stop inView target current here pick；
+  //   readfocus.mjs：focusFile land focusSoon；
   //   autoplay.mjs：autoplayOn；keys.mjs：hold；driver.mjs：press mark markNow on pause changed notify finished claim；
   //   queue.mjs：proceed ensure routeItems playItem；merge.mjs：onDuration mergeNext takeWarm；marks.mjs（书签模块安装）：drawPlayer drawBar。
   // 播放器对象 p 的全部字段在 shell.mjs build() 里一次声明（含 by、hop 等的含义）。
@@ -112,10 +117,13 @@ export function install(ctx) {
   sections(ctx, S);
   position(ctx, S);
   hud(ctx, S);
+  seekbar(ctx, S);
   shell(ctx, S);
+  fullscreen(ctx, S);
   player(ctx, S);
-
+  stage(ctx, S);
   track(ctx, S);
+  readfocus(ctx, S);
 
   // ---- 正文里的媒体页（view.mjs paint 调用）：k 为 0 是正文，1 是缩略图栏；visible 为与视窗相交。
   // 停放中的当前曲目的页回到正文：放回页里（track.mjs host），不重新加载。当前曲目不可见时也不卸载源（后台播放）。
@@ -149,7 +157,7 @@ export function install(ctx) {
     // 当前曲目的播放器（没有为 null；画中画面板用，与当前文件无关）。
     track: () => S.track,
     stage: S.stage,
-    // 阅读焦点（track.mjs）：focus() → {book, page, i, kind, player} 或 null；land(i) 落焦到当前书第 i 页（调用前已滚到位）。
+    // 阅读焦点（readfocus.mjs）：focus() → {book, page, i, kind, player} 或 null；land(i) 落焦到当前书第 i 页（调用前已滚到位）。
     focus: () => S.focusFile(),
     land: (i, to) => S.land(i, to),
     // 在 host 里建一个提示浮层（hud.mjs；画中画面板用，主窗口的是 S.hud）。
