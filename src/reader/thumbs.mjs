@@ -459,7 +459,16 @@ export function installFrames(ctx) {
   const changed = (key) => ctx.emit('thumbs', [key]);
   // 取得（必要时生成）画面：返回所用缩略图的键，没有画面为 null，后台的轮到时不安静为 BUSY；signal 作废时抛出 AbortError。
   // pos：先看播放位置的画面（列表用；封面不用）。
-  async function produce(book, page, { tier = 'show', signal = null, pos = false } = {}) {
+  // 同一文件、同一档、同一种（没有 signal）的请求同时在途时合并：悬停、可见、封面几处先后要同一张时只查一次库、只截一次。
+  const flights = new Map();
+  function produce(book, page, opts = {}) {
+    if (opts.signal) return produceOnce(book, page, opts); // 作废只对发起的那个有效，不合并
+    const id = frameKey(book, page) + '|' + (opts.tier ?? 'show') + '|' + (opts.pos ? 1 : 0);
+    let p = flights.get(id);
+    if (!p) flights.set(id, (p = produceOnce(book, page, opts).finally(() => flights.delete(id))));
+    return p;
+  }
+  async function produceOnce(book, page, { tier = 'show', signal = null, pos = false } = {}) {
     const src = frameSrc(book, page),
       m = firstMark(book, page),
       key = frameKey(book, page),

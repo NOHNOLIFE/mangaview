@@ -27,7 +27,7 @@
 //   上一本 / 下一本（session.mjs step）与开始自动滚动（transport.mjs start）用它。
 // - exit()：退出折叠：停止自动滚动，滚动模式切回混合，两个折叠模式都关；阅读位置不变。
 import { extend } from '../core/lang.mjs';
-import { pageKind, at } from '../core/model.mjs';
+import { pageKind, at, kindIcon } from '../core/model.mjs';
 import { imageSpans } from '../core/engine.mjs';
 import { stepWhere } from '../core/reading.mjs';
 import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../core/fold.mjs';
@@ -174,7 +174,7 @@ export function install(ctx) {
         pageKey(book, page),
       );
     } else {
-      c.append(ctx.mediaTile(page) ?? ctx.icon(kind === 'video' ? 'film' : 'music'));
+      c.append(ctx.mediaTile(page) ?? ctx.icon(kindIcon(kind)));
       if (kind === 'video') ctx.frames.show(c, book, page, true);
     }
     return c;

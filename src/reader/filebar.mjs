@@ -22,6 +22,7 @@
 import { extend } from '../core/lang.mjs';
 import { BUTTONS, DIRECT, buttonsOf, arrange } from '../core/filebar.mjs';
 import { make, icon, setIcon, setLabel } from '../ui/dom.mjs';
+import { isAv } from '../core/model.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { trackBar } from '../media/trackbar.mjs';
 
@@ -123,7 +124,7 @@ export function install(ctx) {
     const changed = bar.refresh(),
       tg = bar.file();
     row.dataset.kind = tg?.kind ?? '';
-    const media = tg?.kind === 'video' || tg?.kind === 'audio';
+    const media = isAv(tg?.kind);
     line.hidden = !media && !ctx.controlBar.pinned();
     shownKind = tg?.kind;
     states(false);

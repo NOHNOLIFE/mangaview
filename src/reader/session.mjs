@@ -1,5 +1,5 @@
 // 当前书与阅读位置：正文视图（view）、选书与切书（select / step）、阅读范围（readingList），
-// 阅读位置与页尺寸的保存（flush），正文首尾保险区的内容（zone）。
+// 阅读位置（停止滚动后写，POS_QUIET）与页尺寸的保存（flush），正文首尾保险区的内容（zone）。
 import { Reader } from './view.mjs';
 import { needsSort } from '../core/model.mjs';
 import { source } from '../core/sources.mjs';
