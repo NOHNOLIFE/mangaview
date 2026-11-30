@@ -89,20 +89,25 @@ export function stitch(items, T, { force = false } = {}) {
     if (force) {
       const offs = [];
       run.reduce((o, k) => (offs.push(o), o + lens[k]), 0);
+      // 切点递增：j 沿 run 前进，每一刀只看与 [s, e) 相交的项（O(项数 + 段数)）。
+      let j = 0;
       for (const [s, e] of cuts(
         run.map((k) => lens[k]),
         T,
       )) {
-        const spans = [];
-        run.forEach((k, m) => {
-          const o = offs[m],
+        while (j < run.length && offs[j] + lens[run[j]] <= s) j++;
+        const spans = [],
+          only = []; // 与 [s, e) 相交的项在 run 里的序号
+        for (let m = j; m < run.length && offs[m] < e; m++) {
+          const k = run[m],
+            o = offs[m],
             from = Math.max(s, o) - o,
             to = Math.min(e, o + lens[k]) - o;
+          only.push(m);
           if (to > from) spans.push(...slice(items[k], from, to, k));
-        });
-        const only = run.filter((k, m) => offs[m] < e && offs[m] + lens[k] > s);
-        const k0 = only[0],
-          m0 = run.indexOf(k0);
+        }
+        const m0 = only[0],
+          k0 = run[m0];
         if (spans.length) segs.push({ spans, alone: only.length === 1 && s <= offs[m0] && e >= offs[m0] + lens[k0] });
       }
     } else
