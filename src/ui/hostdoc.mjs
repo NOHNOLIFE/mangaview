@@ -59,7 +59,7 @@ function styles(doc, hrefs) {
 }
 const wired = new WeakSet(); // 已接上拖动滚动的窗口
 
-export function hostDoc(doc, { sheets, title, background = '#0e0f11' }) {
+export function hostDoc(doc, { sheets, title, background = '#111215' }) {
   const own = doc !== document,
     ready = styles(doc, sheets);
   const refresh = (text) => {

@@ -551,7 +551,7 @@ body.mv-fullvideo #controlbar {
   font-size: 13px;
   text-align: center;
   color: var(--muted);
-  background: repeating-linear-gradient(-45deg, #141518 0 12px, #17181c 12px 24px);
+  background: repeating-linear-gradient(-45deg, var(--page-bg) 0 12px, var(--page-hi) 12px 24px);
   -webkit-user-select: text;
   user-select: text;
 }

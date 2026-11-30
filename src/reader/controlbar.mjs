@@ -22,6 +22,7 @@
 // 阅读区让出它的高度（根元素的 --cbpin = BAR_H，style.css；视窗中心的内容不动由正文的尺寸变化处理）；底缘呼出、移开收起、Esc 与 T 都不再收起它
 // （T 只开关顶部工具栏）。视频全屏时不停靠，照常由底缘弹出。
 // 书名与阅读进度在顶部工具栏的书名行（toolbar.mjs）。
+// 上一本 / 下一本不设 title：悬停或键盘聚焦弹出书详情框（ctx.bookPeek）显示此刻会切到的那本，筛选生效时带说明 cbScoped（aria-label 保留）。
 // 状态在 ctx.transport（transport.mjs）；禁用规则在 core/control.mjs（变暗禁用，不隐藏、不移动）。位置稳定：速率的数字宽度固定（一位小数），按钮禁用只变暗。
 import { extend } from '../core/lang.mjs';
 import { toggle } from '../panels/settings.mjs';
@@ -46,6 +47,7 @@ import { morePop, hoverPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { dial } from './controlbar-dial.mjs';
 import { BAR_H } from './limits.mjs';
+import { neighbor } from './session.mjs';
 
 extend({
   tbEdgeBottom: [
@@ -313,7 +315,8 @@ export function install(ctx) {
   const others = () => !!ctx.current && ctx.readingList(ctx.current).some((b) => b !== ctx.current);
   function texts() {
     bar.setAttribute('aria-label', t('controlBar'));
-    for (const b of Object.values(btns)) if (b.label) setLabel(b, labelOf(b));
+    for (const b of Object.values(btns)) if (b.label && !b.classList.contains('cb-book')) setLabel(b, labelOf(b));
+    for (const b of [prevBook, nextBook]) b.setAttribute('aria-label', t(b.label)); // 上一本 / 下一本不设 title：悬停提示是书详情框（见下）
   }
   function syncBooks() {
     const o = others(),
@@ -321,8 +324,22 @@ export function install(ctx) {
     for (const b of [prevBook, nextBook]) {
       b.disabled = !o;
       b.classList.toggle('scoped', scoped);
-      setLabel(b, t(b.label) + (scoped ? ' · ' + t('cbScoped') : ''));
+      b.removeAttribute('title');
+      b.setAttribute('aria-label', t(b.label) + (scoped ? ' · ' + t('cbScoped') : ''));
     }
+  }
+  // 上一本 / 下一本的悬停 / 键盘聚焦提示：书详情框（ctx.bookPeek，shelf/bookpeek.mjs；reader/ 不引用 shelf/，经 ctx，第一次需要时才接上）。
+  // 书是此刻点它会切到的那本（session.mjs 的 neighbor，没有可切的书时不弹）；书架筛选生效时框里写「仅在书架筛选结果内切换」。
+  let peeking = false;
+  function wirePeek() {
+    if (peeking || !ctx.bookPeek) return;
+    peeking = true;
+    ctx.bookPeek.attach(bar, (target) => {
+      const el = target.closest?.('.cb-book');
+      if (!el || !bar.contains(el)) return null;
+      const book = neighbor(el === prevBook ? -1 : 1);
+      return book ? { el, book, note: ctx.filtering() ? t('cbScoped') : '' } : null;
+    });
   }
   function syncScroll() {
     toStart.disabled = atStart();
@@ -373,6 +390,7 @@ export function install(ctx) {
     ctx.fade(bar, on);
     document.body.classList.toggle('controlbar-open', on && !docked()); // 固定时页码提示让到总控栏上方，不隐藏（style.css）
     if (on) {
+      wirePeek();
       syncAll();
       fit();
     } else hidePops();

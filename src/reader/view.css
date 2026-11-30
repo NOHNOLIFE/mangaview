@@ -46,7 +46,7 @@ body.docked {
 }
 /* 保险区（view.mjs 的「保险区」，高 ZONE_H = BAR_H + 2 × BAR_GAP）：正文首页之前、末页之后，随正文滚动，没有背景。
    一整行书的封面（zones.mjs）：高 BAR_H、上下各留 BAR_GAP，与浮出的栏上下对齐；当前书在正中，缩小并描上强调色边，其余的点击即切书。
-   封面图在子元素 .zone-cover 上（按钮悬停时的背景不会盖住它）；没有封面图时显示书名。 */
+   当前书的「已看完」标签（.zone-done）在封面的上沿。封面图在子元素 .zone-cover 上（按钮悬停时的背景不会盖住它）；没有封面图时显示书名。 */
 .edge-zone {
   position: absolute;
   inset-inline: 0;
@@ -134,7 +134,7 @@ body.docked {
 .zone-done {
   position: absolute;
   left: 50%;
-  bottom: 2px;
+  top: 10px; /* 封面（缩小到 0.86）的上沿内侧：底部居中的页码浮标（#hud）盖不到 */
   max-width: 100%;
   padding: 1px 9px;
   border-radius: 999px;

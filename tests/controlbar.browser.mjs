@@ -179,9 +179,11 @@ try {
   );
   assert.deepEqual([await text('scrollRate'), await label('scrollRate')], ['1.0', 'Scroll speed 1.0×']);
   assert.equal(
-    await js(`[...controlbar.querySelectorAll('.cb-btn')].every(b=>b.getAttribute('aria-label')&&b.title)`),
+    await js(
+      `[...controlbar.querySelectorAll('.cb-btn')].every(b=>b.getAttribute('aria-label')&&(b.matches('.cb-book')?!b.hasAttribute('title'):b.title))`,
+    ),
     true,
-    'Every button has a tooltip and a name',
+    'Every button has a tooltip and a name; previous / next book have a name only (their tip is the book card)',
   );
   // 文件行的容器：始终占位（44px），在控制行上方、同宽（内容见 filebar.browser.mjs / mediapanel.browser.mjs）。
   assert.equal(
@@ -966,8 +968,77 @@ try {
     ['07 deep', deep],
   );
   await js('reader.focus()');
+
+  // ---- 上一本 / 下一本：悬停或键盘聚焦弹出书详情框（ctx.bookPeek），书是此刻点它会切到的那本；不设 title（aria-label 保留）；
+  // 书架筛选生效时框里写 cbScoped；没有可切的书时不弹。
+  await wide();
+  await wait(async () => (await W()) === 800);
+  await js('mvCtx.select([...mvCtx.books.values()].find(b=>b.title==="Pics"))');
+  await wait(() => js(`bookTitle.textContent==='Pics'`), 'Pics');
+  await openBar();
+  const peek = () =>
+    js(`(()=>{const c=document.querySelector('.bp');if(!c?.matches(':popover-open'))return null;const n=c.querySelector('.bp-note'),r=c.getBoundingClientRect();
+      return {name:c.querySelector('.bp-name').textContent,note:n.hidden?'':n.textContent,bottom:r.bottom};})()`);
+  const near = (d) =>
+    js(`import('./src/reader/session.mjs').then(m=>{const b=m.neighbor(${d});return b?mvCtx.title(b):null})`);
+  assert.deepEqual(
+    await js(`[${B('prevBook')},${B('nextBook')}].map(b=>[b.hasAttribute('title'),!!b.getAttribute('aria-label')])`),
+    [
+      [false, true],
+      [false, true],
+    ],
+    'No title on previous / next book, the aria-label stays',
+  );
+  const books = await js('mvCtx.readingList().map(b=>b.title)');
+  const nextTitle = await near(1),
+    prevTitle = await near(-1);
+  assert.ok(nextTitle && prevTitle && nextTitle !== 'Pics' && prevTitle !== 'Pics', 'Other books to go to: ' + books);
+  const hover = async (id) => {
+    const [x, y] = await center(`#controlbar [data-id="${id}"]`);
+    await move(x, y);
+  };
+  await hover('nextBook');
+  assert.equal(await peek(), null, 'Not at once: the pointer has to rest');
+  await wait(async () => (await peek())?.name === nextTitle, 'the book card of the next book');
+  const top = await js('document.querySelector("#controlbar [data-id=nextBook]").getBoundingClientRect().top');
+  assert.ok((await peek()).bottom <= top, 'The card is above the button');
+  assert.equal((await peek()).note, '', 'No note without a shelf filter');
+  await shot('controlbar-bookpeek');
+  await hover('prevBook');
+  await wait(async () => (await peek())?.name === prevTitle, 'the card follows to the previous book');
+  await hover('toStart');
+  await wait(async () => (await peek()) === null, 'the card goes away over another button');
+  // 键盘聚焦立即弹，焦点离开收起。
+  await js('document.activeElement?.blur()');
+  await js(`document.querySelector('#controlbar [data-id="nextBook"]').focus({focusVisible:true})`);
+  await wait(async () => (await peek())?.name === nextTitle, 'keyboard focus shows the card at once');
+  await js('document.activeElement.blur()');
+  await wait(async () => (await peek()) === null, 'blur hides it');
+  // 书架筛选生效：只在筛选结果内切换（Deck 不含 s，被筛掉），框里带说明。
+  await js(`(()=>{query.value='s';query.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await wait(() => js('mvCtx.filtering()'), 'a shelf filter');
+  await wait(async () => !(await js('mvCtx.readingList().some(b=>b.title==="Deck")')), 'Deck filtered out');
+  const scopedNext = await near(1);
+  assert.notEqual(scopedNext, 'Deck', 'The filter limits where next book goes');
+  await js('document.activeElement?.blur()');
+  await js(`document.querySelector('#controlbar [data-id="nextBook"]').focus({focusVisible:true})`);
+  await wait(async () => (await peek())?.name === scopedNext, 'the card with the filter on');
+  assert.equal((await peek()).note, 'Only switches within the shelf filter results', 'The scoped note');
+  await js('document.activeElement.blur()');
+  // 筛选只剩当前书：没有可切的书，不弹。
+  await js(`(()=>{query.value='Pics';query.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await wait(async () => (await js('mvCtx.readingList().map(b=>b.title)')).join() === 'Pics', 'only Pics left');
+  assert.equal(await near(1), null, 'Nothing to switch to');
+  await js(`document.querySelector('#controlbar [data-id="nextBook"]').focus({focusVisible:true})`);
+  await hover('nextBook');
+  await delay(700);
+  assert.equal(await peek(), null, 'No card when there is no book to switch to');
+  await js('document.activeElement?.blur()');
+  await js(`(()=>{query.value='';query.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await wait(async () => !(await js('mvCtx.filtering()')), 'filter cleared');
+  await closeBar();
   t.pass(
-    'control bar skeleton (two rows of 44px, 108px high on every width and file type, file row container above the control row with the same width, bottom gap, centred, controlbar event), control row (round auto-scroll button at the far left, the rest right-aligned with empty space between, two groups separated by lines, pin last, every button 36px, rate button as wide as icons, icons with tooltips, no status lines), scroll mode cycle button (accent icon, click cycles, hover pop-up with all three, pick one, arrow keys), fold mode (icon-only multiple-choice section switches with checks, exit button and exit item, greyed-out image switch with reason and notice), stable positions (modes, number widths, disabled buttons), disabling (scroll speed in media mode only, auto-scroll always available), three-state loop button (icons, tooltips, saved), narrow windows (1400 / 700 / 482 everything, 481 / 420 / 360 / 300 / 240 folded into ⋯ in the fixed order, one line, no overflow, separators hidden next to an empty group, ⋯ pop-up right above on hover, rate panel and switches inside ⋯), rate panel (hover, gap, focus, wheel, arrow keys, Esc, click to reset), playback speed for all media incl. later ones, synced and remembered preferences, Space and own play buttons drive auto-scroll, no edge pop-out over a control, running follows playback, book loop in media mode, comic mode plays one file, panel states (selected not dimmed and no outline, unselected dimmed, playing accent progress, equaliser, reduced motion), subtitle containers, last path segment as the file name, blank panel areas drag-scroll',
+    'previous / next book show the book card of the book they switch to on hover and keyboard focus (no title, scoped note under a shelf filter, none without a book to switch to), control bar skeleton (two rows of 44px, 108px high on every width and file type, file row container above the control row with the same width, bottom gap, centred, controlbar event), control row (round auto-scroll button at the far left, the rest right-aligned with empty space between, two groups separated by lines, pin last, every button 36px, rate button as wide as icons, icons with tooltips, no status lines), scroll mode cycle button (accent icon, click cycles, hover pop-up with all three, pick one, arrow keys), fold mode (icon-only multiple-choice section switches with checks, exit button and exit item, greyed-out image switch with reason and notice), stable positions (modes, number widths, disabled buttons), disabling (scroll speed in media mode only, auto-scroll always available), three-state loop button (icons, tooltips, saved), narrow windows (1400 / 700 / 482 everything, 481 / 420 / 360 / 300 / 240 folded into ⋯ in the fixed order, one line, no overflow, separators hidden next to an empty group, ⋯ pop-up right above on hover, rate panel and switches inside ⋯), rate panel (hover, gap, focus, wheel, arrow keys, Esc, click to reset), playback speed for all media incl. later ones, synced and remembered preferences, Space and own play buttons drive auto-scroll, no edge pop-out over a control, running follows playback, book loop in media mode, comic mode plays one file, panel states (selected not dimmed and no outline, unselected dimmed, playing accent progress, equaliser, reduced motion), subtitle containers, last path segment as the file name, blank panel areas drag-scroll',
   );
 } finally {
   await t.close();
