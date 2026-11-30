@@ -6,6 +6,7 @@
 // pipKeys(ctx, {keys, win, player, hud, list}) → {destroy()}：player() 为当前曲目的播放器；hud 为这个面板的提示浮层；
 // list 为播放列表（piplist.mjs）：move(d)、enter()。
 import { nudge } from '../core/model.mjs';
+import { volumeKey } from '../core/mediakeys.mjs';
 
 export function pipKeys(ctx, { keys, win, player, hud, list }) {
   const Q = () => ctx.media.queue,
@@ -34,15 +35,8 @@ export function pipKeys(ctx, { keys, win, player, hud, list }) {
       list.move(low === 'arrowup' ? -1 : 1);
     } else if (k === 'Enter') {
       if (!e.repeat) list.enter();
-    } else if (
-      low === 'q' ||
-      low === ';' ||
-      e.code === 'Semicolon' ||
-      low === 'e' ||
-      low === "'" ||
-      e.code === 'Quote'
-    ) {
-      const d = low === 'q' || low === ';' || e.code === 'Semicolon' ? -1 : 1;
+    } else if (volumeKey(e)) {
+      const d = volumeKey(e);
       if (!e.shiftKey) M().setVolume(nudge(M().volume, d), hud);
       else if (!e.repeat) Q().step(d);
     } else return;

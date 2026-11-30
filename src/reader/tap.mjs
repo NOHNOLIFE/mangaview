@@ -1,6 +1,6 @@
 // 正文与缩略图栏的点按：左右半屏翻屏（screenStep）、点媒体播放 / 暂停、点缩略图定位、触屏开关工具栏；回到书首 / 滚到书尾（toStart / toEnd）。
 // 安装正文的运动器（ctx.motion，motion.mjs）：翻屏、点缩略图（view.fromPreview 经 view.go）、回到书首 / 滚到书尾都经它滑过去（单书内的跳转，不瞬移）。
-// 中键：正文与缩略图栏里的视频、音频上按中键在画中画里打开并播放（media/pip.mjs middle），不触发中键自动滚动；其他地方照旧。
+// 中键：正文与缩略图栏里的视频、音频上按中键在画中画里打开并播放（ui/middle.mjs middle），不触发中键自动滚动；其他地方照旧。
 // 正文位置一律用书坐标（view.top / height，超长的书窗口化，见 view.mjs）。拖动滚动与惯性由 src/ui/dragscroll.mjs 统一提供；这里只接"没有拖动的点按"（dragscroll 的 tap），程序性滚动前先停住惯性。
 import { main, nav, showing } from '../ui/dom.mjs';
 import { stop, tap } from '../ui/dragscroll.mjs';
@@ -8,7 +8,7 @@ import { step, view } from './session.mjs';
 import { bar, showBar } from './toolbar.mjs';
 import { flip } from './single.mjs';
 import { motion } from './motion.mjs';
-import { middle } from '../media/pip.mjs';
+import { middle } from '../ui/middle.mjs';
 let ctx, M;
 // 正在滑向的翻屏位置（没有为 null）：连续翻屏时从它累计，从当前位置带着速度接着滑过去。
 export const turnTarget = () => (M?.owner === 'turn' ? M.goal : null);
