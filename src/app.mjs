@@ -40,6 +40,7 @@ import { install as shelfUI } from './shelf/shelf.mjs';
 import { install as settingsPanel } from './panels/settings.mjs';
 import { install as backup } from './panels/backup.mjs';
 import { install as fileCard } from './media/filecard.mjs';
+import { install as bookPeek } from './shelf/bookpeek.mjs';
 import { install as bookmarks } from './marks/bookmarks.mjs';
 import { install as focusMode } from './reader/focus.mjs';
 import { install as overview } from './reader/overview.mjs';
@@ -126,7 +127,7 @@ const ctx = {
 // - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
 // - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；frames.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
-// - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；pip.mjs：pip（画中画窗口）
+// - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；shelf/bookpeek.mjs：bookPeek（书详情框）；pip.mjs：pip（画中画窗口）
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx);
 readerShell(ctx);
@@ -155,6 +156,7 @@ shelfUI(ctx);
 settingsPanel(ctx);
 backup(ctx);
 fileCard(ctx);
+bookPeek(ctx);
 bookmarks(ctx);
 focusMode(ctx);
 overview(ctx);
