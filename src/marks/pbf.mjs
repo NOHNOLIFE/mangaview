@@ -1,5 +1,6 @@
 import { extend } from '../core/lang.mjs';
 import { pbfFile, hasPbf } from '../core/sources.mjs';
+import { withTimeout, idle } from '../core/async.mjs';
 import { nameOf, autoName, nextNumber } from './names.mjs';
 // PotPlayer 书签（.pbf）导入。
 // - 配对只看文件名（model.mjs pairPbf），在导入、刷新列目录时顺带完成（sources.mjs），记在页上（page.pbf）；.pbf 本身不是页。
@@ -68,8 +69,8 @@ export function pbfId(name, ms) {
 // 把一个 .pbf 的条目合并进书签列表（只增不删）。marks：书的全部书签；name：配对媒体的页名；done：之前处理过的条目（毫秒）；
 // word：编号命名用的「书签」一词（names.mjs）。
 // 同一个媒体里与已有书签（含区段书签的终点）相差不到 NEAR 秒的视为同一个，不重复添加；同一个 .pbf 里几条都对上同一个书签时只按第一条（按 id 对上的优先）。
-// 名称：新书签为 .pbf 里的名称，.pbf 没给名称的按应用内规则编号（「书签N」）；.pbf 里的原名另存为 pbfName。新书签带 bare（名称已是新格式，见 names.mjs）。
-// 对上的书签来自 .pbf 时跟随 .pbf 改名（比较 pbfName；2.3.0 导入的只有 label，即原名），用户手动改过名称的（named）只更新 pbfName；
+// 名称：新书签为 .pbf 里的名称，.pbf 没给名称的按应用内规则编号（「书签N」）；.pbf 里的原名另存为 pbfName。
+// 对上的书签来自 .pbf 时跟随 .pbf 改名（比较 pbfName），用户手动改过名称的（named）只更新 pbfName；
 // 应用内添加、还没有 .pbf 名称的书签补上名称。没对上、但以前处理过的条目是在应用内删掉的，不再加回。
 // 返回 {added 新书签, renamed 改了名称的书签, done}。
 export function mergePbf(marks, name, entries, done = [], now = Date.now(), { word = 'Bookmark' } = {}) {
@@ -103,11 +104,10 @@ export function mergePbf(marks, name, entries, done = [], now = Date.now(), { wo
       if (claimed.has(hit)) continue;
       claimed.add(hit);
       if (hit.from === 'pbf') {
-        const legacy = typeof hit.pbfName !== 'string',
-          old = legacy ? nameOf(hit) : hit.pbfName;
-        if (!legacy && old === pbfName && nameOf(hit)) continue;
+        const old = hit.pbfName;
+        if (old === pbfName && nameOf(hit)) continue;
         hit.pbfName = pbfName;
-        if (!hit.named && (legacy || old !== pbfName || !nameOf(hit))) hit.label = label(pbfName, hit);
+        if (!hit.named) hit.label = label(pbfName, hit);
         renamed.add(hit);
       } else if (!hit.named && typeof hit.pbfName !== 'string' && pbfName) {
         hit.pbfName = pbfName;
@@ -117,7 +117,7 @@ export function mergePbf(marks, name, entries, done = [], now = Date.now(), { wo
       continue;
     }
     if (was.has(e.ms) || mine.some((m) => Number.isFinite(m.end?.t) && Math.abs(m.end.t - t) < NEAR)) continue;
-    const m = { id, name, t, at: now, label: label(pbfName), pbfName, from: 'pbf', bare: true };
+    const m = { id, name, t, at: now, label: label(pbfName), pbfName, from: 'pbf' };
     added.push(m);
     claimed.add(m);
   }
@@ -128,44 +128,28 @@ export function install(ctx) {
   const todo = new Map();
   let running = false,
     wake = () => {};
-  const idle = () =>
-    new Promise((r) =>
-      window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 2000 }) : setTimeout(r, 60),
-    );
-  const limit = (p, ms) => {
-    let tm;
-    return Promise.race([
-      p,
-      new Promise((_, no) => {
-        tm = setTimeout(() => no(new DOMException('', 'TimeoutError')), ms);
-      }),
-    ]).finally(() => clearTimeout(tm));
-  };
-  const turn = () => ctx.disk?.turn() ?? Promise.resolve();
-  const sorted = (book, list) =>
-    ctx.marks ? ctx.marks.list({ pages: book.pages, bookmarks: list }).map((x) => x.bm) : list;
+  const sorted = (book, list) => ctx.marks.list({ pages: book.pages, bookmarks: list }).map((x) => x.bm);
   // 一本书：逐个比较 .pbf 的大小和修改时间，有变化才读内容并合并；fresh：只读从未读过的。
   async function one(book, fresh) {
     let added = 0,
       changed = false,
       dirty = false;
     for (const page of book.pages.filter((p) => hasPbf(p) && !(fresh && p.pbf?.size != null))) {
-      if (book !== ctx.current) await turn();
-      await idle();
-      if (!ctx.books.has(book.id) || !book.pages.includes(page) || !hasPbf(page) || ctx.expired?.(book)) continue;
+      if (book !== ctx.current) await ctx.disk.turn();
+      await idle(2000);
+      if (!ctx.books.has(book.id) || !book.pages.includes(page) || !hasPbf(page) || ctx.expired(book)) continue;
       let file, entries;
       try {
         file = await pbfFile(book, page);
         if (!file) continue;
         const was = page.pbf ?? {};
         if (was.size === file.size && was.mtime === file.lastModified) continue;
-        entries = parsePbf(decodePbf(await limit(file.arrayBuffer(), READ)));
+        entries = parsePbf(decodePbf(await withTimeout(file.arrayBuffer(), READ)));
       } catch (e) {
         if (e?.name === 'TimeoutError') break;
         continue;
       } // 读不到（被占用、已删除）下次检查再试；卡住的文件夹整本跳过
       if (!ctx.books.has(book.id)) return;
-      ctx.marks?.ensure?.(book); // 旧书签先补上名称（编号接着它们）
       const r = mergePbf(book.bookmarks, page.name, entries, page.pbf?.done, Date.now(), { word: ctx.t('bmWord') });
       if (r.added.length) {
         book.bookmarks = sorted(book, [...book.bookmarks, ...r.added]);
@@ -177,7 +161,7 @@ export function install(ctx) {
     }
     if (dirty) await ctx.persist(book);
     if (changed) {
-      ctx.marks?.changed?.(book);
+      ctx.marks.changed(book);
       if (added && book === ctx.current) ctx.notice(null, ctx.fmt('pbfAdded', { n: added }));
     }
   }
@@ -192,7 +176,7 @@ export function install(ctx) {
         if (
           book !== cur &&
           (await Promise.race([
-            turn().then(() => false),
+            ctx.disk.turn().then(() => false),
             new Promise((r) => {
               wake = () => r(true);
             }),
