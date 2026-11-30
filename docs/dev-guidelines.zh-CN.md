@@ -285,11 +285,13 @@
     - `view.mjs`：虚拟化的正文与缩略图栏（正文超过 `limits.strip` 时窗口化，读写位置用书坐标的 `top` / `height` / `max`）、正文首尾的保险区（`ZONE_H`）、折叠的页与折叠行 / 缩略图栏的折叠块（按段跳过、`refold` 的过渡、跳到被折叠的页落在折叠行上 `onRow`）、图片读取与解码队列，文件名的显示（`midName` 中间省略、`fileName` 文件栏与画中画共用的可点击定位的文件名）。
   - `src/shelf/`：书架；子模块之间经 `shelf.mjs` 建立的共享对象 `S` 互相调用
     - `actions.mjs`：卡片上的操作按钮（置顶、编辑标签 / 恢复、移入书库 / 书架、评分、更多）与「更多」菜单（悬停即弹出，含删除）。
+    - `add.css`：添加对话框的样式。
     - `add.mjs`：添加对话框。
     - `addlist.mjs`：添加对话框里待添加项的纯逻辑，以及拖放共用的小工具（`hasFiles`、`dragCounter`、`itemsOfDrop`：在 drop 事件里同步取出句柄）。
     - `bookcover.mjs`：书的当前封面（`ctx.bookCover` / `ctx.coverBg`），供音频的图使用；封面的缩略图键（`defaultKey` / `customKey` / `coverKey`）、显示签名（`coverSig`）与卡片高宽比（`COVER_RATIO`）在这里统一定义，写入封面缩略图后调 `ctx.coverChanged(书 id)`。
     - `bulk.mjs`：批量操作菜单（悬停 / 聚焦 / 点击即展开；对象为多选的书或当前列表的全部书：复制书名、移动到顶部、移入书架 / 书库等；多选时另有删除已选书籍、退出多选）。
     - `card.mjs`：书卡片的内容与封面显示（左下角一行的书签数与评分角标、多选的选中样式，取不到封面图时的文字封面）。
+    - `cover.css`：设置封面对话框的样式。
     - `cover.mjs`：自定义封面（用书签设置 / 重置封面，以当前画面「设置为封面」的动作 `ctx.actions.setCover`）。
     - `covercache.mjs`：默认封面与识别指纹的后台生成（含视频的书的封面在安静时补上）；后台扫描的调度见 `sweep.mjs`。
     - `criteria.mjs`：筛选条件的纯逻辑：归一化与比较、生效的条件项、按条件匹配书（`compileFilter`），评分的取值、显示与配色（`rateColor`）。
@@ -308,6 +310,7 @@
     - `refresh.mjs`：刷新与检查。
     - `relink.mjs`：把源接到文件夹上、合并作品的查找与重建。
     - `remove.mjs`：删除书。
+    - `restore.css`：恢复确认对话框的样式。
     - `restore.mjs`：恢复流程（全部恢复、单本恢复的执行）。
     - `restoredialog.mjs`：恢复确认对话框（`openRestore`）：旧记录与新文件夹的配对列表、勾选、匹配理由，关闭后释放封面地址。
     - `restoreplan.mjs`：恢复一本书时「怎么恢复」的决定（纯逻辑，`planRestore`）。
@@ -318,6 +321,7 @@
     - `shelfsets.mjs`：书架预设：保存书架里有哪些书和它们的顺序、切换时移动书架 / 书库的归属（先确认）并排好顺序、空白预设（书架里的书移到书库）、跨窗口同步。
     - `sort.mjs`：书的顺序（`ctx.orderBooks`）与「整理顺序」菜单（一次性排序，含按文件夹时间整理前的读取）、移动到顶部、移入书架 / 书库（`S.move`）；读文件夹时间也给播放列表用（`ctx.readFolderTimes`）。
     - `sweep.mjs`：书架后台逐本检查（封面、指纹、媒体文件大小）共用的时间片（`slicer`）、变化后合并触发（`wake`）与读盘串行队列（`queue`）。
+    - `tags.css`：标签与书名编辑对话框的样式。
     - `tags.mjs`：标签与书名编辑。
   - `src/ui/`：通用界面小工具
     - `confirm.mjs`：自绘确认框（`ctx.confirm`）：模态、多行文字在框内滚动、Enter / Esc / 点遮罩、危险操作的样式与默认焦点、关闭后焦点复原。

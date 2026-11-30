@@ -1,0 +1,86 @@
+/* 标签编辑与书名编辑对话框（tags.mjs）。 */
+#tagEditor,
+#renameBook {
+  width: min(28rem, 94vw);
+}
+/* 标签编辑：顶部对齐（不随内容重新居中，联想面板出现、增减时只向下撑高）；矮窗口下不超出视口，由联想面板自己滚动。 */
+#tagEditor {
+  max-height: min(56rem, calc(100dvh - max(14vh, 16px) - 16px));
+  margin-top: max(14vh, 16px);
+  overflow: hidden;
+}
+#renameBook .tag-book {
+  margin-bottom: 18px;
+}
+.tag-book {
+  margin: 0 22px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 9.5rem;
+  padding: 0 22px 12px;
+  overflow: auto;
+}
+.tag-list:empty {
+  display: none;
+}
+/* 输入行（输入框 + 按钮）；标签编辑的联想面板是它下方的第二行，左右与输入行对齐，参与对话框布局。 */
+.tag-form {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0 8px;
+  min-height: 0;
+  padding: 0 22px 20px;
+}
+.tag-suggest {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  min-height: 0;
+  max-height: min(40vh, 15rem);
+  margin-top: 10px;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--raise);
+  animation: drop 0.14s var(--ease);
+}
+.tag-suggest .sug {
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px 0 3px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+}
+.tag-suggest .sug:not(:disabled):active {
+  transform: none;
+}
+.tag-suggest .sug:not(:disabled):hover,
+.tag-suggest .sug[aria-selected='true'] {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.08);
+}
+.tag-suggest .sug[aria-selected='true'] {
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.tag-suggest .sug small {
+  color: var(--faint);
+  font-size: 11px;
+}
+.sug-hint {
+  flex: 1 1 100%;
+  margin: 4px 6px 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
