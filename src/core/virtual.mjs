@@ -151,6 +151,52 @@ export function removePages(book, names) {
     if (Array.isArray(book[k])) book[k] = book[k].filter((x) => !set.has(x?.page));
   return n;
 }
+// 片段：相邻且 clip 相同的页（没有 clip 的页不成片段）。pages 是可见页表；返回 [{from, to, clip}]（页序号，含两端）。
+export function clips(pages) {
+  const out = [];
+  pages.forEach((p, i) => {
+    const last = out.at(-1);
+    if (!p.clip) return;
+    if (last && last.clip === p.clip && last.to === i - 1) last.to = i;
+    else out.push({ from: i, to: i, clip: p.clip });
+  });
+  return out;
+}
+// 失效的页名（book.parked，移除不可用的页用）。
+export const lostNames = (book) => (book.parked ?? []).map((p) => p.name);
+// 拖动排序的落点：cells 是按显示顺序的格子 [{x, y, w, h, at, end}]（at、end 是它代表的第一页与最后一页的页序号，折叠块代表一段），
+// (x, y) 是指针在格子所在坐标系里的位置。取离指针最近的格子（在格子里即 0），落在它中线的左侧在它之前、右侧在它之后；
+// 返回 {cell（格子在 cells 里的序号）, after, at}：at 是可见页表里的插入位置（reorder 的 at）。没有格子时为 null。
+export function dropSlot(cells, x, y) {
+  let best = -1,
+    near = Infinity;
+  cells.forEach((c, i) => {
+    const dx = Math.max(c.x - x, 0, x - (c.x + c.w)),
+      dy = Math.max(c.y - y, 0, y - (c.y + c.h)),
+      d = dx * dx + dy * dy;
+    if (d < near) {
+      near = d;
+      best = i;
+    }
+  });
+  if (best < 0) return null;
+  const c = cells[best],
+    after = x >= c.x + c.w / 2;
+  return { cell: best, after, at: after ? c.end + 1 : c.at };
+}
+// 移动会不会改变完整页序（拖动落回原处、已经在开头 / 末尾时不必保存）。
+export const movesPages = (full, visible, names, at) => reorder(full, visible, names, at).some((p, i) => p !== full[i]);
+// 编辑页表（移动、移除、添加）后阅读位置留在原来的页上：oldNames、newNames 是编辑前后的可见页名，name 是阅读位置所在的页；
+// 页还在就是它，被移除了取原来排在它后面最近的还在的页，没有则取它前面最近的，都没有为 null。
+export function stayAt(oldNames, newNames, name) {
+  const keep = new Set(newNames),
+    i = oldNames.indexOf(name);
+  if (keep.has(name)) return name;
+  if (i < 0) return null;
+  for (let j = i + 1; j < oldNames.length; j++) if (keep.has(oldNames[j])) return oldNames[j];
+  for (let j = i - 1; j >= 0; j--) if (keep.has(oldNames[j])) return oldNames[j];
+  return null;
+}
 // 引用了原书 id 的虚拟书（要移除的、确认框里数的）。
 export const referring = (virtuals, id) => virtuals.filter((v) => fullOf(v).some((p) => p.ref?.book === id));
 // 原书被删除：引用它的页全部移除。返回改过的虚拟书。

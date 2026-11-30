@@ -147,6 +147,7 @@ const shell = [
     'src/reader/nav.mjs',
     'src/reader/overview-marks.mjs',
     'src/reader/overview-pages.mjs',
+    'src/reader/overview-pick.mjs',
     'src/reader/overview-sheet.mjs',
     'src/reader/overview.css',
     'src/reader/overview.mjs',

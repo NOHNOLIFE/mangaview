@@ -1,5 +1,7 @@
 // 全屏总览的面板外壳（全屏缩略图、全屏书架书签共用）：标题行、搜索框与「过滤」（类型开关）、显示模式切换、滚动区、点空白处关闭、开合动画和按键分发。
 // 内容与导航由各自的 hooks 提供（overview-pages.mjs、overview-marks.mjs）。
+// hooks.bulk（全屏缩略图）：标题行在显示模式按钮右侧加「批量操作」按钮（s.bulk：{btn, badge, pop, acts, h（morePop 的句柄）}，菜单内容由 overview-pick.mjs 画）；
+// 书名与页数之后有一处说明文字（s.note，如「N 页不可用」，没有内容时隐藏）；hooks.escape(e) 在 Esc 时先问一声（有点选、正在拖动时由它处理，返回真即不关闭）。
 import { viewButton, modeOf } from '../ui/viewmode.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { openDialog, setLabel } from '../ui/dom.mjs';
@@ -55,6 +57,17 @@ export function install(ctx) {
         },
       }),
       lay = view.button;
+    // 批量操作（hooks.bulk）：按钮带选中数的角标，弹出层放在对话框里（popover，显示在最上层）；内容由 hooks 画。
+    let bulk = null;
+    if (hooks.bulk) {
+      const btn = ctx.iconButton('bulk', '', () => {}, 'ov-bulk'),
+        badge = make('span', 'nbadge'),
+        pop = make('div', 'menu-pop ov-bulk-pop'),
+        acts = make('div', 'bulk-actions');
+      btn.append(badge);
+      pop.append(acts);
+      bulk = { btn, badge, pop, acts, h: morePop(btn, pop) };
+    }
     const scroller = make('div', 'ov-scroll'),
       body = make('div', bodyClass);
     scroller.tabIndex = -1;
@@ -64,7 +77,9 @@ export function install(ctx) {
       q = make('input'),
       none = make('div', 'ov-none'),
       noneText = make('span'),
-      clear = make('button', 'link-btn');
+      clear = make('button', 'link-btn'),
+      note = make('span', 'ov-note');
+    note.hidden = true;
     // 搜索框旁的「过滤」按钮：图片 / 视频 / 音频三个类型开关收在它的二级弹出层里（ui/hoverpop.mjs：悬停、聚焦、点击都弹出，
     // 点开关不收起，可多选），全不选等于不限，有任何类型开着时按钮显示为按下；与搜索词一样只在本次打开期间有效。
     // 用鼠标切换后焦点回到列表（弹出层在指针移开后收起）；用键盘切换时焦点留在开关上。
@@ -118,14 +133,16 @@ export function install(ctx) {
     q.addEventListener('input', () => hooks.filter());
     scroller.append(body, none);
     // 右侧依次是搜索框、过滤、显示模式、书架（橙色加宽，常用）、关闭；书名和位置文字占据剩余宽度。
-    head.append(name, pos, find, filterBtn, lay, shelfBtn, shut);
-    dialog.append(head, scroller, kindBox);
+    head.append(name, pos, note, find, filterBtn, lay, ...(bulk ? [bulk.btn] : []), shelfBtn, shut);
+    dialog.append(head, scroller, kindBox, ...(bulk ? [bulk.pop] : []));
     document.body.append(dialog);
     let closing = 0;
     const s = {
       dialog,
       name,
       pos,
+      note,
+      bulk,
       scroller,
       body,
       lay,
@@ -186,6 +203,15 @@ export function install(ctx) {
         closing = setTimeout(() => dialog.close(), 140);
       },
     };
+    // 批量操作菜单开着时按 Esc 只收起菜单（浏览器随后的 cancel 事件不再取消点选 / 关闭界面）。
+    let popEsc = false;
+    dialog.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape') popEsc = !!bulk?.pop.matches(':popover-open');
+      },
+      true,
+    );
     dialog.addEventListener('keydown', (e) => {
       // 搜索框内：Esc 清空并回到列表（再按一次才关闭界面），Enter / ↓ 回到列表，其余按键照常输入。
       if (e.target === q) {
@@ -208,6 +234,12 @@ export function install(ctx) {
         e.stopPropagation();
         q.focus();
         q.select();
+        return;
+      }
+      // Esc：有点选、正在拖动时先由内容处理（取消点选 / 取消拖动）；弹出层开着时让它自己收起。
+      if (e.key === 'Escape' && !dialog.querySelector(':popover-open') && hooks.escape?.(e)) {
+        e.preventDefault();
+        e.stopPropagation();
         return;
       }
       if (!plain(e)) return;
@@ -280,7 +312,8 @@ export function install(ctx) {
     });
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
-      s.close();
+      if (popEsc) popEsc = false;
+      else if (!hooks.escape?.(e)) s.close();
     });
     onClosed(dialog, () => {
       clearTimeout(closing);

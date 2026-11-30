@@ -1,7 +1,19 @@
-// 当前曲目（选中媒体）与阅读焦点的规则（src/core/selection.mjs）：成为当前曲目、保持、取消，阅读焦点、空格，以及当前文件与书签作用的对象。
+// 当前曲目（选中媒体）与阅读焦点的规则（src/core/selection.mjs）：成为当前曲目、保持、取消，阅读焦点、空格，以及当前文件与书签作用的对象；全屏缩略图的点选。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PICKS, selectAfter, focusAt, spaceAction, fileTarget, markTarget } from '../../src/core/selection.mjs';
+import {
+  PICKS,
+  selectAfter,
+  focusAt,
+  spaceAction,
+  fileTarget,
+  markTarget,
+  pickRange,
+  pickAt,
+  pickGroup,
+  keepPicked,
+  pickedIn,
+} from '../../src/core/selection.mjs';
 
 const a = { id: 'a' },
   b = { id: 'b' };
@@ -136,4 +148,57 @@ test('the reading focus skips folded pages: on a fold row it is the nearest unfo
     'Everything folded: the first page of the row',
   );
   assert.deepEqual(focusAt(null, { top: 0 }, 2, null), { i: 2, land: null }, 'No folding');
+});
+
+const order = ['a', 'b', 'c', 'd', 'e'];
+test('pickRange: the run between two ids in display order, either direction; a missing start gives just the end', () => {
+  assert.deepEqual(pickRange(order, 'b', 'd'), ['b', 'c', 'd']);
+  assert.deepEqual(pickRange(order, 'd', 'b'), ['b', 'c', 'd']);
+  assert.deepEqual(pickRange(order, 'c', 'c'), ['c']);
+  assert.deepEqual(pickRange(order, 'zz', 'c'), ['c']);
+  assert.deepEqual(pickRange(order, 'a', 'zz'), []);
+});
+
+test('pickAt: a right-click toggles one id; Shift adds the run from the last pick; ids outside the results cannot be picked', () => {
+  let s = { picked: new Set(), anchor: null };
+  s = pickAt(order, s.picked, s.anchor, 'b');
+  assert.deepEqual([...s.picked], ['b']);
+  assert.equal(s.anchor, 'b');
+  const before = s.picked;
+  s = pickAt(order, s.picked, s.anchor, 'd', true);
+  assert.deepEqual(pickedIn(order, s.picked), ['b', 'c', 'd'], 'Shift selects the run from the last pick');
+  assert.equal(s.anchor, 'd');
+  assert.deepEqual([...before], ['b'], 'The old set is not changed');
+  s = pickAt(order, s.picked, s.anchor, 'c');
+  assert.deepEqual(pickedIn(order, s.picked), ['b', 'd'], 'A picked id is toggled off');
+  s = pickAt(order, s.picked, null, 'e', true);
+  assert.deepEqual(pickedIn(order, s.picked), ['b', 'd', 'e'], 'Shift without a last pick is a plain pick');
+  const same = pickAt(order, s.picked, s.anchor, 'fold');
+  assert.equal(same.picked, s.picked, 'An id that is not shown (a fold block) is ignored');
+  assert.equal(same.anchor, s.anchor);
+  // Shift again over a run that is already picked adds, never removes.
+  s = pickAt(order, s.picked, 'b', 'e', true);
+  assert.deepEqual(pickedIn(order, s.picked), ['b', 'c', 'd', 'e']);
+});
+
+test('pickGroup: a whole clip is picked, or unpicked when all of it is already picked', () => {
+  let s = { picked: new Set(['a']), anchor: 'a' };
+  s = pickGroup(order, s.picked, ['b', 'c']);
+  assert.deepEqual(pickedIn(order, s.picked), ['a', 'b', 'c']);
+  s = pickGroup(order, s.picked, ['b', 'c']);
+  assert.deepEqual(pickedIn(order, s.picked), ['a'], 'All picked: the click unpicks the clip');
+  s = pickGroup(order, s.picked, ['a', 'b']);
+  assert.deepEqual(pickedIn(order, s.picked), ['a', 'b'], 'Partly picked: the rest is added');
+  const none = pickGroup(order, s.picked, ['x', 'y']);
+  assert.equal(none.picked, s.picked, 'Ids outside the results are ignored');
+});
+
+test('keepPicked: only what is still shown stays picked; the anchor goes with it', () => {
+  const p = new Set(['a', 'c', 'x']);
+  const k = keepPicked(order, p, 'x');
+  assert.deepEqual([...k.picked], ['a', 'c']);
+  assert.equal(k.anchor, null);
+  const same = keepPicked(order, new Set(['a']), 'a');
+  assert.equal(same.anchor, 'a');
+  assert.equal(keepPicked(order, same.picked, 'a').picked, same.picked, 'Nothing dropped: the same set');
 });
