@@ -14,7 +14,7 @@
 // - 浮层不拦指针（inert、pointer-events: none），popover（top layer）建在进度条所在的文档里（画中画窗口里的显示在画中画的文档里），
 //   水平方向夹在所在面板内（画中画面板 .pip，否则是窗口），上方放不下时放到进度条下方。样式在 trackbar.css（.mv-peek）。
 // peek(ctx, 进度条, source)：source() → {tl: 时间轴, player: 进度条作用的播放器} 或 null（这时不预览）。
-import { withTimeout } from '../core/async.mjs';
+import { until, limit, openMedia } from './openmedia.mjs';
 import { clock, pageKind } from '../core/model.mjs';
 import { cuesAt } from '../core/subtitles.mjs';
 import { length, fromAxis, slot } from '../core/timeline.mjs';
@@ -62,45 +62,12 @@ function nearest(fk, t) {
 }
 
 // ---- 取帧：一个隐藏的 <video>，同一时间只有一次定位在途（R.busy），R.want 只记最新的目标。
-const G = { v: null, fk: null, url: null, ctl: null };
+const G = { v: null, fk: null, open: null, ctl: null };
 const R = { want: null, owner: null, busy: false, timer: 0 };
-function until(el, type, ms, signal) {
-  return new Promise((ok, no) => {
-    const done = (f) => (x) => {
-      clearTimeout(tm);
-      el.removeEventListener(type, yes);
-      el.removeEventListener('error', bad);
-      signal?.removeEventListener('abort', stop);
-      f(x);
-    };
-    const yes = done(ok),
-      bad = done(() => no(new DOMException('', 'EncodingError'))),
-      stop = done(() => no(new DOMException('', 'AbortError'))),
-      tm = setTimeout(
-        done(() => no(new DOMException('', 'TimeoutError'))),
-        ms,
-      );
-    el.addEventListener(type, yes, { once: true });
-    el.addEventListener('error', bad, { once: true });
-    signal?.addEventListener('abort', stop, { once: true });
-  });
-}
-function limit(p, ms, signal) {
-  const stop =
-    signal &&
-    new Promise((_, no) =>
-      signal.addEventListener('abort', () => no(new DOMException('', 'AbortError')), { once: true }),
-    );
-  return withTimeout(stop ? Promise.race([p, stop]) : p, ms);
-}
 // 释放源：不保持文件打开。
 function drop() {
-  if (G.v && G.fk) {
-    G.v.removeAttribute('src');
-    G.v.load();
-  }
-  if (G.url) URL.revokeObjectURL(G.url);
-  G.url = G.fk = null;
+  G.open?.close();
+  G.open = G.fk = null;
 }
 async function grab(ctx, job, signal) {
   const v = (G.v ??= Object.assign(document.createElement('video'), {
@@ -116,12 +83,10 @@ async function grab(ctx, job, signal) {
       OPEN,
       signal,
     );
-    const meta = until(v, 'loadedmetadata', OPEN, signal);
-    G.url = URL.createObjectURL(file);
+    G.open = await openMedia(file, 'video', { el: v, ms: OPEN, signal });
     G.fk = job.fk;
-    v.src = G.url;
-    await meta;
     if (!v.videoWidth || !v.videoHeight) throw new DOMException('', 'EncodingError');
+    if (G.open.duration) ctx.media.noteDuration(job.book, job.page, G.open.duration); // 顺手记下时长，合并进度条就少开文件
   }
   const d = Number.isFinite(v.duration) ? v.duration : Infinity,
     s = Math.max(0, Math.min(job.t, d - 0.05));

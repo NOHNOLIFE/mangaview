@@ -72,6 +72,7 @@ const shell = [
     'src/media/media.css',
     'src/media/media.mjs',
     'src/media/merge.mjs',
+    'src/media/openmedia.mjs',
     'src/media/peek.mjs',
     'src/media/pip.mjs',
     'src/media/pipfav.css',

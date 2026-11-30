@@ -32,6 +32,7 @@ import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
 import { midName } from '../reader/view.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { mediaTile } from './art.mjs';
+import { noteDuration } from './durations.mjs';
 import { install as volume } from './volume.mjs';
 import { install as sections } from './sections.mjs';
 import { install as position } from './position.mjs';
@@ -160,6 +161,10 @@ export function install(ctx) {
     // 阅读焦点（readfocus.mjs）：focus() → {book, page, i, kind, player} 或 null；land(i) 落焦到当前书第 i 页（调用前已滚到位）。
     focus: () => S.focusFile(),
     land: (i, to) => S.land(i, to),
+    // 别处打开文件时顺手读到的时长（悬停预览取帧）：页上还没有时记下并保存，合并进度条据此重算。
+    noteDuration(book, page, d) {
+      if (noteDuration(ctx, book, page, d)) S.onDuration();
+    },
     // 在 host 里建一个提示浮层（hud.mjs；画中画面板用，主窗口的是 S.hud）。
     hud: (host) => S.makeHud(host),
     // 跳到媒体书签（marks/actions.mjs，正文已滚到该页并落焦）：定位到书签时间，不改变播放状态——正在播放的从书签时间接着播，
