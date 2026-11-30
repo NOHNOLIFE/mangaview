@@ -1,5 +1,5 @@
 // 标题行 + 播放行：文件栏（reader/filebar.mjs）与画中画功能栏（media/pipview.mjs）共用的同一个组件。
-// - 标题行（.tb-head）：文件名在行的正中（reader/view.mjs fileName：只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
+// - 标题行（.tb-head）：文件名在行的正中（ui/names.mjs fileName：只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
 //   视频、音频的文件名是按钮，点击 / Enter 调用宿主的 locate 定位，图片是可选中的文字），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：
 //   一律以「添加书签」「添加区段书签」开头（作用于这里显示的文件，沿用 ctx.player.add 的登记：点击调用登记的 click(播放器)，
 //   登记带 state 时按它的 disabled / icon / label；图标取登记的 icon），之后是宿主经 setTools 放入的按钮
@@ -24,7 +24,7 @@
 //   after()：按钮点击之后（宿主重画）。
 import { isAv } from '../core/model.mjs';
 import { setIcon, setLabel } from '../ui/dom.mjs';
-import { fileName } from '../reader/view.mjs';
+import { fileName } from '../ui/names.mjs';
 import { length, sig, has } from '../core/timeline.mjs';
 import { extend } from '../core/lang.mjs';
 

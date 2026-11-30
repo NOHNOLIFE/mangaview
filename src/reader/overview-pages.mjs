@@ -1,4 +1,4 @@
-import { imageJob, release } from './view.mjs';
+import { imageJob, release } from './imagequeue.mjs';
 import { pageKey } from './thumbs.mjs';
 import { shownName, pageKind, cellRatio } from '../core/model.mjs';
 import { sourceOf } from '../core/sources.mjs';

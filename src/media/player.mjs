@@ -8,7 +8,8 @@ import { withTimeout } from '../core/async.mjs';
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
 import { fileStamp } from '../reader/thumbs.mjs';
-import { midName, limits } from '../reader/view.mjs';
+import { midName } from '../ui/names.mjs';
+import { limits } from '../reader/limits.mjs';
 import { sectionStart } from '../core/sections.mjs';
 import { POS_EVERY } from './position.mjs';
 

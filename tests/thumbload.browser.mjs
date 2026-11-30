@@ -1,4 +1,4 @@
-// 缩略图的加载时机与占位（reader/view.mjs、reader/thumbworker.mjs）：解码在 Worker 里；高速滚动时不读新的缩略图，慢下来再读；
+// 缩略图的加载时机与占位（reader/imagequeue.mjs、reader/thumbworker.mjs）：解码在 Worker 里；高速滚动时不读新的缩略图，慢下来再读；
 // 拖动、滑行中加载完成的缩略图不改变占位尺寸（不重排），停下后才补齐尺寸。独立临时配置 + 测试生成的 JPEG，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -44,7 +44,7 @@ try {
     await js(`performance.getEntriesByType('resource').some(e=>e.name.endsWith('/src/reader/thumbworker.mjs'))`),
     'Decoded in a worker',
   );
-  const { FAST, SETTLE } = await js(`import('./src/reader/view.mjs').then(m=>({FAST:m.FAST,SETTLE:m.SETTLE}))`);
+  const { FAST, SETTLE } = await js(`import('./src/reader/imagequeue.mjs').then(m=>({FAST:m.FAST,SETTLE:m.SETTLE}))`);
   assert.ok(FAST > 0 && SETTLE > 0);
   // 2. 高速滚动（远快于 FAST）时不发起新的缩略图读取；停下 SETTLE 毫秒后再读，可见的缩略图随之出现。
   await delay(600);

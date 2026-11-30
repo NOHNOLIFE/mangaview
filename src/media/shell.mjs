@@ -13,7 +13,7 @@
 // 音频卡片：纯色底，右侧一张方形小图（像内嵌的专辑图，art.mjs：书的当前封面，没有封面时按文件名配色的占位图；封面换了已显示的卡片跟着变）。
 import { extend } from '../core/lang.mjs';
 import { shownName, stem } from '../core/model.mjs';
-import { midName } from '../reader/view.mjs';
+import { midName } from '../ui/names.mjs';
 import { setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
 import { audioArt } from './art.mjs';

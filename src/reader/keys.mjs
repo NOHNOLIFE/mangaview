@@ -9,7 +9,7 @@ import { current, step, flush } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { actions } from './actions.mjs';
 import { bar, showBar } from './toolbar.mjs';
-import { screenStep, screenSpan, toStart, toEnd, turnTo, turnTarget } from './tap.mjs';
+import { screenStep, screenSpan, toStart, toEnd, turnTo, turnTarget } from './nav.mjs';
 import { flip } from './single.mjs';
 import { remove } from '../shelf/remove.mjs';
 import { walker } from './autoscroll.mjs';
@@ -33,7 +33,7 @@ function cancelPage() {
   if (p.done) ctx.pageHold.stop();
   pageHold = null;
 }
-// 翻屏（A / D / ← / → 短按）：滑过去，不瞬移（tap.mjs turnTo）；翻过去之后有视频进入播放范围时，这一次直接落在该视频居中处（位置由 ctx.media.align 算出），
+// 翻屏（A / D / ← / → 短按）：滑过去，不瞬移（nav.mjs turnTo）；翻过去之后有视频进入播放范围时，这一次直接落在该视频居中处（位置由 ctx.media.align 算出），
 // 否则照常翻一屏；滑动中再按，从正在滑向的位置再翻一屏、接着滑过去（不再对齐）；单文件模式下是翻页（screenStep）。
 function turn(d) {
   const to = ctx.single.active || turnTarget() != null ? null : ctx.media.align(d, screenSpan());

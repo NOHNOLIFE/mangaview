@@ -2,7 +2,8 @@
 // 内容与导航由各自的 hooks 提供（overview-pages.mjs、overview-marks.mjs）。
 import { viewButton, modeOf } from '../ui/viewmode.mjs';
 import { morePop } from '../ui/hoverpop.mjs';
-import { openDialog } from '../ui/dom.mjs';
+import { openDialog, setLabel } from '../ui/dom.mjs';
+import { onClosed } from '../ui/dialog.mjs';
 import { kindIcon } from '../core/model.mjs';
 const ACTS = {
   arrowleft: 'left',
@@ -95,13 +96,10 @@ export function install(ctx) {
         const k = b.dataset.kind,
           label = t(KIND_LABEL[k]);
         b.setAttribute('aria-pressed', String(kinds.has(k)));
-        b.title = label;
-        b.setAttribute('aria-label', label);
+        setLabel(b, label);
       }
-      const label = t('ovFilter');
       filterBtn.setAttribute('aria-pressed', String(kinds.size > 0));
-      filterBtn.title = label;
-      filterBtn.setAttribute('aria-label', label);
+      setLabel(filterBtn, t('ovFilter'));
     }
     syncKinds();
     q.type = 'search';
@@ -156,10 +154,8 @@ export function install(ctx) {
         for (const [b, k] of [
           [shut, 'close'],
           [shelfBtn, 'ovShelf'],
-        ]) {
-          b.title = t(k);
-          b.setAttribute('aria-label', t(k));
-        }
+        ])
+          setLabel(b, t(k));
         clearTimeout(closing);
         closing = 0;
         dialog.classList.remove('closing');
@@ -286,9 +282,8 @@ export function install(ctx) {
       e.preventDefault();
       s.close();
     });
-    dialog.addEventListener('close', () => {
-      if (dialog.open) return;
-      /* close 事件异步派发：期间已重新打开就不清理 */ clearTimeout(closing);
+    onClosed(dialog, () => {
+      clearTimeout(closing);
       closing = 0;
       dialog.classList.remove('closing');
       px = py = null;

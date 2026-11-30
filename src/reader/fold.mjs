@@ -6,7 +6,7 @@
 //   经 ctx.motion.to（带 focus，直接到位：重排自己有过渡）定位并落焦。
 //   每本书的结果按页序、规则缓存（页表换了、规则或书签变了即作废），排版时不重算。
 // - 折叠行：上下各留 FOLD_PAD 的外边距（core/fold.mjs，经 --fold-pad 交给 fold.css），没有背景与边线；一行紧凑的小图，不换行，放不下的显示「+N」。
-//   图片用缩略图缓存（小图的读取队列，view.mjs imageJob），视频用 ctx.frames 的可见档，音频用它的图（ctx.mediaTile）；
+//   图片用缩略图缓存（小图的读取队列，imagequeue.mjs imageJob），视频用 ctx.frames 的可见档，音频用它的图（ctx.mediaTile）；
 //   只为可见的行、且只为一行放得下的数量读图，宽度变了才重建。
 //   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示强调色的「退出折叠」胶囊按钮（图标 + 文字），点击即 exit()。
 // - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.onRow：view.place 与 ctx.motion.to 都经它），不改模式。
@@ -32,7 +32,7 @@ import { imageSpans } from '../core/engine.mjs';
 import { stepWhere } from '../core/reading.mjs';
 import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../core/fold.mjs';
 import { addIcons } from '../ui/icons.mjs';
-import { imageJob, release } from './view.mjs';
+import { imageJob, release } from './imagequeue.mjs';
 import { pageKey } from './thumbs.mjs';
 
 extend({

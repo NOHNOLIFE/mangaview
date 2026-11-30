@@ -1,33 +1,11 @@
-import { at, point, offsets, shownName, stem, splitTail, pageKind, videoWidth } from '../core/model.mjs';
+import { at, point, offsets, shownName, pageKind, videoWidth } from '../core/model.mjs';
 import { collapse, runAt, FOLD_TILE_H } from '../core/fold.mjs';
-import {
-  pageKey,
-  fileStamp,
-  pageThumb,
-  hasPageThumb,
-  pageStale,
-  pageChecked,
-  keepPageThumb,
-  dropPage,
-  shrinkOff,
-  offMain,
-  vector,
-} from './thumbs.mjs';
+import { imageJob, release, reading } from './imagequeue.mjs';
+import { pageKey } from './thumbs.mjs';
+import { limits } from './limits.mjs';
+import { midName } from '../ui/names.mjs';
 import { stop as stopFling, dragging } from '../ui/dragscroll.mjs';
-import { withTimeout, idle } from '../core/async.mjs';
 
-// 正文、预读、预览与封面共用两个读取/解码名额。已脱离视口的排队任务不碰硬盘。
-// 小图（缩略图栏、全屏缩略图）走 thumbs.mjs 的会话内存缓存：命中即显示、不读原图；正文读图时也顺手生成小图，
-// 缩略图栏和全屏缩略图就不必为同一页再读一次硬盘。顺手生成的小图不在主线程解码、缩小（一页约 20ms 以上，正落在滚动中，会掉帧）：
-// 还没有小图的正文图整个读进内存一次（SHARE_MAX 以内），显示用的 <img> 和 Worker 里的缩小共用这份数据，逐张排队。
-// 浏览器的文件读取偶尔会挂起不返回：丢弃的任务立即让出名额，超时的任务按失败处理，单个文件卡住不会拖住整个队列。
-const jobs = new Map(),
-  SMALL_W = 256,
-  SMALL_H = 4096;
-// read：单张图读取 + 解码的上限（毫秒），留足机械硬盘唤醒的时间。
-// strip：正文长条在 DOM 里的高度上限（像素，见 Reader 的「窗口化」）：Chrome 把元素高度夹在约 3355 万 px，页面缩放时按比例更小，500% 下仍安全。
-export const limits = { read: 30000, strip: 6000000 };
-const SHARE_MAX = 48 * 1024 * 1024; // 读进内存与 Worker 共用的文件大小上限；更大的图不预先生成小图
 const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
 const FOLD_MS = 200; // 折叠变化时视野内的过渡（毫秒）
 // 保险区（见 Reader 的「保险区」）的高度：正文首页之前、末页之后各一段。
@@ -36,341 +14,6 @@ export const ZONE_H = 96;
 function dropRow(row) {
   for (const c of row.querySelectorAll('.fold-cell')) release(c);
   row.remove();
-}
-let running = 0;
-
-// ---- 小图（缩略图栏、全屏缩略图）的加载时机：
-// - 解码、缩小在 Worker 里进行（thumbworker.mjs），不占主线程；Worker 解不了的（SVG）退回 <img> 解码。
-// - 所在列表滚动快于 FAST 像素 / 毫秒（高速拖动、滑行，或正文快速滚动带着缩略图栏走）时不开始新的读取，
-//   降到 FAST 以下 SETTLE 毫秒后再读；会话缓存里已有的照常立即显示（不读硬盘）。
-// - 占位尺寸固定（图片在格子里按比例完整显示）：拖动、滑行、快速滚动期间解码出的真实尺寸先不报告，停下后再报告，由使用方统一重排一次。
-export const FAST = 1.5,
-  SETTLE = 150;
-let fastUntil = 0,
-  wake = 0;
-const fast = () => performance.now() < fastUntil;
-const seen = new WeakMap(),
-  boxes = new WeakSet(); // 含小图的滚动容器
-function hasSmall(el) {
-  if (boxes.has(el)) return true;
-  for (const j of jobs.values())
-    if (j.small && el.contains(j.slot)) {
-      boxes.add(el);
-      return true;
-    }
-  return false;
-}
-document.addEventListener(
-  'scroll',
-  (e) => {
-    const el = e.target;
-    if (!(el instanceof Element) || !hasSmall(el)) return;
-    const now = performance.now(),
-      top = el.scrollTop,
-      p = seen.get(el);
-    seen.set(el, { top, t: now });
-    if (!p || now - p.t > 100 || Math.abs(top - p.top) <= FAST * (now - p.t)) return;
-    fastUntil = now + SETTLE;
-    clearTimeout(wake);
-    wake = setTimeout(pump, SETTLE + 10);
-  },
-  { capture: true, passive: true },
-);
-// 小图的真实尺寸：拖动、滑行或快速滚动时先记下，停下后再交给 ready。
-const waiting = [];
-let waitTimer = 0;
-function report(j, w, h) {
-  if (!j.ready || j.dead) return;
-  if (!dragging() && !fast()) return j.ready(w, h);
-  waiting.push([j, w, h]);
-  waitTimer ||= setInterval(() => {
-    if (dragging() || fast()) return;
-    clearInterval(waitTimer);
-    waitTimer = 0;
-    for (const [j, w, h] of waiting.splice(0)) if (!j.dead) j.ready(w, h);
-  }, 100);
-}
-// Worker 解码（thumbs.mjs 的 shrinkOff）：返回 {bitmap, blob, w, h}；Worker 不可用或解不了时为 null（调用方改用 <img>）。
-const offThread = (file, blobOnly = false) => shrinkOff(file, { maxW: SMALL_W, maxH: SMALL_H, blobOnly });
-// 正文图顺手生成小图：data 是已读进内存的那份数据，在 Worker 里解码、缩小，一次一张。
-// 排队的至多 LATER_MAX 张（每张持有读进内存的整份数据）：快速滚过大书时最旧的丢掉，那些页下次读到时再生成。
-const LATER_MAX = 24,
-  later = [];
-let making = false;
-function thumbLater(key, data, stamp) {
-  later.push({ key, data, stamp });
-  if (later.length > LATER_MAX) later.shift();
-  if (!making) makeLater();
-}
-async function makeLater() {
-  making = true;
-  for (let job; (job = later.shift());) {
-    try {
-      if (hasPageThumb(job.key)) continue;
-      const out = await offThread(job.data, true);
-      if (out?.blob) keepPageThumb(job.key, out.blob, out.w, out.h, job.stamp);
-    } catch {}
-  }
-  making = false;
-}
-function free(j) {
-  if (j.held) {
-    j.held = false;
-    running--;
-    queueMicrotask(pump);
-  }
-}
-const within = (p) => withTimeout(p, limits.read);
-export function release(slot) {
-  if (slot._dispose) {
-    const fn = slot._dispose;
-    slot._dispose = null;
-    fn();
-  } // 媒体页：卸载源、释放解码器（media.mjs）
-  const job = jobs.get(slot);
-  if (job) {
-    job.dead = true;
-    free(job);
-    if (job.url) URL.revokeObjectURL(job.url);
-    jobs.delete(slot);
-  }
-  slot.replaceChildren();
-}
-// key：页面缓存键（thumbs.mjs 的 pageKey），省略则不用缓存。
-export function imageJob(slot, file, priority, small, ready, fail, key = null) {
-  const job = jobs.get(slot);
-  if (job) {
-    job.priority = priority;
-    return;
-  }
-  const j = { slot, file, priority, small, ready, fail, key };
-  jobs.set(slot, j);
-  const hit = small && key && pageThumb(key);
-  if (hit) {
-    j.started = true;
-    show(j, hit);
-    return;
-  }
-  queueMicrotask(pump);
-}
-function show(j, e) {
-  const img = new Image();
-  img.alt = '';
-  img.draggable = false;
-  img.decoding = 'async';
-  img.src = e.url;
-  j.slot.replaceChildren(img);
-  queueMicrotask(() => report(j, e.w, e.h));
-  if (pageStale(e)) verify(j, e);
-}
-// 校验只读文件信息（不读图），单独两个名额，不占读图队列；文件变了就丢掉缓存、重新排队读图。
-const checks = [];
-let checking = 0;
-function verify(j, e) {
-  if (e.checking) return;
-  e.checking = true;
-  checks.push([j, e]);
-  drain();
-}
-function drain() {
-  while (checking < 2 && checks.length) {
-    const [j, e] = checks.shift();
-    if (j.dead) {
-      e.checking = false;
-      continue;
-    }
-    checking++;
-    within(Promise.resolve().then(j.file))
-      .then((f) => {
-        if (fileStamp(f) === e.stamp) pageChecked(e);
-        else {
-          dropPage(j.key);
-          if (!j.dead) {
-            j.started = false;
-            pump();
-          }
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        e.checking = false;
-        checking--;
-        drain();
-      });
-  }
-}
-function pump() {
-  const hold = fast(); // 高速滚动中：小图先不读
-  while (running < 2) {
-    let best;
-    for (const j of jobs.values())
-      if (!j.started && !(hold && j.small) && (!best || j.priority < best.priority)) best = j;
-    if (!best) break;
-    best.started = best.held = true;
-    running++;
-    load(best).finally(() => free(best));
-  }
-}
-function shrink(img, w, h) {
-  const scale = Math.min(1, SMALL_W / w, SMALL_H / h),
-    canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(w * scale));
-  canvas.height = Math.max(1, Math.round(h * scale));
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-function keep(key, canvas, w, h, file) {
-  const stamp = fileStamp(file);
-  canvas.toBlob(
-    (b) => {
-      if (b) keepPageThumb(key, b, w, h, stamp);
-    },
-    'image/webp',
-    0.8,
-  );
-}
-async function load(j) {
-  try {
-    await within(read(j));
-  } catch (e) {
-    if (!j.dead) {
-      j.dead = true;
-      if (j.url) {
-        URL.revokeObjectURL(j.url);
-        j.url = null;
-      }
-      j.fail?.(e);
-    }
-  }
-}
-async function read(j) {
-  if (j.small && j.key) {
-    const hit = pageThumb(j.key);
-    if (hit) {
-      show(j, hit);
-      return;
-    }
-  } // 排队期间正文已生成
-  const file = await j.file();
-  if (j.dead) return;
-  if (j.small) {
-    const out = await offThread(file);
-    if (out) {
-      if (j.dead) return out.bitmap.close();
-      const canvas = document.createElement('canvas');
-      canvas.width = out.bitmap.width;
-      canvas.height = out.bitmap.height;
-      canvas.getContext('bitmaprenderer').transferFromImageBitmap(out.bitmap);
-      j.slot.replaceChildren(canvas);
-      if (j.key && out.blob) keepPageThumb(j.key, out.blob, out.w, out.h, fileStamp(file));
-      return report(j, out.w, out.h);
-    }
-    if (j.dead) return;
-  }
-  const img = new Image();
-  img.alt = file.name;
-  img.draggable = false;
-  // 正文图还没有小图：读进内存一次，显示与生成小图共用（见文件头）。
-  let data = null;
-  if (!j.small && j.key && !hasPageThumb(j.key) && offMain() && !vector(file) && file.size <= SHARE_MAX) {
-    data = new Blob([await file.arrayBuffer()], { type: file.type });
-    if (j.dead) return;
-  }
-  j.url = URL.createObjectURL(data ?? file);
-  img.src = j.url;
-  await img.decode();
-  if (j.dead) return;
-  const w = img.naturalWidth,
-    h = img.naturalHeight;
-  if (j.small) {
-    const canvas = shrink(img, w, h);
-    j.slot.replaceChildren(canvas);
-    URL.revokeObjectURL(j.url);
-    j.url = null;
-    if (j.key) keep(j.key, canvas, w, h, file);
-    return report(j, w, h);
-  } else {
-    j.slot.replaceChildren(img);
-    // 顺手生成小图存进缓存（不再读硬盘）：有内存里的数据就交给 Worker；没有 Worker 时退回空闲时在主线程缩小；
-    // 矢量图直接在主线程画（很轻）；超过 SHARE_MAX 的不预先生成。
-    if (j.key && !hasPageThumb(j.key)) {
-      const key = j.key;
-      if (data) thumbLater(key, data, fileStamp(file));
-      else if (!offMain() || vector(file))
-        idle(1500).then(() => {
-          if (!hasPageThumb(key))
-            try {
-              keep(key, shrink(img, w, h), w, h, file);
-            } catch {}
-        });
-    }
-  }
-  j.ready?.(w, h);
-}
-
-// 文件名单行显示、中间省略：开头按宽度省略，结尾（集数、序号、扩展名）始终完整（splitTail，样式见 style.css .mid-name）。
-export function midName(name) {
-  const el = document.createElement('span'),
-    head = document.createElement('span'),
-    [a, b] = splitTail(name);
-  el.className = 'mid-name';
-  head.textContent = a;
-  el.append(head, b);
-  return el;
-}
-// 一个文件的文件名（文件栏、画中画标题行共用，两处同一表现）：只显示最末一段、不带扩展名，过长省略中间（midName），完整路径在 title。
-// locate 给出时是按钮（.name-btn，style.css：手形指针，悬停 / 键盘聚焦高亮，点击或 Enter 调用 locate，文字不可选中）；
-// 否则是可选中的文字。
-export function fileName(page, locate) {
-  const full = shownName(page),
-    n = midName(stem(full.slice(full.lastIndexOf('/') + 1)));
-  n.title = full;
-  n.dataset.nodrag = '';
-  if (!locate) return n;
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'name-btn';
-  b.title = full;
-  b.dataset.nodrag = '';
-  b.append(n);
-  b.addEventListener('click', () => locate());
-  return b;
-}
-// 文件名最多 lines 行（默认两行）、放不下时省略中间：结尾（splitTail 的那段）始终完整，开头按宽度尽量多保留（样式见 style.css .mid-lines）。
-// 两行的省略要按容器宽度测量：元素放进文档并显示出来之后调用 fitLines(el) 截断，宽度变了再调用一次（没显示时不动）。
-// lead：放在首行开头的元素（如类型图标），之后的行从左缘起。
-export function midLines(name, { lines = 2, lead = null } = {}) {
-  const el = document.createElement('span'),
-    text = document.createElement('span');
-  el.className = 'mid-lines';
-  el.mvName = name;
-  el.mvLines = lines;
-  text.textContent = name;
-  if (lead) el.append(lead);
-  el.append(text);
-  return el;
-}
-export function fitLines(el) {
-  const text = el.lastChild,
-    name = el.mvName;
-  text.textContent = name;
-  const s = el.ownerDocument.defaultView.getComputedStyle(el),
-    lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2,
-    max = el.mvLines * lh + 1;
-  if (!el.offsetWidth || el.offsetHeight <= max) return;
-  const [a, b] = splitTail(name),
-    head = [...a],
-    put = (k) => (text.textContent = head.slice(0, k).join('').trimEnd() + '…' + b);
-  // 二分找能放下的最长开头（每次测量一次重排，十次以内）。
-  let lo = 0,
-    hi = head.length - 1;
-  while (lo < hi) {
-    const k = (lo + hi + 1) >> 1;
-    put(k);
-    if (el.offsetHeight <= max) lo = k;
-    else hi = k - 1;
-  }
-  put(lo);
 }
 
 // 正文的窗口化（超长的书）：排版坐标 panes[0].starts 是整本书的坐标（书坐标）；DOM 里的长条高度不超过 limits.strip，
@@ -412,6 +55,8 @@ export class Reader {
     this.goal = null; // 运动器正在滑向的视窗顶部（reader/motion.mjs；缩略图栏直接对准它）
     this.go = null; // 运动器的跳转（reader/motion.mjs 接上，fromPreview 用）
     this.span = 0; // 正文长条在 DOM 里的高度
+    this.scrollSubs = new Set(); // onScroll 的订阅
+    this.scrolled = false;
     // 两个保险区（见类前的「保险区」）：不在视窗里时 mvShown 为假，下次进入视窗时重填。
     this.zones = ['top', 'end'].map((which) => {
       const z = document.createElement('div');
@@ -435,6 +80,7 @@ export class Reader {
           this.held = null;
         this.previousTop = top;
         this.follow();
+        this.scrolled = true;
         this.schedule();
         hooks.progress();
       },
@@ -656,10 +302,9 @@ export class Reader {
       }
     return true;
   }
-  // 正文是否还有图在排队或读取：后台生成视频画面让位于阅读（thumbs.mjs installFrames）。
+  // 正文是否还有图在排队或读取：后台生成视频画面让位于阅读（frames.mjs）。
   busy() {
-    for (const j of jobs.values()) if (!j.small && !j.dead && (!j.started || j.held)) return true;
-    return false;
+    return reading();
   }
   show(book, anchor) {
     for (const p of this.panes) this.clear(p);
@@ -846,7 +491,17 @@ export class Reader {
       this.frame = requestAnimationFrame(() => {
         this.frame = 0;
         this.paint();
+        if (this.scrolled) {
+          this.scrolled = false;
+          for (const fn of this.scrollSubs) fn();
+        }
       });
+  }
+  // 正文滚动的订阅：用户滚动（或运动器、惯性带动的滚动，不含换窗）之后，每帧至多调用一次 fn（在这一帧的重画之后），
+  // 其余模块不必各自在 #reader 上挂 scroll 监听。返回取消订阅的函数。
+  onScroll(fn) {
+    this.scrollSubs.add(fn);
+    return () => this.scrollSubs.delete(fn);
   }
   // 一段被折叠的页 [a, b)：正文里是一行折叠行（.fold-row，内容由 hooks.row 填充），缩略图栏里是一个折叠块（.fold-slot，hooks.tile），
   // 位置与段首页相同（reader/fold.mjs）。
@@ -957,7 +612,7 @@ export class Reader {
           node.style.maxWidth =
             !k && kind === 'video' && !this.single ? videoWidth(page, el.clientWidth, this.fit, this.cap) + 'px' : '';
           this.hooks.media?.(node, this.book, page, kind, k, i >= first && i <= last);
-          if (k && kind === 'video') this.hooks.frame?.(node, this.book, page, i >= first && i <= last); // 缩略图栏里的视频叠上真实画面（thumbs.mjs installFrames）
+          if (k && kind === 'video') this.hooks.frame?.(node, this.book, page, i >= first && i <= last); // 缩略图栏里的视频叠上真实画面（frames.mjs）
           continue;
         }
         if (!k && !this.fit && page.w && !this.single) node.style.maxWidth = page.w + 'px';

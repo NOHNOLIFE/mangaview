@@ -8,7 +8,7 @@ import { browserTest } from './harness.mjs';
 
 const LIMIT = 20000;
 const serve = (path, data) =>
-  path === 'src/reader/view.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
 
 await browserTest(
   { name: 'fold', media: true, autoplay: true, serve },

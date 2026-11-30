@@ -238,157 +238,6 @@ kbd {
   white-space: nowrap;
 }
 
-/* 阅读区 */
-#reader,
-#preview {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  overflow-anchor: none;
-  scrollbar-gutter: stable;
-  user-select: none;
-}
-/* 隐藏正文滚动条：右缘留给缩略图栏触发，进度由页码与缩略图栏显示 */
-/* 总控栏固定在底部时（reader/controlbar.mjs）阅读区让出它的高度（--cbpin）。 */
-#reader {
-  position: fixed;
-  inset: 0;
-  left: var(--dockL);
-  right: var(--dock);
-  bottom: var(--cbpin, 0px);
-  background: var(--reader);
-  scrollbar-gutter: auto;
-  scrollbar-width: none;
-}
-#reader::-webkit-scrollbar {
-  display: none;
-}
-body.docked {
-  --dock: min(var(--panel), 55vw);
-}
-#reader:focus-visible {
-  outline: none;
-}
-#preview:focus-visible {
-  outline-offset: -2px;
-}
-.strip {
-  position: relative;
-}
-.page {
-  position: absolute;
-  inset-inline: 0;
-  margin-inline: auto;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  color: var(--faint);
-  background: #131417;
-}
-/* 保险区（view.mjs 的「保险区」，高 ZONE_H = 96px）：正文首页之前、末页之后，随正文滚动，没有背景。
-   中间是书名（顶部，单行，过长省略末尾）或「已看完」（底部），两端是上一本 / 下一本的小封面按钮（session.mjs）；没有可切的书时那一端隐藏但仍占位。 */
-.edge-zone {
-  position: absolute;
-  inset-inline: 0;
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) 52px;
-  align-items: center;
-  gap: 16px;
-  padding: 0 20px;
-  box-sizing: border-box;
-  color: var(--faint);
-}
-.zone-text {
-  min-width: 0;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.zone-title {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  -webkit-user-select: text;
-  user-select: text;
-}
-.edge-zone.top .zone-text {
-  color: var(--muted);
-}
-.zone-book {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 72px;
-  padding: 0;
-  border: 1px solid var(--line2);
-  border-radius: 6px;
-  background: #1b1c21 center / cover no-repeat;
-  color: var(--faint);
-  opacity: 0.75;
-  transition:
-    opacity 0.15s,
-    border-color 0.15s;
-}
-.zone-book.none {
-  visibility: hidden;
-}
-.zone-book.has-cover {
-  background-image: var(--cover);
-}
-.zone-book.has-cover .i {
-  display: none;
-}
-.zone-book:hover,
-.zone-book:focus-visible {
-  border-color: var(--accent);
-  opacity: 1;
-}
-.page canvas,
-.page img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-.page:empty {
-  background: linear-gradient(100deg, #131417 35%, #1b1c21 50%, #131417 65%) 0 0/300% 100%;
-  animation: shimmer 1.8s linear infinite;
-}
-.page:empty::after {
-  content: attr(data-n);
-  font-size: clamp(28px, 6vw, 64px);
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.06);
-  font-variant-numeric: tabular-nums;
-}
-.page.failed {
-  align-content: center;
-  gap: 4px;
-  padding: 1em;
-  text-align: center;
-  font-size: 13px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-  background: repeating-linear-gradient(-45deg, #141518 0 12px, #17181c 12px 24px);
-}
-#preview .page::before {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 1px;
-  background: rgba(0, 0, 0, 0.7);
-  z-index: 1;
-}
-#preview .page:empty::after {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.14);
-}
-#preview .page.failed {
-  font-size: 10px;
-  padding: 4px;
-}
 /* 悬停弹出的浮层（ui/hoverpop.mjs）与按钮之间的空隙：浮层下方的透明延伸区，指针经过时浮层不收起。 */
 .hover-pop::after {
   content: '';
@@ -414,7 +263,7 @@ body.docked {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 可点击的文件名（reader/view.mjs fileName：文件栏、画中画标题行共用）：点击 / Enter 定位到该文件；手形指针，悬停、键盘聚焦时高亮，文字不可选中。 */
+/* 可点击的文件名（ui/names.mjs fileName：文件栏、画中画标题行共用）：点击 / Enter 定位到该文件；手形指针，悬停、键盘聚焦时高亮，文字不可选中。 */
 .name-btn {
   display: flex;
   min-width: 0;
@@ -438,7 +287,7 @@ body.docked {
 .name-btn > .mid-name {
   cursor: inherit;
 }
-/* 多行的中间省略（view.mjs 的 midLines / fitLines 按宽度截断）：可在任意字符处换行，首行开头可带一个图标。 */
+/* 多行的中间省略（ui/names.mjs 的 midLines / fitLines 按宽度截断）：可在任意字符处换行，首行开头可带一个图标。 */
 .mid-lines {
   display: block;
   min-width: 0;
@@ -564,147 +413,6 @@ h1 {
   -webkit-app-region: drag;
 }
 
-/* 点击区提示 */
-
-/* 页码浮标 */
-#hud {
-  position: fixed;
-  z-index: 3;
-  left: calc(var(--dockL) + (100% - var(--dock) - var(--dockL)) / 2);
-  bottom: calc(var(--cbpin, 0px) + 20px);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px 6px 8px;
-  border: 1px solid var(--line2);
-  border-radius: 999px;
-  background: var(--glass);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--shadow);
-  font-size: 12.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  opacity: 0;
-  transform: translate(-50%, 10px);
-  pointer-events: none;
-  transition:
-    opacity 0.35s,
-    transform 0.35s var(--ease);
-}
-#hud.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.ring {
-  width: 20px;
-  height: 20px;
-  transform: rotate(-90deg);
-}
-.ring circle {
-  fill: none;
-  stroke-width: 2.6;
-}
-.ring .track {
-  stroke: rgba(255, 255, 255, 0.12);
-}
-.ring .fill {
-  stroke: var(--accent);
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.25s;
-}
-
-/* 缩略图导航 */
-#panel {
-  position: fixed;
-  z-index: 4;
-  right: 0;
-  top: var(--top);
-  bottom: 0;
-  width: min(var(--panel), 55vw);
-  border-left: 1px solid var(--line2);
-  background: rgba(16, 17, 20, 0.94);
-  backdrop-filter: blur(20px);
-  box-shadow: -14px 0 44px rgba(0, 0, 0, 0.45);
-  animation: slide 0.22s var(--ease);
-}
-body.docked #panel {
-  background: var(--solid);
-  backdrop-filter: none;
-  box-shadow: none;
-  animation: none;
-}
-/* 缩略图的宽度 = 栏宽 − 左边框 1px − 左侧 5px − 细滚动条约 11px：与书架书签栏相同（SIDE_MIN 按这些数值算，marks/dock.mjs），
-   栏拖到最窄时缩略图与书签格子一样宽。调宽手柄一半压在阅读区上（同书架书签栏的 .sm-grip）。 */
-#preview {
-  position: absolute;
-  inset: 0 0 0 5px;
-}
-#grip {
-  position: absolute;
-  z-index: 2;
-  inset: 0 auto 0 -5px;
-  width: 10px;
-  cursor: col-resize;
-  touch-action: none;
-}
-#grip::after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: calc(50% - 20px);
-  width: 4px;
-  height: 40px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.18);
-  transition:
-    background-color 0.15s,
-    height 0.2s var(--ease),
-    top 0.2s var(--ease);
-}
-#grip:hover::after,
-#grip:focus-visible::after {
-  top: calc(50% - 32px);
-  height: 64px;
-  background: var(--accent);
-}
-#grip:focus-visible {
-  outline: none;
-}
-
-/* 授权提示与通知 */
-#access {
-  position: fixed;
-  z-index: 6;
-  left: calc(var(--dockL) + (100% - var(--dock) - var(--dockL)) / 2);
-  top: calc(var(--top) + 72px);
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  width: max-content;
-  max-width: min(92vw, 42rem);
-  padding: 12px 12px 12px 16px;
-  border: 1px solid rgba(255, 179, 92, 0.3);
-  border-radius: 14px;
-  background: rgba(42, 32, 22, 0.94);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--shadow);
-  animation: drop-mid 0.25s var(--ease);
-}
-#access > .i {
-  color: var(--warn);
-}
-#access > span {
-  flex: 1 1 14rem;
-}
-#access .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 /* 存储结构已在其他窗口升级（windows.mjs）：常驻提示，popover 放在顶层，对话框打开时也看得见。 */
 #dbUpgraded,
 #swUpdate {
@@ -732,21 +440,7 @@ body.docked #panel {
 #swUpdate > span {
   flex: 1 1 14rem;
 }
-/* 新版本已就绪（reader/update.mjs）：同样的常驻提示，中性的边框与底色、强调色图标。 */
-#swUpdate {
-  flex-wrap: nowrap;
-  border-color: var(--line2);
-  background: rgba(36, 37, 43, 0.97);
-}
-#swUpdate > span {
-  flex: 1 1 auto;
-}
-#swUpdate > button {
-  flex: none;
-}
-#swUpdate > .i {
-  color: var(--accent);
-}
+/* 通知 */
 #notice {
   position: fixed;
   z-index: 7;
@@ -1227,9 +921,6 @@ h2 {
     translate: var(--leave-x, 0) var(--leave-y, 0);
   }
 }
-#panel {
-  --leave-x: 16px;
-}
 
 /* 操作当下出现在画面中部的提示用亮色（深色界面、深色画面上一眼能看到）：长按进度环（.hold）与提示浮层（media/media.css 的 .mv-hud，
    主窗口与画中画共用）同一套配色。浅色底、深色字与图标，文字对比度 16:1，强调色与区段配色取深一档（对比度 4.5:1 以上）。
@@ -1330,7 +1021,7 @@ h2 {
     transform: translate(-50%, -50%) scale(0.94);
   }
 }
-/* 缩略图栏、全屏缩略图里视频的真实画面（thumbs.mjs installFrames）：叠在类型占位之上，时长角标仍在最上层 */
+/* 缩略图栏、全屏缩略图里视频的真实画面（frames.mjs）：叠在类型占位之上，时长角标仍在最上层 */
 .mv-tile > .mv-frame {
   position: absolute;
   inset: 0;

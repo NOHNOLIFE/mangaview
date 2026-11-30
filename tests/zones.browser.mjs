@@ -7,7 +7,7 @@ import { browserTest } from './harness.mjs';
 
 const LIMIT = 20000;
 const serve = (path, data) =>
-  path === 'src/reader/view.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
 
 await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, click, delay, shot }) => {
   await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
@@ -76,7 +76,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
     'The covers are focusable buttons that fit in the zone',
   );
   // 书尾：露出底部保险区「已看完」；进度到末页即 100%，与保险区无关。
-  await js("import('./src/reader/tap.mjs').then((m) => m.toEnd())");
+  await js("import('./src/reader/nav.mjs').then((m) => m.toEnd())");
   await wait(() => js(`!mvCtx.motion.sliding&&Math.abs(${V}.top-${V}.max)<1`), 'at the end');
   const H = await js('reader.clientHeight');
   assert.deepEqual(
@@ -91,7 +91,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   await js(`${V}.top=${V}.panes[0].starts[0]`);
   assert.equal(await js(`${V}.position().ratio`), 0, 'The first page at the top is 0%');
   // 书首：回到最顶（露出顶部保险区）。
-  await js("import('./src/reader/tap.mjs').then((m) => m.toStart())");
+  await js("import('./src/reader/nav.mjs').then((m) => m.toStart())");
   await wait(() => js(`!mvCtx.motion.sliding&&${V}.top===0`), 'back at the very top');
   // 阅读位置仍按页：跳到第 2 页再重排，位置不变。
   await js(`${V}.jump({i:1,f:0.25})`);

@@ -23,12 +23,13 @@ import {
   holdRing,
 } from './ui/dom.mjs';
 import { confirm } from './ui/confirm.mjs';
-import { getThumb, saveThumb, makeThumb, installFrames } from './reader/thumbs.mjs';
+import { getThumb, saveThumb, makeThumb } from './reader/thumbs.mjs';
+import { installFrames } from './reader/frames.mjs';
 import { current, view, createView, select, step, readingList, flush } from './reader/session.mjs';
 import { localize, accessState, markProbed } from './reader/shell.mjs';
 import { actions } from './reader/actions.mjs';
 import { bindBar } from './reader/toolbar.mjs';
-import { atEnd } from './reader/tap.mjs';
+import { atEnd } from './reader/nav.mjs';
 import { atEdge } from './reader/edge.mjs';
 import { refreshAll } from './shelf/refresh.mjs';
 import { remove } from './shelf/remove.mjs';
@@ -36,6 +37,7 @@ import { install as prefsSync } from './core/prefs.mjs';
 import { install as bookStore } from './core/books.mjs';
 import { install as session } from './reader/session.mjs';
 import { install as bookEvents } from './reader/bookevents.mjs';
+import { install as zones } from './reader/zones.mjs';
 import { install as readerShell } from './reader/shell.mjs';
 import { install as pageSort } from './reader/sort.mjs';
 import { install as sidePanel } from './reader/panel.mjs';
@@ -46,7 +48,7 @@ import { install as folderRefresh } from './shelf/refresh.mjs';
 import { install as bookRemove } from './shelf/remove.mjs';
 import { install as actionTable } from './reader/actions.mjs';
 import { install as dragScroll } from './ui/dragscroll.mjs';
-import { install as tapInput } from './reader/tap.mjs';
+import { install as tapInput } from './reader/nav.mjs';
 import { install as keyInput } from './reader/keys.mjs';
 import { install as windows } from './core/windows.mjs';
 import { install as shelfUI } from './shelf/shelf.mjs';
@@ -119,7 +121,7 @@ const ctx = {
   get,
   put,
   prefs,
-  // ---- 存储与缩略图（core/store.mjs、reader/thumbs.mjs）
+  // ---- 存储与缩略图（core/store.mjs、reader/thumbs.mjs、frames.mjs）
   thumbs,
   getThumb,
   saveThumb,
@@ -142,7 +144,7 @@ const ctx = {
 // 其余成员由各模块安装时添加：
 // - windows.mjs：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
 // - 书架页（shelf/）：restoreBatch、restoreOne、shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
-// - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；thumbs.mjs：frames；pbf.mjs：pbf
+// - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；frames.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
 // - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；pip.mjs：pip（画中画窗口）
 // - 本文件启动流程：started（启动完成）
@@ -152,6 +154,7 @@ pageSort();
 bookStore(ctx);
 session(ctx);
 bookEvents(ctx); // 须在其余模块之前：书目事件先到阅读区
+zones(ctx);
 sidePanel(ctx);
 importer(ctx);
 filePick();

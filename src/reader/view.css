@@ -1,0 +1,151 @@
+/* 阅读区（reader/view.mjs 的 Reader）：正文与缩略图栏的滚动区、长条与页、首尾的保险区（内容在 zones.mjs）。 */
+#reader,
+#preview {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  user-select: none;
+}
+/* 隐藏正文滚动条：右缘留给缩略图栏触发，进度由页码与缩略图栏显示 */
+/* 总控栏固定在底部时（reader/controlbar.mjs）阅读区让出它的高度（--cbpin）。 */
+#reader {
+  position: fixed;
+  inset: 0;
+  left: var(--dockL);
+  right: var(--dock);
+  bottom: var(--cbpin, 0px);
+  background: var(--reader);
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+#reader::-webkit-scrollbar {
+  display: none;
+}
+body.docked {
+  --dock: min(var(--panel), 55vw);
+}
+#reader:focus-visible {
+  outline: none;
+}
+#preview:focus-visible {
+  outline-offset: -2px;
+}
+.strip {
+  position: relative;
+}
+.page {
+  position: absolute;
+  inset-inline: 0;
+  margin-inline: auto;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--faint);
+  background: #131417;
+}
+/* 保险区（view.mjs 的「保险区」，高 ZONE_H = 96px）：正文首页之前、末页之后，随正文滚动，没有背景。
+   中间是书名（顶部，单行，过长省略末尾）或「已看完」（底部），两端是上一本 / 下一本的小封面按钮（session.mjs）；没有可切的书时那一端隐藏但仍占位。 */
+.edge-zone {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  color: var(--faint);
+}
+.zone-text {
+  min-width: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.zone-title {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.edge-zone.top .zone-text {
+  color: var(--muted);
+}
+.zone-book {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 72px;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: #1b1c21 center / cover no-repeat;
+  color: var(--faint);
+  opacity: 0.75;
+  transition:
+    opacity 0.15s,
+    border-color 0.15s;
+}
+.zone-book.none {
+  visibility: hidden;
+}
+.zone-book.has-cover {
+  background-image: var(--cover);
+}
+.zone-book.has-cover .i {
+  display: none;
+}
+.zone-book:hover,
+.zone-book:focus-visible {
+  border-color: var(--accent);
+  opacity: 1;
+}
+.page canvas,
+.page img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.page:empty {
+  background: linear-gradient(100deg, #131417 35%, #1b1c21 50%, #131417 65%) 0 0/300% 100%;
+  animation: shimmer 1.8s linear infinite;
+}
+.page:empty::after {
+  content: attr(data-n);
+  font-size: clamp(28px, 6vw, 64px);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.06);
+  font-variant-numeric: tabular-nums;
+}
+.page.failed {
+  align-content: center;
+  gap: 4px;
+  padding: 1em;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  background: repeating-linear-gradient(-45deg, #141518 0 12px, #17181c 12px 24px);
+}
+#preview .page::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.7);
+  z-index: 1;
+}
+#preview .page:empty::after {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.14);
+}
+#preview .page.failed {
+  font-size: 10px;
+  padding: 4px;
+}

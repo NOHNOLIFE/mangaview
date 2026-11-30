@@ -23,6 +23,7 @@
 // 位置稳定：速率的数字宽度固定（一位小数），按钮禁用只变暗。窄窗口：先把左、右区的次要按钮收进本区末尾的「⋯」弹出层（.compact，仍是一行），
 // 仍放不下时分两行（.stacked：中区一行，左、右区并排一行）；总控栏自身最多两行，任何宽度都不横向溢出。
 import { extend } from '../core/lang.mjs';
+import { toggle } from '../panels/settings.mjs';
 import {
   RATES,
   RATE_STEP,
@@ -39,7 +40,7 @@ import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
 import { addIcons } from '../ui/icons.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
 import { edgeReveal, leaveWatch } from './edge.mjs';
-import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './tap.mjs';
+import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './nav.mjs';
 import { morePop, hoverPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
 import { dial, volumeDial } from './controlbar-dial.mjs';
@@ -481,18 +482,7 @@ export function install(ctx) {
     const r = main.getBoundingClientRect();
     return e.clientX >= r.left && e.clientX <= r.right && !e.target?.closest?.('#panel, #shelfmarks');
   };
-  let scrollFrame = 0;
-  main.addEventListener(
-    'scroll',
-    () => {
-      if (showing() && !scrollFrame)
-        scrollFrame = requestAnimationFrame(() => {
-          scrollFrame = 0;
-          syncScroll();
-        });
-    },
-    { passive: true },
-  );
+  ctx.view.onScroll(() => showing() && syncScroll());
   new ResizeObserver(() => {
     if (showing()) fit();
   }).observe(main); // 窗口缩放、侧栏停靠时阅读区宽度变化
@@ -580,15 +570,7 @@ export function install(ctx) {
     if (!atEnd()) goEnd();
   };
   texts();
-  ctx.prefs.sync('edgeBottom');
-  ctx.settings.push({
-    id: 'edgeBottom',
-    group: 'toolbar',
-    label: 'tbEdgeBottom',
-    type: 'toggle',
-    get: () => ctx.get('edgeBottom', true),
-    set: (v) => ctx.put('edgeBottom', !!v),
-  });
+  toggle(ctx, { id: 'edgeBottom', group: 'toolbar', label: 'tbEdgeBottom' });
   // show(是否显示)：按 T 时与工具栏一起开关（keys.mjs；固定时不收起）；fileRow：文件栏的行容器；showing()：总控栏是否显示；
   // pinned()：是否开着「固定」；pin(开关)：固定 / 取消（派发 'controlbar'（是否显示, 'pin')）。
   ctx.controlBar = { show: (on) => show(!!on), fileRow, showing, pinned: () => pinned, pin };

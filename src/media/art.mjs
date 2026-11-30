@@ -1,6 +1,6 @@
 // 音频的图：音频卡片右侧的小图、音频书签、缩略图栏 / 全屏缩略图里的音频小块三处共用。
 // 占位小块（mediaTile，即 ctx.mediaTile(页, 书?)）：缩略图栏、全屏缩略图里的视频、音频，固定样式，不读文件。两处大小、比例相同（全屏缩略图的格子比例，见 model.mjs cellRatio）。
-// 视频：类型图标 + 文件名（不带扩展名，完整文件名在文件详情框与 aria-label 里），类型与时长的角标在右下（之后叠上真实画面，见 reader/thumbs.mjs）。
+// 视频：类型图标 + 文件名（不带扩展名，完整文件名在文件详情框与 aria-label 里），类型与时长的角标在右下（之后叠上真实画面，见 reader/frames.mjs）。
 // 音频：与书签列表里的音频书签同一种样子（audioArt / typeBadge / fileStrip）：整块是音频的图，文件名在下沿的文件名条上，其上一行右端是音乐图标 + 时长；
 // 没有重命名、删除按钮，书签角标在右上。悬停 / 聚焦时显示的是文件详情框（filecard.mjs），不设 title。
 // 媒体书签和缩略图里的视频、音频是同一套格子文字：下沿是文件名条（fileStrip，与缩略图同一段代码与样式），其上一行右端是类型角标
@@ -91,7 +91,7 @@ function strip(ctx, holder, cls, flag, content) {
   return el;
 }
 export const nameStrip = (ctx, holder, content) => strip(ctx, holder, 'bm-name', 'named', content);
-// 文件名条（缩略图里的音频、媒体书签共用）：name 为 reader/view.mjs 的 midName(shownName(页))，即带扩展名（散图带相对目录）、过长省略中间。
+// 文件名条（缩略图里的音频、媒体书签共用）：name 为 ui/names.mjs 的 midName(shownName(页))，即带扩展名（散图带相对目录）、过长省略中间。
 // 有文件名条时类型角标移到它上方（样式在 bookmarks.css 的 .mv-strip / .filed）。
 export const fileStrip = (ctx, holder, name) => strip(ctx, holder, 'mv-fname', 'filed', name);
 
