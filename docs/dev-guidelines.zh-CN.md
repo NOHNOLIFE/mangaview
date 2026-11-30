@@ -148,7 +148,7 @@
 
 - 根目录只放必须在根的文件：`index.html`、`sw.js`（Service Worker 的作用域取决于它所在的目录，必须在根）、`app.webmanifest`、`icons/`、`local_run.bat`、README、`docs/`、`tests/`、`dist/`（v1 迁移桥）。源码全部放在 `src/` 下，按领域分目录，样式表与同名模块放在同一目录。各文件的职责（目录为一级条目，其下每个文件一行，按文件名字母序；详细说明在各文件开头的注释里）：
   - `src/`：启动装配与全局样式
-    - `app.mjs`：启动装配：建立 `ctx`、按顺序安装各模块、载入书目并打开上次读的书，不放功能代码；边缘呼出距离 `EDGE` / `EDGE_BOTTOM` 在这里。
+    - `app.mjs`：启动装配：建立 `ctx`、按顺序安装各模块、载入书目并打开上次读的书，不放功能代码。
     - `style.css`：全局样式（深色界面、浮层、对话框、拖入覆盖层等，操作提示的亮色配色 `--hint-*`）。
   - `src/core/`：不含界面的数据与逻辑
     - `async.mjs`：异步小工具（纯逻辑）：限时（`withTimeout`，超时为 TimeoutError）与等空闲（`idle`），读文件、解码、等媒体事件的限时与后台任务的让位都用它。
@@ -264,13 +264,13 @@
     - `settings.css`：设置面板与备份对话框的样式。
     - `settings.mjs`：设置面板（按 group 渲染 `ctx.settings`）与还原默认设置。
   - `src/reader/`：阅读区
-    - `actions.mjs`：按钮动作表（`ctx.actions`）与全局点击分派、主窗口屏蔽系统右键菜单（输入框除外）。
+    - `actions.mjs`：按钮动作表（`ctx.actions`）与全局点击分派、主窗口屏蔽系统右键菜单（输入框除外）；表里只有阅读区自己的动作，书架一侧的动作（添加、刷新、清空、删除、授权、重新指定文件夹）由 `shelf/` 的模块安装时登记，reader/ 不 import shelf/。
     - `autoscroll.mjs`：步进机（`walker`，自动滚动与 W / S 共用：按滚动模式匀速滚动、落到停靠媒体并播放、停留或等播完后接着走）与停靠媒体（能播放、过了影音折叠模式的筛选、没有被折叠）的几何（`geometry`）。
     - `bookevents.mjs`：书目事件的阅读区一侧：`core/` 不引用 `reader/`，书目同步 / 移除、别的窗口的缩略图写入以事件派发（`'synced'`、`'removing'` / `'removed'`、`'remoteWrite'`），在这里接到阅读区（切书、清缓存、重排正文）；须在其余模块之前安装。
     - `controlbar-dial.mjs`：总控栏上悬停弹出的小面板：速率、音量；音量按钮与小面板（`volumeDial`）也用在画中画面板的标题行（可装进别的文档）。
     - `controlbar.css`：总控栏的样式。
     - `controlbar.mjs`：底部总控栏（阅读、运行、媒体三区，中间是「自动滚动」大按钮，滚动模式与循环的轮换按钮、「折叠模式」的二级按钮（弹出图片、音视频两个可多选的开关与退出；任一开着时一级按钮是退出按钮））与其上方文件栏的行容器（`ctx.controlBar`），「固定」（停靠在阅读区底部，阅读区让出高度 `--cbpin`）。
-    - `edge.mjs`：边缘呼出的共用部分：停留呼出（`edgeReveal`，顶、右、底三缘的工具栏、缩略图栏、总控栏用，顶缘起点缓存、不在 pointermove 里读布局）与呼出后的延时收起（`leaveWatch`）。
+    - `edge.mjs`：边缘呼出的共用部分：触发区的判定（`atEdge`，距离 `EDGE` / `EDGE_BOTTOM`，直接 import）、停留呼出（`edgeReveal`，顶、右、底三缘的工具栏、缩略图栏、总控栏用，顶缘起点缓存、不在 pointermove 里读布局）与呼出后的延时收起（`leaveWatch`）。
     - `engine.mjs`：自动滚动的驱动器（漫画、混合、影音三种模式，步进用 `autoscroll.mjs`；书末的循环与跨书（`ctx.fold.fits`；其余的书都被整本折叠时提示并停止）、播完的接续 `ctx.engine`），单文件模式下按页推进（图片折叠模式、影音折叠模式）。
     - `filebar.css`：文件栏的样式。
     - `filebar.mjs`：文件栏：当前文件的标题行与播放行（`media/trackbar.mjs` 组件）；右端在两个书签按钮之后是封面 / 全屏与其他模块登记的按钮、最右端的「固定」，窄时次要的收进「⋯」；播放行只在视频、音频时出现。
@@ -312,7 +312,7 @@
   - `src/shelf/`：书架；子模块之间经 `shelf.mjs` 建立的共享对象 `S` 互相调用
     - `actions.mjs`：卡片上的操作按钮（置顶、编辑标签 / 恢复、移入书库 / 书架、评分、更多）与「更多」菜单（悬停即弹出，含删除）。
     - `add.css`：添加对话框的样式。
-    - `add.mjs`：添加对话框。
+    - `add.mjs`：添加对话框（登记「添加」「添加到散图图集」两个动作）。
     - `addlist.mjs`：添加对话框里待添加项的纯逻辑，以及拖放共用的小工具（`hasFiles`、`dragCounter`、`itemsOfDrop`：在 drop 事件里同步取出句柄）。
     - `bookcover.mjs`：书的当前封面（`ctx.bookCover` / `ctx.coverBg`），供音频的图使用；封面的缩略图键（`defaultKey` / `customKey` / `coverKey`）、显示签名（`coverSig`）与卡片高宽比（`COVER_RATIO`）在这里统一定义，写入封面缩略图后调 `ctx.coverChanged(书 id)`。
     - `bulk.mjs`：批量操作菜单（悬停 / 聚焦 / 点击即展开；对象为多选的书或当前列表的全部书：复制书名、移动到顶部、移入书架 / 书库等；多选时另有删除已选书籍、退出多选）。
@@ -332,11 +332,11 @@
     - `presets.mjs`：搜索预设。
     - `presetstore.mjs`：预设列表的存取（搜索预设、书架预设共用）：读入时的归一化（`cleanList`）、保存前读最新值、当前预设、跨窗口重读。
     - `rating.mjs`：书的评分（字段 `rating`）：卡片上评分按钮弹出的一串五角星，长按数字键 1–9、0 评分。
-    - `refresh.mjs`：刷新与检查。
+    - `refresh.mjs`：刷新与检查（登记「刷新」动作）。
     - `relink.mjs`：把源接到文件夹上、合并作品的查找与重建。
-    - `remove.mjs`：删除书。
+    - `remove.mjs`：删除书、清空（登记「清空」与 Delete 键用的「删除当前书」动作）。
     - `restore.css`：恢复确认对话框的样式。
-    - `restore.mjs`：恢复流程（全部恢复、单本恢复的执行）。
+    - `restore.mjs`：恢复流程（全部恢复、单本恢复的执行；登记找不到文件夹提示条上的「授权」「重新指定文件夹」动作）。
     - `restoredialog.mjs`：恢复确认对话框（`openRestore`）：旧记录与新文件夹的配对列表、勾选、匹配理由，关闭后释放封面地址。
     - `restoreplan.mjs`：恢复一本书时「怎么恢复」的决定（纯逻辑，`planRestore`）。
     - `select.mjs`：多选：右键点选、Shift+右键选一段、Esc 取消，何时退出与选中状态的保持。

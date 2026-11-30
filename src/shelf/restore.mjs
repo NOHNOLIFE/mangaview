@@ -1,5 +1,6 @@
 // 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）。只接回已有记录，不新增书；配对规则见 pairing.mjs，怎么恢复的决定见 restoreplan.mjs，确认对话框见 restoredialog.mjs。
-import { isLoose, mergeKeys, down } from '../core/sources.mjs';
+import { isLoose, mergeKeys, down, sourceOf } from '../core/sources.mjs';
+import { isStuck } from '../core/handles.mjs';
 import { grade, assign } from '../core/match.mjs';
 import { t, fmt } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
@@ -9,7 +10,9 @@ import { $, safe, say, sayKey } from '../ui/dom.mjs';
 import { candidates, prepare, slotsOf, allSlots, pairs, apply, installSizes } from './pairing.mjs';
 import { planRestore } from './restoreplan.mjs';
 import { relink, relinkAll, rebuild } from './relink.mjs';
-import { relocate } from './pick.mjs';
+import { relocate, pick } from './pick.mjs';
+import { current, unavailablePage, reloadView } from '../reader/session.mjs';
+import { staleCount } from '../reader/shell.mjs';
 import { openRestore } from './restoredialog.mjs';
 
 export function install(ctx, S) {
@@ -176,8 +179,23 @@ export function install(ctx, S) {
       },
     });
   }
-  ctx.restoreOne = restoreOne;
-  ctx.restoreBatch = restoreBatch;
+  // 找不到文件夹的提示条上的两个按钮：重新授权（合并作品先向用户当初选的文件夹请求授权，一次即可覆盖其下各卷）与重新指定文件夹。
+  ctx.actions.allow = async () => {
+    if (staleCount()) return restoreBatch();
+    const b = current;
+    if (!b) return;
+    const h =
+      (unavailablePage && sourceOf(b, unavailablePage)?.dir) ||
+      b.sources.find((s) => s.dir)?.dir ||
+      unavailablePage?.handle;
+    if (!h || isStuck(h)) return ctx.actions.locate();
+    let ok = false; // 卡住的句柄授权也没用，直接重新指定文件夹 // 合并作品没有任何句柄时按卷匹配，不默认绑到第一卷
+    for (const x of [...(b.roots || []).filter((r) => !isStuck(r)), h])
+      if ((await x.requestPermission({ mode: 'read' }).catch(() => 'denied')) === 'granted') ok = true;
+    if (ok && current === b) reloadView();
+  };
+  // 散图图集也选文件夹：按相对目录 + 文件名找回各页。
+  ctx.actions.locate = () => current && (window.showDirectoryPicker ? restoreOne(current) : pick('folder', current));
   $('restoreAllBtn').onclick = safe(() => restoreBatch());
   S.restoreOne = restoreOne;
   S.restoreBatch = restoreBatch;

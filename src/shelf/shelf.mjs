@@ -24,6 +24,7 @@ import { install as presets } from './presets.mjs';
 import { install as shelfSets } from './shelfsets.mjs';
 import { install as tags } from './tags.mjs';
 import { install as restore } from './restore.mjs';
+import { install as addDialog } from './add.mjs';
 
 extend({
   storageHigh: [
@@ -270,6 +271,7 @@ export function install(ctx) {
 
   tags(ctx, S);
   restore(ctx, S);
+  addDialog(ctx);
 
   // ---- 存储空间：低频检查（启动后一次、打开书架时最多每 10 分钟一次）。占用达到配额的 85% 时提示删除旧书记录。
   let storageAt = 0,

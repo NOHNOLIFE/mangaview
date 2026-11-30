@@ -175,6 +175,11 @@ function setup() {
   });
   dropping();
 }
+// 装配：「添加」「添加到散图图集」按钮（data-act）的动作。
+export function install(ctx) {
+  ctx.actions.folder = () => openAdd('add');
+  ctx.actions.files = () => openAdd('loose');
+}
 // 入口：「添加」（mode 'add'）与「添加到散图图集」（'loose'）。取消系统选择框且列表为空时不弹出对话框。
 export async function openAdd(how) {
   setup();

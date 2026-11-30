@@ -146,6 +146,7 @@ export function refreshAll(manual) {
 }
 export function install(c) {
   ctx = c;
+  ctx.actions.refresh = () => refreshAll(true);
   toggle(ctx, { id: 'autoCheck', group: 'general', label: 'autoCheck' });
   // 本窗口接手后台磁盘任务、而启动时的全量检查还没有任何窗口完成：补做（windows.mjs 派发；more() 为 true 时再做一次）。
   ctx.on('checkAll', (more) =>

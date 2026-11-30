@@ -11,7 +11,6 @@ import { actions } from './actions.mjs';
 import { bar, showBar } from './toolbar.mjs';
 import { screenStep, screenSpan, toStart, toEnd, turnTo, turnTarget } from './nav.mjs';
 import { flip } from './single.mjs';
-import { remove } from '../shelf/remove.mjs';
 import { walker } from './autoscroll.mjs';
 import { stepSpeed } from '../core/engine.mjs';
 let ctx;
@@ -133,7 +132,7 @@ export function install(c) {
     if (e.repeat) return;
     if (k === 'home') toStart();
     else if (k === 'end') toEnd();
-    else if (k === 'delete') safe(remove)(current);
+    else if (k === 'delete') safe(actions.remove)();
     else if (ctx.single.active)
       flip(k === 'pageup' ? -1 : 1); // 单文件模式：上一个 / 下一个文件
     else step(k === 'pageup' ? -1 : 1);

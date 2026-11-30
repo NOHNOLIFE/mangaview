@@ -53,4 +53,6 @@ export async function clearAll() {
 }
 export function install(c) {
   ctx = c;
+  ctx.actions.clear = clearAll;
+  ctx.actions.remove = (book = current) => remove(book); // Delete 键（reader/keys.mjs）：删除当前书的记录
 }
