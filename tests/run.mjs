@@ -3,7 +3,7 @@
 //   node tests/run.mjs "<浏览器路径>" [名称…] [选项]      先跑核心测试，再并行跑浏览器测试（tests/browser.mjs 与 tests/*.browser.mjs），
 //                                                       给了名称时只跑文件名包含其中任一名称的浏览器测试
 // 选项：
-//   --jobs=N   同时最多 N 个浏览器测试（默认 4，也可用环境变量 MV_JOBS；--jobs=1 即串行）。
+//   --jobs=N   同时最多 N 个浏览器测试（默认为逻辑核数的一半、至多 8，也可用环境变量 MV_JOBS；--jobs=1 即串行）。
 //   --failed   只重跑至今还没通过的文件（失败记录在 tests/.last/results.json，跑通一个去掉一个；没有记录时只跑核心测试）。
 //              改完失败的测试用它复查，不必再跑全量。
 //   --soft     断言失败不中止（tests/soft.mjs）：一次运行列出一个文件里全部失败的断言（「SOFT FAIL n: …」），有失败时该文件仍算失败。
@@ -11,12 +11,15 @@
 //   --verbose  把每个文件的完整输出打印到终端（默认只打印结果行与失败的片段）。
 // 输出（默认精简，几十行以内，不必重定向）：每个文件结束时一行「ok / FAILED 名称 用时」，失败的另附它输出的结尾（断言信息与堆栈）；
 // 完整输出一律写进 tests/.last/log.txt（含各文件的 PASS 说明），结果写进 tests/.last/results.json（通过 / 失败 / 重试 / 用时）。
-// 并行：每个测试用自己的临时配置、端口，互不相干。按上次记录的用时从长到短开跑（tests/.last/times.json，没有记录的排最前），
+// 并行：每个测试用自己的临时配置、端口，互不相干；每个浏览器测试开跑前先取一个全机共用的名额（tests/slots.mjs，
+// 个数同 --jobs 的默认值，可用环境变量 MV_SLOTS 改）：几个代理在各自的 worktree 里同时跑测试时，全机的浏览器总数仍不超过它。按上次记录的用时从长到短开跑（tests/.last/times.json，没有记录的排最前），
 // 慢文件不会落在最后单独拖长总用时。量性能的测试（SOLO）在其余都跑完之后单独跑；失败的最后逐个单独重跑一次（排除并行时偶发的时序超时）。
 // 最后列出失败清单、重试过的文件、最慢的几个文件和总用时，有失败时退出码为 1。测试里的浏览器一律静音启动（tests/chrome.mjs）。
 import { spawn } from 'node:child_process';
 import { readdir, stat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { availableParallelism } from 'node:os';
+import { slot } from './slots.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url)),
   lastDir = new URL('./.last/', import.meta.url);
 const argv = process.argv.slice(2),
@@ -35,7 +38,9 @@ if (unknown.length) {
   process.exit(2);
 }
 const jobsArg = flags.find((a) => a.startsWith('--jobs='))?.slice(7) ?? process.env.MV_JOBS,
-  JOBS = Math.max(1, Math.floor(Number(jobsArg)) || 4);
+  AUTO = Math.max(2, Math.min(8, Math.floor(availableParallelism() / 2))),
+  JOBS = Math.max(1, Math.floor(Number(jobsArg)) || AUTO),
+  SLOTS = Math.max(1, Math.floor(Number(process.env.MV_SLOTS)) || AUTO);
 if (
   browser &&
   !(await stat(browser).then(
@@ -139,8 +144,17 @@ if (browser) {
   const queue = files.filter((f) => !SOLO.includes(short(f))),
     alone = files.filter((f) => !queue.includes(f)),
     again = [];
+  // 一个浏览器测试：占一个全机名额再跑（等名额的时间不计入它的用时与时限）。
+  const browserRun = async (args, label, opts) => {
+    const release = await slot(SLOTS);
+    try {
+      return await run(args, label, opts);
+    } finally {
+      await release();
+    }
+  };
   const one = async (f) => {
-    const r = await run([...pre, 'tests/' + f, browser], f, { brief: files.length > 1 });
+    const r = await browserRun([...pre, 'tests/' + f, browser], f, { brief: files.length > 1 });
     times.push([f, r.ms]);
     if (r.ok) {
       passed.push(f);
@@ -160,7 +174,7 @@ if (browser) {
       continue;
     }
     retried.push(f);
-    const r = await run([...pre, 'tests/' + f, browser], f + ' (retry, alone)');
+    const r = await browserRun([...pre, 'tests/' + f, browser], f + ' (retry, alone)');
     (r.ok ? passed : failed).push(f);
     if (r.ok) durations[f] = r.ms;
   }

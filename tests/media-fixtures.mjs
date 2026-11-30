@@ -5,9 +5,11 @@
 //   录制按真实时间进行；MediaRecorder 不写时长，生成后补上 Segment Info 的 Duration，浏览器才能读到时长并定位；
 // - mvMedia.withDuration(blob,ms) → Blob：给 MediaRecorder 录出的 WebM 补写时长；
 // - await mvMedia.write(dir,name,blob)：写进 OPFS 目录（测试里的书都放在 OPFS）。
-// CTX_HOOK（注入 Page.addScriptToEvaluateOnNewDocument）：ctx 不暴露到全局，在它被赋上 fileBar 时记为 window.mvCtx（只在测试页里）；
+//   同样参数的 webm 存进素材缓存（服务器的 /__fixture/，tests/harness.mjs）：只在第一次运行时录制，之后直接取；同一页面里第 n 次用同样的参数
+//   取的是第 n 份（各份内容不同，不会被当成同一个文件）。
+// CTX_HOOK（注入 Page.addScriptToEvaluateOnNewDocument）：设 window.__mvTest，应用装配完成时据此把 ctx 记为 window.mvCtx（src/app.mjs，只在测试页里）；
 // window.mvClearQueue() 移除播放列表的全部项（当前曲目不在列表里时先把它所在的书追加进来）：最后移除当前曲目时没有可接续项，停止播放并取消当前曲目。
-export const CTX_HOOK = `Object.defineProperty(Object.prototype,'fileBar',{configurable:true,set(v){Object.defineProperty(this,'fileBar',{value:v,writable:true,configurable:true,enumerable:true});window.mvCtx=this;}});
+export const CTX_HOOK = `window.__mvTest=true;
 window.mvClearQueue=()=>{const q=window.mvCtx.media.queue,tr=q.track();if(tr)q.addBook(tr.book);for(const x of q.items().filter(x=>!x.current))q.remove(x);for(const x of q.items())q.remove(x);};`;
 export const MEDIA_FIXTURES = `(()=>{
   function wav({seconds=1,rate=8000,freq=440}={}){
@@ -29,7 +31,15 @@ export const MEDIA_FIXTURES = `(()=>{
     const total=size+11,head=new Uint8Array(8);head[0]=0x01;for(let k=7,x=total;k>=1;k--){head[k]=x&0xFF;x=Math.floor(x/256);}
     return new Blob([a.subarray(0,p+4),head,a.subarray(start,end),dur,a.subarray(end)],{type:blob.type||'video/webm'});
   }
+  const taken=new Map();
   async function webm({seconds=1.2,width=320,height=180,audio=false,fps=24}={}){
+    const base=['webm',seconds,width,height,audio?1:0,fps].join('-'),n=taken.get(base)||0,key=base+'-'+n+'.webm';taken.set(base,n+1);
+    try{const r=await fetch('/__fixture/'+key);if(r.ok)return new Blob([await r.arrayBuffer()],{type:'video/webm'});}catch{}
+    const blob=await record({seconds,width,height,audio,fps});
+    fetch('/__fixture/'+key,{method:'PUT',body:blob}).catch(()=>{});
+    return blob;
+  }
+  async function record({seconds,width,height,audio,fps}){
     const c=document.createElement('canvas');c.width=width;c.height=height;const g=c.getContext('2d');
     const stream=c.captureStream(fps);let ac=null;
     if(audio){ac=new AudioContext();const o=ac.createOscillator(),d=ac.createMediaStreamDestination();o.connect(d);o.start();stream.addTrack(d.stream.getAudioTracks()[0]);}

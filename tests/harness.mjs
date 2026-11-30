@@ -1,6 +1,7 @@
-// 浏览器测试的共用骨架（新测试用它，不再复制启动代码）：临时配置目录、本地静态服务器、静音的无头浏览器（tests/chrome.mjs）、
+// 浏览器测试的共用骨架（测试都用它，不复制启动代码）：临时配置目录、本地静态服务器、静音的无头浏览器（tests/chrome.mjs）、
 // CDP 连接与常用工具，结束时检查页面没有抛出异常并清理。只用测试自己生成的临时数据（开发约定第 0 节）。
-// 用法（tests/smoke.browser.mjs 是最小的例子）：
+// 两种用法：
+// 1) browserTest（新测试用它，tests/smoke.browser.mjs 是最小的例子）：
 //   import assert from 'node:assert/strict';
 //   import { browserTest } from './harness.mjs';
 //   await browserTest({ name: 'myfeature', media: true }, async ({ js, wait, tap, shot }) => {
@@ -8,15 +9,27 @@
 //     assert.equal(await js('...'), 1);
 //     return 'one line saying what was covered';   // 打印为 "PASS: …"
 //   });
+// 2) openBrowser（测试体写在顶层的文件用它）：
+//   const t = await openBrowser({ name: 'myfeature', media: true });
+//   const { js, wait } = t;
+//   try {
+//     …
+//     t.pass('one line saying what was covered');   // 检查页面没有抛出异常，打印 "PASS: …"
+//   } finally {
+//     await t.close();
+//   }
 // 选项：name（临时目录前缀）；size（窗口 '宽,高'，默认 800,900）；autoplay（关掉浏览器的自动播放拦截，媒体测试用）；
-//   media（注入 tests/media-fixtures.mjs 的 mvMedia 与 mvCtx）；lang（navigator.languages，默认 zh-CN）；
+//   media（注入 tests/media-fixtures.mjs 的 mvMedia）；lang（navigator.languages，默认 zh-CN）；
 //   open（是否自动打开应用首页，默认 true）；serve(path, data) → data（改写服务器返回的文件，如模拟新版本）。
-// 传给测试体的工具：origin、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明)（轮询到真值，约 10 秒超时）、
+//   页面里总有 window.mvCtx（应用的 ctx，见 src/app.mjs 末尾的测试钩子）与 mvClearQueue()。
+// 工具：origin、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明, 时限毫秒 = 10000)（轮询到真值）、
 //   delay(ms)、shot(name)（设了环境变量 MV_SHOTS=目录 时截图存进去）、click(x, y)、tap(选择器)（真实鼠标点击元素中心）、
 //   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）。
+// 素材缓存：服务器的 /__fixture/<键> 把页面里现场录制的视频存进 tests/.last/fixtures（见 media-fixtures.mjs 的 webm），
+//   同样参数的素材只在第一次运行时按真实时间录制。
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -31,6 +44,7 @@ const MIME = {
   png: 'image/png',
   css: 'text/css',
 };
+const fixtures = new URL('./.last/fixtures/', import.meta.url);
 
 // 自动回答自绘确认框（src/ui/confirm.mjs 的 ctx.confirm）：在页面里执行它返回的代码（js(answerConfirm(true))），之后弹出的确认框
 // 立即按 answer 确认 / 取消；不给 answer 时用页面里的 window.answer（可以随时改）。问过的文字依次记在 window.asked（每次调用清空）。
@@ -40,16 +54,56 @@ export const answerConfirm = (answer) =>
   `const show=HTMLDialogElement.prototype.showModal;HTMLDialogElement.prototype.showModal=function(){show.call(this);if(this.id!=='confirmBox')return;` +
   `window.asked.push(this.querySelector('.cf-text').textContent);const a=window.answer;setTimeout(()=>this.querySelector(a?'.cf-ok':'.cf-cancel').click());};})()`;
 
-export async function browserTest(
-  { name = 'test', size = '800,900', autoplay = false, media = false, lang = 'zh-CN', open = true, serve = null } = {},
-  body,
-) {
+// 轮询到真值；check 抛出也算还没好。时限按真实时间算（默认约 10 秒）。
+export async function wait(check, what = '', ms = 10000) {
+  const until = Date.now() + ms;
+  let last;
+  for (;;) {
+    try {
+      last = await check();
+      if (last) return last;
+    } catch (e) {
+      last = e;
+    }
+    if (Date.now() > until) throw Error('Timed out: ' + what + ' ' + check + '; last: ' + last);
+    await delay(25);
+  }
+}
+
+// 素材缓存（/__fixture/<键>）：GET 取、PUT 存；写入先落临时文件再改名，并行的测试不会读到半个文件。
+async function fixture(req, res, key) {
+  if (!/^[\w.-]+$/.test(key)) throw Error();
+  if (req.method === 'PUT') {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    await mkdir(fixtures, { recursive: true });
+    const tmp = new URL(key + '.' + process.pid + '.tmp', fixtures);
+    await writeFile(tmp, Buffer.concat(chunks));
+    await rename(tmp, new URL(key, fixtures));
+    res.writeHead(204);
+    return res.end();
+  }
+  const data = await readFile(new URL(key, fixtures));
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
+  res.end(data);
+}
+
+export async function openBrowser({
+  name = 'test',
+  size = '800,900',
+  autoplay = false,
+  media = false,
+  lang = 'zh-CN',
+  open = true,
+  serve = null,
+} = {}) {
   const binary = process.argv[2];
   if (!binary) throw Error('Usage: node tests/<name>.browser.mjs <chrome-or-edge-executable>');
   const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-' + name + '-'));
   const server = createServer(async (req, res) => {
     try {
       const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
+      if (path.startsWith('__fixture/')) return await fixture(req, res, path.slice(10));
       if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
       let data = await readFile(new URL('../' + path, import.meta.url));
       if (serve) data = (await serve(path, data)) ?? data;
@@ -67,18 +121,15 @@ export async function browserTest(
     id = 0;
   const pending = new Map(),
     errors = [];
-  async function wait(check, what = '') {
-    let last;
-    for (let i = 0; i < 160; i++) {
-      try {
-        last = await check();
-        if (last) return last;
-      } catch (e) {
-        last = e;
-      }
-      await delay(60);
+  async function close() {
+    if (ws?.readyState === 1) {
+      ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
+      ws.close();
     }
-    throw Error('Timed out: ' + what + ' ' + check + '; last: ' + last);
+    server.close();
+    for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
+    if (chrome.exitCode === null) chrome.kill();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
   }
   try {
     // 浏览器先建出 DevToolsActivePort 再写内容：读到的端口不是数字（文件还没写完）就接着等，页面列表同样等到有页面为止。
@@ -139,27 +190,29 @@ export async function browserTest(
     await cdp('Runtime.enable');
     await cdp('Page.enable');
     await cdp('Page.addScriptToEvaluateOnNewDocument', {
-      source: `Object.defineProperty(navigator,'languages',{value:[${JSON.stringify(lang)}]});`,
+      source: `Object.defineProperty(navigator,'languages',{value:[${JSON.stringify(lang)}]});` + CTX_HOOK,
     });
-    if (media) {
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: CTX_HOOK });
-      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_FIXTURES });
-    }
+    if (media) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_FIXTURES });
     if (open) {
       await cdp('Page.navigate', { url: origin });
       await wait(() => js('document.readyState==="complete"&&!!document.querySelector("#reader")'), 'the app loads');
     }
-    const said = await body({ origin, cdp, js, wait, delay, shot, move, click, tap, key, errors });
-    assert.deepEqual(errors, [], 'No uncaught errors in the page');
-    console.log('PASS: ' + (said || name));
+    const pass = (said) => {
+      assert.deepEqual(errors, [], 'No uncaught errors in the page');
+      console.log('PASS: ' + (said || name));
+    };
+    return { origin, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, close };
+  } catch (e) {
+    await close();
+    throw e;
+  }
+}
+
+export async function browserTest(options, body) {
+  const t = await openBrowser(options);
+  try {
+    t.pass(await body(t));
   } finally {
-    if (ws?.readyState === 1) {
-      ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-      ws.close();
-    }
-    server.close();
-    for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-    if (chrome.exitCode === null) chrome.kill();
-    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+    await t.close();
   }
 }

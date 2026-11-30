@@ -108,6 +108,11 @@ export const fileOf = (p) => p.file ?? (p.src ? p.name.slice(p.src.length + 1) :
 export const shownName = (p) => (p.file != null ? (p.path ? p.path + '/' : '') + p.file : p.name);
 // 页的类型：'image' | 'video' | 'audio'（散图的页名可能带区分序号，按文件名判断）。
 export const pageKind = (p) => kindOf(fileOf(p)) ?? 'image';
+// 视频或音频（能放进播放器的类型）；能不能真的播放还要看页记录的探测结果，由播放器一侧判断（media 的 S.playable）。
+export const isAv = (kind) => kind === 'video' || kind === 'audio';
+export const isAvPage = (p) => isAv(pageKind(p));
+// 类型对应的图标名：音频 music、视频 film、图片 photo；各处的类型图标都取它。
+export const kindIcon = (kind) => (kind === 'audio' ? 'music' : kind === 'video' ? 'film' : 'photo');
 // 目录路径逐段自然比较（'' 为根）：父目录在其子目录之前。
 export function compareDirs(a, b) {
   if (a === b) return 0;

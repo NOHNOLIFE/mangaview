@@ -283,6 +283,7 @@ fileBar(ctx);
 pictureInPicture(ctx);
 installFrames(ctx);
 pbfImport(ctx);
+if (globalThis.__mvTest) globalThis.mvCtx = ctx; // 测试钩子：测试页先设 __mvTest（tests/media-fixtures.mjs 的 CTX_HOOK），装配完成后把 ctx 交给它
 
 await probeAll([...books.values()]);
 markProbed();

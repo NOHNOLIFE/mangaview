@@ -1,4 +1,5 @@
-// 通用 DOM 小工具：取元素与三个主要区域（正文、缩略图栏、书架页）、建元素 / 图标 / 图标按钮、浮动面板的淡出，
+// 通用 DOM 小工具：取元素与三个主要区域（正文、缩略图栏、书架页）、建元素 / 图标 / 图标按钮（make 建的 button 默认 type=button）、
+// 换图标与提示（setIcon / setLabel）、鼠标点击不夺焦点（keepFocus）、有没有打开的对话框（openDialog）、浮动面板的淡出，
 // 提示条（notice）、异步动作的统一出错提示（safe）、复制到剪贴板、长按进度环（holdRing）。
 import { t } from '../core/locale.mjs';
 export const $ = (id) => document.getElementById(id),
@@ -7,6 +8,7 @@ export const $ = (id) => document.getElementById(id),
   shelf = $('shelf');
 export function make(tag, className, text) {
   const el = document.createElement(tag);
+  if (tag === 'button') el.type = 'button'; // 表单里的提交按钮由调用方显式改成 submit
   if (className) el.className = className;
   if (text != null) el.textContent = text;
   return el;
@@ -22,13 +24,28 @@ export function icon(name) {
 }
 export function iconButton(name, label, action, className = '') {
   const el = make('button', 'icon-btn ' + className);
-  el.type = 'button';
   el.title = label;
   el.setAttribute('aria-label', label);
   el.append(icon(name));
   el.onclick = safe(action);
   return el;
 }
+// 换掉图标按钮的图标（icon / iconButton 建出来的 <use>）。
+export const setIcon = (el, name) => el.querySelector('use')?.setAttribute('href', '#i-' + name);
+// 提示与读屏名称一起换（title 与 aria-label），值没变不写。
+export function setLabel(el, text) {
+  if (el.title !== text) el.title = text;
+  if (el.getAttribute('aria-label') !== text) el.setAttribute('aria-label', text);
+}
+// 鼠标点击不夺键盘焦点（键盘照常能聚焦）：画中画、音频卡片上不该把焦点从正文抢走的按钮。返回 el。
+export function keepFocus(el) {
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') e.preventDefault();
+  });
+  return el;
+}
+// 当前打开着的对话框（没有为 null）：边缘呼出、全局快捷键据此让路。
+export const openDialog = () => document.querySelector('dialog[open]');
 // 长按进度环（长按 F / Enter 添加书签）：show 开始填充，done 显示完成后自动消失。
 export function holdRing() {
   const el = make('div', 'hold'),
