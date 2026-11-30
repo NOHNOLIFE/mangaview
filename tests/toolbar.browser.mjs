@@ -1,4 +1,4 @@
-// 顶部工具栏与底部总控栏（总控栏的布局与控件另见 controlbar.browser.mjs）：边缘悬停弹出、离开收起、设置项、换行布局与阅读键位。框架见 tests/harness.mjs。
+// 顶部工具栏与底部总控栏（总控栏的布局与控件另见 controlbar.browser.mjs）：边缘悬停弹出、离开收起、设置项、两行面板的布局与窄窗口收进「⋯」、阅读键位。框架见 tests/harness.mjs。
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,17 +48,18 @@ try {
   await settle('#bar');
   await settle('#barTitle');
   assert.equal(await geometry(), before, 'Panel overlays the reader without resizing it');
-  // 顶部居中的一行图标；书名行在其下方居中；收起文字但有悬停提示。
+  // 顶部居中的一块两行面板（BAR_H 高，离顶缘 BAR_GAP）：上行一排图标按钮（收起文字但有悬停提示），下行是名称区。
   const panel = await box('#bar'),
     view = await box('#reader');
-  assert.equal(panel.top, 8);
+  assert.equal(panel.top, 12);
   assert.ok(Math.abs(panel.x - view.x) <= 1, 'Toolbar is centred');
-  assert.ok(panel.height <= 60, 'One row: ' + panel.height);
+  assert.equal(panel.height, 108, 'Panel height is BAR_H');
   assert.equal(
     await js(
-      `new Set([...bar.querySelectorAll('.tb')].filter(b=>!b.hidden).map(b=>Math.round(b.getBoundingClientRect().top))).size`,
+      `new Set([...bar.querySelectorAll('.bar-tools > .tb')].filter(b=>!b.hidden).map(b=>Math.round(b.getBoundingClientRect().top))).size`,
     ),
     1,
+    'One row of tool buttons',
   );
   assert.deepEqual(
     await js(`['bookmarks','shelfmarks','settings'].map(a=>document.querySelector('#bar [data-act="'+a+'"]').hidden)`),
@@ -70,12 +71,29 @@ try {
     ),
     true,
   );
-  for (const id of ['bookTitle', 'bookMeta', 'barProgress'])
-    assert.ok(await js(`!bar.contains(${id})&&barTitle.contains(${id})`));
-  const heading = await box('#barTitle');
+  for (const id of ['bookTitle', 'bookMeta'])
+    assert.ok(
+      await js(`bar.contains(${id})&&barTitle.contains(${id})&&!bar.querySelector('.bar-tools').contains(${id})`),
+    );
   assert.ok(
-    heading.top >= panel.bottom && Math.abs(heading.x - view.x) <= 1 && heading.height < 50,
-    'Title row under the toolbar',
+    await js(`bar.contains(barProgress)&&!barTitle.contains(barProgress)`),
+    'Progress line belongs to the panel',
+  );
+  const heading = await box('#barTitle'),
+    tools = await box('.bar-tools');
+  assert.ok(
+    heading.top >= tools.bottom && heading.bottom <= panel.bottom && heading.height === 44 && tools.height === 44,
+    'Title row under the tool row, inside the panel: ' + JSON.stringify([tools, heading]),
+  );
+  assert.ok(
+    Math.abs(heading.left - panel.left - 9) <= 1 && Math.abs(panel.right - heading.right - 9) <= 1,
+    'Title row spans the panel',
+  );
+  assert.ok(tools.top < heading.top, 'Tools next to the window edge, title next to the page');
+  const progress = await box('.bar-progress');
+  assert.ok(
+    progress.height <= 3 && Math.abs(progress.bottom - (panel.bottom - 1)) <= 1 && progress.left >= panel.left,
+    'Progress is a thin line on the inside of the bottom edge: ' + JSON.stringify(progress),
   );
   // 点击工具栏不穿透到阅读区（点击正文会翻屏）。
   const scrolled = await js('reader.scrollTop'),
@@ -92,7 +110,7 @@ try {
   await wait(() => js('bar.classList.contains("leaving")'));
   await wait(() => js('bar.hidden'));
   assert.ok(Date.now() - left >= 400);
-  assert.equal(await js('getComputedStyle(barTitle).display'), 'none');
+  assert.equal(await js('barTitle.offsetParent'), null, 'The name area leaves with the panel');
   // 弹出后指针不经过面板直接移走也会收起。
   await move(5, 2);
   await wait(() => js('!bar.hidden'));
@@ -138,10 +156,28 @@ try {
   const named = await js(
     `(()=>{const r=barTitle.getBoundingClientRect(),a=bookTitle.getBoundingClientRect(),m=bookMeta.getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),row:Math.abs(a.bottom-m.bottom)<3&&a.right<=m.left,meta:bookMeta.textContent,dot:getComputedStyle(bookMeta,'::before').content,role:barTitle.getAttribute('role'),tab:barTitle.tabIndex};})()`,
   );
-  assert.ok(named.w >= 319 && named.h < 50 && named.row, 'One line, at least 320px wide: ' + JSON.stringify(named));
+  assert.ok(named.w >= 319 && named.h === 44 && named.row, 'One line, full panel width: ' + JSON.stringify(named));
   assert.match(named.meta, /^\d+ \/ 12 · \d+%$/, 'Current page / total · progress');
-  assert.deepEqual([named.dot, named.role, named.tab], ['"·"', 'button', 0]);
+  assert.deepEqual([named.role, named.tab], ['button', 0]);
   await shot('toolbar-name');
+  // 页码与进度在右端、书名在左：滚动时数字变化不推动书名（书名的左缘与宽度、进度的右缘都不变）。
+  {
+    const at = () =>
+      js(
+        `(()=>{const r=e=>{const b=e.getBoundingClientRect();return [b.left,b.right,b.width].join();};return {title:r(bookTitle),meta:r(bookMeta),text:bookMeta.textContent,end:bookMeta.getBoundingClientRect().right<=barTitle.getBoundingClientRect().right-15};})()`,
+      );
+    await js('reader.scrollTop=0');
+    await wait(() => js(`/^1 \\//.test(bookMeta.textContent)`));
+    const first = await at();
+    await js('reader.scrollTop=reader.scrollHeight');
+    await wait(() => js(`/^12 \\//.test(bookMeta.textContent)`));
+    const last = await at();
+    assert.notEqual(first.text, last.text);
+    assert.equal(last.title, first.title, 'Title does not move when the numbers change');
+    assert.equal(last.meta.split(',')[1], first.meta.split(',')[1], 'Meta keeps its right edge');
+    assert.ok(first.end, 'Meta at the right end');
+    await js('reader.scrollTop=400');
+  }
   // 名称区悬停或键盘聚焦：左侧书架图标变色并填满底色（提示可以点击），名称区、图标、书名的尺寸与位置都不变。
   {
     const look = () =>
@@ -326,26 +362,95 @@ try {
   await wait(() => js('!bar.hidden'));
   await js(`document.documentElement.style.setProperty('--top','40px')`);
   await settle('#bar');
-  assert.equal((await box('#bar')).top, 48);
+  assert.equal((await box('#bar')).top, 52);
   assert.equal((await box('#tab')).top, 48);
-  // 每个可见按钮都在面板内、面板和书名行都在窗口内；行首 / 行尾的分隔线隐藏。
+  // 任何宽度下面板高度都是 BAR_H、一行不换行不溢出；放不下时按固定顺序把次要按钮收进「⋯」（弹层里按钮带文字、点击照常工作），一组全被收起时分隔线不显示。
+  await js(`document.documentElement.style.removeProperty('--top')`);
+  const order = ['github', 'help', 'files', 'folder', 'fit', 'sort', 'refresh', 'shelfmarks', 'preview', 'full'];
   const fits = (w) =>
-    js(`(()=>{const b=bar.getBoundingClientRect(),t=barTitle.getBoundingClientRect(),items=[...bar.children].filter(e=>!e.hidden&&e.matches('.tb'));
-    const inside=items.every(e=>{const r=e.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom;});
-    const seps=[...bar.querySelectorAll('.sep')].every(s=>{let a=s.previousElementSibling,n=s.nextElementSibling;while(a?.hidden)a=a.previousElementSibling;while(n?.hidden)n=n.nextElementSibling;return (a.offsetTop===n.offsetTop)!==s.classList.contains('edge')&&(getComputedStyle(s).visibility==='hidden')===s.classList.contains('edge');});
-    return {inside,seps,rows:new Set(items.map(e=>e.offsetTop)).size,bar:b.left>=0&&b.right<=${w},title:t.left>=0&&t.right<=${w}&&t.top>=b.bottom,overflow:bar.scrollWidth<=bar.clientWidth&&barTitle.scrollWidth<=barTitle.clientWidth+1};})()`);
-  for (const w of [500, 360]) {
+    js(`(()=>{const b=bar.getBoundingClientRect(),t=barTitle.getBoundingClientRect(),row=bar.querySelector('.bar-tools'),more=row.querySelector('[data-id="more"]'),pop=bar.querySelector('.bar-more-pop');
+    const key=e=>e.dataset.act??e.dataset.id,rowItems=[...row.children].filter(e=>!e.hidden);
+    const inRow=rowItems.filter(e=>e.matches('.tb')&&e!==more),packed=[...pop.children].filter(e=>!e.hidden);
+    const inside=rowItems.every(e=>{const r=e.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom;});
+    const edge=rowItems[0].matches('.sep')||rowItems.at(-1).matches('.sep');
+    const twice=rowItems.some((e,i)=>e.matches('.sep')&&rowItems[i+1]?.matches('.sep'));
+    return {w:b.width,left:b.left,h:b.height,inside,edge,twice,rows:new Set(inRow.concat(more??[]).map(e=>e.offsetTop)).size,fit:b.left>=0&&b.right<=${w}&&t.left>=0&&t.right<=${w},
+      overflow:row.scrollWidth<=row.clientWidth&&barTitle.scrollWidth<=barTitle.clientWidth+1,
+      packed:packed.map(key).sort((a,b)=>${JSON.stringify(order)}.indexOf(a)-${JSON.stringify(order)}.indexOf(b)),stay:inRow.map(key),more:!!more,moreHidden:more?.hidden??null};})()`);
+  let collapsed = -1;
+  for (const w of [1400, 700, 500, 360]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 500, deviceScaleFactor: 1, mobile: false });
     await wait(() => js(`innerWidth===${w}`));
+    await wait(async () => (await fits(w)).overflow);
     await delay(100);
     const f = await fits(w);
     await shot('toolbar-' + w);
+    assert.equal(f.h, 108, 'Height is BAR_H at ' + w + 'px');
     assert.ok(
-      f.inside && f.seps && f.bar && f.title && f.overflow,
+      f.inside && !f.edge && !f.twice && f.fit && f.overflow,
       'Toolbar fits at ' + w + 'px: ' + JSON.stringify(f),
     );
-    assert.ok(f.rows > 1, 'Wraps at ' + w + 'px');
+    assert.equal(f.rows, 1, 'One row at ' + w + 'px');
+    // 收起的是 order 里排在前面的若干个（顺序固定），更窄时只会更多；书签、设置从不收起。
+    assert.deepEqual(
+      f.packed,
+      order.slice(0, f.packed.length),
+      'Collapse order at ' + w + 'px: ' + JSON.stringify(f.packed),
+    );
+    assert.ok(f.packed.length >= Math.max(collapsed, 0), 'Narrower collapses more');
+    collapsed = f.packed.length;
+    assert.ok(f.stay.includes('bookmarks') && f.stay.includes('settings'), 'Bookmarks and settings stay');
+    assert.equal(f.more && !f.moreHidden, collapsed > 0, '⋯ appears only when something is collapsed');
+    // 与总控栏同宽、同左缘（总控栏弹出后量）。
+    if (w === 1400 || w === 360) {
+      await move(w / 2, 497);
+      await wait(() => js('!controlbar.hidden'));
+      await settle('#controlbar');
+      const c = await box('#controlbar');
+      assert.ok(
+        Math.abs(c.width - f.w) <= 1 && Math.abs(c.left - f.left) <= 1,
+        'Same width and left edge as the control bar at ' + w + 'px: ' + JSON.stringify([c.width, c.left, f.w, f.left]),
+      );
+      await move(w / 2, 300);
+      await wait(() => js('controlbar.hidden'));
+      await move(w / 2, 5);
+      await wait(() => js('!bar.hidden'));
+    }
   }
+  assert.ok(collapsed > 3, 'At 360px several buttons are collapsed: ' + collapsed);
+  // 「⋯」悬停弹出（点按钮同样），点了里面的按钮照常执行并收起弹层。
+  {
+    const m = await box('#bar [data-id="more"]');
+    await move(m.x, m.y);
+    await wait(() => js('bar.querySelector(".bar-more-pop").matches(":popover-open")'));
+    await shot('toolbar-more');
+    assert.ok(
+      await js(
+        `[...bar.querySelectorAll('.bar-more-pop > .tb')].every(e=>{const s=e.querySelector('span');return getComputedStyle(s).clipPath==='none'&&s.getBoundingClientRect().width>8&&e.getBoundingClientRect().height===40;})`,
+      ),
+      'Collapsed buttons carry their text',
+    );
+    assert.ok(
+      await js('bar.querySelector(".bar-more-pop").contains(bar.querySelector("[data-act=help]"))'),
+      'Help is in the pop at 360px',
+    );
+    const hp = await box('#bar .bar-more-pop [data-act="help"]');
+    await move(hp.x, hp.y);
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, x: hp.x, y: hp.y });
+    await wait(() => js('help.open'), 'A collapsed button works from the pop');
+    await js('help.close()');
+    await wait(() => js('!bar.querySelector(".bar-more-pop").matches(":popover-open")'));
+  }
+  // 面板收起时「⋯」弹层同时收起。
+  {
+    const m = await box('#bar [data-id="more"]');
+    await move(m.x, m.y);
+    await wait(() => js('bar.querySelector(".bar-more-pop").matches(":popover-open")'));
+    await key('Escape', 'Escape');
+    await wait(() => js('!bar.querySelector(".bar-more-pop").matches(":popover-open")'));
+  }
+  await move(180, 250);
   // 窄窗口下总控栏不超出窗口（布局细节见 controlbar.browser.mjs）。
   await js(`document.documentElement.style.removeProperty('--top')`);
   await move(180, 250);
