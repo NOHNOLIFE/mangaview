@@ -106,7 +106,7 @@ await browserTest(
     // 点被折叠的项之外的项照常播放；从别处开始的 z2（有自己的区段）从区段起点开始，不读播放位置记忆。
     await js(`(()=>{const b=bookOf('Alpha');Q().play({book:b,page:b.pages.find(p=>p.name==='a2.wav')});})()`);
     await wait(() => js(`track()==='a2.wav'`), 'a2 again');
-    await js(`(()=>{const p=mvCtx.player.list().find(p=>p.page.name==='z2.wav');if(p)p.time=0.9;})()`);
+    await js(`(()=>{const b=bookOf('Zed');mvCtx.media.goto(b,b.pages.find(p=>p.name==='z2.wav'),0.9);})()`);
     await js(`(()=>{const b=bookOf('Zed');Q().play({book:b,page:b.pages.find(p=>p.name==='z2.wav')});})()`);
     await wait(() => js(`track()==='z2.wav'`), 'z2 again');
     await wait(async () => {

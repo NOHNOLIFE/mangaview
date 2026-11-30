@@ -191,7 +191,8 @@ export function install(ctx) {
   // ranges(book,page)：一个媒体内生效的区段（秒）；entries(list 的结果)：列表里的项（区段书签单独一项，按位置排序）；
   // face / named / where / name：书签格子的内容、名称、位置说明、名称文字（全屏书架书签、设置封面共用）。
   // edit(item,book,bm,after)：就地重命名（rename.mjs）；release(格子)：列表摘下格子时停止它的懒截图（snap.mjs）。
-  // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签与区段（media/marks.mjs，文件详情框也用它）。
+  // drawBar(进度条,book,page,时长,seek)：在一条进度条上画出该文件的全部书签与区段（media/marks.mjs，文件详情框也用它）；
+  // attachPlayer(ctx.player)：把进度条标记与「添加书签」按钮登记到播放器（media.mjs 建好 ctx.player 后调用）。
   // changed(book)：书签在别处（如 .pbf 导入，pbf.mjs）增改后，更新面板、书架书签列表和其他界面。
   // sectionable(book)：这本书的图片区段当前是否有效（只在文件名正序下，list.mjs）；sectionHint(book)：不可用时的原因与办法（一句话，可用时为空串），
   // 图片区段的各入口（添加区段书签、总控栏的图片折叠模式开关）悬停提示与点击提示都用它；canSection(播放器?)：此刻能不能添加区段书签（对象是图片且不是文件名正序时不能）。
@@ -211,6 +212,7 @@ export function install(ctx) {
     face: S.face,
     named: S.named,
     drawBar: (...a) => S.drawBar(...a),
+    attachPlayer: (player) => S.attachPlayer(player),
     where: S.where,
     name: S.name,
     edit: S.edit,

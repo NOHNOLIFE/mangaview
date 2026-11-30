@@ -7,9 +7,11 @@
 //   两个文件之间稍停（GAP），不与正文读图、播放抢硬盘。顺序从当前曲目附近开始向两边扩展（need 的 center）。
 // - 读不出时长的（打不开、超时、时长不是有限数）本次会话记为未知，不反复重试；播不了的（playable：页上记着播不了的、本次会话打不开的）不读。
 // - 读到的时长去抖后保存（当前书经 ctx.view.hooks.measured，别的书经 ctx.persist）。
+// - 打开文件读元数据的底层是 openmedia.mjs（悬停预览取帧共用）；别处顺手读到的时长经 noteDuration（ctx.media.noteDuration）记入页记录。
 // 接口（merge.mjs 用）：durations(ctx, {changed, playable?}) → {known(页) → 秒 | null, need([{book, page}], center), stop(), busy()}；
 // changed() 在读到一个时长（或确定读不出）之后调用。
 import { withTimeout } from '../core/async.mjs';
+import { openMedia } from './openmedia.mjs';
 import { pageKind } from '../core/model.mjs';
 import { limits } from '../reader/view.mjs';
 
@@ -20,47 +22,40 @@ const META = 15000, // 读元数据的上限（毫秒）
 // 时长已知（有限的正数）时为秒，否则为 null。
 const knownLength = (page) => (Number.isFinite(page?.d) && page.d > 0 ? page.d : null);
 
-// 只读元数据：不在文档里的静音元素，读完即释放。
+// 只读元数据：读完即释放（openmedia.mjs）。
 async function probe(file, kind) {
-  const el = document.createElement(kind === 'audio' ? 'audio' : 'video'),
-    url = URL.createObjectURL(file);
-  el.muted = true;
-  el.preload = 'metadata';
-  try {
-    await withTimeout(
-      new Promise((ok, no) => {
-        el.addEventListener('loadedmetadata', ok, { once: true });
-        el.addEventListener('error', () => no(el.error), { once: true });
-        el.src = url;
-      }),
-      META,
-    );
-    return Number.isFinite(el.duration) && el.duration > 0 ? Math.round(el.duration * 1000) / 1000 : null;
-  } finally {
-    el.removeAttribute('src');
-    el.load();
-    URL.revokeObjectURL(url);
-  }
+  const h = await openMedia(file, kind, { ms: META });
+  h.close();
+  return h.duration;
+}
+
+// 读到的时长去抖后保存（当前书经 ctx.view.hooks.measured，别的书经 ctx.persist）。
+const dirty = new Set();
+let saveTimer = 0;
+function save(ctx, book) {
+  dirty.add(book);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    for (const b of dirty)
+      if (ctx.books?.get?.(b.id) === b) {
+        if (b === ctx.current) ctx.view.hooks.measured();
+        else ctx.safe(ctx.persist)(b);
+      }
+    dirty.clear();
+  }, SAVE_AFTER);
+}
+// 别处打开文件时顺手读到的时长（悬停预览取帧等，ctx.media.noteDuration）：页上还没有时记下并保存；记下了返回 true。
+export function noteDuration(ctx, book, page, d) {
+  if (knownLength(page) != null || !(Number.isFinite(d) && d > 0)) return false;
+  page.d = d;
+  save(ctx, book);
+  return true;
 }
 
 export function durations(ctx, { changed = () => {}, playable = (page) => !page.bad } = {}) {
   const failed = new WeakSet(); // 本次会话读不出时长的页
   let queue = [],
     running = false;
-  const dirty = new Set();
-  let saveTimer = 0;
-  function save(book) {
-    dirty.add(book);
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      for (const b of dirty)
-        if (ctx.books?.get?.(b.id) === b) {
-          if (b === ctx.current) ctx.view.hooks.measured();
-          else ctx.safe(ctx.persist)(b);
-        }
-      dirty.clear();
-    }, SAVE_AFTER);
-  }
   async function read(book, page) {
     const have = knownLength(page);
     if (have != null || failed.has(page) || !playable(page)) return have;
@@ -78,7 +73,7 @@ export function durations(ctx, { changed = () => {}, playable = (page) => !page.
     if (d == null) failed.add(page);
     else {
       page.d = d;
-      save(book);
+      save(ctx, book);
     }
     return d;
   }

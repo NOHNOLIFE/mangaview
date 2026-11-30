@@ -1,10 +1,10 @@
 // 媒体与总控（reader/transport.mjs 的 ctx.transport）、文件栏、总控栏的衔接：
 // - 后台播放（press，用于点击画面 / 卡片、它自己的播放键、文件栏的播放键、空格）：只播放 / 暂停这个文件，不滚动、不跳转，不启动自动滚动；
-//   在阅读区点击的（from 'page'）同时落焦到它（track.mjs land，播不了的也落焦）；
+//   在阅读区点击的（from 'page'）同时落焦到它（readfocus.mjs land，播不了的也落焦）；
 //   开始播放时它成为当前曲目（p.by = 'user'）；它不在播放列表里时列表换成它所在的书（queue.mjs ensure），已在列表里的不改列表。
 //   自动滚动运行中：点的是自动滚动正在播的那个，则暂停它并停止自动滚动；是别的媒体（不是当前曲目），则停止自动滚动并后台播放它；
 //   是与自动滚动无关的当前曲目（漫画模式下，或混合模式尚未遇到媒体时）则只播放 / 暂停它，不影响自动滚动。
-//   新的曲目的画面显示在哪里按上一次的明确选择（track.mjs）；当前曲目只播放 / 暂停，显示位置不变（页内占位自己负责收回）。
+//   新的曲目的画面显示在哪里按上一次的明确选择（stage.mjs）；当前曲目只播放 / 暂停，显示位置不变（页内占位自己负责收回）。
 // - 自动滚动（三种模式的驱动器都在 reader/engine.mjs）与 W / S（reader/keys.mjs）经 ctx.media.run 播放、暂停媒体并查看它的状态
 //   （run.first：阅读焦点是能播放的媒体时为它的页；run.play(页, by)：by 为 'scroll' 自动滚动或 'walk' W / S；run.busy：有后台曲目在播放）；
 //   它们播放的媒体成为当前曲目，不读写播放列表；自动滚动的播完由它自己决定下一步（finished → ctx.engine.ended），
@@ -36,15 +36,28 @@ export function install(ctx, S) {
   // 三种模式都按它的步进与循环接着走，窗口在后台时也照样接续）；后台播放的（'user'）按播放列表接续（queue.mjs S.proceed），不滚动、不跳转。
   // 自动播放（'auto'）、W / S（'walk'）开始的播完即停。
   // 待接手的播放请求（queued：自动滚动要播放的页 {page,time,play,hop,by,fresh}，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
+  // 每本书里视频、音频页的序号（页的类型只按扩展名，页表不变就不变；页表换了或页数变了重取）：上一个 / 下一个媒体的可用判断随滚动反复问，
+  // 不必每次对全书的页判断类型（同 reader/autoscroll.mjs avOf）。
+  const avPages = new WeakMap();
+  function avOf(book) {
+    let c = avPages.get(book);
+    if (c?.pages !== book.pages || c.n !== book.pages.length) {
+      const idx = [];
+      book.pages.forEach((p, i) => isAvPage(p) && idx.push(i));
+      avPages.set(book, (c = { pages: book.pages, n: book.pages.length, idx }));
+    }
+    return c.idx;
+  }
   let queued = null,
     lastFinish = null;
   // 候选媒体（上一个 / 下一个媒体用）：当前书里能播放的媒体（S.playable），按当前页序；开着影音折叠模式且书里有媒体区段时，
   // 没有自己区段的媒体也跳过（withSec：S.sectionMap 的结果）。
   function candidates(book, withSec) {
     const out = [];
-    book.pages.forEach((pg, i) => {
+    for (const i of avOf(book)) {
+      const pg = book.pages[i];
       if (S.playable(pg) && (!withSec || withSec.get(pg.name)?.length)) out.push(i);
-    });
+    }
     return out;
   }
   function finished(p) {
@@ -280,7 +293,7 @@ export function install(ctx, S) {
     volIcon: () => S.volIcon(),
     step,
     canStep: (d) => (queueMode() ? ctx.media.queue.canStep(d) : target(d) != null),
-    hasMedia: (book) => !!book?.pages.some(isAvPage),
+    hasMedia: (book) => !!book && avOf(book).length > 0,
     // 有没有当前曲目（总控栏右区的禁用规则用）。
     hasTrack: () => !!S.track,
     run,

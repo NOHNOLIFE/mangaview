@@ -87,7 +87,7 @@ export function install(ctx, S) {
     if (r.seek != null) S.moveTo(p, r.seek, { snap: false, own: true });
     else if (r.done) {
       p.done = true;
-      S.forget(p.page, p);
+      S.forget(p.page);
       p.el.pause();
       S.remember(p, 0);
       S.render(p);
@@ -100,7 +100,7 @@ export function install(ctx, S) {
     const m = ctx.marks.mediaRanges(book);
     return [...m.values()].some((r) => r.length) ? m : null;
   };
-  // 进度条只显示区段书签范围时用的区段（shell.mjs paintBar、makeBar；p 可以只是 {book, page}）：不是这种进度条时为空数组。
+  // 进度条只显示区段书签范围时用的区段（seekbar.mjs paintBar、makeBar；p 可以只是 {book, page}）：不是这种进度条时为空数组。
   const secOf = (p) => (S.only && p?.book && p.page ? rangesOf(p) : []);
   // 从 from 定位到 to：进度条只显示区段书签范围时返回 {t: 范围内的目标（core/timeline.mjs snap）, k: 它所在的区段序号}，否则为 null。
   // 调用方写入时间前把 p.sec 设为 k、标为自己的定位（selfSeek），落在区段末尾时 sectionTick 照常接到下一段或播完。

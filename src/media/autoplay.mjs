@@ -1,12 +1,13 @@
 // 自动播放：
 // - 自动播放（设置里的「自动播放」，默认关闭）：未在自动滚动、混合 / 影音模式、没有任何媒体在播放（含后台播放的当前曲目）时，
-//   滚动停稳后阅读焦点（track.mjs）是视频就播放它（音频不自动开始；播不了的、手动暂停过、播完的在它中线离开视窗之前不再自动播放；
+//   滚动停稳后阅读焦点（readfocus.mjs）是视频就播放它（音频不自动开始；播不了的、手动暂停过、播完的在它中线离开视窗之前不再自动播放；
 //   不碰当前曲目）。启动或切书后，本窗口有过用户操作才自动播放，避免一打开就出声。
 // - 由自动播放开始的视频（p.by === 'auto'）与 W / S 落到媒体开始播放的（'walk'，reader/autoscroll.mjs）成为当前曲目，
 //   但中线离开视窗（全屏中的除外）或切书即暂停并取消（core/selection.mjs），播完不接续，不重建播放列表；
 //   用户手动接管（点它播放 / 暂停，driver.mjs press）后按后台播放对待。
 // - 翻屏对齐（driver.mjs 的 align，A / D / ← / →）与自动播放共用开关 S.autoplayOn（漫画模式、自动播放关闭时都不生效）。
 import { extend } from '../core/lang.mjs';
+import { toggle } from '../panels/settings.mjs';
 
 extend({
   mvAutoplay: ['Autoplay media', '自动播放', 'メディアを自動再生', '미디어 자동 재생'],
@@ -21,12 +22,11 @@ extend({
 const SETTLE = 300;
 
 export function install(ctx, S) {
-  const { main, get, put } = ctx,
+  const { main, get } = ctx,
     { players } = S;
   let armed = false;
   // 自动播放、W / S 开始、用户尚未接手的当前曲目：离开视窗、切书即取消。
   const passing = (p) => p?.by === 'auto' || p?.by === 'walk';
-  ctx.prefs.sync('autoplay');
   // 由自动播放开始、用户尚未接手的当前曲目离开视窗或切书：暂停并取消。
   function drop(p) {
     p.wantPlay = false;
@@ -40,6 +40,7 @@ export function install(ctx, S) {
       S.after({ type: 'view', inView: false, full: false });
     }
     for (const p of players.values()) {
+      if (!(p.wantPlay || p.userPaused || p.done)) continue; // 没有要清的标记就不读布局（滚动的每个事件都会来这里）
       if (p === S.track || S.full === p || S.inView(p)) continue;
       p.wantPlay = false;
       p.userPaused = false;
@@ -61,6 +62,7 @@ export function install(ctx, S) {
     'scroll',
     () => {
       watch();
+      if (!allowed()) return; // 没开自动播放就不排定时器
       clearTimeout(settleTimer);
       settleTimer = setTimeout(settled, SETTLE);
     },
@@ -82,14 +84,6 @@ export function install(ctx, S) {
   });
 
   // ---- 设置：自动播放（默认关闭，设置类偏好，跨窗口同步）。
-  ctx.settings.push({
-    id: 'autoplay',
-    group: 'reading',
-    label: 'mvAutoplay',
-    hint: 'mvAutoplayHint',
-    type: 'toggle',
-    get: () => get('autoplay', false) === true,
-    set: (v) => put('autoplay', v),
-  });
+  toggle(ctx, { id: 'autoplay', group: 'reading', label: 'mvAutoplay', hint: 'mvAutoplayHint', def: false });
   S.autoplayOn = allowed;
 }
