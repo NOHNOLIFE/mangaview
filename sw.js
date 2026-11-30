@@ -43,6 +43,7 @@ const shell = [
     'src/marks/bookmarks.mjs',
     'src/marks/dock.mjs',
     'src/marks/list.mjs',
+    'src/marks/listview.mjs',
     'src/marks/names.mjs',
     'src/marks/pagemarks.mjs',
     'src/marks/panel.mjs',

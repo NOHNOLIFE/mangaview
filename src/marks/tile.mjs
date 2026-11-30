@@ -2,6 +2,7 @@ import { isMedia, key, endKey, pageOf } from './list.mjs';
 import { nameStrip, fileStrip } from '../media/art.mjs';
 import { midName } from '../reader/view.mjs';
 import { shownName, stem } from '../core/model.mjs';
+import { setLabel } from '../ui/dom.mjs';
 // 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名条、书签名与类型角标、区段标记）、
 // 区段的起点与区段书签两项、成对高亮、显示比例，以及列表复用格子用的内容签名（tileSig）。列表只为可见范围建格子（ui/vgrid.mjs）。
 // 折叠块（三个书签列表共用）：所在页被折叠的书签（hides），同一本书里连续的一串在列表里合成一项（list.mjs 的 folds），
@@ -77,9 +78,7 @@ export function install(ctx, S) {
   // 列表滚动时每格少建两个图标（svg use），快速滚动不掉帧。
   function button(cls, label, action) {
     const b = make('button', 'icon-btn ' + cls);
-    b.type = 'button';
-    b.title = label;
-    b.setAttribute('aria-label', label);
+    setLabel(b, label);
     b.onclick = ctx.safe(action);
     return b;
   }
@@ -131,19 +130,28 @@ export function install(ctx, S) {
     set.apply = (el) => el.classList.toggle('mate', !!hot && el.dataset.id === hot);
     return set;
   }
+  // 列表里的一项（元素 el 或它里面的元素）→ {item, book, bm, id, end, gone}：书架书签栏的项在各书的分组（.sm-book）里，书签面板的是当前书；
+  // end：区段书签那一项（折叠块是这一串第一个书签的那一项）；gone：所在页已不存在；不在项里为 null，书签已不存在时 bm 为空。
+  // 书签列表里的点击、F2 重命名、文件详情框都经它找到书与书签。
+  function itemOf(el) {
+    const item = el.closest?.('.bm-item,.bm-fold');
+    if (!item) return null;
+    const group = item.closest('.sm-book'),
+      book = group ? ctx.books.get(group.dataset.book) : ctx.current,
+      bm = book?.bookmarks?.find((b) => b.id === item.dataset.id);
+    return { item, book, bm, id: item.dataset.id, end: 'end' in item.dataset, gone: item.classList.contains('gone') };
+  }
   // 列表（书签面板、书架书签栏）：区段两项的成对高亮；视频、音频书签悬停 / 聚焦时显示文件详情框（filecard.mjs），区段书签那一项是区段书签那一端。
   // opts 原样交给 fileCard.attach（如 ready：浮出的面板淡入完成后才弹）。返回成对高亮的 set（见 mates）。
   function cards(box, opts) {
     const mate = mates(box);
-    ctx.fileCard?.attach(
+    ctx.fileCard.attach(
       box,
       (target) => {
-        const item = target.closest('.bm-item');
-        if (!item || !box.contains(item)) return null;
-        const group = item.closest('.sm-book'),
-          book = group ? ctx.books.get(group.dataset.book) : ctx.current,
-          bm = book?.bookmarks?.find((b) => b.id === item.dataset.id),
-          end = !!bm?.end && 'end' in item.dataset,
+        const it = itemOf(target);
+        if (!it?.bm || !it.item.classList.contains('bm-item') || !box.contains(it.item)) return null;
+        const { item, book, bm } = it,
+          end = it.end && !!bm.end,
           m = end ? bm.end : bm;
         if (!isMedia(m)) return null;
         const page = book.pages.find((p) => p.name === m.name);
@@ -174,12 +182,10 @@ export function install(ctx, S) {
       pages = [...new Set(run.map(pageOf))].slice(0, 3),
       el = make(cls.startsWith('ov-') ? 'div' : 'button', cls),
       label = fmt('bmFolded', { n });
-    if (el.tagName === 'BUTTON') el.type = 'button';
     el.dataset.id = first.x.bm.id;
     if (first.end) el.dataset.end = '';
     el.dataset.fold = String(n);
-    el.title = label;
-    el.setAttribute('aria-label', label);
+    setLabel(el, label);
     el.append(ctx.fold.tile(book, pages, { n, caption, label }));
     return el;
   }
@@ -190,5 +196,5 @@ export function install(ctx, S) {
       run.map((e) => [e.x.bm.id, e.end, pageOf(e)]),
       fmt('bmFolded', { n: run.length }),
     ]);
-  Object.assign(S, { tile, tileSig, face, named, mates, cards, ratio, hides, foldItem, foldSig });
+  Object.assign(S, { tile, tileSig, face, named, cards, itemOf, ratio, hides, foldItem, foldSig });
 }

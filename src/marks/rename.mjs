@@ -58,16 +58,13 @@ export function install(ctx, S) {
     if (commit) ctx.safe(S.rename)(s.book, s.bm, value).finally(done);
     else done();
   }
-  // 从列表项找到它的书和书签（书架书签栏的项在各书的分组里，书签面板的是当前书）。
   function editItem(item) {
-    const group = item.closest('.sm-book'),
-      book = group ? ctx.books.get(group.dataset.book) : ctx.current,
-      bm = book?.bookmarks.find((b) => b.id === item.dataset.id);
-    edit(item, book, bm);
+    const it = S.itemOf(item);
+    edit(item, it?.book, it?.bm);
   }
   // F2：重命名选中的书签。书签面板开着时是其中悬停 / 聚焦的项（没有则是离阅读位置最近的一项），否则是书架书签栏里的。
   function selected() {
-    for (const box of [S.panel.hidden ? null : S.panel, S.dock?.hidden ? null : S.dock]) {
+    for (const box of [S.panel.hidden ? null : S.panel, S.dock.hidden ? null : S.dock]) {
       if (!box) continue;
       const item =
         box.querySelector('.bm-item:hover') ??
