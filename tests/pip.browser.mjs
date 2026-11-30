@@ -174,7 +174,7 @@ try {
   await wait(async () => !(await isOpen()), 'pressing again closes it');
   await wait(async () => !(await pipLook()).pressed, 'entry released');
 
-  // ---- 音频卡片上的同一个按钮（书签、区段、画中画三个直接显示）：它成为当前曲目、开始播放，画面搬进窗口。
+  // ---- 音频卡片上的同一个按钮（书签、标记范围、画中画三个直接显示）：它成为当前曲目、开始播放，画面搬进窗口。
   assert.ok(await js(`toPage('02 song.wav')`));
   assert.deepEqual(
     await js(

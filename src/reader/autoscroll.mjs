@@ -95,7 +95,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     eager = false;
     shifted = false;
     leave = null;
-    if (play) run().play(page, by, true); // 新落到的：有折叠规则时从头（或第一个区段）开始
+    if (play) run().play(page, by, true); // 新落到的：有折叠规则时从头（带时间范围的从范围的起点）开始
   }
   // 从停着的第 i 页接着走：紧挨的停靠媒体（影音模式：方向上的下一个停靠媒体）就滑过去，否则从这里滚出去（离开它的页之前不吸回）。
   function depart(geo, i, now) {

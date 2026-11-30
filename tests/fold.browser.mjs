@@ -1,7 +1,7 @@
 // 折叠（reader/fold.mjs、规则 core/fold.mjs、排版 reader/view.mjs）：图片 / 影音模式把要跳过的页折成一行折叠行（上下留白、没有背景，
 // 小图、「+N」、悬停显示强调色的「退出图片模式 / 退出影音模式」胶囊按钮，文字随模式），缩略图栏里连续被折叠的页合成一个折叠块（小图叠放、「×N」）；
 // 进入 / 退出 / 切换折叠即停止自动滚动；跳到被折叠的页落在折叠行上；规则变化后阅读位置不变、视野内有过渡；上一本 / 下一本与开始自动滚动只在符合的书之间
-// （其余的书都被整本折叠时按模式提示 / 确认）；已移除的两个折叠模式开关不再存在；超长的书窗口化时折叠行的位置与书坐标一致。
+// （其余的书都被整本折叠时按模式提示 / 确认）；折叠只由滚动模式决定（没有另外的折叠开关与偏好）；超长的书窗口化时折叠行的位置与书坐标一致。
 // 独立临时配置 + OPFS 里现场生成的测试图与媒体（tests/media-fixtures.mjs），不碰任何真实数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -21,7 +21,7 @@ await browserTest(
       () => js('document.readyState==="complete"&&!!window.mvCtx&&document.querySelector("#empty")?.hidden===false'),
       'reloaded',
     );
-    // 折叠只由滚动模式决定：两个折叠模式开关（偏好、setter、getter）已不存在。
+    // 折叠只由滚动模式决定：旧的两个折叠开关（偏好、setter、getter）不存在。
     assert.deepEqual(
       await js(
         `import('./src/core/prefs.mjs').then(m=>[mvCtx.transport.setSectionsImage,mvCtx.transport.setSectionsMedia,mvCtx.transport.sectionsImage,mvCtx.transport.sectionsMedia,m.prefs.has('sectionsImage'),m.prefs.has('sectionsMedia'),m.prefs.has('playMode')])`,

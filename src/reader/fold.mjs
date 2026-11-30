@@ -8,7 +8,7 @@
 // - 折叠行：上下各留 FOLD_PAD 的外边距（core/fold.mjs，经 --fold-pad 交给 fold.css），没有背景与边线；一行紧凑的小图，不换行，放不下的显示「+N」。
 //   图片用缩略图缓存（小图的读取队列，imagequeue.mjs imageJob），视频用 ctx.frames 的可见档，音频用它的图（ctx.mediaTile）；
 //   只为可见的行、且只为一行放得下的数量读图，宽度变了才重建。
-//   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示强调色的「退出折叠」胶囊按钮（图标 + 文字），点击即 exit()（按钮文字随模式：退出图片模式 / 退出影音模式）。
+//   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示强调色的退出胶囊按钮（图标 + 文字，随模式写「退出图片模式」「退出影音模式」），点击即 exit()。
 // - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.onRow：view.place 与 ctx.motion.to 都经它），不改模式。
 // - 折叠块（tile）：缩略图栏（view.mjs 的 .fold-slot）、全屏缩略图（overview-pages.mjs）、书签列表里代表「一段连续被折叠的内容」的一格：
 //   一叠错开的小图（最多 3 张）+ 右下角的「×N」，带说明（caption）时下方另有「已折叠」字样；提示为「已折叠 N 个文件」。
@@ -27,7 +27,7 @@
 // - text('exit' | 'none' | 'others' | 'all')：按当前滚动模式的文案（图片模式说「退出图片模式」，影音模式说「退出影音模式」），退出按钮、提示、确认框都用它。
 // - next(d, 书?)：阅读列表里该书（默认当前书）之后（d = 1）/ 之前（-1）第一本 fits 的书，首尾循环，不含它自己；没有为 null。
 //   上一本 / 下一本（session.mjs step）与开始自动滚动（transport.mjs start）用它。
-// - exit()：退出折叠：停止自动滚动，滚动模式切回混合；阅读位置不变。
+// - exit()：停止自动滚动，滚动模式切回混合（折叠随之解除）；阅读位置不变。
 import { extend } from '../core/lang.mjs';
 import { pageKind, at, kindIcon } from '../core/model.mjs';
 import { stepWhere } from '../core/reading.mjs';

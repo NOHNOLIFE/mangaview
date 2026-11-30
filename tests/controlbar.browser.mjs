@@ -744,7 +744,7 @@ try {
     );
     await shot('controlbar-' + w);
     if (!n || w < 300) continue; // 更窄时收起的按钮比窗口还宽，弹出层放不下一排
-    // 「⋯」悬停即展开（不用点），紧贴在按钮正上方（与折叠模式、速率的小面板同一种定位），移开收起。
+    // 「⋯」悬停即展开（不用点），紧贴在按钮正上方（与速率的小面板同一种定位），移开收起。
     const more = `document.querySelector('#controlbar [data-id="more"]').popoverTargetElement`;
     const [mx, my] = await center('#controlbar [data-id="more"]');
     await move(mx, my);
@@ -947,7 +947,7 @@ try {
   await hover('nextBook');
   assert.equal(await peek(), null, 'Not at once: the pointer has to rest');
   await wait(async () => (await peek())?.name === nextTitle, 'the book card of the next book');
-  // 框排在整块总控栏的上方，不盖住文件行（书签、区段、封面按钮）。
+  // 框排在整块总控栏的上方，不盖住文件行（书签、标记范围、封面按钮）。
   const top = await js('controlbar.getBoundingClientRect().top');
   assert.ok((await peek()).bottom <= top, 'The card is above the whole control bar: ' + [(await peek()).bottom, top]);
   assert.equal((await peek()).note, '', 'No note without a shelf filter');

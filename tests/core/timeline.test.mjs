@@ -36,7 +36,7 @@ test('a whole file is one span; unknown durations give an empty axis', () => {
   assert.equal(toAxis(EMPTY, B, p1, 3), null);
 });
 
-test('sections of one file: the same mapping as the old section time line', () => {
+test('time ranges of one file: spans keep their order and map to actual times', () => {
   const tl = ofRanges(B, p1, [
     { a: 10, b: 20 },
     { a: 50, b: 55 },
@@ -110,7 +110,7 @@ test('preview slots: at most about 100 per axis, at least one second wide', () =
   assert.ok(ks.size <= 100);
 });
 
-test('seeking outside the spans of a file lands inside them (sections)', () => {
+test('seeking outside the spans of a file lands inside them (time ranges)', () => {
   const tl = ofRanges(B, p1, [
       { a: 10, b: 20 },
       { a: 50, b: 55 },

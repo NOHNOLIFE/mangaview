@@ -62,7 +62,7 @@ export function slideStep(y, v, to, dt) {
 export const slideDone = (y, v, to) => y === to && v === 0;
 
 // ---- 下一步
-// 停靠点与区段端点离当前中线不到 EPS 像素即视为已到达。
+// 停靠点离当前中线不到 EPS 像素即视为已到达。
 export const EPS = 1;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // 媒体停靠点 {i, at, top, bottom}：at 是媒体页的中线夹在 [lo, hi] 内（书首、书尾的媒体无法真正居中，到滚动的尽头即算到达），

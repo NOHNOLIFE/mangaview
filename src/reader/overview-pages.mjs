@@ -250,7 +250,7 @@ export function install(ctx, { sheet }) {
         page = b.pages[i];
       let node = nodes.get(i);
       if (!node && it.fold) {
-        // 折叠块：小图、「×N」与「已折叠」由 ctx.fold.tile 画，没有书签角标、区段描边与页码。
+        // 折叠块：小图、「×N」与「已折叠」由 ctx.fold.tile 画，没有书签角标与页码。
         node = make('div', 'ov-item fold');
         node.dataset.i = i;
         node.setAttribute('role', 'option');

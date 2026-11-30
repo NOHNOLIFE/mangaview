@@ -180,7 +180,7 @@ body:has(> .pip) {
   transition: opacity 0.12s;
 }
 /* 标题行与播放行是与文件栏共用的组件（trackbar.mjs，共同样式在 trackbar.css）：文件名在正中，过长时向左让出、不压右端的按钮；
-   右端是「添加书签」「添加区段书签」与「固定」，比按钮行的按钮小一号。 */
+   右端是「添加书签」「标记范围」与「固定」，比按钮行的按钮小一号。 */
 .pip-head {
   height: calc(24px + var(--pip-pad));
   padding: var(--pip-pad) var(--pip-pad) 0;
@@ -216,9 +216,9 @@ body:has(> .pip) {
   height: 32px;
   border-radius: 8px;
 }
-/* 按钮行：三列网格，中组（上一个、下一个、循环范围、影音折叠模式、合并进度条、音量）在行内居中，右组（过滤、整理书籍顺序、整理文件顺序、收藏列表）贴右；
+/* 按钮行：三列网格，中组（上一个、下一个、循环范围、合并进度条、音量）在行内居中，右组（筛选、整理书的顺序、整理文件顺序、收藏列表）贴右；
    「全部隐藏」时（.end-in-side）右组在播放列表这一栏的底部一行（piplist.css .pip-side-foot），按钮行只有中组。
-   窄时（放不下居中的排法：中组 6 个、右组 4 个按钮约 500px 以下，默认的 480px 宽即是如此，右组不在这里时约 340px 以下）改为一行从左排起、右组仍贴右，按钮等分缩小。 */
+   窄时（放不下居中的排法：中组 5 个、右组 4 个按钮约 500px 以下，默认的 480px 宽即是如此，右组不在这里时约 340px 以下）改为一行从左排起、右组仍贴右，按钮等分缩小。 */
 .pip-tools {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -284,7 +284,7 @@ body:has(> .pip) {
 .pip .icon-btn[aria-pressed='true'] {
   color: var(--accent);
 }
-/* 过滤的二级按钮（悬停 / 聚焦 / 点击「过滤」在它正上方弹出，ui/hoverpop.mjs）。 */
+/* 筛选的二级按钮（悬停 / 聚焦 / 点击「筛选」在它正上方弹出，ui/hoverpop.mjs）。 */
 .pip-pop {
   padding: 4px;
 }
