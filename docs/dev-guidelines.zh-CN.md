@@ -226,7 +226,6 @@
     - `media.css`：进度条上的书签标记、缩略图里的占位、提示浮层（主窗口与画中画共用，亮色）的样式。
     - `media.mjs`：播放器入口：建立子模块共享的 `S`、按顺序装配子模块，对外提供 `ctx.media`、`ctx.player` 和正文的 `ctx.view.hooks.media`。
     - `merge.mjs`：合并进度条（`ctx.media.merge`）：按生效的播放列表拼装（`core/stitch.mjs`），曲目所在的段（`timelineOf`）与跨文件定位（`seek`），读时长的时机与进度，单文件循环改为循环当前合并段，段内预备下一项的播放器（无缝接续）；偏好 `'playMerge'`。
-    - `openmedia.mjs`：隐藏媒体元素的共用底层：`openMedia`（对象 URL 挂到不在文档里的静音元素、限时、可取消、读到时长、幂等关闭）与 `until` / `limit`；读时长（`durations.mjs`）与悬停预览取帧（`peek.mjs`）用。
     - `peek.mjs`：进度条的悬停预览：视频是该时间点的画面（独立的隐藏 `<video>` 取帧，按档缓存、一次一个定位），音频是它的图与字幕，带时间。
     - `pip.mjs`：画中画窗口（`ctx.pip`）：入口（文件栏标题行、音频卡片的按钮与 Z 键，媒体上的中键动作 `play`）、打开与关闭、关闭时收回画面、窗口尺寸的记忆（位置靠浏览器的缓存，见文件开头）。
     - `pipfav.css`：画中画面板收藏列表菜单的样式。
@@ -361,6 +360,7 @@
     - `icons.mjs`：往 sprite 登记图标（`addIcons`）。
     - `middle.mjs`：媒体上的中键（`middle`：视频、音频上按中键在画中画里打开并播放，不触发中键自动滚动；阅读区、缩略图栏、全屏缩略图共用）。
     - `names.mjs`：名称的显示：`midName`（单行、省略中间）、`midLines` / `fitLines`（最多几行、省略中间）、`fileName`（文件栏与画中画标题行共用的可点击定位的文件名）。
+    - `openmedia.mjs`：隐藏媒体元素的共用底层：`openMedia`（对象 URL 挂到不在文档里的静音元素、限时、可取消、读到时长、幂等关闭）与 `until` / `limit`；读时长（`media/durations.mjs`）、悬停预览取帧（`media/peek.mjs`）与视频截帧（`reader/grab.mjs`）用。
     - `peeker.mjs`：悬停浮出的状态机（`peeker`：显示前短暂停留、收起时稍等、`busy` 时不收起；画中画的功能栏与播放列表用）。
     - `presetmenu.css`：预设菜单内部的样式（`.pp-*`；弹出层的盒子由宿主给：书架的 `.menu-pop`、画中画的 `.pip-menu`）。
     - `presetmenu.mjs`：预设菜单与按钮状态（搜索预设、书架预设、画中画的收藏列表共用）：应用并停留、「已修改」、用当前内容更新，头部一行的保存、空白预设、退出预设（纯图标），改名、删除、搜索（预设多于 6 个时）；宿主可换定位、键盘操作模式与文案；`anchor` 把弹出层放在按钮下方。

@@ -11,7 +11,7 @@
 // 接口（merge.mjs 用）：durations(ctx, {changed, playable?}) → {known(页) → 秒 | null, need([{book, page}], center), stop(), busy()}；
 // changed() 在读到一个时长（或确定读不出）之后调用。
 import { withTimeout } from '../core/async.mjs';
-import { openMedia } from './openmedia.mjs';
+import { openMedia } from '../ui/openmedia.mjs';
 import { pageKind } from '../core/model.mjs';
 import { limits } from '../reader/limits.mjs';
 
