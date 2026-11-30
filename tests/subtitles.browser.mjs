@@ -1,120 +1,30 @@
 // 外挂字幕的端到端测试：匹配、随时间显示、开关、多字幕选择、音频、散图图集、刷新后新增字幕、不重复读文件、备份。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 现场生成，字幕在测试页里现场构造（含一份 GBK 编码的），不使用任何真实文件。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { MEDIA_FIXTURES, CTX_HOOK } from './media-fixtures.mjs';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/subtitles.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-subs-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-// 自动播放由应用自己的规则（有过用户操作才自动播放）判断，这里关掉浏览器的出声拦截，结果才确定。
-const chrome = launch(binary, profile, { autoplay: true });
-let ws,
-  id = 0;
-const pending = new Map(),
-  errors = [];
-async function wait(check, what = '') {
-  let last;
-  for (let i = 0; i < 160; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(60);
-  }
-  throw Error('Timed out: ' + what + ' ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+
+const t = await openBrowser({ name: 'subtitles', autoplay: true, media: true, lang: 'en-US', open: false });
+const { cdp, js, wait, delay, shot, tap, errors, origin } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
   const key = async (key, code, vk, opts = {}) => {
     const text = key.length === 1 ? key : undefined;
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, text, ...opts });
     if (!opts.hold) await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
   };
   const up = (key, code, vk) => cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
-  const click = async (x, y) => {
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    for (const type of ['mousePressed', 'mouseReleased'])
-      await cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, x, y });
-  };
   const center = async (sel) =>
     js(
       `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
     );
-  const tap = async (sel) => {
-    const [x, y] = await center(sel);
-    await click(x, y);
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
   // 记下读取了哪些字幕文件的内容（arrayBuffer）和元数据（getFile）：验证一个字幕文件只读一次内容。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});${CTX_HOOK}
-    window.subReads=[];window.subStats=[];const isSub=n=>/\\.(srt|vtt|ass|ssa|lrc)$/i.test(n||'');
+    source: `window.subReads=[];window.subStats=[];const isSub=n=>/\\.(srt|vtt|ass|ssa|lrc)$/i.test(n||'');
     const ab=Blob.prototype.arrayBuffer;Blob.prototype.arrayBuffer=function(){if(isSub(this.name))subReads.push(this.name);return ab.call(this);};
     const gf=FileSystemFileHandle.prototype.getFile;FileSystemFileHandle.prototype.getFile=function(){if(isSub(this.name))subStats.push(this.name);return gf.call(this);};`,
   });
   await cdp('Page.navigate', { url: origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
-  await js(MEDIA_FIXTURES);
   const helpers = `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
     window.el=name=>node(name)?.querySelector('video,audio');
@@ -480,18 +390,9 @@ try {
     ),
     'Handles kept for the loose subtitles',
   );
-
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: subtitle matching on scan (not pages, nothing read), video overlay at the bottom following time (seek, playback), tags stripped, 3-line limit, menu for several subtitles (choice saved per media, GBK decoded), global on/off, audio card (no bars while a subtitle shows), button in the control bar for the shown media, disabled without subtitles, read once and cached across unload, refresh adds/removes subtitles, loose atlas pairing with stored handles and subtitles added later, backup export/import, subtitles through the add dialog (folder, files with media, added later) and drops',
+  t.pass(
+    'subtitle matching on scan (not pages, nothing read), video overlay at the bottom following time (seek, playback), tags stripped, 3-line limit, menu for several subtitles (choice saved per media, GBK decoded), global on/off, audio card (no bars while a subtitle shows), button in the control bar for the shown media, disabled without subtitles, read once and cached across unload, refresh adds/removes subtitles, loose atlas pairing with stored handles and subtitles added later, backup export/import, subtitles through the add dialog (folder, files with media, added later) and drops',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }

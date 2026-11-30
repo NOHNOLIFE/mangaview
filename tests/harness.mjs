@@ -20,9 +20,9 @@
 //   }
 // 选项：name（临时目录前缀）；size（窗口 '宽,高'，默认 800,900）；autoplay（关掉浏览器的自动播放拦截，媒体测试用）；
 //   media（注入 tests/media-fixtures.mjs 的 mvMedia）；lang（navigator.languages，默认 zh-CN）；
-//   open（是否自动打开应用首页，默认 true）；serve(path, data) → data（改写服务器返回的文件，如模拟新版本）。lang 也可以是数组（多个首选语言）。
+//   open（是否自动打开应用首页，默认 true）；serve(path, data) → data（改写服务器返回的文件，如模拟新版本；文件不存在时 data 为 null，返回内容就造出一个页面，如不运行应用的同源空白页）。lang 也可以是数组（多个首选语言）。
 //   页面里总有 window.mvCtx（应用的 ctx，见 src/app.mjs 末尾的测试钩子）与 mvClearQueue()。
-// 工具：origin、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明, 时限毫秒 = 10000)（轮询到真值）、
+// 工具：origin、port（浏览器的远程调试端口，要连画中画窗口等别的页面目标时用）、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明, 时限毫秒 = 10000)（轮询到真值）、
 //   delay(ms)、shot(name)（设了环境变量 MV_SHOTS=目录 时截图存进去）、click(x, y)、tap(选择器)（真实鼠标点击元素中心）、
 //   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）、
 //   reopen()（真正关闭当前标签页、在新标签页里继续，旧页面不会留在后退缓存里；重新装好初始化脚本，不自动打开首页）。
@@ -106,9 +106,10 @@ export async function openBrowser({
       const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
       if (path.startsWith('__fixture/')) return await fixture(req, res, path.slice(10));
       if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-      let data = await readFile(new URL('../' + path, import.meta.url));
+      let data = await readFile(new URL('../' + path, import.meta.url)).catch(() => null);
       if (serve) data = (await serve(path, data)) ?? data;
-      res.writeHead(200, { 'Content-Type': MIME[path.split('.').pop()], 'Cache-Control': 'no-cache' });
+      if (data === null) throw Error();
+      res.writeHead(200, { 'Content-Type': MIME[path.split('.').pop()] ?? 'text/html', 'Cache-Control': 'no-cache' });
       res.end(data);
     } catch {
       res.writeHead(404);
@@ -217,7 +218,7 @@ export async function openBrowser({
       await attach(target);
       await setup();
     };
-    return { origin, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, reopen, close };
+    return { origin, port, cdp, js, wait, delay, shot, move, click, tap, key, errors, pass, reopen, close };
   } catch (e) {
     await close();
     throw e;

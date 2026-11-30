@@ -1,86 +1,10 @@
-// 读图队列：某些文件的读取挂起（浏览器偶发）时不能卡住整个队列。框架同 tests/browser.mjs。
+// 读图队列：某些文件的读取挂起（浏览器偶发）时不能卡住整个队列。框架见 tests/harness.mjs。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/queue.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-queue-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    let data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile);
-let ws,
-  id = 0,
-  cdp;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(75);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+
+const t = await openBrowser({ name: 'queue', open: false });
+const { cdp, js, wait, delay, origin } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  async function attach(page) {
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-    ws.onmessage = ({ data }) => {
-      const m = JSON.parse(data);
-      if (m.id) {
-        const p = pending.get(m.id);
-        pending.delete(m.id);
-        if (m.error) p.reject(Error(m.error.message));
-        else p.resolve(m.result);
-      }
-      if (m.method === 'Runtime.exceptionThrown')
-        errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    };
-  }
-  await attach(target);
-  cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   // 模拟浏览器的文件读取卡死：window.hang 为真时，名字以 h 开头的文件 getFile 永不返回；
   // window.bad 里的句柄（模拟整体失效的已保存句柄）的一切操作都永不返回，同一文件夹新取得的句柄正常。
   // 另外，sessionStorage.badNames 里列出名字的句柄，凡是从存档里读出来的（不是本次会话新取得的）都算失效：模拟浏览器更新后旧句柄整体作废。
@@ -217,17 +141,9 @@ try {
   await wait(() => shown('a'));
   await go('k');
   await wait(() => shown('k'));
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: a stalled read never blocks the image queue: switching books frees the slots, a read that times out shows as failed with the unavailable hint, and the page is read again when revisited; a stuck saved folder handle times out everywhere (reading, refresh, matching), counts as not found, and re-adding the same folder reconnects the original record with its bookmarks; handles voided by a browser update are detected at startup within seconds, the hint names the update, and one restore reconnects folders and loose images without adding books',
+  t.pass(
+    'a stalled read never blocks the image queue: switching books frees the slots, a read that times out shows as failed with the unavailable hint, and the page is read again when revisited; a stuck saved folder handle times out everywhere (reading, refresh, matching), counts as not found, and re-adding the same folder reconnects the original record with its bookmarks; handles voided by a browser update are detected at startup within seconds, the hint names the update, and one restore reconnects folders and loose images without adding books',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }

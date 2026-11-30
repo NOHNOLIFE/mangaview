@@ -1,106 +1,18 @@
 // 设置面板与数据导入 / 导出的端到端测试：独立临时配置 + OPFS 测试数据；另一个源（localhost）模拟“新的空配置”。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { answerConfirm } from './harness.mjs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/settings.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-settings-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (path === 'blank') {
-      res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end('<!doctype html><title>blank</title>');
-      return;
-    } // 不运行应用的同源空白页
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
+import { openBrowser, answerConfirm } from './harness.mjs';
+
+// blank：不运行应用的同源空白页
+const t = await openBrowser({
+  name: 'settings',
+  size: '900,900',
+  lang: 'en-US',
+  open: false,
+  serve: (path, data) => (path === 'blank' ? '<!doctype html><title>blank</title>' : data),
 });
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const port = server.address().port,
-  origin = 'http://127.0.0.1:' + port + '/',
-  other = 'http://localhost:' + port + '/';
-const chrome = launch(binary, profile, { size: '900,900' });
-let ws,
-  id = 0,
-  js;
-const pending = new Map(),
-  errors = [],
-  logs = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(75);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+const { cdp, js, wait, delay, shot, errors, origin } = t;
+const other = 'http://localhost:' + new URL(origin).port + '/';
 try {
-  const devPort = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + devPort + '/json/list')).json()).find(
-    (t) => t.type === 'page',
-  );
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.consoleAPICalled')
-      logs.push(m.params.args.map((x) => x.value ?? x.description).join(' '));
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => {
-    if (process.env.MV_SHOTS)
-      await writeFile(
-        join(process.env.MV_SHOTS, name + '.png'),
-        Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64'),
-      );
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});`,
-  });
   const go = async (url, ready = '!!document.getElementById("settings")') => {
     await cdp('Page.navigate', { url });
     await wait(() => js(`location.href===${JSON.stringify(url)}&&document.readyState==='complete'&&${ready}`));
@@ -402,27 +314,17 @@ try {
   assert.equal(await sw('edgeRight'), 'true');
   assert.equal(await sw('edgeTop'), 'true');
   assert.equal(await js(`settings.querySelector('[data-id=lang] select').value`), '');
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: settings panel, language switch, toggle persistence, export, merge import, replace import, invalid files, restore defaults',
+  t.pass(
+    'settings panel, language switch, toggle persistence, export, merge import, replace import, invalid files, restore defaults',
   );
 } catch (e) {
   console.error(
     'page errors:',
     errors,
-    'console:',
-    logs,
     'notice:',
     await js('notice.textContent+" | "+location.href').catch((e) => e.message),
   );
   throw e;
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }
