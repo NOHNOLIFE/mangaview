@@ -6,13 +6,14 @@ import { vgrid } from '../ui/vgrid.mjs';
 import { crossFolds } from '../marks/list.mjs';
 import { ikey } from '../marks/listview.mjs';
 import { say } from '../ui/dom.mjs';
+import { virtMark } from '../ui/virtmark.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
 // 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：各书的书签（搜索、过滤之后）首尾相接，任何一段连续被折叠的合成一个折叠块
 // （list.mjs 的 crossFolds、ctx.marks.foldItem，与普通书签一样占一格），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，
 // 它没有铅笔按钮与文件详情框。一段只在一本书里的留在该书的分组里；跨了书的（含连续多本整本被折叠的书）独立成组、没有书名小标题，
-// 无论多少本只占一格，整本都在其中的书没有自己的分组。
+// 无论多少本只占一格，整本都在其中的书没有自己的分组。虚拟书的分组小标题里，书名前带它的标识（ui/virtmark.mjs）。
 const MIN = 150,
   GAP = 4,
   SEC = 10, // 与 overview.css 一致：格子的最小宽度与间距；组头与格子之间、组的下边距
@@ -219,17 +220,18 @@ export function install(ctx, { sheet, sheets }) {
     group(g) {
       const sec = make('section', 'ov-sec'),
         head = make('div', 'ov-sec-head');
-      head.append(make('strong'), make('span'));
+      head.append(virtMark(), make('strong'), make('span'));
       sec.append(head);
       return sec;
     },
     gplace(sec, g) {
       const { book, n, cross } = gl[g],
-        [name, num] = sec.firstChild.children,
+        [mark, name, num] = sec.firstChild.children,
         text = cross ? '' : ctx.title(book),
         total = cross ? '' : String(n);
       sec.classList.toggle('current', !cross && book === ctx.current);
       sec.classList.toggle('ov-folds', !!cross);
+      mark.hidden = cross || !ctx.virtual.is(book); // 虚拟书的分组：书名前的标识（ui/virtmark.mjs）
       if (name.textContent !== text) name.textContent = text;
       if (num.textContent !== total) num.textContent = total;
     },

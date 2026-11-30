@@ -54,6 +54,23 @@
   font-weight: 600;
   line-height: 20px;
 }
+/* 虚拟书：书名下一行，标识与「虚拟书 · 来自 N 本书」同用 --virt 色。 */
+.bp-virt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--virt);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bp-virt[hidden] {
+  display: none;
+}
+.bp-virt > .virt-mark > .i {
+  width: 14px;
+  height: 14px;
+}
 .bp-prog {
   display: flex;
   align-items: center;

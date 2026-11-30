@@ -117,6 +117,29 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* 虚拟书的标识（piplist.mjs，ui/virtmark.mjs；这个窗口不载入 ui/virtmark.css，所以样式写在这里）：书名小标题前的图标与 --virt 色，
+   它的项左侧一道 --virt 细线（合并进度条的连线在这样的行上同色，连成一条）。 */
+.pip-group > .pip-virt {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-right: 4px;
+  color: var(--virt);
+}
+.pip-group > .pip-virt[hidden] {
+  display: none;
+}
+.pip-group > .pip-virt > .i {
+  width: 13px;
+  height: 13px;
+}
+.pip-item.virt {
+  box-shadow: inset 2px 0 0 var(--virt);
+}
+.pip-item.virt.join-up::before,
+.pip-item.virt.join-down::before {
+  background: var(--virt);
+}
 .pip-item {
   --row: transparent;
   gap: 6px;
@@ -179,6 +202,11 @@
   box-shadow: inset 3px 0 0 var(--accent);
   color: var(--accent-hi);
   font-weight: 600;
+}
+.pip-item.virt.current {
+  box-shadow:
+    inset 2px 0 0 var(--virt),
+    inset 5px 0 0 var(--accent);
 }
 .pip-item.current .pip-mk > .i {
   color: var(--accent);

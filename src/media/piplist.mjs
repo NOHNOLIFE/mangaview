@@ -17,6 +17,8 @@
 //   置顶 / 置底只在这一项所在的一段（连续的同一本书的项）之内移动；书名小标题行尾有「整本书置顶」「整本书置底」（悬停 / 聚焦时显示），
 //   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
 //   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
+//   虚拟书（ctx.virtual.is）：书名小标题前带它的标识（ui/virtmark.mjs 的 virtMark，.pip-virt，--virt 色），它的项（.virt）左侧一道 --virt 细线；
+//   这个窗口不载入 ui/virtmark.css，两者的样式都写在 piplist.css。
 //   合并进度条开着时（merge.mjs），与前 / 后一项在同一个合并段里的项左侧有一条连续的细线（.join-up / .join-down），属于同一段的相邻项连成一条。
 // - 底部一行（.pip-side-foot）：「全部隐藏」时 pipview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
@@ -35,6 +37,7 @@ import { keepFocus } from '../ui/dom.mjs';
 import { peeker } from '../ui/peeker.mjs';
 import { vrows } from '../ui/vrows.mjs';
 import { midName } from '../ui/names.mjs';
+import { virtMark } from '../ui/virtmark.mjs';
 import { atEdge } from '../reader/edge.mjs';
 
 extend({
@@ -241,21 +244,25 @@ export function playlist(ctx, { win, root, busy = () => false }) {
   // 书名小标题（列表跨多本书时）：行尾的「整本书置顶」「整本书置底」作用于这一段（r.item 为这一段的第一项）。
   function headRow() {
     const r = make('div', 'pip-group'),
+      mark = virtMark('pip-virt'),
       s = make('span'),
       acts = make('span', 'pip-acts');
     r.setAttribute('role', 'presentation');
+    r._virt = mark;
+    r._name = s;
     r._top = rowButton('to-top', 'top', 'pipBookTop', () => Q().bookToEdge(r.item, 'top'));
     r._bottom = rowButton('to-end', 'bottom', 'pipBookBottom', () => Q().bookToEdge(r.item, 'bottom'));
     acts.append(r._top, r._bottom);
-    r.append(s, acts);
+    r.append(mark, s, acts);
     return r;
   }
   // 小标题与项的名称随它指的书、页换（备用的行带着上一次的内容）。
   function headText(r, book) {
     const title = ctx.title(book),
-      s = r.firstChild;
+      s = r._name;
     if (s.textContent !== title) s.textContent = title;
     s.title = title;
+    r._virt.hidden = !ctx.virtual.is(book);
   }
   function itemName(r, page) {
     if (r._page === page) return;
@@ -316,6 +323,7 @@ export function playlist(ctx, { win, root, busy = () => false }) {
         r.item = it;
         r.dataset.i = String(row.i);
         marks(r._mk, it);
+        r.classList.toggle('virt', ctx.virtual.is(it.book));
         r.classList.toggle('current', it.current);
         r.classList.toggle('filtered', it.filtered);
         r.classList.toggle('join-up', it.join === 'up' || it.join === 'both');

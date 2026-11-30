@@ -230,6 +230,7 @@ const shell = [
     'src/ui/sortmenu.mjs',
     'src/ui/vgrid.mjs',
     'src/ui/viewmode.mjs',
+    'src/ui/virtmark.css',
     'src/ui/virtmark.mjs',
     'src/ui/vrows.mjs',
   ].map((p) => new URL(p, self.registration.scope).href),

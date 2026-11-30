@@ -1,0 +1,64 @@
+/* 虚拟书的标识（ui/virtmark.mjs 的 virtMark）：图标 book-virtual + 配色 --virt（style.css），各处共用这一套，不各画一套。
+   .virt-mark 是图标本身（书名前、分组小标题里）；.virt-corner 是实底圆角标（封面角上），位置由各处的样式给（书架卡片 shelf.css、保险区封面、书架书签栏的分组）。
+   画中画窗口不载入这张表（那里的样式在 media/piplist.css）。 */
+.virt-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--virt);
+}
+.virt-mark[hidden] {
+  display: none;
+}
+.virt-mark > .i {
+  width: 16px;
+  height: 16px;
+}
+.virt-corner {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--virt);
+  color: #1c1231;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.virt-corner > .i {
+  width: 14px;
+  height: 14px;
+}
+/* 阅读区首尾保险区的封面（reader/zones.mjs）：左下角；不接收指针（点击与悬停属于封面按钮）。 */
+.zone-cover > .virt-corner {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+.zone-cover > .virt-corner > .i {
+  width: 12px;
+  height: 12px;
+}
+/* 书架书签栏（marks/dock.mjs）里虚拟书的分组：组的左上角，叠在第一格上，不接收指针。 */
+.sm-book > .virt-corner {
+  position: absolute;
+  z-index: 5;
+  left: 5px;
+  top: 5px;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+.sm-book > .virt-corner > .i {
+  width: 12px;
+  height: 12px;
+}
+/* 全屏书架书签（reader/overview-marks.mjs）里分组小标题的书名前。 */
+.ov-sec-head > .virt-mark {
+  align-self: center;
+}
+.ov-sec-head > .virt-mark > .i {
+  width: 14px;
+  height: 14px;
+}
