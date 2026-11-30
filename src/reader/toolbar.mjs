@@ -3,6 +3,7 @@
 // 点击或 Enter / 空格打开书架页（工具栏里没有单独的「书架」按钮，键盘另有 B）；按钮文字不可选中，完整书名在悬停提示里。
 // 底部总控栏见 controlbar.mjs；T 同时开关两者（keys.mjs）。
 import { extend } from '../core/lang.mjs';
+import { toggle } from '../panels/settings.mjs';
 import { $, fade, showing, openDialog } from '../ui/dom.mjs';
 import { updateProgress } from './shell.mjs';
 import { edgeReveal, leaveWatch, cachedInset } from './edge.mjs';
@@ -127,13 +128,5 @@ export function install(ctx) {
   });
   tips();
   ctx.on('lang', tips);
-  ctx.prefs.sync('edgeTop');
-  ctx.settings.push({
-    id: 'edgeTop',
-    group: 'toolbar',
-    label: 'tbEdgeTop',
-    type: 'toggle',
-    get: () => ctx.get('edgeTop', true),
-    set: (v) => ctx.put('edgeTop', !!v),
-  });
+  toggle(ctx, { id: 'edgeTop', group: 'toolbar', label: 'tbEdgeTop' });
 }

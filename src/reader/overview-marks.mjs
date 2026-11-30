@@ -4,6 +4,7 @@ import { artRatio, knownRatio } from '../media/art.mjs';
 import { layout, cell, range, near as nearest } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
 import { FOLD_TILE_FULL } from '../marks/list.mjs';
+import { ikey, withFolds } from '../marks/listview.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
@@ -158,22 +159,11 @@ export function install(ctx, { sheet, sheets }) {
       const own = new Map(); // 本组里各书签的序号（区段书签那一项沿用它起点的）
       for (const x of items) if (!pass || pass.has(x)) own.set(x.bm.id, ++count);
       const list = pass ? ents.filter((e) => pass.has(e.x)) : ents,
-        hide = ctx.marks.hides?.(book),
-        tiles = hide && list.some(hide) ? ctx.marks.folds(list, hide) : list;
+        tiles = withFolds(list, ctx.marks.hides?.(book));
       gl.push({ book, n: tiles.length });
       for (const e of tiles) {
-        if (e.fold) {
-          const f = e.fold[0];
-          marks.push({
-            book,
-            fold: e.fold,
-            n: own.get(f.x.bm.id),
-            key: book.id + '/fold/' + f.x.bm.id + (f.end ? '/end' : ''),
-          });
-          continue;
-        }
-        const { x, end } = e;
-        marks.push({ book, x, end, n: own.get(x.bm.id), key: book.id + '/' + x.bm.id + (end ? '/end' : '') });
+        if (e.fold) marks.push({ book, fold: e.fold, n: own.get(e.fold[0].x.bm.id), key: ikey(book, e) });
+        else marks.push({ book, x: e.x, end: e.end, n: own.get(e.x.bm.id), key: ikey(book, e) });
       }
     }
     const is = (e) => e.x.bm.id === start.id && !!e.end === !!start.end;

@@ -2,6 +2,7 @@
 // 底色与阅读区相同的中性深色，减少干扰；鼠标移上去即淡入显示。样式全在 focus.css，这里只负责开关，
 // 以及"键盘焦点在侧栏里"的标记（.kb）：用类名而不是 :has(:focus-visible)，后者在往侧栏里插入节点（虚拟列表滚动时）要重新核对整个侧栏。
 import { extend } from '../core/lang.mjs';
+import { toggle } from '../panels/settings.mjs';
 extend({
   focusMode: [
     'Focus mode: side panels show their content only on hover',
@@ -11,10 +12,9 @@ extend({
   ],
 });
 export function install(ctx) {
-  const on = () => ctx.get('focusMode', true) !== false;
-  const apply = () => document.body.classList.toggle('focus-mode', on());
-  apply();
-  ctx.prefs.sync('focusMode', apply); // 设置类：别的窗口切换后即时跟随
+  const apply = (on) => document.body.classList.toggle('focus-mode', on);
+  apply(!!ctx.get('focusMode', true));
+  toggle(ctx, { id: 'focusMode', group: 'reading', label: 'focusMode', apply }); // 设置类：别的窗口切换后即时跟随
   // 键盘焦点在哪个侧栏里：焦点变化、按键（鼠标点出的焦点在按键后变为可见）之后更新。
   const kb = () => {
     for (const el of document.querySelectorAll('#shelfmarks, #panel'))
@@ -22,15 +22,4 @@ export function install(ctx) {
   };
   const soon = () => queueMicrotask(kb);
   for (const type of ['focusin', 'focusout', 'keydown']) document.addEventListener(type, soon, true);
-  ctx.settings.push({
-    id: 'focusMode',
-    group: 'reading',
-    label: 'focusMode',
-    type: 'toggle',
-    get: on,
-    set: (v) => {
-      ctx.put('focusMode', !!v);
-      apply();
-    },
-  });
 }
