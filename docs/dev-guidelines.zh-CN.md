@@ -309,7 +309,7 @@
     - `view.css`：阅读区的样式：正文与缩略图栏的滚动区、长条与页、首尾的保险区。
     - `view.mjs`：虚拟化的正文与缩略图栏 `Reader`（正文超过 `limits.strip` 时窗口化，读写位置用书坐标的 `top` / `height` / `max`）、正文首尾的保险区（`ZONE_H`）、折叠的页与折叠行 / 缩略图栏的折叠块（按段跳过、`refold` 的过渡、跳到被折叠的页落在折叠行上 `onRow`）。
     - `zones.mjs`：正文首尾保险区的内容：书名 / 「已看完」与前后两本书的小封面（经 `view.hooks.zone`），书目、折叠规则、语言变化时标记过期。
-  - `src/shelf/`：书架；子模块之间经 `shelf.mjs` 建立的共享对象 `S` 互相调用
+  - `src/shelf/`：书架；界面子模块由 `shelf.mjs` 安装（`install(ctx, S)`），经它建立的共享对象 `S` 互相调用，导入、恢复、刷新、封面等数据类模块各自 `install(ctx)` 或只导出函数
     - `actions.mjs`：卡片上的操作按钮（置顶、编辑标签 / 恢复、移入书库 / 书架、评分、更多）与「更多」菜单（悬停即弹出，含删除）。
     - `add.css`：添加对话框的样式。
     - `add.mjs`：添加对话框（登记「添加」「添加到散图图集」两个动作）。
@@ -372,16 +372,22 @@
     - `vrows.mjs`：固定行高的虚拟列表的挂载与回收（`vrows`：按键保持行元素、滚出范围的行留作备用复用；画中画的播放列表、字幕列表用）。
 - 新增文件时在它所在目录下按字母序加一行（`文件名`：一句话职责），删除、移动、改变职责时同步修改这里，不改别的目录的条目；职责说明以文件开头的注释为准。`tests/core/guidelines.test.mjs` 检查这份列表正好是 `src/` 下的全部文件且按字母序，漏改会失败。
 - 新模块放进职责对应的目录；出现新的领域时新建目录，不往根目录或 `app.mjs` 里堆。模块之间用相对路径 import。
+- 分层（`tests/core/layers.test.mjs` 把关）：`src/core/` 只 import `src/core/`，不碰 DOM、不依赖别的目录，可以在 Node 里单测，需要界面或别的领域配合时发事件（`core/events.mjs`）或由调用方传入；`src/ui/` 是不带业务的界面件，只 import `ui/` 与 `core/`，差异做成参数；`reader/` 不 import `shelf/`，书架的动作由 shelf 的模块登记到 `ctx.actions`。
+- 界面与规则分开：排序、布局、时间轴、区段、匹配、合并这类不碰 DOM 的规则写在 `core/` 并配 `tests/core/` 单测，界面模块只做 DOM 与装配；一个文件一件事，文件长到混了几件事就按职责拆开。
+- `ctx` 只放有状态、要跨领域共用的东西：当前书与正文视图、偏好、事件、各模块安装时提供的接口（`ctx.media`、`ctx.marks`、`ctx.actions` 等），以及 `core/` 需要而不能直接 import 的界面能力（`ctx.sayKey`）。无状态的工具（`make`、`say`、`setLabel`、`midName`、`atEdge` 等）直接 import，不经 ctx；成员登记在 `app.mjs` 的 ctx 定义与其下的注释里。安装后一定存在的成员不写 `?.`。
+- 共用件先找再写：对话框（`ui/dialog.mjs`）、开关设置（`panels/settings.mjs` 的 `toggle`，偏好的默认值只写在登记处）、提示条与横幅（`ui/dom.mjs` 的 `say` / `sayKey`、`ui/banner.mjs`）、悬停浮层与菜单键（`ui/hoverpop.mjs`）、预设菜单（`ui/presetmenu.mjs`）、虚拟列表（`ui/vgrid.mjs`、`ui/vrows.mjs`）、边缘呼出（`reader/edge.mjs`）、限时与空闲（`core/async.mjs`）、隐藏媒体元素（`ui/openmedia.mjs`）、后台扫描的时间片（`shelf/sweep.mjs`）、书签列表（`marks/listview.mjs`）。
+- 不为旧版本常驻兼容代码：记录格式改动时的转换只写在 `core/normalize.mjs` 一处并注明版本，旧数据都读过之后删除。
 - 登记类列表一项一行，一行不写多条：`sw.js` 的 `shell` 列表、`ICONS` 表（每个图标一行）、`index.html` 的样式表 `<link>`、`app.mjs` 的导入与模块安装调用。与顺序无关的（`shell` 按路径、`ICONS` 按 id）按字母序插入到对应位置，不追加在末尾；有顺序要求的（样式表的层叠、模块的安装顺序）按依赖排列。
 - 代码格式由 prettier 统一，配置在 `.prettierrc.json`：提交前运行 `npx prettier@3 --write "src/**/*.{mjs,css}" "tests/**/*.mjs" sw.js`。prettier 只在开发时经 `npx` 运行，不进仓库依赖；`index.html` 和文档不格式化。
 - 新增的界面文案放在使用它的模块自己的 `extend()` 里，四种语言一起写；`lang.mjs` 放 `index.html` 静态标签和多个模块共用的文案，不往里堆。
-- 新增、移动或删除 `src/` 下的文件要同步 `sw.js` 的 `shell` 列表；`tests/core/sw.test.mjs` 检查该列表正好是根目录的壳文件加 `src/` 下全部 `.mjs` / `.css`，漏登记会失败。
-- 测试：纯逻辑按被测模块放 `tests/core/<模块>.test.mjs`，界面行为放 `tests/<功能>.browser.mjs`（按此命名即被测试入口收入，不用另外登记）。统一入口是 `node tests/run.mjs "<浏览器路径>" [名称…] [--jobs=N] [--failed] [--soft] [--verbose]`：先跑核心测试，再并行跑浏览器测试（默认同时 4 个），失败的最后逐个单独重跑一次；终端只打印每个文件一行结果、失败的断言片段、失败清单、最慢的文件和总用时，完整输出在 `tests/.last/log.txt`；名称用来只跑文件名包含它的浏览器测试，`--failed` 只重跑至今还没通过的文件，`--soft` 让断言失败不中止（一次列出一个文件里全部失败的断言，`tests/soft.mjs`）；不带浏览器路径时只跑核心测试（也可直接 `node --test "tests/core/*.test.mjs"`）。新的浏览器测试用 `tests/harness.mjs` 的 `browserTest`（启动、CDP、常用工具与清理，例子见 `tests/smoke.browser.mjs`），不复制启动代码；浏览器的启动参数只在 `tests/chrome.mjs`（一律静音，测试不出声）。
+- 新增、移动或删除 `src/` 下的文件要同步 `sw.js` 的 `shell` 列表（`node tests/sync-shell.mjs` 按磁盘上的文件重写它）；`tests/core/sw.test.mjs` 检查该列表正好是根目录的壳文件加 `src/` 下全部 `.mjs` / `.css`，漏登记会失败。
+- 没有构建步骤，写错的 import、漏登记的文案 key 与图标要到浏览器里才报错，所以由核心测试静态把关：`imports.test`（import 的文件与导出的名字都存在）、`lang.test`（文案 key）、`icons.test`（图标）。改名、移动文件、合并分支之后另跑 `npx eslint@9 -c tests/eslint.config.mjs src sw.js`（没有定义的名字、没用到的 import）。
+- 测试：纯逻辑按被测模块放 `tests/core/<模块>.test.mjs`，界面行为放 `tests/<功能>.browser.mjs`（按此命名即被测试入口收入，不用另外登记）。统一入口是 `node tests/run.mjs "<浏览器路径>" [名称…] [--jobs=N] [--failed] [--soft] [--verbose]`：先跑核心测试，再并行跑浏览器测试（默认同时「逻辑核数的一半、最多 8」个，浏览器名额全机共用，见 `tests/slots.mjs`），失败的最后逐个单独重跑一次；终端只打印每个文件一行结果、失败的断言片段、失败清单、最慢的文件和总用时，完整输出在 `tests/.last/log.txt`；名称用来只跑文件名包含它的浏览器测试，`--failed` 只重跑至今还没通过的文件，`--soft` 让断言失败不中止（一次列出一个文件里全部失败的断言，`tests/soft.mjs`）；不带浏览器路径时只跑核心测试（也可直接 `node --test "tests/core/*.test.mjs"`）。浏览器测试都用 `tests/harness.mjs` 的 `browserTest` / `openBrowser`（启动、CDP、常用工具与清理，例子见 `tests/smoke.browser.mjs`），不复制启动代码；浏览器的启动参数只在 `tests/chrome.mjs`（一律静音，测试不出声）。
 
 ## 8. 开发流程
 
 - 每个行为改动都要有测试：纯逻辑放 `tests/core/<模块>.test.mjs`，界面行为放 `tests/*.browser.mjs`。布局类要求用 `getBoundingClientRect` 断言（位置稳定要连 left / top / width 一起比），并截图自查观感。
-- 测试分三档（详见 `docs/agent-workflow.zh-CN.md`）：改动后跑冒烟（`node tests/run.mjs "<浏览器路径>" smoke`，几秒），开发中按名称跑相关测试，提交前（多代理开发时为全部合并之后）跑一次全量（约 5 分钟）。同一时间只跑一份全量，并行度不超过默认的 4，否则会因时序抖动超时。全量有失败时改完用 `--failed` 复查，不反复跑全量。
+- 测试分三档（详见 `docs/agent-workflow.zh-CN.md`）：改动后跑冒烟（`node tests/run.mjs "<浏览器路径>" smoke`，几秒），开发中按名称跑相关测试，提交前（多代理开发时为全部合并之后）跑一次全量（约 4 分钟）。同一时间只跑一份全量，并行度用默认值。并行时失败、单独重试才通过的测试按下面的时序写法修稳，不当作正常。全量有失败时改完用 `--failed` 复查，不反复跑全量。
 - 多代理协作（任务怎么拆、子代理须知、统筹的步骤）按 `docs/agent-workflow.zh-CN.md`：按文件归属拆分、各组同时开工，子代理只跑冒烟和相关测试，全量由统筹在合并后统一跑。
 - 版本号 `主.次.补丁`：每次发版默认只把补丁号加 1（不论改动大小）；主、次版本号只在用户明确指定时才改，不自行判断。
 - 发版同时修改 `index.html` 的 `<title>` 和 `sw.js` 的 `cacheName`；新增源文件要按字母序加进 `sw.js` 的 `shell` 列表（有测试把关）。
@@ -416,7 +422,7 @@
 - 进度条一律按时间轴画（`core/timeline.mjs`：若干首尾相接的（文件, 时间段））：整个文件、开着影音折叠模式时区段书签范围的并集、合并进度条都表达为时间轴，位置换算、标记位置、分隔、定位落点（`snap`）都经它，不另写一套映射；时间显示为「轴上的位置 / 轴总长」，落在 span 之外的书签标记不画，目标落在别的文件时交给 `ctx.media.merge.seek`。文件栏与画中画功能栏的标题行 + 播放行是同一个组件（`media/trackbar.mjs`），按钮区以「添加书签」「添加区段书签」开头，两处的差异（按钮样子、类名、显示时机、提示浮层）作为参数传入，不各做一套。
 - 播放列表的控件（循环范围、过滤、收藏列表、列表本身）只在画中画面板（`src/media/pipview.mjs` 及其装配的 `piplist.mjs`、`pipfav.mjs`）里，主窗口不另设（书架卡片上的「添加到播放列表」只追加、不显示列表）；列表级控件（对所有媒体生效的，如音量、播放速率、循环）放在总控栏，单个文件的控件放在文件栏（reader/filebar.mjs，按钮在标题行右端靠右排列，窄时次要的收进「⋯」）与音频卡片，新按钮登记到 `ctx.player.add`（不常用的单文件开关如字幕以 `card: false` 登记，按钮放在总控栏右区）；面板上只有控件带 `data-nodrag`，空白处可以拖动；进度条上的标记经 `ctx.player.decorate` 画在 `.mv-marks` 层里，不另起一套。
 - 装进别的文档（画中画窗口）的界面要自带样式与事件，不依赖主文档：带上它需要的样式表（登记在 `media/pipview.mjs` 的 `STYLES`，深色主题变量在 `style.css`）、复制图标 sprite、设好 `lang`；那个文档不受 Service Worker 控制，它自己发出的请求离线时拿不到，所以不让它自己取资源：样式表由主窗口取文本后注入（样式表里的 `url()` 只用 `data:`），图片用主窗口已有的 blob / data 地址；主文档上靠 document 委托的东西（拖动滚动、文件详情框、悬停弹层、全局点击分派、快捷键）在那里都不会自动生效，需要的逐个接上（`dragscroll` 的 `install(窗口)`、`ctx.fileCard.within(窗口)`、画面交互的 `ctx.media.surface`（`tap: true`）与提示浮层 `ctx.media.hud`），悬停弹层（`ui/hoverpop.mjs`）按按钮所在的文档工作、弹出层与按钮放在同一个文档里，边缘呼出用 `reader/edge.mjs` 的 `atEdge` 的 box 参数按面板的矩形算，其余在面板里用元素自己的事件；按键装在那个窗口上并阻止冒泡，不作用到主窗口的全局快捷键。跨窗口的元素不要用 `instanceof Element` 判断（每个窗口有自己的构造函数），用 `nodeType`；计算样式、动画帧、`ResizeObserver`、窗口尺寸都取元素所在窗口的（`el.ownerDocument.defaultView`），主窗口转入后台时画中画照常更新。画中画窗口只能在用户手势里直接 `requestWindow`（不隔着异步）；它被关闭（`pagehide`）时在同一任务里把媒体元素收回主文档。页面不能指定画中画窗口的位置，Chromium 只在请求的尺寸与本标签页上次的请求相同时沿用上次的位置与大小：同一标签页里每次都用同一个尺寸请求（`core/pip.mjs` 的 `askSize`），调整后的新尺寸只存为偏好、下一个标签页才用。
-- 模块之间通过 `ctx` 上的函数取数据（如 `ctx.readingList`、`ctx.matchFilter`），不要各自复制一份逻辑或常量，否则会各改各的、逐渐不一致。
+- 同一条规则只写一处：别的模块的数据经 `ctx` 上的函数取（如 `ctx.readingList`、`ctx.matchFilter`），常量与纯函数直接 import，不要各自复制一份逻辑或常量，否则会各改各的、逐渐不一致。
 - 更具体的 CSS 选择器会悄悄盖掉控件自己的尺寸（如"行内按钮"的规则命中了开关）；给通用规则加排除条件，控件自身写明确尺寸。
 - 预留宽度不要用隐藏的占位子元素（会进入 `textContent`，影响读屏和测试），用 `::after{content:attr(...)}` 之类的方式。
 - 先删库、后清内存的顺序会被后台任务把记录写回去：删除时先从内存移除，持久化前检查记录是否仍然存在。
@@ -425,4 +431,4 @@
 - 浏览器拿不到磁盘绝对路径，文件夹只能靠名称、相对路径和内容摘要识别；没有句柄时的匹配要保守，宁可让用户确认也不要猜。
 - 手势进行中不给 `<html>` / `<body>` 加减类，也不改它们上面会继承的样式：整份文档要重算样式（书架打开时两三千个元素，10 ms 以上），正好卡在按下和松手的那一帧。要的效果标在具体的元素上，或者用事件拦下（拖动中不选中文字靠 `selectstart`，见 `ui/dragscroll.mjs`）。
 - 列表里每项都有的元素（卡片的角标、格子上的按钮）不用 `backdrop-filter`：每个都是一次背景模糊，滚动时每帧重做，几十张卡片就是上百次；它只用在单个的面板、栏上。
-- 要拦默认滚动（`preventDefault`）的滚轮监听只能是非被动的，而挂着非被动滚轮监听的区域，浏览器每次滚轮都要先等主线程：只在需要拦的状态下挂上、离开即摘掉（单文件模式 `reader/single.mjs`、视频全屏 `media/shell.mjs`），不要常驻在正文上靠条件判断返回。
+- 要拦默认滚动（`preventDefault`）的滚轮监听只能是非被动的，而挂着非被动滚轮监听的区域，浏览器每次滚轮都要先等主线程：只在需要拦的状态下挂上、离开即摘掉（单文件模式 `reader/single.mjs`、视频全屏 `media/fullscreen.mjs`），不要常驻在正文上靠条件判断返回。
