@@ -1,96 +1,16 @@
 // 书签的显示与命名的端到端测试：独立临时配置 + OPFS 里现场生成的测试图和媒体，不读取用户的书库或浏览器配置。
 // 设置封面不重叠、区段的起点 / 终点两项与配色、媒体书签的名称（新增、旧书签补名）、就地重命名（面板 / 书架书签栏 / 全屏书签）、音频以书的封面作背景、备份带上新字段。
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { launch } from './chrome.mjs';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { MEDIA_FIXTURES } from './media-fixtures.mjs';
-const binary = process.argv[2];
-if (!binary) throw Error('Usage: node tests/marknames.browser.mjs <chrome-or-edge-executable>');
-const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-marknames-'));
-const mime = {
-  mjs: 'text/javascript',
-  js: 'text/javascript',
-  html: 'text/html',
-  webmanifest: 'application/manifest+json',
-  png: 'image/png',
-  css: 'text/css',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-    if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-    const data = await readFile(new URL('../' + path, import.meta.url));
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()], 'Cache-Control': 'no-cache' });
-    res.end(data);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const origin = 'http://127.0.0.1:' + server.address().port + '/';
-const chrome = launch(binary, profile);
-let ws,
-  id = 0;
-const pending = new Map(),
-  errors = [];
-async function wait(check) {
-  let last;
-  for (let i = 0; i < 150; i++) {
-    try {
-      last = await check();
-      if (last) return last;
-    } catch (e) {
-      last = e;
-    }
-    await delay(50);
-  }
-  throw Error('Timed out: ' + check + '; last: ' + last);
-}
+import { openBrowser } from './harness.mjs';
+const t = await openBrowser({ name: 'marknames', media: true, lang: 'en-US', open: false });
+const { cdp, js, wait, delay, shot } = t;
 try {
-  const port = await wait(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
-  const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.reject(Error(m.error.message));
-      else p.resolve(m.result);
-    }
-    if (m.method === 'Runtime.exceptionThrown')
-      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const cdp = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const js = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => {
-    if (!process.env.MV_SHOTS) return;
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(process.env.MV_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
-  };
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
   // 缩略图栏常驻（正文让出宽度），书架书签不常驻，不自动播放。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(navigator,'languages',{value:['en-US']});try{if(!localStorage.getItem('mv2:preview'))localStorage.setItem('mv2:preview','true');if(!localStorage.getItem('mv2:shelfmarks'))localStorage.setItem('mv2:shelfmarks','false');localStorage.setItem('mv2:focusMode','false');localStorage.setItem('mv2:autoplay','false');}catch{}`,
+    source: `try{if(!localStorage.getItem('mv2:preview'))localStorage.setItem('mv2:preview','true');if(!localStorage.getItem('mv2:shelfmarks'))localStorage.setItem('mv2:shelfmarks','false');localStorage.setItem('mv2:focusMode','false');localStorage.setItem('mv2:autoplay','false');}catch{}`,
   });
-  await cdp('Page.navigate', { url: origin });
+  await cdp('Page.navigate', { url: t.origin });
   await wait(() => js('document.querySelector("#empty")?.hidden===false'));
-  await js(MEDIA_FIXTURES);
   // 12 张 800×1120 的图、一段 10 秒的音频、一段 2.5 秒的视频。
   const svg = (i) =>
     '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1120"><rect width="100%" height="100%" fill="hsl(' +
@@ -150,7 +70,6 @@ try {
   const reload = async () => {
     await cdp('Page.reload');
     await wait(() => js(`bookTitle.textContent==='Names'&&!!document.querySelector('#reader .page')`));
-    await js(MEDIA_FIXTURES);
   };
 
   // ==== 1. 写入书签：24 个图片书签（每页两个）、一个图片区段，以及旧格式的媒体书签（没有名称、带「<文件名>-」前缀、2.3.0 导入的 .pbf 书签只有原名） ====
@@ -631,17 +550,9 @@ try {
   await wait(async () => (await record())?.bookmarks?.length === 29);
   assert.deepEqual(pick(await record()), want, 'Imported');
 
-  assert.deepEqual(errors, []);
-  console.log(
-    'PASS: cover picker without overlapping cells or hint, start and section bookmark as two items in position order with the section colour and paired highlight, jump to the end, media bookmark names (new, legacy filled in, old file name prefix removed, .pbf 2.3.0), file name line and names over thumbnails, in-place rename (panel, shelf bookmarks, full-screen; F2 / pencil, Enter / Esc, clear restores the default), audio covers from the book cover (updates on change, none for text covers), backup keeps the name fields',
+  t.pass(
+    'cover picker without overlapping cells or hint, start and section bookmark as two items in position order with the section colour and paired highlight, jump to the end, media bookmark names (new, legacy filled in, old file name prefix removed, .pbf 2.3.0), file name line and names over thumbnails, in-place rename (panel, shelf bookmarks, full-screen; F2 / pencil, Enter / Esc, clear restores the default), audio covers from the book cover (updates on change, none for text covers), backup keeps the name fields',
   );
 } finally {
-  if (ws?.readyState === 1) {
-    ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
-    ws.close();
-  }
-  server.close();
-  for (let i = 0; i < 30 && chrome.exitCode === null; i++) await delay(100);
-  if (chrome.exitCode === null) chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  await t.close();
 }
