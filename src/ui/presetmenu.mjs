@@ -22,6 +22,7 @@
 //   返回的 note(文字) 把一句说明写进菜单里（在头部与列表之间，下次操作或重新打开时清除）。
 import { norm } from '../core/match.mjs';
 import { extend } from '../core/lang.mjs';
+import { say } from './dom.mjs';
 
 extend({
   presetName: ['Preset name', '预设名称', 'プリセット名', '프리셋 이름'],
@@ -46,7 +47,7 @@ export function anchor(popEl, btn, right = false) {
   });
 }
 export function presetMenu(ctx, btn, pop, o) {
-  const { t, fmt, notice, make, icon, iconButton } = ctx;
+  const { t, fmt, make, icon, iconButton } = ctx;
   let query = '',
     note = '',
     editing = null; // editing：正在命名的预设 id，'new' 表示新建
@@ -62,7 +63,7 @@ export function presetMenu(ctx, btn, pop, o) {
       rows.push(
         nameRow(o.defaultName(), (name) => {
           o.create(name);
-          if (o.saved !== null) notice(null, t(o.saved || 'presetSaved'));
+          if (o.saved !== null) say(t(o.saved || 'presetSaved'));
         }),
       );
     else {

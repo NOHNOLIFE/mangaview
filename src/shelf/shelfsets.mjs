@@ -8,7 +8,7 @@
 // 存储：预设列表是用户数据，存 localStorage 的 shelfSets（ctx.get / ctx.put，不随「还原默认设置」清除，随备份导出、按 id 合并），
 // 别的窗口改了经 'storage' 事件重新读入；当前预设是哪个记在布局类偏好 shelfSet（各窗口各自的）；存取与搜索预设共用 presetstore.mjs。纯逻辑见 setlogic.mjs。
 import { extend } from '../core/lang.mjs';
-import { $ } from '../ui/dom.mjs';
+import { $, say } from '../ui/dom.mjs';
 import { presetMenu } from '../ui/presetmenu.mjs';
 import { presetStore } from './presetstore.mjs';
 import { cleanSets, shelfIds, plan, sameShelf, sameOrder, savedAs } from './setlogic.mjs';
@@ -59,7 +59,7 @@ extend({
   ],
 });
 export function install(ctx, S) {
-  const { books, t, fmt, notice } = ctx;
+  const { books, t, fmt } = ctx;
   ctx.prefs.add('shelfSet');
   const store = presetStore(ctx, { key: 'shelfSets', currentKey: 'shelfSet', clean: cleanSets }),
     setCurrent = store.setCurrent;
@@ -103,7 +103,7 @@ export function install(ctx, S) {
     const kept = S.arrangeAs(pick(p.ids).filter((b) => !ctx.expired(b)));
     for (const b of kept) changed.add(b);
     await S.saveAll([...changed], ['place', 'rank']);
-    notice(null, fmt('setApplied', { s: p.name }));
+    say(fmt('setApplied', { s: p.name }));
     S.changed();
   }
   // 空白预设：书架里的书（不含过期书）按显示顺序移到书库的最前，退出多选、脱离当前预设；每本书只保存一次。
@@ -116,7 +116,7 @@ export function install(ctx, S) {
     if (out.length) {
       for (const b of out) b.place = 'library';
       await S.saveAll([...new Set([...out, ...S.lift(out)])], ['place', 'rank']);
-      notice(null, fmt('movedLibraryN', { n: out.length }));
+      say(fmt('movedLibraryN', { n: out.length }));
     }
     S.changed();
   }

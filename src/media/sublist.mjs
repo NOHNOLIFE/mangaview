@@ -12,7 +12,9 @@
 import { extend } from '../core/lang.mjs';
 import { clock } from '../core/model.mjs';
 import { cueIndex, findCues } from '../core/subtitles.mjs';
+import { centerTop, revealTop } from '../core/rows.mjs';
 import { onClosed, backdropClose } from '../ui/dialog.mjs';
+import { vrows } from '../ui/vrows.mjs';
 
 extend({
   slTitle: ['Subtitle list', '字幕列表', '字幕リスト', '자막 목록'],
@@ -69,7 +71,6 @@ export function sublist(ctx) {
       list,
       space,
       none,
-      rows: [],
       shown: [],
       on: -1,
       sel: -1,
@@ -78,6 +79,34 @@ export function sublist(ctx) {
       hover: false,
       frame: 0,
     };
+    v.vr = vrows({
+      host: space,
+      row: ROW,
+      extra: OVER,
+      key: (k) => k,
+      build() {
+        const row = make('div', 'sl-row'),
+          time = make('span', 'sl-time'),
+          text = make('span', 'sl-text');
+        row.setAttribute('role', 'option');
+        row.append(time, text);
+        return row;
+      },
+      fill(row, k) {
+        const i = v.shown[k],
+          c = open.cues[i];
+        row.dataset.k = k;
+        row.dataset.i = i;
+        row.id = v.list.id + '-' + k;
+        const at = clock(c.start);
+        if (row.firstChild.textContent !== at) row.firstChild.textContent = at;
+        if (row.lastChild.textContent !== c.text) row.lastChild.textContent = c.text;
+        row.title = c.text;
+        row.classList.toggle('on', i === v.on);
+        row.classList.toggle('sel', k === v.sel);
+        row.setAttribute('aria-selected', String(k === v.sel));
+      },
+    });
     // 点弹窗外（落在 ::backdrop 上的点击）关闭；不支持 closedby 的浏览器靠这里。
     backdropClose(dialog);
     // close 事件是异步派发的：关闭后又立即打开（换了字幕再点）时不能把新的一次也结束掉（onClosed 内置这个判断）。
@@ -129,56 +158,18 @@ export function sublist(ctx) {
     return v;
   };
 
-  // ---- 虚拟列表：只画可见范围（上下各多 OVER 行）里的行，行元素循环使用。
+  // ---- 虚拟列表：只画可见范围（上下各多 OVER 行）里的行（ui/vrows.mjs，行元素循环使用）。
   function paint(v) {
-    const cues = open?.view === v ? open.cues : null;
-    if (!cues) return;
-    const top = v.list.scrollTop,
-      h = v.list.clientHeight || ROW * 10,
-      a = Math.max(0, Math.floor(top / ROW) - OVER),
-      b = Math.min(v.shown.length, Math.ceil((top + h) / ROW) + OVER);
-    while (v.rows.length < b - a) {
-      const row = make('div', 'sl-row'),
-        time = make('span', 'sl-time'),
-        text = make('span', 'sl-text');
-      row.setAttribute('role', 'option');
-      row.append(time, text);
-      v.rows.push(row);
-    }
-    const want = [];
-    for (let k = a; k < b; k++) {
-      const row = v.rows[k - a],
-        i = v.shown[k],
-        c = cues[i];
-      if (row.dataset.k !== String(k) || row.dataset.i !== String(i)) {
-        row.dataset.k = k;
-        row.dataset.i = i;
-        row.id = v.list.id + '-' + k;
-        row.style.top = k * ROW + 'px';
-        row.firstChild.textContent = clock(c.start);
-        row.lastChild.textContent = c.text;
-        row.title = c.text;
-      }
-      row.classList.toggle('on', i === v.on);
-      row.classList.toggle('sel', k === v.sel);
-      row.setAttribute('aria-selected', String(k === v.sel));
-      want.push(row);
-    }
-    const kids = v.space.children;
-    if (kids.length !== want.length || want.some((r, j) => kids[j] !== r)) v.space.replaceChildren(...want);
-    if (v.sel >= a && v.sel < b) v.q.setAttribute('aria-activedescendant', v.list.id + '-' + v.sel);
+    if (open?.view !== v) return;
+    v.vr.paint(v.shown.length, v.list.scrollTop, v.list.clientHeight || ROW * 10);
+    if (v.vr.rowOf(v.sel)) v.q.setAttribute('aria-activedescendant', v.list.id + '-' + v.sel);
     else v.q.removeAttribute('aria-activedescendant');
   }
   // 把第 k 行滚到可见：'center' 居中，'nearest' 只在看不全时最少地滚动。
   function reveal(v, k, how) {
     const l = v.list,
       h = l.clientHeight,
-      y = k * ROW;
-    let top = l.scrollTop;
-    if (how === 'center') top = y - (h - ROW) / 2;
-    else if (y < top) top = y;
-    else if (y + ROW > top + h) top = y + ROW - h;
-    top = Math.max(0, Math.min(top, l.scrollHeight - h));
+      top = how === 'center' ? centerTop(k, v.shown.length, ROW, h) : revealTop(k, ROW, l.scrollTop, h);
     if (Math.abs(top - l.scrollTop) < 1) return;
     v.ours = true;
     l.scrollTop = top;
@@ -252,8 +243,7 @@ export function sublist(ctx) {
       v.on = cueIndex(cues, ctx.player.api.time(p));
       v.touched = 0;
       v.hover = false;
-      v.rows = [];
-      v.space.replaceChildren();
+      v.vr.clear();
       const tick = () => follow(),
         gone = () => v.dialog.close(),
         leave = () => {

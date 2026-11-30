@@ -68,7 +68,7 @@ export function install(ctx) {
     const done = sessionStorage.getItem(RELOADED);
     if (done) {
       sessionStorage.removeItem(RELOADED);
-      setTimeout(() => ctx.notice(why[done] ?? 'reloadedImport', undefined, 6000), 300);
+      setTimeout(() => ctx.sayKey(why[done] ?? 'reloadedImport', 6000), 300);
     }
   } catch {}
 
@@ -250,5 +250,5 @@ export function install(ctx) {
 
   // ---- 存储结构升级：连接已让出（store.mjs），之后不能再保存，常驻提示重新载入；本窗口的升级被旧窗口挡住时提示关闭它们。
   onStore('versionchange', () => emit('dbUpgraded')); // 提示条由 reader/update.mjs 显示
-  onStore('blocked', () => ctx.notice('dbBlocked', undefined, 15000));
+  onStore('blocked', () => ctx.sayKey('dbBlocked', 15000));
 }

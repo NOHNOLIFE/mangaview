@@ -15,7 +15,7 @@
 //   都不是时在本书里按页序滑到上一个 / 下一个媒体居中、落焦（ctx.motion，两端相接，被折叠的跳过），不播放、不选中。
 // - 播放速率 ctx.transport.playRate 作用于所有媒体元素（含之后加载的），变速不变调（preservesPitch 保持默认）。
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）；变化时派发 ctx.emit('media', 字段名)。
-import { isAvPage, pageKind } from '../core/model.mjs';
+import { avOf, pageKind } from '../core/model.mjs';
 import { turnTo } from '../core/engine.mjs';
 import { stepIn } from '../core/sections.mjs';
 
@@ -36,18 +36,6 @@ export function install(ctx, S) {
   // 三种模式都按它的步进与循环接着走，窗口在后台时也照样接续）；后台播放的（'user'）按播放列表接续（queue.mjs S.proceed），不滚动、不跳转。
   // 自动播放（'auto'）、W / S（'walk'）开始的播完即停。
   // 待接手的播放请求（queued：自动滚动要播放的页 {page,time,play,hop,by,fresh}，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
-  // 每本书里视频、音频页的序号（页的类型只按扩展名，页表不变就不变；页表换了或页数变了重取）：上一个 / 下一个媒体的可用判断随滚动反复问，
-  // 不必每次对全书的页判断类型（同 reader/autoscroll.mjs avOf）。
-  const avPages = new WeakMap();
-  function avOf(book) {
-    let c = avPages.get(book);
-    if (c?.pages !== book.pages || c.n !== book.pages.length) {
-      const idx = [];
-      book.pages.forEach((p, i) => isAvPage(p) && idx.push(i));
-      avPages.set(book, (c = { pages: book.pages, n: book.pages.length, idx }));
-    }
-    return c.idx;
-  }
   let queued = null,
     lastFinish = null;
   // 候选媒体（上一个 / 下一个媒体用）：当前书里能播放的媒体（S.playable），按当前页序；开着影音折叠模式且书里有媒体区段时，

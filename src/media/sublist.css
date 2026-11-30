@@ -51,8 +51,10 @@
 .sl-space {
   position: relative;
 }
+/* 行的纵向位置由 ui/vrows.mjs 用 transform 定。 */
 .sl-row {
   position: absolute;
+  top: 0;
   left: 0;
   right: 0;
   display: flex;

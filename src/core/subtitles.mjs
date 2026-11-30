@@ -3,6 +3,7 @@
 // 另有字幕列表与媒体画面上右键横向拖动跳字幕（media/sublist.mjs、media/surface.mjs）用的规则：某一时刻对应哪一条（cueIndex）、拖动的方向（cueDir：向左拖为下一条，
 // 像滑动屏幕）、上一条 / 下一条（cueStep）、搜索（findCues）。
 import { extOf } from './model.mjs';
+import { norm } from './match.mjs';
 
 // ---- 解码：先看 BOM（UTF-8 / UTF-16LE / UTF-16BE），再按 UTF-8 严格解码，失败后依次尝试东亚常见的旧编码，
 // 取第一个能不出替换字符解码的；都不行按 UTF-8 宽松解码。尝试顺序随界面语言调整（繁体中文地区 Big5 优先）。
@@ -267,10 +268,9 @@ export function cueStep(cues, t, dir) {
 }
 
 // ---- 搜索（字幕列表的搜索框）：文字含有 query 的各条的序号（不区分大小写与全角半角、忽略首尾空白；query 为空时是全部）。
-const fold = (s) => s.normalize('NFKC').toLowerCase();
 export function findCues(cues, query) {
-  const q = fold(String(query ?? '').trim());
+  const q = norm(query);
   const out = [];
-  for (let i = 0; i < (cues?.length ?? 0); i++) if (!q || fold(cues[i].text).includes(q)) out.push(i);
+  for (let i = 0; i < (cues?.length ?? 0); i++) if (!q || norm(cues[i].text).includes(q)) out.push(i);
   return out;
 }

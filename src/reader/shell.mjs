@@ -13,6 +13,7 @@ import { banner } from '../ui/banner.mjs';
 import { current, view } from './session.mjs';
 import { pinned, preview } from './panel.mjs';
 import { sortOptions, showSortChoices } from './sort.mjs';
+import { atEnd } from './nav.mjs';
 let ctx, hudTimer;
 // 文件夹找不到、句柄失效的提示条：按钮的动作由 actions.mjs 按 data-act 委托（授权 / 定位原文件 / 打开书架）。
 const access = banner({
@@ -60,7 +61,7 @@ export function updateProgress(flash = false) {
     d = pos ? String(pos.n).length : 0;
   // 名称区：当前页 / 总页数 · 进度（已到书尾时是 n / n）；按总页数的位数预留宽度，滚动中位数变化不推动书名。
   const meta = pos
-    ? `${ctx?.atEnd?.() ? pos.n : pos.i + 1} / ${pos.n} · ${Math.round(ratio * 100)}%`
+    ? `${atEnd() ? pos.n : pos.i + 1} / ${pos.n} · ${Math.round(ratio * 100)}%`
     : current
       ? `${current.pages.length} ${t('pages')}`
       : '';

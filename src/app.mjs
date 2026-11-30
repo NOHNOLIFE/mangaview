@@ -5,23 +5,10 @@ import { thumbs } from './core/store.mjs';
 import { source } from './core/sources.mjs';
 import { t, fmt, title, lang } from './core/locale.mjs';
 import { listeners, emit } from './core/events.mjs';
-import { expired, lostSources, probeAll } from './core/status.mjs';
+import { expired, probeAll } from './core/status.mjs';
 import { prefs, prefix, get, put } from './core/prefs.mjs';
 import { books, persist, load } from './core/books.mjs';
-import {
-  main,
-  shelf,
-  make,
-  icon,
-  iconButton,
-  safe,
-  notice,
-  fade,
-  showing,
-  settled,
-  copy,
-  holdRing,
-} from './ui/dom.mjs';
+import { main, shelf, make, icon, iconButton, safe, sayKey, fade, showing, settled, holdRing } from './ui/dom.mjs';
 import { confirm } from './ui/confirm.mjs';
 import { installIcons } from './ui/icons.mjs';
 import { getThumb, saveThumb, makeThumb } from './reader/thumbs.mjs';
@@ -30,10 +17,7 @@ import { current, view, createView, select, step, readingList, flush } from './r
 import { localize, accessState, markProbed } from './reader/shell.mjs';
 import { actions } from './reader/actions.mjs';
 import { bindBar } from './reader/toolbar.mjs';
-import { atEnd } from './reader/nav.mjs';
-import { atEdge } from './reader/edge.mjs';
 import { refreshAll } from './shelf/refresh.mjs';
-import { remove } from './shelf/remove.mjs';
 import { install as prefsSync } from './core/prefs.mjs';
 import { install as bookStore } from './core/books.mjs';
 import { install as session } from './reader/session.mjs';
@@ -49,7 +33,7 @@ import { install as folderRefresh } from './shelf/refresh.mjs';
 import { install as bookRemove } from './shelf/remove.mjs';
 import { install as actionTable } from './reader/actions.mjs';
 import { install as dragScroll } from './ui/dragscroll.mjs';
-import { install as tapInput } from './reader/nav.mjs';
+import { install as readerNav } from './reader/nav.mjs';
 import { install as keyInput } from './reader/keys.mjs';
 import { install as windows } from './core/windows.mjs';
 import { install as shelfUI } from './shelf/shelf.mjs';
@@ -93,14 +77,9 @@ const ctx = {
   main,
   shelf,
   source,
-  atEnd,
-  atEdge,
   actions,
   // ---- 书的状态（core/status.mjs）
   expired,
-  lostSources,
-  // ---- 刷新、删除（shelf/）
-  remove,
   // ---- 文案与界面小工具（core/locale.mjs、reader/shell.mjs、ui/dom.mjs）
   get lang() {
     return lang;
@@ -108,12 +87,11 @@ const ctx = {
   t,
   fmt,
   title,
-  notice,
+  sayKey, // 提示条（ui/dom.mjs）：只给 core/ 用，别的模块直接 import say / sayKey
   make,
   icon,
   iconButton,
   safe,
-  copy,
   confirm, // ui/confirm.mjs：自绘确认框，不用浏览器原生的 confirm
   ring,
   fade,
@@ -140,12 +118,12 @@ const ctx = {
   matchFilter: () => true, // 书架页（shelf/）：是否符合书架页的筛选条件
   drawShelf() {}, // 书架页（shelf/）：重绘书架页
   redrawShelf() {
-    if (shelf.open) ctx.drawShelf();
+    ctx.drawShelf(); // 书架没打开时 draw 什么也不做
   },
 };
 // 其余成员由各模块安装时添加：
 // - windows.mjs：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
-// - 书架页（shelf/）：restoreBatch、restoreOne、shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
+// - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
 // - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；frames.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
 // - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；pip.mjs：pip（画中画窗口）
@@ -166,7 +144,7 @@ bookRemove(ctx);
 actionTable(ctx);
 bindBar();
 dragScroll();
-tapInput(ctx);
+readerNav(ctx);
 keyInput(ctx);
 // 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}，各模块在 install 里登记到 ctx.settings；
 // 开关用 panels/settings.mjs 的 toggle 登记（偏好与条目一处完成）。
@@ -205,11 +183,11 @@ if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新�
 try {
   if (sessionStorage.getItem(prefix + 'reset')) {
     sessionStorage.removeItem(prefix + 'reset');
-    notice('resetDone');
+    sayKey('resetDone');
   }
 } catch {} // 还原默认设置后的重新载入
 if (new URLSearchParams(location.search).get('from') === 'v1') {
   history.replaceState(null, '', location.pathname);
-  notice('upgraded', undefined, 10000);
+  sayKey('upgraded', 10000);
 }
 appUpdate(ctx);

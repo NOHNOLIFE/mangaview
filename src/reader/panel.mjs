@@ -3,7 +3,7 @@ import { get, put } from '../core/prefs.mjs';
 import { $, fade, showing, openDialog } from '../ui/dom.mjs';
 import { current } from './session.mjs';
 import { SIDE_MIN } from '../core/tilegrid.mjs';
-import { edgeReveal } from './edge.mjs';
+import { edgeReveal, atEdge } from './edge.mjs';
 import { toggle } from '../panels/settings.mjs';
 let ctx;
 export let pinned = false;
@@ -27,7 +27,7 @@ export function togglePinned() {
   put('preview', pinned);
   preview(pinned);
 }
-// 边缘触发区（ctx.atEdge）：顶缘工具栏（toolbar.mjs）、左缘书架书签（bookmarks.mjs）、右缘缩略图栏（这里）同为 EDGE 像素，底缘总控栏（controlbar.mjs）为 EDGE_BOTTOM。
+// 边缘触发区（edge.mjs 的 atEdge）：顶缘工具栏（toolbar.mjs）、左缘书架书签（bookmarks.mjs）、右缘缩略图栏（这里）同为 EDGE 像素，底缘总控栏（controlbar.mjs）为 EDGE_BOTTOM。
 // 改距离只改 app.mjs 的 EDGE / EDGE_BOTTOM；各自的停留延迟（DWELL）用来防误触，可以不同。
 // 鼠标贴近右缘停留 SIDE_DWELL 毫秒即弹出缩略图栏，离开后自动收起；左侧书架书签相同。
 // 两侧栏拖宽度的下限是同一个 SIDE_MIN（书架书签栏单列格子的最小宽度，定义在 core/tilegrid.mjs）。
@@ -42,9 +42,9 @@ const grip = $('grip');
 export function install(c) {
   ctx = c;
   toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
-  ctx.prefs.add('preview'); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
-  ctx.prefs.add('width');
-  pinned = get('preview', false);
+  ctx.prefs.add('preview', false); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
+  ctx.prefs.add('width', 190);
+  pinned = get('preview');
   edgeReveal(ctx, {
     side: 'right',
     dwell: SIDE_DWELL,
@@ -58,7 +58,7 @@ export function install(c) {
       !pinned &&
       !resizing &&
       showing($('panel')) &&
-      !ctx.atEdge('right', e) &&
+      !atEdge('right', e) &&
       !$('panel').contains(e.target)
     )
       preview(false);
@@ -66,7 +66,7 @@ export function install(c) {
   $('panel').onpointerleave = () => {
     if (!pinned && !resizing) preview(false);
   };
-  setWidth(get('width', 190));
+  setWidth(get('width'));
   grip.onpointerdown = (e) => {
     if (e.button !== 0) return;
     resizing = true;

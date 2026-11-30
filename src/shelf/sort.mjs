@@ -9,7 +9,7 @@ import { natural } from '../core/model.mjs';
 import { readMissingTimes } from '../core/sources.mjs';
 import { persistFields } from '../core/books.mjs';
 import { extend } from '../core/lang.mjs';
-import { $ } from '../ui/dom.mjs';
+import { $, say } from '../ui/dom.mjs';
 import { sortItem } from '../ui/sortmenu.mjs';
 import { menuKeys } from '../ui/hoverpop.mjs';
 import { SORTS, byRank, arrange, lift, sorter } from './order.mjs';
@@ -34,7 +34,7 @@ extend({
 });
 // S：书架各子模块共享的状态与函数（见 shelf.mjs）。
 export function install(ctx, S) {
-  const { books, t, fmt, make, notice } = ctx;
+  const { books, t, fmt, make } = ctx;
   const queue = (...a) => S.queue(...a);
   const byName = (a, b) => natural(ctx.title(a), ctx.title(b));
   // 显示顺序：位次大的在前，相同时按名称。
@@ -53,14 +53,14 @@ export function install(ctx, S) {
   S.saveAll = saveAll;
   S.toTop = async (list) => {
     await saveAll(S.lift(list));
-    notice(null, fmt('toppedN', { n: list.length }));
+    say(fmt('toppedN', { n: list.length }));
     S.changed();
   };
   // 移入书架 / 书库（place 为 'shelf' | 'library'）：移过去的排到最前（保持它们之间的先后）；每本书只保存一次。
   S.move = async (list, place) => {
     for (const b of list) b.place = place;
     await saveAll([...new Set([...list, ...S.lift(list)])], ['place', 'rank']);
-    notice(null, fmt(place === 'shelf' ? 'movedShelfN' : 'movedLibraryN', { n: list.length }));
+    say(fmt(place === 'shelf' ? 'movedShelfN' : 'movedLibraryN', { n: list.length }));
     S.changed();
   };
   // 文件夹时间：浏览器读不到文件夹本身的修改时间，用其中最新一个文件的修改时间代替，记在书上（内容变化时由刷新、重新关联清掉）。
@@ -70,7 +70,7 @@ export function install(ctx, S) {
     let i = 0;
     for (const b of todo) {
       if (!active()) return;
-      notice(null, fmt('arrangeTimes', { i: ++i, n: todo.length }), 120000);
+      say(fmt('arrangeTimes', { i: ++i, n: todo.length }), 120000);
       await queue(async () => {
         if (!active() || !books.has(b.id) || Number.isFinite(b.folderTime)) return;
         await readMissingTimes(b, () => active() && books.has(b.id));
@@ -96,7 +96,7 @@ export function install(ctx, S) {
     if (id !== job) return;
     const list = picked.map((b) => books.get(b.id)).filter(Boolean);
     await saveAll(S.arrangeAs([...list].sort(sorter(kind, byName))));
-    notice(null, fmt('arranged', { n: list.length }));
+    say(fmt('arranged', { n: list.length }));
     S.changed('sort');
   }
   // 菜单：与预设菜单同样的弹出层；顶部一行说明对象（同批量操作菜单），各项点一次整理一次，没有“当前排序”。

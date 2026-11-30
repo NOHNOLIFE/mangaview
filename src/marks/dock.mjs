@@ -4,13 +4,14 @@ import { layout, cell, groupOf, CELL_MIN, SIDE_MIN } from '../core/tilegrid.mjs'
 import { openDialog, setLabel } from '../ui/dom.mjs';
 import { toggle } from '../panels/settings.mjs';
 import { addToolButton } from '../reader/toolbar.mjs';
+import { atEdge } from '../reader/edge.mjs';
 // 书架书签栏（左侧，常驻或左缘弹出）：按阅读列表（ctx.readingList：书架页当前页签 + 筛选 + 书的顺序）集中显示各书的书签、标出最近书签（core/recent.mjs）、跨书跳转，以及供全屏书架书签用的 ctx.shelfmarks。
 // 列表只为可见范围建分组与格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）：书签再多，节点数、读缩略图也只与可见范围成正比；
 // 切书只改高亮（当前书、最近书签）并定位；阅读位置变化（正文滚动、媒体的播放时间）时当前标记跟随，只改前后两个格子，它不在可见范围时列表滚过去（follow）；
 // 增删改书签与 'books' 只重算排布、更新可见范围；各书整理好的书签按书缓存。
 // 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：同一本书里连续的一串合成一个折叠块（tile.mjs 的 foldItem，独占一行的矮横条），
 // 随 'fold' 重排；点击它跳到这一串的第一个书签；当前标记落在折叠块里时高亮折叠块；F / Enter 跨书跳转时跳过被折叠的书签。
-const DWELL = 150; // 与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 ctx.atEdge
+const DWELL = 150; // 与右侧缩略图栏（reader/panel.mjs）一致；边缘触发区的距离见 reader/edge.mjs 的 atEdge
 // 分组的排布，与 bookmarks.css 的 .sm-book 一致：格子无缝拼接（同缩略图栏：组没有内边距、格子之间没有间距），格子的最小宽度
 // （106px：栏窄于两列所需的宽度时是一列），组间距。
 const PAD = 0,
@@ -19,7 +20,7 @@ const PAD = 0,
   SPACE = 6;
 // 左右两侧栏拖宽度的共同下限 SIDE_MIN 与格子最小宽度 CELL_MIN 在 core/tilegrid.mjs；已保存的更小的宽度读入时夹到它（width）。
 export function install(ctx, S) {
-  const { main, t, fmt, notice, make } = ctx;
+  const { main, t, fmt, make } = ctx;
   // 书架书签：开关打开后在左侧常驻一列（正文让出宽度），按阅读列表的顺序集中显示列表里所有书的书签。
   // 悬停不跳转，点击才跳转（可跨书）；此时短按 F / Enter（Shift 反向）也按这个列表跳到下一个书签，必要时切换书。
   const dock = make('aside', 'sm-dock'),
@@ -238,9 +239,9 @@ export function install(ctx, S) {
   });
   dock.addEventListener('contextmenu', (e) => e.preventDefault());
   // 与右侧缩略图栏相同：默认不常驻，鼠标贴近左缘稍作停留即浮动弹出，离开后淡出收起；常驻时停靠在左侧，正文让出宽度。
-  ctx.prefs.add('shelfmarks'); // 布局类偏好：书架书签栏是否常驻、宽度，各窗口各用各的
-  ctx.prefs.add('shelfmarksWidth');
-  let pinned = ctx.get('shelfmarks', false) === true;
+  ctx.prefs.add('shelfmarks', false); // 布局类偏好：书架书签栏是否常驻、宽度，各窗口各用各的
+  ctx.prefs.add('shelfmarksWidth', 260);
+  let pinned = ctx.get('shelfmarks') === true;
   const pressed = () =>
     document.querySelector('#bar [data-act="shelfmarks"]')?.setAttribute('aria-pressed', String(pinned));
   // later：安装时先只定好开合状态，格子等其他模块（如封面 ctx.coverBg）都装好后再建（复用的格子不会再补画）。
@@ -285,10 +286,10 @@ export function install(ctx, S) {
       e.pointerType === 'mouse' &&
       !e.buttons &&
       !pinned &&
-      ctx.atEdge('left', e) &&
+      atEdge('left', e) &&
       !ctx.showing(dock) &&
       !openDialog() &&
-      ctx.get('edgeLeft', true);
+      ctx.get('edgeLeft');
     if (!near) cancelEdge();
     else if (!edgeTimer)
       edgeTimer = setTimeout(() => {
@@ -301,7 +302,7 @@ export function install(ctx, S) {
       !pinned &&
       !resizing &&
       ctx.showing(dock) &&
-      !ctx.atEdge('left', e) &&
+      !atEdge('left', e) &&
       !dock.contains(e.target)
     )
       float(false);
@@ -324,7 +325,7 @@ export function install(ctx, S) {
     document.documentElement.style.setProperty('--sm-w', w + 'px');
     return w;
   };
-  width(ctx.get('shelfmarksWidth', 260));
+  width(ctx.get('shelfmarksWidth'));
   let resizing = false;
   dockGrip.onpointerdown = (e) => {
     if (e.button !== 0) return;

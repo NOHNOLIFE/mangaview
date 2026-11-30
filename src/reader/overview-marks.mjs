@@ -5,6 +5,7 @@ import { layout, cell, range, near as nearest } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
 import { FOLD_TILE_FULL } from '../marks/list.mjs';
 import { ikey, withFolds } from '../marks/listview.mjs';
+import { say } from '../ui/dom.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
@@ -44,7 +45,7 @@ export function install(ctx, { sheet, sheets }) {
     setup(quiet) {
       const groups = sm()?.groups() || [];
       if (!groups.length) {
-        if (!quiet) ctx.notice(null, t(sm()?.emptyKey() ?? 'smEmpty'));
+        if (!quiet) say(t(sm()?.emptyKey() ?? 'smEmpty'));
         return false;
       }
       shelfSheet.name.textContent = t('shelfmarks');

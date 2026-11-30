@@ -1,6 +1,7 @@
 // 书籍列表的布局与焦点：显示模式（全图显示 / 填充为等大的格子，封面完整显示 / 裁剪铺满；瀑布流按封面比例）、绝对定位、只挂载可见范围附近的卡片（虚拟列表）、
 // 选中的卡片（鼠标与键盘同一状态）与方向键导航。卡片内容见 card.mjs，何时重画见 shelf.mjs 的 draw。
 import { $ } from '../ui/dom.mjs';
+import { remove } from './remove.mjs';
 import { modeOf } from '../ui/viewmode.mjs';
 import { COVER_RATIO } from './bookcover.mjs';
 
@@ -38,7 +39,7 @@ export function install(ctx, S) {
     S.viewMode = modeOf(m, 'fill');
     grid.classList.toggle('fit', S.viewMode === 'fit');
   }
-  setViewMode(get('shelfDisplay', 'fill'));
+  setViewMode(get('shelfDisplay'));
   function place(animate = false) {
     const w = innerWidth(),
       gap = w < 520 ? 10 : 16,
@@ -227,7 +228,7 @@ export function install(ctx, S) {
       case 'Delete': {
         e.preventDefault();
         const b = books.get(S.activeId);
-        if (b && !e.repeat) safe(ctx.remove)(b);
+        if (b && !e.repeat) safe(remove)(b);
         return;
       }
       default:

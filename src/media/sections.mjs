@@ -10,6 +10,7 @@ import { sectionStep, sectionStart, EPS } from '../core/sections.mjs';
 import { imageSpans } from '../core/engine.mjs';
 import { union } from '../core/sections.mjs';
 import { ofRanges, snap } from '../core/timeline.mjs';
+import { say } from '../ui/dom.mjs';
 
 extend({
   mvNoSections: [
@@ -28,13 +29,13 @@ export function install(ctx, S) {
       book = ctx.current;
     if (key === 'sectionsImage') {
       if (local && tr.sectionsImage && book && ctx.marks && !imageSpans(ctx.marks.list(book)).length)
-        ctx.notice(null, t('mvNoSections'));
+        say(t('mvNoSections'));
       return;
     }
     if (key !== 'sectionsMedia') return;
     S.refreshAll();
     intoSections();
-    if (local && S.only && book && !sectionMap(book)) ctx.notice(null, t('mvNoSections'));
+    if (local && S.only && book && !sectionMap(book)) say(t('mvNoSections'));
   });
   // 开启影音折叠模式、区段书签变化（本窗口或别的窗口）时：当前曲目有自己的区段而当前时间在区段书签范围外（播放中或暂停），
   // 定位到当前时间之后最近的区段起点，后面没有则回到第一个区段（sectionStart）；不算播完、不触发接续。

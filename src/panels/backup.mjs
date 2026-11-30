@@ -3,6 +3,7 @@ import { extend } from '../core/lang.mjs';
 import { library, thumbs, putMany } from '../core/store.mjs';
 import { build, parse, merge, replace, BackupError } from '../core/backup.mjs';
 import { dialogHeader, onClosed } from '../ui/dialog.mjs';
+import { say, sayKey } from '../ui/dom.mjs';
 extend({
   bakNote: [
     'Backups include book records, tags, bookmarks, reading positions, settings and thumbnails, but not the original files or folder access. After importing on another computer or browser, reconnect each folder.',
@@ -147,7 +148,7 @@ async function exportData(ctx) {
     name = `mangaview-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
   // 先弹保存框：生成文件可能较慢，之后再调用会失去用户手势。
   const handle = window.showSaveFilePicker ? await showSaveFilePicker({ suggestedName: name, types }) : null;
-  ctx.notice('bakExporting', undefined, 120000);
+  sayKey('bakExporting', 120000);
   const out = await build(env(ctx));
   if (handle) {
     const w = await handle.createWritable();
@@ -162,7 +163,7 @@ async function exportData(ctx) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
-  ctx.notice(null, ctx.fmt('bakExported', { books: out.books, thumbs: out.thumbs }));
+  say(ctx.fmt('bakExported', { books: out.books, thumbs: out.thumbs }));
 }
 
 // 小对话框：第一步选合并 / 替换，选替换时再确认一次。返回 'merge' | 'replace' | null。
@@ -252,14 +253,14 @@ async function importData(ctx) {
     data = await parse(file);
   } catch (e) {
     if (e instanceof BackupError) {
-      ctx.notice(e.key, undefined, 8000);
+      sayKey(e.key, 8000);
       return;
     }
     throw e;
   }
   const mode = await ask(ctx, data);
   if (!mode) return;
-  ctx.notice('bakImporting', undefined, 120000);
+  sayKey('bakImporting', 120000);
   let result;
   // 其他窗口先停止写入，导入后与本窗口一起重新载入（windows.mjs）。
   await ctx.hold?.();
@@ -322,7 +323,7 @@ export function install(ctx) {
   if (done)
     try {
       const [key, vars, relink] = JSON.parse(done);
-      setTimeout(() => ctx.notice(null, ctx.fmt(key, vars) + (relink ? ' ' + ctx.t('bakRelink') : ''), 8000), 300);
+      setTimeout(() => say(ctx.fmt(key, vars) + (relink ? ' ' + ctx.t('bakRelink') : ''), 8000), 300);
     } catch {}
   ctx.settings.push(
     {

@@ -7,7 +7,7 @@
 // 两种预设共用 ui/presetmenu 的菜单与 presetstore 的存取）；tags 标签与书名编辑；restore 恢复（pairing 为配对规则）。
 // 「改完之后」的收尾（重画并通知）统一经 S.changed，单本书的变化经 S.cardChanged，键盘输入引起的重画经 S.drawSoon（每帧至多一次）。
 import { extend } from '../core/lang.mjs';
-import { $ } from '../ui/dom.mjs';
+import { $, say, copy } from '../ui/dom.mjs';
 import { listOf } from '../core/reading.mjs';
 import { viewButton } from '../ui/viewmode.mjs';
 import { install as sorting } from './sort.mjs';
@@ -23,6 +23,7 @@ import { install as presets } from './presets.mjs';
 import { install as shelfSets } from './shelfsets.mjs';
 import { install as tags } from './tags.mjs';
 import { install as restore } from './restore.mjs';
+import { install as addDialog } from './add.mjs';
 
 extend({
   storageHigh: [
@@ -34,13 +35,13 @@ extend({
 });
 
 export function install(ctx) {
-  const { books, t, fmt, notice, make, icon, safe, get, put, shelf } = ctx,
+  const { books, t, fmt, make, icon, safe, get, put, shelf } = ctx,
     holder = $('books');
   // 显示模式、筛选面板展开状态和当前筛选条件随「还原默认设置」重置；预设（shelfPresets、shelfSets）和最近用过的标签（recentTags）是用户数据，保留。
   // 显示模式 shelfDisplay（全图显示 / 填充 / 瀑布流，默认填充）。
-  ctx.prefs.add('shelfDisplay');
-  ctx.prefs.add('shelfView'); // 当前在书架还是书库
-  ctx.prefs.add('shelfPanel');
+  ctx.prefs.add('shelfDisplay', 'fill');
+  ctx.prefs.add('shelfView', 'shelf'); // 当前在书架还是书库
+  ctx.prefs.add('shelfPanel', false);
   ctx.prefs.add('shelfFilter');
   // S：子模块之间共享的状态与函数。状态：view 当前列表、shown 显示中的书、activeId 选中的卡片、viewMode 显示模式、
   // picked 多选中的书、F 筛选条件、presets 搜索预设的存取（presetstore.mjs）；
@@ -81,7 +82,7 @@ export function install(ctx) {
       draw(soonReason);
     });
   };
-  S.view = get('shelfView', 'shelf');
+  S.view = get('shelfView');
   if (!['shelf', 'library', 'all'].includes(S.view)) S.view = 'shelf';
   // 阅读列表（reader/session.mjs 的 readingList）按当前选中的页签；选中「过期书籍」时沿用之前选中的页签（lastList）。
   // 页签的选择与 shelfView 偏好一样各窗口独立，最后选中的书架 / 书库 / 全部作为下次启动的值。
@@ -256,10 +257,11 @@ export function install(ctx) {
   ctx.drawShelf = draw;
   ctx.shelfView = () => S.view;
   ctx.clearFilters = clearFilters;
-  ctx.actions.copy = () => ctx.copy(filtered().map(ctx.title).join('\n'));
+  ctx.actions.copy = () => copy(filtered().map(ctx.title).join('\n'));
 
   tags(ctx, S);
   restore(ctx, S);
+  addDialog(ctx);
 
   // ---- 存储空间：低频检查（启动后一次、打开书架时最多每 10 分钟一次）。占用达到配额的 85% 时提示删除旧书记录。
   let storageAt = 0,
@@ -279,7 +281,7 @@ export function install(ctx) {
       warn.textContent = fmt('storageHigh', { p: pct });
       if (!storageWarned && !shelf.open) {
         storageWarned = true;
-        notice(null, fmt('storageHigh', { p: pct }), 12000);
+        say(fmt('storageHigh', { p: pct }), 12000);
       }
     }
     return storageInfo;

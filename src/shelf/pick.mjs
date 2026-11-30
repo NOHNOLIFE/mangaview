@@ -6,7 +6,7 @@ import { reconnect } from '../core/rebind.mjs';
 import { settle, isMerged, isLoose } from '../core/sources.mjs';
 import { mediaSizes } from '../core/loose.mjs';
 import { t } from '../core/locale.mjs';
-import { $, notice, safe } from '../ui/dom.mjs';
+import { $, safe, sayKey } from '../ui/dom.mjs';
 import { arrange } from '../reader/sort.mjs';
 import { add } from './import.mjs';
 import { PICK_TYPES, ACCEPT, fromHandle, fromFiles } from './addlist.mjs';
@@ -51,7 +51,7 @@ export function install() {
 }
 async function rebound(book, count) {
   if (!count) {
-    notice('noImages');
+    sayKey('noImages');
     return;
   }
   settle(book);

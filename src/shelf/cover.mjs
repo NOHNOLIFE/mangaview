@@ -5,6 +5,7 @@ import { pageKind, at } from '../core/model.mjs';
 import { expired } from '../core/status.mjs';
 import { install as bookCover, COVER_RATIO, customKey } from './bookcover.mjs';
 import { dialogHeader, onClosed } from '../ui/dialog.mjs';
+import { sayKey } from '../ui/dom.mjs';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
 // 「设置为封面」（ctx.actions.setCover，书签面板的小按钮；可用与否见 ctx.canSetCover）：不必先有书签，直接以当前画面作自定义封面。
 // 书的当前封面（音频的图用）见 bookcover.mjs，在这里一并安装。
@@ -35,7 +36,7 @@ function cropFor(page, f) {
   return { x: 0, y: Math.round(Math.min(page.h - h, Math.max(0, f * page.h - h / 2))), w: page.w, h };
 }
 export function install(ctx) {
-  const { t, make, notice } = ctx;
+  const { t, make } = ctx;
   bookCover(ctx);
   const dialog = make('dialog', 'cover-pick'),
     name = make('span', 'cp-name'),
@@ -95,7 +96,7 @@ export function install(ctx) {
     await ctx.persist(b);
     ctx.coverChanged(b.id);
     ctx.refreshCard(b);
-    notice('coverDone');
+    sayKey('coverDone');
   }
   // 源文件可读时按封面尺寸从书签位置重新截取，读不到（过期、句柄失效、图片已不存在）时用现有的书签缩略图。
   async function choose(b, x) {
@@ -113,7 +114,7 @@ export function install(ctx) {
       if (rec?.blob) th = { blob: rec.blob, w: rec.w, h: rec.h };
     }
     if (!th) {
-      notice('failed');
+      sayKey('failed');
       return;
     }
     await apply(b, th, x.bm.id);
@@ -158,7 +159,7 @@ export function install(ctx) {
       } else th = await ctx.makeThumb(await ctx.source(b, page), { width: 320, crop: cropFor(page, h.f) });
     } catch {}
     if (!th) {
-      notice('failed');
+      sayKey('failed');
       return;
     }
     await apply(b, th, null);
@@ -171,7 +172,7 @@ export function install(ctx) {
     await ctx.thumbs('delete', customKey(b.id));
     ctx.coverChanged(b.id);
     ctx.refreshCard(b);
-    notice('coverResetDone');
+    sayKey('coverResetDone');
   }
   resetBtn.onclick = () => {
     const b = book;

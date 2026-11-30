@@ -18,7 +18,7 @@ body.docked #panel {
   box-shadow: none;
   animation: none;
 }
-/* 缩略图的宽度 = 栏宽 − 左边框 1px − 左侧 5px − 细滚动条约 11px：与书架书签栏相同（SIDE_MIN 按这些数值算，marks/dock.mjs），
+/* 缩略图的宽度 = 栏宽 − 左边框 1px − 左侧 5px − 细滚动条约 11px：与书架书签栏相同（SIDE_MIN 按这些数值算，core/tilegrid.mjs），
    栏拖到最窄时缩略图与书签格子一样宽。调宽手柄一半压在阅读区上（同书架书签栏的 .sm-grip）。 */
 #preview {
   position: absolute;

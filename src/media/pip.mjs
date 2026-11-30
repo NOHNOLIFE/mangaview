@@ -107,7 +107,7 @@ export function install(ctx) {
     if (!P.opening) {
       // 请求的尺寸：本标签页里每次相同，浏览器才沿用上次的位置与大小（见文件开头）。
       const max = screenMax(),
-        saved = ctx.get(SIZE_KEY, null),
+        saved = ctx.get(SIZE_KEY),
         ask = askSize(saved, session(), max);
       remember({ ask, saved: winSize(saved, max) });
       P.opening = api

@@ -19,6 +19,7 @@
 // playable(页)、oks(列表, route)、go(序号, 是否播放)、emit(键)、keyOf(项)（项的唯一键，判断是否同一项）。
 import { extend } from '../core/lang.mjs';
 import { append, favoritesOf, favoriteItems, favoriteRuns, favoriteCount, defaultName } from '../core/playlist.mjs';
+import { say } from '../ui/dom.mjs';
 
 extend({
   qFavBooks: ['{s} and more ({n} books)', '{s} 等 {n} 本', '{s} ほか（{n} 冊）', '{s} 외 ({n}권)'],
@@ -39,7 +40,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
   // 当前收藏：{id, base}，base 为载入 / 保存 / 更新那一刻的列表（数组引用）。
   let cur = null,
     cache = null; // 解析好的收藏列表；null 为要重新读
-  const all = () => (cache ??= favoritesOf(get(FAVORITES, null)));
+  const all = () => (cache ??= favoritesOf(get(FAVORITES)));
   // 修改前重新读存储里的最新值（别的窗口可能刚改过）。
   const fresh = () => ((cache = null), all());
   function write(list) {
@@ -98,7 +99,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
       }
       const list = append([], found, keyOf).list;
       if (!list.length) {
-        ctx.notice(null, t('qFavGone'));
+        say(t('qFavGone'));
         return false;
       }
       cur = { id, base: list };

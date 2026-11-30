@@ -177,7 +177,7 @@ export function sharedPop(pop, opts) {
 export function menuKeys(menu, selector) {
   menu.addEventListener('keydown', (e) => {
     const items = [...menu.querySelectorAll(selector)],
-      i = items.indexOf(document.activeElement),
+      i = items.indexOf(menu.ownerDocument.activeElement),
       n = items.length;
     if (!n) return;
     const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];

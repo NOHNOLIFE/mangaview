@@ -1,15 +1,18 @@
 // 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）。只接回已有记录，不新增书；配对规则见 pairing.mjs，怎么恢复的决定见 restoreplan.mjs，确认对话框见 restoredialog.mjs。
-import { isLoose, mergeKeys, down } from '../core/sources.mjs';
+import { isLoose, mergeKeys, down, sourceOf } from '../core/sources.mjs';
+import { isStuck } from '../core/handles.mjs';
 import { grade, assign } from '../core/match.mjs';
 import { t, fmt } from '../core/locale.mjs';
 import { emit } from '../core/events.mjs';
 import { books } from '../core/books.mjs';
 import { expired, looseLost } from '../core/status.mjs';
-import { $, notice, safe } from '../ui/dom.mjs';
+import { $, safe, say, sayKey } from '../ui/dom.mjs';
 import { candidates, prepare, slotsOf, allSlots, pairs, apply, installSizes } from './pairing.mjs';
 import { planRestore } from './restoreplan.mjs';
 import { relink, relinkAll, rebuild } from './relink.mjs';
-import { relocate } from './pick.mjs';
+import { relocate, pick } from './pick.mjs';
+import { current, unavailablePage, reloadView } from '../reader/session.mjs';
+import { staleCount } from '../reader/shell.mjs';
 import { openRestore } from './restoredialog.mjs';
 
 export function install(ctx, S) {
@@ -20,7 +23,7 @@ export function install(ctx, S) {
   // 先按文件夹名找，再比对封面摘要；改过名的文件夹用“页数相近 + 封面文件大小相同”筛出后再算摘要。
   async function pickRoot() {
     if (!window.showDirectoryPicker) {
-      notice('needFsa');
+      sayKey('needFsa');
       return null;
     }
     return showDirectoryPicker({ mode: 'read', id: 'mv-restore' });
@@ -30,7 +33,7 @@ export function install(ctx, S) {
     if (done) parts.push(fmt('restoredN', { n: done }));
     if (pending) parts.push(fmt('pendingN', { n: pending }));
     if (left) parts.push(fmt('unmatchedN', { n: left }));
-    notice(null, parts.join(' · ') || t('noMatch'));
+    say(parts.join(' · ') || t('noMatch'));
   }
   const stillExpired = (slots) =>
     [...new Set(slots.map((x) => x.book))].filter((b) => books.has(b.id) && expired(b)).length;
@@ -38,9 +41,9 @@ export function install(ctx, S) {
     const dir = await pickRoot();
     if (!dir) return;
     const slots = allSlots();
-    notice(null, fmt('scanningN', { n: 0 }), 120000);
+    say(fmt('scanningN', { n: 0 }), 120000);
     const cands = await candidates(dir, (n) => {
-      if (n % 25 === 0) notice(null, fmt('scanningN', { n }), 120000);
+      if (n % 25 === 0) say(fmt('scanningN', { n }), 120000);
     });
     const matched = assign(await pairs(slots, cands)),
       sure = matched.filter((p) => p.level === 2),
@@ -77,7 +80,7 @@ export function install(ctx, S) {
       draw();
       emit('books');
       if (n + more) summary(n + more, 0, 0);
-      else notice('noMatch');
+      else sayKey('noMatch');
       return;
     }
     const cands = await candidates(dir);
@@ -107,7 +110,7 @@ export function install(ctx, S) {
       expired: expired(b),
       lost: b.sources.filter((s) => down(b, s)),
     });
-    if (plan.kind === 'none') return notice(plan.note);
+    if (plan.kind === 'none') return sayKey(plan.note);
     // 同一个文件夹也可能是其他过期书或缺失的卷：完全匹配的一并接回。
     const extra = async () => {
       await apply(assign(await pairs(others, cands)).filter((p) => p.level === 2));
@@ -176,8 +179,23 @@ export function install(ctx, S) {
       },
     });
   }
-  ctx.restoreOne = restoreOne;
-  ctx.restoreBatch = restoreBatch;
+  // 找不到文件夹的提示条上的两个按钮：重新授权（合并作品先向用户当初选的文件夹请求授权，一次即可覆盖其下各卷）与重新指定文件夹。
+  ctx.actions.allow = async () => {
+    if (staleCount()) return restoreBatch();
+    const b = current;
+    if (!b) return;
+    const h =
+      (unavailablePage && sourceOf(b, unavailablePage)?.dir) ||
+      b.sources.find((s) => s.dir)?.dir ||
+      unavailablePage?.handle;
+    if (!h || isStuck(h)) return ctx.actions.locate();
+    let ok = false; // 卡住的句柄授权也没用，直接重新指定文件夹 // 合并作品没有任何句柄时按卷匹配，不默认绑到第一卷
+    for (const x of [...(b.roots || []).filter((r) => !isStuck(r)), h])
+      if ((await x.requestPermission({ mode: 'read' }).catch(() => 'denied')) === 'granted') ok = true;
+    if (ok && current === b) reloadView();
+  };
+  // 散图图集也选文件夹：按相对目录 + 文件名找回各页。
+  ctx.actions.locate = () => current && (window.showDirectoryPicker ? restoreOne(current) : pick('folder', current));
   $('restoreAllBtn').onclick = safe(() => restoreBatch());
   S.restoreOne = restoreOne;
   S.restoreBatch = restoreBatch;

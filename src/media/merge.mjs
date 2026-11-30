@@ -37,7 +37,7 @@ const KEY = 'playMerge',
   EMIT_BUSY = 400; // 读时长期间 'merge' 的最小间隔
 
 export function install(ctx, S) {
-  let pref = mergeOf(ctx.get(KEY, null));
+  let pref = mergeOf(ctx.get(KEY));
   ctx.prefs.sync(KEY, (v) => apply(mergeOf(v), false));
   const Q = () => ctx.media.queue;
   const D = durations(ctx, { changed: () => dirty(true), playable: S.playable });

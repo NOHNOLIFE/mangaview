@@ -11,7 +11,7 @@
 //   滑动中松开也滑完、到位后照常播放。
 // - 别人挪动了位置（用户的滚动、别的跳转）：自动滚动停 QUIET 毫秒再从新位置接着走（不与滚轮的平滑滚动、拖动、惯性叠加）；
 //   正文重排的校正由运动器平移，不算挪动。
-import { pageKind, isAv } from '../core/model.mjs';
+import { avOf } from '../core/model.mjs';
 import { travel, stopsOf, stride, chained, parked, leaving, DWELL, WAIT } from '../core/engine.mjs';
 
 export const QUIET = 250;
@@ -24,18 +24,6 @@ function allowed(ctx, book) {
 }
 export function installSteps(ctx) {
   for (const type of ['marks', 'synced', 'select', 'transport']) ctx.on(type, () => (cache = null));
-}
-// 每本书里视频、音频页的序号（页的类型只按扩展名，页表不变就不变；页表换了或页数变了重取）：几何每帧都要算，只在它们里面找停靠点，
-// 不必每帧对全书的页判断类型。
-const avPages = new WeakMap();
-function avOf(book) {
-  let c = avPages.get(book);
-  if (c?.pages !== book.pages || c.n !== book.pages.length) {
-    const idx = [];
-    book.pages.forEach((p, i) => isAv(pageKind(p)) && idx.push(i));
-    avPages.set(book, (c = { pages: book.pages, n: book.pages.length, idx }));
-  }
-  return c.idx;
 }
 // 第 i 页（媒体）是不是停靠媒体（见文件开头）；mode 为漫画时没有停靠媒体。fold：看不看折叠（只有当前书有折叠结果）。
 export function docks(ctx, book, mode = ctx.transport.mode, fold = book === ctx.current) {

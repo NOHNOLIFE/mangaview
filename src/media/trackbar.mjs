@@ -5,7 +5,7 @@
 //   登记带 state 时按它的 disabled / icon / label；图标取登记的 icon），之后是宿主经 setTools 放入的按钮
 //   （文件栏：设置为封面、全屏、登记的按钮、固定；画中画：「固定」的三段按钮）。
 //   两个书签按钮在没有文件、文件打不开时禁用；因条件暂时不能用的不用原生 disabled（它吞掉悬停与点击），而是 aria-disabled + 变暗，
-//   悬停提示写原因与办法、点击弹出同一句提示（notice）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）；
+//   悬停提示写原因与办法、点击弹出同一句提示（say）、不执行：文件不在当前书里（书签模块只给当前书添加，tbOtherBook）；
 //   图片的「添加区段书签」在 ctx.marks.canSection 为假（图片区段只在文件名正序下有效）时，原因是 ctx.marks.sectionHint(书)。
 // - 播放行（.tb-line）：播放 / 暂停（宿主的 press）、进度条（seekbar.mjs makeBar：书签与区段标记、悬停预览 peek.mjs）、
 //   时间（seekbar.mjs makeTime：「轴上的位置 / 轴总长」，悬停换成快退 / 快进，提示在宿主给的浮层里）。
@@ -23,7 +23,7 @@
 //   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)、locate(文件)；playable(文件)：播放键可用与否（默认要有播放器）；
 //   after()：按钮点击之后（宿主重画）。
 import { isAv } from '../core/model.mjs';
-import { setIcon, setLabel } from '../ui/dom.mjs';
+import { setIcon, setLabel, say } from '../ui/dom.mjs';
 import { fileName } from '../ui/names.mjs';
 import { length, sig, has } from '../core/timeline.mjs';
 import { extend } from '../core/lang.mjs';
@@ -81,7 +81,7 @@ export function trackBar(
   const buttons = {};
   for (const id of MARKS) {
     const b = button(id, LOOK[id].icon, LOOK[id].label, () => {
-      if (b.dataset.why) return ctx.notice(null, b.dataset.why); // 暂时不能用：只说明原因
+      if (b.dataset.why) return say(b.dataset.why); // 暂时不能用：只说明原因
       control(id)?.click?.(player() ?? undefined, P().api, b);
       after?.();
     });

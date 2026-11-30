@@ -13,8 +13,8 @@ extend({
 });
 export function install(ctx) {
   const apply = (on) => document.body.classList.toggle('focus-mode', on);
-  apply(!!ctx.get('focusMode', true));
   toggle(ctx, { id: 'focusMode', group: 'reading', label: 'focusMode', apply }); // 设置类：别的窗口切换后即时跟随
+  apply(!!ctx.get('focusMode'));
   // 键盘焦点在哪个侧栏里：焦点变化、按键（鼠标点出的焦点在按键后变为可见）之后更新。
   const kb = () => {
     for (const el of document.querySelectorAll('#shelfmarks, #panel'))

@@ -1,4 +1,4 @@
-// 视频的小图与封面、中键（reader/thumbs.mjs 的 ctx.frames、shelf/covercache.mjs 的 sweepFrames、media/pip.mjs 的 middle）：
+// 视频的小图与封面、中键（reader/thumbs.mjs 的 ctx.frames、shelf/covercache.mjs 的 sweepFrames、ui/middle.mjs 的 middle）：
 // - 截帧分三档：画中画列表的详情框（指向的）正在播放也立即生成、作废的请求不做；缩略图栏（可见的）正在播放也生成、两张之间留间隔；
 //   看不见的含视频的书的封面（后台）只在没有媒体播放时生成；
 // - 当前曲目是视频时暂停、切换曲目时把当前画面存为该文件的小图（接近纯黑的不存、30 秒内不重复写），缩略图栏与详情框随之换上，书的封面不变；

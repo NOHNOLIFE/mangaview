@@ -48,7 +48,7 @@ export function put(key, value) {
   try {
     localStorage.setItem(prefix + key, JSON.stringify(value));
   } catch {
-    ctx.notice('storage');
+    ctx.sayKey('storage');
   }
 }
 export function dropKey(key) {
@@ -57,7 +57,7 @@ export function dropKey(key) {
   try {
     localStorage.removeItem(prefix + key);
   } catch {
-    ctx.notice('storage');
+    ctx.sayKey('storage');
   }
 }
 export function install(c) {
@@ -91,7 +91,7 @@ export async function resetPrefs() {
       if (key.startsWith(prefix) && isPref(key.slice(prefix.length))) localStorage.removeItem(key);
     sessionStorage.setItem(prefix + 'reset', '1');
   } catch {
-    ctx.notice('storage');
+    ctx.sayKey('storage');
     ctx.reloadOthers?.('reset');
     return;
   }

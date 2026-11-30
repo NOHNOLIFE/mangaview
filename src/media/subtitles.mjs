@@ -18,6 +18,8 @@ import { subsOf, subFile } from '../core/sidecars.mjs';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.mjs';
 import { upsertById } from './position.mjs';
 import { sublist } from './sublist.mjs';
+import { menuKeys } from '../ui/hoverpop.mjs';
+import { say } from '../ui/dom.mjs';
 
 extend({
   mvSubs: ['Subtitles', '字幕', '字幕', '자막'],
@@ -36,7 +38,7 @@ const CACHE = 32,
 
 export function install(ctx) {
   const { t, make, icon, get, put } = ctx;
-  let on = get('subs', true) !== false;
+  let on = get('subs') !== false;
   const cache = new Map(), // 书 id、页名、字幕文件名 → {stamp,cues}，最近用过的在末尾
     state = new WeakMap(), // 播放器 → {box,cue,file,cues,loading,token,frame,sig}
     failed = new Set(), // 本次会话已提示过读不到的字幕
@@ -45,17 +47,12 @@ export function install(ctx) {
   function chosen(p) {
     const list = subsOf(p.page);
     if (!list.length) return null;
-    const e = Array.isArray(p.book.subPick) ? p.book.subPick.find((x) => x?.id === p.page.name) : null;
+    const e = p.book.subPick.find((x) => x?.id === p.page.name);
     return list.includes(e?.f) ? e.f : defaultSub(fileOf(p.page), list);
   }
   function choose(p, file) {
     const book = p.book,
-      next = upsertById(
-        Array.isArray(book.subPick) ? book.subPick : [],
-        new Set(book.pages.map((x) => x.name)),
-        p.page.name,
-        { f: file },
-      );
+      next = upsertById(book.subPick, new Set(book.pages.map((x) => x.name)), p.page.name, { f: file });
     if (next) {
       book.subPick = next;
       ctx.persist(book);
@@ -162,7 +159,7 @@ export function install(ctx) {
       s.cues = old?.cues ?? [];
       if (!old && !failed.has(key)) {
         failed.add(key);
-        ctx.notice(null, t('mvSubsUnreadable'));
+        say(t('mvSubsUnreadable'));
       }
       if (!['NotFoundError', 'NotAllowedError', 'NotReadableError', 'TimeoutError', 'SecurityError'].includes(e?.name))
         console.warn(e);
@@ -204,16 +201,7 @@ export function install(ctx) {
     if (e.newState === 'open') menu.querySelector('[aria-checked=true]')?.focus({ preventScroll: true });
     else owner = null;
   });
-  menu.addEventListener('keydown', (e) => {
-    const items = [...menu.querySelectorAll('button')],
-      i = items.indexOf(document.activeElement),
-      n = items.length;
-    const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
-    if (j == null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    items[j].focus();
-  });
+  menuKeys(menu, 'button');
   // 再点一次按钮即收起：按下时菜单已为它打开的，这次点击只收起（不再打开）。
   document.addEventListener(
     'pointerdown',
@@ -274,10 +262,14 @@ export function install(ctx) {
     for (const p of ctx.player.list()) show(p);
     ctx.player.refresh();
   }
-  ctx.prefs.sync('subs', (v) => {
-    on = v !== false;
-    apply();
-  });
+  ctx.prefs.sync(
+    'subs',
+    (v) => {
+      on = v !== false;
+      apply();
+    },
+    true,
+  );
   const control = {
     id: 'subs',
     icon: 'subtitles',

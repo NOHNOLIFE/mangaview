@@ -36,9 +36,9 @@ import {
   arrange,
   LOOPS,
 } from '../core/control.mjs';
-import { make, icon, setIcon, setLabel, openDialog } from '../ui/dom.mjs';
+import { make, icon, setIcon, setLabel, openDialog, pickCheck, say } from '../ui/dom.mjs';
 import { DWELL, LEAVE } from './toolbar.mjs';
-import { edgeReveal, leaveWatch } from './edge.mjs';
+import { edgeReveal, leaveWatch, atEdge } from './edge.mjs';
 import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './nav.mjs';
 import { morePop, hoverPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
@@ -228,13 +228,12 @@ export function install(ctx) {
   const sections = btn('sections', 'sections', () => t(anySec() ? 'cbSecExit' : 'cbSections'), null, 'cb-secs'),
     secPop = make('div', 'cb-pop cb-sec-pop'),
     secItems = SECS.map(([id, name, label, get, set, tip]) => {
-      const b = make('button', 'cb-btn cb-sec-item'),
-        check = icon('check');
+      const b = make('button', 'cb-btn cb-sec-item');
       b.dataset.id = id;
-      check.classList.add('pick-check');
-      b.append(icon(name), check);
+      b.append(icon(name));
+      pickCheck(b);
       b.addEventListener('click', () => {
-        if (b.getAttribute('aria-disabled') === 'true') ctx.notice(null, nameOnlyHint());
+        if (b.getAttribute('aria-disabled') === 'true') say(nameOnlyHint());
         else T()[set](!T()[get]);
       });
       secPop.append(b);
@@ -470,7 +469,7 @@ export function install(ctx) {
   }
   // 指针在浮出的侧栏（缩略图栏、书架书签栏）上时不算：否则总控栏盖住侧栏底部的格子（同工具栏的 overSide）。
   const nearBottom = (e) => {
-    if (!ctx.atEdge('bottom', e)) return false;
+    if (!atEdge('bottom', e)) return false;
     const r = main.getBoundingClientRect();
     return e.clientX >= r.left && e.clientX <= r.right && !e.target?.closest?.('#panel, #shelfmarks');
   };
@@ -510,7 +509,7 @@ export function install(ctx) {
   edgeReveal(ctx, {
     side: 'bottom',
     dwell: DWELL,
-    allow: () => !!ctx.current && !showing() && !openDialog() && ctx.get('edgeBottom', true),
+    allow: () => !!ctx.current && !showing() && !openDialog() && ctx.get('edgeBottom'),
     near: nearBottom,
     open: () => show(true, true),
   });
@@ -521,8 +520,8 @@ export function install(ctx) {
   });
   // ---- 固定：停靠在阅读区底部常显，阅读区让出它的高度（--cbpin）。
   const PIN = 'cbPin';
-  ctx.prefs.add(PIN);
-  let pinned = ctx.get(PIN, false) === true,
+  ctx.prefs.add(PIN, false);
+  let pinned = ctx.get(PIN) === true,
     isDocked = false;
   const docked = () => isDocked;
   function dock() {

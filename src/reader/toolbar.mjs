@@ -7,7 +7,7 @@ import { toggle } from '../panels/settings.mjs';
 import { t } from '../core/locale.mjs';
 import { $, make, icon, fade, showing, openDialog } from '../ui/dom.mjs';
 import { updateProgress } from './shell.mjs';
-import { edgeReveal, leaveWatch, cachedInset } from './edge.mjs';
+import { edgeReveal, leaveWatch, cachedInset, atEdge } from './edge.mjs';
 extend({
   tbEdgeTop: [
     'Show tools at the top edge',
@@ -17,7 +17,7 @@ extend({
   ],
 });
 export const DWELL = 120,
-  LEAVE = 450; // 边缘触发区的距离见 app.mjs 的 ctx.atEdge（顶、左、右三边相同，底缘宽一些）
+  LEAVE = 450; // 边缘触发区的距离见 edge.mjs 的 atEdge（顶、左、右三边相同，底缘宽一些）
 export const bar = $('bar'),
   toolbar = $('toolbar'),
   tab = $('tab'),
@@ -112,7 +112,7 @@ export function install(ctx) {
     side: 'top',
     dwell: DWELL,
     allow: () => bar.hidden && !openDialog() && ctx.get('edgeTop', true),
-    near: (e) => ctx.atEdge('top', e, topInset()) && !overSide(e.clientX),
+    near: (e) => atEdge('top', e, topInset()) && !overSide(e.clientX),
     open() {
       showBar(true);
       auto = true;
