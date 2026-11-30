@@ -571,7 +571,7 @@ try {
     'Keys in the window never reach the main window',
   );
   // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），弹出层在画中画窗口的文档里；
-  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与总控栏的同步。标题行右端是「添加书签」「添加区段书签」「固定」（与文件栏同一个组件）。
+  // 按钮上滚轮逐档、提示在窗口里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「添加区段书签」「固定」（与文件栏同一个组件）。
   const volBtn = `pq('.pip-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
@@ -595,10 +595,10 @@ try {
   await js(`${volBtn}.click()`);
   assert.deepEqual(
     await js(
-      `[mvCtx.media.muted,${volBtn}.getAttribute('aria-pressed'),${volBtn}.querySelector('use').getAttribute('href'),document.querySelector('#controlbar [data-id="volume"] use').getAttribute('href')]`,
+      `[mvCtx.media.muted,${volBtn}.getAttribute('aria-pressed'),${volBtn}.querySelector('use').getAttribute('href'),'#i-'+mvCtx.media.volIcon()]`,
     ),
     [true, 'true', '#i-volume-x', '#i-volume-x'],
-    'A click mutes, in step with the control bar',
+    'A click mutes, the icon in step with the shared mute state',
   );
   await js(`${volBtn}.click()`);
   assert.equal(await js('mvCtx.media.muted'), false);

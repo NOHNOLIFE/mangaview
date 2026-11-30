@@ -29,9 +29,8 @@ try {
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
     window.el=name=>node(name)?.querySelector('video,audio');
     window.cue=name=>{const c=node(name)?.querySelector('.mv-subs .mv-cue');return c&&!c.hidden?c.textContent:null;};
-    // 字幕按钮：视频的在文件栏（作用于当前文件），音频的在卡片上。
-    // 字幕按钮在总控栏，作用于文件栏显示的媒体：文件栏显示的是 name 时取这个按钮（总控栏显示时才更新）。
-    window.btn=name=>!controlbar.hidden&&filebar.querySelector('.fb-name .mid-name')?.title===name?document.querySelector('#controlbar [data-id="subs"]'):null;
+    // 字幕按钮在文件行的媒体功能面板底部（悬停播放键弹出），作用于当前文件：面板开着、当前文件是 name 时取这个按钮。
+    window.btn=name=>document.querySelector('.mp:popover-open')&&mvCtx.media.target()?.page.name===name?document.querySelector('.mp [data-id="mp-subs"]'):null;
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
@@ -45,6 +44,17 @@ try {
     );
   const atlas = () =>
     js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>!b.sources?.length))`);
+  // 显示总控栏（已显示就不动）、悬停文件行的播放键弹出媒体功能面板，等到它作用于 name：字幕按钮在面板里。
+  const openPanel = async (name) => {
+    if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);
+    await wait(
+      () => js(`!controlbar.hidden&&mvCtx.media.target()?.page.name===${JSON.stringify(name)}`),
+      'file bar on ' + name,
+    );
+    const [x, y] = await center('#filebar .fb-play');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await wait(() => js(`!!btn(${JSON.stringify(name)})`), 'media panel on ' + name);
+  };
   const subsOf = (rec) => Object.fromEntries(rec.pages.map((p) => [p.name, (p.subs ?? []).map((e) => e.file)]));
 
   // 一本书：视频配两个字幕（UTF-8 的 .srt 和 GBK 编码的 .zh.srt），音频配 .lrc，另一段音频没有字幕，一张图；另有一个对不上的字幕。
@@ -98,8 +108,7 @@ try {
   );
   await js(`el('01 clip.webm').pause()`);
   await js(`seekTo('01 clip.webm',0)`);
-  await key('t', 'KeyT', 84);
-  await wait(() => js(`!controlbar.hidden&&!!btn('01 clip.webm')`), 'file bar on the clip');
+  await openPanel('01 clip.webm');
   assert.deepEqual(
     await js(
       `(()=>{const b=btn('01 clip.webm');return [!!b,b.disabled,b.getAttribute('aria-pressed'),b.getAttribute('aria-haspopup'),b.getAttribute('aria-label')];})()`,
@@ -148,7 +157,7 @@ try {
   await js(`el('01 clip.webm').pause()`);
 
   // ---- 多个字幕：按钮弹出菜单（关闭 + 各个字幕），选中的记在书目记录里；GBK 编码的也能读出。
-  await tap('#controlbar [data-id="subs"]');
+  await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`document.querySelector('.mv-subs-pop')?.matches(':popover-open')`), 'menu open');
   assert.deepEqual(
     await js(
@@ -167,11 +176,11 @@ try {
   assert.deepEqual(pop, [true, true, true], 'The menu opens above the button, inside the window');
   await shot('subs-menu');
   // 再点一次按钮即收起。
-  await tap('#controlbar [data-id="subs"]');
+  await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`!document.querySelector('.mv-subs-pop').matches(':popover-open')`), 'menu closed by the button');
   await delay(150);
   assert.equal(await js(`document.querySelector('.mv-subs-pop').matches(':popover-open')`), false);
-  await tap('#controlbar [data-id="subs"]');
+  await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`document.querySelector('.mv-subs-pop').matches(':popover-open')`), 'menu open again');
   await js(`[...document.querySelectorAll('.mv-subs-pop .sp-item')].find(b=>b.textContent==='01 clip.zh.srt').click()`);
   await wait(() => js(`cue('01 clip.webm')==='你好世界'`), 'GBK subtitle decoded');
@@ -179,13 +188,13 @@ try {
   await wait(async () => (await record()).subPick?.[0]?.f === '01 clip.zh.srt', 'choice saved');
   assert.deepEqual((await record()).subPick, [{ page: '01 clip.webm', f: '01 clip.zh.srt' }]);
   // 关闭：全局记住，所有媒体都不显示。
-  await tap('#controlbar [data-id="subs"]');
+  await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`document.querySelector('.mv-subs-pop').matches(':popover-open')`), 'menu');
   await js(`[...document.querySelectorAll('.mv-subs-pop .sp-item')].find(b=>b.textContent==='Off').click()`);
   await wait(() => js(`cue('01 clip.webm')===null&&btn('01 clip.webm').getAttribute('aria-pressed')==='false'`), 'off');
   assert.equal(await js(`localStorage.getItem('mv2:subs')`), 'false');
   // 不重复读：选回之前的字幕、离开视窗再回来，都只核对元数据。
-  await tap('#controlbar [data-id="subs"]');
+  await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`document.querySelector('.mv-subs-pop').matches(':popover-open')`), 'menu');
   await js(`[...document.querySelectorAll('.mv-subs-pop .sp-item')].find(b=>b.textContent==='01 clip.srt').click()`);
   await js(`seekTo('01 clip.webm',0.5)`);
@@ -239,10 +248,10 @@ try {
     () => js(`node('02 song.wav').classList.contains('selected')&&!el('02 song.wav').paused`),
     'song selected and playing',
   );
-  await wait(() => js(`!!btn('02 song.wav')`), 'file bar on the song');
+  await openPanel('02 song.wav');
   assert.equal(await js(`btn('02 song.wav').hasAttribute('aria-haspopup')`), false);
   assert.equal(await barsShown(), 'none', 'No bars while a subtitle shows');
-  await tap('#controlbar [data-id="subs"]');
+  await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`cue('02 song.wav')===null&&localStorage.getItem('mv2:subs')==='false'`), 'toggled off');
   assert.equal(await barsShown(), 'flex', 'Bars once subtitles are off');
   await js(`el('02 song.wav').pause()`);
@@ -253,13 +262,13 @@ try {
     false,
     'No menu for one subtitle',
   );
-  await tap('#controlbar [data-id="subs"]');
+  await tap('.mp [data-id="mp-subs"]');
   await wait(() => js(`cue('02 song.wav')==='Lyric two'`), 'toggled on');
   assert.equal(await barsShown(), 'none');
   assert.ok(await js(`toPage('03 bare.wav')`));
   // 选中的歌仍在视窗内，文件栏仍显示它：选中这个音频。
   await tap('#reader .page[data-name="03 bare.wav"] .mv-card .mv-play');
-  await wait(() => js(`!!btn('03 bare.wav')`), 'bare player');
+  await openPanel('03 bare.wav');
   await js(`el('03 bare.wav').pause()`);
   assert.deepEqual(await js(`[btn('03 bare.wav').disabled,btn('03 bare.wav').getAttribute('aria-label')]`), [
     true,
@@ -290,14 +299,14 @@ try {
     throw Error(e.message + ' / ' + JSON.stringify({ subs: subsOf(await record()), errors }));
   });
   assert.ok(await js(`toPage('03 bare.wav')`));
-  // 指针点过卡片后总控栏已随之收起：按 T 重新显示。
-  if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);
+  // 指针点过卡片后总控栏已随之收起：重新显示并弹出面板。
+  await openPanel('03 bare.wav');
   await wait(() => js(`btn('03 bare.wav')?.disabled===false`), 'button enabled after refresh');
   await wait(() => js(`cue('03 bare.wav')==='Bare now'`), 'new subtitle shown');
   assert.ok(await js(`toPage('02 song.wav')`));
   await tap('#reader .page[data-name="02 song.wav"] .mv-card .mv-play');
   await js(`el('02 song.wav').pause()`);
-  if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);
+  await openPanel('02 song.wav');
   await wait(() => js(`btn('02 song.wav')?.disabled===true`), 'Removed subtitle disables the button');
   await js(`mvClearQueue()`); // 当前曲目跨书保留：清空播放列表取消它，文件栏才回到新书视窗中心的文件
 

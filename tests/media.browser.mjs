@@ -190,15 +190,18 @@ try {
   await key("'", 'Quote', 222);
   assert.equal(await js(`el('04 song.wav').volume`), 0.95);
   await wait(() => js(`localStorage.getItem('mv2:volume')==='0.95'`), 'volume saved');
-  // 静音在总控栏：点音量图标即静音。
+  // 静音在文件行的媒体功能面板里：悬停播放键弹出面板，点静音键即静音。
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 450 });
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 897 });
   await wait(() => js('!controlbar.hidden'), 'control bar');
-  await tap('#controlbar [data-id="volume"]');
+  {
+    const [x, y] = await center('#filebar .fb-play');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  }
+  await wait(() => js(`!!document.querySelector('.mp:popover-open')`), 'media panel');
+  await tap('.mp [data-id="mp-mute"]');
   assert.equal(
-    await js(
-      `el('04 song.wav').muted&&document.querySelector('#controlbar [data-id="volume"]').getAttribute('aria-pressed')`,
-    ),
+    await js(`el('04 song.wav').muted&&document.querySelector('.mp [data-id="mp-mute"]').getAttribute('aria-pressed')`),
     'true',
   );
   await wait(() => js(`localStorage.getItem('mv2:muted')==='true'`), 'muted saved');
