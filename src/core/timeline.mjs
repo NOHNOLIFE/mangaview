@@ -5,7 +5,7 @@
 // 合并进度条（ctx.media.merge.timelineOf，多个文件的 span，media/merge.mjs 产出）。
 // 同一个文件用页对象认（span.page === page；书给出时也要相同）。一个文件在一条轴上的各 span 按时间先后排列（区段并集、合并段都是这样）。
 // 定位落点（snap）：开着影音折叠模式时落在区段书签范围外的定位目标取到范围内（media/sections.mjs secAim；快进 / 快退的偏移按 toAxis 显示，media/keys.mjs）。
-import { EPS } from './playlist.mjs';
+import { EPS } from './sections.mjs';
 
 export const EMPTY = Object.freeze({ spans: Object.freeze([]) });
 const of = (s, book, page) => s.page === page && (!book || !s.book || s.book === book);
@@ -71,7 +71,7 @@ export function snap(tl, book, page, from, to) {
   const next = rs.find((r) => r.a > to);
   if (to >= from) return next ? next.a : rs.at(-1).b;
   if (!next) return rs.at(-1).b;
-  // 越过的部分至少退 2 × EPS：落在上一段末尾不到 EPS 处会被当作播完那一段（core/playlist.mjs sectionStep）。
+  // 越过的部分至少退 2 × EPS：落在上一段末尾不到 EPS 处会被当作播完那一段（core/sections.mjs sectionStep）。
   return fromAxis(own, Math.max(0, toAxis(own, book, page, next.a) - Math.max(next.a - to, 2 * EPS))).t;
 }
 // 相邻 span 之间的分隔：[{u, file}]，file 为真表示前后是不同的文件（画得更明显）。

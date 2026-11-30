@@ -2,11 +2,11 @@
 // 一个媒体内只播放它的区段、全书各媒体的区段（sectionMap）。图片折叠模式（sectionsImage）只管图片（折叠，reader/fold.mjs），不影响这里；
 // 「整个处在图片区段之内的媒体整段播放」的规则已取消。
 // 本窗口打开某个开关而本书没有那一类区段时提示「本书没有区段书签」（两个开关共用这条文案）。
-// 区段规则在 playlist.mjs（sectionStart / sectionStep），区段来自 bookmarks.mjs（ctx.marks.ranges / mediaRanges）。
+// 区段规则在 core/sections.mjs（sectionStart / sectionStep），区段来自 bookmarks.mjs（ctx.marks.ranges / mediaRanges）。
 // 只显示区段书签范围的进度条（core/timeline.mjs）：开着影音折叠模式且该媒体有自己的区段时，进度条只显示区段的并集（secOf 给出这些区段，没有为空数组），
 // 定位（点击、拖动、快进 / 快退、跳字幕、书签）落在区段书签范围外时取到范围内（secAim，timeline.mjs 的 snap）。
 import { extend } from '../core/lang.mjs';
-import { sectionStep, sectionStart, EPS } from '../core/playlist.mjs';
+import { sectionStep, sectionStart, EPS } from '../core/sections.mjs';
 import { imageSpans } from '../core/engine.mjs';
 import { union } from '../core/sections.mjs';
 import { ofRanges, snap } from '../core/timeline.mjs';
