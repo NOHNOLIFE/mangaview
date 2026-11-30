@@ -25,6 +25,7 @@ export let current = null,
 export function setCurrent(book) {
   current = book;
 }
+const POS_QUIET = 400; // 滚动停了这么久才写阅读位置
 let posTimer, dimTimer, dirty, hudFrame;
 // 阅读位置所在的卷暂时找不到时，正文退回书首（anchor 为 null）：已保存的位置保留不动，卷找回后回到原处（here）。
 // 读者在缺失期间滚到别处阅读（anchor 不为 null）才覆盖为新位置。
@@ -64,7 +65,9 @@ export function createView() {
       }
     },
     progress() {
-      if (!posTimer) posTimer = setTimeout(savePos, 250);
+      // 阅读位置停止滚动后再写（持续滚动、自动滚动期间不写）；切书、离开页面时 flush 照常写。
+      clearTimeout(posTimer);
+      posTimer = setTimeout(savePos, POS_QUIET);
       if (!hudFrame)
         hudFrame = requestAnimationFrame(() => {
           hudFrame = 0;

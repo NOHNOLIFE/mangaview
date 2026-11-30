@@ -82,10 +82,11 @@ export function install(ctx) {
     marking = (r) => r.sectionsImage || r.sectionsMedia;
   // 当前规则下这本书的折叠结果 {hide, runs, sig, fits}；规则不生效时为 null。
   function result(book) {
-    const r = rules();
-    if (!book || !ruling(r)) return null;
+    const tr = ctx.transport;
+    if (!book || !foldOn(tr.mode, tr.sectionsImage, tr.sectionsMedia)) return null; // 每帧都会问（自动滚动的几何），不为它分配对象
     let c = cache.get(book);
     if (c && c.pages === book.pages && c.n === book.pages.length && c.version === version) return c;
+    const r = rules();
     let spans = [],
       own = new Set();
     if (marking(r) && ctx.marks) {

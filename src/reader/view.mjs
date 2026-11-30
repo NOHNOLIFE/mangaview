@@ -14,6 +14,7 @@ import {
   vector,
 } from './thumbs.mjs';
 import { stop as stopFling, dragging } from '../ui/dragscroll.mjs';
+import { withTimeout, idle } from '../core/async.mjs';
 
 // 正文、预读、预览与封面共用两个读取/解码名额。已脱离视口的排队任务不碰硬盘。
 // 小图（缩略图栏、全屏缩略图）走 thumbs.mjs 的会话内存缓存：命中即显示、不读原图；正文读图时也顺手生成小图，
@@ -92,15 +93,25 @@ function report(j, w, h) {
 // Worker 解码（thumbs.mjs 的 shrinkOff）：返回 {bitmap, blob, w, h}；Worker 不可用或解不了时为 null（调用方改用 <img>）。
 const offThread = (file, blobOnly = false) => shrinkOff(file, { maxW: SMALL_W, maxH: SMALL_H, blobOnly });
 // 正文图顺手生成小图：data 是已读进内存的那份数据，在 Worker 里解码、缩小，一次一张。
-let making = Promise.resolve();
+// 排队的至多 LATER_MAX 张（每张持有读进内存的整份数据）：快速滚过大书时最旧的丢掉，那些页下次读到时再生成。
+const LATER_MAX = 24,
+  later = [];
+let making = false;
 function thumbLater(key, data, stamp) {
-  making = making
-    .then(async () => {
-      if (hasPageThumb(key)) return;
-      const out = await offThread(data, true);
-      if (out?.blob) keepPageThumb(key, out.blob, out.w, out.h, stamp);
-    })
-    .catch(() => {});
+  later.push({ key, data, stamp });
+  if (later.length > LATER_MAX) later.shift();
+  if (!making) makeLater();
+}
+async function makeLater() {
+  making = true;
+  for (let job; (job = later.shift());) {
+    try {
+      if (hasPageThumb(job.key)) continue;
+      const out = await offThread(job.data, true);
+      if (out?.blob) keepPageThumb(job.key, out.blob, out.w, out.h, job.stamp);
+    } catch {}
+  }
+  making = false;
 }
 function free(j) {
   if (j.held) {
@@ -109,15 +120,7 @@ function free(j) {
     queueMicrotask(pump);
   }
 }
-const within = (p) => {
-  let t;
-  return Promise.race([
-    p,
-    new Promise((_, no) => {
-      t = setTimeout(() => no(new DOMException('', 'TimeoutError')), limits.read);
-    }),
-  ]).finally(() => clearTimeout(t));
-};
+const within = (p) => withTimeout(p, limits.read);
 export function release(slot) {
   if (slot._dispose) {
     const fn = slot._dispose;
@@ -226,9 +229,6 @@ function keep(key, canvas, w, h, file) {
     0.8,
   );
 }
-const idle = window.requestIdleCallback
-  ? (fn) => requestIdleCallback(fn, { timeout: 1500 })
-  : (fn) => setTimeout(fn, 60);
 async function load(j) {
   try {
     await within(read(j));
@@ -297,7 +297,7 @@ async function read(j) {
       const key = j.key;
       if (data) thumbLater(key, data, fileStamp(file));
       else if (!offMain() || vector(file))
-        idle(() => {
+        idle(1500).then(() => {
           if (!hasPageThumb(key))
             try {
               keep(key, shrink(img, w, h), w, h, file);
