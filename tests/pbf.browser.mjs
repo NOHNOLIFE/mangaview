@@ -111,7 +111,7 @@ try {
     ['01 clip.pbf', '02 song.wav.pbf'],
     'Each paired .pbf read once; an unpaired one never',
   );
-  assert.equal((await js(`document.querySelectorAll('.page').length`)) > 0, true);
+  await wait(() => js(`document.querySelectorAll('.page').length>0`), 'pages shown');
   assert.ok(!(await thumbKeys()).some((k) => k.includes(':bm:pbf-')), 'No screenshots at import');
 
   // ---- 书签列表里可见时才懒生成视频书签的缩略图；音频书签是占位（图标）；名称叠在缩略图下沿，也在说明里（媒体书签不设提示，悬停显示文件详情框）。

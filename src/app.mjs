@@ -2,12 +2,12 @@
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
 import { languageList } from './core/lang.mjs';
 import { natural } from './core/model.mjs';
-import { library, thumbs } from './core/store.mjs';
-import { source, mergeKeys, down } from './core/sources.mjs';
+import { thumbs } from './core/store.mjs';
+import { source } from './core/sources.mjs';
 import { t, fmt, title, lang, langPref } from './core/locale.mjs';
 import { listeners, emit } from './core/events.mjs';
-import { expired, looseLost, lostSources, probeAll } from './core/status.mjs';
-import { prefs, prefix, get, put, dropKey, resetPrefs } from './core/prefs.mjs';
+import { expired, lostSources, probeAll } from './core/status.mjs';
+import { prefs, prefix, get, put, resetPrefs } from './core/prefs.mjs';
 import { books, persist, persistFields, pull, load } from './core/books.mjs';
 import {
   main,
@@ -30,8 +30,6 @@ import { localize, toolsState, accessState, setLang, markProbed } from './reader
 import { actions } from './reader/actions.mjs';
 import { showBar, bindBar } from './reader/toolbar.mjs';
 import { toStart, toEnd, atStart, atEnd } from './reader/tap.mjs';
-import { relink, relinkAll, rebuild } from './shelf/relink.mjs';
-import { relocate } from './shelf/pick.mjs';
 import { refreshAll } from './shelf/refresh.mjs';
 import { remove } from './shelf/remove.mjs';
 import { install as prefsSync } from './core/prefs.mjs';
@@ -51,7 +49,7 @@ import { install as tapInput } from './reader/tap.mjs';
 import { install as keyInput } from './reader/keys.mjs';
 import { install as windows } from './core/windows.mjs';
 import { install as shelfUI } from './shelf/shelf.mjs';
-import { install as settingsPanel } from './panels/settings.mjs';
+import { install as settingsPanel, toggle } from './panels/settings.mjs';
 import { install as backup } from './panels/backup.mjs';
 import { install as fileCard } from './media/filecard.mjs';
 import { install as bookmarks } from './marks/bookmarks.mjs';
@@ -118,15 +116,8 @@ const ctx = {
   actions,
   // ---- 书的状态（core/status.mjs）
   expired,
-  looseLost,
   lostSources,
-  isDown: down,
-  // ---- 导入、恢复、刷新、删除（shelf/）
-  relink,
-  relinkAll,
-  rebuild,
-  mergeKeys,
-  relocate,
+  // ---- 刷新、删除（shelf/）
   refreshAll,
   remove,
   // ---- 文案与界面小工具（core/locale.mjs、reader/shell.mjs、ui/dom.mjs）
@@ -150,11 +141,9 @@ const ctx = {
   // ---- 偏好（core/prefs.mjs）
   get,
   put,
-  dropKey,
   prefs,
   resetPrefs,
   // ---- 存储与缩略图（core/store.mjs、reader/thumbs.mjs）
-  library,
   thumbs,
   getThumb,
   saveThumb,
@@ -176,14 +165,14 @@ const ctx = {
 };
 // 其余成员由各模块安装时添加：
 // - windows.mjs：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
-// - 书架页（shelf/）：autoMatch、restoreBatch、restoreOne、shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
+// - 书架页（shelf/）：restoreBatch、restoreOne、shelfView、filtering、clearFilters、refreshCard；cover.mjs：pickCover
 // - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；thumbs.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
 // - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；pip.mjs：pip（画中画窗口）
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx);
 readerShell(ctx);
-prefs.sync('autoCheck').sync('edgeRight').sync('edgeLeft');
+prefs.sync('edgeLeft');
 pageSort();
 bookStore(ctx);
 session(ctx);
@@ -198,37 +187,22 @@ bindBar();
 dragScroll();
 tapInput(ctx);
 keyInput(ctx);
-// 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}
-ctx.settings.push(
-  {
-    id: 'lang',
-    group: 'general',
-    label: 'langLabel',
-    type: 'choice',
-    options: [
-      { value: '', label: 'langAuto' },
-      ...languageList.map((v) => ({ value: v, text: { en: 'English', zh: '中文', ja: '日本語', ko: '한국어' }[v] })),
-    ],
-    get: () => langPref() || '',
-    set: (v) => setLang(v),
-  },
-  {
-    id: 'autoCheck',
-    group: 'general',
-    label: 'autoCheck',
-    type: 'toggle',
-    get: () => get('autoCheck', true),
-    set: (v) => put('autoCheck', v),
-  },
-  {
-    id: 'edgeRight',
-    group: 'reading',
-    label: 'edgeRight',
-    type: 'toggle',
-    get: () => get('edgeRight', true),
-    set: (v) => put('edgeRight', v),
-  },
-);
+// 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}；
+// 开关用 panels/settings.mjs 的 toggle 登记（偏好与条目一处完成）。
+ctx.settings.push({
+  id: 'lang',
+  group: 'general',
+  label: 'langLabel',
+  type: 'choice',
+  options: [
+    { value: '', label: 'langAuto' },
+    ...languageList.map((v) => ({ value: v, text: { en: 'English', zh: '中文', ja: '日本語', ko: '한국어' }[v] })),
+  ],
+  get: () => langPref() || '',
+  set: (v) => setLang(v),
+});
+toggle(ctx, { id: 'autoCheck', group: 'general', label: 'autoCheck' });
+toggle(ctx, { id: 'edgeRight', group: 'reading', label: 'edgeRight' });
 await load();
 // 功能模块：各自导出 install(ctx)，按依赖顺序安装。
 windows(ctx);

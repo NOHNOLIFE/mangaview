@@ -8,7 +8,7 @@
 //   运行中暂停 = 暂停滚动或暂停正在播放的媒体；正在播放的媒体被滚出视窗就从新位置继续滚动（媒体作为当前曲目照常播放，播完不再接续）；
 //   在视窗里被别处暂停（点击、系统媒体键）即停止运行。与自动滚动无关的后台曲目暂停、播完接续都不影响运行。
 // - 影音：不匀速滚动，从阅读焦点（能播放的媒体）或视窗中线往下找下一个停靠媒体滑过去（远的先定位到它前半屏再滑入）、落焦并播放，播完再去下一个。
-//   窗口在后台时没有动画帧：播完的事件（ctx.engine.ended，media/order.mjs 转来）照样接着走，运动器直接定位并播放。
+//   窗口在后台时没有动画帧：播完的事件（ctx.engine.ended，media/driver.mjs 转来）照样接着走，运动器直接定位并播放。
 //   运行中的上一个 / 下一个媒体（ctx.engine.goto，media/driver.mjs）滑到那个媒体播放，之后照常接着走。
 // - 折叠模式（两个开关）：长条里区段书签范围外的页由折叠收起（reader/fold.mjs），图片照常连续滚动（不跳段、不停留）；被折叠的页不停靠；
 //   开着影音折叠模式时只停在有自己区段的媒体（停靠媒体的规则在 autoscroll.mjs，区段筛选在 media/driver.mjs 的 allowed），媒体内只播区段。
@@ -226,7 +226,7 @@ export function install(ctx) {
     if (m) ctx.transport.report(m, false);
   }
   for (const name of ['comic', 'mixed', 'media']) ctx.transport.drive(name, { start: () => begin(name), stop: halt });
-  // 媒体模块用（media/order.mjs、media/driver.mjs）：ended(页) 自动滚动播放的媒体播完或播不了（窗口在后台时没有动画帧，由它接着走）；
+  // 媒体模块用（media/driver.mjs）：ended(页) 自动滚动播放的媒体播完或播不了（窗口在后台时没有动画帧，由它接着走）；
   // goto(i) 运行中的上一个 / 下一个媒体：滑到本书第 i 页的媒体并播放，之后照常接着走。
   ctx.engine = {
     ended(page) {

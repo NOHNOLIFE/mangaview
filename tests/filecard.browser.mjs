@@ -419,7 +419,7 @@ try {
   );
   await move(400, 450);
   await move(795, 450);
-  await wait(() => js('!panel.hidden'), 'strip floats out');
+  await wait(() => js("!panel.hidden&&!!rail('03 song.wav')"), 'strip floats out with its tiles');
   r = await rect("rail('03 song.wav')");
   await move(r.x - 30, r.y);
   await delay(250);

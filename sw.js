@@ -170,7 +170,6 @@ const shell = [
     'src/shelf/sort.mjs',
     'src/shelf/sweep.mjs',
     'src/shelf/tags.mjs',
-    'src/shelf/util.mjs',
     'src/style.css',
     'src/ui/confirm.mjs',
     'src/ui/cycle.css',

@@ -25,8 +25,14 @@ export let current = null,
 export function setCurrent(book) {
   current = book;
 }
-const POS_QUIET = 400; // 滚动停了这么久才写阅读位置
-let posTimer, dimTimer, dirty, hudFrame;
+// 阅读位置：滚动停了 POS_QUIET 才写；一直在滚（如自动滚动）时最长隔 POS_MAX 写一次，浏览器意外退出最多丢这么久的进度。
+const POS_QUIET = 400,
+  POS_MAX = 5000;
+let posTimer,
+  posSince = 0,
+  dimTimer,
+  dirty,
+  hudFrame;
 // 阅读位置所在的卷暂时找不到时，正文退回书首（anchor 为 null）：已保存的位置保留不动，卷找回后回到原处（here）。
 // 读者在缺失期间滚到别处阅读（anchor 不为 null）才覆盖为新位置。
 const held = () => {
@@ -36,7 +42,7 @@ const held = () => {
 export const here = () => view.anchor() ?? held();
 export function savePos() {
   clearTimeout(posTimer);
-  posTimer = 0;
+  posTimer = posSince = 0;
   if (!current) return;
   const pos = view.anchor();
   if (pos || !held()) put('pos:' + current.id, pos);
@@ -65,9 +71,14 @@ export function createView() {
       }
     },
     progress() {
-      // 阅读位置停止滚动后再写（持续滚动、自动滚动期间不写）；切书、离开页面时 flush 照常写。
-      clearTimeout(posTimer);
-      posTimer = setTimeout(savePos, POS_QUIET);
+      // 切书、离开页面时 flush 照常写。
+      const now = performance.now();
+      posSince ||= now;
+      if (now - posSince >= POS_MAX) savePos();
+      else {
+        clearTimeout(posTimer);
+        posTimer = setTimeout(savePos, POS_QUIET);
+      }
       if (!hudFrame)
         hudFrame = requestAnimationFrame(() => {
           hudFrame = 0;
@@ -113,7 +124,7 @@ export function reloadView(anchor = here()) {
 }
 // 阅读列表（规则见 core/reading.mjs）：书架页当前选中的页签（ctx.listView，由 shelf.mjs 提供；选中「过期书籍」时沿用之前的页签）里、
 // 符合筛选条件（ctx.matchFilter）的书，按书架页里的顺序（ctx.orderBooks），跳过过期书。与当前书在哪个列表无关。
-// 上一本 / 下一本、跨书运行（engine.mjs、media/order.mjs）、书签快捷键跨书与书架书签列表（marks/dock.mjs）、删除当前书后切书都用它。
+// 上一本 / 下一本、跨书运行（engine.mjs、media/driver.mjs）、书签快捷键跨书与书架书签列表（marks/dock.mjs）、删除当前书后切书都用它。
 export function readingList() {
   const list = ctx.listView?.() ?? listOf();
   return ctx.orderBooks([...books.values()].filter((b) => inList(b, list) && !expired(b) && ctx.matchFilter(b)));

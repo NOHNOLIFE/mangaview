@@ -318,7 +318,6 @@
     - `sort.mjs`：书的顺序（`ctx.orderBooks`）与「整理顺序」菜单（一次性排序，含按文件夹时间整理前的读取）、移动到顶部、移入书架 / 书库（`S.move`）；读文件夹时间也给播放列表用（`ctx.readFolderTimes`）。
     - `sweep.mjs`：书架后台逐本检查（封面、指纹、媒体文件大小）共用的时间片（`slicer`）、变化后合并触发（`wake`）与读盘串行队列（`queue`）。
     - `tags.mjs`：标签与书名编辑。
-    - `util.mjs`：书架各模块共用的小工具（`$` 转出 `ui/dom.mjs` 的、弹出层定位 `anchor`）。
   - `src/ui/`：通用界面小工具
     - `confirm.mjs`：自绘确认框（`ctx.confirm`）：模态、多行文字在框内滚动、Enter / Esc / 点遮罩、危险操作的样式与默认焦点、关闭后焦点复原。
     - `cycle.css`：轮换按钮的样式（图标始终强调色、弹出的一排图标按钮）。
