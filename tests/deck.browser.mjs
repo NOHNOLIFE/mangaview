@@ -222,11 +222,8 @@ try {
     await js(`(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin')])(pq('.deck-name > .name-btn'))`),
     ['false', true],
   );
-  await js(`reader.scrollTop=0`); // 滚走：播放器开着时正文被盖住，打开跟随不滚动（退出后才定位，见 follow.browser.mjs）
-  await js(`pq('.deck-name > .name-btn').click()`);
+  await js(`pq('.deck-name > .name-btn').click()`); // 跟随的定位规则（播放器模式里不滚动、退出后定位一次）见 follow.browser.mjs
   await wait(() => js('mvCtx.media.follow.on'), 'follow on');
-  await delay(300);
-  assert.equal(await js('reader.scrollTop'), 0, 'Turning follow on does not scroll while the player is open');
   assert.deepEqual(
     await js(`(b=>[b.getAttribute('aria-pressed'),b.title])(pq('.deck-name > .name-btn'))`),
     ['true', 'Follow: on\n05 b.wav'],
