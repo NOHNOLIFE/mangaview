@@ -12,6 +12,12 @@ test('页面标题与离线缓存使用同一版本号', async () => {
   assert.ok(version);
   assert.equal(sw.match(/cacheName\s*=\s*prefix\s*\+\s*'([^']+)'/)?.[1], version);
 });
+test('sw.js 认本地运行的端口与 local_run.bat 启动服务的端口一致', async () => {
+  const bat = await readFile(new URL('../../local_run.bat', import.meta.url), 'utf8');
+  const port = bat.match(/'127\.0\.0\.1', (\d+)\)/)?.[1];
+  assert.ok(port);
+  assert.equal(await_sw.match(/self\.location\.port === '(\d+)'/)?.[1], port);
+});
 test('sw.js 能通过语法解析（写坏了浏览器注册不上，页面只是悄悄失去离线缓存）', async () => {
   assert.doesNotThrow(() => new Script(await_sw));
 });

@@ -26,7 +26,8 @@
 //   delay(ms)、shot(name)（设了环境变量 MV_SHOTS=目录 时截图存进去）、click(x, y)、tap(选择器)（真实鼠标点击元素中心）、
 //   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）、
 //   settled()（等页面里的过渡 / 动画结束，样式快照前用）、dwell(t, 表达式, 动作)（边缘悬停弹出的停留时间，见下）、
-//   reopen()（真正关闭当前标签页、在新标签页里继续，旧页面不会留在后退缓存里；重新装好初始化脚本，不自动打开首页）。
+//   reopen()（真正关闭当前标签页、在新标签页里继续，旧页面不会留在后退缓存里；重新装好初始化脚本，不自动打开首页）、
+//   stopServer()（停掉静态服务器，之后的请求都连不上）。
 // 素材缓存：服务器的 /__fixture/<键> 把页面里现场录制的视频存进 tests/.last/fixtures（见 media-fixtures.mjs 的 webm），
 //   同样参数的素材只在第一次运行时按真实时间录制。
 import assert from 'node:assert/strict';
@@ -251,7 +252,13 @@ export async function openBrowser({
       );
     };
     const delayLogged = (ms) => ((delayed += ms), delay(ms));
+    // 停掉静态服务器（之后的请求都连不上）：模拟本地运行时服务没开。
+    const stopServer = () => {
+      server.close();
+      server.closeAllConnections();
+    };
     return {
+      stopServer,
       origin,
       port,
       cdp,

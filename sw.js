@@ -1,7 +1,8 @@
 // 发布时与 index.html 的 <title> 版本号一起修改；不自行 skipWaiting，阅读中的窗口保持使用完整旧版本，
 // 用户在「新版本已就绪」的提示里点「立即刷新」（src/reader/update.mjs 发来 'skipWaiting'）才提前接管，随后各窗口重新载入。
+// 本地运行（local_run.bat 启动的地址）例外：程序文件以磁盘为准，改动后重新载入即生效，不靠版本号（见 fromDisk）。
 const prefix = 'mangaview-shell:' + self.registration.scope + ':',
-  cacheName = prefix + '2.2.20';
+  cacheName = prefix + '2.2.21';
 const shell = [
     'app.webmanifest',
     'icons/192.png',
@@ -240,6 +241,26 @@ const shell = [
     'src/ui/vrows.mjs',
   ].map((p) => new URL(p, self.registration.scope).href),
   index = new URL('index.html', self.registration.scope).href;
+const local = ['127.0.0.1', 'localhost'].includes(self.location.hostname) && self.location.port === '4173';
+// 本地运行：先从服务读，读到的同时写进缓存，服务没开时用的是最后一次读到的内容。Windows 上连接没有服务的本机端口约 2 秒才报错，
+// 不能每个文件各试一次：连不上就记下，本次打开的其余文件直接取缓存，下次打开或重新载入页面时再试。
+let serverDown = false;
+async function fromDisk(e, key) {
+  if (e.request.mode === 'navigate') serverDown = false;
+  const cache = await caches.open(cacheName);
+  if (!serverDown) {
+    try {
+      const res = await fetch(key, { cache: 'no-store' });
+      if (res.ok) {
+        e.waitUntil(cache.put(key, res.clone()).catch(() => {}));
+        return res;
+      }
+    } catch {
+      serverDown = true;
+    }
+  }
+  return (await cache.match(key)) || fetch(e.request);
+}
 self.addEventListener('install', (e) =>
   e.waitUntil(
     (async () => {
@@ -266,5 +287,9 @@ self.addEventListener('fetch', (e) => {
   url.search = '';
   const key = url.href === self.registration.scope ? index : url.href;
   if (shell.includes(key))
-    e.respondWith(caches.open(cacheName).then(async (cache) => (await cache.match(key)) || fetch(e.request)));
+    e.respondWith(
+      local
+        ? fromDisk(e, key)
+        : caches.open(cacheName).then(async (cache) => (await cache.match(key)) || fetch(e.request)),
+    );
 });

@@ -388,6 +388,8 @@ This is only for working on the code; to read manga, use the online version.
 - **Windows**: install [Python 3](https://www.python.org/) and double-click `local_run.bat` in the repository root. It starts a server at http://127.0.0.1:4173/ and opens your browser. Close the console window to stop it.
 - **Any platform**: run `python -m http.server 4173 --bind 127.0.0.1` from the repository root, then open http://127.0.0.1:4173/.
 
+When run locally (port 4173), the files on disk win: reload the page to see code changes, no version bump needed, and you get whatever is in the folder at that moment (half-finished code included). The app still opens without the server, using the last version it read. `127.0.0.1` and `localhost` are separate addresses, each with its own cache and app data.
+
 Opening `index.html` straight from disk does not work, because installing, offline mode and file access all need a secure context (HTTPS or localhost).
 
 ### Project layout
