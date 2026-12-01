@@ -5,10 +5,15 @@
 // 没有重命名、删除按钮，书签角标在右上。悬停 / 聚焦时显示的是文件详情框（filecard.mjs），不设 title。
 // 媒体书签和缩略图里的视频、音频是同一套格子文字：下沿是文件名条（fileStrip，与缩略图同一段代码与样式），其上一行右端是类型角标
 // （typeBadge：图标 + 时间点 / 时长；书签在这一行的左端另有书签名，marks/tile.mjs）。图片书签改过名时下沿是名称条（nameStrip）。
-// 所在的书有封面时显示书的当前封面（ctx.coverBg，自定义封面优先；封面换了经 'cover' 事件跟着变）；没有封面时是占位图：
+// 所在的书有封面时显示书的当前封面（ctx.coverBg，自定义封面优先；封面换了经 'cover' 事件跟着变）；虚拟书的页用原书的封面（artBook），
+// 不用虚拟书自己的，免得全部音频一个样、分不出来源。没有封面时是占位图：
 // 按文件名自动配色（同名同色）的浅色渐变 + 音符，由 art.css 现场画出，不用图片文件。
 import { norm } from '../core/match.mjs';
 import { shownName, clock } from '../core/model.mjs';
+import { origin } from '../core/virtual.mjs';
+
+// 音频的图取哪本书的封面：虚拟书的页取原书（引用失效为 null，显示占位图），其余就是页所在的书。
+export const artBook = (book, page) => (page?.ref ? (origin(page)?.book ?? null) : book);
 
 // 占位图的配色：只看文件名（路径的最后一段，按标签配色的规则归一化），同名的文件颜色相同。
 // 与标签配色（match.mjs hue）同样按名称散列，另加一步混合，只差一个序号的文件（01.mp3 / 02.mp3）也互不相关；
@@ -55,7 +60,8 @@ export function audioArt(ctx, el, book, page) {
     svg.append(head);
   }
   el.prepend(svg);
-  if (book) ctx.coverBg?.(el, book);
+  const from = book && artBook(book, page);
+  if (from) ctx.coverBg?.(el, from);
   return el;
 }
 

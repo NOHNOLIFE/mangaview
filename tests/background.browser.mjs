@@ -151,7 +151,6 @@ try {
     'locate centres the file',
   );
   assert.equal(await js(`!elOf('05 b.wav').paused`), true, 'Locating does not interrupt');
-  await js(`mvCtx.media.follow.set(false)`); // 点文件名是打开跟随：之后的跨书接续不要把阅读界面带走
   // ---- 移除列表的全部项：最后移除当前曲目时没有可接续项，停止播放、取消当前曲目，文件栏回到视窗中心所在的页。
   await js(`mvClearQueue()`);
   await wait(() => js(`on().length===0&&track()===null`), 'stopped');
@@ -246,7 +245,8 @@ try {
     'single file loop: replays after the end',
   );
   assert.equal(await js('track()'), '02 song.wav', 'Single file: replays itself');
-  // 跨书：列表播完进入阅读列表里末项所在书的下一本有媒体的书（跳过 Gamma），它不在列表里：列表换成那本，不切书。
+  // 跨书：列表播完进入阅读列表里末项所在书的下一本有媒体的书（跳过 Gamma），它不在列表里：列表换成那本；用户在看别处（曲目不在眼前），不切书。
+  assert.ok(await js(`toPage('03.svg')`));
   await js(`mvCtx.media.queue.setScope('books');mvCtx.media.queue.play(mvCtx.media.queue.items()[1],{time:1.2})`);
   await wait(() => js(`track()==='05 b.wav'&&!elOf('05 b.wav').paused`), 'last item');
   await wait(() => js(`track()==='02 tune.wav'&&!elOf('02 tune.wav').paused`), 'cross-book: on to Beta');
@@ -298,7 +298,8 @@ try {
   await js(`mvCtx.media.queue.toggle()`);
   await wait(() => js(`elOf('04 clip.webm').paused`), 'clip paused');
   assert.equal(await js(`names().length`), 4, 'Playing a file already in the list keeps the list');
-  // 过滤：上一个 / 下一个跳过被过滤的项；列表范围在两端首尾相接；保持暂停。
+  // 过滤：上一个 / 下一个跳过被过滤的项；列表范围在两端首尾相接；保持暂停。先看向别处：曲目不在眼前，切换不带走正文（follow.mjs）。
+  assert.ok(await js(`toPage('03.svg')`));
   await js(`mvCtx.media.queue.setTypes(['audio'])`);
   const steps = async (...ds) => {
     const out = [];

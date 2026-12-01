@@ -3,8 +3,8 @@
 // 点击播放键仍是播放 / 暂停（面板只是展开，不算动作）。同一个面板、两个触发处：播放键触发时左缘对齐总控栏左缘，时间触发时右缘对齐总控栏右缘
 // （core/mediapanel.mjs panelBox）；弹出、定位、收起经 ui/hoverpop.mjs 的 sharedPop（top layer，悬停与聚焦等同）。
 // 三行，同一套列网格（九列：左四格 | 分隔 | 右四格，按钮都是 32px 的普通图标按钮，上下行逐列对齐；没有横向分割线，分组只靠一道短竖线，同顶部工具栏）：
-// - 头部：文件名块（浅底圆角，同顶部工具栏的名称区）：类型图标 + 文件名 + 图钉（文件名按钮，ui/names.mjs followName，与文件行、播放器标题行是同一个按钮：
-//   点击开 / 关「跟随」，media/follow.mjs；最多两行、省略中间），占前八列；第九列是「全屏」（只有视频可用，音频时变暗占位）。
+// - 头部：文件名块（浅底圆角，同顶部工具栏的名称区）：类型图标 + 文件名（文件名按钮，ui/names.mjs locateName，与文件行、播放器标题行是同一个按钮：
+//   点击把正文定位到这个文件，media/follow.mjs；最多两行、省略中间），占前八列；第九列是「全屏」（只有视频可用，音频时变暗占位）。
 // - 主区：左四格是音量（静音键 + 占三格的短滑杆，不标数值；controlbar-dial.mjs 的 slider），在这一组上转滚轮、在静音键上按方向键逐档；
 //   右四格是「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换）与占两格的「播放器模式」
 //   （普通图标按钮，只是点击范围宽一倍；ctx.deck.entry：进入 / 退出播放器模式，在播放器模式里（面板盖住了阅读区，这里只在它退出后才能点到）按下）。
@@ -23,7 +23,7 @@
 import { extend } from '../core/lang.mjs';
 import { panelBox, headIcon, disabledOf, PANEL_H } from '../core/mediapanel.mjs';
 import { make, icon, setIcon, setLabel, keepFocus } from '../ui/dom.mjs';
-import { followName, fitLines } from '../ui/names.mjs';
+import { locateName, fitLines } from '../ui/names.mjs';
 import { isAv } from '../core/model.mjs';
 import { sharedPop } from '../ui/hoverpop.mjs';
 import { cycle } from '../ui/cycle.mjs';
@@ -214,7 +214,7 @@ export function mediaPanel(ctx, { host }) {
       failed = p?.state === 'failed';
     // 头部
     if (f.page !== shown || force) {
-      followName(f.page, M().follow, { lines: 2, lead: icon(headIcon(f.kind)), button: nameBtn });
+      locateName(f, M().follow, { lines: 2, lead: icon(headIcon(f.kind)), button: nameBtn });
       shown = f.page;
       if (open()) fitName();
     }

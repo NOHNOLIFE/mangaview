@@ -9,3 +9,11 @@
 #deckLayer[hidden] {
   display: none;
 }
+/* 进入、退出播放器模式的过渡层（deck.mjs transition）：盖在 #deckLayer 与阅读界面之上淡出，不挡指针。 */
+#deckVeil {
+  position: fixed;
+  inset: var(--top, 0px) 0 0 0;
+  z-index: 6;
+  background: var(--bg);
+  pointer-events: none;
+}

@@ -18,7 +18,7 @@
 //   ctx.media.here() 是书签作用的媒体播放器，ctx.media.track() 是当前曲目的播放器。
 //   当前曲目的画面的显示位置（页内 / 外部容器）是 ctx.media.stage（stage.mjs）。
 // - 后台播放与自动滚动的分工（driver.mjs）：点媒体本体、它自己的播放键、文件栏的播放键、空格只是后台播放它（不滚动、不跳转）；
-//   自动滚动播放的媒体（p.by === 'scroll'）播完由自动滚动决定下一步，后台播放的（'user'）按播放列表接续，自动播放开始的（'auto'）播完即停。
+//   自动滚动播放的媒体（p.by === 'scroll'）播完由自动滚动决定下一步，后台播放的（'user'）与自动播放开始的（'auto'）按播放列表接续，W / S 开始的（'walk'）播完即停。
 // - 播放列表的规则在 core/playlist.mjs，没有当前曲目时的上一个 / 下一个媒体在 core/sections.mjs；媒体页的时间范围（页记录上的 a / b）的规则在 core/timeline.mjs，起播、定位、播完在 sections.mjs。
 // - 播放位置记忆：会话内存在 times，持久化在书目记录的 book.mediaPos=[{page:页名,t:秒}]（按条目合并，见 merge.mjs），
 //   只在暂停、离开视窗、切书、关闭窗口时保存，播放中至多每 POS_EVERY 毫秒保存一次；播到结尾（剩余不足 5 秒）清除。
@@ -31,7 +31,7 @@
 // 子模块（安装顺序）：volume 统一音量；sections 媒体页的时间范围；
 // position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
 // stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
-// queue 播放列表；follow 跟随（当前曲目变化时正文自动定位）；subtitles 外挂字幕。
+// queue 播放列表；follow 跟随（播放列表换曲目时正文跟到新曲目）与定位；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.mjs（由 bookmarks.mjs 安装，建好 ctx.player 后经 ctx.marks.attachPlayer 登记）。
 import { isAvPage, pageKind, shownName, stem } from '../core/model.mjs';
 import { midName } from '../ui/names.mjs';

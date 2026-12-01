@@ -3,20 +3,22 @@ import { pageKey } from './thumbs.mjs';
 import { shownName, pageKind, cellRatio } from '../core/model.mjs';
 import { sourceOf } from '../core/sources.mjs';
 import { norm } from '../core/match.mjs';
-import { artRatio, knownRatio, ART_RATIO } from '../media/art.mjs';
+import { artRatio, knownRatio, artBook, ART_RATIO } from '../media/art.mjs';
 import { middle } from '../ui/middle.mjs';
+import { say, iconButton } from '../ui/dom.mjs';
 import { virtMark } from '../ui/virtmark.mjs';
 import { isVirtual } from '../core/virtual.mjs';
 import { install as picks } from './overview-pick.mjs';
 // 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标；按文件名搜索、按类型过滤；
 // 多选与编辑（右键点选、批量操作菜单、虚拟书的拖动排序，overview-pick.mjs）；虚拟书的书名前带虚拟书标识（ui/virtmark.mjs）；
 // 编辑（移动、移除、添加）使页表变了时（'marks'）按页名对应新旧格子：还在的原地保留（只改序号与位置），没了的撤掉，选中项与阅读位置留在原来的页上；
+// 虚拟书的每个格子左上角有「在原书中显示」按钮（只在选中 / 悬停或键盘聚焦的格子上显示）：关闭全屏缩略图，切到原书定位到原页（ctx.marks.showOrigin）；
 // 视频、音频的格子上按中键进入播放器模式并播放（ui/middle.mjs middle，不关闭全屏缩略图）。
 // 显示模式（偏好 ovPagesView，ui/viewmode.mjs）：全图显示与填充都是规整网格，瀑布流按页面比例排。
 // 网格：列宽不小于 MIN_COL；格子比例取本书已知页面比例的中位数（限制在 0.7 ~ 1.6），打开期间不变，图片加载不会挪动格子。
 // 全图显示：比格子高出 TALL 倍以上的长条页只显示顶部（裁切、底部渐隐），其余按比例完整显示；填充：等比放大铺满格子（长条页同样取顶部）。
 // 瀑布流：每张放进当前最短的一列，高度按页面比例，超长条最多 MAX_RATIO 倍列宽（只显示顶部）；音频按音频的图的比例（关联的封面图，
-// 没有封面时是占位图的正方形，media/art.mjs artRatio），封面拿到后才知道的，拿到后保持选中项的位置重排。
+// 虚拟书的页是原书的封面；没有封面时是占位图的正方形，media/art.mjs artBook / artRatio），封面拿到后才知道的，拿到后保持选中项的位置重排。
 // 折叠（ctx.fold）：连续被折叠的页（符合搜索与类型过滤的）合成一个折叠块（ctx.fold.tile，带「已折叠」字样），占一格、比格子矮
 // （TILE 倍列宽，网格里在行内居中）；它代表段内的这些页（owner），选中、导航、阅读位置都以它为单位；点击 / Enter 正文定位到对应的折叠行，不改模式。
 // 折叠规则变化（'fold'）时整体重排。
@@ -42,7 +44,6 @@ export function install(ctx, { sheet }) {
     frame = 0,
     dirty = false,
     relay = false, // 音频的图的比例变了：只重排总览
-    artR = ART_RATIO, // 本书音频的图的比例（高 / 宽）
     follow = false,
     hays = [],
     owner = new Map(), // 被折叠的页 → 代表它的折叠块（段内第一页）的序号
@@ -64,10 +65,10 @@ export function install(ctx, { sheet }) {
       names = b.pages.map((p) => p.name);
       thumbs.name.title = ctx.title(b);
       thumbs.name.replaceChildren(...(isVirtual(b) ? [virtMark()] : []), ctx.title(b));
+      thumbs.name.classList.toggle('virt-name', isVirtual(b));
       here = view.position()?.i ?? 0;
       sel = here;
       ratio = cellRatio(b.pages);
-      artR = knownRatio(b) ?? ART_RATIO;
       artFor(b);
       hays = [];
       pm = ctx.marks.pages(b) ?? new Map();
@@ -194,7 +195,8 @@ export function install(ctx, { sheet }) {
         c = 0;
         for (let j = 1; j < n; j++) if (heights[j] < heights[c] - 0.5) c = j;
       }
-      const pr = !p.w && pageKind(p) === 'audio' ? artR : (p.h || 1120) / (p.w || 800),
+      const pr =
+          !p.w && pageKind(p) === 'audio' ? (knownRatio(artBook(b, p)) ?? ART_RATIO) : (p.h || 1120) / (p.w || 800),
         h = hid ? Math.round(Math.min(gh, w * TILE)) : m ? Math.round(w * Math.min(MAX_RATIO, pr)) : gh;
       const it = {
         x: GAP + c * (w + GAP),
@@ -271,6 +273,7 @@ export function install(ctx, { sheet }) {
         if (pageKind(page) === 'image') node.title = shownName(page); // 视频、音频显示文件详情框
 
         node.append(make('div', 'ov-img'), make('span', 'ov-n', String(i + 1)));
+        if (isVirtual(b)) node.append(originButton(b, page));
         node.classList.toggle('sel', i === sel);
         node.classList.toggle('here', i === here);
         node.setAttribute('aria-selected', String(i === sel));
@@ -332,17 +335,26 @@ export function install(ctx, { sheet }) {
       });
   }
   // 音频的图的比例：先用上次得到的（打开时不跳），取到的不同就重排（已建的格子原地移动，不重建、不闪烁）；封面换了（'cover'）重新取。
+  // 虚拟书的音频来自多本原书，各按各的封面。
+  const artBooks = (b) =>
+    new Set(
+      b.pages
+        .filter((p) => pageKind(p) === 'audio')
+        .map((p) => artBook(b, p))
+        .filter(Boolean),
+    );
   function artFor(b) {
-    if (!b.pages.some((p) => pageKind(p) === 'audio')) return;
-    artRatio(ctx, b).then((r) => {
-      if (b !== book || r === artR) return;
-      artR = r;
-      relay = true;
-      schedule();
-    });
+    for (const from of artBooks(b)) {
+      const was = knownRatio(from) ?? ART_RATIO;
+      artRatio(ctx, from).then((r) => {
+        if (b !== book || r === was) return;
+        relay = true;
+        schedule();
+      });
+    }
   }
-  ctx.on('cover', (b) => {
-    if (thumbs.dialog.open && b === book) artFor(b);
+  ctx.on('cover', (from) => {
+    if (thumbs.dialog.open && book && artBooks(book).has(from)) artFor(book);
   });
   // 用键盘选中后，补齐尺寸的重排仍保证选中项完整可见；读者自己滚动后不再干预。
   for (const type of ['wheel', 'pointerdown'])
@@ -395,6 +407,7 @@ export function install(ctx, { sheet }) {
     hays = [];
     pm = ctx.marks.pages(b) ?? new Map();
     layout();
+    artFor(b); // 编辑可能带进别的原书
     for (const [i, node] of [...nodes]) {
       const it = items[i];
       if (!it || !!it.fold !== node.classList.contains('fold')) drop(i);
@@ -487,9 +500,25 @@ export function install(ctx, { sheet }) {
       else ctx.motion.to(s[i], { owner: 'thumb' });
     }
   }
+  // 「在原书中显示」：与文件栏等处的同名按钮同一图标、文案与动作（ctx.marks.originLook / showOrigin）。
+  function originButton(b, page) {
+    const look = ctx.marks.originLook(b, page);
+    return iconButton('book-origin', look.label, () => {}, 'ov-origin');
+  }
+  function toOrigin(i) {
+    const b = book,
+      page = b?.pages[i];
+    if (!page) return;
+    const { why } = ctx.marks.originLook(b, page);
+    if (why) return say(why);
+    thumbs.close();
+    if (ctx.current === b) ctx.marks.showOrigin(b, page);
+  }
   grid.addEventListener('click', (e) => {
     const node = e.target.closest('.ov-item');
-    if (node) choose(+node.dataset.i);
+    if (!node) return;
+    if (e.target.closest('.ov-origin')) toOrigin(+node.dataset.i);
+    else choose(+node.dataset.i);
   });
   // 中键：视频、音频的格子进入播放器模式并播放（ui/middle.mjs middle），全屏缩略图不关闭。
   middle(

@@ -1,8 +1,8 @@
 // 虚拟书的规则（纯逻辑，不碰界面；界面一侧的装配与 ctx.virtual 在 shelf/virtual.mjs，tests/core/virtual.test.mjs 覆盖）。
 // 虚拟书：内容全部引用自其他书的书，记录 book.virtual = true、没有 sources、页表只有手动顺序（book.ordered = 'manual'）。
-// 它的页：{name, file, ref: {book, page}, clip, a?, b?, …}：
+// 它的页：{name, file, ref: {book, page}, a?, b?, …}：
 // - name 是生成的唯一 id，不随编辑、排序变化（书签、阅读位置、播放位置按它记）；同一原页可以被引用多次，各是不同的页。
-// - file（连同 path）是原页的文件名，页的类型、显示名照常由它得出；ref 是原书 id 与原页名；clip 是片段 id，相邻且 clip 相同的页是一个片段。
+// - file（连同 path）是原页的文件名，页的类型、显示名照常由它得出；ref 是原书 id 与原页名。
 // - a / b 是媒体的时间范围（秒，毫秒精度），省略为文件开头 / 结尾；尺寸、时长等页记录在添加时从原页抄一份（COPY），之后各自更新。
 // 引用总是指向非虚拟的书：在虚拟书里取内容时沿用它的引用，不嵌套。取文件见 sources.mjs 的 source（页带 ref 时转到原书的原页）。
 // 引用失效（原书不在或过期、原页所在的源暂时找不到、原页不在页表里）的页不显示、记录保留（book.parked），恢复后回到原来的位置：
@@ -82,17 +82,16 @@ export const virtualExpired = (book) => isVirtual(book) && !book.pages.length &&
 let seq = 0;
 export const newName = () =>
   'v' + Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 7);
-export const newClip = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const num = (x) => (Number.isFinite(x) ? x : undefined);
 const ms = (x) => Math.round(x * 1000) / 1000;
 // 添加用的页记录。items：[{book, page, a?, b?}]（书与页的对象）；书是虚拟书时取它的原页，范围取在该页已有的范围之内。
-// 原页失效的不收。一次调用是一个片段（同一个 clip）。
-export function makePages(items, clip = newClip()) {
+// 原页失效的不收。
+export function makePages(items) {
   const out = [];
   for (const it of items) {
     const o = originOf(it.book, it.page);
     if (!o) continue;
-    const rec = { name: newName(), file: fileOf(o.page), ref: { book: o.book.id, page: o.page.name }, clip };
+    const rec = { name: newName(), file: fileOf(o.page), ref: { book: o.book.id, page: o.page.name } };
     if (o.page.path != null) rec.path = o.page.path;
     for (const k of COPY) if (o.page[k] != null) rec[k] = o.page[k];
     if (isAv(pageKind(o.page))) {
@@ -150,17 +149,6 @@ export function removePages(book, names) {
   for (const k of ['mediaPos', 'subPick'])
     if (Array.isArray(book[k])) book[k] = book[k].filter((x) => !set.has(x?.page));
   return n;
-}
-// 片段：相邻且 clip 相同的页（没有 clip 的页不成片段）。pages 是可见页表；返回 [{from, to, clip}]（页序号，含两端）。
-export function clips(pages) {
-  const out = [];
-  pages.forEach((p, i) => {
-    const last = out.at(-1);
-    if (!p.clip) return;
-    if (last && last.clip === p.clip && last.to === i - 1) last.to = i;
-    else out.push({ from: i, to: i, clip: p.clip });
-  });
-  return out;
 }
 // 失效的页名（book.parked，移除不可用的页用）。
 export const lostNames = (book) => (book.parked ?? []).map((p) => p.name);

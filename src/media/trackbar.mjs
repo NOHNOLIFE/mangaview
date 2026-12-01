@@ -1,6 +1,6 @@
 // 标题行 + 播放行：文件栏（reader/filebar.mjs）与播放器功能栏（media/deckview.mjs）共用的同一个组件。
 // - 标题行（.tb-head）：文件名在行的正中（只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
-//   视频、音频的文件名是跟随按钮（ui/names.mjs followName：文件名 + 图钉，点击 / Enter 开 / 关跟随，即 ctx.media.follow，媒体功能面板的头部是同一个按钮），
+//   视频、音频的文件名是定位按钮（ui/names.mjs locateName：点击 / Enter 把正文定位到它，即 ctx.media.follow.locate，媒体功能面板的头部是同一个按钮），
 //   图片是可选中的文字 fileName），右端是按钮区（.tb-tools，靠右排列、有几个排几个）：
 //   一律以「添加书签」「标记范围」开头（作用于这里显示的文件，沿用 ctx.player.add 的登记：点击调用登记的 click(播放器)，
 //   登记带 state 时按它的 disabled / icon / label；图标取登记的 icon），之后是宿主经 setTools 放入的按钮
@@ -24,11 +24,11 @@
 //   {head, name, tools, line, play, seek, time, buttons: {bookmark, section, origin}, setTools(按钮数组, {origin?: 'mark'}), refresh() → 文件或类型是否变了,
 //    states(), progress() → 时间轴是否变了, marks(书?), lang(), file()}。
 //   names：{head, name, tools, line, play, time} 各元素另带的类名；button(id, 图标, 文案 key, 动作) → 按钮元素；
-//   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)；playable(文件)：播放键可用与否（默认要有播放器）；点文件名是开 / 关跟随（ui/names.mjs）；
+//   target() → {book, page, kind, player} 或 null（显示的文件）；press(文件)；playable(文件)：播放键可用与否（默认要有播放器）；点文件名是定位（ui/names.mjs）；
 //   after()：按钮点击之后（宿主重画）。
 import { isAv } from '../core/model.mjs';
 import { setIcon, setLabel, say } from '../ui/dom.mjs';
-import { fileName, followName } from '../ui/names.mjs';
+import { fileName, locateName } from '../ui/names.mjs';
 import { length, sig, has } from '../core/timeline.mjs';
 import { extend } from '../core/lang.mjs';
 import { lit, rangePop } from '../marks/rangepop.mjs';
@@ -202,7 +202,7 @@ export function trackBar(
       shownPage = tg?.page ?? null;
       if (shownPage) {
         const f = tg;
-        name.replaceChildren(isAv(f.kind) ? followName(f.page, M()?.follow) : fileName(f.page));
+        name.replaceChildren(isAv(f.kind) ? locateName(f, M()?.follow) : fileName(f.page));
       } else name.replaceChildren();
     }
     if (tg?.kind !== shownKind) {

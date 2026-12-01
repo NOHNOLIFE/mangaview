@@ -1,12 +1,12 @@
 import { shownName, pageKind } from '../core/model.mjs';
 import { norm } from '../core/match.mjs';
-import { artRatio, knownRatio } from '../media/art.mjs';
+import { artRatio, knownRatio, artBook, ART_RATIO } from '../media/art.mjs';
 import { layout, cell, range, near as nearest } from '../core/tilegrid.mjs';
 import { vgrid } from '../ui/vgrid.mjs';
 import { crossFolds } from '../marks/list.mjs';
 import { ikey } from '../marks/listview.mjs';
 import { say } from '../ui/dom.mjs';
-import { virtMark } from '../ui/virtmark.mjs';
+import { virtMark, bookName } from '../ui/virtmark.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
@@ -23,7 +23,7 @@ export function install(ctx, { sheet, sheets }) {
   // ---- 全屏书架书签 ----
   // 显示模式（偏好 ovMarksView）：全图显示 / 填充都是等大的格子（比例同书签列表），书签图完整显示或等比放大裁剪（overview.css）；
   // 瀑布流：按缩略图自身比例在每组里逐列排布（还没读到比例的按默认比例，读到后重排，视窗里的内容不跳）；
-  // 音频书签按音频的图的比例（书的封面图，没有封面时占位图的正方形，media/art.mjs artRatio）。
+  // 音频书签按音频的图的比例（书的封面图，虚拟书的页是原书的封面；没有封面时占位图的正方形，media/art.mjs artBook / artRatio）。
   // 按书分组并显示书名，当前书高亮。上下按排布找最近的一格。
   // all：打开时的全部书签 [{book, items}]（按书分组，items 为 list.mjs 的 list 结果）；搜索只在其中过滤后重排，不重新读取书架。
   // marks：当前结果里的项 [{book, x, n, key}]（n：位置文字里的序号；折叠块为 {book, fold: [项…], n, key}，跨书的折叠块的项各带 .book）；
@@ -189,7 +189,10 @@ export function install(ctx, { sheet, sheets }) {
     probe.remove();
   }
   const isAudio = (m) => !!m.x && m.x.i >= 0 && pageKind(m.book.pages[m.x.i]) === 'audio';
-  const ratioOf = (m) => ratios.get(m.key) ?? (isAudio(m) ? (arts.get(m.book.id) ?? knownRatio(m.book)) : undefined);
+  // 音频书签的图取自哪本书（引用失效为 null）。
+  const artFrom = (m) => artBook(m.book, m.book.pages[m.x.i]);
+  const artRatioOf = (from) => (from ? (arts.get(from.id) ?? knownRatio(from)) : ART_RATIO);
+  const ratioOf = (m) => ratios.get(m.key) ?? (isAudio(m) ? artRatioOf(artFrom(m)) : undefined);
   // 按当前宽度与显示模式排布（等大的格子或瀑布流），并补齐可见范围（paint 为 false 时由随后的滚动定位补齐）。
   function relayout(paint = true) {
     const m = masonry(),
@@ -232,6 +235,7 @@ export function install(ctx, { sheet, sheets }) {
       sec.classList.toggle('current', !cross && book === ctx.current);
       sec.classList.toggle('ov-folds', !!cross);
       mark.hidden = cross || !ctx.virtual.is(book); // 虚拟书的分组：书名前的标识（ui/virtmark.mjs）
+      name.classList.toggle('virt-name', !mark.hidden);
       if (name.textContent !== text) name.textContent = text;
       if (num.textContent !== total) num.textContent = total;
     },
@@ -274,7 +278,7 @@ export function install(ctx, { sheet, sheets }) {
     node.append(img, make('span', 'ov-n', i >= 0 ? String(i + 1) : ''));
     if (isAudio(m)) {
       node.classList.add('ov-audio');
-      artFit(book);
+      artFit(artFrom(m));
     }
     // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型角标、名称（bookmarks.mjs）。
     ctx.marks.face(node, img, book, x);
@@ -332,7 +336,11 @@ export function install(ctx, { sheet, sheets }) {
     msel = Math.max(0, Math.min(marks.length - 1, i));
     const m = marks[msel];
     if (paint) vg.paint();
-    shelfSheet.pos.textContent = shelfSheet.pos.title = fmt('bmN', { n: m.n, m: count }) + ' · ' + ctx.title(m.book);
+    const where = fmt('bmN', { n: m.n, m: count }) + ' · ',
+      name = make('span');
+    bookName(name, ctx.title(m.book), ctx.virtual.is(m.book));
+    shelfSheet.pos.title = where + ctx.title(m.book);
+    shelfSheet.pos.replaceChildren(where, name);
   }
   // 把第 k 项滚入视窗：center 居中；nearest 已完整可见（含边距）就不动，否则贴近最近的一边。
   function reveal(k, how) {
@@ -371,6 +379,7 @@ export function install(ctx, { sheet, sheets }) {
   }
   // 音频书签的比例：先用已知的，取到后（或封面换了）不同就重排。
   function artFit(book) {
+    if (!book) return;
     artRatio(ctx, book).then((r) => {
       const was = arts.get(book.id) ?? knownRatio(book);
       arts.set(book.id, r);
@@ -378,7 +387,7 @@ export function install(ctx, { sheet, sheets }) {
     });
   }
   ctx.on('cover', (b) => {
-    if (shelfSheet.dialog.open && marks.some((m) => m.book === b && isAudio(m))) {
+    if (shelfSheet.dialog.open && marks.some((m) => isAudio(m) && artFrom(m) === b)) {
       arts.delete(b.id);
       artFit(b);
     }

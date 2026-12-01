@@ -2,8 +2,8 @@
    主体（.deck-body：内容区 .deck-stage，固定且放得下时右侧停靠播放列表 .deck-side，decklist.css），其下是占满宽度的功能栏
    （.deck-bar：标题行 .deck-head、播放行 .deck-line、按钮行 .deck-tools）。功能栏不固定（「全部隐藏」，无 .pinned）时浮在面板底部，平时隐藏，
    .dock-peek 时淡入；播放列表只在 .list-pinned 时可能停靠（decklist.css）。
-   功能栏的三行共用同一个左右内边距（--deck-pad）：播放键与左边对齐，时间、「收藏列表」、「固定」与右边对齐；按钮行的中组（含音量）在行内居中；
-   按钮行与播放键同一规格（32px），标题行的按钮（两个书签按钮、「固定」）小一号（24px），离上缘、右缘都是 --deck-pad。
+   功能栏的三行共用同一个左右内边距（--deck-pad）：播放键与左边对齐，时间、「收藏列表」、「退出播放器模式」与右边对齐；按钮行的中组（含音量）在行内居中；
+   按钮行（含右端的书签、「固定」、退出）与播放键同一规格（32px），标题行右端的列表组（过滤、整理、收藏列表）小一号（24px），离上缘、右缘都是 --deck-pad。
    窗口变矮时依次收起按钮行、标题行，变窄时按钮行改为从左排起、按钮等分缩小，再窄收起时间；根元素 overflow: hidden，任何尺寸都不溢出。
    当前曲目的画面（track.mjs 的 .mv-screen，内含媒体元素与字幕容器）由 stage.take 放进 .deck-screen，样式在这里提供；
    内容区里还有提示浮层（hud.mjs 的 .mv-hud，样式在 media.css，这里只给位置与缩放）。 */
@@ -130,14 +130,14 @@
   color: var(--text);
 }
 /* 提示浮层（hud.mjs，与阅读界面同一个组件、同一套样式，media.css .mv-hud）：内容区中上部；字号按内容区宽度缩小（内部尺寸随之按比例），
-   内容区宽约 470px 以上时与阅读界面一样大，最小 11px。 */
+   内容区宽约 500px 以上时与阅读界面一样大，最小 12px。 */
 .deck-stage > .mv-hud {
   position: absolute;
   z-index: 3;
   left: 50%;
   top: 18%;
   max-width: calc(100% - 16px);
-  font-size: clamp(11px, 3cqw, 14px);
+  font-size: clamp(12px, 3cqw, 15px);
 }
 /* ---- 功能栏（.deck-bar）：占满面板宽度；固定时在主体下方，不固定时浮在面板底部，平时透明、不接收指针，.dock-peek 时淡入。 */
 .deck-bar {
@@ -164,7 +164,7 @@
   transition: opacity 0.12s;
 }
 /* 标题行与播放行是与文件栏共用的组件（trackbar.mjs，共同样式在 trackbar.css）：文件名在正中，过长时向左让出、不压右端的按钮；
-   右端是「添加书签」「标记范围」与「固定」，比按钮行的按钮小一号。 */
+   右端是列表组（过滤、两个整理按钮、收藏列表），比按钮行的按钮小一号。 */
 .deck-head {
   height: calc(24px + var(--deck-pad));
   padding: var(--deck-pad) var(--deck-pad) 0;
@@ -172,13 +172,13 @@
 .deck-name {
   font-weight: 600;
 }
-.deck .deck-head-end .icon-btn {
+.deck .deck-head > .deck-listtools .icon-btn {
   flex: none;
   width: 24px;
   height: 24px;
   border-radius: 6px;
 }
-.deck-head-end .icon-btn .i {
+.deck-head > .deck-listtools .icon-btn .i {
   width: 15px;
   height: 15px;
 }
@@ -201,9 +201,9 @@
   height: 32px;
   border-radius: 8px;
 }
-/* 按钮行：三列网格，中组（上一个、下一个、循环范围、合并进度条、播放速率、字幕、音量）在行内居中，右组（筛选、整理书的顺序、整理文件顺序、收藏列表）贴右；
-   「全部隐藏」时（.end-in-side）右组在播放列表这一栏的底部一行（decklist.css .deck-side-foot），按钮行只有中组。
-   窄时（放不下居中的排法：中组 7 个、右组 4 个按钮约 540px 以下，默认的 480px 宽即是如此，右组不在这里时约 340px 以下）改为一行从左排起、右组仍贴右，按钮等分缩小。 */
+/* 按钮行：三列网格，中组（上一个、下一个、循环范围、合并进度条、播放速率、字幕、音量）在行内居中，右组 .deck-marks
+   （添加书签、标记范围、在原书中显示、固定、退出）贴右。窄时（放不下居中的排法：中组 7 个、右组至多 5 个按钮约 600px 以下，
+   默认的 480px 宽即是如此）改为一行从左排起、右组仍贴右，按钮等分缩小。 */
 .deck-tools {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -214,7 +214,7 @@
   padding: 0 var(--deck-pad) var(--deck-pad);
 }
 .deck-tools-mid,
-.deck-tools-end {
+.deck-tools > .deck-marks {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -223,7 +223,7 @@
 .deck-tools-mid {
   grid-column: 2;
 }
-.deck-tools-end {
+.deck-tools > .deck-marks {
   grid-column: 3;
   justify-self: end;
 }
@@ -241,46 +241,27 @@
   font-size: 12.5px;
 }
 /* 「固定」与循环范围是轮换按钮（ui/cycle.css：图标始终强调色），尺寸沿用所在行的按钮。 */
-@container deck (max-width: 540px) {
-  :where(.deck:not(.end-in-side)) .deck-tools {
+@container deck (max-width: 600px) {
+  .deck-tools {
     display: flex;
   }
-  :where(.deck:not(.end-in-side)) .deck-tools .icon-btn,
-  :where(.deck:not(.end-in-side)) .deck-tools .deck-vol {
+  .deck-tools .icon-btn,
+  .deck-tools .deck-vol {
     flex: 0 1 32px;
     min-width: 0;
     width: auto;
   }
-  :where(.deck:not(.end-in-side)) .deck-tools .deck-rate {
+  .deck-tools .deck-rate {
     flex: 0 1 42px;
     min-width: 0;
     width: auto;
   }
-  :where(.deck:not(.end-in-side)) .deck-tools-mid,
-  :where(.deck:not(.end-in-side)) .deck-tools-end {
+  .deck-tools-mid,
+  .deck-tools > .deck-marks {
     display: contents;
   }
-  .deck-tools [data-id='filter'] {
+  .deck-tools [data-id='bookmark'] {
     margin-left: auto;
-  }
-}
-@container deck (max-width: 340px) {
-  :where(.deck.end-in-side) .deck-tools {
-    display: flex;
-  }
-  :where(.deck.end-in-side) .deck-tools .icon-btn,
-  :where(.deck.end-in-side) .deck-tools .deck-vol {
-    flex: 0 1 32px;
-    min-width: 0;
-    width: auto;
-  }
-  :where(.deck.end-in-side) .deck-tools .deck-rate {
-    flex: 0 1 42px;
-    min-width: 0;
-    width: auto;
-  }
-  :where(.deck.end-in-side) .deck-tools-mid {
-    display: contents;
   }
 }
 /* 开关类按钮：按下为强调色（与总控栏的开关一致），未按下为普通颜色。 */

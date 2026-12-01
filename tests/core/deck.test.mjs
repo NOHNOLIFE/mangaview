@@ -21,6 +21,9 @@ import {
   SIDE,
   SIDE_MIN,
   SIDE_MAX,
+  lastState,
+  usableRect,
+  restoreRect,
 } from '../../src/core/deck.mjs';
 
 test('入口：已在播放器模式再按即退出；否则视频、音频成为当前曲目并进入，图片或没有文件只进入', () => {
@@ -129,48 +132,47 @@ test('切换固定时窗口尺寸的变化：任意两段之间内容区保持�
   );
 });
 
-test('窗口外框：没有记录时大小 480×540、位置不动，夹在可用区域内，退出时还原进入前的外框', () => {
+test('窗口外框：没有记录时 480×540，进入、退出时中心不动，夹在可用区域内，退出时还原进入前的大小', () => {
   const area = { x: 0, y: 0, width: 1920, height: 1040 },
-    cur = { x: 100, y: 80, width: 1280, height: 800 };
+    cur = { x: 100, y: 80, width: 1280, height: 800 },
+    first = { x: 500, y: 210, width: 480, height: 540 };
   assert.deepEqual(FRAME, { width: 480, height: 540 });
-  assert.deepEqual(deckRect(null, cur, area), { x: 100, y: 80, width: 480, height: 540 }, 'Nothing saved: size only');
+  assert.deepEqual(deckRect(null, cur, area), first, 'Nothing saved: default size, same centre');
   for (const bad of ['x', 5, {}, { width: 'a', height: 300 }])
-    assert.deepEqual(
-      deckRect(bad, cur, area),
-      { x: 100, y: 80, width: 480, height: 540 },
-      'Bad: ' + JSON.stringify(bad),
-    );
+    assert.deepEqual(deckRect(bad, cur, area), first, 'Bad: ' + JSON.stringify(bad));
   assert.deepEqual(
     deckRect({ x: 20, y: 30, width: 600, height: 400 }, cur, area),
-    { x: 20, y: 30, width: 600, height: 400 },
-    'Saved frame',
+    { x: 440, y: 280, width: 600, height: 400 },
+    'Only the saved size is used',
   );
   assert.deepEqual(
     deckRect(null, { x: 1800, y: 1000, width: 800, height: 600 }, area),
     { x: 1440, y: 500, width: 480, height: 540 },
     'Kept inside the screen',
   );
+  assert.deepEqual(deckRect({ width: 5000, height: 3000 }, cur, area), { ...area }, 'Never larger than the screen');
   assert.deepEqual(
-    deckRect({ x: -500, y: -9, width: 5000, height: 3000 }, cur, area),
-    { ...area },
-    'Never larger than the screen',
-  );
-  assert.deepEqual(
-    deckRect({ x: 5, y: 5, width: 10, height: 10 }, cur, area),
-    { x: 5, y: 5, ...FRAME_MIN },
+    deckRect({ width: 10, height: 10 }, cur, area),
+    { x: 640, y: 405, ...FRAME_MIN },
     'Not below the minimum',
   );
   assert.deepEqual(
-    deckRect({ x: 3000, y: 5, width: 500, height: 500 }, cur, { x: 1920, y: 0, width: 1280, height: 720 }),
-    { x: 2700, y: 5, width: 500, height: 500 },
+    deckRect(null, { x: 2000, y: 5, width: 880, height: 640 }, { x: 1920, y: 0, width: 1280, height: 720 }),
+    { x: 2200, y: 55, width: 480, height: 540 },
     'A second screen to the right',
   );
-  assert.deepEqual(deckRect(null, cur), { x: 100, y: 80, width: 480, height: 540 }, 'No screen information');
+  assert.deepEqual(deckRect(null, cur), first, 'No screen information');
   assert.deepEqual(fitRect({ x: 1.4, y: 2.6, width: 300.4, height: 200.5 }), { x: 1, y: 3, width: 300, height: 201 });
-  assert.deepEqual(backRect(cur, area), cur);
-  assert.equal(backRect(null, area), null);
-  assert.equal(backRect({ x: 1, y: 2, width: 0, height: 5 }, area), null, 'A broken record');
-  assert.equal(backRect('x'), null);
+  const odd = { x: 101, y: 81, width: 1281, height: 801 };
+  assert.deepEqual(backRect(odd, deckRect(null, odd, area), area), odd, 'A round trip does not drift');
+  assert.deepEqual(
+    backRect(cur, { x: 900, y: 300, width: 480, height: 540 }, area),
+    { x: 500, y: 170, width: 1280, height: 800 },
+    'The player was moved: centred on where it is now',
+  );
+  assert.equal(backRect(null, first, area), null);
+  assert.equal(backRect({ x: 1, y: 2, width: 0, height: 5 }, first, area), null, 'A broken record');
+  assert.equal(backRect('x', first), null);
   assert.deepEqual(screenArea({ availWidth: 1920, availHeight: 1040, availLeft: -1920, availTop: 0 }), {
     x: -1920,
     y: 0,
@@ -204,4 +206,20 @@ test('列表宽度：夹在上下限之内，内容区留够宽度才停靠，�
   assert.equal(sideRoom(900, true), SIDE_MAX);
   assert.equal(sideRoom(300, true), SIDE_MIN, 'Never below the minimum');
   assert.equal(sideRoom(300, false), 300, 'Floating: up to the panel width');
+});
+
+test('关掉时的样子：记录读回来、最小化的外框不记、浏览器没恢复好时才改窗口', () => {
+  const frame = { x: 100, y: 80, width: 480, height: 540 },
+    area = { x: 0, y: 0, width: 1920, height: 1040 };
+  assert.equal(lastState(null), null);
+  assert.equal(lastState('deck'), null);
+  assert.deepEqual(lastState({ before: null, frame: { ...frame, extra: 1 } }), { before: null, frame });
+  assert.deepEqual(lastState({ before: frame, frame: { x: 1 } }), { before: frame, frame: null });
+  assert.equal(usableRect(frame), true);
+  assert.equal(usableRect({ x: -32000, y: -32000, width: 160, height: 28 }), false, 'minimized on Windows');
+  assert.equal(usableRect({ x: -1920, y: 10, width: 480, height: 540 }), true, 'a screen on the left');
+  assert.equal(restoreRect(null, frame, area), null);
+  assert.equal(restoreRect(frame, { ...frame, x: 101 }, area), null, 'already restored by the browser');
+  assert.deepEqual(restoreRect(frame, { x: 0, y: 0, width: 1200, height: 800 }, area), frame);
+  assert.deepEqual(restoreRect({ ...frame, x: 5000 }, { ...frame, width: 900 }, area), { ...frame, x: 1440 });
 });

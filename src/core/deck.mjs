@@ -11,7 +11,7 @@ export function entry({ on = false, kind = null } = {}) {
 }
 // ---- 应用窗口的外框（只在应用窗口里改，见 media/deck.mjs）：外框 {x, y, width, height}（屏幕坐标，CSS 像素，对应 screenX / screenY /
 // outerWidth / outerHeight），area 为当前屏幕的可用区域 {x, y, width, height}（screenArea 由 window.screen 取得）。
-// 播放器的外框存为布局类偏好 'deckWindow'（{x, y, width, height}）：没有记录（或坏数据）时大小为 FRAME、位置不动（用进入时窗口的位置）；
+// 播放器窗口的大小存为布局类偏好 'deckWindow'（{width, height}），没有记录（或坏数据）时为 FRAME；切换时用不到记下的位置：进入、退出时中心都与当前窗口重合。
 // 一律夹在可用区域之内（大小不超过它，也不小于 FRAME_MIN）。
 export const FRAME = { width: 480, height: 540 },
   FRAME_MIN = { width: 200, height: 150 };
@@ -40,25 +40,40 @@ export function fitRect(r, area = null) {
     height,
   };
 }
-// 进入播放器模式时窗口要变成的外框：saved 为偏好里的记录，cur 为窗口现在的外框。
+// 切换前后窗口的中心不动：把 size（大小）放到以 cur 为中心的位置，再夹进可用区域。偏移向零取整，往返一次回到原位（不累积 1px 偏差）。
+function centred(size, cur, area) {
+  const { width, height } = fitRect({ ...cur, width: size.width, height: size.height }, area),
+    x = +cur.x + Math.trunc((cur.width - width) / 2),
+    y = +cur.y + Math.trunc((cur.height - height) / 2);
+  return fitRect({ x, y, width, height }, area);
+}
+// 进入播放器模式时窗口要变成的外框：saved 为偏好里记录的大小，cur 为窗口现在的外框。
 export function deckRect(saved, cur, area = null) {
   const s = saved && typeof saved === 'object' ? saved : {},
-    sized = positive(s.width) && positive(s.height),
-    placed = num(s.x) && num(s.y);
-  return fitRect(
-    {
-      x: placed ? +s.x : cur.x,
-      y: placed ? +s.y : cur.y,
-      width: sized ? +s.width : FRAME.width,
-      height: sized ? +s.height : FRAME.height,
-    },
-    area,
-  );
+    sized = positive(s.width) && positive(s.height);
+  return centred(sized ? { width: +s.width, height: +s.height } : FRAME, cur, area);
 }
-// 退出时还原进入前的外框：记录（sessionStorage 里的）读不出来时为 null（不动窗口）。
-export function backRect(v, area = null) {
-  if (!v || typeof v !== 'object' || ![v.x, v.y].every(num) || ![v.width, v.height].every(positive)) return null;
-  return fitRect(v, area);
+// 退出时的外框：大小还原为进入前的（v，sessionStorage 里的记录），中心为播放器窗口现在的（cur）；记录读不出来时为 null（不动窗口）。
+export function backRect(v, cur, area = null) {
+  if (!isRect(v)) return null;
+  return centred({ width: +v.width, height: +v.height }, cur, area);
+}
+// ---- 关掉应用时是什么样子，再打开还是什么样子（media/deck.mjs）：最后关闭的窗口在播放器模式时记下 {before: 进入前的外框, frame: 播放器窗口的外框}。
+const isRect = (v) => !!v && typeof v === 'object' && [v.x, v.y].every(num) && [v.width, v.height].every(positive);
+const copy = ({ x, y, width, height }) => ({ x: +x, y: +y, width: +width, height: +height });
+// 记录读回来：不是对象时为 null（按普通模式启动）；里面读不出来的外框为 null。
+export const lastState = (v) =>
+  v && typeof v === 'object'
+    ? { before: isRect(v.before) ? copy(v.before) : null, frame: isRect(v.frame) ? copy(v.frame) : null }
+    : null;
+// 这个外框值得记下：窗口没有最小化（Windows 上最小化的窗口在屏幕外很远处、只有标题栏大小）。
+export const usableRect = (r) =>
+  isRect(r) && r.x > -30000 && r.y > -30000 && r.width >= FRAME_MIN.width && r.height >= FRAME_MIN.height;
+// 启动时回到播放器模式要把窗口改成的外框：saved 为记下的播放器外框，cur 为窗口现在的。浏览器自己已经恢复好的（相差不超过 SLACK）或没有记录时为 null。
+const SLACK = 2;
+export function restoreRect(saved, cur, area = null) {
+  if (!isRect(saved) || ['x', 'y', 'width', 'height'].every((k) => Math.abs(saved[k] - cur[k]) <= SLACK)) return null;
+  return fitRect(copy(saved), area);
 }
 export const sameRect = (a, b) =>
   !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;

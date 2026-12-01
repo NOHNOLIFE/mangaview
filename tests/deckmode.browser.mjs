@@ -1,5 +1,5 @@
 // 播放器模式（src/media/deck.mjs）：进入（面板在 #deckLayer 里、画面进面板、阅读区被盖住且 inert）、退出（画面回页内、阅读位置不变、层收起）、
-// Z 键与视频 / 音频上的中键进入、替身 frame 收到的外框（进入时是播放器的外框，退出时还原）。
+// Z 键与视频 / 音频上的中键进入、替身 frame 收到的外框（进入、退出时中心不动，只记播放器窗口的大小），切换时的过渡层。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -13,6 +13,7 @@ const t = await openBrowser({
   open: false,
 });
 const { cdp, js, wait, origin } = t;
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.navigate', { url: origin });
@@ -108,33 +109,116 @@ try {
   await wait(() => js(`mvCtx.deck.on&&track()==='${SONG}'&&!elOf('${SONG}').paused`), 'middle click enters and plays');
   await js('mvCtx.deck.exit()');
 
-  // ---- 窗口外框（替身 frame）：进入时改成播放器的外框（没有记录：位置不动、480×540），退出时存下并还原进入前的外框。
+  // ---- 过渡层：切换时出现、不挡指针，播完即移除。
+  await js('mvCtx.deck.exit()');
+  await js('mvCtx.deck.enter()');
+  assert.equal(
+    await js(`getComputedStyle(document.getElementById('deckVeil')).pointerEvents`),
+    'none',
+    'Transition layer',
+  );
+  await wait(() => js(`!document.getElementById('deckVeil')`), 'the transition layer is removed');
+  await js('mvCtx.deck.exit()');
+  await wait(() => js(`!document.getElementById('deckVeil')`), 'removed after leaving too');
+
+  // ---- 窗口外框（替身 frame）：进入时改成播放器的大小（没有记录：480×540）、中心不动，退出时存下大小并还原进入前的大小。
   await js(`window.applied=[];window.cur={x:30,y:20,width:700,height:500};
     mvCtx.deck.frame={can:()=>true,rect:()=>({...cur}),apply:r=>{applied.push(r);Object.assign(cur,r);}};
     mvCtx.deck.enter()`);
   await wait(() => js('mvCtx.deck.on'), 'entered with a frame');
-  assert.deepEqual(await js('applied'), [{ x: 30, y: 20, width: 480, height: 540 }], 'The player frame');
-  await js('cur.x=60;cur.width=520;window.dispatchEvent(new Event("resize"))');
+  assert.deepEqual(await js('applied'), [{ x: 140, y: 0, width: 480, height: 540 }], 'The player frame, same centre');
+  await js('cur.x=150;cur.width=520;window.dispatchEvent(new Event("resize"))');
   await js('mvCtx.deck.exit()');
   assert.deepEqual(
     await js('applied.slice(1)'),
-    [{ x: 30, y: 20, width: 700, height: 500 }],
-    'The frame from before is restored',
+    [{ x: 60, y: 20, width: 700, height: 500 }],
+    'The size from before, centred on the player',
   );
   assert.deepEqual(
     await js(`JSON.parse(localStorage.getItem('mv2:deckWindow'))`),
-    { x: 60, y: 20, width: 520, height: 540 },
-    'The player frame is remembered',
+    { width: 520, height: 540 },
+    'The player size is remembered',
   );
   await js('applied.length=0;mvCtx.deck.enter()');
   assert.deepEqual(
     await js('applied'),
-    [{ x: 60, y: 20, width: 520, height: 540 }],
-    'Entered with the remembered frame',
+    [{ x: 150, y: 0, width: 520, height: 540 }],
+    'Entered with the remembered size, same centre',
   );
   await js('mvCtx.deck.exit()');
+
+  // ---- 关掉应用时是什么样子，重新打开还是什么样子。重新打开：先离开到空白页（旧文档销毁、锁释放），再打开应用（一次新的导航，不是刷新）。
+  // 应用窗口用页面脚本之前装好的替身（无头浏览器里是标签页：resizeTo / moveTo 无效）：外框 __f 起初从 sessionStorage 的 testFrame 读（即浏览器恢复出的窗口）。
+  assert.equal(await js(`localStorage.getItem('mv2:deckLast')`), null, 'Closed in the reading view: nothing kept');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(()=>{let f=null;try{f=JSON.parse(sessionStorage.getItem('testFrame')||'null');}catch{}if(!f)return;window.__f=f;window.__calls=[];
+      const mm=window.matchMedia.bind(window);window.matchMedia=q=>q==='(display-mode: browser)'?{matches:false,addEventListener(){},removeEventListener(){}}:mm(q);
+      for(const [k,key] of [['screenX','x'],['screenY','y'],['outerWidth','width'],['outerHeight','height']])Object.defineProperty(window,k,{get:()=>f[key],configurable:true});
+      window.resizeTo=(w,h)=>{f.width=w;f.height=h;__calls.push(['size',w,h]);};window.moveTo=(x,y)=>{f.x=x;f.y=y;__calls.push(['move',x,y]);};
+      if(sessionStorage.getItem('testSecond'))navigator.locks.request('mangaview-window',{mode:'shared'},()=>new Promise(()=>{}));})()`,
+  });
+  const frameNow = `[screenX,screenY,outerWidth,outerHeight]`,
+    kept = () => js(`JSON.parse(localStorage.getItem('mv2:deckLast'))`);
+  const reopen = async (browserFrame, second = false) => {
+    await js(
+      `sessionStorage.setItem('testFrame',JSON.stringify(${JSON.stringify(browserFrame)}));${second ? "sessionStorage.setItem('testSecond','1')" : "sessionStorage.removeItem('testSecond')"}`,
+    );
+    await cdp('Page.navigate', { url: 'about:blank' });
+    await wait(() => js(`location.href==='about:blank'`), 'closed');
+    await cdp('Page.navigate', { url: origin });
+    await wait(() => js('!!window.mvCtx?.started'), 'reopened');
+  };
+  // 屏幕可用区域是 800×600。
+  const normal = { x: 20, y: 20, width: 700, height: 500 },
+    player = { x: 130, y: 0, width: 480, height: 540 };
+  await js(`localStorage.removeItem('mv2:deckWindow')`);
+  await reopen(normal);
+  await delay(300);
+  assert.deepEqual(
+    await js(`[mvCtx.deck.on,__calls]`),
+    [false, []],
+    'Closed in the reading view: opens there, window untouched',
+  );
+  await js('mvCtx.deck.enter()');
+  assert.deepEqual(await kept(), { before: normal, frame: player }, 'Entering keeps both frames');
+  // 在播放器模式里挪了窗口之后关掉：记下关闭时的位置。浏览器自己恢复好了：不动窗口。
+  const moved = { ...player, x: 40, y: 60 };
+  await js(`Object.assign(__f,${JSON.stringify(moved)})`);
+  await reopen(moved);
+  await wait(() => js('mvCtx.deck.on'), 'reopens in player mode');
+  assert.deepEqual(await js('__calls'), [], 'Restored by the browser: the window is left as it is');
+  assert.deepEqual(await kept(), { before: normal, frame: moved });
+  // 退出：大小还原为进入前的，中心与播放器窗口现在的重合（夹进屏幕）。
+  await js('mvCtx.deck.exit()');
+  assert.deepEqual(await js(frameNow), [0, 80, 700, 500], 'Exit after reopening: the reading size again');
+  assert.equal(await kept(), null);
+  // 浏览器恢复出来的窗口与记录不一致：改成记下的播放器外框。（阅读界面里关闭会删掉记录，这里在它之后再写回。）
+  await js(
+    `addEventListener('pagehide',()=>localStorage.setItem('mv2:deckLast',JSON.stringify(${JSON.stringify({ before: normal, frame: player })})))`,
+  );
+  await reopen(normal);
+  await wait(() => js('mvCtx.deck.on'), 'reopens in player mode again');
+  assert.deepEqual(
+    await js(frameNow),
+    [player.x, player.y, player.width, player.height],
+    'The player frame is restored',
+  );
+  // 刷新：仍在播放器模式，不动窗口。
+  await js(`sessionStorage.setItem('testFrame',JSON.stringify(__f));window.__old=1`);
+  await cdp('Page.reload');
+  await wait(() => js('!window.__old&&!!window.mvCtx?.started&&mvCtx.deck.on'), 'a reload stays in player mode');
+  assert.deepEqual(await js('__calls'), []);
+  // 别的窗口开着时新开的窗口从阅读界面开始。
+  await reopen(normal, true);
+  await delay(600);
+  assert.deepEqual(
+    await js(`[mvCtx.deck.on,__calls]`),
+    [false, []],
+    'Another window is open: the new one starts in the reading view',
+  );
+
   t.pass(
-    'player mode: entering puts the panel in the layer with the picture and covers the reader (inert), leaving brings the picture back and keeps the reading position, Z and the middle button enter, the window frame (stub) becomes the remembered player frame on entering and is restored on leaving',
+    'player mode: entering puts the panel in the layer with the picture and covers the reader (inert), leaving brings the picture back and keeps the reading position, Z and the middle button enter, the window frame (stub) takes the remembered player size on entering and the previous size on leaving, keeping the centre, closing and reopening comes back in the same mode with the same window frame (not in a second window)',
   );
 } finally {
   if (t.errors.length) console.error('Page errors:', t.errors);

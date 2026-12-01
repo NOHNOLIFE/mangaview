@@ -254,6 +254,7 @@ export function install(ctx, S) {
     seek(span, t) {
       if (!span?.book || !span.page || !Number.isFinite(t)) return;
       const p = S.track;
+      if (p) S.touch(p); // 对着它明确操作：跨到别的文件时正文立即跟过去（follow.mjs）
       if (p && p.book === span.book && p.page === span.page) return S.seek(p, t);
       S.playItem(span.book, span.page, { time: t, play: p ? S.on(p) : true });
     },

@@ -7,7 +7,7 @@
 //   新的曲目的画面显示在哪里按上一次的明确选择（stage.mjs）；当前曲目只播放 / 暂停，显示位置不变（页内占位自己负责收回）。
 // - 自动滚动（三种模式的驱动器都在 reader/engine.mjs）与 W / S（reader/keys.mjs）经 ctx.media.run 播放、暂停媒体并查看它的状态
 //   （run.first：阅读焦点是能播放的媒体时为它的页；run.play(页, by)：by 为 'scroll' 自动滚动或 'walk' W / S；run.busy：有后台曲目在播放）；
-//   它们播放的媒体成为当前曲目，不读写播放列表；自动滚动的播完由它自己决定下一步（finished → ctx.engine.ended），
+//   它们播放的媒体成为当前曲目，不读写播放列表（自动播放的视频播完时才按列表接续，见 finished）；自动滚动的播完由它自己决定下一步（finished → ctx.engine.ended），
 //   W / S 的规则同自动播放（autoplay.mjs）。翻屏对齐经 ctx.media.align（align）。
 // - 当前文件（track.mjs target）变化时派发 ctx.emit('media', 'current')；当前曲目变了另派发 'track'（track.mjs），播放 / 暂停派发 'state'，
 //   当前文件或当前曲目的时间变化派发 'time'（媒体元素自己的事件经 S.notify 转来，元素停放或在外部容器里时照样派发）。
@@ -28,7 +28,7 @@ export function install(ctx, S) {
   // ---- 播完后的去向与待接手的播放请求
   // 一个媒体播完（或播不了而跳过）之后（finished）看是谁开始播放它（p.by）：自动滚动的（'scroll'）交给自动滚动（ctx.engine.ended，reader/engine.mjs：
   // 三种模式都按它的步进与循环接着走，窗口在后台时也照样接续）；后台播放的（'user'）按播放列表接续（queue.mjs S.proceed），不滚动、不跳转。
-  // 自动播放（'auto'）、W / S（'walk'）开始的播完即停。
+  // 自动播放（'auto'）开始的视频播完同样按播放列表接续（只是开始的方式不同：之后与手动开始的视频、音频一样接续、跟随）；W / S（'walk'）开始的播完即停。
   // 待接手的播放请求（queued：自动滚动要播放的页 {page,time,play,hop,by,fresh}，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
   let queued = null,
     lastFinish = null;
@@ -38,7 +38,7 @@ export function install(ctx, S) {
     const now = performance.now();
     if (lastFinish?.p === p && now - lastFinish.at < 800) return;
     lastFinish = { p, at: now }; // 范围末尾播完与 ended 可能先后到达
-    if (p.by === 'user') return S.proceed(p);
+    if (p.by === 'user' || p.by === 'auto') return S.proceed(p);
     if (p.by === 'scroll' && p.book === ctx.current) ctx.engine.ended(p.page);
   }
   // 要播放的页的播放器在视窗里时接手：成为当前曲目，定位到指定时间，play 为真则播放，否则只挂上源停在该画面。
@@ -87,6 +87,7 @@ export function install(ctx, S) {
 
   // ---- 后台播放：单个媒体自己的播放键、点击画面、文件栏的播放键、空格。from：'page' 在阅读区点击，'bar' 文件栏的播放键、空格。
   function press(p, from = 'bar') {
+    S.touch(p); // 对着它明确操作：跟随的「停稳」不必再等（follow.mjs）
     if (from === 'page' && p.book === ctx.current && S.hosted(p)) {
       const i = p.book.pages.indexOf(p.page);
       if (i >= 0) S.land(i);

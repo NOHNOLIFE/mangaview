@@ -1,5 +1,5 @@
 // 全屏缩略图的多选与编辑（reader/overview-pick.mjs、overview-pages.mjs、overview-sheet.mjs）：右键点选（Shift 选一段、折叠块点不中）、批量操作菜单、
-// Esc 先取消点选、关闭即退出多选、搜索把页滤掉即取消点选；虚拟书的片段标记（右键点选整个片段）、移到开头 / 末尾、移除（确认、书签随页）、
+// Esc 先取消点选、关闭即退出多选、搜索把页滤掉即取消点选；虚拟书格子上的「在原书中显示」、移到开头 / 末尾、移除（确认、书签随页）、
 // 编辑后按页名对应格子并留在原来的页上、拖动排序（插入位置、自动滚动、Esc 取消、有搜索时不可用）、失效的页（标题行说明与移除）、前置标记。
 // 独立临时配置 + OPFS 里生成的测试图与音频，不读取用户的任何数据。
 import assert from 'node:assert/strict';
@@ -123,7 +123,7 @@ await browserTest(
       null,
       'No virtual book mark on a normal book',
     );
-    assert.equal(await js('document.querySelectorAll(".ov-clip").length'), 0, 'No clip marks on a normal book');
+    assert.equal(await js('document.querySelectorAll(".ov-origin").length'), 0, 'No origin buttons on a normal book');
 
     // 右键点选 / 取消；Shift+右键选一段；左键仍是跳转。
     await rclick(cell(1));
@@ -262,40 +262,23 @@ await browserTest(
       1,
       'The virtual book mark sits before the title',
     );
-    assert.deepEqual(
-      await js('[...document.querySelectorAll(".ov-clip")].map(n=>+n.closest(".ov-item").dataset.i)'),
-      [0, 3, 5],
-      'Each clip has a mark on its first page',
-    );
-    await shot('pick-virtual');
-    // 右键点片段标记：点选整个片段；再点取消。
-    const chip = async (i) => {
-      const [x, y] = await center(cell(i) + ' .ov-clip');
+    // 每个格子左上角有「在原书中显示」，只在选中 / 悬停的格子上显示。
+    assert.equal(await js('document.querySelectorAll(".ov-item > .ov-origin").length'), 7, 'Every cell has the button');
+    {
+      const [x, y] = await center(cell(5));
       await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      for (const type of ['mousePressed', 'mouseReleased'])
-        await cdp('Input.dispatchMouseEvent', {
-          type,
-          button: 'right',
-          buttons: type === 'mousePressed' ? 2 : 0,
-          clickCount: 1,
-          x,
-          y,
-        });
-      await delay(30);
-    };
-    await chip(3);
-    assert.deepEqual(await picked(), [3, 4], 'Right-click on a clip mark picks the whole clip');
-    await chip(3);
-    assert.deepEqual(await picked(), [], 'And unpicks it');
-    await chip(0);
-    assert.deepEqual(await picked(), [0, 1, 2]);
-    await chip(5);
-    await chip(3);
-    assert.deepEqual(await picked(), [0, 1, 2, 3, 4, 5, 6]);
-    await chip(0);
-    await chip(3);
-    await chip(5);
-    assert.deepEqual(await picked(), []);
+    }
+    await wait(() => js(`document.querySelector('${cell(5)}').classList.contains('sel')`));
+    await settled();
+    assert.deepEqual(
+      await js(
+        `[...document.querySelectorAll('.ov-origin')].filter(b=>getComputedStyle(b).opacity==='1').map(b=>+b.parentNode.dataset.i)`,
+      ),
+      [5],
+      'Only the pointed cell shows it',
+    );
+    assert.equal(await js(`document.querySelector('${cell(5)} .ov-origin').title`), 'Show in the original book: Src B');
+    await shot('pick-virtual');
     // 虚拟书的菜单：添加、移到开头 / 末尾、移除。
     await rclick(cell(0));
     await rclick(cell(1));
@@ -552,5 +535,20 @@ await browserTest(
       { on: true, moved: true, itself: true, removed: true },
       'The reading position follows its page through edits',
     );
+
+    // ---- 「在原书中显示」：关闭全屏缩略图，切到原书并定位到原页 ----
+    await open();
+    const target = await vm(`return byTitle('Big').pages[4].ref.page`);
+    {
+      const [x, y] = await center(cell(4));
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await wait(() => js(`document.querySelector('${cell(4)}').classList.contains('sel')`));
+      await settled();
+      const [bx, by] = await center(cell(4) + ' .ov-origin');
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: bx, y: by });
+      for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, bx, by);
+    }
+    await wait(() => js("!overview.open&&bookTitle.textContent==='Long'"), 'the original book opens');
+    await wait(() => js(`mvCtx.view.anchor()?.name===${JSON.stringify(target)}`), 'positioned on the original page');
   },
 );

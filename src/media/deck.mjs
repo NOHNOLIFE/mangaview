@@ -9,14 +9,21 @@
 //   对话框之下，样式在 deck.css）里 mount 面板（deckview.mjs，keys 传 window），面板的内容区登记为显示位置（stage.take）；
 //   阅读区停摆：正文视图暂停（ctx.view.pause()：不因窗口尺寸变化重排、不读图，退出时按进入前的锚点重排一次），body 下被盖住的元素 inert
 //   （不响应指针与焦点），reader/keys.mjs 的全局快捷键让路；面板的按键在 deckkeys.mjs（Esc、Z 退出）。
-// - 退出（exit()）：保存并还原窗口外框、画面收回页内（stage.drop）、销毁面板、取消 inert、恢复正文视图，焦点回到进入前的元素；阅读位置不变。
+// - 进入、退出的过渡（veil）：盖一层底色后淡出（只改不透明度，不挡指针），同时遮住窗口改大小时的重排；系统设了减少动态效果、
+//   窗口在后台、刷新后接回时没有。窗口外框一步到位，不逐帧改（resizeTo / moveTo 逐帧调用会抖动）。
+// - 退出（exit()）：保存播放器窗口大小并还原窗口外框、画面收回页内（stage.drop）、销毁面板、取消 inert、恢复正文视图，焦点回到进入前的元素；阅读位置不变。
 // - 窗口的外框（只在应用窗口里：!matchMedia('(display-mode: browser)').matches；应用窗口里 resizeTo / moveTo 不需要用户手势，浏览器标签页里无效）：
-//   进入时记下当前外框（screenX / screenY / outerWidth / outerHeight，存 sessionStorage，刷新后仍能还原），把窗口改成播放器的外框
-//   （布局类偏好 'deckWindow' = {x, y, width, height}，没有记录时位置不动、480×540，夹在当前屏幕的可用区域内，规则见 core/deck.mjs deckRect）；
-//   播放器模式期间窗口尺寸变化后去抖（SAVE_AFTER）保存，退出时再存一次并还原进入前的外框。窗口最大化或全屏时不改窗口。
+//   进入时记下当前外框（screenX / screenY / outerWidth / outerHeight，存 sessionStorage，刷新后仍能还原），把窗口改成播放器的大小
+//   （布局类偏好 'deckWindow' = {width, height}，没有记录时 480×540），中心与当前窗口重合，夹在当前屏幕的可用区域内（core/deck.mjs deckRect）；
+//   播放器模式期间窗口尺寸变化后去抖（SAVE_AFTER）保存大小，退出时再存一次并还原进入前的大小，中心与播放器窗口现在的重合
+//   （没挪过就回到原位，backRect）。窗口最大化或全屏时不改窗口。
 //   真正动窗口的几行经 ctx.deck.frame = {can(), rect(), apply(外框)}，自动化测试用替身（无头浏览器里是标签页，can() 为假）；mount 的 resize 传 frame.can()。
 // - 是否在播放器模式记在 sessionStorage：刷新后回到播放器模式（不再改窗口，进入前的外框仍记着）；新开的窗口（window.open 会带上打开者的 sessionStorage，
-//   所以只在导航类型为刷新时才接上）从阅读界面开始。
+//   所以只在导航类型为刷新时才接上）。
+// - 关掉应用时是什么样子，再打开还是什么样子：最后关闭的窗口在播放器模式时，localStorage 里留着 {进入前的外框, 播放器窗口的外框}（LAST；进入、窗口大小变化、
+//   关闭时写，退出播放器模式与在普通模式里关闭时删掉，所以以最后关闭的窗口为准——浏览器记应用窗口的大小与位置也是这个规则）。启动时应用没有别的窗口开着
+//   （Web Locks：每个窗口持有一个共享锁 WINDOW_LOCK）且有这份记录，就回到播放器模式；窗口外框由浏览器恢复，与记录不一致时（应用窗口里）改成记录的
+//   （core/deck.mjs restoreRect）。两种模式各有各的大小与位置，只有切换时才按中心对齐。别的窗口开着时新开的窗口（含窗口副本）从阅读界面开始。
 // - 中键：视频、音频上按中键（阅读区的媒体页、缩略图栏与全屏缩略图里的媒体格子，经 ui/middle.mjs 的 middle(容器, resolve, ctx) 接入）= play：
 //   成为当前曲目并开始播放（已在播放的不中断），没进入播放器模式就进入；这些元素上按下中键时取消默认动作，不触发浏览器的中键自动滚动。
 // - 进入 / 退出时派发 ctx.emit('media', 'deck')；进入 / 退出与显示位置变化（'display'）时重画播放器上登记的按钮（入口按钮的按下状态）。
@@ -27,15 +34,28 @@
 import { extend } from '../core/lang.mjs';
 import { pageKind } from '../core/model.mjs';
 import { prefix } from '../core/prefs.mjs';
-import { entry as decide, screenArea, deckRect, backRect, maximized } from '../core/deck.mjs';
+import {
+  entry as decide,
+  screenArea,
+  deckRect,
+  backRect,
+  maximized,
+  lastState,
+  usableRect,
+  restoreRect,
+} from '../core/deck.mjs';
+import { isFrozen } from '../core/store.mjs';
 import { install as viewer } from './deckview.mjs';
 
 extend({
   deckClose: ['Exit player mode', '退出播放器模式', 'プレーヤーモードを終了', '플레이어 모드 종료'],
 });
-const FRAME_KEY = 'deckWindow', // 布局类偏好：播放器的外框 {x, y, width, height}
+const FRAME_KEY = 'deckWindow', // 布局类偏好：播放器窗口的大小 {width, height}
   MODE = prefix + 'deckMode', // sessionStorage：{before: 进入前的外框 | null}，在播放器模式时才有
-  SAVE_AFTER = 500; // 窗口大小停止变化这么久后保存
+  LAST = prefix + 'deckLast', // localStorage：{before, frame}，最后关闭的窗口在播放器模式时才有（见文件开头）
+  WINDOW_LOCK = 'mangaview-window', // 每个打开着的窗口持有的共享锁
+  SAVE_AFTER = 500, // 窗口大小停止变化这么久后保存
+  VEIL_MS = 240; // 切换过渡的时长
 const rect = () => ({ x: window.screenX, y: window.screenY, width: window.outerWidth, height: window.outerHeight });
 const area = () => screenArea(globalThis.screen);
 // 真正动窗口的几行（应用窗口里 resizeTo / moveTo 不需要用户手势；浏览器标签页里无效，can() 为假）。
@@ -65,6 +85,21 @@ function record(v) {
     else sessionStorage.removeItem(MODE);
   } catch {}
 }
+function remembered() {
+  try {
+    return lastState(JSON.parse(localStorage.getItem(LAST)));
+  } catch {
+    return null;
+  }
+}
+// 应用此前没有别的窗口开着；顺带登记本窗口（锁一直持有到窗口关闭或重新载入）。没有 Web Locks 时当作只有本窗口。
+async function firstWindow() {
+  const locks = navigator.locks;
+  if (!locks) return true;
+  const { held } = await locks.query();
+  locks.request(WINDOW_LOCK, { mode: 'shared' }, () => new Promise(() => {}));
+  return !held.some((l) => l.name === WINDOW_LOCK);
+}
 // 这次载入是刷新（或前进 / 后退）：只有这时才回到播放器模式，新开的窗口从阅读界面开始。
 const reloaded = () => {
   const t = performance.getEntriesByType?.('navigation')?.[0]?.type;
@@ -75,12 +110,15 @@ const KEEP = 'dialog,script,svg.sprite,#notice,#mv-park,#win-drag,[popover]';
 
 export function install(ctx) {
   const mount = viewer(ctx);
-  const P = { view: null, before: null, focus: null, inert: [], saving: 0 };
+  const P = { view: null, before: null, frame: null, focus: null, inert: [], saving: 0 };
   const layer = ctx.make('div');
   layer.id = 'deckLayer';
   layer.hidden = true;
   document.body.append(layer);
   ctx.prefs.add(FRAME_KEY);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)'),
+    veil = ctx.make('div');
+  veil.id = 'deckVeil';
   const Q = () => ctx.media.queue,
     stage = () => ctx.media.stage,
     frame = () => ctx.deck.frame;
@@ -122,8 +160,9 @@ export function install(ctx) {
   }
 
   // ---- 进入
-  // file：视频、音频时成为当前曲目并播放；resume：刷新后回到播放器模式（不改窗口，进入前的外框沿用记录）。
-  function enter(file = null, resume = false) {
+  // file：视频、音频时成为当前曲目并播放；resume：刷新或重新打开后回到播放器模式（进入前的外框沿用记录，不按切换来摆窗口）；
+  // at：重新打开时记下的播放器窗口外框（浏览器没恢复成这样的改过去）。
+  function enter(file = null, resume = false, at = null) {
     if (P.view) {
       if (file) startOn(file);
       return;
@@ -151,8 +190,18 @@ export function install(ctx) {
     P.view = mount(layer, { keys: window, resize: can });
     stage().take(P.view.screen);
     if (file) startOn(file);
-    if (!resume && can) frame().apply(deckRect(ctx.get(FRAME_KEY), P.before, area()));
+    P.frame = at;
+    const to = !can
+      ? null
+      : resume
+        ? restoreRect(at, frame().rect(), area())
+        : deckRect(ctx.get(FRAME_KEY), P.before, area());
+    if (to) frame().apply(to);
     window.addEventListener('resize', onResize);
+    if (!resume) {
+      keepLast();
+      transition();
+    }
     changed();
   }
 
@@ -165,10 +214,11 @@ export function install(ctx) {
     clearTimeout(P.saving);
     P.saving = 0;
     const before = P.before;
-    P.before = null;
+    P.before = P.frame = null;
     if (before && frame().can()) {
-      ctx.put(FRAME_KEY, frame().rect());
-      const back = backRect(before, area());
+      const cur = frame().rect();
+      keepSize(cur);
+      const back = backRect(before, cur, area());
       if (back) frame().apply(back);
     }
     record(null);
@@ -182,7 +232,35 @@ export function install(ctx) {
     P.focus = null;
     if (back?.isConnected && back !== document.body) back.focus({ preventScroll: true });
     else ctx.main.focus({ preventScroll: true });
+    keepLast();
+    transition();
     changed();
+  }
+
+  // 记下关掉应用时的样子（见文件开头）。清除、导入数据期间（isFrozen）不写。
+  function keepLast() {
+    if (isFrozen()) return;
+    try {
+      if (!P.view) return localStorage.removeItem(LAST);
+      if (frame().can()) {
+        const now = frame().rect();
+        if (usableRect(now)) P.frame = now;
+      }
+      localStorage.setItem(LAST, JSON.stringify({ before: P.before, frame: P.frame }));
+    } catch {}
+  }
+
+  // 切换过渡：底色盖住刚换好的界面，停一小段（等窗口改完大小）后淡出。连续切换时从头再来。
+  function transition() {
+    for (const a of veil.getAnimations()) a.cancel();
+    veil.remove();
+    if (reduced.matches || document.hidden) return;
+    document.body.append(veil);
+    const fade = veil.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], {
+      duration: VEIL_MS,
+      easing: 'ease-out',
+    });
+    fade.onfinish = () => veil.remove();
   }
 
   // 播放器模式期间窗口大小变了：去抖保存（退出时再存一次）。
@@ -192,9 +270,13 @@ export function install(ctx) {
   }
   function save() {
     P.saving = 0;
-    if (P.view && P.before && frame().can()) ctx.put(FRAME_KEY, frame().rect());
+    if (P.view && P.before && frame().can()) keepSize(frame().rect());
+    keepLast();
   }
-  window.addEventListener('pagehide', () => P.saving && save());
+  function keepSize({ width, height }) {
+    ctx.put(FRAME_KEY, { width, height });
+  }
+  window.addEventListener('pagehide', () => (P.saving ? save() : keepLast()));
 
   function changed() {
     ctx.emit('media', 'deck');
@@ -204,13 +286,20 @@ export function install(ctx) {
     if (key === 'display') ctx.player.refresh();
   });
 
-  // 刷新后回到播放器模式（应用启动完成之后）。
-  if (recorded() && reloaded()) {
-    (async () => {
-      for (let i = 0; i < 200 && !ctx.started; i++) await new Promise((r) => setTimeout(r, 50));
-      if (ctx.started && !P.view) enter(null, true);
-    })();
-  } else record(null);
+  // 刷新、重新打开后回到播放器模式（应用启动完成之后）。
+  const first = firstWindow(),
+    refreshed = reloaded() ? recorded() : null;
+  if (!refreshed) record(null);
+  (async () => {
+    // 刷新：接上本窗口原来的；否则只有应用重新打开（没有别的窗口）时按最后关闭的窗口来。
+    const alone = await first,
+      last = !refreshed && alone ? remembered() : null;
+    if (!refreshed && !last) return;
+    for (let i = 0; i < 200 && !ctx.started; i++) await new Promise((r) => setTimeout(r, 50));
+    if (!ctx.started || P.view) return;
+    if (last) record({ before: last.before });
+    enter(null, true, last?.frame ?? null);
+  })();
 
   // ---- 入口（面板的按钮在 media/mediapanel.mjs，经 ctx.deck.entry / look）
   ctx.player.add({

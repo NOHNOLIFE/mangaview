@@ -5,7 +5,7 @@
 import { extend } from '../core/lang.mjs';
 import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
 import { $, say } from '../ui/dom.mjs';
-import { virtMark } from '../ui/virtmark.mjs';
+import { virtMark, bookName } from '../ui/virtmark.mjs';
 import { lostSources } from '../core/status.mjs';
 import { kindIcon } from '../core/model.mjs';
 import { COVER_RATIO, coverKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.mjs';
@@ -71,7 +71,9 @@ export function install(ctx, S) {
   function textCover(slot, b) {
     if (slot.querySelector('.text-cover')) return;
     const s = make('span', 'text-cover');
-    s.append(make('span', '', ctx.title(b)));
+    const text = make('span');
+    bookName(text, ctx.title(b), ctx.virtual.is(b));
+    s.append(text);
     slot.append(s);
     slot.classList.add('ready');
   }
@@ -175,7 +177,8 @@ export function install(ctx, S) {
       info,
       make('span', ex ? 'lost' : pct ? '' : 'fresh', ex ? t('viewExpired') : pct ? pct + '%' : t('unread')),
     );
-    const name = make('strong', 'name', ctx.title(b));
+    const name = make('strong', 'name');
+    bookName(name, ctx.title(b), ctx.virtual.is(b));
     name.title = ctx.title(b); // 书名最多两行，末尾省略，完整书名在提示里
     veil.append(name, meta);
     if (tagsOf(b).length) {

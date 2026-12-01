@@ -1,6 +1,7 @@
-// 跟随（src/media/follow.mjs、src/ui/names.mjs followName）：开着时当前曲目每次变化正文自动跳到它所在的页并居中（必要时切书），打开的那一刻也跳一次，
-// 只定位、不改变播放状态与当前曲目；自动滚动运行中、自动播放与 W / S 开始的曲目、视频全屏时不跟随；曲目所在的页被折叠时落在折叠行上；
-// 运行时类偏好（默认关、记住、各窗口独立、别的窗口的写入不理会、登记在偏好里供「还原默认设置」重置）；文件名按钮（图钉）的状态与提示随它变化，三处共用。
+// 跟随（src/media/follow.mjs、src/ui/names.mjs locateName）：播放列表换曲目时，原曲目正在眼前（阅读焦点或中线在视窗内、没有被折叠）且正文已停稳 1 秒，
+// 正文就滑到新曲目并居中、落焦（必要时切书）；刚滚动过的等停稳再跟（期间又滚动就不跟），对着曲目明确操作过的立即跟；连续切换一路跟着（跟随自己的滑动不算动）；自动滚动运行中不跟随；
+// 播放器模式里不动正文，进入时在眼前的、退出时落到当前曲目，否则回到进入前的位置；文件名按钮与播放列表项的「定位」定位一次（播放器模式里先退出）。
+// 没有开关、没有偏好。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -41,22 +42,22 @@ try {
     window.locates=0;{const q=mvCtx.media.queue,orig=q.locate;q.locate=(...a)=>{locates++;return orig(...a);};}`);
   const centred = (name) =>
     js(
-      `(()=>{const n=node(${JSON.stringify(name)});return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
+      `(()=>{const n=node(${JSON.stringify(name)});return !!n&&!mvCtx.motion.sliding&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
     );
-  const follow = () => js('mvCtx.media.follow.on');
   const playing = () => js('mvCtx.media.queue.playing()');
+  // 正文已停稳（跟随的门槛：除定位自己的滑动之外 1 秒没动过）。
+  const still = () => wait(() => js(`mvCtx.motion.calm('locate')>=1000`), 'the reader has been still for a second');
+  const top = () => js('reader.scrollTop');
 
-  // ---- 偏好：运行时类（各窗口独立）、默认关、登记在偏好里（还原默认设置会重置）；没写过存储。
+  // ---- 没有开关、没有偏好。
   assert.deepEqual(
     await js(
-      `import('./src/core/prefs.mjs').then(m=>[m.runtime.has('follow'),m.defaults.get('follow'),m.synced.has('follow'),(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').follow)])`,
+      `import('./src/core/prefs.mjs').then(m=>[m.runtime.has('follow'),Object.keys(mvCtx.media.follow).sort().join()])`,
     ),
-    [true, false, false, null],
-    'A per-window setting, off by default',
+    [false, 'bind,locate'],
+    'No switch and no setting',
   );
-  assert.equal(await follow(), false);
 
-  // ---- 关着：曲目变化正文不动。
   await js(`open('Alpha')`);
   await wait(() => js(`bookTitle.textContent==='Alpha'`), 'Alpha');
   await js(`document.querySelector('#controlbar [data-id="mode-mixed"]')?.click()`);
@@ -65,37 +66,127 @@ try {
   await wait(() => js(`track()==='02 song.wav'&&mvCtx.media.queue.playing()`), 'the song plays');
   await js(`mvCtx.media.queue.toggle()`); // 暂停：之后的切换保持暂停
   await wait(async () => !(await playing()), 'paused');
-  await js(`reader.scrollTop=0`);
-  await js(`mvCtx.media.queue.next()`);
+
+  // ---- 原曲目不在眼前（用户在看别处）：换曲目正文不动。
+  assert.ok(await js(`toPage('06.svg')`));
+  await still();
+  const away = await top();
+  await js(`locates=0;mvCtx.media.queue.next()`);
   await wait(() => js(`track()==='04 clip.webm'`), 'next track');
   await settled();
-  assert.deepEqual(await js('[locates,reader.scrollTop]'), [0, 0], 'Off: the reader does not move');
+  assert.deepEqual(await js('[locates,reader.scrollTop]'), [0, away], 'Looking elsewhere: the reader does not move');
 
-  // ---- 打开的那一刻跳一次：到当前曲目所在的页并居中；只定位，不改变播放状态与当前曲目。
-  await js(`mvCtx.media.follow.toggle()`);
-  assert.equal(await follow(), true);
-  assert.equal(
-    await js(`(v=>v===undefined?null:JSON.stringify(v))(JSON.parse(localStorage.getItem('mv2:play')||'{}').follow)`),
-    'true',
-    'Remembered',
-  );
-  await wait(() => centred('04 clip.webm'), 'turning it on jumps to the track');
-  assert.deepEqual(
-    await js('[track(),mvCtx.media.queue.playing()]'),
-    ['04 clip.webm', false],
-    'Only locates: same track, still paused',
-  );
-  assert.equal(await js('mvCtx.media.focus()?.page.name'), '04 clip.webm', 'Lands the reading focus on it');
-
-  // ---- 开着：每次变化都跟着（上一个 / 下一个、点列表项）。
+  // ---- 在眼前、已停稳：跟到新曲目并居中、落焦；只定位，不改变播放状态。
+  assert.ok(await js(`toPage('04 clip.webm')`));
+  await still();
   await js(`mvCtx.media.queue.next()`);
-  await wait(() => centred('05 b.wav'), 'next');
-  await js(`reader.scrollTop=0`);
-  await js(`mvCtx.media.queue.play(itemOf('Alpha','02 song.wav'))`);
-  await wait(() => centred('02 song.wav'), 'playing a list item (here the first)');
-  assert.equal(await playing(), true, 'Playing is not touched by following: it was started by the list item itself');
+  await wait(() => centred('05 b.wav'), 'follows to the next track');
+  assert.deepEqual(
+    await js('[track(),mvCtx.media.queue.playing(),mvCtx.media.focus()?.page.name]'),
+    ['05 b.wav', false, '05 b.wav'],
+    'Only locates: still paused, the reading focus lands on it',
+  );
+  // 连续切换：上一次跟随的滑动不算动，一路跟着（05 → 02 → 04，列表首尾相接）。
+  await js(`mvCtx.media.queue.next();mvCtx.media.queue.next()`);
+  await wait(() => js(`track()==='04 clip.webm'`), 'two steps on');
+  await wait(() => centred('04 clip.webm'), 'a second switch during the slide keeps following');
+
+  // ---- 刚滚动过（还没停稳 1 秒）：自己换的曲目（这里是点列表项，播完接续同一条路）先不跟，等正文停稳满 1 秒再跟。
+  await still();
+  assert.equal(
+    await js(
+      `(async()=>{reader.scrollTop+=3;await frame();locates=0;mvCtx.media.queue.play(itemOf('Alpha','05 b.wav'));return locates;})()`,
+    ),
+    0,
+    'Scrolled within the last second: not yet',
+  );
+  await wait(() => centred('05 b.wav'), 'follows once the reader has been still for a second');
+  await wait(() => playing(), 'the next one plays');
   await js(`mvCtx.media.queue.toggle()`);
-  // 跨书：列表里追加另一本书，接着到它的项：切书并居中。
+  await wait(async () => !(await playing()), 'paused');
+  // 等的这段时间里又滚动了：用户在翻别处，不跟。
+  await still();
+  await js(
+    `(async()=>{reader.scrollTop+=3;await frame();locates=0;mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'));await frame();reader.scrollTop+=3;})()`,
+  );
+  await wait(() => js(`track()==='04 clip.webm'&&mvCtx.media.queue.playing()`), 'another track right after scrolling');
+  await js(`mvCtx.media.queue.toggle()`);
+  await still();
+  await settled();
+  assert.deepEqual(
+    [await js('locates'), await centred('04 clip.webm')],
+    [0, false],
+    'Scrolled again while waiting: no following',
+  );
+  // 刚滚动过，但随后对着它明确操作过：不用等，立即跟。上一个 / 下一个本身就是这样的操作；
+  assert.ok(await js(`toPage('04 clip.webm')`));
+  await js(`(async()=>{reader.scrollTop+=3;await frame();mvCtx.media.queue.next();})()`);
+  await wait(() => centred('05 b.wav'), 'previous / next right after scrolling follows at once');
+  // 点它播放 / 暂停之后换的曲目也一样（很短的曲目刚点开就播完的情形）；
+  await js(
+    `(async()=>{reader.scrollTop+=3;await frame();mvCtx.media.press(mvCtx.media.target().player);mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'));})()`,
+  );
+  await wait(() => centred('04 clip.webm'), 'a switch right after pressing the track follows at once');
+  await wait(() => playing(), 'the clip plays');
+  await js(`mvCtx.media.queue.toggle()`);
+  await wait(async () => !(await playing()), 'paused');
+  // 点进度条跨到另一个文件（合并进度条的跳转，ctx.media.merge.seek）同样立即跟，保持暂停。
+  await js(
+    `(async()=>{reader.scrollTop+=3;await frame();mvCtx.media.merge.seek({book:mvCtx.current,page:itemOf('Alpha','05 b.wav').page},1);})()`,
+  );
+  await wait(() => centred('05 b.wav'), 'seeking across files on the merged bar follows at once');
+  assert.deepEqual(await js('[track(),mvCtx.media.queue.playing()]'), ['05 b.wav', false], 'Still paused');
+
+  // ---- 自动播放开始的视频（by 为 'auto'）播完：与手动开始的一样按播放列表接续，正文跟到下一个（音频、视频的跟随没有区别）。
+  assert.ok(await js(`toPage('04 clip.webm')`));
+  await js(`mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'))`);
+  await wait(() => js(`track()==='04 clip.webm'&&mvCtx.media.queue.playing()`), 'the clip plays');
+  await js(
+    `(()=>{const p=mvCtx.media.track();p.by='auto';if(isFinite(p.el.duration))p.el.currentTime=Math.max(p.el.currentTime,p.el.duration-0.5);})()`,
+  );
+  await wait(() => js(`track()==='05 b.wav'`), 'an autoplayed video moves on when it ends');
+  await wait(() => centred('05 b.wav'), 'and the reader follows');
+  assert.equal(await js(`mvCtx.media.queue.track().by`), 'user', 'What follows is ordinary background play');
+  await wait(() => playing(), 'the next one plays');
+  await js(`mvCtx.media.queue.toggle()`);
+  await wait(async () => !(await playing()), 'paused');
+
+  // ---- 自动滚动运行中：不跟随。
+  let cur = await js('track()');
+  assert.ok(await js(`toPage(${JSON.stringify(cur)})`));
+  await still();
+  await js(
+    `window.running0=Object.getOwnPropertyDescriptor(mvCtx.transport,'running');Object.defineProperty(mvCtx.transport,'running',{get:()=>true,configurable:true});locates=0`,
+  );
+  await js(`mvCtx.media.queue.next()`);
+  await wait(async () => (await js('track()')) !== cur, 'next while auto-scroll runs');
+  await settled();
+  assert.equal(await js('locates'), 0, 'Auto-scroll running: no following');
+  await js(`Object.defineProperty(mvCtx.transport,'running',running0)`);
+
+  // ---- 被折叠的曲目不算在眼前：图片模式折叠了媒体，它的折叠行在视窗中央也不跟。
+  await js(`document.querySelector('#controlbar [data-id="mode-comic"]')?.click()||mvCtx.transport.setMode('comic')`);
+  await wait(() => js(`mvCtx.transport.mode==='comic'&&!!reader.querySelector('.fold-row')`), 'image mode');
+  cur = await js('track()');
+  await js(`mvCtx.media.queue.locate()`); // 落在它的折叠行上
+  await wait(
+    () =>
+      js(
+        `(()=>{const r=[...reader.querySelectorAll('.fold-row')].map(e=>e.getBoundingClientRect()),c=innerHeight/2;return !mvCtx.motion.sliding&&r.some(b=>b.top<=c+40&&b.bottom>=c-40);})()`,
+      ),
+    'the fold row of the folded track is at the centre',
+  );
+  await still();
+  await js(`locates=0;mvCtx.media.queue.next()`);
+  await wait(async () => (await js('track()')) !== cur, 'next in image mode');
+  await settled();
+  assert.equal(await js('locates'), 0, 'A folded track is not in front of the reader');
+  await js(`mvCtx.transport.setMode('mixed')`);
+  await wait(() => js(`mvCtx.transport.mode==='mixed'`), 'mixed mode');
+
+  // ---- 跨书：列表里追加另一本书，在眼前时换到它的项：切书并居中。
+  assert.ok(await js(`toPage('04 clip.webm')`));
+  await still();
   await js(
     `import('./src/core/books.mjs').then(({books})=>mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Beta')))`,
   );
@@ -104,79 +195,52 @@ try {
   await wait(() => js(`bookTitle.textContent==='Beta'`), 'switches the book');
   await wait(() => centred('02 tune.wav'), 'and lands on the track in the other book');
   await js(`mvCtx.media.queue.toggle()`);
+  await wait(async () => !(await playing()), 'paused again');
 
-  // ---- 不跟随的情形：自动滚动运行中、自动播放与 W / S 开始的曲目（spy 看 locate 的调用次数）。
-  await js(`open('Alpha')`);
-  await wait(() => js(`bookTitle.textContent==='Alpha'`), 'back to Alpha');
-  await js(`mvCtx.media.queue.play(itemOf('Alpha','02 song.wav'))`);
-  await wait(() => centred('02 song.wav'), 'the song again');
-  await js(`mvCtx.media.queue.toggle();locates=0`);
-  await js(
-    `window.running0=Object.getOwnPropertyDescriptor(mvCtx.transport,'running');Object.defineProperty(mvCtx.transport,'running',{get:()=>true,configurable:true})`,
-  );
-  await js(`mvCtx.media.queue.next()`);
-  await wait(() => js(`track()==='04 clip.webm'`), 'next while auto-scroll runs');
+  // ---- 播放器模式：换曲目不动正文；进入时曲目在眼前，退出时落到当前曲目（这里还切回了它所在的书）。
+  await js(`locates=0;mvCtx.deck.enter()`);
+  await wait(() => js('mvCtx.deck.on'), 'player mode');
+  await js(`mvCtx.media.queue.next()`); // 列表末项之后回到第一项（Alpha 的 02 song）
+  await wait(() => js(`track()==='02 song.wav'`), 'next in player mode');
   await settled();
-  assert.equal(await js('locates'), 0, 'Auto-scroll running: no following');
-  await js(`Object.defineProperty(mvCtx.transport,'running',running0)`);
-  for (const by of ['auto', 'walk']) {
-    await js(`mvCtx.media.track().by='${by}';mvCtx.emit('media','track')`);
-    assert.equal(await js('locates'), 0, by + ': the page is already where the reader is, no following');
-  }
-  await js(`mvCtx.media.track().by='user';mvCtx.emit('media','track')`);
-  await wait(() => js('locates===1'), 'a user-started track follows');
-  await js('locates=0');
-
-  // ---- 播放器模式（ctx.deck.on）：正文被盖住，曲目变化不滚动；退出（'media', 'deck'）时定位一次。
-  await js(
-    `window.deck0=Object.getOwnPropertyDescriptor(mvCtx.deck,'on');Object.defineProperty(mvCtx.deck,'on',{get:()=>true,configurable:true});reader.scrollTop=0;locates=0`,
-  );
+  assert.deepEqual(await js('[locates,bookTitle.textContent]'), [0, 'Beta'], 'Player mode: the reader stays');
+  await js(`mvCtx.deck.exit()`);
+  await wait(() => js(`bookTitle.textContent==='Alpha'`), 'leaving opens the book of the track');
+  await wait(() => centred('02 song.wav'), 'and lands on it');
+  // 进入时曲目不在眼前：退出后回到进入前的位置。
+  assert.ok(await js(`toPage('06.svg')`));
+  const before = await top();
+  await js(`locates=0;mvCtx.deck.enter()`);
+  await wait(() => js('mvCtx.deck.on'), 'player mode again');
   await js(`mvCtx.media.queue.next()`);
-  await wait(() => js(`track()==='05 b.wav'`), 'next in player mode');
-  await settled();
-  assert.deepEqual(await js('[locates,reader.scrollTop]'), [0, 0], 'Player mode: the reader does not follow');
-  await js(`Object.defineProperty(mvCtx.deck,'on',{get:()=>false,configurable:true});mvCtx.emit('media','deck')`);
-  await wait(() => js('locates===1'), 'leaving player mode locates the track once');
-  await js(`Object.defineProperty(mvCtx.deck,'on',deck0)`);
-  await js(`mvCtx.media.queue.prev()`);
-  await wait(() => js(`track()==='04 clip.webm'&&locates===2`), 'back to the clip');
-  await js('locates=0');
-
-  // ---- 曲目所在的页被折叠时落在它的折叠行上：图片模式折叠了媒体，跟随不改模式。
-  await js(`document.querySelector('#controlbar [data-id="mode-comic"]')?.click()||mvCtx.transport.setMode('comic')`);
-  await wait(() => js(`mvCtx.transport.mode==='comic'`), 'image mode');
-  await js(`reader.scrollTop=0`);
-  await js(`mvCtx.media.queue.next()`);
-  await wait(() => js(`track()==='05 b.wav'`), 'next in image mode');
-  await wait(
-    () =>
-      js(
-        `(()=>{const r=[...reader.querySelectorAll('.fold-row')].map(e=>e.getBoundingClientRect()),c=innerHeight/2;return r.some(b=>b.top<=c+40&&b.bottom>=c-40);})()`,
-      ),
-    'the fold row of the folded track is at the centre',
-  );
-  assert.equal(await js('mvCtx.transport.mode'), 'comic', 'The mode is not changed');
-  await js(`mvCtx.transport.setMode('mixed')`);
-
-  // ---- 别的窗口写入存档：本窗口不理会；本窗口关掉后不再跟随。
-  await js(`mvCtx.media.follow.toggle()`); // 关
-  assert.equal(await follow(), false);
-  await js('locates=0;reader.scrollTop=0');
-  await js(
-    `(()=>{const v='{"follow":true}';localStorage.setItem('mv2:play',v);dispatchEvent(new StorageEvent('storage',{key:'mv2:play',newValue:v,storageArea:localStorage}));})()`,
-  );
+  await wait(() => js(`track()==='04 clip.webm'`), 'next');
+  await js(`mvCtx.deck.exit()`);
+  await wait(() => js('!mvCtx.deck.on'), 'left');
   await settled();
   assert.deepEqual(
-    await js('[mvCtx.media.follow.on,locates,reader.scrollTop]'),
-    [false, 0, 0],
-    'Another window is ignored',
+    [await js('locates'), Math.abs((await top()) - before) < 2],
+    [0, true],
+    'Not in front on entering: back where the reader was',
   );
+  // 播放器里的文件名按钮、播放列表项的「定位」：退出播放器模式并定位。
+  await js(`mvCtx.deck.enter()`);
+  await wait(() => js(`!!document.querySelector('#deckLayer .deck-name > .name-btn')`), 'the title row');
+  assert.equal(
+    await js(`document.querySelector('#deckLayer .deck-name > .name-btn').title`),
+    'Locate\n04 clip.webm',
+    'The title of the name button',
+  );
+  await js(`document.querySelector('#deckLayer .deck-name > .name-btn').click()`);
+  await wait(() => js('!mvCtx.deck.on'), 'the name button leaves player mode');
+  await wait(() => centred('04 clip.webm'), 'and locates the track');
+  await js(`mvCtx.deck.enter()`);
+  await wait(() => js('mvCtx.deck.on'), 'player mode once more');
+  await js(`mvCtx.media.follow.locate(itemOf('Alpha','05 b.wav'))`); // 列表项的「定位」调用的就是它（decklist.mjs）
+  await wait(() => js('!mvCtx.deck.on'), 'locating an item leaves player mode');
+  await wait(() => centred('05 b.wav'), 'and locates that item');
+  assert.equal(await js('track()'), '04 clip.webm', 'Locating does not change the track');
 
-  // ---- 文件名按钮（文件行、媒体功能面板头部、播放器面板标题行是同一个）：图钉 + 文件名，aria-pressed 与提示随偏好变化，开着时图钉是强调色。
-  await js(`toPage('04 clip.webm')`);
-  await js(`mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'))`);
-  await wait(() => centred('04 clip.webm'));
-  await js(`mvCtx.media.queue.toggle()`);
+  // ---- 文件名按钮（文件行、媒体功能面板头部）：只有文件名，提示「定位」加完整路径；点击把正文定位到它，不改变播放状态。
   await js('reader.focus()');
   if (await js('controlbar.hidden')) {
     await cdp('Input.dispatchKeyEvent', {
@@ -196,27 +260,20 @@ try {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await wait(() => js(`!!document.querySelector('.mp:popover-open')`), 'media panel');
   }
-  const names = () =>
-    js(
-      `[...document.querySelectorAll('#filebar .fb-name .name-btn,.mp .mp-name')].map(b=>({tag:b.tagName,pressed:b.getAttribute('aria-pressed'),title:b.title,pin:!!b.querySelector('.follow-pin'),color:getComputedStyle(b.querySelector('.follow-pin')).color,text:b.textContent}))`,
-    );
-  let ns = await names();
+  const ns = await js(
+    `[...document.querySelectorAll('#filebar .fb-name .name-btn,.mp .mp-name')].map(b=>({tag:b.tagName,pressed:b.hasAttribute('aria-pressed'),title:b.title,text:b.textContent}))`,
+  );
   assert.equal(ns.length, 2, 'The file bar and the media panel each have the name button');
   assert.ok(
-    ns.every((n) => n.tag === 'BUTTON' && n.pressed === 'false' && n.pin && n.title === 'Follow: off\n04 clip.webm'),
+    ns.every((n) => n.tag === 'BUTTON' && !n.pressed && n.title === 'Locate\n04 clip.webm'),
     JSON.stringify(ns),
   );
-  const off = ns[0].color;
-  await js(`mvCtx.media.follow.set(true)`);
-  ns = await names();
-  assert.ok(
-    ns.every((n) => n.pressed === 'true' && n.title === 'Follow: on\n04 clip.webm' && n.color !== off),
-    'On: ' + JSON.stringify(ns),
-  );
-  await js(`mvCtx.media.follow.set(false)`);
+  await js(`document.querySelector('#filebar .fb-name .name-btn').click()`);
+  await wait(() => centred('04 clip.webm'), 'the name button locates the file');
+  assert.deepEqual(await js('[track(),mvCtx.media.queue.playing()]'), ['04 clip.webm', false], 'Only locates');
 
   t.pass(
-    'follow: off by default and remembered per window; turning it on jumps to the current track (only locating: same track, same play state), every track change follows (next, list item, across books), not while auto-scroll runs or for autoplay / W S tracks, player mode does not follow and locates once on leaving, a folded track lands on its fold row without changing the mode, another window is ignored, the name buttons show the state',
+    'follow: no switch and no setting; a list switch follows to the new track when the old one is in front of the reader and the reader has been still for a second (only locating, also across books and through quick switches), not when looking elsewhere, while auto-scroll runs or for a folded track; right after scrolling it waits for the reader to be still (and gives up if it scrolls again), unless the track was pressed, stepped or seeked since; a video started by autoplay moves on and is followed like any other; player mode leaves the reader alone and lands on the current track on leaving only if the track was in front on entering; the name buttons and the list locate once and leave player mode',
   );
 } finally {
   await t.close();

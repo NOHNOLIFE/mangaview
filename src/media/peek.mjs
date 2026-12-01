@@ -11,6 +11,7 @@
 //     在途的定位完成后若最新的目标还没取到，紧接着取它（不排队）。打开文件、定位都有时限，读不出的文件本次会话不再取。
 //   - 没取到之前先显示同一文件已缓存的、时间最近的画面（没有则只显示时间），取到后替换；离开进度条即取消在途的请求、
 //     释放那个 <video> 的源（不保持文件打开）。
+// - 指针停稳 SETTLE 毫秒（挪动不超过 STILL 像素）浮层才出现，快速划过不弹；出现之后跟着指针走。
 // - 浮层不拦指针（inert、pointer-events: none），popover（top layer），
 //   水平方向夹在所在面板内（播放器面板 .deck，否则是窗口），上方放不下时放到进度条下方。样式在 trackbar.css（.mv-peek）。
 // peek(ctx, 进度条, source)：source() → {tl: 时间轴, player: 进度条作用的播放器} 或 null（这时不预览）。
@@ -23,6 +24,8 @@ import { audioArt } from './art.mjs';
 const WIDTH = 240, // 缓存的位图宽度
   CAP = 200, // 会话内至多缓存这么多张
   DWELL = 80, // 指针停留这么久才读取（毫秒）
+  SETTLE = 250, // 指针停稳这么久浮层才出现（毫秒）
+  STILL = 3, // 挪动不超过这么多像素算停着
   OPEN = 8000, // 取文件、读元数据的时限
   SEEK = 4000, // 一次定位的时限
   GAP = 8,
@@ -179,9 +182,16 @@ export function peek(ctx, bar, source) {
   let x = 0,
     frame = 0,
     over = false,
+    rest = 0, // 等指针停稳的定时器
+    restX = 0,
     cur = null; // 正显示的 {fk, t, key, kind}
   const owner = { got: () => cur && update() };
+  const unrest = () => {
+    clearTimeout(rest);
+    rest = 0;
+  };
   function hide() {
+    unrest();
     cur = null;
     const P = popup;
     if (P?.el.matches(':popover-open')) P.el.hidePopover();
@@ -262,7 +272,14 @@ export function peek(ctx, bar, source) {
     }
     over = true;
     x = e.clientX;
-    soon();
+    if (cur) return soon(); // 已经出现：跟着指针
+    if (rest && Math.abs(x - restX) <= STILL) return;
+    unrest();
+    restX = x;
+    rest = setTimeout(() => {
+      rest = 0;
+      update();
+    }, SETTLE);
   });
   bar.addEventListener('pointerleave', () => {
     over = false;

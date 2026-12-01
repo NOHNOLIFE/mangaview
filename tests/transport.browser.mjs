@@ -309,7 +309,6 @@ try {
   await js('reader.scrollTop=0');
   await space();
   await wait(async () => (await playing()).join() === '02 a.wav', 'file loop: plays the audio');
-  t1 = await top();
   await js(`el('02 a.wav').currentTime=el('02 a.wav').duration-0.2`);
   await wait(
     async () => (await playing()).join() === '02 a.wav' && (await js(`el('02 a.wav').currentTime`)) < 1,
@@ -331,7 +330,8 @@ try {
   assert.equal(await running(), true);
   await wait(async () => (await playing()).join() === '04 v.webm', 'then plays the video');
   await stopped();
-  // 单个媒体自己的播放键：后台播放（成为当前曲目，不在视窗中央的也是），不启动自动滚动；播完按播放列表接着播下一个，不滚动。
+  // 单个媒体自己的播放键：后台播放（成为当前曲目，不在视窗中央的也是），不启动自动滚动；播完按播放列表接着播下一个，
+  // 它在眼前、刚点过（不必等正文停稳），正文跟到下一个（follow.mjs）。
   assert.ok(await js(`toPage('02 a.wav')`));
   await wait(() => js(`el('02 a.wav')?.readyState>=1`));
   await js('reader.scrollTop-=120'); // 不在视窗中央的也是
@@ -344,7 +344,11 @@ try {
     () => js(`el('02 a.wav').paused&&[...document.querySelectorAll('video,audio')].some(m=>!m.paused)`),
     'the play list moves on after it ends (also right after it last ended)',
   );
-  assert.deepEqual([await running(), await top()], [false, t1], 'Without auto-scroll or scrolling');
+  assert.equal(await running(), false, 'Without auto-scroll');
+  await wait(
+    () => js(`!mvCtx.motion.sliding&&mvCtx.media.focus()?.page.name===mvCtx.media.queue.track()?.page.name`),
+    'the reader follows to the next track',
+  );
   await js(`mvClearQueue()`);
   await wait(() => js(`![...document.querySelectorAll('video,audio')].some(m=>!m.paused)`), 'stopped');
 

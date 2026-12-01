@@ -8,7 +8,7 @@ import { browserTest } from './harness.mjs';
 
 await browserTest(
   { name: 'seekbar', media: true, autoplay: true, size: '1280,900', lang: 'en-US' },
-  async ({ js, wait, move, click, key, shot }) => {
+  async ({ js, wait, delay, move, click, key, shot }) => {
     await wait(() => js('document.querySelector("#empty")?.hidden===false'), 'the empty state');
     await js(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Seek',{create:true});
       await mvMedia.write(dir,'01 one.webm',await mvMedia.webm({seconds:4,width:320,height:180}));
@@ -49,8 +49,21 @@ await browserTest(
     const markLeft = await js(`parseFloat(filebar.querySelector('.fb-line .mv-mk.mark').style.left)`);
     assert.ok(Math.abs(markLeft - 50) < 2, 'Mark at 2 s of 4 s: ' + markLeft);
 
-    // ---- 悬停预览：视频是画面 + 时间；先只有时间，停留后取到画面（缓存一张）。
+    // ---- 指针划过进度条（没有停下）：浮层一次也不出现。
     const [x75, yBar] = await js(`at('#filebar .fb-line .mv-bar',0.75)`);
+    // 划过用页内事件模拟（经 CDP 逐个发鼠标事件时，机器忙起来相邻两个的间隔会超过停稳时间）。
+    const swept =
+      await js(`(async()=>{const b=document.querySelector('#filebar .fb-line .mv-bar'),r=b.getBoundingClientRect();
+      for(let i=0;i<=8;i++)b.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:r.left+r.width*(0.05+0.7*i/8),clientY:r.top+r.height/2}));
+      await new Promise(q=>requestAnimationFrame(()=>requestAnimationFrame(q)));const during=!!pop();
+      b.dispatchEvent(new PointerEvent('pointerleave'));await new Promise(q=>setTimeout(q,500));return [during,!!pop()];})()`);
+    assert.deepEqual(
+      swept,
+      [false, false],
+      'A sweep across the bar does not pop the preview, neither during nor after',
+    );
+
+    // ---- 悬停预览：视频是画面 + 时间；先只有时间，停留后取到画面（缓存一张）。
     await move(x75 - 3, yBar);
     await move(x75, yBar);
     await wait(async () => (await js('pop()'))?.time === '0:03', 'preview with the time');
@@ -62,6 +75,22 @@ await browserTest(
       'Above the pointer, not taking the pointer',
     );
     await shot('seekbar-peek-video');
+    // 画面按比例缩进 200 × 132 之内：横屏受宽度限制，竖屏受高度限制、浮层随之变窄。
+    const fitted = () =>
+      js(
+        `(()=>{const c=document.querySelector('.mv-peek-pic'),r=c.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height),Math.round(document.querySelector('.mv-peek').getBoundingClientRect().width)];})()`,
+      );
+    const wide = await fitted();
+    assert.ok(wide[0] === 200 && Math.abs(wide[1] - 112.5) <= 1, 'A wide frame: ' + wide);
+    const tall = await (async () => {
+      await js(
+        `(()=>{const c=document.querySelector('.mv-peek-pic');window.was=[c.width,c.height];c.width=240;c.height=426;})()`,
+      );
+      const r = await fitted();
+      await js(`(()=>{const c=document.querySelector('.mv-peek-pic');c.width=was[0];c.height=was[1];})()`);
+      return r;
+    })();
+    assert.ok(tall[1] === 132 && tall[0] < 80 && tall[2] < wide[2], 'A tall frame is limited by height: ' + tall);
     // 指向书签标记：标记的提示优先，预览收起。
     const [x50] = await js(`at('#filebar .fb-line .mv-bar',0.5)`);
     await move(x50, yBar);
@@ -119,7 +148,7 @@ await browserTest(
     );
     assert.deepEqual(
       await js(
-        `[[...box.querySelectorAll('.deck-head.tb-head .deck-head-end > [data-id]')].map(b=>b.dataset.id),+(box.querySelector('.deck-line.tb-line .mv-track')?.dataset.gaps||0),box.querySelectorAll('.deck-line .mv-mk.mark').length]`,
+        `[[...box.querySelectorAll('.deck-tools .deck-marks.tb-tools > [data-id]')].map(b=>b.dataset.id),+(box.querySelector('.deck-line.tb-line .mv-track')?.dataset.gaps||0),box.querySelectorAll('.deck-line .mv-mk.mark').length]`,
       ),
       [['bookmark', 'section', 'pin', 'exit'], 1, 1],
       'Player: the same rows; the merged axis with the mark',

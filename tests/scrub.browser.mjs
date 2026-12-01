@@ -102,7 +102,7 @@ try {
     );
   const at = (name, t) =>
     wait(() => js(`Math.abs(el(${JSON.stringify(name)}).currentTime-${t})<0.05`), name + ' at ' + t);
-  const WHOLE = /^[+−]\d+:\d\d → \d+:\d\d$/;
+  const WHOLE = /^\d+:\d\d$/; // 只写落点
   // 选中（成为当前曲目）而不播放：点一下播放，再点一下暂停。
   const choose = async (name, sel = '') => {
     const s = '#reader .page[data-name="' + name + '"]' + (sel ? ' ' + sel : '');
@@ -144,7 +144,7 @@ try {
   assert.ok(texts.filter(Boolean).length >= 3, 'A hint as soon as the direction is locked: ' + JSON.stringify(texts));
   assert.deepEqual(
     [...new Set(texts.filter(Boolean))],
-    ['+0:02 → 0:03'],
+    ['0:03'],
     'Within the threshold: 2 s from the start: ' + JSON.stringify(texts),
   );
   assert.equal(await js(`el(${JSON.stringify(CLIP)}).currentTime`), 1, 'No seek while dragging');
@@ -158,7 +158,7 @@ try {
   await wait(() => js(`document.querySelector('.mv-hud').hidden`), 'hint hides after release');
   // 向左：−2 秒。
   texts = await drag(x, y, path(-40, -2));
-  assert.equal(texts.at(-1), '−0:02 → 0:01');
+  assert.equal(texts.at(-1), '0:01');
   await at(CLIP, 1);
   // 超过距离阈值：从 2 秒起逐秒增加（整秒，不回跳）。
   await wait(() => js(`document.querySelector('.mv-hud').hidden`), 'hint hides');
@@ -169,11 +169,7 @@ try {
       shown.every((s) => WHOLE.test(s)),
       'Whole seconds only: ' + JSON.stringify(texts),
     );
-    assert.deepEqual(
-      [...new Set(shown)],
-      ['+0:02 → 0:03', '+0:03 → 0:04', '+0:04 → 0:05'],
-      'From 2 s up, second by second',
-    );
+    assert.deepEqual([...new Set(shown)], ['0:03', '0:04', '0:05'], 'From 2 s up, second by second');
   }
   await at(CLIP, 5);
   await js(`el(${JSON.stringify(CLIP)}).currentTime=1`);
@@ -181,7 +177,7 @@ try {
 
   // ---- 超出时长截断；Esc 取消（不定位，提示收起），松手也不定位、不播放。
   texts = await drag(x, y, path(w * 3, 0, 20), false);
-  assert.equal(texts.at(-1), '+0:07 → 0:08', 'Clamped to the duration');
+  assert.equal(texts.at(-1), '0:08', 'Clamped to the duration');
   await key('Escape', 'Escape', 27);
   await wait(() => js(`document.querySelector('.mv-hud').hidden`), 'Esc hides the hint');
   await mouse('mouseMoved', x + w * 3 - 20, y);
@@ -209,7 +205,7 @@ try {
   await at(SONG, 1);
   [x, y, w] = await mid(SONG, '.mv-subs');
   texts = await drag(x, y, path(60 + (w * 1.1) / 9, 2));
-  assert.equal(texts.at(-1), '+0:03 → 0:04');
+  assert.equal(texts.at(-1), '0:04');
   await at(SONG, 4);
   await delay(300);
   assert.equal(await js(`el(${JSON.stringify(SONG)}).paused`), true, 'No click on the card');
@@ -255,7 +251,7 @@ try {
     'Vertical drag in fullscreen does nothing',
   );
   texts = await drag(x, y, path(30, 2));
-  assert.equal(texts.at(-1), '+0:02 → 0:03');
+  assert.equal(texts.at(-1), '0:03');
   await at(CLIP, 3);
   assert.equal(await js('reader.scrollTop'), fullTop);
   assert.equal(await js(`node(${JSON.stringify(CLIP)}).classList.contains('mv-full')`), true, 'Still fullscreen');

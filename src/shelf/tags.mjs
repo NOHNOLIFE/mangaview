@@ -6,6 +6,7 @@ import { tagsOf, normTag } from './criteria.mjs';
 import { $ } from '../ui/dom.mjs';
 import { modal } from '../ui/dialog.mjs';
 import { toolsState } from '../reader/shell.mjs';
+import { bookName } from '../ui/virtmark.mjs';
 
 extend({
   tagRecent: ['Recent', '最近', '最近', '최근'],
@@ -75,7 +76,7 @@ export function install(ctx, S) {
     tagging = b;
     hl = -1;
     sugOff = false;
-    $('tagBook').textContent = ctx.title(b);
+    bookName($('tagBook'), ctx.title(b), ctx.virtual.is(b));
     $('tagInput').value = '';
     drawTagEditor();
     $('tagEditor').showModal();

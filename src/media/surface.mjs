@@ -1,7 +1,8 @@
 // 媒体画面的同一套交互：页内视频（含全屏）、音频卡片与播放器面板的内容区都经这里的登记（ctx.media.surface）接入，表现与逻辑相同：
 // - 单击（没有拖动）= 播放 / 暂停这块画面的播放器；
 // - 按住横向拖动 = 快进 / 快退：经全局拖动滚动（ui/dragscroll.mjs sideways）接入，方向判定与换算见 core/scrub.mjs，
-//   判定为横向后不滚动、不触发点击、没有惯性；拖动中提示浮层显示偏移与目标时间（按整秒变化），松手才定位（拖动中不读盘），Esc 取消。
+//   判定为横向后不滚动、不触发点击、没有惯性；拖动中提示浮层显示方向图标与落点时间（按整秒变化），松手才定位（拖动中不读盘），Esc 取消。
+//   在进度条画出来的那条时间轴上拖（合并进度条时跨文件），到两端即停。
 //   偏移的规则（起步 ±2 秒、距离阈值）见 core/scrub.mjs。
 //   只对当前曲目（选中的媒体）、时长已知的生效；其他媒体上同样接手这个手势但什么也不做（横向拖动不定位、不算点击），竖向照常；
 //   字幕文字上也一样（有字幕的音频卡片也能拖动快进时间）；
@@ -28,7 +29,8 @@
 // 播放器面板的登记在 deckview.mjs：当前曲目，整个内容区（按钮除外），竖向拖动不滚动，提示在面板自己的浮层里。
 import { extend } from '../core/lang.mjs';
 import { clock } from '../core/model.mjs';
-import { offset, target } from '../core/scrub.mjs';
+import { offset } from '../core/scrub.mjs';
+import { length, has, toAxis, stepBy, atEdge } from '../core/timeline.mjs';
 import { cueDir, cueStep } from '../core/subtitles.mjs';
 import { sideways, tap } from '../ui/dragscroll.mjs';
 
@@ -95,27 +97,32 @@ export function install(ctx, S) {
   }
   // 横向定位的会话：p 为当前曲目，el 为捕获指针、按其宽度换算的元素，hud 为提示浮层，fixed 为竖向拖动不滚动。
   function session(p, el, hud, fixed) {
-    const d = api.duration(p),
-      t0 = api.time(p),
+    // 在进度条画出来的那条时间轴上拖（keys.mjs axisOf：合并进度条时跨文件，到两端即停）。
+    const tl = S.axisOf(p),
+      L = length(tl),
+      u0 = toAxis(tl, p.book, p.page, api.time(p)) ?? 0,
       width = el.getBoundingClientRect().width;
     let off = null,
-      to = t0,
+      to = u0,
       shown = '';
     return {
       el,
       fixed,
       move(dx) {
-        off = offset(dx, width, d, off);
-        to = target(t0, off, d);
-        const moved = to - t0,
-          text = (moved < 0 ? '−' : '+') + clock(Math.abs(moved)) + ' → ' + clock(to);
-        if (text === shown) return; // 按整秒变化：同一秒内不重画
-        shown = text;
-        hud.show(moved < 0 ? 'rewind' : 'fast-forward', text, null, 0);
+        off = offset(dx, width, L, off);
+        to = off ? stepBy(u0, off, L) : u0;
+        const icon = off < 0 ? 'rewind' : 'fast-forward',
+          text = clock(off > 0 && atEdge(to, 1, L) ? L : to);
+        if (icon + text === shown) return; // 按整秒变化：同一秒内不重画
+        shown = icon + text;
+        hud.show(icon, text, null, 0);
       },
       end() {
         hud.hide(700);
-        if (off && S.all().includes(p)) S.seek(p, to);
+        if (!off || to === u0) return;
+        const now = S.track,
+          cur = now && has(tl, now.book, now.page) ? now : S.all().includes(p) ? p : null;
+        if (cur) S.axisGo(tl, to, cur);
       },
       cancel() {
         if (shown) hud.hide(0);

@@ -74,10 +74,6 @@
 .mp-name > .mid-lines {
   flex: 0 1 auto;
 }
-.mp-name > .follow-pin {
-  flex: none;
-  margin-left: 6px;
-}
 .mp-name:not(:disabled):hover,
 .mp-name:focus-visible {
   background: rgba(255, 255, 255, 0.08);

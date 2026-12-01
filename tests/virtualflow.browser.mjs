@@ -1,7 +1,7 @@
 // 虚拟书的全流程（端到端，不替换任何接口，只用真实入口）：在一本含图片与媒体的普通书里两次触发「标记范围」→ 真实的「添加到虚拟书」对话框新建虚拟书
 // （核对页的引用、片段、媒体的 a / b）→ 在另一本书里长按 Shift+F 标记范围、加到已有的虚拟书；前置标记在全屏缩略图的格子上出现、取消后消失；全屏缩略图右键多选 →
 //「批量操作」→「添加到虚拟书」选已有的、位置「开头」；打开虚拟书：顶部工具栏的虚拟书标识、页显示、图片页上点「在原书中显示」切到原书并定位到原页、
-// 带范围的媒体起播在范围内、播到 b 算播完并接续；全屏缩略图的片段标记、「移到末尾」与拖动排序后页序变了而阅读位置留在原页；
+// 带范围的媒体起播在范围内、播到 b 算播完并接续；全屏缩略图的「在原书中显示」按钮、「移到末尾」与拖动排序后页序变了而阅读位置留在原页；
 // 删除原书（确认框写明虚拟书受影响）后虚拟书里来自它的页被移除。
 // 各组的测试里跨组的接口多是替换的桩，这里一个都不换（ctx.range.mark、ctx.addTo.open、ctx.virtual 都走真实的）。
 // 独立临时配置 + OPFS 里生成的测试图与音频，不读取用户的任何数据。
@@ -345,17 +345,21 @@ await browserTest(
       'd loads',
     );
     await js(
-      `(()=>{const p=P(${JSON.stringify(z1)});window.maxT=0;let on=false;p.el.addEventListener('play',()=>{on=true;});p.el.addEventListener('timeupdate',()=>{if(on)maxT=Math.max(maxT,p.el.currentTime);});
+      `(()=>{const p=P(${JSON.stringify(z1)});window.dP=p;window.maxT=0;let on=false;p.el.addEventListener('play',()=>{on=true;});p.el.addEventListener('timeupdate',()=>{if(on)maxT=Math.max(maxT,p.el.currentTime);});
         return new Promise(r=>{p.el.addEventListener('seeked',()=>r(true),{once:true});mvCtx.player.api.seek(p,4.5);});})()`,
     );
     await showBar();
     await tap('#filebar .fb-play');
-    await wait(() => js(`P(${JSON.stringify(z1)}).done===true`), 'played to the end of the range');
+    // 播完后正文跟到下一项（原曲目在眼前，follow.mjs），这一页随即滚出视窗、「播完」标记被清掉：经记下的播放器 dP 看它停下、曲目换走。
+    await wait(
+      () => js(`dP.el.paused&&mvCtx.media.queue.track()?.page.name!==${JSON.stringify(z1)}`),
+      'played to the end of the range and moved on',
+    );
     assert.ok(
       (await js('maxT')) > 5.5 && (await js('maxT')) < 8,
       'Stops at b (6 s), not the end of the file (12 s): ' + (await js('maxT')),
     );
-    assert.equal(await js(`P(${JSON.stringify(z1)}).el.paused`), true);
+    assert.equal(await js('dP.el.paused'), true);
     // d 播完照常接续到播放列表的下一项（b.wav，从它的范围起点 3.5 秒起播，不从 0 起）。
     const a1 = names[2];
     await wait(() => js(`!!P(${JSON.stringify(a1)})&&!P(${JSON.stringify(a1)}).el.paused`), 'b goes on after d');
@@ -363,19 +367,24 @@ await browserTest(
     assert.ok(t0 >= 3.4 && t0 < 6, 'Starts inside the range, not at 0: ' + t0);
     await js(`mvCtx.player.api.pause(P(${JSON.stringify(a1)}))`);
 
-    // ===== 6. 全屏缩略图里的片段标记、「移到末尾」与拖动排序 =====
+    // ===== 6. 全屏缩略图里的「在原书中显示」按钮、「移到末尾」与拖动排序 =====
     // 阅读位置放在第 6 页，编辑后要仍在这一页上。
     const here = names[5];
     await toPage(here);
     await wait(() => js(`mvCtx.view.anchor()?.name===${JSON.stringify(here)}`), 'reading on the 6th page');
     await openOverview();
     assert.equal(await js('document.querySelectorAll(".ov-title .virt-mark").length'), 1, 'The title has the mark');
-    assert.deepEqual(
-      await js('[...document.querySelectorAll(".ov-clip")].map(n=>+n.closest(".ov-item").dataset.i)'),
-      [0, 2, 7],
-      'Each clip has a mark on its first page',
+    assert.equal(
+      await js('document.querySelectorAll(".ov-item:not(.fold) > .ov-origin").length'),
+      await js('document.querySelectorAll(".ov-item:not(.fold)").length'),
+      'Every cell has the show-in-original button',
     );
-    await shot('flow-clips');
+    await shot('flow-origin');
+    // 虚拟书里音频的图取原书的封面，不是虚拟书自己的。
+    const covers = await js('[...document.querySelectorAll(".ov-item .mv-tile.audio")].map(n=>n.dataset.coverBook)');
+    assert.ok(covers.length > 0, 'There are audio tiles');
+    const srcA = await vm(`return byTitle('Src A').id`);
+    assert.deepEqual(new Set(covers), new Set([srcA]), 'Audio tiles use the original book cover');
     await rclick(cell(0));
     await rclick(cell(1));
     assert.deepEqual(await picked(), [0, 1]);
@@ -428,6 +437,6 @@ await browserTest(
       'Pages from the deleted book are removed from the virtual book, the others stay',
     );
     assert.equal(await vm(`return ctx.virtual.list().length`), 1);
-    return 'virtual book end to end with no stubs: mark range twice (media panel, long Shift+F) into the real Add dialog (new / existing), front mark on the overview cell, batch add from the overview, open the virtual book (mark, playback inside the range, clip marks, move to end, drag), show in the original book, delete the original';
+    return 'virtual book end to end with no stubs: mark range twice (media panel, long Shift+F) into the real Add dialog (new / existing), front mark on the overview cell, batch add from the overview, open the virtual book (mark, playback inside the range, origin buttons, move to end, drag), show in the original book, delete the original';
   },
 );

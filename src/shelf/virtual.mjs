@@ -1,6 +1,6 @@
 // 虚拟书的界面一侧：ctx.virtual 的装配（规则在 core/virtual.mjs）、引用失效与恢复后的重算、原书被删除时移除引用它的页。
 // - ctx.virtual：is(书)、list()（全部虚拟书）、originOf(书, 页) → {book, page} | null（失效为 null；普通书的页就是它自己）、lost(书)（失效的页数）；
-//   create({title, items, where?}) → 书、append(书, items, where = 'end' | 'start') → 新加的页（失效的原页不收；一次调用是一个片段，items 是 [{book, page, a?, b?}]，
+//   create({title, items, where?}) → 书、append(书, items, where = 'end' | 'start') → 新加的页（失效的原页不收；items 是 [{book, page, a?, b?}]，
 //   书与页是对象，书是虚拟书时取它的原页，范围取在该页已有的范围之内）；move(书, 页名[], 位置)（位置是可见页表里的序号、'start' 或 'end'，见 core/virtual.mjs 的 reorder）；
 //   remove(书, 页名[])（连同其上的书签、播放位置）；settle()（按原书的可用状态重算全部虚拟书的页表）。
 //   变化经现有的书目更新途径通知：ctx.persist 保存、派发 'marks'（页序变了）、重画书架；当前书重新排版并留在原来的页上：编辑之前记下阅读位置所在的页名（hold），之后按页名回去（页被移除了就取相邻的页，core/virtual.mjs 的 stayAt）。

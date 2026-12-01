@@ -6,6 +6,7 @@ import { expired } from '../core/status.mjs';
 import { install as bookCover, COVER_RATIO, customKey } from './bookcover.mjs';
 import { dialogHeader, onClosed } from '../ui/dialog.mjs';
 import { sayKey } from '../ui/dom.mjs';
+import { bookName } from '../ui/virtmark.mjs';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
 // 「设置为封面」（ctx.actions.setCover，书签面板的小按钮；可用与否见 ctx.canSetCover）：不必先有书签，直接以当前画面作自定义封面。
 // 书的当前封面（音频的图用）见 bookcover.mjs，在这里一并安装。
@@ -57,7 +58,7 @@ export function install(ctx) {
     if (!b || dialog.open) return;
     book = b;
     sync(t('coverSet'));
-    name.textContent = ctx.title(b);
+    bookName(name, ctx.title(b), ctx.virtual.is(b));
     name.title = ctx.title(b);
     resetBtn.textContent = t('coverReset');
     resetBtn.disabled = !b.customCover;

@@ -1,18 +1,7 @@
 // 横向拖动快进 / 快退的纯逻辑（src/core/scrub.mjs）：方向判定、拖过全宽对应的秒数、起步的 2 秒与距离阈值、整秒偏移与回差、目标时间。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DECIDE,
-  RATIO,
-  FIRST,
-  HOLD,
-  SPAN_MIN,
-  SPAN_MAX,
-  direction,
-  span,
-  offset,
-  target,
-} from '../../src/core/scrub.mjs';
+import { DECIDE, RATIO, FIRST, HOLD, SPAN_MIN, SPAN_MAX, direction, span, offset } from '../../src/core/scrub.mjs';
 
 test('方向：没超过阈值不判定；明显横向才是定位，斜向、竖向是滚动', () => {
   assert.equal(RATIO, 2);
@@ -96,12 +85,4 @@ test('回差：指针在两个整秒的分界附近抖动时数字不来回跳�
   assert.equal(offset(-at(10), w, d, off), -5);
   // 结果只取决于这次的位移与上一次的值：同样的输入同样的输出
   assert.equal(offset(at(100), w, d, null), offset(at(100), w, d, null));
-});
-
-test('目标时间：起点加偏移，夹在 0 到时长之间', () => {
-  assert.equal(target(10, 5, 60), 15);
-  assert.equal(target(10, -30, 60), 0);
-  assert.equal(target(50, 30, 60), 60);
-  assert.equal(target(12.5, 3, 60), 15.5);
-  assert.equal(target(1, -2, 60), 0, 'the first 2 s near the start');
 });

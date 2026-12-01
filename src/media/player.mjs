@@ -7,6 +7,7 @@
 import { withTimeout } from '../core/async.mjs';
 import { extend } from '../core/lang.mjs';
 import { shownName } from '../core/model.mjs';
+import { EDGE_PAD } from '../core/timeline.mjs';
 import { fileStamp } from '../reader/thumbs.mjs';
 import { midName } from '../ui/names.mjs';
 import { limits } from '../reader/limits.mjs';
@@ -78,7 +79,8 @@ export function install(ctx, S) {
         ctx.view.sized(page, el.videoWidth, el.videoHeight);
       else if (changed) ctx.view.hooks.measured();
       const from = S.resume(p.book, page);
-      if (from > 0 && (!d || from < d - 0.5)) el.currentTime = from;
+      // 停在末尾上的从头开始；离末尾比定位时的末端留白（EDGE_PAD）近的才算。
+      if (from > 0 && (!d || from < d - EDGE_PAD / 2)) el.currentTime = from;
       S.sizeTime(p);
       S.render(p);
       S.decorate(p); // 进度条上的书签标记要用到时长

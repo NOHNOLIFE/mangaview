@@ -15,6 +15,20 @@
   width: 16px;
   height: 16px;
 }
+/* 显示虚拟书书名的文字（bookName）：一律 --virt 色，盖过各处自己的书名颜色（含当前书、悬停等状态），所以用 !important。
+   书名前的图标随字号。 */
+.virt-name {
+  color: var(--virt) !important;
+}
+.virt-wrap > .virt-inline {
+  display: inline-flex;
+  margin-right: 0.3em;
+  vertical-align: -0.14em;
+}
+.virt-wrap > .virt-inline > .i {
+  width: 1.05em;
+  height: 1.05em;
+}
 .virt-corner {
   width: 22px;
   height: 22px;

@@ -231,7 +231,7 @@ try {
   await js('mvCtx.media.setVolume(0.3)');
   assert.deepEqual(await js(`[el('04 song.wav').volume,el('04 song.wav').muted]`), [0.3, false]);
 
-  // 长按 D / A 快进 / 快退当前媒体（暂停中的也可以），期间显示累计偏移与目标时间；松开即停，不翻屏。
+  // 长按 D / A 快进 / 快退当前媒体（暂停中的也可以），期间只显示图标与落点时间；松开即停，不翻屏。
   await js(`el('04 song.wav').currentTime=0`);
   top = await js('reader.scrollTop');
   await key('d', 'KeyD', 68, { hold: true });
@@ -239,7 +239,7 @@ try {
   const fwd = await js(`[el('04 song.wav').currentTime,document.querySelector('.mv-hud').textContent]`);
   await up('d', 'KeyD', 68);
   assert.ok(fwd[0] >= 3.9 && fwd[0] <= 6.1, 'Holding D jumps 2 s about every 250 ms ' + fwd);
-  assert.match(fwd[1], /^\+0:0\d → 0:0\d$/);
+  assert.match(fwd[1], /^0:0\d$/);
   await delay(400);
   const stopped = await js(`el('04 song.wav').currentTime`);
   await delay(400);

@@ -7,13 +7,12 @@
 //   虚拟书有失效的页时标题行显示「N 页不可用」，菜单里另有「移除不可用的页」（先确认）。编辑都经 ctx.virtual。
 // - 拖动排序（只在虚拟书、没有搜索词和类型筛选时）：按住已点选的页拖动即移动全部点选的页（点选的格子带 data-nodrag，不触发拖动滚动；未点选的页上仍是拖动滚动），
 //   格子之间显示插入位置（落点规则 core/virtual.mjs 的 dropSlot），靠近上下边缘时列表自动滚动，Esc 取消；有搜索或筛选时提示原因。
-// - 虚拟书里每个片段的首页带片段标记（--virt），右键点它即点选 / 取消点选整个片段。
 // - 前置标记（ctx.range.front()，事件 'range'）：只读、只画，在对应页的格子左缘标出（--virt）。
 // 本文件不排版：格子、选中项与排版由 overview-pages.mjs 提供（host），这里只管点选的状态、格子上的标记、批量操作菜单与拖动。
 import { extend } from '../core/lang.mjs';
 import { say } from '../ui/dom.mjs';
-import { pickAt, pickGroup, keepPicked, pickedIn } from '../core/selection.mjs';
-import { isVirtual, clips, lostNames, dropSlot, movesPages, fullOf } from '../core/virtual.mjs';
+import { pickAt, keepPicked, pickedIn } from '../core/selection.mjs';
+import { isVirtual, lostNames, dropSlot, movesPages, fullOf } from '../core/virtual.mjs';
 
 extend({
   pickHint: [
@@ -52,12 +51,6 @@ extend({
     '検索や絞り込み中はドラッグで並べ替えられません。先に解除してください',
     '검색이나 필터가 켜져 있으면 끌어서 정렬할 수 없습니다. 먼저 해제하세요',
   ],
-  pickClip: [
-    'Clip of {n} pages (right-click to select the whole clip)',
-    '片段 · {n} 页（右键点选整个片段）',
-    'クリップ · {n} ページ（右クリックでクリップ全体を選択）',
-    '클립 · {n}페이지 (오른쪽 클릭으로 클립 전체 선택)',
-  ],
 });
 const SLOP = 5, // 按住拖动超过多少像素才算开始拖动
   EDGE = 70, // 靠近滚动区上下边缘多少像素时自动滚动
@@ -70,7 +63,6 @@ export function install(ctx, thumbs, host) {
     bulk = thumbs.bulk;
   let picked = new Set(), // 点选的页名
     anchor = null, // 上一次点选的页名（Shift+右键的起点）
-    heads = new Map(), // 虚拟书里片段的首页序号 → {from, to, clip}
     front = null, // 前置标记所在的页（页对象）
     drag = null,
     swallow = false;
@@ -88,7 +80,7 @@ export function install(ctx, thumbs, host) {
   };
   const picking = () => picked.size > 0;
 
-  // ---- 格子上的标记：打勾圆标、片段标记、前置标记 ----
+  // ---- 格子上的标记：打勾圆标、前置标记 ----
   function paint(node, i) {
     const b = book(),
       page = b?.pages[i];
@@ -106,17 +98,6 @@ export function install(ctx, thumbs, host) {
     if (on) node.setAttribute('aria-description', t('picked'));
     else node.removeAttribute('aria-description');
     node.classList.toggle('front', !!front && front.book === b && front.page === page);
-    const head = heads.get(i);
-    let chip = node.querySelector(':scope>.ov-clip');
-    if (head && !chip) {
-      chip = make('span', 'ov-clip');
-      chip.append(icon('clip'));
-      node.append(chip);
-    } else if (!head) chip?.remove();
-    if (head) {
-      chip.dataset.clip = head.clip;
-      chip.title = fmt('pickClip', { n: head.to - head.from + 1 });
-    }
   }
   const paintAll = () => {
     for (const [i, node] of nodes) paint(node, i);
@@ -126,7 +107,6 @@ export function install(ctx, thumbs, host) {
   function sync() {
     const b = book();
     if (!b) return;
-    heads = virt() ? new Map(clips(b.pages).map((c) => [c.from, c])) : new Map();
     const k = keepPicked(names(), picked, anchor);
     picked = k.picked;
     anchor = k.anchor;
@@ -222,16 +202,7 @@ export function install(ctx, thumbs, host) {
     const i = +node.dataset.i,
       it = host.items()[i];
     if (!it || it.fold) return;
-    const list = names();
-    let next;
-    if (e.target.closest('.ov-clip')) {
-      const head = heads.get(i);
-      next = pickGroup(
-        list,
-        picked,
-        b.pages.slice(head.from, head.to + 1).map((p) => p.name),
-      );
-    } else next = pickAt(list, picked, anchor, b.pages[i].name, e.shiftKey);
+    const next = pickAt(names(), picked, anchor, b.pages[i].name, e.shiftKey);
     picked = next.picked;
     anchor = next.anchor;
     paintAll();
@@ -292,6 +263,7 @@ export function install(ctx, thumbs, host) {
   }
   grid.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.pointerType !== 'mouse' || !virt() || !e.target.closest('.ov-item.picked')) return;
+    if (e.target.closest('.ov-origin')) return;
     drag = {
       id: e.pointerId,
       x: e.clientX,
@@ -381,7 +353,6 @@ export function install(ctx, thumbs, host) {
       stopDrag();
       picked = new Set();
       anchor = null;
-      heads = new Map();
       front = null;
     },
     get picked() {

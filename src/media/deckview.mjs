@@ -2,25 +2,25 @@
 // 它不是另一套播放：曲目、进度、播放列表都是 ctx.media.queue 的同一份，这里只是显示和操作。样式表在 index.html 静态链接（deckview.css 等）。
 // - 自上而下：主体（.deck-body：内容区，当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.mjs），
 //   字幕照常；没有字幕可显示的音频在这里不显示音柱；固定时右侧停靠播放列表 decklist.mjs）、功能栏（.deck-bar，占满面板宽度）：
-//   标题行与播放行是与文件栏同一个组件（trackbar.mjs，作用于当前曲目）：标题行（文件名居中：点击 / Enter 开 / 关跟随，
-//   完整路径在悬停提示里；右端是「添加书签」「标记范围」（虚拟书的页上还有「在原书中显示」）、「固定」与「退出播放器模式」，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
+//   标题行与播放行是与文件栏同一个组件（trackbar.mjs，作用于当前曲目）：标题行（文件名居中：点击 / Enter 退出播放器模式并把正文定位到它，
+//   完整路径在悬停提示里；右端是列表组：过滤、两个整理按钮、收藏列表，比按钮行的按钮小一号）、播放行（播放 / 暂停（按播放列表的状态）
 //   + 进度条（书签标记，可点击拖动，悬停预览；合并进度条开着时是当前曲目所在的合并段）+ 时间（悬停换成快退 / 快进））、按钮行（中组在行内居中：上一个、下一个、循环范围（三态的轮换按钮 ui/cycle.mjs）、
-//   合并进度条（deckmerge.mjs mergeButton：开关与选项的弹出层）、播放速率（`rateDial`，与媒体功能面板同一个组件）、字幕（ctx.player 登记的 'subs' 控件与菜单，与媒体功能面板同一个）、音量；右组在右端：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
+//   合并进度条（deckmerge.mjs mergeButton：开关与选项的弹出层）、播放速率（`rateDial`，与媒体功能面板同一个组件）、字幕（ctx.player 登记的 'subs' 控件与菜单，与媒体功能面板同一个）、音量；右端是组件的按钮区（.deck-marks）：「添加书签」「标记范围」（虚拟书的页上还有「在原书中显示」）、「固定」、「退出播放器模式」。标题行右端的列表组依次是：过滤（悬停 / 聚焦 / 点击弹出二级按钮：音频、视频、只含书签；
 //   有任何过滤生效时显示为按下）、整理书的顺序（二级按钮：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序；列表里只有一本书时禁用）、
 //   整理文件顺序（二级按钮：文件名正序 / 反序、修改时间正序 / 反序、书内顺序；不到两项时禁用；二级按钮是 ui/sortmenu.mjs 的图标 + 短描述）——两者都是一次性的整理（同书架的「整理顺序」，queue.mjs arrangeBooks / arrangeFiles），
-//   点一次整理一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 deckfav.mjs））。三行共用同一个左右内边距（deckview.css）。
-//   「全部隐藏」段（功能栏与列表都不固定）时右组搬到播放列表这一栏的底部一行（decklist.mjs .deck-side-foot，随列表浮出；根元素的 .end-in-side），
-//   其余两段在按钮行右端；切换时先收起右组的弹出层。右组的弹出层开着时它所在的那一栏（功能栏或列表）不收起。
+//   点一次整理一次，之后顺序保持、当前曲目与播放状态不变——、收藏列表（最右，菜单见 deckfav.mjs）。三行共用同一个左右内边距（deckview.css）。
+//   「全部隐藏」段（功能栏与列表都不固定）时列表组从标题行搬到播放列表这一栏的底部一行（decklist.mjs .deck-side-foot，随列表浮出；根元素的 .end-in-side），
+//   其余两段在标题行右端；切换时先收起它的弹出层。它的弹出层开着时它所在的那一栏（功能栏或列表）不收起。
 // - 音量：与总控栏的音量按钮是同一个组件（reader/controlbar-dial.mjs volumeDial：悬停 / 聚焦弹出滑杆、档位与静音，滚轮逐档，点击静音），
 //   在内容区上转滚轮也调音量（每格 5%，与按钮上的滚轮相同）。调音量的提示显示在这个面板的提示浮层里。
 //   按钮只有图标，文字在 tooltip 与 aria-label；状态随 'media' / 'queue' / 'transport' 事件同步。
-// - 「固定」（布局类偏好 'deckPin'，三段与旧值的读法见 core/deck.mjs PINS / pinMode）：标题行右端一个轮换按钮（ui/cycle.mjs，同总控栏的循环：
+// - 「固定」（布局类偏好 'deckPin'，三段与旧值的读法见 core/deck.mjs PINS / pinMode）：按钮行右端一个轮换按钮（ui/cycle.mjs，同总控栏的循环：
 //   三段各一个图标，提示与 aria-label 写当前段，悬停 / 聚焦弹出三段直接选）。功能栏固定（'bar'、'all'，根元素的 .pinned）时常显在面板底部（占满宽度）；
 //   不固定（'none'）时收起、内容区占满：鼠标移到面板下部（功能栏所在的高度）稍停即浮在内容区上淡入，移开稍等淡出
 //   （键盘聚焦其中、音量或右组的弹出层开着时不淡出）。播放列表只在 'all'（.list-pinned）时停靠在功能栏上方的右侧，其余两段靠近右缘浮出
 //   （decklist.mjs，功能栏的高度范围内不触发：功能栏最右的「固定」、时间点得到）；'none' 段里列表浮出时盖在功能栏之上、占满面板的高度，
 //   指针在已浮出的列表上（如它底部一行的右组）时功能栏不浮出，两者不同时争指针。
-// - 「退出播放器模式」：标题行右端「固定」之后的按钮（ctx.deck.exit()，图标 exit）；Esc 与 Z 同样退出（deckkeys.mjs）。
+// - 「退出播放器模式」：按钮行最右、「固定」之后的按钮（ctx.deck.exit()，图标 exit）；Esc 与 Z 同样退出（deckkeys.mjs）。
 // - 应用窗口里（mount 的 resize 选项为真，即 ctx.deck.frame.can()）切换「固定」时保持内容区的大小：同步调用窗口的 resizeBy，
 //   等窗口的 'resize' 再切换布局（设超时兜底），两者落在同一帧；目标尺寸见 core/deck.mjs pinResize（任意两段之间）。
 //   浏览器拒绝、或被屏幕与尺寸上限截断时照常切换布局，由内容区让出空间。浏览器标签页里不调整窗口。
@@ -184,16 +184,16 @@ export function install(ctx) {
       dock = make('div', 'deck-bar'),
       tools = make('div', 'deck-tools'),
       toolsMid = make('div', 'deck-tools-mid'),
-      toolsEnd = make('div', 'deck-tools-end');
+      listTools = make('div', 'tb-tools deck-listtools');
     stage.append(art, screen, idle);
     // 提示浮层：这个面板里的操作的提示都在这里（见文件开头）。
     const hud = M().hud(stage);
-    // 标题行与播放行：与文件栏同一个组件（trackbar.mjs），作用于当前曲目；右端按钮区是两个书签按钮 + 「固定」。
+    // 标题行与播放行：与文件栏同一个组件（trackbar.mjs），作用于当前曲目；它的按钮区（两个书签按钮 + 「固定」+ 退出）放在按钮行右端。
     const bar = trackBar(ctx, {
       names: {
         head: 'deck-head',
         name: 'deck-name',
-        tools: 'deck-head-end',
+        tools: 'deck-marks',
         line: 'deck-line',
         play: 'deck-play',
         time: 'deck-time',
@@ -210,7 +210,7 @@ export function install(ctx) {
     });
     const { head, line } = bar;
     let mode = pinMode(ctx.get(PIN));
-    // 「固定」：三段的轮换按钮（PINS 的顺序），在标题行右端。
+    // 「固定」：三段的轮换按钮（PINS 的顺序），在按钮行右端。
     const pinCycle = cycle({
       id: 'pin',
       states: PINS.map((m) => ({ value: m, icon: PIN_ICON[m] })),
@@ -224,7 +224,7 @@ export function install(ctx) {
     // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「合并进度条」。
     const vol = volumeDial(ctx, { cls: 'deck-vol', hud });
     keepFocus(vol.button);
-    // 退出播放器模式：标题行右端，「固定」之后。
+    // 退出播放器模式：按钮行最右，「固定」之后。
     const exitBtn = btn('exit', 'exit', 'deckExit', () => ctx.deck.exit(), 'deck-hb');
     bar.setTools([pinBtn, exitBtn], { origin: 'mark' });
     // 循环范围：三段的轮换按钮（SCOPES 的顺序）。
@@ -260,8 +260,9 @@ export function install(ctx) {
     // 合并进度条（deckmerge.mjs）：紧挨「循环范围」，弹出层放在面板根元素里。
     const mg = mergeButton(ctx, { root });
     toolsMid.append(B.prev, B.next, B.scope, mg.button, rate.button, subs, vol.button);
-    toolsEnd.append(B.filter, B.books, B.files, B.fav);
-    tools.append(toolsMid, toolsEnd);
+    listTools.append(B.filter, B.books, B.files, B.fav);
+    // 书签与面板的按钮（组件的按钮区 bar.tools）在按钮行右端；管播放列表的一组在标题行右端（见文件开头）。
+    tools.append(toolsMid, bar.tools);
     // 过滤的二级按钮：弹出层里的开关，点了不收起（keep-pop）。
     const pop = make('div', 'deck-pop'),
       filterBtn = {
@@ -293,10 +294,10 @@ export function install(ctx) {
 
     // ---- 浮出：功能栏（不固定时）与播放列表（不固定或太窄时），状态机见 ui/peeker.mjs。
     const dockPinned = () => pinParts(mode).dock;
-    // 右组（过滤、两个整理按钮、收藏列表）在哪里：「全部隐藏」时在播放列表这一栏的底部一行（随列表浮出），其余两段在按钮行右端。
+    // 列表组（过滤、两个整理按钮、收藏列表）在哪里：「全部隐藏」时在播放列表这一栏的底部一行（随列表浮出），其余两段在标题行右端。
     const endInSide = () => mode === 'none';
     const volOpen = () => vol.pop.matches(':popover-open') || rate.pop.matches(':popover-open');
-    // 右组的弹出层开着：它所在的那一栏（功能栏或列表）不收起。
+    // 列表组的弹出层开着：它所在的那一栏（功能栏或列表）不收起。
     const endBusy = () => filterPop.open() || sortPops.some((p) => p.open()) || fav.open();
     const dockBusy = () =>
       dock.matches(':hover') || dock.matches(':focus-within') || (!endInSide() && endBusy()) || volOpen() || mg.open();
@@ -312,15 +313,15 @@ export function install(ctx) {
     dock.addEventListener('focusout', () => queueMicrotask(() => dockPeek.check()));
     const L = playlist(ctx, { root, busy: () => endInSide() && endBusy() });
     body.append(L.side);
-    // 把右组放到当前段该在的地方；切换时先收起它的弹出层（按钮换了位置，弹出层按新的位置再弹）。
+    // 把列表组放到当前段该在的地方；切换时先收起它的弹出层（按钮换了位置，弹出层按新的位置再弹）。
     function placeEnd() {
-      const host = endInSide() ? L.foot : tools;
+      const host = endInSide() ? L.foot : head;
       root.classList.toggle('end-in-side', endInSide());
-      if (toolsEnd.parentNode === host) return;
+      if (listTools.parentNode === host) return;
       filterPop.hide();
       for (const p of sortPops) p.hide();
       fav.close();
-      host.append(toolsEnd);
+      host.append(listTools);
     }
     // 「固定」：按段切换功能栏（.pinned）与列表（.list-pinned）的布局；按钮的图标与提示写当前段。
     const paintPin = () => pinCycle.sync();

@@ -18,6 +18,10 @@ import {
   sig,
   slot,
   snap,
+  EDGE_PAD,
+  within,
+  stepBy,
+  atEdge,
 } from '../../src/core/timeline.mjs';
 
 const B = { id: 'b' },
@@ -169,4 +173,20 @@ test('ownLine: a page with a time range has that range as its own axis, otherwis
   assert.equal(toAxis(ownLine(book, ranged, 100), book, ranged, 2), 0, 'Before the range: its start');
   assert.deepEqual(ownLine(book, ranged, null), ofRanges(book, ranged, [{ a: 5, b: 30 }]), 'b given, duration unknown');
   assert.deepEqual(ownLine(book, { name: 'o.mp4', a: 5 }, null), EMPTY, 'No b and no duration: no axis');
+});
+
+test('相对定位：到轴的两端即停，末端留一点（不播完、不落到下一段），不往反方向挪', () => {
+  const end = 60 - EDGE_PAD;
+  assert.deepEqual([within(-3, 60), within(12, 60), within(99, 60)], [0, 12, end]);
+  assert.equal(within(5, 0.1), 0, 'a track shorter than the margin');
+  assert.equal(stepBy(10, 2, 60), 12);
+  assert.equal(stepBy(59, 30, 60), end, 'the step does not carry past the end');
+  assert.equal(stepBy(1, -30, 60), 0);
+  assert.equal(stepBy(59.9, 2, 60), 59.9, 'already inside the margin: not pulled back');
+  assert.equal(stepBy(59.9, -2, 60), 57.9);
+  assert.equal(stepBy(100, 30, Infinity), 130, 'duration unknown');
+  assert.deepEqual(
+    [atEdge(end, 1, 60), atEdge(30, 1, 60), atEdge(0, -1, 60), atEdge(0, 1, 60)],
+    [true, false, true, false],
+  );
 });

@@ -228,11 +228,15 @@ export async function openBrowser({
     };
     const reopen = async () => {
       const list = async () => (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+      const old = target.id,
+        oldSocket = ws;
       const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
-      await cdp('Target.closeTarget', { targetId: target.id });
-      await wait(async () => !(await list()).some((x) => x.id === target.id), 'the old tab closes');
-      target = (await list()).find((x) => x.id === targetId);
+      target = await wait(async () => (await list()).find((x) => x.id === targetId), 'the new tab');
       await attach(target);
+      // 经新标签页的连接关掉旧的：让旧页面关掉它自己时，连接可能先于回复断开，这条命令就永远等不到结果。
+      await cdp('Target.closeTarget', { targetId: old });
+      oldSocket.close();
+      await wait(async () => !(await list()).some((x) => x.id === old), 'the old tab closes');
       await setup();
     };
     // 过渡 / 动画结束（页面里没有在跑的有限动画）：样式快照前用它，不用固定的 delay(300)——机器忙时过渡会拖长，取到的是中间值。

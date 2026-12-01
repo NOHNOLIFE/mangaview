@@ -194,7 +194,7 @@ try {
   assert.deepEqual(cols.deckLook.slice(0, 2), cols.deckLook.slice(2), 'Player mode looks like the other buttons');
   assert.deepEqual([cols.value, cols.lines, cols.inside], [false, 0, true]);
   assert.deepEqual(parts.sliders, ['mp-volume'], 'Only the volume slider is on the panel itself');
-  assert.equal(await js(`document.querySelector('.mp .mp-name').title`), 'Follow: off\n' + LONG);
+  assert.equal(await js(`document.querySelector('.mp .mp-name').title`), 'Locate\n' + LONG);
   assert.equal(
     await js(
       `document.querySelectorAll('.mp .dial-preset').length>0&&!!document.querySelector('.mp .mp-main .dial-preset')`,
@@ -203,11 +203,9 @@ try {
     'No speed presets in the main area',
   );
   assert.deepEqual(
-    await js(
-      `(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin'),b.dataset.path])(document.querySelector('.mp .mp-name'))`,
-    ),
-    ['false', true, LONG],
-    'The name is the follow button with its pin',
+    await js(`(b=>[b.hasAttribute('aria-pressed'),b.title,b.dataset.path])(document.querySelector('.mp .mp-name'))`),
+    [false, 'Locate\n' + LONG, LONG],
+    'The name is the locate button',
   );
   assert.equal(await js(`document.querySelector('.mp').getAttribute('role')`), 'group');
   await closePanel();

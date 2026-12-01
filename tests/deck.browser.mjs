@@ -108,14 +108,14 @@ try {
     [true, true, top0, null],
     'Styles and icons from the page; the reader does not move; no track',
   );
-  // 「退出播放器模式」：标题行右端「固定」之后的按钮；Esc 与 Z 同样（没有弹出层开着时）。
-  assert.deepEqual(await js(`[...pq('.deck-head-end').querySelectorAll('[data-id]')].map(b=>b.dataset.id)`), [
+  // 「退出播放器模式」：按钮行最右、「固定」之后的按钮；Esc 与 Z 同样（没有弹出层开着时）。
+  assert.deepEqual(await js(`[...pq('.deck-marks').querySelectorAll('[data-id]')].map(b=>b.dataset.id)`), [
     'bookmark',
     'section',
     'pin',
     'exit',
   ]);
-  await js(`pq('.deck-head [data-id="exit"]').click()`);
+  await js(`pq('.deck-tools [data-id="exit"]').click()`);
   await js(`pkey('Escape','Escape')`);
   await js(`pkey('z','KeyZ')`);
   assert.equal(await js('__exits'), 3, 'The button, Esc and Z each exit once');
@@ -207,30 +207,27 @@ try {
     'locate centres the file',
   );
   assert.deepEqual(await js(`[track(),!elOf('05 b.wav').paused]`), ['05 b.wav', true], 'Locating does not play');
-  // 标题行的文件名（按钮，与文件栏、媒体功能面板同一个跟随按钮）：点击开 / 关跟随（打开的那一刻正文定位到当前曲目）；title 是「跟随：关」加完整路径；没有单独的「定位」按钮。
+  // 标题行的文件名（按钮，与文件栏、媒体功能面板同一个定位按钮）：点击把正文定位到当前曲目；title 是「定位」加完整路径；没有图钉、没有单独的「定位」按钮。
   assert.deepEqual(
     await js(
       `(()=>{const b=pq('.deck-name > .name-btn'),s=W().getComputedStyle(b);return [b.tagName,b.title,s.cursor,s.userSelect,b.textContent,!!pq('[data-id="locate"]:not(.deck-ib)')];})()`,
     ),
-    ['BUTTON', 'Follow: off\n05 b.wav', 'pointer', 'none', '05 b', false],
-    'The name is the follow button',
+    ['BUTTON', 'Locate\n05 b.wav', 'pointer', 'none', '05 b', false],
+    'The name is the locate button',
   );
   assert.deepEqual(
-    await js(`(b=>[b.getAttribute('aria-pressed'),!!b.querySelector('.follow-pin')])(pq('.deck-name > .name-btn'))`),
-    ['false', true],
+    await js(`(b=>[b.hasAttribute('aria-pressed'),!!b.querySelector('svg')])(pq('.deck-name > .name-btn'))`),
+    [false, false],
   );
-  await js(`pq('.deck-name > .name-btn').click()`); // 跟随的定位规则（播放器模式里不滚动、退出后定位一次）见 follow.browser.mjs
-  await wait(() => js('mvCtx.media.follow.on'), 'follow on');
-  assert.deepEqual(
-    await js(`(b=>[b.getAttribute('aria-pressed'),b.title])(pq('.deck-name > .name-btn'))`),
-    ['true', 'Follow: on\n05 b.wav'],
-    'The pressed state and title follow the preference',
-  );
-  await js(`pq('.deck-name > .name-btn').click()`);
+  await js(`pq('.deck-name > .name-btn').click()`); // 播放器模式里先退出再定位，见 follow.browser.mjs
   await wait(
-    () => js(`pq('.deck-name > .name-btn').getAttribute('aria-pressed')==='false'&&!mvCtx.media.follow.on`),
-    'clicking again turns it off',
+    () =>
+      js(
+        `(()=>{const n=node('05 b.wav');return !!n&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
+      ),
+    'the name button locates the current track',
   );
+  assert.deepEqual(await js(`[track(),!elOf('05 b.wav').paused]`), ['05 b.wav', true], 'Only locates');
 
   // ---- 上一个 / 下一个（保持显示位置）；移除别的项、移除当前曲目（接着播下一项）、移除最后一项（停止）。
   await js(`pq('.deck-tools [data-id="prev"]').click()`);
@@ -263,7 +260,7 @@ try {
   const look = () =>
     js(
       `[(()=>{const b=pq('.deck-tools [data-id="scope"]');return b.dataset.value+':'+b.querySelector('use').getAttribute('href')+':'+b.getAttribute('aria-label');})(),
-        ...['audio','video','marked'].map(id=>pq('.deck-pop [data-id="'+id+'"]').getAttribute('aria-pressed')),pq('.deck-tools [data-id="filter"]').getAttribute('aria-pressed')]`,
+        ...['audio','video','marked'].map(id=>pq('.deck-pop [data-id="'+id+'"]').getAttribute('aria-pressed')),pq('.deck-listtools [data-id="filter"]').getAttribute('aria-pressed')]`,
     );
   assert.deepEqual(await look(), ['list:#i-loop-book:Loop: play list', 'false', 'false', 'false', 'false']);
   await js(`pq('.deck-tools [data-id="scope"]').click()`);
@@ -277,7 +274,7 @@ try {
   await js(`mvCtx.media.queue.setTypes([]);mvCtx.media.queue.setMarked(false)`);
   await wait(async () => (await look()).at(-1) === 'false', 'no filter');
   // 「过滤」悬停即在正上方弹出二级按钮；点二级按钮不收起；移开收起。
-  const filterBtn = `pq('.deck-tools [data-id="filter"]')`;
+  const filterBtn = `pq('.deck-listtools [data-id="filter"]')`;
   await js(`${filterBtn}.dispatchEvent(new (W().PointerEvent)('pointerenter',{pointerType:'mouse'}))`);
   await wait(() => js(`!!D().querySelector('.deck-pop:popover-open')`), 'the filter pop opens on hover');
   assert.deepEqual(
@@ -312,7 +309,6 @@ try {
   );
   await js(`mvCtx.media.stage.take(pq('.deck-screen'))`);
   await wait(() => js(`!!pq('.deck-screen audio')`), 'song in the window');
-  const mainTop = await js('reader.scrollTop');
   await js(`pkey(' ','Space')`);
   await wait(() => js(`elOf('02 song.wav').paused`), 'Space pauses');
   assert.equal(
@@ -388,19 +384,24 @@ try {
     modifiers: 8,
   });
   assert.deepEqual(
-    await js(`[track(),reader.scrollTop,mvCtx.media.volume]`),
-    ['04 clip.webm', mainTop, vol1],
-    'Held keys do not repeat; the reading view does not move; the volume is untouched',
+    await js(`[track(),mvCtx.media.volume]`),
+    ['04 clip.webm', vol1],
+    'Held keys do not repeat; the volume is untouched', // 正文跟不跟过去的规则见 follow.browser.mjs
   );
   // 按钮行的音量按钮（紧挨在「合并进度条」右边）：与总控栏的是同一个组件（同样的小面板：静音、滑杆、四个档位），；
-  // 按钮上滚轮逐档、提示在面板里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。标题行右端是「添加书签」「标记范围」「固定」「退出播放器模式」（与文件栏同一个组件）。
+  // 按钮上滚轮逐档、提示在面板里；点击静音 / 取消静音，图标与全应用的静音状态同步（媒体功能面板里的静音键同一个状态）。按钮行右端是「添加书签」「标记范围」「固定」「退出播放器模式」（书签按钮与文件栏同一个组件），标题行右端是过滤、两个整理按钮与收藏列表。
   const volBtn = `pq('.deck-tools [data-id="volume"]')`;
   assert.deepEqual(
     await js(
-      `[[...D().querySelectorAll('.deck-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
+      `[[...D().querySelectorAll('.deck-tools .deck-marks [data-id]')].map(b=>b.dataset.id),[...D().querySelectorAll('.deck-head [data-id]')].map(b=>b.dataset.id),${volBtn}.className,${volBtn}.previousElementSibling.dataset.id]`,
     ),
-    [['bookmark', 'section', 'pin', 'exit'], 'cb-btn cb-dial keep-pop cb-volume deck-vol', 'subs'],
-    'The volume right of the subtitles button; the title row: add bookmark, mark range, pin, exit',
+    [
+      ['bookmark', 'section', 'pin', 'exit'],
+      ['filter', 'sortBooks', 'sortFiles', 'fav'],
+      'cb-btn cb-dial keep-pop cb-volume deck-vol',
+      'subs',
+    ],
+    'The volume right of the subtitles button; the button row ends with the bookmark buttons, pin and exit; the title row with the list buttons',
   );
   const v0 = await js('mvCtx.media.volume');
   await js(`${volBtn}.dispatchEvent(new (W().WheelEvent)('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`);
@@ -543,15 +544,15 @@ try {
     `D().querySelector('.deck-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
   );
 
-  // ---- 收藏列表：标题行的按钮打开菜单；「保存当前列表」就地输入名称（默认名），已收藏的列表点击即载入并播放，可就地改名、删除。
-  const favBtn = `pq('.deck-tools [data-id="fav"]')`,
+  // ---- 收藏列表：标题行右端的按钮打开菜单；「保存当前列表」就地输入名称（默认名），已收藏的列表点击即载入并播放，可就地改名、删除。
+  const favBtn = `pq('.deck-listtools [data-id="fav"]')`,
     menuOpen = `!!D().querySelector('.deck-menu:popover-open')`;
   assert.deepEqual(
     await js(
-      `[...D().querySelectorAll('.deck-head [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
+      `[...D().querySelectorAll('.deck-tools .deck-marks [data-id]')].map(b=>b.dataset.id+':'+b.getAttribute('aria-label').replace(/\\d+%/,'N%'))`,
     ),
     ['bookmark:Add bookmark', 'section:Mark range', 'pin:Pinned: controls', 'exit:Exit player mode'],
-    'Title row: the name, then the two bookmark buttons, the pin (saying its current mode) and exit',
+    'Right end of the button row: the two bookmark buttons, the pin (saying its current mode) and exit',
   );
   await js(`${favBtn}.click()`);
   await wait(() => js(menuOpen), 'favorites menu');
@@ -765,23 +766,23 @@ try {
     'rate',
     'subs',
     'volume',
-    'filter',
-    'sortBooks',
-    'sortFiles',
-    'fav',
+    'bookmark',
+    'section',
+    'pin',
+    'exit',
   ]);
   assert.equal(
     await js(`!!${bq('.deck-bar [data-id="locate"]')}||!!${bq('[data-id="list"]')}||!!${bq('[data-id="dock"]')}`),
     false,
   );
   const move = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8 + x, y: 8 + y });
-  // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「固定」与右边对齐；文件名在行的正中；按钮行的中组（含音量）在行内居中；
-  // 「固定」比按钮行的按钮小一号，离上缘都是内边距，最右的「退出播放器模式」离右缘也是；音量与按钮行的按钮同一规格，紧挨在合并进度条按钮右边。
+  // 三行共用同一个左右内边距：播放键与左边对齐；时间、「收藏列表」、「退出播放器模式」与右边对齐；文件名在行的正中；按钮行的中组（含音量）在行内居中；
+  // 标题行的按钮比按钮行的小一号，离上缘都是内边距；按钮行的「固定」「退出播放器模式」与播放键同一规格；音量与按钮行的按钮同一规格，紧挨在合并进度条按钮右边。
   const align = () =>
-    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.deck-bar'),h=R('.deck-head'),n=R('.deck-name .name-btn'),p=R('.deck-pin'),ex=R('.deck-head [data-id="exit"]'),pl=R('.deck-play'),pv=R('.deck-tools [data-id="prev"]'),fv=R('.deck-tools [data-id="fav"]'),fl=R('.deck-tools [data-id="filter"]'),sf=R('.deck-tools [data-id="sortFiles"]'),tm=R('.deck-time'),sc=R('.deck-tools [data-id="subs"]');
+    js(`(()=>{const R=s=>box.querySelector(s).getBoundingClientRect(),d=R('.deck-bar'),h=R('.deck-head'),n=R('.deck-name .name-btn'),p=R('.deck-pin'),ex=R('.deck-tools [data-id="exit"]'),bk=R('.deck-tools [data-id="bookmark"]'),pl=R('.deck-play'),pv=R('.deck-tools [data-id="prev"]'),fv=R('.deck-listtools [data-id="fav"]'),fl=R('.deck-listtools [data-id="filter"]'),sf=R('.deck-listtools [data-id="sortFiles"]'),tm=R('.deck-time'),sc=R('.deck-tools [data-id="subs"]');
       const vb=R('.deck-vol');
-      const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-ex.right].map(r),pinTop:r(p.top-d.top),pin:[r(p.width),r(p.height)],btn:[r(pl.width),r(pv.width),r(fv.width)],
-        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-sf.right),groups:fl.left-vb.right>8,bottom:r(d.bottom-fv.bottom),
+      const r=Math.round;return {left:[r(pl.left-d.left)],right:[d.right-tm.right,d.right-fv.right,d.right-ex.right].map(r),favTop:r(fv.top-d.top),fav:[r(fv.width),r(fv.height)],btn:[r(pl.width),r(pv.width),r(p.width),r(ex.width)],
+        nameMid:Math.abs((n.left+n.right)/2-(h.left+h.right)/2)<1.5,gapRight:r(fv.left-sf.right),groups:bk.left-vb.right>8,bottom:r(d.bottom-ex.bottom),
         midCentred:Math.abs((pv.left+vb.right)/2-(d.left+d.right)/2)<1.5,vol:[r(vb.width),r(vb.height),r(vb.left-sc.right),r(vb.top-sc.top)]};})()`);
   let a = await align();
   assert.deepEqual(
@@ -789,9 +790,9 @@ try {
     {
       left: [8],
       right: [8, 8, 8],
-      pinTop: 8,
-      pin: [24, 24],
-      btn: [32, 32, 32],
+      favTop: 8,
+      fav: [24, 24],
+      btn: [32, 32, 32, 32],
       nameMid: true,
       gapRight: 2,
       groups: true,
@@ -863,12 +864,12 @@ try {
   );
   a = await align();
   assert.deepEqual(
-    [a.left, a.right, a.pinTop, a.nameMid, a.midCentred],
+    [a.left, a.right, a.favTop, a.nameMid, a.midCentred],
     [[8], [8, 8, 8], 8, true, false],
     'Pinned rows line up too',
   );
-  // 放得下时（约 540px 以上）中组在行内居中。
-  await js(`box.style.width='560px'`);
+  // 放得下时（约 600px 以上）中组在行内居中。
+  await js(`box.style.width='620px'`);
   await wait(async () => (await align()).midCentred, 'the middle group centred when wide enough');
   await js(`box.style.width='480px'`);
   await wait(async () => !(await align()).midCentred, 'back to 480px');
@@ -943,7 +944,7 @@ try {
   await wait(() => js(`!${bq('.deck-stage>.mv-hud')}.hidden`), 'hint in the panel');
   assert.deepEqual(
     await js(`[${bq('.deck-stage>.mv-hud')}.textContent,document.querySelector('body>.mv-hud').hidden]`),
-    ['+0:02 → 0:03', true],
+    ['0:03', true],
     'The hint shows in the panel, not in the reading view',
   );
   await cdp('Input.dispatchMouseEvent', {

@@ -11,7 +11,7 @@ export function midName(name) {
   return el;
 }
 // 一个文件的文件名（文件栏、播放器标题行共用，两处同一表现）：只显示最末一段、不带扩展名，过长省略中间（midName），完整路径在 title；
-// 可选中复制的文字（图片的文件名）。视频、音频的文件名是跟随按钮（followName）。
+// 可选中复制的文字（图片的文件名）。视频、音频的文件名是定位按钮（locateName）。
 export function fileName(page) {
   const full = shownName(page),
     n = midName(stem(full.slice(full.lastIndexOf('/') + 1)));
@@ -19,29 +19,22 @@ export function fileName(page) {
   n.dataset.nodrag = '';
   return n;
 }
-// 视频、音频的文件名按钮（文件栏、媒体功能面板的头部、播放器标题行共用，同一个按钮）：文件名 + 图钉图标是一个按钮，点击开 / 关「跟随」
-// （media/follow.mjs 的 follow，即 ctx.media.follow；开着时当前曲目每次变化正文自动跳到它所在的页）：aria-pressed 表示开着，
-// 提示写「跟随：开 / 关」再换行加完整路径，图钉开着时是强调色、关着时变暗（style.css .follow-pin）。文字不可选中。
-// follow 为 null（还没装好）时只是没有动作的按钮。
+// 视频、音频的文件名按钮（文件栏、媒体功能面板的头部、播放器标题行共用，同一个按钮）：点击把正文定位到这个文件
+// （follow 即 ctx.media.follow，media/follow.mjs 的 locate：在播放器模式里先退出），提示写「定位」再换行加完整路径（follow.bind）。文字不可选中。
+// file 为 {book, page}；follow 为 null（还没装好）时只是没有动作的按钮。
 // 默认建 .name-btn（style.css）；button 给出时填进这个按钮（媒体功能面板的头部有自己的样式，换页时重填）。
 // lines 大于 1 时文件名最多这么多行（midLines，放进文档并显示后要调用 fitLines），lead 是首行开头的元素（如类型图标）。
-export function followName(page, follow, { lines = 1, lead = null, button = null } = {}) {
-  const full = shownName(page),
+export function locateName(file, follow, { lines = 1, lead = null, button = null } = {}) {
+  const { book, page } = file,
+    full = shownName(page),
     short = stem(full.slice(full.lastIndexOf('/') + 1)),
-    b = button ?? document.createElement('button'),
-    pin = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-    use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    b = button ?? document.createElement('button');
   b.type = 'button';
   if (!button) b.classList.add('name-btn');
   b.dataset.nodrag = '';
   b.dataset.path = full;
-  pin.setAttribute('class', 'i follow-pin');
-  pin.setAttribute('aria-hidden', 'true');
-  use.setAttribute('href', '#i-follow');
-  pin.append(use);
-  const label = lines > 1 ? midLines(short, { lines, lead }) : midName(short);
-  b.replaceChildren(label, pin);
-  b.onclick = () => follow?.toggle();
+  b.replaceChildren(lines > 1 ? midLines(short, { lines, lead }) : midName(short));
+  b.onclick = () => follow?.locate({ book, page });
   follow?.bind(b);
   return b;
 }

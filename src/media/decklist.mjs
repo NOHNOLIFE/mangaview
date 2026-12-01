@@ -17,10 +17,10 @@
 //   置顶 / 置底只在这一项所在的一段（连续的同一本书的项）之内移动；书名小标题行尾有「整本书置顶」「整本书置底」（悬停 / 聚焦时显示），
 //   把这一段整个移到列表最前 / 最后。已在一端的置灰（占位）。重排后已有的行元素原样复用、只换位置，滚动位置不变（queue.mjs toEdge / bookToEdge）。
 //   当前曲目高亮，被过滤的项（.filtered）弱化但仍可读、可点。
-//   虚拟书（ctx.virtual.is）：书名小标题前带它的标识（ui/virtmark.mjs 的 virtMark，.deck-virt，--virt 色），它的项（.virt）左侧一道 --virt 细线；
+//   虚拟书（ctx.virtual.is）：书名小标题前带它的标识（ui/virtmark.mjs 的 virtMark，.deck-virt，--virt 色），书名也是 --virt 色，它的项（.virt）的类型图标同色；左侧不画线（那里的细线只表示合并进度条）；
 //   播放器面板里的这两处样式写在 decklist.css（不依赖 ui/virtmark.css 的位置规则）。
 //   合并进度条开着时（merge.mjs），与前 / 后一项在同一个合并段里的项左侧有一条连续的细线（.join-up / .join-down），属于同一段的相邻项连成一条。
-// - 底部一行（.deck-side-foot）：「全部隐藏」时 deckview.mjs 把按钮行的右组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
+// - 底部一行（.deck-side-foot）：「全部隐藏」时 deckview.mjs 把标题行右端的列表组（过滤、两个整理按钮、收藏列表）搬到这里，随列表浮出；
 //   弹出层开着时（busy）列表不收起。
 // - 装好时滚到当前曲目，之后当前曲目变了且用户没在列表上悬停、刚滚动过时才跟过去。点击只播放（queue.play，正文不跳转）。
 // - 悬停 / 键盘选中显示带缩略图的文件详情框（ctx.fileCard.thumbed()，放不下时退回 title）。
@@ -41,7 +41,6 @@ import { virtMark } from '../ui/virtmark.mjs';
 import { atEdge } from '../reader/edge.mjs';
 
 extend({
-  deckLocate: ['Locate', '定位', '場所へ移動', '위치로 이동'],
   deckRemove: ['Remove from the list', '从列表移除', 'リストから外す', '목록에서 제거'],
   deckToTop: ['Move to top', '置顶', '先頭へ移動', '맨 위로 이동'],
   deckToBottom: ['Move to bottom', '置底', '末尾へ移動', '맨 아래로 이동'],
@@ -66,7 +65,7 @@ export function playlist(ctx, { root, busy = () => false }) {
   list.tabIndex = 0;
   list.setAttribute('role', 'listbox');
   list.append(rows);
-  // 底部一行（.deck-side-foot）：「全部隐藏」时按钮行的右组搬到这里（deckview.mjs），平时是空的、不显示。
+  // 底部一行（.deck-side-foot）：「全部隐藏」时标题行右端的列表组搬到这里（deckview.mjs），平时是空的、不显示。
   const foot = make('div', 'deck-side-foot');
   const grip = make('div', 'deck-grip');
   grip.setAttribute('role', 'separator');
@@ -211,7 +210,7 @@ export function playlist(ctx, { root, busy = () => false }) {
     r.append(mk, make('span'), make('span', 'deck-range'));
     const top = rowButton('to-top', 'top', 'deckToTop', () => Q().toEdge(r.item, 'top')),
       bottom = rowButton('to-end', 'bottom', 'deckToBottom', () => Q().toEdge(r.item, 'bottom')),
-      locate = rowButton('locate', 'locate', 'deckLocate', () => Q().locate(r.item)),
+      locate = rowButton('locate', 'locate', 'locateFile', () => ctx.media.follow.locate(r.item)),
       remove = rowButton('close', 'remove', 'deckRemove', () => Q().remove(r.item));
     acts.append(top, bottom, locate, remove);
     r.append(acts);
@@ -262,7 +261,9 @@ export function playlist(ctx, { root, busy = () => false }) {
       s = r._name;
     if (s.textContent !== title) s.textContent = title;
     s.title = title;
-    r._virt.hidden = !ctx.virtual.is(book);
+    const virtual = ctx.virtual.is(book);
+    r._virt.hidden = !virtual;
+    s.classList.toggle('virt-name', virtual);
   }
   function itemName(r, page) {
     if (r._page === page) return;

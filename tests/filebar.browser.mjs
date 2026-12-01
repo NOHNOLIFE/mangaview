@@ -274,6 +274,7 @@ try {
   await js(`toPage(${JSON.stringify(LONG)})`);
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'back where the paused track is');
   // 播放中的当前曲目中线离开视窗：文件栏仍显示它；移除播放列表的全部项后取消，文件栏回到视窗中心所在的页。
+  await js(`el(${JSON.stringify(LONG)}).currentTime=0`); // 上面长按到过末端附近：从头播，别很快播完
   await tap('#filebar .fb-play');
   await wait(() => js(`!el(${JSON.stringify(LONG)}).paused`), 'the track plays');
   await js(`toPage('03 song.wav',0.95)`);
@@ -417,11 +418,7 @@ try {
     await shot('filebar-time-buttons');
     await tap('#filebar .fb-time .mv-step[data-d="1"]');
     await wait(() => js(`Math.abs(${audio}.currentTime-3)<0.05`), 'a click: +2 s');
-    assert.match(
-      await js(`document.querySelector('.mv-hud .mv-hud-text').textContent`),
-      /^\+0:02 → 0:03$/,
-      'Same hint',
-    );
+    assert.match(await js(`document.querySelector('.mv-hud .mv-hud-text').textContent`), /^0:03$/, 'Same hint');
     await tap('#filebar .fb-time .mv-step[data-d="-1"]');
     await wait(() => js(`Math.abs(${audio}.currentTime-1)<0.05`), 'a click: −2 s');
     // 长按：按下立即走 2 秒，之后每 250 毫秒再走一步（与长按 A / D 一致）。
@@ -650,23 +647,22 @@ try {
     'No ⋯, no registered title-row buttons',
   );
 
-  // ---- 文件名：视频、音频的文件名在面板头部、是跟随按钮（与播放器面板的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，文件名旁有图钉，
-  // aria-pressed 表示跟随开着，提示写「跟随：开 / 关」再加完整路径；点击或 Enter 开 / 关，打开的那一刻正文定位到这个文件（不中断播放）。
-  // 图片的文件名是文件行里的普通文字（可选中、不可点）。
+  // ---- 文件名：视频、音频的文件名在面板头部、是定位按钮（与播放器面板的标题行同一表现）：手形指针、悬停 / 聚焦高亮、文字不可选中，
+  // 提示写「定位」再加完整路径；点击或 Enter 把正文定位到这个文件（不中断播放）。图片的文件名是文件行里的普通文字（可选中、不可点）。
   const nameLook = () =>
     js(
-      `(()=>{const b=document.querySelector('.mp .mp-name'),p=b.querySelector('.follow-pin');return {tag:b.tagName,cursor:getComputedStyle(b).cursor,select:getComputedStyle(b).userSelect,bg:getComputedStyle(b).backgroundColor,title:b.title,text:b.textContent,pressed:b.getAttribute('aria-pressed'),pin:!!p,pinColor:p&&getComputedStyle(p).color};})()`,
+      `(()=>{const b=document.querySelector('.mp .mp-name');return {tag:b.tagName,cursor:getComputedStyle(b).cursor,select:getComputedStyle(b).userSelect,bg:getComputedStyle(b).backgroundColor,title:b.title,text:b.textContent,pressed:b.hasAttribute('aria-pressed')};})()`,
     );
   await openPanel();
-  let nl = await nameLook();
+  const nl = await nameLook();
   assert.deepEqual(
-    [nl.tag, nl.cursor, nl.select, nl.title, nl.text, nl.pressed, nl.pin],
-    ['BUTTON', 'pointer', 'none', 'Follow: off\n' + LONG, STEM, 'false', true],
-    'A media name is the follow button: ' + JSON.stringify(nl),
+    [nl.tag, nl.cursor, nl.select, nl.title, nl.text, nl.pressed],
+    ['BUTTON', 'pointer', 'none', 'Locate\n' + LONG, STEM, false],
+    'A media name is the locate button: ' + JSON.stringify(nl),
   );
   await hover('.mp .mp-name');
   await wait(async () => (await nameLook()).bg === 'rgba(255, 255, 255, 0.08)', 'hover highlight');
-  // 播放它，滚走：文件行仍显示它；点文件名打开跟随：跳回来（居中），不中断播放。
+  // 播放它，滚走：文件行仍显示它；点文件名：跳回来（居中），不中断播放。
   await tap('#filebar .fb-play');
   await wait(() => js(`look(${JSON.stringify(LONG)}).playing`), 'playing');
   const centred = (name) =>
@@ -678,26 +674,16 @@ try {
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'still the playing video');
   await openPanel();
   await tap('.mp .mp-name');
-  await wait(() => centred(LONG), 'turning follow on locates the file');
-  assert.equal(await js(`el(${JSON.stringify(LONG)}).paused`), false, 'Following does not interrupt');
-  const on = await nameLook();
-  assert.deepEqual(
-    [on.pressed, on.title, on.pinColor !== nl.pinColor],
-    ['true', 'Follow: on\n' + LONG, true],
-    'On: pressed, titled and the pin lit',
-  );
-  // 键盘：聚焦后 Enter 关闭，不再定位。
+  await wait(() => centred(LONG), 'the name button locates the file');
+  assert.equal(await js(`el(${JSON.stringify(LONG)}).paused`), false, 'Locating does not interrupt');
+  // 键盘：聚焦后 Enter 同样定位。
   await js(`toPage('07.svg')`);
   await showBar();
   await wait(() => js(`fb().name===${JSON.stringify(STEM)}`), 'the video again');
   await openPanel();
   await js(`document.querySelector('.mp .mp-name').focus()`);
   await key('Enter', 'Enter', 13, { text: '\r' });
-  await wait(async () => (await nameLook()).pressed === 'false', 'Enter turns follow off');
-  await settled();
-  assert.equal(await centred(LONG), false, 'Turning it off does not locate');
-  assert.equal(await js('mvCtx.media.follow.on'), false);
-  await js(`mvCtx.media.follow.set(false)`);
+  await wait(() => centred(LONG), 'Enter locates it too');
   await js(`toPage(${JSON.stringify(LONG)})`);
   // 暂停的当前曲目仍是当前文件：清空播放列表取消它，文件行才跟随视窗中心。
   await js(`el(${JSON.stringify(LONG)}).pause();mvClearQueue();reader.focus()`);

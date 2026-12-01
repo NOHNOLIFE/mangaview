@@ -21,3 +21,7 @@
 - 2.2.18（时间范围与折叠模式）：媒体页记录新增可选的 `a` / `b`（秒，时间范围）；删除偏好 `sectionsImage`、`sectionsMedia`（旧偏好 `sectionsOnly` 的读入一并删除，旧值不再识别）。
 - 2.2.19（播放设置各窗口独立）：播放设置偏好 `playMode`、`scrollRate`、`playRate`、`singleFile`、`loopMode`、`autoplay`、`volume`、`muted`、`playScope`、`playTypes`、`playMarked`、`playMerge`、`follow`、`subs` 不再各占一个 localStorage 键，改为合并存在一个键 `mv2:play`（值为对象，运行时类偏好 `ctx.prefs.runtime`）；旧键不再读取。
 - 2.2.19（播放器模式）：布局类偏好 `pipWindow` / `pipPin` / `pipSide` 改名为 `deckWindow` / `deckPin` / `deckSide`，其中 `deckWindow` 的值由画中画窗口的内尺寸 `{width, height}` 改为应用窗口的外框 `{x, y, width, height}`；sessionStorage 的 `mv2:pipAsk` 删除，新增 `mv2:deckMode`（是否在播放器模式与进入前的窗口外框）。旧键不再读取。
+- 2.2.20（跟随改为按是否在眼前自动判断）：删除运行时类偏好 `follow`（`mv2:play` 里的同名字段不再读写）。
+- 2.2.20（播放器窗口居中切换）：布局类偏好 `deckWindow` 的值由 `{x, y, width, height}` 改为只记大小 `{width, height}`（旧记录里的坐标忽略）。
+- 2.2.20（模式记忆）：新增 localStorage 键 `mv2:deckLast`（`{before, frame}`，最后关闭的窗口在播放器模式时才有；本机窗口状态，不进备份）。
+- 2.2.20（去掉虚拟书的片段标记）：虚拟书的页记录不再写 `clip`（已有的字段忽略）。

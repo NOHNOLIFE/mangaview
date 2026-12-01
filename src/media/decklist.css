@@ -4,9 +4,9 @@
    （参与布局，内容区相应变窄），否则也按浮出的方式显示。
    .revealed（已完全显示）由 decklist.mjs 维护。
    行固定高度（decklist.mjs ROW），只渲染可视范围的行（绝对定位）；书名小标题（.deck-group）也占一行。
-   底部一行 .deck-side-foot 只在「全部隐藏」（根元素的 .end-in-side）时显示，放按钮行的右组。
+   底部一行 .deck-side-foot 只在「全部隐藏」（根元素的 .end-in-side）时显示，放标题行右端的列表组。
    行的底色按层叠出：列表底 --list-bg（不透明）+ 行的状态色 --row（选中、当前曲目）；叠在行右端的按钮用同样的两层，看起来与行一体。
-   文件末尾另有合并进度条的样式：同一合并段的相邻项左侧的细线（.join-up / .join-down），以及按钮行的「合并进度条」按钮与选项（deckmerge.mjs，
+   文件末尾另有合并进度条的样式：同一合并段的相邻项左侧的灰色细线（.join-up / .join-down），以及按钮行的「合并进度条」按钮与选项（deckmerge.mjs，
    与播放列表同属这个面板）。 */
 .deck-side {
   --list-bg: rgb(20, 21, 25);
@@ -106,7 +106,7 @@
 /* 书名小标题：小字、弱化，单行末尾省略（作品名省略末尾），可选中；行尾的「整本书置顶」「整本书置底」同项的按钮（悬停 / 聚焦时显示）。 */
 .deck-group {
   --row: transparent;
-  padding: 10px 10px 0;
+  padding: 10px 10px 0 16px;
   color: var(--faint);
   font-size: 11.5px;
   font-weight: 600;
@@ -117,8 +117,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* 虚拟书的标识（decklist.mjs，ui/virtmark.mjs；播放器面板里的位置样式写在这里，不靠 ui/virtmark.css）：书名小标题前的图标与 --virt 色，
-   它的项左侧一道 --virt 细线（合并进度条的连线在这样的行上同色，连成一条）。 */
+/* 虚拟书的标识（decklist.mjs，ui/virtmark.mjs；播放器面板里的位置样式写在这里，不靠 ui/virtmark.css）：书名小标题前的图标与 --virt 色的书名，
+   它的项的类型图标也用 --virt 色（当前曲目仍是强调色）。行的左侧不为虚拟书画线：左侧的细线只表示合并进度条。 */
 .deck-group > .deck-virt {
   display: inline-flex;
   flex: none;
@@ -133,15 +133,14 @@
   width: 13px;
   height: 13px;
 }
-.deck-item.virt {
-  box-shadow: inset 2px 0 0 var(--virt);
-}
-.deck-item.virt.join-up::before,
-.deck-item.virt.join-down::before {
-  background: var(--virt);
+.deck-item.virt:not(.current) .deck-mk > .i {
+  color: var(--virt);
 }
 .deck-item {
   --row: transparent;
+  left: 16px; /* 左边留给合并进度条的细线，并与调宽手柄的短条隔开 */
+  right: 4px;
+  border-radius: 7px;
   gap: 6px;
   padding: 0 6px;
   background: var(--row);
@@ -196,23 +195,18 @@
 .deck-item.filtered .deck-mk {
   opacity: 0.6;
 }
-/* 当前曲目：强调色、加粗，左侧一道强调色竖条。 */
+/* 当前曲目：整行是一块强调色淡底、带一圈描边的圆角框，文字与图标用强调色、加粗（不用左侧竖条：那里是合并进度条的细线）。 */
 .deck-item.current {
-  --row: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  --row: rgba(255, 122, 89, 0.17);
+  box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.62);
   color: var(--accent-hi);
   font-weight: 600;
-}
-.deck-item.virt.current {
-  box-shadow:
-    inset 2px 0 0 var(--virt),
-    inset 5px 0 0 var(--accent);
 }
 .deck-item.current .deck-mk > .i {
   color: var(--accent);
 }
 .deck-item.current.sel {
-  --row: rgba(255, 122, 89, 0.22);
+  --row: rgba(255, 122, 89, 0.26);
 }
 /* 每项的「定位」「移除」：叠在行的右端（不占文件名的宽度），紧挨着，只在悬停 / 选中 / 聚焦的项上显示；
    底色与该行一致（列表底 + 行的状态色，接近不透明），左侧渐变过渡到文件名上。 */
@@ -224,9 +218,15 @@
   display: flex;
   align-items: center;
   padding: 0 2px 0 14px;
+  border-radius: 0 7px 7px 0;
   background:
     linear-gradient(90deg, transparent, var(--row) 14px), linear-gradient(90deg, transparent, var(--list-bg) 14px);
   visibility: hidden;
+}
+.deck-item.current .deck-acts {
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
 }
 .deck .deck-ib {
   flex: none;
@@ -259,7 +259,7 @@
   padding: 6px var(--deck-pad) var(--deck-pad);
   border-top: 1px solid var(--line);
 }
-.deck-side-foot > .deck-tools-end {
+.deck-side-foot > .deck-listtools {
   min-width: 0;
 }
 .deck-side-foot .icon-btn {
@@ -267,17 +267,17 @@
   min-width: 0;
 }
 
-/* 合并进度条（merge.mjs）：与前 / 后一项在同一个合并段里时，行的左侧一条细线连到上 / 下一行（当前曲目的强调色竖条盖在它上面）。 */
+/* 合并进度条（merge.mjs）：与前 / 后一项在同一个合并段里时，行左侧的空当里一条灰色细线连到上 / 下一行；一段的两端各缩进一截，
+   相邻的两段看得出分开。 */
 .deck-item.join-up::before,
 .deck-item.join-down::before {
   content: '';
   position: absolute;
-  left: 1px;
+  left: -6px;
   width: 2px;
-  top: 6px;
-  bottom: 6px;
-  border-radius: 1px;
-  background: var(--line2);
+  top: 9px;
+  bottom: 9px;
+  background: rgba(255, 255, 255, 0.34);
   pointer-events: none;
 }
 .deck-item.join-up::before {
@@ -285,6 +285,13 @@
 }
 .deck-item.join-down::before {
   bottom: 0;
+}
+/* 圆角只在一段线的两头（行与行相接处不留缺口） */
+.deck-item.join-down:not(.join-up)::before {
+  border-radius: 1px 1px 0 0;
+}
+.deck-item.join-up:not(.join-down)::before {
+  border-radius: 0 0 1px 1px;
 }
 /* 按钮行的「合并进度条」（deckmerge.mjs）：读时长期间右上角一个小进度（已知 / 总数）；选项弹出层竖排：标题、时长预设一行、强制切分、读取进度。 */
 .deck-tools [data-id='merge'] {

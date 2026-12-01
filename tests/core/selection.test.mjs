@@ -10,7 +10,6 @@ import {
   markTarget,
   pickRange,
   pickAt,
-  pickGroup,
   keepPicked,
   pickedIn,
 } from '../../src/core/selection.mjs';
@@ -179,18 +178,6 @@ test('pickAt: a right-click toggles one id; Shift adds the run from the last pic
   // Shift again over a run that is already picked adds, never removes.
   s = pickAt(order, s.picked, 'b', 'e', true);
   assert.deepEqual(pickedIn(order, s.picked), ['b', 'c', 'd', 'e']);
-});
-
-test('pickGroup: a whole clip is picked, or unpicked when all of it is already picked', () => {
-  let s = { picked: new Set(['a']), anchor: 'a' };
-  s = pickGroup(order, s.picked, ['b', 'c']);
-  assert.deepEqual(pickedIn(order, s.picked), ['a', 'b', 'c']);
-  s = pickGroup(order, s.picked, ['b', 'c']);
-  assert.deepEqual(pickedIn(order, s.picked), ['a'], 'All picked: the click unpicks the clip');
-  s = pickGroup(order, s.picked, ['a', 'b']);
-  assert.deepEqual(pickedIn(order, s.picked), ['a', 'b'], 'Partly picked: the rest is added');
-  const none = pickGroup(order, s.picked, ['x', 'y']);
-  assert.equal(none.picked, s.picked, 'Ids outside the results are ignored');
 });
 
 test('keepPicked: only what is still shown stays picked; the anchor goes with it', () => {

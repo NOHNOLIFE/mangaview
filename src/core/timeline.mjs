@@ -95,6 +95,19 @@ export function snap(tl, book, page, from, to) {
   // 越过的部分至少退 2 × EPS：落在上一段末尾不到 EPS 处会被当作播完那一段（media/sections.mjs clipTick）。
   return fromAxis(own, Math.max(0, toAxis(own, book, page, next.a) - Math.max(next.a - to, 2 * EPS))).t;
 }
+// ---- 相对定位（长按快进 / 快退、横向拖动画面、进度条上的拖动与方向键）：只在眼前这条轴上走，到两端即停，不带到下一条轴上。
+// 末端留 EDGE_PAD 秒：正好定位到末尾会播完这一项（或落到强制切分的下一段）；之后照常播放才越过去。
+export const EDGE_PAD = 0.25;
+// 轴上可定位的位置 u 夹到 [0, L − EDGE_PAD]（L 为轴长，可以是 Infinity）。
+export const within = (u, L) => Math.max(0, Math.min(u, L - EDGE_PAD));
+// 从 u 走 delta 秒的落点：夹在可定位范围内，且不会往反方向挪（u 已在末端留白里时向前仍是 u）。
+export function stepBy(u, delta, L) {
+  const to = within(u + delta, L);
+  return delta > 0 ? Math.max(to, u) : Math.min(to, u);
+}
+// 朝 d 方向（±1）是否已到头。
+export const atEdge = (u, d, L) => (d > 0 ? u >= L - EDGE_PAD - 1e-6 : u <= 1e-6);
+
 // 相邻 span 之间的分隔：[{u, file}]，file 为真表示前后是不同的文件（画得更明显）。
 export function seps(tl) {
   const out = [],

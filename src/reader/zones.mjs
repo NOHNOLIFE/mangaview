@@ -4,7 +4,7 @@ import { extend } from '../core/lang.mjs';
 import { main, make } from '../ui/dom.mjs';
 import { view, select, neighbors } from './session.mjs';
 import { BAR_H } from './limits.mjs';
-import { virtMark } from '../ui/virtmark.mjs';
+import { virtMark, bookName } from '../ui/virtmark.mjs';
 import { isVirtual } from '../core/virtual.mjs';
 extend({
   zoneEnd: ['The end', '已看完', '読了', '다 읽음'],
@@ -50,7 +50,9 @@ function zone(el, book, which) {
     btn.dataset.book = b.id;
     btn.style.width = COVER_W + 'px';
     btn.setAttribute('aria-label', d && nth === 1 ? fmt(d < 0 ? 'zonePrev' : 'zoneNext', { name }) : name);
-    pic.append(make('span', '', name)); // 没有封面图（文字封面、还没生成）时显示
+    const plain = make('span'); // 没有封面图（文字封面、还没生成）时显示
+    bookName(plain, name, isVirtual(b));
+    pic.append(plain);
     ctx.coverBg?.(pic, b);
     if (isVirtual(b)) pic.append(virtMark('virt-corner'));
     btn.append(pic);

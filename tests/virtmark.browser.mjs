@@ -199,7 +199,7 @@ await browserTest(
     await wait(() => js('!shelfOverview.open'), 'closed');
     await js(`document.querySelector('#bar [data-act="shelfmarks"]').click()`);
 
-    // ---- 播放器面板的播放列表：虚拟书的书名小标题前有标识，它的项左侧一道 --virt 细线。
+    // ---- 播放器面板的播放列表：虚拟书的书名小标题前有标识、书名是 --virt 色，它的项的类型图标同色；行的左侧不画线。
     await js(
       `window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:540px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);const b=[...mvCtx.books.values()].find(x=>x.title==='Src A');mvCtx.media.queue.play({book:b,page:b.pages.find(p=>p.name==='a.wav')});`,
     );
@@ -208,8 +208,8 @@ await browserTest(
     await wait(() => deck('return D.querySelectorAll(".deck-group").length===2'), 'both book headings');
     await settled();
     const list =
-      await deck(`const heads=[...D.querySelectorAll('.deck-group')].map(g=>{const m=g.querySelector('.deck-virt');return [g.textContent,W.getComputedStyle(m).display!=='none',W.getComputedStyle(m).color];});
-      const items=[...D.querySelectorAll('.deck-item')].map(r=>[r.item.book.title,r.classList.contains('virt'),W.getComputedStyle(r).boxShadow]);return {heads,items};`);
+      await deck(`const heads=[...D.querySelectorAll('.deck-group')].map(g=>{const m=g.querySelector('.deck-virt');return [g.textContent,W.getComputedStyle(m).display!=='none',W.getComputedStyle(m).color,W.getComputedStyle(g.children[1]).color];});
+      const items=[...D.querySelectorAll('.deck-item')].map(r=>[r.item.book.title,r.classList.contains('virt'),r.classList.contains('current'),W.getComputedStyle(r.querySelector('.deck-mk>.i')).color,W.getComputedStyle(r).boxShadow]);return {heads,items};`);
     assert.deepEqual(
       list.heads.map((x) => x.slice(0, 2)),
       [
@@ -220,12 +220,17 @@ await browserTest(
     );
     assert.equal(list.heads[1][2], VIRT, 'in the --virt colour');
     assert.deepEqual(
-      list.items.map((x) => [x[0], x[1], x[2].includes(VIRT)]).sort(),
+      list.heads.map((x) => x[3] === VIRT),
+      [false, true],
+      'and so is its name',
+    );
+    assert.deepEqual(
+      list.items.map((x) => [x[0], x[1], x[2], x[3] === VIRT, x[4].includes(VIRT)]).sort(),
       [
-        ['Mix', true, true],
-        ['Src A', false, false],
+        ['Mix', true, false, true, false],
+        ['Src A', false, true, false, false],
       ],
-      'Items of the virtual book have the --virt line, others do not',
+      'Items of the virtual book have the --virt type icon and no line; the current track has its own outline',
     );
     await js('view.destroy();box.remove()');
 

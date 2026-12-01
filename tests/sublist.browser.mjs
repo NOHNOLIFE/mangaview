@@ -233,7 +233,7 @@ await browserTest(
     );
     // 左键在字幕文字上横向拖动：快进 / 快退（不跳字幕、不打开列表）。
     texts = await drag(40, { button: 'left' });
-    assert.deepEqual([...new Set(texts)], ['+0:02 → 0:02'], 'Left drag on the cue seeks: ' + JSON.stringify(texts));
+    assert.deepEqual([...new Set(texts)], ['0:02'], 'Left drag on the cue seeks: ' + JSON.stringify(texts));
     await at(CLIP, 2);
     await delay(250);
     assert.deepEqual([await paused(CLIP), await js('state()')], [true, null], 'Seeking is not a click');

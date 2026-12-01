@@ -20,7 +20,7 @@ import { ratingOf, rateText, rateColor, tagsOf, KIND_LABEL } from './criteria.mj
 import { COVER_RATIO } from './bookcover.mjs';
 import { readRatio } from '../reader/session.mjs';
 import { extend } from '../core/lang.mjs';
-import { virtMark } from '../ui/virtmark.mjs';
+import { virtMark, bookName } from '../ui/virtmark.mjs';
 import { isVirtual } from '../core/virtual.mjs';
 
 extend({
@@ -117,9 +117,11 @@ export function install(ctx) {
     cover.style.width = Math.round(Math.min(INNER, h / ratio)) + 'px'; // 封面区与封面同比例，图贴满、两侧不留黑边
     cover.classList.remove('has-cover');
     cover.style.removeProperty('--cover');
-    cover.replaceChildren(make('span', '', title(book))); // 没有封面图时显示书名
+    const plain = make('span'); // 没有封面图时显示书名
+    bookName(plain, title(book), isVirtual(book));
+    cover.replaceChildren(plain);
     ctx.coverBg(cover, book);
-    name.textContent = title(book);
+    bookName(name, title(book), isVirtual(book));
     virt.hidden = !isVirtual(book);
     if (!virt.hidden) virt.lastChild.textContent = fmt('bpVirtual', { n: originCount(book) });
     fill.style.width = Math.round(p * 100) + '%';

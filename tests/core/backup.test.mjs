@@ -84,7 +84,7 @@ test('导入校验：格式、版本、书目的结构；通过后书带上标�
   assert.deepEqual(data.books[0].sources, [{ key: '' }]);
 });
 test('虚拟书随备份导出与导入：引用原样保留，引用不全的页跳过', async () => {
-  const page = { name: 'v1', file: '1.png', ref: { book: 'A', page: '1.png' }, clip: 'c1', a: 2.5 };
+  const page = { name: 'v1', file: '1.png', ref: { book: 'A', page: '1.png' }, a: 2.5 };
   const v = { id: 'v', virtual: true, sources: [], ordered: 'manual', order: ['v1'], pages: [page, { name: 'x' }] };
   const out = JSON.parse(JSON.stringify(strip(v)));
   assert.deepEqual(out.pages[0], page);

@@ -112,7 +112,12 @@ await browserTest(
       'media mode folds: ' + (await groups()).join(' | '),
     );
     await js("mvCtx.transport.setMode('mixed')");
-    await wait(async () => (await groups()).length === 5, 'back to a group per book');
+    await wait(
+      async () =>
+        (await groups()).length === 5 &&
+        !(await js('document.querySelector("#shelfmarks .bm-fold,#shelfmarks .sm-folds")')),
+      'back to a group per book',
+    );
     assert.equal(await js('document.querySelectorAll("#shelfmarks .bm-fold,#shelfmarks .sm-folds").length'), 0);
 
     // ==== 2. 全屏书架书签：同一套规则，跨书的折叠块独立成组、没有书名小标题 ====

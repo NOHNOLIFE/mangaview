@@ -9,7 +9,7 @@ import { extend } from '../core/lang.mjs';
 import { summarize, freshTitle } from '../core/range.mjs';
 import { clock } from '../core/model.mjs';
 import { modal, onClosed, backdropClose } from '../ui/dialog.mjs';
-import { virtMark } from '../ui/virtmark.mjs';
+import { virtMark, bookName } from '../ui/virtmark.mjs';
 import { say, icon, make, setLabel } from '../ui/dom.mjs';
 
 extend({
@@ -62,10 +62,11 @@ export function install(ctx) {
     }
     return parts.join(' · ');
   }
-  function row(id, label, { cover, count } = {}) {
+  function row(id, label, { cover, count, virtual = false } = {}) {
     const el = make('div', 'at-item'),
       face = make('span', 'at-cover'),
-      name = make('span', 'at-name', label);
+      name = make('span', 'at-name');
+    bookName(name, label, virtual);
     el.id = 'at-opt-' + id;
     el.setAttribute('role', 'option');
     el.dataset.id = id;
@@ -88,7 +89,7 @@ export function install(ctx) {
     rows.push(fresh);
     st.input = input;
     for (const v of books()) {
-      const r = row(v.id, ctx.title(v), { count: fmt('addToPages', { n: v.pages.length }) });
+      const r = row(v.id, ctx.title(v), { count: fmt('addToPages', { n: v.pages.length }), virtual: true });
       ctx
         .bookCover(v)
         .then((url) => {

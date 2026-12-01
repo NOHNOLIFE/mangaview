@@ -419,24 +419,33 @@
   width: 14px;
   height: 14px;
 }
-/* 虚拟书里每个片段的首页的片段标记（--virt）；右键点它即点选整个片段。 */
-.ov-clip {
+/* 虚拟书格子左上角的「在原书中显示」（overview-pages.mjs）：只在选中 / 悬停的格子或键盘聚焦时显示，绝对定位、不挤动内容。 */
+.ov-item > .ov-origin {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   top: 6px;
   left: 6px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(10, 10, 12, 0.88);
+  color: var(--virt);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+}
+.ov-item > .ov-origin .i {
+  width: 18px;
+  height: 18px;
+}
+.ov-item > .ov-origin:hover {
   background: var(--virt);
   color: #1d1230;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
-.ov-clip .i {
-  width: 15px;
-  height: 15px;
+.ov-item.sel > .ov-origin,
+.ov-item > .ov-origin:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 /* 前置标记（ctx.range.front()）：对应页的格子左缘一道「[」，只读。 */
 .ov-item.front::after {

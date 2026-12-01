@@ -17,6 +17,8 @@
 //   只有视频全屏（{page: true}）时在页内显示。
 // - 视频全屏期间（S.full，fullscreen.mjs）当前曲目不在正文里时（别的书里、没滚到的），lift(p) 把它的页节点临时挂到阅读区里
 //   （铺满窗口显示），unlift(p) 取下（媒体元素先回停放处）；该页回到正文时 host 一并接手。playerOf(页节点) 找节点对应的播放器（含这种情况）。
+import { artBook } from './art.mjs';
+
 export function install(ctx, S) {
   const { main, make } = ctx,
     { players } = S;
@@ -86,7 +88,7 @@ export function install(ctx, S) {
     players.set(node, p);
     node._dispose = () => letGo(p);
     seat(p);
-    if (p.art) ctx.coverBg(p.art, p.book); // 停放期间封面可能换了（'cover' 事件只更新文档里的）
+    if (p.art) ctx.coverBg(p.art, artBook(p.book, p.page)); // 停放期间封面可能换了（'cover' 事件只更新文档里的）
     S.render(p);
   }
   // 正文回收当前曲目的页：媒体元素先移到停放处（仍在文档里，不中断），页的内容收进不在文档里的节点。

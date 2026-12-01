@@ -258,6 +258,7 @@ export function install(ctx) {
   ctx.on('select', (book) => {
     refresh.hidden = isVirtual(book);
     virt.hidden = !isVirtual(book);
+    $('bookTitle').classList.toggle('virt-name', isVirtual(book));
   });
   toggle(ctx, { id: 'edgeTop', group: 'edge', label: 'tbEdgeTop' });
 }

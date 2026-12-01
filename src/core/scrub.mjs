@@ -28,5 +28,3 @@ export function offset(dx, width, d, prev = null) {
   if (prev != null && Math.sign(prev) === sign && Math.abs(raw - prev) < 0.5 + HYSTERESIS) return prev;
   return Math.round(raw);
 }
-// 目标时间：起点 t0 加偏移，夹在 0 到时长之间。
-export const target = (t0, off, d) => Math.min(d, Math.max(0, t0 + off));

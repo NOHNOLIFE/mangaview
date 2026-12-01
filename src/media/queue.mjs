@@ -2,7 +2,7 @@
 // - 列表：有序的项（书 + 文件，可以跨多本书），一个窗口一份，只在内存里（临时列表）。只收视频、音频，记为播不了的不显示、不接续。
 // - 替换（列表换成某本书的全部可播放视频、音频，按页序）：以任何方式开始播放一个不在列表里的文件（ensure：driver.mjs 在阅读区点击、
 //   文件栏的播放键、空格，play 一个不在列表里的项）；跨书接续或切换进入一本不在列表里的书；载入收藏列表（换成收藏的内容）。
-//   开始播放已在列表里的文件、切换循环范围、过滤、暂停 / 继续、列表内切换都不改列表；自动滚动、自动播放播放的媒体不读写列表。
+//   开始播放已在列表里的文件、切换循环范围、过滤、暂停 / 继续、列表内切换都不改列表；自动滚动播放的媒体不读写列表，自动播放的视频只在播完接续时并入（不在列表里就换成它所在的书）。
 // - 追加：addBook(书) 把这本书可播放的视频、音频按页序接到列表末尾，已在列表里的不重复；不播放、不改变当前曲目。
 // - 移除：remove(项) 从列表删掉它；移除的是当前曲目时切到它后面最近的可接续项（后面没有时从头找；保持播放或暂停），
 //   没有可接续项时停止播放并取消当前曲目（文件栏回到阅读焦点所在的页）。
@@ -17,7 +17,7 @@
 //   改为循环当前合并段：接着段内的下一项，段尾回到段首，merge.mjs S.mergeNext）；列表播完末项回到第一项；
 //   跨书在列表播完后取阅读列表（ctx.readingList，与上一本 / 下一本一致）里末项所在书的下一本有可接续媒体的书（最后一本之后回到第一本）：
 //   它的项已在列表里时跳到列表里它的第一个可接续项，列表不变；否则列表换成那本书。下一项从头（带时间范围的从范围的起点）播放，
-//   画面留在原来的显示位置，正文不滚动、不跳转；下一项不在正文里时播放器不经正文建出、停放（track.mjs）。窗口转入后台时照常接续。
+//   画面留在原来的显示位置；原曲目正在眼前时正文跟到下一项（follow.mjs），否则不滚动、不跳转；下一项不在正文里时播放器不经正文建出、停放（track.mjs）。窗口转入后台时照常接续。
 // - 上一个 / 下一个（step）：在列表里按顺序移动、跳过被过滤的项，保持播放或暂停，从头（带时间范围的从范围的起点）开始。在列表两端：单文件、列表范围首尾相接；
 //   跨书范围进入阅读列表里首项所在书的上一本（它的最后一个可接续项）/ 末项所在书的下一本（第一个），已在列表里就不替换（同接续）。
 //   当前曲目不在列表里（如自动滚动播放的）时先把列表换成它所在的书。
@@ -42,7 +42,7 @@
 // - arrangeBooks('nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'shelf')、arrangeFiles('nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'pages')：
 //   整理顺序（见上）。以上都返回是否改了顺序（arrangeBooks / arrangeFiles 返回 Promise：按时间的先读盘）。
 // - clear()：空白列表（见上），返回是否有变化。
-// - locate(item?)：正文跳到该项（默认当前曲目）所在的页并居中、落焦，必要时切书；不播放、不改变当前曲目。
+// - locate(item?)：正文跳到该项（默认当前曲目）所在的页并居中、落焦，必要时切书；不播放、不改变当前曲目。界面的「定位」经 ctx.media.follow.locate（播放器模式里先退出）。
 // - scope / setScope(v)、types / setTypes(数组)、marked / setMarked(b)：读写偏好；filtering() 有没有过滤生效（类型或只含书签）。
 // - favorites：收藏列表的接口（queuefav.mjs 文件开头）。
 // 事件：ctx.emit('queue', key)：'list' 列表的内容、顺序或项的状态变了（替换、追加、移除、整理顺序、清空、过滤变化、列表里的书的书签或页变化、书被删除）；
@@ -179,10 +179,12 @@ export function install(ctx, S) {
       times.set(page, time);
       if (p.state === 'ready' && Math.abs(p.el.currentTime - time) > 0.01) selfSeek(p, time);
     }
+    const from = S.track;
     p.by = 'user';
     p.hop = hop;
     p.done = false;
     S.select(p, 'switch', { stay: true });
+    if (S.track === p && from !== p) S.trail(from); // 换了曲目：原曲目正在眼前、正文停稳时，正文跟到新曲目（follow.mjs）
     if (play) start(p);
     else if (S.track === p && p.state === 'ready' && !p.el.paused) S.pause(p);
     return p;
@@ -254,6 +256,7 @@ export function install(ctx, S) {
     const p = S.track,
       r = plan(d);
     if (!p || !r) return;
+    S.touch(p); // 明确的切换：原曲目在眼前就跟过去，不等正文停稳（follow.mjs）
     const play = on(p);
     if (r.items !== Q.items) setItems(r.items, true);
     if (r.type === 'item') go(r.i, play);

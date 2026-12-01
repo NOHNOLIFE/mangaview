@@ -38,7 +38,7 @@ await browserTest(
     await wait(() => js(`!!rowOf('z10.wav')`), 'rows');
     assert.deepEqual(
       await js(
-        `[[...bq('.deck-tools-end').querySelectorAll('[data-id]')].map(b=>b.dataset.id),bq('[data-id="sortBooks"]').disabled,bq('[data-id="sortFiles"]').disabled,bq('[data-id="sortBooks"]').getAttribute('aria-label'),bq('[data-id="sortFiles"]').getAttribute('aria-label')]`,
+        `[[...bq('.deck-listtools').querySelectorAll('[data-id]')].map(b=>b.dataset.id),bq('[data-id="sortBooks"]').disabled,bq('[data-id="sortFiles"]').disabled,bq('[data-id="sortBooks"]').getAttribute('aria-label'),bq('[data-id="sortFiles"]').getAttribute('aria-label')]`,
       ),
       [['filter', 'sortBooks', 'sortFiles', 'fav'], true, false, 'Arrange the books', 'Arrange the files'],
       'Two arrange buttons right of the filter; books need two books',
@@ -213,7 +213,7 @@ await browserTest(
     await wait(() => js(`names()==='z2.wav z1.wav a1.wav'`), 'one run per book');
     assert.deepEqual(
       await js(
-        `[Q().favorites.current().modified,bq('.deck-tools-end [data-id="fav"]').classList.contains('modified'),track()]`,
+        `[Q().favorites.current().modified,bq('.deck-listtools [data-id="fav"]').classList.contains('modified'),track()]`,
       ),
       [true, true, 'z2.wav'],
       'Arranging marks the saved list modified',
@@ -221,7 +221,7 @@ await browserTest(
 
     // ---- 空白列表（收藏菜单头部的中间一个）：不确认；清空列表、停止并取消当前曲目、脱离当前收藏；之后置灰。
     await js(`window.asked=0;window.confirm=()=>{asked++;return true;}`);
-    await js(`bq('.deck-tools-end [data-id="fav"]').click()`);
+    await js(`bq('.deck-listtools [data-id="fav"]').click()`);
     await wait(() => js(`!!box.querySelector('.deck-menu:popover-open')`), 'the menu');
     assert.deepEqual(await js(`[bq('.pp-blank').getAttribute('aria-label'),bq('.pp-blank').disabled]`), [
       'Blank list (empty the play list)',
@@ -238,7 +238,7 @@ await browserTest(
     );
     await js(`box.querySelector('.deck-menu').hidePopover()`);
 
-    // ---- 「全部隐藏」：右组搬到列表这一栏的底部一行；按钮行只剩中组（仍居中）。
+    // ---- 「全部隐藏」：标题行右端的列表组搬到列表这一栏的底部一行。
     await js(
       `(()=>{const b=bookOf('Zed');Q().play({book:b,page:b.pages.find(p=>p.name==='z1.wav')});Q().addBook(bookOf('Alpha'));})()`,
     );
@@ -247,10 +247,10 @@ await browserTest(
       await js(`bq('.deck-pin').click()`);
     assert.deepEqual(
       await js(
-        `[bq('.deck-pin').dataset.value,!!bq('.deck-side-foot > .deck-tools-end'),!!bq('.deck-tools [data-id="filter"]'),bq('.deck').classList.contains('end-in-side')]`,
+        `[bq('.deck-pin').dataset.value,!!bq('.deck-side-foot > .deck-listtools'),!!bq('.deck-head [data-id="filter"]'),bq('.deck').classList.contains('end-in-side')]`,
       ),
       ['none', true, false, true],
-      'The right group sits at the bottom of the list',
+      'The list group sits at the bottom of the list',
     );
     const geo = () =>
       js(`(async()=>{await frame();await frame();const st=s=>getComputedStyle(bq(s)),R=s=>(r=>[r.left-8,r.top-8,r.width,r.height].map(Math.round))(bq(s).getBoundingClientRect());
@@ -306,16 +306,16 @@ await browserTest(
       [false, true],
       'The pin at the right end of the controls is reachable',
     );
-    // 切回「底部固定」：右组回到按钮行右端。
+    // 切回「底部固定」：列表组回到标题行右端。
     await js(`bq('.deck-pin').click()`);
     assert.deepEqual(
       await js(
-        `[bq('.deck-pin').dataset.value,!!bq('.deck-tools > .deck-tools-end [data-id="filter"]'),getComputedStyle(bq('.deck-side-foot')).display,bq('.deck').classList.contains('end-in-side')]`,
+        `[bq('.deck-pin').dataset.value,!!bq('.deck-head > .deck-listtools [data-id="filter"]'),getComputedStyle(bq('.deck-side-foot')).display,bq('.deck').classList.contains('end-in-side')]`,
       ),
       ['bar', true, 'none', false],
-      'Back in the button row',
+      'Back in the title row',
     );
     await js('view.destroy();box.remove()');
-    return 'player list: arrange the books (title ascending / descending, folder time read first, shelf order; one run per book; disabled for one book) and the files (within each book: names, modified time read first, order in the book) from hover pops with icons, top / bottom on rows (within the book) and on book headings (the whole run), greyed at the ends, rows reused and no scroll jump, the track plays on, a saved list turns modified; blank list without confirming; with all hidden the right group sits at the bottom of the list and the controls and the list do not fight for the pointer';
+    return 'player list: arrange the books (title ascending / descending, folder time read first, shelf order; one run per book; disabled for one book) and the files (within each book: names, modified time read first, order in the book) from hover pops with icons, top / bottom on rows (within the book) and on book headings (the whole run), greyed at the ends, rows reused and no scroll jump, the track plays on, a saved list turns modified; blank list without confirming; with all hidden the list group sits at the bottom of the list and the controls and the list do not fight for the pointer';
   },
 );

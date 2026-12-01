@@ -133,7 +133,7 @@ try {
     [1, true],
     'Nothing to jump to, not a click',
   );
-  assert.deepEqual(await cueDrag(40, { button: 'left' }), ['+0:02 → 0:03'], 'Left drag on the subtitle seeks');
+  assert.deepEqual(await cueDrag(40, { button: 'left' }), ['0:03'], 'Left drag on the subtitle seeks');
   await at(CLIP, 3);
   assert.equal(await paused(CLIP), true, 'Seeking is not a click');
   await js(`elOf('${CLIP}').currentTime=1`);
@@ -154,7 +154,7 @@ try {
     await mouse('mouseMoved', ...B(x, 151));
     await js('frame()');
   }
-  assert.deepEqual([await js('hudOf(box)'), await js('mainHud().hidden')], ['+0:02 → 0:02', true], 'Hint in the panel');
+  assert.deepEqual([await js('hudOf(box)'), await js('mainHud().hidden')], ['0:02', true], 'Hint in the panel');
   const look = (sel) =>
     js(`(()=>{const h=${sel},c=getComputedStyle(h),i=getComputedStyle(h.querySelector('.i')),f=parseFloat(c.fontSize),px=v=>Math.round(parseFloat(v)/f*100)/100;
       return {border:c.borderTopWidth+' '+c.borderTopStyle+' '+c.borderTopColor,bg:c.backgroundColor,shadow:c.boxShadow,weight:c.fontWeight,radius:px(c.borderTopLeftRadius),
@@ -167,7 +167,7 @@ try {
       return {mid:Math.abs((r.left+r.right)/2-(s.left+s.right)/2)<1,top:Math.round((r.top-s.top)/s.height*100),inside:r.left>=s.left&&r.right<=s.right&&r.top>=s.top&&r.bottom<=s.bottom,font:parseFloat(getComputedStyle(h).fontSize)};})()`);
   assert.deepEqual(
     await place(),
-    { mid: true, top: 18, inside: true, font: 14 },
+    { mid: true, top: 18, inside: true, font: 14.4 },
     'Upper middle of the content, full size',
   );
   await shot('deckstage-hud');
@@ -195,7 +195,7 @@ try {
   await mouse('mousePressed', ...B(60, 100));
   for (let x = 60; x <= 140; x += 20) await mouse('mouseMoved', ...B(x, 101));
   await wait(() => js('hudOf(box)!==null'), 'hint in the small panel');
-  assert.deepEqual(await place(), { mid: true, top: 18, inside: true, font: 11 }, 'Scaled down with the content');
+  assert.deepEqual(await place(), { mid: true, top: 18, inside: true, font: 12 }, 'Scaled down with the content');
   assert.deepEqual(await look(deckHud), mainLook, 'Same proportions');
   await shot('deckstage-hud-small');
   await key('Escape', 'Escape', 27);
@@ -209,7 +209,7 @@ try {
   await js(`box.querySelector('.deck-time .mv-step[data-d="1"]').click()`);
   assert.deepEqual(
     [await js('hudOf(box)'), await js('mainHud().hidden')],
-    ['+0:02 → 0:04', true],
+    ['0:04', true],
     'Time buttons hint in the panel',
   );
   await at(CLIP, 4);
@@ -235,6 +235,7 @@ try {
   await js(`mvCtx.media.setVolume(0.5)`);
   const wheel = (deltaY) =>
     cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 8 + 240, y: 8 + 150, deltaX: 0, deltaY });
+  await wait(() => js('!mvCtx.motion.sliding'), 'the reader is at rest'); // 面板装在容器里（不是播放器模式）：换曲目时正文可能正跟过去
   const scrolled = await js('reader.scrollTop');
   await wheel(100);
   await wait(() => js(`Math.abs(mvCtx.media.volume-0.45)<1e-6`), 'wheel down: -5%');

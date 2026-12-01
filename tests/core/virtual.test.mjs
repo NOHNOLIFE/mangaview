@@ -16,7 +16,6 @@ import {
   removePages,
   referring,
   dropOrigin,
-  clips,
   lostNames,
   dropSlot,
   movesPages,
@@ -67,15 +66,13 @@ test('isVirtual and origin resolve references into non-virtual books only', () =
   assert.equal(origin(A.pages[0]), null, 'A page without a reference has no origin');
 });
 
-test('makePages: a clip shares one clip id, names are unique, taking from a virtual book follows its references', () => {
+test('makePages: names are unique, taking from a virtual book follows its references', () => {
   const pages = makePages([ref('A', '1.png'), ref('A', '1.png'), ref('B', 'x.png')]);
   assert.equal(pages.length, 3);
   assert.equal(new Set(names(pages)).size, 3, 'The same page twice gives two pages');
-  assert.equal(new Set(pages.map((p) => p.clip)).size, 1);
   const v = vbook(pages);
   const again = makePages([{ book: v, page: pages[2] }]);
   assert.deepEqual(again[0].ref, { book: 'B', page: 'x.png' }, 'Resolved to the original page');
-  assert.notEqual(again[0].clip, pages[2].clip);
   assert.deepEqual(
     makePages([{ book: v, page: { ...pages[0], ref: { book: 'A', page: 'gone' } } }]),
     [],
@@ -213,26 +210,6 @@ test('dropOrigin removes the pages that came from a deleted book from every virt
   assert.equal(fullOf(v2).length, 0);
   assert.equal(v3.pages.length, 1);
   assert.deepEqual(dropOrigin([v1, v2, v3], 'B'), []);
-});
-
-test('clips: runs of adjacent pages with the same clip id; pages without one are no clip', () => {
-  const pages = [{ clip: 'x' }, { clip: 'x' }, { clip: 'y' }, {}, { clip: 'x' }, { clip: 'x' }, { clip: 'x' }];
-  assert.deepEqual(clips(pages), [
-    { from: 0, to: 1, clip: 'x' },
-    { from: 2, to: 2, clip: 'y' },
-    { from: 4, to: 6, clip: 'x' },
-  ]);
-  assert.deepEqual(clips([]), []);
-  const v = vbook(makePages([ref('A', '1.png'), ref('A', '2.png')]));
-  v.pages.push(...makePages([ref('B', 'x.png')]));
-  assert.deepEqual(
-    clips(v.pages).map((c) => [c.from, c.to]),
-    [
-      [0, 1],
-      [2, 2],
-    ],
-    'One add is one clip',
-  );
 });
 
 test('lostNames: the names of the pages that cannot be shown', () => {

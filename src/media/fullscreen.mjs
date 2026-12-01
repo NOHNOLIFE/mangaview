@@ -2,6 +2,7 @@
 // 该视频成为选中媒体、画面在页内，在正文里居中（窗口尺寸变化时仍在虚拟列表的可见范围里；不在正文里的——别的书里的——
 // 临时挂到阅读区里，stage.mjs lift），并铺满窗口居中显示（.mv-full：不受正文里的宽度上限影响，盖住其他页），其余照常：鼠标到底缘弹出文件栏和总控栏，
 // 快捷键、字幕照常；全屏期间滚轮不滚动正文，退出后回到进入前的阅读位置。
+// 退出时：进入全屏时这个视频正在眼前、期间换过曲目的，正文落到当前曲目所在的页（follow.mjs 的 S.leftFull），否则回到进入前的阅读位置。
 // 全屏跟随当前曲目（follow，track.mjs 换曲目时调用）：全屏期间当前曲目换了（播完接续、上一个 / 下一个、列表点选），新曲目是视频时
 // 全屏画面换成它（不重新请求页面全屏，退出时仍回到最初进入前的位置），是音频（或没有曲目、播不了）时退出全屏。
 import { extend } from '../core/lang.mjs';
@@ -15,12 +16,15 @@ export function install(ctx, S) {
   // ---- 视频全屏：页面全屏，该视频铺满窗口（.mv-full，样式在 shell.css），总控栏与文件栏照常从底缘弹出。
   // own：全屏是这里请求的（退出视频全屏时一并退出）；进入前已在全屏（工具栏的全屏按钮）时只铺满、不改变页面的全屏。
   let own = false,
-    back = null;
+    back = null,
+    first = null; // 进入全屏时正在眼前的那个视频（不在眼前为 null）：退出时见 follow.mjs 的 S.leftFull
   function fullscreen(p) {
     if (S.full === p) return leaveFull();
     if (ctx.deck?.on) return; // 播放器模式盖住了阅读区，不进入视频全屏
-    if (S.full) drop();
+    const was = !!S.full;
+    if (was) drop();
     if (p.kind !== 'video' || p.state === 'failed') return;
+    if (!was) first = S.inFront(p) ? p : null;
     back = ctx.view.anchor();
     S.select(p, 'press', { page: true }); // 全屏的视频即选中媒体（不压暗、没有大播放键），画面在页内
     enter(p);
@@ -57,7 +61,10 @@ export function install(ctx, S) {
     drop();
     if (own && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     own = false;
-    restore();
+    const f = first;
+    first = null;
+    if (S.leftFull(f)) back = null;
+    else restore();
     changedFull();
   }
   function drop() {

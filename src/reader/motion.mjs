@@ -10,6 +10,8 @@
 // - 正文重排的校正（view.mjs layout 把位置校正到 correctedTop：图片解码、媒体读到尺寸后）不算打断：位置随之平移，目标按页内位置重算；
 //   只有别处写位置（用户的滚轮、拖动、滚动条，其他模块的直接定位）才算打断。here(now) → {y, moves}：moves 是打断计数（用户的滚动，
 //   以及别的 owner 的写入），推进方比较前后两次的值判断"被别人挪过"。
+// - 停稳了多久 calm(owner, now) → 毫秒：除 owner 自己的运动之外，位置已经这么久没动过（用户的滚动、别处的直接定位记作 'user'，
+//   其余按各自的 owner 记）；用户滚动的时刻在正文的 scroll 事件里记下（不读布局、不改这里的状态）。
 // - 缩略图栏在起跳时直接定位到目标处（view.goal），运动期间不逐帧跟随，到位后再跟随。
 // - 直接到位（不做动画）：instant（跨书之后的定位）、系统设了减少动态效果、窗口在后台（没有动画帧；随后立即重画，播放器照常挂上）、
 //   单文件模式（沿用翻页）、不到 1 像素；跨书（刚切了书，'select' 事件还没到：调用方切书后同一任务里定位，如书签的跨书跳转）。
@@ -29,6 +31,7 @@ export function motion(ctx) {
     book = null,
     writer = null, // 上次写入的 owner
     moves = 0,
+    stirred = new Map(), // 发起方 → 它上次挪动位置的时刻（用户的滚动与别处的直接定位记作 'user'）
     slide = null, // {goal, end, y, focus, owner, done, cancel}
     frame = 0;
   const H = () => main.clientHeight;
@@ -67,6 +70,7 @@ export function motion(ctx) {
     pos = clampTop(y);
     view.top = pos;
     seen = view.top;
+    stirred.set(owner, performance.now());
   }
   // 目标的视窗顶部：按页内位置重算（重排后跟着内容走），书尾的目标始终是书尾。
   const yOf = (s) => (s.end ? view.max : clampTop(point(view.panes[0].starts, s.goal) - H() / 2));
@@ -122,6 +126,12 @@ export function motion(ctx) {
     here() {
       sync();
       return { y: pos, moves };
+    },
+    // 除 owner 自己的运动之外，位置已经多久没动过（毫秒；从没动过为 Infinity）。
+    calm(owner, now = performance.now()) {
+      let last = -Infinity;
+      for (const [who, at] of stirred) if (who !== owner && at > last) last = at;
+      return now - last;
     },
     cruise(y, now = performance.now(), owner = 'cruise') {
       sync();
@@ -201,6 +211,17 @@ export function motion(ctx) {
     view.paint();
     quit();
   });
+  // 用户的滚动记下时刻（calm 用）：既不是运动器自己写入的回声（与写入后读回的 seen 相同），也不是重排的校正（correctedTop）。
+  // 位置取正文视图在同一个事件里先读好的 previousTop（view.mjs 的监听先登记），这里不读布局、不改运动器的状态。
+  main.addEventListener(
+    'scroll',
+    () => {
+      const top = view.previousTop;
+      if (seen == null || top == null || Math.abs(top - seen) <= 0.5 || Math.abs(top - view.correctedTop) < 0.5) return;
+      stirred.set('user', performance.now());
+    },
+    { passive: true },
+  );
   ctx.on('select', () => sync()); // 记下当前书（切书后的第一次跳转不做动画）、停下切书前的滑动
   return M;
 }

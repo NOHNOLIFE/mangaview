@@ -110,6 +110,24 @@ try {
   );
   await wait(() => js(`!document.fullscreenElement`), 'page fullscreen left');
   await wait(() => js(`Math.abs(reader.scrollTop-${top0})<2`), 'back at the reading position');
+  // 进入全屏时视频正在眼前：期间换了曲目，退出后正文落到当前曲目所在的页（follow.mjs）。
+  assert.ok(await js(`toPage('02 clip.webm')`));
+  await js(`mvCtx.media.queue.play({book:mvCtx.current,page:mvCtx.current.pages[1]})`);
+  await playing('02 clip.webm');
+  await js(`mvCtx.media.fullscreen(P('02 clip.webm'))`);
+  await wait(() => js(`full()===node('02 clip.webm')`), 'fullscreen from the page in front');
+  await js(`mvCtx.media.queue.next()`);
+  await wait(() => js(`track()==='04 film.webm'&&full()?.dataset.name==='04 film.webm'`), 'the next video');
+  await js(`mvCtx.media.queue.next()`);
+  await wait(() => js(`track()==='05 song.wav'&&!full()`), 'audio: fullscreen ends again');
+  await wait(
+    () =>
+      js(
+        `(()=>{const n=node('05 song.wav');return !!n&&!mvCtx.motion.sliding&&mvCtx.media.focus()?.page.name==='05 song.wav'&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
+      ),
+    'the reader lands on the current track',
+  );
+  await js(`toPage('01.svg')`); // 之后的全屏从看着别处时进入
   // 别的书里的视频：临时挂到阅读区里铺满显示，不切书；点击它播放 / 暂停（不翻屏）；退出后回到停放处、继续播放。
   await js(`mvCtx.media.queue.play({book:mvCtx.current,page:mvCtx.current.pages[1]})`);
   await playing('02 clip.webm');
@@ -122,7 +140,7 @@ try {
   );
   assert.deepEqual(
     await js(`[bookTitle.textContent,full().parentNode===reader,full().classList.contains('selected'),fsCalls]`),
-    ['Alpha', true, true, 2],
+    ['Alpha', true, true, 3],
     'Shown on top of the reader; the book is not switched',
   );
   await playing('02 other.webm');

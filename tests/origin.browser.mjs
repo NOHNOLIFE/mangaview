@@ -189,20 +189,22 @@ try {
   await wait(
     () =>
       js(
-        '!!box.querySelector(".deck-head [data-id=origin]")&&!box.querySelector(".deck-head [data-id=origin]").hidden',
+        '!!box.querySelector(".deck-tools [data-id=origin]")&&!box.querySelector(".deck-tools [data-id=origin]").hidden',
       ),
     'the player bar shows the button for a virtual page',
   );
   assert.deepEqual(
-    await js('[...box.querySelectorAll(".deck-head [data-id]")].filter(b=>!b.hidden).map(b=>b.dataset.id)'),
+    await js(
+      '[...box.querySelectorAll(".deck-tools .deck-marks [data-id]")].filter(b=>!b.hidden).map(b=>b.dataset.id)',
+    ),
     ['bookmark', 'section', 'origin', 'pin', 'exit'],
   );
   assert.equal(
-    await js('box.querySelector(".deck-head [data-id=origin]").getAttribute("aria-label")'),
+    await js('box.querySelector(".deck-tools [data-id=origin]").getAttribute("aria-label")'),
     'Show in the original book: Src A',
   );
   await goBook('Mix');
-  await js('box.querySelector(".deck-head [data-id=origin]").click()');
+  await js('box.querySelector(".deck-tools [data-id=origin]").click()');
   await wait(() => js('bookTitle.textContent==="Src A"'), 'the player button switches to the original book');
 
   assert.deepEqual(t.errors, [], 'No page errors');

@@ -1,13 +1,14 @@
 // 合并进度条（media/merge.mjs、core/stitch.mjs、media/durations.mjs、media/deckmerge.mjs、decklist.mjs 的细线）：
 // 时长只在合并与播放器面板都开着时读取（进度显示在按钮上），读到后重算；按生效的列表拼段（不强制切分 / 强制切分）；timelineOf 与 seek；
-// 段内接续预备下一项（量出间隔）；循环范围为单文件时循环当前合并段（强制切分时在切点回到段首）；偏好保存与关闭。
+// 段内接续预备下一项（量出间隔）；长按快进 / 快退走合并进度条（跨文件连续、到两端即停、切开的段不带到下一段）；循环范围为单文件时循环当前合并段（强制切分时在切点回到段首）；偏好保存与关闭。
 // 「分钟」在测试里调成 0.5 秒（merge.mjs 的 unit），用几秒的音频验证。独立临时配置 + OPFS 里现场生成的音频。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 
 await browserTest(
   { name: 'merge', media: true, autoplay: true, lang: 'zh-CN', size: '1000,800' },
-  async ({ js, wait, delay, shot, tap, click }) => {
+  async ({ js, wait, delay, shot, tap, click, cdp }) => {
+    const move = (x, y) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     // c1..c6：2、2、1、6、1.5、2.8 秒。
@@ -186,6 +187,97 @@ await browserTest(
     );
     await js(`delete pg('c5.wav').a;delete pg('c5.wav').b;delete pg('c6.wav').a;delete pg('c6.wav').b`);
 
+    // ---- 长按快进 / 快退走合并进度条（按住时间处的按钮）：一串短文件像一个长文件一样连续走过去，到进度条两端停住。
+    // 40「分钟」= 20 秒：六个文件拼成一段 15.3 秒。当前曲目的画面接进面板（与实际的播放器面板一样）。
+    await js(`mvCtx.media.stage.take(view.screen)`);
+    await js(`G().set({force:false,minutes:40});Q().setScope('list');G().seek({book,page:pg('c1.wav')},0)`);
+    await wait(
+      async () => (await js(`track()`)) === 'c1.wav' && (await js(`tl('c1.wav')?.s.length`)) === 6,
+      'one segment',
+    );
+    await wait(() => js('!Q().playing()&&timeOf("c1.wav")<0.05'), 'at the start, paused');
+    const where = () =>
+      js(`(()=>{const p=mvCtx.player.list().find(p=>p.page.name===track()),h=box.querySelector('.deck-stage>.mv-hud');
+        return {track:track(),t:Math.round(mvCtx.player.api.time(p)*100)/100,playing:Q().playing(),rate:p.el.playbackRate,hint:h&&!h.hidden?h.textContent:null};})()`);
+    // 按住 ms 毫秒（hold(d, ms)），期间每 60 毫秒记一次提示里的时间。
+    const hold = async (d, ms) => {
+      const sel = `box.querySelector('.deck-time .mv-step[data-d="${d}"]')`;
+      const at = () => js(`(r=>[r.left+r.width/2,r.top+r.height/2])(${sel}.getBoundingClientRect())`);
+      await move(
+        ...(await js(
+          `(r=>[r.left+r.width/2,r.top+r.height/2])(box.querySelector('.deck-time').getBoundingClientRect())`,
+        )),
+      );
+      await wait(() => js(`${sel}.getBoundingClientRect().width>0`), 'the step buttons');
+      const [x, y] = await at();
+      await move(x, y);
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, x, y });
+      const seen = [],
+        until = Date.now() + ms;
+      let last;
+      do {
+        await delay(60);
+        last = await where();
+        if (last.hint) seen.push(+last.hint.split(':').reduce((a, b) => a * 60 + +b, 0));
+      } while (Date.now() < until);
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, x, y });
+      await delay(400);
+      return { seen, held: last, after: await where() };
+    };
+    const steady = (seen, d) => seen.every((v, i) => !i || (v - seen[i - 1]) * d >= 0);
+    // 约 1 秒走 4 步以上（每步 2 秒起）：越过三处文件分隔进到 c4（轴上 5–11 秒）或更后，不被文件间的分隔挡住。
+    let r = await hold(1, 1050);
+    assert.ok(steady(r.seen, 1), 'The time only grows: ' + r.seen);
+    assert.ok(['c4.wav', 'c5.wav', 'c6.wav'].includes(r.after.track), 'Across three files ' + JSON.stringify(r));
+    assert.ok(r.seen.at(-1) >= 6, 'Well past the third separator ' + r.seen);
+    assert.deepEqual([r.after.playing, r.after.rate], [false, 1], 'Still paused');
+    // 一直按住：停在整条进度条的末端之内（c6 的 2.8 − 0.25 秒），不接到列表开头。
+    r = await hold(1, 2500);
+    assert.ok(steady(r.seen, 1), 'No jump back: ' + r.seen);
+    assert.deepEqual([r.held.track, r.held.hint, r.after.track], ['c6.wav', '0:15', 'c6.wav'], JSON.stringify(r));
+    assert.ok(Math.abs(r.after.t - 2.55) < 0.05, 'Just inside the end ' + JSON.stringify(r.after));
+    // 向左一直按住：回到整条的开头。
+    r = await hold(-1, 2500);
+    assert.ok(steady(r.seen, -1), 'Only backwards: ' + r.seen);
+    assert.deepEqual([r.held.track, r.held.hint, r.after.track], ['c1.wav', '0:00', 'c1.wav'], JSON.stringify(r));
+    assert.ok(r.after.t < 0.05, 'At the very start ' + JSON.stringify(r.after));
+    // 播放中按到末端：按住期间停在那里（不会自己播完接下一项），松开后照常播放。
+    await js(`G().seek({book,page:pg('c6.wav')},0.2);`);
+    await wait(() => js(`track()==='c6.wav'`), 'c6');
+    await js('Q().toggle()');
+    await wait(() => js('Q().playing()'), 'playing');
+    r = await hold(1, 1500);
+    assert.deepEqual(
+      [r.held.track, r.held.rate, r.held.playing],
+      ['c6.wav', 0, true],
+      'Parked at the end ' + JSON.stringify(r.held),
+    );
+    await wait(() => js(`track()==='c1.wav'`), 'released: plays out and goes on');
+    assert.equal(
+      await js(`mvCtx.player.list().find(p=>p.page.name==='c1.wav').el.playbackRate`),
+      1,
+      'The speed is restored',
+    );
+    await js('Q().toggle()');
+    await wait(() => js('!Q().playing()'), 'paused');
+    // 长文件被切开时：快进停在本段末端之内，快退停在本段开头，都不带到相邻的段。
+    await js(`G().set({force:true,minutes:10});G().seek({book,page:pg('c4.wav')},3)`);
+    await wait(
+      async () => (await js(`track()`)) === 'c4.wav' && Math.abs((await js(`timeOf('c4.wav')`)) - 3) < 0.05,
+      'c4 at 3 s',
+    );
+    r = await hold(1, 1200);
+    assert.deepEqual([r.after.track, r.after.playing], ['c4.wav', false], JSON.stringify(r));
+    assert.ok(Math.abs(r.after.t - 4.75) < 0.05, 'Stops inside the segment ' + JSON.stringify(r.after));
+    assert.equal(r.held.hint, '0:05');
+    assert.equal(await js(`G().timelineOf({book,page:pg('c4.wav')}).index`), 1, 'Same segment');
+    await js(`G().seek({book,page:pg('c4.wav')},5.5)`);
+    await wait(async () => Math.abs((await js(`timeOf('c4.wav')`)) - 5.5) < 0.05, 'c4 at 5.5 s');
+    r = await hold(-1, 1200);
+    assert.equal(r.after.track, 'c4.wav');
+    assert.ok(Math.abs(r.after.t - 5) < 0.05, 'Stops at the segment start ' + JSON.stringify(r.after));
+    assert.equal(await js(`G().timelineOf({book,page:pg('c4.wav')}).index`), 2, 'Same segment');
+
     // 关掉：没有合并时间轴，偏好保存为关；按钮恢复。
     await js(`G().set({on:false})`);
     assert.equal(await js(`tl('c6.wav')`), null);
@@ -200,7 +292,7 @@ await browserTest(
     return (
       'merged progress bar: lengths read only while on with the panel open (progress on the button), segments without and with forced cuts, timelineOf / seek across files, the next file prepared (gap ' +
       gap +
-      ' ms), single-file loop loops the segment (and at a forced cut), page time ranges, list lines, saved preferences'
+      ' ms), single-file loop loops the segment (and at a forced cut), holding fast-forward / rewind runs along the merged bar and stops at its ends, page time ranges, list lines, saved preferences'
     );
   },
 );

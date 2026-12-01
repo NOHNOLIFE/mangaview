@@ -21,7 +21,8 @@ export function strip(book) {
 }
 const noHandles = (k, v) =>
   (typeof FileSystemHandle !== 'undefined' && v instanceof FileSystemHandle) || v instanceof Blob ? undefined : v;
-const mv2Keys = () => Object.keys(localStorage).filter((k) => k.startsWith(PREFIX));
+// 'deckLast' 是本机应用窗口关闭时的样子（media/deck.mjs），不是用户数据：不进备份，导入也不动它。
+const mv2Keys = () => Object.keys(localStorage).filter((k) => k.startsWith(PREFIX) && k !== PREFIX + 'deckLast');
 function base64(blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();

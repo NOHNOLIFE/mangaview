@@ -3,7 +3,7 @@
 // 进度条上的书签标记在 marks.mjs（ctx.player.drawMarks）。
 import { extend } from '../core/lang.mjs';
 import { clock } from '../core/model.mjs';
-import { EMPTY, ownLine, length, toAxis, fromAxis } from '../core/timeline.mjs';
+import { EMPTY, ownLine, length, toAxis, fromAxis, within } from '../core/timeline.mjs';
 import { setLabel } from '../ui/dom.mjs';
 import { peek } from './peek.mjs';
 
@@ -40,11 +40,13 @@ export function install(ctx, S) {
     // 定位到轴上的位置 u：在这个播放器的文件里照旧定位；在别的文件里拖动中只移动滑块，commit 时切过去。
     function aim(p, u, commit) {
       const tl = lineFor(parts, p),
-        r = fromAxis(tl, u);
+        // 合并进度条：拖到最右端停在这一段之内（正好落在末尾会跳到下一段，core/timeline.mjs within）。
+        r = fromAxis(tl, parts.line?.(p) ? within(u, length(tl)) : u);
       if (!r) return;
       if (r.span.page === p.page && r.span.book === p.book) {
         away = null;
         parts.hold = null;
+        S.touch(p); // 对着它明确操作（follow.mjs）
         return S.seek(p, r.t);
       }
       away = r;

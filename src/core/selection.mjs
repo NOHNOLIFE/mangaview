@@ -14,7 +14,7 @@
 //   滚动、切书、暂停都不换），没有当前曲目时是阅读焦点所在的页。空格与文件栏的播放键作用的对象可以不同。
 // - 书签作用的对象（书签快捷键、右键书签面板）：当前曲目在本书且中线在视窗内时是它，否则是阅读焦点所在的页。
 // - 点选（全屏缩略图的多选，交互同书架多选）：右键点选 / 取消一页（pickAt），Shift+右键选中从上一次点选到这里的一段（pickRange，按显示顺序，
-//   上一次点选的不在显示的结果里时只选这一页）；点选的集合只保留仍在显示的结果里的（keepPicked），整个片段点选或取消（pickGroup）。
+//   上一次点选的不在显示的结果里时只选这一页）；点选的集合只保留仍在显示的结果里的（keepPicked）。
 import { unfolded } from './fold.mjs';
 export const PICKS = new Set(['press', 'play', 'switch']);
 // 事件之后的当前曲目：e = {type, player?, auto?, inView?, full?}；auto：当前曲目由自动播放开始、用户尚未接手。
@@ -73,15 +73,6 @@ export function pickAt(order, picked, anchor, id, shift = false) {
   else if (next.has(id)) next.delete(id);
   else next.add(id);
   return { picked: next, anchor: id };
-}
-// 一组项（如一个片段）一起点选：全都已选就一起取消，否则全部选上。ids 只取 order 里有的。
-export function pickGroup(order, picked, ids) {
-  const own = ids.filter((x) => order.includes(x)),
-    next = new Set(picked);
-  if (!own.length) return { picked, anchor: null };
-  const all = own.every((x) => next.has(x));
-  for (const x of own) all ? next.delete(x) : next.add(x);
-  return { picked: next, anchor: own[0] };
 }
 // 点选的集合只保留仍在显示的结果（order）里的；上一次点选的不在了就清掉。
 export function keepPicked(order, picked, anchor) {
