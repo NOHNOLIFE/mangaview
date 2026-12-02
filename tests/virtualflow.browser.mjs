@@ -149,7 +149,8 @@ await browserTest(
           y,
         });
     };
-    const picked = () => js('[...document.querySelectorAll(".ov-item.picked")].map(n=>+n.dataset.i).sort((a,b)=>a-b)');
+    const picked = () =>
+      js('[...document.querySelectorAll(".ov-item.is-picked")].map(n=>+n.dataset.i).sort((a,b)=>a-b)');
     const bulk = async (label) => {
       await js('document.querySelector(".ov-bulk").click()');
       await wait(() => js('document.querySelector(".ov-bulk-pop").matches(":popover-open")'), 'the batch menu');
@@ -243,11 +244,11 @@ await browserTest(
     await wait(async () => (await front())?.[1] === 'c1.svg', 'the front mark on c1');
     await openOverview();
     assert.deepEqual(
-      await js('[...document.querySelectorAll(".ov-item.front")].map(n=>n.dataset.name)'),
+      await js('[...document.querySelectorAll(".ov-item:has(>.t-el)")].map(n=>n.dataset.name)'),
       ['c1.svg'],
       'The front mark is on the cell of its page',
     );
-    assert.equal(await js(`document.querySelector('.ov-item.front').dataset.i`), '4');
+    assert.equal(await js(`document.querySelector('.ov-item:has(>.t-el)').dataset.i`), '4');
     // 取消标记：悬停入口的弹出里点「取消标记」（全屏缩略图盖着文件行，先关掉）。
     await closeOverview();
     await showBar();
@@ -259,7 +260,7 @@ await browserTest(
     await tap('.range-pop:popover-open [data-id=range-cancel]');
     await wait(async () => (await front()) === null, 'the mark is cancelled');
     await openOverview();
-    assert.equal(await js('document.querySelectorAll(".ov-item.front").length'), 0, 'No front mark after cancelling');
+    assert.equal(await js('document.querySelectorAll(".ov-item .t-el").length'), 0, 'No front mark after cancelling');
 
     // ===== 4. 同一个全屏缩略图：右键多选 →「批量操作」→「添加到虚拟书」→ 已有的、开头 =====
     await rclick(cell(3));
@@ -375,9 +376,9 @@ await browserTest(
     await openOverview();
     assert.equal(await js('document.querySelectorAll(".ov-title .virt-mark").length'), 1, 'The title has the mark');
     assert.equal(
-      await js('document.querySelectorAll(".ov-item:not(.fold) > .ov-origin").length'),
-      await js('document.querySelectorAll(".ov-item:not(.fold)").length'),
-      'Every cell has the show-in-original button',
+      await js('document.querySelectorAll(".ov-item:not(.fold) > .t-tr > .ov-origin").length'),
+      1,
+      'The selected cell has the show-in-original button (built on demand, top-right)',
     );
     await shot('flow-origin');
     // 虚拟书里音频的图取原书的封面，不是虚拟书自己的。
@@ -397,7 +398,7 @@ await browserTest(
       here,
       'The reading position stays on its page after moving',
     );
-    assert.equal(await js('document.querySelector(".ov-item.here").dataset.name'), here);
+    assert.equal(await js('document.querySelector(".ov-item.is-cur").dataset.name'), here);
     // 拖动排序：点选第一格（b.wav），按住拖到第 4 格的右半边松手，插到它之后。
     await js('mvCtx.overview.thumbs.close(true)');
     await wait(() => js('!overview.open'));

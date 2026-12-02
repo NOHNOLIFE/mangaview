@@ -93,45 +93,72 @@
   background-color: var(--accent);
 }
 .ov-grid {
+  --t-r: 4px; /* 格子圆角（全屏 4，tile-ui 第 7.2 节）；折叠块里的 .fold-tile 继承 */
   position: relative;
 }
 .ov-item {
   position: absolute;
+  cursor: pointer;
+}
+/* 格子样式（.tile，ui/tilekit.css）：圆角、底、环与罩层都由它画，这里只管绝对定位；状态不缩放。 */
+.ov-item.tile {
+  position: absolute;
+}
+/* 还没迁到格子样式的（全屏书签，reader/overview-marks.mjs）：旧的缩小 + 描边选中样式，迁完后清掉。 */
+.ov-item:where(:not(.tile, .fold)) {
   overflow: hidden;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.045);
-  cursor: pointer;
   transition:
     transform 0.14s var(--ease),
     box-shadow 0.14s var(--ease);
 }
+/* 画面（.t-bk）：图片、视频画面与占位小块。object-fit 要盖过 tilekit.css 对 .t-bk 里图片的 cover。 */
 .ov-img,
 .ov-img > canvas,
 .ov-img > img {
   display: block;
   width: 100%;
   height: 100%;
+}
+.ov-grid .ov-img > :is(canvas, img) {
   object-fit: contain;
 }
 /* 显示模式「填充」（dialog 的 data-view，overview-sheet.mjs）：等比放大铺满格子，超出的裁掉；视频画面同样。 */
 .overview[data-view='fill'] .ov-img :is(canvas, img) {
   object-fit: cover;
 }
-/* 长条页：只显示顶部，底部渐隐提示还有内容。 */
+/* 长条页：只显示顶部，底部渐隐提示还有内容（画在画面的 ::before 上，根的两个伪元素归 tilekit）。 */
 .ov-item.tall .ov-img > canvas,
 .ov-item.tall .ov-img > img {
   object-fit: cover;
   object-position: top;
 }
-.ov-item.tall::after {
+.ov-item.tall > .ov-img::before {
   content: '';
   position: absolute;
+  z-index: 1;
   inset: auto 0 0;
   height: 22%;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
   pointer-events: none;
 }
-.ov-n {
+/* 页码（BL 的角标）：选中 / 悬停（hot）与阅读位置页（cur）时出现，阅读位置页的页码用强调色底。 */
+.ov-item > .t-bl > .ov-n {
+  opacity: 0;
+  transition: opacity var(--t-out) linear;
+}
+.ov-item.is-hot > .t-bl > .ov-n,
+.ov-item.is-cur > .t-bl > .ov-n {
+  opacity: 1;
+  transition-duration: var(--t-in);
+}
+.ov-item.is-cur > .t-bl > .ov-n {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+/* 全屏书签（还没迁到格子样式）的序号与选中样式：选中（鼠标悬停与键盘共用，同一时间只有一格）略微缩小并加强调色描边，不遮挡相邻格子。 */
+.ov-item:where(:not(.tile)) > .ov-n {
   position: absolute;
   z-index: 1;
   right: 3px;
@@ -145,23 +172,21 @@
   opacity: 0;
   transition: opacity 0.12s;
 }
-.ov-item.sel .ov-n,
-.ov-item.here .ov-n {
+.ov-item:where(:not(.tile)).sel > .ov-n,
+.ov-item:where(:not(.tile)).here > .ov-n {
   opacity: 1;
 }
-.ov-item.here .ov-n {
+.ov-item:where(:not(.tile)).here > .ov-n {
   background: var(--accent);
   color: var(--accent-ink);
 }
-/* 选中（鼠标悬停与键盘共用，同一时间只有一格）：略微缩小并加强调色描边，留在自己的格子里，不遮挡相邻格子。 */
-/* .here：当前阅读位置所在的页，与选中 / 悬停同一描边，但不缩小，以便和移动中的选中项区分。 */
-.ov-item.here {
+.ov-item:where(:not(.tile)).here {
   z-index: 1;
   box-shadow:
     0 0 0 3px var(--accent),
     0 8px 22px rgba(0, 0, 0, 0.55);
 }
-.ov-item.sel {
+.ov-item:where(:not(.tile)).sel {
   z-index: 1;
   transform: scale(0.93);
   box-shadow:
@@ -170,12 +195,9 @@
   scroll-margin: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ov-item {
+  .ov-item:where(:not(.tile)) {
     transition: none;
   }
-}
-.ov-item.failed {
-  background: rgba(255, 102, 114, 0.12);
 }
 /* 折叠块（reader/fold.css 的 .fold-tile 铺满格子）：格子本身不衬底。 */
 .ov-item.fold {
@@ -387,82 +409,8 @@
   }
 }
 
-/* 多选与编辑（overview-pick.mjs）：点选的页是多选的蓝色（--pick）粗描边与淡蓝罩层、一个打勾圆标（样式同书架，.pick-mark 在 shelf.css），
-   与「正在读」（强调色描边）、选中 / 悬停（强调色描边，缩小）叠加时蓝色在内圈。 */
-.ov-item.picked {
-  box-shadow: 0 0 0 3px var(--pick);
-}
-.ov-item.picked::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: var(--pick-soft);
-  pointer-events: none;
-}
-.ov-item.picked.here,
-.ov-item.picked.sel {
-  box-shadow:
-    0 0 0 3px var(--pick),
-    0 0 0 6px var(--accent),
-    0 8px 22px rgba(0, 0, 0, 0.55);
-}
-.ov-item > .pick-mark {
-  z-index: 2;
-  top: 6px;
-  right: 6px;
-  bottom: auto;
-  width: 22px;
-  height: 22px;
-}
-.ov-item > .pick-mark .i {
-  width: 14px;
-  height: 14px;
-}
-/* 虚拟书格子左上角的「在原书中显示」（overview-pages.mjs）：只在选中 / 悬停的格子或键盘聚焦时显示，绝对定位、不挤动内容。 */
-.ov-item > .ov-origin {
-  position: absolute;
-  z-index: 3;
-  top: 6px;
-  left: 6px;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: rgba(10, 10, 12, 0.88);
-  color: var(--virt);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
-  opacity: 0;
-  pointer-events: none;
-}
-.ov-item > .ov-origin .i {
-  width: 18px;
-  height: 18px;
-}
-.ov-item > .ov-origin:hover {
-  background: var(--virt);
-  color: #1d1230;
-}
-.ov-item.sel > .ov-origin,
-.ov-item > .ov-origin:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-/* 前置标记（ctx.range.front()）：对应页的格子左缘一道「[」，只读。 */
-.ov-item.front::after {
-  content: '';
-  position: absolute;
-  z-index: 2;
-  inset: 0 auto 0 0;
-  width: 14px;
-  border: 4px solid var(--virt);
-  border-right: 0;
-  border-radius: 4px 0 0 4px;
-  pointer-events: none;
-}
-.ov-item.front.tall::after {
-  height: auto;
-  background: none;
-}
+/* 多选（overview-pick.mjs）：is-picked = tilekit 的蓝罩 + TL 的勾，不画环，与选中 / 悬停（is-hot 白环）、阅读位置页（is-cur 强调色环）互不遮挡。
+   虚拟书页的「在原书中显示」是 TR 的 .t-btn（tilekit），前置标记是 .t-el 竖条（tilekit）；这里不再有它们的样式。 */
 /* 拖动排序：格子之间的插入位置与跟着指针的选中数。 */
 .ov-grid.dragging {
   cursor: grabbing;

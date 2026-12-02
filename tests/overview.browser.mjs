@@ -71,7 +71,7 @@ try {
     closed = () => js('!overview.open');
   const sel = () =>
     js(
-      `(()=>{const n=document.querySelector('.ov-item.sel');return n&&{i:+n.dataset.i,x:parseFloat(n.style.left),y:parseFloat(n.style.top)};})()`,
+      `(()=>{const n=document.querySelector('.ov-item.is-hot,.ov-item>.is-hot')?.closest('.ov-item');return n&&{i:+n.dataset.i,x:parseFloat(n.style.left),y:parseFloat(n.style.top)};})()`,
     );
   const pos = () => js('document.querySelector(".ov-pos").textContent');
   const panelHidden = () => js('document.getElementById("panel").hidden');
@@ -141,14 +141,14 @@ try {
   await press('ArrowRight');
   assert.equal((await sel()).i, 2);
   assert.equal(await pos(), 'Page 3 / 40');
-  // 当前阅读页：与选中同一描边，不缩小。
+  // 当前阅读页：cur 通道（环 + aria-current），不缩放。
   await delay(250);
   assert.deepEqual(
     await js(
-      `(()=>{const h=getComputedStyle(document.querySelector('.ov-item.here')),s=getComputedStyle(document.querySelector('.ov-item.sel'));return [document.querySelector('.ov-item.here').dataset.i,h.boxShadow===s.boxShadow,h.transform];})()`,
+      `(()=>{const h=document.querySelector('.ov-item.is-cur');return [h.dataset.i,getComputedStyle(h).transform,h.getAttribute('aria-current'),document.querySelectorAll('.ov-item.is-cur').length];})()`,
     ),
-    ['0', true, 'none'],
-    'Reading page is outlined like the selection',
+    ['0', 'none', 'page', 1],
+    'The reading page is marked as cur and not scaled',
   );
   const a = await sel();
   await press('s');
@@ -169,7 +169,7 @@ try {
   await delay(300);
   assert.ok(
     await js(
-      '(s=>{const n=document.querySelector(".ov-item.sel").getBoundingClientRect(),r=s.getBoundingClientRect();return n.top>=r.top&&n.bottom<=r.bottom;})(document.querySelector(".ov-scroll"))',
+      '(s=>{const n=document.querySelector(".ov-item.is-hot").getBoundingClientRect(),r=s.getBoundingClientRect();return n.top>=r.top&&n.bottom<=r.bottom;})(document.querySelector(".ov-scroll"))',
     ),
     'Selection scrolled into view',
   );
@@ -179,16 +179,16 @@ try {
   await press('PageDown');
   const pd = await wait(sel);
   assert.ok(pd.i > 0 && pd.i % cols === 0, 'Page Down stays in the column');
-  // 选中样式：缩小（不放大遮挡邻居）加描边；鼠标移到哪格就选中哪格，同一时间只有一格选中。
+  // 选中样式：只画环与罩（不缩放、不放大遮挡邻居）；鼠标移到哪格就选中哪格，同一时间只有一格选中。
   await press('Home');
   await delay(250);
   const scale = () =>
-    js(`(m=>m==='none'?1:new DOMMatrix(m).a)(getComputedStyle(document.querySelector('.ov-item.sel')).transform)`);
-  assert.ok((await scale()) < 1, 'Selected tile shrinks');
+    js(`(m=>m==='none'?1:new DOMMatrix(m).a)(getComputedStyle(document.querySelector('.ov-item.is-hot')).transform)`);
+  assert.equal(await scale(), 1, 'Selected tile is not scaled');
   const t5 = await center('.ov-item[data-i="5"]');
   await move(t5.x, t5.y);
   await wait(async () => (await sel())?.i === 5);
-  assert.equal(await js('document.querySelectorAll(".ov-item.sel").length'), 1);
+  assert.equal(await js('document.querySelectorAll(".ov-item.is-hot").length'), 1);
   assert.equal(await pos(), 'Page 6 / 40');
   await press('d');
   assert.equal((await sel()).i, 6, 'Keyboard continues from the hovered tile');
@@ -208,7 +208,10 @@ try {
   assert.deepEqual(await lay(), [fitLabel, fitLabel, 'fit', '#i-view-fit', 'fit']);
   assert.deepEqual(await fitOf(8), ['contain', '50% 50%'], 'Whole image: shown completely');
   assert.deepEqual(await fitOf(9), ['cover', '50% 0%'], 'Long strips: only the top');
-  assert.equal(await js(`getComputedStyle(document.querySelector('.ov-item[data-i="9"]'),'::after').content`), '""');
+  assert.equal(
+    await js(`getComputedStyle(document.querySelector('.ov-item[data-i="9"] .ov-img'),'::before').content`),
+    '""',
+  );
   const gridBoxes = () =>
     js(
       `[...document.querySelectorAll('.ov-item')].map(n=>[+n.dataset.i,parseFloat(n.style.left),parseFloat(n.style.top),parseFloat(n.style.width),parseFloat(n.style.height)]).sort((a,b)=>a[0]-b[0])`,
@@ -259,9 +262,9 @@ try {
   await press('w');
   assert.equal((await sel()).i, 9);
   await delay(250);
-  assert.ok((await scale()) < 1, 'Masonry selection shrinks');
+  assert.equal(await scale(), 1, 'Masonry selection is not scaled');
   const vis = await js(
-    `(s=>{const r=s.getBoundingClientRect();const n=[...document.querySelectorAll('.ov-item:not(.sel)')].find(n=>{const b=n.getBoundingClientRect();return b.top>=r.top&&b.bottom<=r.bottom;});const b=n.getBoundingClientRect();return {i:+n.dataset.i,x:b.x+b.width/2,y:b.y+b.height/2};})(document.querySelector('.ov-scroll'))`,
+    `(s=>{const r=s.getBoundingClientRect();const n=[...document.querySelectorAll('.ov-item:not(.is-hot)')].find(n=>{const b=n.getBoundingClientRect();return b.top>=r.top&&b.bottom<=r.bottom;});const b=n.getBoundingClientRect();return {i:+n.dataset.i,x:b.x+b.width/2,y:b.y+b.height/2};})(document.querySelector('.ov-scroll'))`,
   );
   await move(vis.x, vis.y);
   await wait(async () => (await sel())?.i === vis.i);
@@ -321,22 +324,15 @@ try {
   await press(' ');
   await wait(closed);
   await wait(() => at(13));
-  // 点列表的空白处（格子之间）即关闭；选中格子缩小后让出的边缘不算空白；拖动滚动后松手不算点击。
+  // 点列表的空白处（格子之间）即关闭；拖动滚动后松手不算点击。
   await js('reader.focus()');
   await press('v');
   await wait(isOpen);
   await delay(250);
-  const gap = await js(
-    `(()=>{const n=document.querySelector('.ov-item.sel'),r=n.getBoundingClientRect(),w=n.offsetWidth,cx=r.left+r.width/2,cy=r.top+r.height/2;return {edge:cx-w/2+2,mid:cy,gap:cx+w/2+3,scaled:r.width<w-2};})()`,
-  );
-  assert.ok(gap.scaled, 'Selected tile is shrunken');
-  await click(gap.edge, gap.mid);
-  await delay(300);
-  assert.equal(await isOpen(), true, 'The edge left by the shrunken selection is not blank');
   // 同一行里相邻两格之间的空隙（都在视窗内）。
   const between = () =>
     js(
-      `(()=>{const s=document.querySelector('.ov-scroll').getBoundingClientRect(),ns=[...document.querySelectorAll('.ov-item:not(.sel)')].sort((a,b)=>a.dataset.i-b.dataset.i);
+      `(()=>{const s=document.querySelector('.ov-scroll').getBoundingClientRect(),ns=[...document.querySelectorAll('.ov-item:not(.is-hot)')].sort((a,b)=>a.dataset.i-b.dataset.i);
         for(const [k,n] of ns.entries()){const m=ns[k+1];if(!m||+m.dataset.i!==+n.dataset.i+1)continue;const a=n.getBoundingClientRect(),b=m.getBoundingClientRect();
           if(a.top===b.top&&a.top>s.top+10&&a.bottom<s.bottom-90)return {x:(a.right+b.left)/2,y:a.top+a.height/2};}return null;})()`,
     );
@@ -655,7 +651,7 @@ try {
   await wait(() => js('document.activeElement===document.querySelector("#overview .ov-scroll")'));
   await press('d');
   assert.equal(
-    await js('!!document.querySelector("#overview .ov-item.sel")'),
+    await js('!!document.querySelector("#overview .ov-item.is-hot")'),
     true,
     'Keyboard still drives the thumbnails',
   );

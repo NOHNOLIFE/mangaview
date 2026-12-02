@@ -250,9 +250,9 @@ try {
   const ov = (i) => `#overview .ov-item[data-i="${i}"]`;
   assert.deepEqual(
     await js(
-      `[2,3,5,8,12,14,20,1].map(i=>{const m=document.querySelector('${ov('X')}'.replace('X',i)+' .mk');return m?[...m.querySelectorAll('use')].map(u=>u.getAttribute('href').slice(3)).join('+')+(m.querySelector('b')?'#'+m.querySelector('b').textContent:''):'';})`,
+      `[2,3,5,8,12,14,20,1].map(i=>{const m=document.querySelector('${ov('X')}'.replace('X',i)+' .ov-mk');return m?[...m.querySelectorAll('use')].map(u=>u.getAttribute('href').slice(3)).join('+')+'#'+m.textContent:'';})`,
     ),
-    ['', 'bookmark', '', 'bookmark', '', 'bookmark', 'bookmark#2', ''],
+    ['', 'bookmark#1', '', 'bookmark#1', '', 'bookmark#1', 'bookmark#2', ''],
   );
   // 角标是叠加层：有角标的格子与相邻格子同样大小、同一行对齐。
   const [c1, c2] = await Promise.all([rect(ov(1)), rect(ov(2))]);
@@ -260,7 +260,7 @@ try {
   // 打开时焦点在列表上；/ 聚焦搜索框，输入即过滤（文件名），键盘只在结果内移动。
   assert.equal(await js(`document.activeElement.classList.contains('ov-scroll')`), true);
   for (let k = 0; k < 10; k++) await tap('ArrowLeft'); // 选中一个不在搜索结果里的页（2.svg）
-  assert.equal(await js(`document.querySelector('#overview .ov-item.sel').dataset.i`), '2');
+  assert.equal(await js(`document.querySelector('#overview .ov-item.is-hot').dataset.i`), '2');
   await tap('/');
   assert.equal(await js(`document.activeElement.matches('#overview .ov-find input')`), true);
   assert.equal(await js(`document.querySelector('#overview .ov-find input').placeholder`), 'Search file names');
@@ -271,7 +271,7 @@ try {
       (await titles()) === '1.svg,10.svg,11.svg,12.svg,13.svg,14.svg,15.svg,16.svg,17.svg,18.svg,19.svg,21.svg',
   );
   assert.equal(
-    await js(`document.querySelector('#overview .ov-item.sel').title`),
+    await js(`document.querySelector('#overview .ov-item.is-hot').title`),
     '1.svg',
     'Selection moves to the first result',
   );
@@ -279,7 +279,7 @@ try {
   assert.equal(await js(`document.activeElement.classList.contains('ov-scroll')`), true, 'Enter returns to the list');
   await tap('ArrowRight');
   assert.equal(
-    await js(`document.querySelector('#overview .ov-item.sel').title`),
+    await js(`document.querySelector('#overview .ov-item.is-hot').title`),
     '10.svg',
     'Keyboard moves within the results',
   );
@@ -291,7 +291,7 @@ try {
   assert.equal(await js(`document.querySelector('#overview .ov-find input').value`), '');
   assert.equal(await js(`document.activeElement.classList.contains('ov-scroll')`), true);
   await wait(async () => (await titles()).split(',').length > 12);
-  assert.equal(await js(`document.querySelector('#overview .ov-item.sel').dataset.i`), '12');
+  assert.equal(await js(`document.querySelector('#overview .ov-item.is-hot').dataset.i`), '12');
   // 没有结果：提示并给出一键清除；Ctrl+F 也聚焦搜索框。
   await tap('f', 2);
   assert.equal(
@@ -311,7 +311,7 @@ try {
       `document.querySelector('#overview .ov-none').hidden&&document.querySelectorAll('#overview .ov-item').length>12`,
     ),
   );
-  assert.equal(await js(`document.querySelector('#overview .ov-item.sel').dataset.i`), '12');
+  assert.equal(await js(`document.querySelector('#overview .ov-item.is-hot').dataset.i`), '12');
   // 搜索词只在本次打开期间有效：关闭后再打开即清空。
   await tap('/');
   await cdp('Input.insertText', { text: '2' });
