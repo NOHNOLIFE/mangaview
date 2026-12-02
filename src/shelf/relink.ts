@@ -1,6 +1,7 @@
-// @ts-nocheck
 // 把书的源接到文件夹上（导入、刷新、恢复共用）：link / relink / relinkAll，
 // 合并作品的查找（findMerged，按句柄或相对路径）与按新的扫描结果重建（rebuild）。
+import type { Book, BookBase, DirRef, FolderBook, Page, ReadingAnchor, Source } from '../types/model.ts';
+import type { ScanGroup } from '../types/provider.ts';
 import { sameEntry } from '../core/handles.ts';
 import { applyNames, reconnect } from '../core/rebind.ts';
 import { pairFrom } from '../core/sidecars.ts';
@@ -10,18 +11,36 @@ import { emit } from '../core/events.ts';
 import { books } from '../core/books.ts';
 import { forgetPages } from '../reader/thumbs.ts';
 import { current, here } from '../reader/session.ts';
-import { arrange } from '../reader/sort.ts';
+import { arrange as readerArrange } from '../reader/sort.ts';
+
+const arrange = readerArrange as (book: Book, manual?: boolean, anchor?: ReadingAnchor | null) => Promise<void>;
+const curBook = () => current as Book | null;
+
+export interface LinkEntry {
+  cand: ScanGroup;
+  source?: Source;
+}
+export interface LinkBatch {
+  add(book: Book, cand: ScanGroup, source?: Source): void;
+  flush(): Promise<number>;
+}
+
 // 同一个文件夹（句柄）；sameEntry 经 timed 限时，卡住按不同处理。
-export const sameDir = async (a, b) => !!a && !!b && sameEntry(a, b);
+export const sameDir = async (a: DirRef | null | undefined, b: DirRef | null | undefined): Promise<boolean> =>
+  !!a && !!b && sameEntry(a, b);
 // 记录里的源是否就是这个扫描到的文件夹：标题相同且是同一个目录。
-export const sourceMatches = (source, group) => source.title === group.title && sameDir(source.dir, group.dir);
+export const sourceMatches = (
+  source: Pick<Source, 'title' | 'dir'>,
+  group: { title?: string | null; dir?: DirRef },
+): false | Promise<boolean> => source.title === group.title && sameDir(source.dir, group.dir);
 // 一批接回项按书分组收集，最后每本书只排序保存一次：add(书, 候选, 源)，flush() 返回涉及的书数。
-export function linkBatch() {
-  const per = new Map();
+export function linkBatch(): LinkBatch {
+  const per = new Map<Book, LinkEntry[]>();
   return {
     add(book, cand, source) {
-      if (!per.has(book)) per.set(book, []);
-      per.get(book).push({ cand, source });
+      let list = per.get(book);
+      if (!list) per.set(book, (list = []));
+      list.push({ cand, source });
     },
     async flush() {
       for (const [b, links] of per) if (books.has(b.id)) await relinkAll(b, links);
@@ -30,7 +49,7 @@ export function linkBatch() {
   };
 }
 // 接回后的收尾：文件夹时间待重新计算，整理页序（保持阅读位置），通知书目变了。
-async function finish(book, before) {
+async function finish(book: Book, before: ReadingAnchor | null): Promise<void> {
   delete book.folderTime;
   settle(book);
   await arrange(book, false, before);
@@ -38,7 +57,7 @@ async function finish(book, before) {
 }
 // 把书的一个源接到（新的）文件夹上：保留仍存在的页面及其尺寸，追加新图，去掉已不存在的图。
 // links：[{cand,source}]，同一本书的多个源一次处理完再排序保存。
-function link(book, cand, s) {
+function link(book: Book, cand: ScanGroup, s: Source): void {
   applyNames(
     book,
     s,
@@ -52,16 +71,16 @@ function link(book, cand, s) {
   if (cand.path) s.path = cand.path;
   delete s.missing;
   if (!s.key) {
-    book.title = cand.title;
+    (book as BookBase).title = cand.title;
     if (cand.path) book.path = cand.path;
   }
 }
-export async function relink(book, cand, s = book.sources[0]) {
+export async function relink(book: Book, cand: ScanGroup, s: Source | undefined = book.sources[0]): Promise<void> {
   return relinkAll(book, [{ cand, source: s }]);
 }
 // 接到别的文件夹后同名文件可能是不同的图：丢弃这本书在内存里的页面小图（thumbs.ts），下次显示时重新生成。
-export async function relinkAll(book, links) {
-  const before = book === current ? here() : null;
+export async function relinkAll(book: Book, links: readonly LinkEntry[]): Promise<void> {
+  const before: ReadingAnchor | null = book === curBook() ? here() : null;
   forgetPages(book.id + ':');
   for (const { cand, source: s } of links) {
     if (cand.dir && s) link(book, cand, s);
@@ -70,8 +89,16 @@ export async function relinkAll(book, links) {
   await finish(book, before);
 }
 // 只比较目录句柄；记录里的源没有句柄（备份导入后尚未接回，或回退模式导入）时按相对路径比较。
-export async function findMerged(roots, folders) {
-  const same = async (a, b, name, match) =>
+export async function findMerged(
+  roots: readonly DirRef[] | null | undefined,
+  folders: readonly Pick<ScanGroup, 'title' | 'dir' | 'path'>[],
+): Promise<FolderBook | null> {
+  const same = async <A, B>(
+    a: readonly A[],
+    b: readonly B[],
+    name: (x: A | B) => string | null | undefined,
+    match: (y: A, x: B) => Promise<boolean> | boolean,
+  ): Promise<boolean> =>
     a.length === b.length &&
     (
       await Promise.all(
@@ -81,22 +108,24 @@ export async function findMerged(roots, folders) {
         }),
       )
     ).every(Boolean);
-  const volume = async (y, x) => (y.dir ? sameDir(y.dir, x.dir) : !!y.path && y.path === x.path);
+  const volume = async (y: Source, x: Pick<ScanGroup, 'title' | 'dir' | 'path'>) =>
+    y.dir ? sameDir(y.dir, x.dir) : !!y.path && y.path === x.path;
   for (const b of books.values()) {
     if (!isMerged(b)) continue;
-    if (roots?.length && b.roots?.length && (await same(b.roots, roots, (x) => x.name, sameDir))) return b;
-    if (await same(b.sources, folders, (x) => x.title, volume)) return b;
+    const fb = b as FolderBook;
+    if (roots?.length && fb.roots?.length && (await same(fb.roots, roots, (x) => x.name, sameDir))) return fb;
+    if (await same(fb.sources, folders, (x) => x.title, volume)) return fb;
   }
   return null;
 }
 // 用新的扫描结果重建合并作品：同一文件夹（或相对路径相同）的卷保留原 key，页名不变，书签和进度随之保留；
 // 新文件夹追加为新卷；不在其中的卷连同其页面一起移除。order 为 mergeKeys 的结果，决定各卷的顺序。
 // 先在全部卷中按目录句柄（同一个文件夹）配对，剩下的再按 key 配对：key 因同名去重后缀而错位时，不会把一卷接到别的文件夹的内容上。
-export async function rebuild(book, order) {
-  const before = book === current ? here() : null,
+export async function rebuild(book: Book, order: ReadonlyArray<{ group: ScanGroup; key: string }>): Promise<void> {
+  const before: ReadingAnchor | null = book === curBook() ? here() : null,
     old = [...book.sources],
-    next = [],
-    hit = new Map();
+    next: Source[] = [],
+    hit = new Map<ScanGroup, Source>();
   forgetPages(book.id + ':');
   for (const { group: g } of order)
     for (const s of old)
@@ -106,8 +135,8 @@ export async function rebuild(book, order) {
       }
   for (const s of hit.values()) old.splice(old.indexOf(s), 1);
   for (const { group: g, key } of order) {
-    let s = hit.get(g),
-      i = s ? -1 : old.findIndex((x) => x.key === key);
+    let s = hit.get(g);
+    const i = s ? -1 : old.findIndex((x) => x.key === key);
     if (i >= 0) s = old.splice(i, 1)[0];
     if (s) link(book, g, s);
     else {
@@ -115,17 +144,17 @@ export async function rebuild(book, order) {
       for (let n = 2; book.sources.some((x) => x.key === k) || next.some((x) => x.key === k); n++)
         k = key + ' (' + n + ')';
       s = { key: k, title: g.title, ...(g.path && { path: g.path }), ...(g.dir && { dir: g.dir }) };
-      book.pages.push(...g.pages.map((p) => makePage(k, p.name)));
+      (book as BookBase).pages.push(...g.pages.map((p) => makePage(k, p.name)));
       pairFrom(book, s, g.pages);
     }
     next.push(s);
   }
   const gone = new Set(old.map((s) => s.key));
   if (gone.size) {
-    const keep = (p) => !gone.has(keyOf(p));
-    book.pages = book.pages.filter(keep);
-    if (book.parked) book.parked = book.parked.filter(keep);
+    const keep = (p: Page) => !gone.has(keyOf(p));
+    (book as BookBase).pages = (book as BookBase).pages.filter(keep);
+    if (book.parked) (book as BookBase).parked = (book.parked as Page[]).filter(keep);
   }
-  book.sources = next;
+  (book as BookBase).sources = next;
   await finish(book, before);
 }

@@ -1,12 +1,18 @@
-// @ts-nocheck
 // 搜索预设（界面上叫「搜索预设」）：把当前搜索与筛选条件存为预设，点选应用并停留在该预设上，条件改动后标出「已修改」并可用当前条件更新，
 // 可命名、重命名、删除；「空白预设」清空搜索与全部筛选并脱离当前预设（S.clearFilters，不确认）；「退出预设」离开当前预设、不清空条件。
 // 别的窗口改了预设时重新读入。图标是「列表 + 放大镜」（list-search，按钮与菜单里未选中的行；五角星只表示评分）。
 // 菜单与按钮状态是与书架预设（shelfsets.ts）共用的 ui/presetmenu.ts。
+import type { Ctx } from '../types/ctx.ts';
+import type { SearchPreset, ShelfFilter } from '../types/model.ts';
+import type { ShelfState } from './types.ts';
 import { extend } from '../core/lang.ts';
-import { clean, same } from './criteria.ts';
-import { $ } from '../ui/dom.ts';
+import { clean as cleanFilter, same as sameFilter } from './criteria.ts';
+import { $ as byId } from '../ui/dom.ts';
 import { presetMenu } from '../ui/presetmenu.ts';
+
+const clean = cleanFilter as (f: ShelfFilter) => ShelfFilter;
+const same = sameFilter as (a: ShelfFilter, b: ShelfFilter) => boolean;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
 
 extend({
   presets: ['Search presets', '搜索预设', '検索プリセット', '검색 프리셋'],
@@ -44,14 +50,15 @@ extend({
     '검색어와 모든 필터를 지우고 검색 프리셋에서 나갑니다',
   ],
 });
-export function install(ctx, S) {
-  const { t, shelf } = ctx;
-  const describe = (...a) => S.describe(...a);
-  const filtering = (...a) => S.filtering(...a);
-  const drawFilterUI = (...a) => S.drawFilterUI(...a);
-  const setFilter = (...a) => S.setFilter(...a);
+export function install(ctx: Ctx, S: ShelfState): void {
+  const { t } = ctx;
+  const shelf = ctx.shelf as HTMLDialogElement;
+  const describe = (...a: Parameters<ShelfState['describe']>) => S.describe(...a);
+  const filtering = () => S.filtering();
+  const drawFilterUI = () => S.drawFilterUI();
+  const setFilter = (...a: Parameters<ShelfState['setFilter']>) => S.setFilter(...a);
   const store = S.presets;
-  const edit = (p, change) =>
+  const edit = (p: SearchPreset, change: (x: SearchPreset) => void) =>
     store.save((list) => {
       const x = list.find((q) => q.id === p.id);
       if (x) change(x);
@@ -60,23 +67,23 @@ export function install(ctx, S) {
   const menu = presetMenu(ctx, $('presetBtn'), pop, {
     items: store.items,
     current: store.current,
-    modified: (p) => !same(S.F, p.f),
-    sub: (p) => describe(p.f) || t('presetAll'),
+    modified: (p: SearchPreset) => !same(S.F, p.f),
+    sub: (p: SearchPreset) => describe(p.f) || t('presetAll'),
     addLabel: () => (filtering() ? t('presetSave') : t('presetNothing')),
     addDisabled: () => !filtering(),
     defaultName: () => describe(S.F).slice(0, 40),
-    create(name) {
-      const p = { id: crypto.randomUUID(), name, f: clean(S.F) };
+    create(name: string) {
+      const p: SearchPreset = { id: crypto.randomUUID(), name, f: clean(S.F) };
       store.save((list) => list.push(p));
       store.setCurrent(p.id);
     },
-    apply(p) {
-      $('tagQuery').value = '';
+    apply(p: SearchPreset) {
+      $<HTMLInputElement>('tagQuery').value = '';
       setFilter(p.f, { preset: p.id });
     },
-    update: (p) => edit(p, (x) => (x.f = clean(S.F))),
-    rename: (p, name) => edit(p, (x) => (x.name = name)),
-    remove(p) {
+    update: (p: SearchPreset) => edit(p, (x) => (x.f = clean(S.F))),
+    rename: (p: SearchPreset, name: string) => edit(p, (x) => (x.name = name)),
+    remove(p: SearchPreset) {
       store.save((list) => list.splice(0, list.length, ...list.filter((x) => x.id !== p.id)));
       if (store.current() === p.id) store.setCurrent(null);
     },

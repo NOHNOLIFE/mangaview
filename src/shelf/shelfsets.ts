@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 书架预设（页签一行的「书架预设」按钮与菜单）：保存的是当前书架里有哪些书和它们的顺序（书的 id，按显示顺序）。点选一个预设：预设里仍存在的书
 // 都放进书架并按保存的顺序排好，书架里其余的书移到书库的最前；过期书籍不动；只影响书架与书库的归属和书架里的顺序，不影响筛选。
 // 书架里的书的顺序变了也算「已修改」。当前书架没有保存为任何预设（含相对当前预设已修改）
@@ -8,11 +7,16 @@
 // 书架已空时置灰。菜单行的图标是 layers（同按钮）。
 // 存储：预设列表是用户数据，存 localStorage 的 shelfSets（ctx.get / ctx.put，不随「还原默认设置」清除，随备份导出、按 id 合并），
 // 别的窗口改了经 'storage' 事件重新读入；当前预设是哪个记在布局类偏好 shelfSet（各窗口各自的）；存取与搜索预设共用 presetstore.ts。纯逻辑见 setlogic.ts。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, BookId, Place, ShelfSet } from '../types/model.ts';
+import type { ShelfState } from './types.ts';
 import { extend } from '../core/lang.ts';
-import { $, say } from '../ui/dom.ts';
+import { $ as byId, say } from '../ui/dom.ts';
 import { presetMenu } from '../ui/presetmenu.ts';
 import { presetStore } from './presetstore.ts';
 import { cleanSets, shelfIds, plan, sameShelf, sameOrder, savedAs } from './setlogic.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
 
 extend({
   sets: ['Shelf presets', '书架预设', '本棚プリセット', '책장 프리셋'],
@@ -59,32 +63,32 @@ extend({
     '책장 프리셋에서 나갑니다 (책을 옮기지 않음)',
   ],
 });
-export function install(ctx, S) {
+export function install(ctx: Ctx, S: ShelfState): void {
   const { books, t, fmt } = ctx;
   ctx.prefs.add('shelfSet');
   const store = presetStore(ctx, { key: 'shelfSets', currentKey: 'shelfSet', clean: cleanSets }),
     setCurrent = store.setCurrent;
   // 判断用的书目：{id, place, expired}，按显示顺序。
-  const list = () =>
+  const list = (): Array<{ id: BookId; place: Place | undefined; expired: boolean }> =>
     ctx.orderBooks([...books.values()]).map((b) => ({ id: b.id, place: b.place, expired: ctx.expired(b) }));
-  const modified = (p) => {
+  const modified = (p: ShelfSet): boolean => {
     const all = list();
     return !sameShelf(all, p.ids) || !sameOrder(all, p.ids);
   };
-  const edit = (p, change) =>
+  const edit = (p: ShelfSet, change: (x: ShelfSet) => void) =>
     store.save((sets) => {
       const x = sets.find((s) => s.id === p.id);
       if (x) change(x);
     });
-  const size = (p) => {
+  const size = (p: ShelfSet): number => {
     const ids = new Set(p.ids);
     return list().filter((b) => !b.expired && ids.has(b.id)).length;
   };
-  async function apply(p) {
+  async function apply(p: ShelfSet): Promise<void> {
     const all = list(),
       { toShelf, toLibrary } = plan(all, p.ids);
     if (toLibrary.length && !savedAs(all, store.items())) {
-      const names = toLibrary.slice(0, 12).map((id) => '· ' + ctx.title(books.get(id)));
+      const names = toLibrary.slice(0, 12).map((id) => '· ' + ctx.title(books.get(id) as Book));
       if (toLibrary.length > 12) names.push(fmt('setMore', { n: toLibrary.length - 12 }));
       const ok = await ctx.confirm(fmt('setConfirm', { s: p.name, n: toLibrary.length, list: names.join('\n') }), {
         ok: t('setSwitch'),
@@ -94,7 +98,7 @@ export function install(ctx, S) {
     S.clearPicks();
     setCurrent(p.id);
     // 移到书库的排到最前（保持原来的先后）；书架按预设保存的顺序排好。每本书只保存一次。
-    const pick = (ids) => ids.map((id) => books.get(id)).filter(Boolean),
+    const pick = (ids: readonly BookId[]): Book[] => ids.map((id) => books.get(id)).filter((b): b is Book => !!b),
       out = pick(toLibrary),
       into = pick(toShelf),
       changed = new Set([...out, ...into]);
@@ -108,10 +112,10 @@ export function install(ctx, S) {
     S.changed();
   }
   // 空白预设：书架里的书（不含过期书）按显示顺序移到书库的最前，退出多选、脱离当前预设；每本书只保存一次。
-  async function blank() {
+  async function blank(): Promise<void> {
     const out = shelfIds(list())
       .map((id) => books.get(id))
-      .filter(Boolean);
+      .filter((b): b is Book => !!b);
     S.clearPicks();
     setCurrent(null);
     if (out.length) {
@@ -125,19 +129,19 @@ export function install(ctx, S) {
     items: store.items,
     current: store.current,
     modified,
-    sub: (p) => fmt('setBooks', { n: size(p) }),
+    sub: (p: ShelfSet) => fmt('setBooks', { n: size(p) }),
     addLabel: () => t('setSave'),
     addDisabled: () => false,
     defaultName: () => fmt('setDefault', { n: store.items().length + 1 }),
-    create(name) {
-      const p = { id: crypto.randomUUID(), name, ids: shelfIds(list()) };
+    create(name: string) {
+      const p: ShelfSet = { id: crypto.randomUUID(), name, ids: shelfIds(list()) };
       store.save((sets) => sets.push(p));
       setCurrent(p.id);
     },
     apply,
-    update: (p) => edit(p, (x) => (x.ids = shelfIds(list()))),
-    rename: (p, name) => edit(p, (x) => (x.name = name)),
-    remove(p) {
+    update: (p: ShelfSet) => edit(p, (x) => (x.ids = shelfIds(list()))),
+    rename: (p: ShelfSet, name: string) => edit(p, (x) => (x.name = name)),
+    remove(p: ShelfSet) {
       store.save((sets) => sets.splice(0, sets.length, ...sets.filter((s) => s.id !== p.id)));
       if (store.current() === p.id) setCurrent(null);
     },

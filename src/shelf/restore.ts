@@ -1,6 +1,9 @@
-// @ts-nocheck
 // 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）。只接回已有记录，不新增书；配对规则见 pairing.ts，怎么恢复的决定见 restoreplan.ts，确认对话框见 restoredialog.ts。
 // 虚拟书没有文件夹可恢复（restoreOne 只说明原因）。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
+import type { GradeCand } from '../core/match.ts';
+import type { ShelfState } from './types.ts';
 import { isLoose, mergeKeys, down, sourceOf } from '../core/sources.ts';
 import { isStuck } from '../core/handles.ts';
 import { grade, assign } from '../core/match.ts';
@@ -8,7 +11,8 @@ import { t, fmt } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
 import { books } from '../core/books.ts';
 import { expired, looseLost } from '../core/status.ts';
-import { $, safe, say, sayKey } from '../ui/dom.ts';
+import { $ as byId, safe, say as domSay, sayKey as domSayKey } from '../ui/dom.ts';
+import type { RestoreSlot } from './pairing.ts';
 import { candidates, prepare, slotsOf, allSlots, pairs, apply, installSizes } from './pairing.ts';
 import { planRestore } from './restoreplan.ts';
 import { relink, relinkAll, rebuild } from './relink.ts';
@@ -17,6 +21,17 @@ import { current, unavailablePage, reloadView } from '../reader/session.ts';
 import { staleCount } from '../reader/shell.ts';
 import { openRestore } from './restoredialog.ts';
 import { extend } from '../core/lang.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
+const say = domSay as (text: string, ms?: number) => void;
+const sayKey = domSayKey as (key: string, ms?: number) => void;
+const curBook = () => current as Book | null;
+const unavailable = () => unavailablePage as Page | null;
+/** 带权限请求的文件 / 文件夹句柄（File System Access）。 */
+interface PermissionRef {
+  requestPermission(desc: { mode: 'read' }): Promise<string>;
+}
+const fsa = () => window as unknown as { showDirectoryPicker?(opts?: { mode?: 'read'; id?: string }): Promise<DirRef> };
 
 extend({
   reviewTitle: ['Confirm matches', '确认匹配结果', '一致の確認', '일치 항목 확인'],
@@ -64,27 +79,28 @@ extend({
   ],
 });
 
-export function install(ctx, S) {
-  const draw = (...a) => S.draw(...a);
+export function install(ctx: Ctx, S: ShelfState): void {
+  const draw = (reason?: string) => S.draw(reason);
   installSizes(ctx);
   // ---- 恢复：以源（文件夹）为单位。待恢复的“槽”是过期书的每个源，以及其他书中暂时找不到的卷；
   // 单文件夹书按整本书的名称和封面摘要匹配，合并作品按每一卷的名称和封面摘要匹配。用户选的文件夹作为源，可同时恢复所有引用它的书。
   // 先按文件夹名找，再比对封面摘要；改过名的文件夹用“页数相近 + 封面文件大小相同”筛出后再算摘要。
-  async function pickRoot() {
-    if (!window.showDirectoryPicker) {
+  async function pickRoot(): Promise<DirRef | null> {
+    const w = fsa();
+    if (!w.showDirectoryPicker) {
       sayKey('needFsa');
       return null;
     }
-    return showDirectoryPicker({ mode: 'read', id: 'mv-restore' });
+    return w.showDirectoryPicker({ mode: 'read', id: 'mv-restore' });
   } // id：选择框开在上次恢复时选的位置
-  function summary(done, pending, left) {
-    const parts = [];
+  function summary(done: number, pending: number, left: number): void {
+    const parts: string[] = [];
     if (done) parts.push(fmt('restoredN', { n: done }));
     if (pending) parts.push(fmt('pendingN', { n: pending }));
     if (left) parts.push(fmt('unmatchedN', { n: left }));
     say(parts.join(' · ') || t('noMatch'));
   }
-  const stillExpired = (slots) =>
+  const stillExpired = (slots: readonly RestoreSlot[]): number =>
     [...new Set(slots.map((x) => x.book))].filter((b) => books.has(b.id) && expired(b)).length;
   async function restoreBatch() {
     const dir = await pickRoot();
@@ -116,11 +132,11 @@ export function install(ctx, S) {
     summary(done, new Set(maybe.map((p) => p.book)).size, 0);
   }
   // 恢复只接回已有的记录，不新增书：所选文件夹里对不上任何记录的文件夹一律忽略。散图图集按相对目录 + 文件名逐页找回。
-  async function looseBack(dir) {
+  async function looseBack(dir: DirRef): Promise<number> {
     const lb = [...books.values()].find(looseLost);
     return lb && (await relocate(lb, dir, true)) ? 1 : 0;
   }
-  async function restoreOne(b) {
+  async function restoreOne(b: Book): Promise<void> {
     if (ctx.virtual.is(b)) return sayKey('virtualGone'); // 虚拟书没有文件夹，原书恢复后内容自己回来
     const dir = await pickRoot();
     if (!dir) return;
@@ -146,7 +162,7 @@ export function install(ctx, S) {
         graded = [];
         for (const c of cands) {
           await prepare(c, b);
-          graded.push({ book: b, source: mine[0].source, merged: false, cand: c, ...grade(b, c) });
+          graded.push({ book: b, source: mine[0].source, merged: false, cand: c, ...grade(b, c as GradeCand) }); // TODO(type): Candidate.hash 可为 null，GradeCand.hash 不可（运行时都只判真假）
         }
       }
     }
@@ -158,7 +174,7 @@ export function install(ctx, S) {
       graded,
       matched,
       expired: expired(b),
-      lost: b.sources.filter((s) => down(b, s)),
+      lost: b.sources.filter((s: Source) => down(b, s)),
     });
     if (plan.kind === 'none') return sayKey(plan.note);
     // 同一个文件夹也可能是其他过期书或缺失的卷：完全匹配的一并接回。
@@ -232,20 +248,25 @@ export function install(ctx, S) {
   // 找不到文件夹的提示条上的两个按钮：重新授权（合并作品先向用户当初选的文件夹请求授权，一次即可覆盖其下各卷）与重新指定文件夹。
   ctx.actions.allow = async () => {
     if (staleCount()) return restoreBatch();
-    const b = current;
+    const b = curBook();
     if (!b) return;
-    const h =
-      (unavailablePage && sourceOf(b, unavailablePage)?.dir) ||
-      b.sources.find((s) => s.dir)?.dir ||
-      unavailablePage?.handle;
+    const page = unavailable();
+    const h: (DirRef | FileRef) | undefined =
+      (page && sourceOf(b, page)?.dir) || b.sources.find((s: Source) => s.dir)?.dir || page?.handle;
     if (!h || isStuck(h)) return ctx.actions.locate();
     let ok = false; // 卡住的句柄授权也没用，直接重新指定文件夹 // 合并作品没有任何句柄时按卷匹配，不默认绑到第一卷
-    for (const x of [...(b.roots || []).filter((r) => !isStuck(r)), h])
+    for (const x of [
+      ...((b as { roots?: DirRef[] }).roots || []).filter((r: DirRef) => !isStuck(r)),
+      h,
+    ] as unknown as PermissionRef[])
       if ((await x.requestPermission({ mode: 'read' }).catch(() => 'denied')) === 'granted') ok = true;
-    if (ok && current === b) reloadView();
+    if (ok && curBook() === b) reloadView();
   };
   // 散图图集也选文件夹：按相对目录 + 文件名找回各页。
-  ctx.actions.locate = () => current && (window.showDirectoryPicker ? restoreOne(current) : pick('folder', current));
+  ctx.actions.locate = () => {
+    const cur = curBook();
+    return cur && (fsa().showDirectoryPicker ? restoreOne(cur) : pick('folder', cur));
+  };
   $('restoreAllBtn').onclick = safe(() => restoreBatch());
   S.restoreOne = restoreOne;
   S.restoreBatch = restoreBatch;
