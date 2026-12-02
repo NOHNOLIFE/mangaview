@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 音频的图：音频卡片右侧的小图、音频书签、缩略图栏 / 全屏缩略图里的音频小块三处共用。
 // 占位小块（mediaTile，即 ctx.mediaTile(页, 书?)）：缩略图栏、全屏缩略图里的视频、音频，固定样式，不读文件。两处大小、比例相同（全屏缩略图的格子比例，见 model.ts cellRatio）。
 // 槽位形态（图片化列表，规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，样式 ui/tilekit.css）：画面 = 视频的类型图标 / 音频的图（之后叠上真实画面，见 reader/frames.ts）；
@@ -8,35 +7,49 @@
 // 所在的书有封面时显示书的当前封面（ctx.coverBg，自定义封面优先；封面换了经 'cover' 事件跟着变）；虚拟书的页用原书的封面（artBook），
 // 不用虚拟书自己的，免得全部音频一个样、分不出来源。没有封面时是占位图：
 // 按文件名自动配色（同名同色）的浅色渐变 + 音符，由 art.css 现场画出，不用图片文件。
+import type { Book, MediaKind, Page, PageKind, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
 import { norm } from '../core/match.ts';
 import { shownName, clock } from '../core/model.ts';
 import { origin } from '../core/virtual.ts';
 import { slot, chip, nameBar } from '../ui/tilekit.ts';
 
+export interface ArtLook {
+  h: number;
+  d: number;
+  a: number;
+}
+
 // 音频的图取哪本书的封面：虚拟书的页取原书（引用失效为 null，显示占位图），其余就是页所在的书。
-export const artBook = (book, page) => (page?.ref ? (origin(page)?.book ?? null) : book);
+export const artBook = (book: Book | null | undefined, page: Page | null | undefined): Book | null =>
+  page?.ref ? (origin(page)?.book ?? null) : (book ?? null);
 
 // 占位图的配色：只看文件名（路径的最后一段，按标签配色的规则归一化），同名的文件颜色相同。
 // 与标签配色（match.ts hue）同样按名称散列，另加一步混合，只差一个序号的文件（01.mp3 / 02.mp3）也互不相关；
 // h：主色相（0–359）；d：渐变另一端的色相偏移（±24–60）；a：渐变方向（度）。色相碰巧接近时，渐变的走向和方向通常也不同。
-function hash(page) {
+function hash(page: Page): number {
   const full = shownName(page);
   let h = 0x811c9dc5;
-  for (const ch of norm(full.slice(full.lastIndexOf('/') + 1))) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193);
+  for (const ch of norm(full.slice(full.lastIndexOf('/') + 1))) h = Math.imul(h ^ (ch.codePointAt(0) ?? 0), 0x01000193);
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return (h ^ (h >>> 16)) >>> 0;
 }
-export function artLook(page) {
+export function artLook(page: Page): ArtLook {
   const x = hash(page),
     y = Math.floor(x / 360);
   return { h: x % 360, d: (y & 1 ? 1 : -1) * (24 + ((y >>> 1) % 37)), a: [45, 135, 225, 315][(y >>> 7) & 3] };
 }
-export const artHue = (page) => artLook(page).h;
+export const artHue = (page: Page): number => artLook(page).h;
 const NS = 'http://www.w3.org/2000/svg',
   NOTE = 'M9 17.2V5.6l11-2.4v11.6';
 // 把 el 变成音频的图（类名 .mv-art、配色 --art-h / --art-d / --art-a、音符图形），并让它显示所在书的封面。el 自己负责定位与尺寸。
-export function audioArt(ctx, el, book, page) {
+export function audioArt<T extends HTMLElement>(
+  ctx: Pick<Ctx, 'coverBg'>,
+  el: T,
+  book: Book | null | undefined,
+  page: Page,
+): T {
   el.classList.add('mv-art');
   const { h, d, a } = artLook(page);
   el.style.setProperty('--art-h', String(h));
@@ -54,10 +67,10 @@ export function audioArt(ctx, el, book, page) {
     [17.2, 15],
   ]) {
     const head = document.createElementNS(NS, 'ellipse');
-    head.setAttribute('cx', cx);
-    head.setAttribute('cy', cy);
-    head.setAttribute('rx', 3.1);
-    head.setAttribute('ry', 2.6);
+    head.setAttribute('cx', String(cx));
+    head.setAttribute('cy', String(cy));
+    head.setAttribute('rx', '3.1');
+    head.setAttribute('ry', '2.6');
     svg.append(head);
   }
   el.prepend(svg);
@@ -67,8 +80,11 @@ export function audioArt(ctx, el, book, page) {
 }
 
 // 类型胶囊（槽位形态，放进 BR 槽）：视频 / 音频图标 + 时间（书签的时间点或文件的时长，没有就只有图标）；样式随档位（ui/tilekit.css）。
-export function typeChip(kind, s) {
-  const el = chip(kind === 'audio' ? 'music' : 'film', Number.isFinite(s) ? clock(s) : null);
+export function typeChip(kind: MediaKind | PageKind, s?: Seconds | null): HTMLSpanElement {
+  const el = chip(
+    kind === 'audio' ? 'music' : 'film',
+    typeof s === 'number' && Number.isFinite(s) ? clock(s) : null,
+  ) as HTMLSpanElement;
   el.classList.add('t-type');
   el.setAttribute('aria-hidden', 'true');
   return el;
@@ -78,9 +94,9 @@ export function typeChip(kind, s) {
 export const ART_RATIO = 1;
 const RATIO_MIN = 0.4,
   RATIO_MAX = 2.5,
-  byUrl = new Map(), // 封面地址 → Promise<比例>（最多 64 项；同一张封面只解码一次）
-  byBook = new Map(); // 书 id → 最近一次得到的比例（再次打开时先用它，不跳动）
-function ratioOf(url) {
+  byUrl = new Map<string, Promise<number>>(), // 封面地址 → Promise<比例>（最多 64 项；同一张封面只解码一次）
+  byBook = new Map<string, number>(); // 书 id → 最近一次得到的比例（再次打开时先用它，不跳动）
+function ratioOf(url: string): Promise<number> {
   let p = byUrl.get(url);
   if (p) return p;
   const img = new Image();
@@ -92,22 +108,32 @@ function ratioOf(url) {
         : ART_RATIO,
     () => ART_RATIO,
   );
-  if (byUrl.size >= 64) byUrl.delete(byUrl.keys().next().value);
+  if (byUrl.size >= 64) {
+    const first = byUrl.keys().next().value;
+    if (first !== undefined) byUrl.delete(first);
+  }
   byUrl.set(url, p);
   return p;
 }
 // artRatio(ctx, 书) → Promise<比例>；knownRatio(书) → 已知的比例（还没取过为 undefined）。封面换了（'cover' 事件）后重新调用即得新比例。
-export async function artRatio(ctx, book) {
-  const url = book && ctx.bookCover ? await ctx.bookCover(book).catch(() => null) : null,
+export async function artRatio(ctx: Pick<Ctx, 'bookCover'>, book: Book | null | undefined): Promise<number> {
+  const url = book && ctx.bookCover ? await (ctx.bookCover(book) as Promise<string | null>).catch(() => null) : null,
     r = url ? await ratioOf(url) : ART_RATIO;
   if (book) byBook.set(book.id, r);
   return r;
 }
-export const knownRatio = (book) => (book ? byBook.get(book.id) : undefined);
+export const knownRatio = (book: Book | null | undefined): number | undefined =>
+  book ? byBook.get(book.id) : undefined;
 
 // 占位小块（见文件开头）：book 是页所在的书（音频的图要用它的封面），省略为当前书；name 是文件名（midName(stem(shownName(页))) 的元素或其文字，
 // 由 media.ts 给出；只取文字，条里按名称条的规则重新排版）。本文件只引用 ui/tilekit.ts（加载时不碰 DOM），核心测试可以直接加载。
-export function mediaTile(ctx, page, kind, book, name) {
+export function mediaTile(
+  ctx: Pick<Ctx, 't' | 'make' | 'icon' | 'coverBg'>,
+  page: Page,
+  kind: MediaKind | PageKind,
+  book: Book | null | undefined,
+  name?: string | Node | null,
+): HTMLDivElement {
   const { t, make, icon } = ctx,
     el = make('div', 'mv-tile ' + kind);
   el.setAttribute('aria-label', t(kind === 'video' ? 'kindVideo' : 'kindAudio') + ' · ' + shownName(page));

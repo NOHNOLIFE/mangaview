@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 跟随（ctx.media.follow）：播放列表换曲目（播完接续、上一个 / 下一个、合并进度条跨到另一个文件、移除当前项后的切换）时，原曲目正在眼前、
 // 正文没有在滚动，正文就滑到新曲目所在的页并居中、落焦（必要时切书）；否则不动。没有开关、没有偏好，只定位、不改变播放状态与当前曲目。
 // - 在眼前（front）：原曲目在当前书、没有被折叠，并且是阅读焦点（含正滑向它的途中，readfocus.ts）或中线在视窗内。
@@ -12,6 +11,9 @@
 // - 定位 locate(项?)（默认当前曲目）：文件名按钮与播放列表项的「定位」共用——在播放器模式里先退出，再把正文定位到它（ctx.media.queue.locate，不另写一套）。
 // - 文件名按钮（ui/names.ts locateName）经 bind(按钮) 登记提示（「定位」加完整路径），换语言时重画；登记只持弱引用，按钮随宿主回收。
 // 接口：ctx.media.follow = {locate(项?), bind(按钮)}；S.trail(原曲目)：queue.ts 的 playAt 换了曲目之后调用；S.inFront(曲目)、S.leftFull(进入全屏时在眼前的视频)：fullscreen.ts 用。
+import type { Ctx } from '../types/ctx.ts';
+import type { Page } from '../types/model.ts';
+import type { MediaFileRef, MediaState, ReaderViewLike } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { point } from '../core/model.ts';
 
@@ -20,16 +22,17 @@ extend({
 });
 const SCROLLING = 150; // 正文的位置在这么多毫秒内动过，就算正在滚动
 
-export function install(ctx, S) {
+export function install(ctx: Ctx, S: MediaState): void {
   const { t, main } = ctx;
   const Q = () => ctx.media.queue;
+  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
   // ---- 文件名按钮的提示
-  const refs = [], // 登记的按钮（弱引用）
-    seen = new WeakSet();
-  function paint(b) {
+  const refs: Array<WeakRef<HTMLElement>> = [], // 登记的按钮（弱引用）
+    seen = new WeakSet<HTMLElement>();
+  function paint(b: HTMLElement): void {
     b.title = b.dataset.path ? t('locateFile') + '\n' + b.dataset.path : t('locateFile');
   }
-  function bind(b) {
+  function bind(b: HTMLElement): void {
     if (!seen.has(b)) {
       seen.add(b);
       refs.push(new WeakRef(b));
@@ -45,11 +48,11 @@ export function install(ctx, S) {
   });
 
   // ---- 在眼前：tr 为 {book, page}（播放器也可以）。只按页的累计高度算，不读页节点。
-  function front(tr) {
+  function front(tr: MediaFileRef): boolean {
     const book = ctx.current,
-      view = ctx.view;
+      view = viewOf();
     if (!book || tr.book !== book) return false;
-    const i = book.pages.indexOf(tr.page);
+    const i = (book.pages as Page[]).indexOf(tr.page);
     if (i < 0 || ctx.fold.hidden(i)) return false;
     if (ctx.media.focus()?.i === i) return true;
     const starts = view.panes?.[0]?.starts ?? [];
@@ -58,7 +61,7 @@ export function install(ctx, S) {
       top = view.top;
     return y >= top && y <= top + main.clientHeight;
   }
-  const blocked = () => ctx.deck.on || S.full || ctx.transport.running;
+  const blocked = (): boolean => ctx.deck.on || !!S.full || ctx.transport.running;
   // 播放列表换了曲目（queue.ts playAt）：old 是原曲目。
   S.trail = (old) => {
     const p = S.track;
@@ -76,7 +79,7 @@ export function install(ctx, S) {
   };
 
   // ---- 播放器模式：held 是进入时在眼前的当前曲目 {book, page}（不在眼前、没有曲目为 null）。
-  let held = null;
+  let held: MediaFileRef | null = null;
   ctx.on('media', (key) => {
     if (key !== 'deck') return;
     const p = S.track;
@@ -89,7 +92,7 @@ export function install(ctx, S) {
     if (from && p && (p.book !== from.book || p.page !== from.page)) Q().locate();
   });
 
-  function locate(item) {
+  function locate(item?: MediaFileRef | null): void {
     if (ctx.deck.on) {
       held = null; // 这次定位说了算，退出时不再另行定位
       ctx.deck.exit();

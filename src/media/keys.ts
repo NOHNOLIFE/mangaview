@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 媒体按键：长按 A / D / ← / → 快退 / 快进文件栏显示的媒体（ctx.pageHold）；空格、Shift+空格、Q / E 调音量、Shift+Q / E 切换媒体（ctx.keys）。
 // 空格（规则见 core/selection.ts spaceAction）：自动滚动运行中即停止；否则阅读焦点是能播放的视频、音频就后台播放 / 暂停它（driver.ts press，
 // 不是当前曲目的随之成为当前曲目）；否则有当前曲目就播放 / 暂停它，没有则开始自动滚动。Shift+空格固定是自动滚动的开关。
@@ -6,24 +5,43 @@
 // 按下立即走一步（core/model.ts seekStep：最初 2 秒），按住每 250 毫秒再走一步，步长随按住的时间递增；走在进度条画出来的那条时间轴上
 // （合并进度条时跨文件连续，到轴的两端即停）；提示浮层只显示图标与落点时间，
 // 显示在操作发生处的浮层里（hud 参数，hud.ts；默认阅读界面的）：播放器面板里的按键、时间处的按钮传入面板自己的浮层。
+import type { Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaHud, MediaPlayer, MediaState, MediaTimeline } from './types.ts';
 import { clock, seekStep, nudge } from '../core/model.ts';
 import { volumeKey } from '../core/mediakeys.ts';
 import { spaceAction } from '../core/selection.ts';
 import { ownLine, toAxis, fromAxis, length, has, within, stepBy, atEdge } from '../core/timeline.ts';
+import type { AxisPoint } from '../core/timeline.ts';
 
-export function install(ctx, S) {
+interface HeldSeek {
+  p: MediaPlayer;
+  d: number;
+  hud: MediaHud;
+  tl: MediaTimeline;
+  u: Seconds;
+  L: Seconds;
+  tracked: boolean;
+  t0: number;
+  frozen: MediaPlayer | null;
+  waiting?: MediaPlayer;
+  pending?: boolean;
+  timer?: number;
+}
+
+export function install(ctx: Ctx, S: MediaState): void {
   const { api } = S;
   // ---- 快进 / 快退走的是进度条画出来的那条时间轴（core/timeline.ts）：当前曲目在合并段里时是合并轴，否则是文件自己的（页带时间范围时是那一段）。
-  function axisOf(p) {
+  function axisOf(p: MediaPlayer): MediaTimeline {
     const merged = p === S.track ? ctx.media.merge.timelineOf(p) : null;
     if (merged && has(merged, p.book, p.page)) return merged;
     const own = ownLine(p.book, p.page, api.duration(p));
     // 时长还不知道：只有起点一端。
     return length(own) ? own : { spans: [{ book: p.book, page: p.page, a: 0, b: Infinity }] };
   }
-  const inFile = (r, p) => r.span.page === p.page && r.span.book === p.book;
+  const inFile = (r: AxisPoint, p: MediaPlayer): boolean => r.span.page === p.page && r.span.book === p.book;
   // 定位到轴 tl 上的 u：在 p 的文件里照旧定位，在别的文件里经 ctx.media.merge.seek 切过去（保持播放或暂停）。
-  function axisGo(tl, u, p) {
+  function axisGo(tl: MediaTimeline, u: Seconds, p: MediaPlayer): void {
     const r = fromAxis(tl, within(u, length(tl)));
     if (!r) return;
     if (inFile(r, p)) S.seek(p, r.t);
@@ -34,9 +52,10 @@ export function install(ctx, S) {
   // 按住快退 / 快进：start(播放器, d, 提示浮层?)（d 为 ±1；不是当前曲目的播放器没挂上源时不响应，返回 false），stop() 松开。暂停中的也可以。
   // 按下时的时间轴固定到松开为止，位置 u 在这条轴上走：跨到别的文件就切过去（上一个文件还没读出来时只走位置、不接着开下一个，
   // 同一时间只打开一个文件）；到轴的两端即停，按住期间停在那里（播放速率暂时置 0，不会自己播过界），松开后照常播放。
-  let held = null;
+  let held: HeldSeek | null = null;
   // 到头时定住的播放器（null 为解除）。
-  function freeze(p) {
+  function freeze(p: MediaPlayer | null): void {
+    if (!held) return;
     const was = held.frozen;
     if (was === p) return;
     if (was) was.el.playbackRate = ctx.transport.playRate;
@@ -44,15 +63,16 @@ export function install(ctx, S) {
     held.frozen = p;
   }
   // 停在末端的文件还在读：读好就定住（不等下一步，免得它这期间播完接到下一项）。
-  function freezeWhenReady(h, p) {
+  function freezeWhenReady(h: HeldSeek, p: MediaPlayer): void {
     if (h.waiting === p) return;
     h.waiting = p;
     const ready = () => held === h && h.p === p && p.state === 'ready' && atEdge(h.u, h.d, h.L) && freeze(p);
     p.el.addEventListener('loadedmetadata', ready, { once: true });
   }
-  function tick() {
+  function tick(): void {
     const h = held,
       track = S.track;
+    if (!h) return;
     // 当前曲目自己换了（短文件播完接到下一项，或用户切歌）：还在这条轴上就跟着它，走出了这条轴即停。
     if (h.tracked && !h.pending && track !== h.p) {
       if (!track || !has(h.tl, track.book, track.page)) return hold.stop();
@@ -69,6 +89,7 @@ export function install(ctx, S) {
     const aim = within(h.u, h.L),
       r = fromAxis(h.tl, aim),
       edge = atEdge(h.u, h.d, h.L);
+    if (!r) return;
     h.pending = false;
     if (inFile(r, p)) {
       const now = ready ? p.el.currentTime : null,
@@ -92,7 +113,7 @@ export function install(ctx, S) {
     );
   }
   const hold = {
-    start(p, d, hud = S.hud) {
+    start(p: MediaPlayer | null | undefined, d: number, hud: MediaHud = S.hud): boolean {
       hold.stop();
       // 当前曲目还没读好也接受（刚经合并进度条切过去、还在读的文件上接着点按）：位置记下来，读好后从那里开始。
       if (!p || p.state === 'failed' || (p.state !== 'ready' && p !== S.track)) return false;
@@ -103,7 +124,7 @@ export function install(ctx, S) {
       if (held) held.timer = setInterval(() => held && tick(), 250);
       return !!held;
     },
-    stop() {
+    stop(): void {
       if (!held) return;
       clearInterval(held.timer);
       freeze(null);
@@ -122,13 +143,13 @@ export function install(ctx, S) {
     stop: () => hold.stop(),
   };
   // 空格（见文件开头），不滚动。
-  function space(shift) {
+  function space(shift: boolean): void {
     const tr = ctx.transport,
       p = S.pick(),
       act = spaceAction({ shift, running: tr.running, playable: !!p, track: !!S.track });
     if (act === 'toggle') tr.toggle();
-    else if (act === 'focus') S.press(p, 'bar');
-    else if (act === 'track') S.press(S.track, 'bar');
+    else if (act === 'focus' && p) S.press(p, 'bar');
+    else if (act === 'track' && S.track) S.press(S.track, 'bar');
     else tr.start();
   }
   // 按键：空格、Shift+空格；Q / ; 音量减、E / ' 音量加（每次 5%，按住连续调）；

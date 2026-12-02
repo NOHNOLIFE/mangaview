@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 字幕列表：单击字幕文字（当前曲目上的，surface.ts → ctx.media.subs.open，subtitles.ts）弹出的模态对话框（top layer）：
 // 页内视频、音频卡片、全屏、播放器是同一套，全应用一个对话框（样式在 sublist.css）。
 // - 列出当前字幕文件的全部条目（开始时间 + 文字，文字最多两行），只在弹窗里滚动；虚拟列表（固定行高 ROW，只画看得到的行），上千条也不卡；照常可以按住拖动滚动。
@@ -10,12 +9,47 @@
 // - Esc、点弹窗外（背景）、关闭按钮关闭；字幕变了、源被卸载、当前曲目换了、窗口关闭时自动关闭。弹窗里的按键不冒泡到窗口
 //   （全局快捷键、播放器的按键都不响应）。大小按窗口自适应（窗口小时几乎占满它）。
 // sublist(ctx) → {open(播放器, cue 列表, 字幕元素) → 是否打开, drop(播放器)（这个播放器的列表开着时关闭）}。
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaPlayer } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { clock } from '../core/model.ts';
 import { cueIndex, findCues } from '../core/subtitles.ts';
+import type { Cue } from '../core/subtitles.ts';
 import { centerTop, revealTop } from '../core/rows.ts';
 import { onClosed, backdropClose } from '../ui/dialog.ts';
 import { vrows } from '../ui/vrows.ts';
+
+interface VRowsHandle {
+  paint(n: number, top: number, height: number): void;
+  rowOf(id: number): HTMLElement | undefined;
+  clear(): void;
+}
+interface SublistView {
+  dialog: HTMLDialogElement;
+  q: HTMLInputElement;
+  shut: HTMLButtonElement;
+  list: HTMLDivElement;
+  space: HTMLDivElement;
+  none: HTMLParagraphElement;
+  shown: number[];
+  on: number;
+  sel: number;
+  touched: number;
+  ours: boolean;
+  hover: boolean;
+  frame: number;
+  vr: VRowsHandle;
+}
+interface OpenSublist {
+  view: SublistView;
+  p: MediaPlayer;
+  cues: readonly Cue[];
+  off(): void;
+}
+export interface SublistApi {
+  open(p: MediaPlayer, cues: readonly Cue[] | null | undefined, from?: Element | null): boolean;
+  drop(p: MediaPlayer): void;
+}
 
 extend({
   slTitle: ['Subtitle list', '字幕列表', '字幕リスト', '자막 목록'],
@@ -27,17 +61,17 @@ const ROW = 44,
   OVER = 6,
   CALM = 2500;
 
-export function sublist(ctx) {
+export function sublist(ctx: Ctx): SublistApi {
   const { t, make, icon } = ctx;
-  let view = null; // 对话框
-  let open = null; // 开着的 {view, p, cues, off()}
+  let view: SublistView | null = null; // 对话框
+  let open: OpenSublist | null = null; // 开着的 {view, p, cues, off()}
   let seq = 0;
   // 当前曲目换了：关闭（列表只属于打开时的那个曲目）。
   ctx.on('media', (why) => {
     if (why === 'track' && open && ctx.media.track() !== open.p) open.view.dialog.close();
   });
 
-  function build() {
+  function build(): SublistView {
     const dialog = make('dialog', 'sub-list'),
       head = make('div', 'sl-head'),
       find = make('label', 'sl-find'),
@@ -64,7 +98,7 @@ export function sublist(ctx) {
     list.append(space);
     dialog.append(head, list, none);
     document.body.append(dialog);
-    const v = {
+    const v: SublistView = {
       dialog,
       q,
       shut,
@@ -78,12 +112,13 @@ export function sublist(ctx) {
       ours: false,
       hover: false,
       frame: 0,
+      vr: null as unknown as VRowsHandle,
     };
     v.vr = vrows({
       host: space,
       row: ROW,
       extra: OVER,
-      key: (k) => k,
+      key: (k: number) => k,
       build() {
         const row = make('div', 'sl-row'),
           time = make('span', 'sl-time'),
@@ -92,21 +127,25 @@ export function sublist(ctx) {
         row.append(time, text);
         return row;
       },
-      fill(row, k) {
+      fill(row: HTMLDivElement, k: number) {
+        const o = open;
+        if (!o) return;
         const i = v.shown[k],
-          c = open.cues[i];
-        row.dataset.k = k;
-        row.dataset.i = i;
+          c = o.cues[i];
+        row.dataset.k = String(k);
+        row.dataset.i = String(i);
         row.id = v.list.id + '-' + k;
-        const at = clock(c.start);
-        if (row.firstChild.textContent !== at) row.firstChild.textContent = at;
-        if (row.lastChild.textContent !== c.text) row.lastChild.textContent = c.text;
+        const at = clock(c.start),
+          timeEl = row.firstChild as HTMLElement,
+          textEl = row.lastChild as HTMLElement;
+        if (timeEl.textContent !== at) timeEl.textContent = at;
+        if (textEl.textContent !== c.text) textEl.textContent = c.text;
         row.title = c.text;
         row.classList.toggle('on', i === v.on);
         row.classList.toggle('sel', k === v.sel);
         row.setAttribute('aria-selected', String(k === v.sel));
       },
-    });
+    }) as VRowsHandle;
     // 点弹窗外（落在 ::backdrop 上的点击）关闭；不支持 closedby 的浏览器靠这里。
     backdropClose(dialog);
     // close 事件是异步派发的：关闭后又立即打开（换了字幕再点）时不能把新的一次也结束掉（onClosed 内置这个判断）。
@@ -118,7 +157,8 @@ export function sublist(ctx) {
       e.stopPropagation();
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       const page = Math.max(1, Math.floor(list.clientHeight / ROW) - 1),
-        step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+        steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page },
+        step = steps[e.key];
       if (e.key === 'Escape') {
         // 搜索框里有字时浏览器的 Esc 只清空它：这里一律直接关闭。
         e.preventDefault();
@@ -146,23 +186,23 @@ export function sublist(ctx) {
     list.addEventListener('pointerenter', () => (v.hover = true));
     list.addEventListener('pointerleave', () => (v.hover = false));
     list.addEventListener('click', (e) => {
-      const row = e.target.closest?.('.sl-row');
-      if (row) jump(v, +row.dataset.k);
+      const row = e.target instanceof Element ? e.target.closest<HTMLElement>('.sl-row') : null;
+      if (row) jump(v, Number(row.dataset.k));
       q.focus({ preventScroll: true });
     });
     return v;
   }
-  const viewOf = () => (view?.dialog.isConnected ? view : (view = build()));
+  const viewOf = (): SublistView => (view?.dialog.isConnected ? view : (view = build()));
 
   // ---- 虚拟列表：只画可见范围（上下各多 OVER 行）里的行（ui/vrows.ts，行元素循环使用）。
-  function paint(v) {
+  function paint(v: SublistView): void {
     if (open?.view !== v) return;
     v.vr.paint(v.shown.length, v.list.scrollTop, v.list.clientHeight || ROW * 10);
     if (v.vr.rowOf(v.sel)) v.q.setAttribute('aria-activedescendant', v.list.id + '-' + v.sel);
     else v.q.removeAttribute('aria-activedescendant');
   }
   // 把第 k 行滚到可见：'center' 居中，'nearest' 只在看不全时最少地滚动。
-  function reveal(v, k, how) {
+  function reveal(v: SublistView, k: number, how: 'center' | 'nearest'): void {
     const l = v.list,
       h = l.clientHeight,
       top = how === 'center' ? centerTop(k, v.shown.length, ROW, h) : revealTop(k, ROW, l.scrollTop, h);
@@ -170,13 +210,13 @@ export function sublist(ctx) {
     v.ours = true;
     l.scrollTop = top;
   }
-  function select(v, k, how) {
+  function select(v: SublistView, k: number, how?: 'center' | 'nearest'): void {
     if (!v.shown.length) return;
     v.sel = Math.max(0, Math.min(v.shown.length - 1, k));
     if (how) reveal(v, v.sel, how);
     paint(v);
   }
-  function jump(v, k) {
+  function jump(v: SublistView, k: number): void {
     const o = open;
     if (!o || o.view !== v || !(k >= 0 && k < v.shown.length)) return;
     v.touched = performance.now();
@@ -184,7 +224,7 @@ export function sublist(ctx) {
     if (ctx.player.list().includes(o.p)) ctx.player.api.seek(o.p, o.cues[v.shown[k]].start);
     follow(true);
   }
-  function filter(v) {
+  function filter(v: SublistView): void {
     const o = open;
     if (!o || o.view !== v) return;
     v.shown = findCues(o.cues, v.q.value);
@@ -197,7 +237,7 @@ export function sublist(ctx) {
     paint(v);
   }
   // 随播放更新高亮；force：跳转后立即跟过去。
-  function follow(force = false) {
+  function follow(force = false): void {
     const o = open;
     if (!o) return;
     const v = o.view,
@@ -212,7 +252,7 @@ export function sublist(ctx) {
     }
     paint(v);
   }
-  function finish() {
+  function finish(): void {
     const o = open;
     open = null;
     o?.off();

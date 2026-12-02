@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 合并进度条（media/merge.ts）要用的各项时长：已知的直接用，未知的按需读取。
 // - 来源：页记录里的时长 page.d（播放器读到元数据时记下，player.ts；这里读到的也记在这里），文件没变就不再读。
 //   按开发文档 guide/performance.md，要打开文件才知道的结果记入页记录，随书目保存（也就随备份导出，与帧尺寸等同样处理），不另建存储；
@@ -11,56 +10,76 @@
 // - 打开文件读元数据的底层是 openmedia.ts（悬停预览取帧共用）；别处顺手读到的时长经 noteDuration（ctx.media.noteDuration）记入页记录。
 // 接口（merge.ts 用）：durations(ctx, {changed, playable?}) → {known(页) → 秒 | null, need([{book, page}], center), stop(), busy()}；
 // changed() 在读到一个时长（或确定读不出）之后调用。
+import type { Book, Page, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaFileRef } from './types.ts';
 import { withTimeout } from '../core/async.ts';
 import { openMedia } from '../ui/openmedia.ts';
 import { pageKind } from '../core/model.ts';
 import { limits } from '../reader/limits.ts';
+
+export interface DurationsOptions {
+  changed?: () => void;
+  playable?: (page: Page) => boolean;
+}
+export interface DurationsApi {
+  known(page: Page | null | undefined): Seconds | null;
+  need(list: readonly MediaFileRef[], center?: number): void;
+  stop(): void;
+  busy(): boolean;
+}
 
 const META = 15000, // 读元数据的上限（毫秒）
   GAP = 40, // 两个文件之间的间隔（毫秒）
   SAVE_AFTER = 1500; // 读到时长后多久保存书目
 
 // 时长已知（有限的正数）时为秒，否则为 null。
-const knownLength = (page) => (Number.isFinite(page?.d) && page.d > 0 ? page.d : null);
+const knownLength = (page: Page | null | undefined): Seconds | null =>
+  typeof page?.d === 'number' && Number.isFinite(page.d) && page.d > 0 ? page.d : null;
 
 // 只读元数据：读完即释放（openmedia.ts）。
-async function probe(file, kind) {
-  const h = await openMedia(file, kind, { ms: META });
+async function probe(file: File, kind: string): Promise<Seconds | null> {
+  const h = (await (openMedia as unknown as (f: File, k: string, o: { ms: number }) => Promise<unknown>)(file, kind, {
+    ms: META,
+  })) as { duration: Seconds | null; close(): void };
   h.close();
   return h.duration;
 }
 
 // 读到的时长去抖后保存（当前书经 ctx.view.hooks.measured，别的书经 ctx.persist）。
-const dirty = new Set();
+const dirty = new Set<Book>();
 let saveTimer = 0;
-function save(ctx, book) {
+function save(ctx: Ctx, book: Book): void {
   dirty.add(book);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     for (const b of dirty)
       if (ctx.books?.get?.(b.id) === b) {
-        if (b === ctx.current) ctx.view.hooks.measured();
+        if (b === ctx.current) ctx.view.hooks.measured?.();
         else ctx.safe(ctx.persist)(b);
       }
     dirty.clear();
   }, SAVE_AFTER);
 }
 // 别处打开文件时顺手读到的时长（悬停预览取帧等，ctx.media.noteDuration）：页上还没有时记下并保存；记下了返回 true。
-export function noteDuration(ctx, book, page, d) {
+export function noteDuration(ctx: Ctx, book: Book, page: Page, d: Seconds): boolean {
   if (knownLength(page) != null || !(Number.isFinite(d) && d > 0)) return false;
   page.d = d;
   save(ctx, book);
   return true;
 }
 
-export function durations(ctx, { changed = () => {}, playable = (page) => !page.bad } = {}) {
-  const failed = new WeakSet(); // 本次会话读不出时长的页
-  let queue = [],
+export function durations(
+  ctx: Ctx,
+  { changed = () => {}, playable = (page: Page) => !page.bad }: DurationsOptions = {},
+): DurationsApi {
+  const failed = new WeakSet<Page>(); // 本次会话读不出时长的页
+  let queue: MediaFileRef[] = [],
     running = false;
-  async function read(book, page) {
+  async function read(book: Book, page: Page): Promise<Seconds | null> {
     const have = knownLength(page);
     if (have != null || failed.has(page) || !playable(page)) return have;
-    let d = null;
+    let d: Seconds | null = null;
     try {
       const file = await withTimeout(
         Promise.resolve().then(() => ctx.source(book, page)),
@@ -70,7 +89,8 @@ export function durations(ctx, { changed = () => {}, playable = (page) => !page.
     } catch {
       d = null;
     }
-    if (knownLength(page) != null) return page.d; // 读的期间播放器已读到
+    const after = knownLength(page);
+    if (after != null) return after; // 读的期间播放器已读到
     if (d == null) failed.add(page);
     else {
       page.d = d;
@@ -78,14 +98,14 @@ export function durations(ctx, { changed = () => {}, playable = (page) => !page.
     }
     return d;
   }
-  const wanted = (e) => knownLength(e.page) == null && !failed.has(e.page) && playable(e.page);
-  async function pump() {
+  const wanted = (e: MediaFileRef): boolean => knownLength(e.page) == null && !failed.has(e.page) && playable(e.page);
+  async function pump(): Promise<void> {
     if (running) return;
     running = true;
     try {
       while (queue.length) {
         const e = queue.shift();
-        if (!wanted(e)) continue;
+        if (!e || !wanted(e)) continue;
         await read(e.book, e.page);
         changed();
         if (queue.length) await new Promise((r) => setTimeout(r, GAP));
