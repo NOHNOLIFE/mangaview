@@ -1,8 +1,11 @@
-import { pageMarks, sig } from './list.mjs';
-// 页上的书签标记：缩略图的角标（缩略图栏、全屏缩略图共用），以及缩略图栏上按页内位置画的细标记与前置标记（标记范围）。每页的标记汇总见 list.mjs 的 pageMarks。
+import { pageMarks } from './list.mjs';
+import { slot, chip, hotTracker } from '../ui/tilekit.mjs';
+// 页上的书签标记：缩略图的角标（缩略图栏、全屏缩略图共用的 badge），以及缩略图栏里画在页格子上的书签数、页内位置的刻线与前置标记（标记范围）。
+// 每页的标记汇总见 list.mjs 的 pageMarks。
 export function install(ctx, S) {
   const { view, make, icon } = ctx;
-  // 角标：一个书签图标，书签多于一个时带数量。绝对定位叠在缩略图一角，不改变排布。
+  // 角标：一个书签图标，书签多于一个时带数量。绝对定位叠在缩略图一角，不改变排布。全屏缩略图（overview-pages.mjs）、播放列表（decklist.mjs）用；
+  // 缩略图栏已改为格子的 BL 槽（见下），不再用它。
   function badge(m) {
     const el = make('span', 'mk'),
       i = icon('bookmark');
@@ -12,65 +15,82 @@ export function install(ctx, S) {
     return el;
   }
 
-  // 缩略图栏：在正文的等比缩小长条上，为有书签的页叠一层标记（角标 + 按页内位置画的细标记：一道横线）。
-  // 标记层在长条之外（切书时长条被清空也不受影响），只随排版（ctx.on('layout')）重新定位；书签变化时只重建内容变了的那几页。
-  const nav = document.getElementById('preview'),
-    layer = make('div', 'pv-marks'),
-    bar = new Map();
-  layer.setAttribute('aria-hidden', 'true');
-  nav.append(layer);
-  function drawBar(reset = false) {
-    if (reset) {
-      bar.clear();
-      layer.replaceChildren();
+  // 缩略图栏（图片化列表，规格 docs/tile-ui.zh-CN.md）：页节点就是格子根（view.mjs 的 paint 建，.page.tile），本文件给它画三样东西，都直接画在格子根上：
+  // - BL 槽：书签数（书签图标 + 数字，s 档只留数字）；
+  // - .t-tk：页内位置的刻线（左缘 12×3 的横线）——一个元素、多层渐变，不论一页里有几个书签都只占一个节点；
+  // - .t-el：前置标记（标记范围，ctx.range.front()）：落点处一道 --virt 的横线（图片按页内位置，媒体在页的上沿）。
+  // 页节点由 view.mjs 随滚动建出和回收（只为可见范围及前后各一项建节点）：新建时经 view.hooks.page 画一次，之后书签、前置标记、排版变了只重画窗口里已有的页
+  // （不遍历全书的页；每页比较签名，没变就什么都不做）。标记不再放在长条之外的另一层里。
+  // 悬停：整个栏一份委托监听（hotTracker），指针所在的页（或折叠块）加 .is-hot；滚动中不更新，停下后核对一次。
+  const nav = document.getElementById('preview');
+  let cache = { book: null, map: new Map() }; // 当前书每页的标记汇总（drawBar 更新）
+  const LINE = 3, // 刻线的粗细（px）
+    LEN = 12; // 刻线的长度（px）
+  // 一页的刻线：每条两层渐变（强调色的 12×3 与外圈 1px 的深色），写在一个元素的 background 上；h 是页高。
+  function ticks(m, h) {
+    const at = (t) => Math.round((t.f * h - LINE / 2) * 10) / 10,
+      acc = m.ticks.map(
+        (t) => `linear-gradient(var(--accent),var(--accent)) 0 ${at(t)}px/${LEN}px ${LINE}px no-repeat`,
+      ),
+      ring = m.ticks.map(
+        (t) => `linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.55)) 0 ${at(t) - 1}px/${LEN + 1}px ${LINE + 2}px no-repeat`,
+      );
+    return [...acc, ...ring].join(',');
+  }
+  // 画一页（node：页格子，i：页序号，page：页对象）。每项都带签名，没变不动 DOM。
+  function decorate(node, i, page) {
+    const book = ctx.current,
+      m = book && cache.book === book ? cache.map.get(i) : undefined,
+      s = view.panes[1].starts,
+      h = s.length === (book?.pages.length ?? -1) + 1 ? s[i + 1] - s[i] : 0;
+    // 书签数
+    const n = m ? m.n : 0;
+    if (node.mvN !== n) {
+      node.mvN = n;
+      const bl = n ? slot(node, 'bl') : node.querySelector(':scope > .t-bl');
+      if (n) bl.replaceChildren(chip('bookmark', String(n), { tone: 'accent', fill: true, keep: 'text' }));
+      else bl?.remove();
     }
+    // 页内刻线
+    const tk = m?.ticks.length && h ? m.ticks.map((t) => t.f).join() + '@' + h : '';
+    if (node.mvTk !== tk) {
+      node.mvTk = tk;
+      let el = node.querySelector(':scope > .t-tk');
+      if (!tk) el?.remove();
+      else {
+        if (!el) {
+          el = make('span', 't-tk');
+          el.setAttribute('aria-hidden', 'true');
+          node.append(el);
+        }
+        el.style.background = ticks(m, h);
+      }
+    }
+    // 前置标记
+    const f = ctx.range?.front(),
+      on = f && f.book === book && f.page === page,
+      key = on ? String(f.f ?? 0) : '';
+    if (node.mvEl !== key) {
+      node.mvEl = key;
+      let el = node.querySelector(':scope > .t-el');
+      if (!on) el?.remove();
+      else {
+        el ??= slot(node, 'el');
+        el.style.setProperty('--f', (f.f ?? 0) * 100 + '%');
+      }
+    }
+  }
+  // 重算汇总，并重画窗口里已有的页。reset：换书（清掉上一本的缓存）。
+  function drawBar(reset = false) {
     const book = ctx.current,
       s = view.panes[1].starts,
-      ok = book && s.length === book.pages.length + 1,
-      marks = ok ? pageMarks(book) : new Map(),
-      seen = new Set();
-    for (const [i, m] of marks) {
-      const name = book.pages[i].name,
-        k = sig(m);
-      let r = bar.get(name);
-      seen.add(name);
-      if (!r) {
-        r = { el: make('div', 'pv-mk'), sig: null };
-        r.el.dataset.name = name;
-        bar.set(name, r);
-        layer.append(r.el);
-      }
-      if (r.sig !== k) {
-        r.sig = k;
-        r.el.replaceChildren(
-          badge(m),
-          ...m.ticks.map((t) => {
-            const d = make('i', 'tick mark');
-            d.style.top = t.f * 100 + '%';
-            return d;
-          }),
-        );
-      }
-      r.el.style.top = s[i] + 'px';
-      r.el.style.height = s[i + 1] - s[i] + 'px';
-    }
-    for (const [name, r] of bar)
-      if (!seen.has(name)) {
-        r.el.remove();
-        bar.delete(name);
-      }
-    drawFront(book, s, ok);
+      ok = book && s.length === book.pages.length + 1;
+    cache = { book, map: ok ? pageMarks(book) : new Map() };
+    if (reset) for (const node of view.panes[1].slots.values()) node.mvN = node.mvTk = node.mvEl = undefined;
+    if (book) for (const [i, node] of view.panes[1].slots) if (book.pages[i]) decorate(node, i, book.pages[i]);
   }
-  // 前置标记（标记范围，ctx.range.front()）：在它所在的页内的落点（图片按页内位置，媒体在页的上沿）画一道 --virt 的横线。
-  const mark = make('div', 'pv-front');
-  mark.setAttribute('aria-hidden', 'true');
-  function drawFront(book, s, ok) {
-    const f = ctx.range?.front(),
-      i = ok && f && f.book === book ? book.pages.indexOf(f.page) : -1;
-    if (i < 0) return mark.remove();
-    mark.style.top = s[i] + (f.f ?? 0) * (s[i + 1] - s[i]) + 'px';
-    if (!mark.isConnected) layer.append(mark);
-  }
+  view.hooks.page = decorate; // 注意：view.hooks.tile 是折叠块（reader/fold.mjs）
+  hotTracker(nav, { tile: '.page, .fold-tile' });
   ctx.on('range', () => drawBar());
   ctx.on('layout', () => drawBar());
   ctx.on('marks', (book) => {

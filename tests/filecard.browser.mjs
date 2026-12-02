@@ -145,15 +145,15 @@ try {
   assert.deepEqual(ratios.media, [true, true, true], 'Media tiles use the full-screen cell ratio ' + ratios.r);
   assert.ok(Math.abs(cell - ratios.r) < 0.02, 'Same as the full-screen grid cells: ' + cell + ' / ' + ratios.r);
   const audio = await js(
-    "(()=>{const p=rail('03 song.wav'),t=p.querySelector('.mv-tile.audio'),b=t.querySelector(':scope>.t-br>.t-type'),n=t.querySelector(':scope>.t-nm'),k=preview.querySelector('.pv-mk[data-name=\"03 song.wav\"] .mk'),r=x=>x.getBoundingClientRect();" +
-      "return {art:t.classList.contains('mv-art'),filed:t.classList.contains('t-nm-on'),name:n?.textContent,music:b?.querySelector('use')?.getAttribute('href'),badgeRight:Math.round(r(t).right-r(b).right),badgeAbove:r(b).bottom<=r(n).top+.5,nameBottom:Math.round(r(t).bottom-r(n).bottom),mk:k?Math.round(r(t).right-r(k).right)<=4&&r(k).top-r(t).top<=4:false,title:p.title,imgTitle:rail('01.svg').title,buttons:t.querySelectorAll('button').length}})()",
+    "(()=>{const p=rail('03 song.wav'),t=p.querySelector('.mv-tile.audio'),b=t.querySelector(':scope>.t-br>.t-type'),n=t.querySelector(':scope>.t-nm'),k=p.querySelector(':scope>.t-bl>.t-chip'),r=x=>x.getBoundingClientRect();" +
+      "return {art:t.classList.contains('mv-art'),filed:t.classList.contains('t-nm-on'),name:n?.textContent,music:b?.querySelector('use')?.getAttribute('href'),badgeRight:Math.round(r(t).right-r(b).right),badgeAbove:r(b).bottom<=r(n).top+.5,nameBottom:Math.round(r(t).bottom-r(n).bottom),mk:k?Math.round(r(k).left-r(t).left)===6&&r(k).bottom<=r(n).top+.5:false,title:p.title,imgTitle:rail('01.svg').title,buttons:t.querySelectorAll('button').length}})()",
   );
   assert.deepEqual(audio, {
     art: true,
     filed: true,
     name: '03 song', // 缩略图上的文件名不带扩展名（完整的在详情框里）
     music: '#i-music',
-    badgeRight: 5, // 槽位边距（m 档 5px）
+    badgeRight: 6, // 缩略图栏宽 ≥ 150：L 档，槽位边距 6 // 槽位边距（m 档 5px）
     badgeAbove: true,
     nameBottom: 0,
     mk: true,

@@ -194,50 +194,58 @@ try {
   await said('Bookmark added');
   assert.equal((await record()).bookmarks.length, 4);
 
-  // ==== 3. 缩略图栏：角标 + 页内位置的细标记，只更新受影响的那一格 ====
-  const bar = () =>
+  // ==== 3. 缩略图栏：书签数（BL）+ 页内位置的刻线，只更新受影响的那一格 ====
+  // 页格子（.page.tile）自己带：BL 槽的书签数、.t-tk 的刻线（一个元素的多层渐变：前一半是强调色的刻线，位置 y = 页内比例 × 页高 − 1.5）。
+  // 缩略图栏只为可见范围建格子：逐页滚到那一格再读。
+  const peek = (name) =>
     js(
-      `[...document.querySelectorAll('#preview .pv-mk')].map(e=>[e.dataset.name,[...e.querySelectorAll('.tick')].map(t=>t.classList[1]+'@'+Math.round(parseFloat(t.style.top))+'%'),e.querySelector('.mk b')?.textContent??''])`,
+      `(async(name)=>{preview.dispatchEvent(new WheelEvent('wheel'));const s=mvCtx.view.panes[1].starts,i=mvCtx.current.pages.findIndex(p=>p.name===name);preview.scrollTop=Math.max(0,s[i]-40);
+        for(let k=0;k<60&&!document.querySelector('#preview .page[data-name="'+name+'"]');k++)await new Promise(f=>requestAnimationFrame(f));
+        const n=document.querySelector('#preview .page[data-name="'+name+'"]'),c=n.querySelector(':scope>.t-bl>.t-chip'),k=n.querySelector(':scope>.t-tk'),h=n.getBoundingClientRect().height,
+          ys=k?getComputedStyle(k).backgroundPositionY.split(',').map(parseFloat):[];
+        return {ticks:ys.slice(0,ys.length/2).map(y=>'mark@'+Math.round((y+1.5)/h*100)+'%').join(),count:c?c.textContent:null,svgs:c?c.querySelectorAll('svg').length:0,use:c?.querySelector('use')?.getAttribute('href'),color:c?getComputedStyle(c).color:null}})(${JSON.stringify(name)})`,
     );
-  const tickSet = async () => Object.fromEntries((await bar()).map(([n, t, c]) => [n, t.join() + (c ? '#' + c : '')]));
-  assert.deepEqual(await tickSet(), {
-    '3.svg': 'mark@20%',
-    '8.svg': 'mark@50%',
+  const marked = {};
+  for (const n of ['3.svg', '8.svg', '20.svg']) marked[n] = await peek(n);
+  assert.deepEqual(Object.fromEntries(Object.entries(marked).map(([n, m]) => [n, m.ticks + '#' + m.count])), {
+    '3.svg': 'mark@20%#1',
+    '8.svg': 'mark@50%#1',
     '20.svg': 'mark@10%,mark@80%#2',
   });
-  // 角标只有一个书签图标，强调色。
+  // 书签数是一个书签图标 + 数字，强调色。
   assert.deepEqual(
-    await js(
-      `['3.svg','20.svg'].map(n=>{const m=document.querySelector('#preview .pv-mk[data-name="'+n+'"] .mk');return [m.querySelectorAll('svg').length,m.querySelector('use').getAttribute('href'),getComputedStyle(m.querySelector('svg')).color];})`,
-    ),
+    ['3.svg', '20.svg'].map((n) => [marked[n].svgs, marked[n].use, marked[n].color]),
     [
       [1, '#i-bookmark', 'rgb(255, 122, 89)'],
       [1, '#i-bookmark', 'rgb(255, 122, 89)'],
     ],
   );
-  // 标记层与缩略图同一位置：叠在该页之上，细标记按页内位置。
-  await goto(8, 0.5);
-  await delay(300);
+  // 书签数在页格子的左下角（BL 槽），刻线在页内的位置、贴左缘。
+  await peek('8.svg');
   const pg = await rect('#preview .page[data-name="8.svg"]'),
-    mk = await rect('#preview .pv-mk[data-name="8.svg"]'),
-    tk = await rect('#preview .pv-mk[data-name="8.svg"] .tick'),
-    bd = await rect('#preview .pv-mk[data-name="8.svg"] .mk');
+    bd = await rect('#preview .page[data-name="8.svg"]>.t-bl'),
+    tkRect = await rect('#preview .page[data-name="8.svg"]>.t-tk');
   assert.ok(
-    Math.abs(pg.top - mk.top) < 1 && Math.abs(pg.height - mk.height) < 1,
-    'Mark layer lines up with the page thumbnail',
+    bd.left >= pg.left && bd.left < pg.left + 8 && bd.bottom <= pg.bottom && bd.bottom > pg.bottom - 8,
+    'The count sits in the bottom-left corner of the page tile',
   );
-  assert.ok(Math.abs(tk.top + 1.5 - (pg.top + pg.height * 0.5)) < 1.5, 'Tick at the in-page position');
   assert.ok(
-    bd.right <= pg.right + 0.5 && bd.top >= pg.top && bd.right > pg.right - 8,
-    'Badge sits in the top-right corner',
+    Math.abs(tkRect.top - pg.top) < 1 && Math.abs(tkRect.height - pg.height) < 1.5,
+    'The tick layer covers the page tile',
   );
-  // 添加书签只重建那一页的标记，其余页的节点不动。
-  await js(`window.__keep=document.querySelector('#preview .pv-mk[data-name="8.svg"] .mk')`);
+  // 添加书签只画那一页的标记：期间新建的书签数角标只有那一页的（缩略图栏窗口外的页不建格子；别页的标记不重画）。
+  await js(
+    `window.__added=[];new MutationObserver(rs=>{for(const r of rs)for(const n of r.addedNodes)if(n.nodeType===1)__added.push(...(n.matches('.t-bl')?[n]:n.querySelectorAll?.('.t-bl')??[]))}).observe(preview,{childList:true,subtree:true})`,
+  );
   await goto(14, 0.5);
   await hold();
   await said('Bookmark added');
-  await wait(() => js(`!!document.querySelector('#preview .pv-mk[data-name="14.svg"]')`));
-  assert.equal(await js('window.__keep.isConnected'), true, 'Other pages keep their marks');
+  await wait(() => js(`!!document.querySelector('#preview .page[data-name="14.svg"]>.t-bl')`));
+  assert.deepEqual(
+    await js('[...new Set(__added.map(n=>n.parentElement.dataset.name))]'),
+    ['14.svg'],
+    "Only the new bookmark's page got a count",
+  );
   await js('reader.focus()');
 
   // ==== 4. 全屏缩略图：角标、搜索框 ====

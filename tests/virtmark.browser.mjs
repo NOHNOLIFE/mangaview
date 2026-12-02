@@ -131,11 +131,11 @@ await browserTest(
     await js(`import('./src/reader/toolbar.mjs').then((m)=>m.showBar(false))`);
     await wait(() => js('bar.hidden'), 'the toolbar closes');
 
-    // ---- 阅读区首尾的保险区：邻书里的虚拟书封面左下角带角标；当前书是虚拟书时它的封面也带。
+    // ---- 阅读区首尾的保险区：邻书里的虚拟书封面右下角（BR 槽）带标识；当前书是虚拟书时它的封面也带。
     await wait(() => js('!!reader.querySelector(".edge-zone.top .zone-book")'), 'the top zone');
     const zone = () =>
-      js(`(()=>{const z=reader.querySelector('.edge-zone.top');return [...z.querySelectorAll('.zone-book')].map(b=>{const v=b.querySelector('.virt-corner'),c=b.querySelector('.zone-cover').getBoundingClientRect(),r=v?.getBoundingClientRect();
-        return [mvCtx.title(mvCtx.books.get(b.dataset.book)),b.classList.contains('cur'),!!v,v?[Math.round(r.left-c.left),Math.round(c.bottom-r.bottom)]:null];});})()`);
+      js(`(()=>{const z=reader.querySelector('.edge-zone.top');return [...z.querySelectorAll('.zone-book')].map(b=>{const v=b.querySelector(':scope>.t-br>.virt-mark'),c=b.getBoundingClientRect(),r=v?.getBoundingClientRect();
+        return [mvCtx.title(mvCtx.books.get(b.dataset.book)),b.classList.contains('cur'),!!v,v?[Math.round(c.right-r.right),Math.round(c.bottom-r.bottom)]:null];});})()`);
     const z1 = await zone();
     assert.deepEqual(
       z1
@@ -145,7 +145,7 @@ await browserTest(
       ['Mix', 'Solo'],
       'Virtual neighbours carry the badge: ' + JSON.stringify(z1),
     );
-    assert.deepEqual(z1.find((x) => x[0] === 'Mix')[3], [7, 7], 'Bottom-left of the cover (inside its 1px border)');
+    assert.deepEqual(z1.find((x) => x[0] === 'Mix')[3], [4, 4], 'Bottom-right of the cover (S tier margin)');
     assert.equal(z1.find((x) => x[1])[2], false, 'The current ordinary book has none');
     await open('Mix');
     await wait(() => js('!!reader.querySelector(".edge-zone.top .zone-book.cur")'), 'the top zone again');

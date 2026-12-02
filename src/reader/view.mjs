@@ -5,11 +5,16 @@ import { pageKey } from './thumbs.mjs';
 import { limits, BAR_H, BAR_GAP } from './limits.mjs';
 import { midName } from '../ui/names.mjs';
 import { stop as stopFling, dragging } from '../ui/dragscroll.mjs';
+import { tileRoot, slot, setLoad, setBad, setTier } from '../ui/tilekit.mjs';
 
 const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
 const FOLD_MS = 200; // 折叠变化时视野内的过渡（毫秒）
 // 保险区（见 Reader 的「保险区」）的高度：正文首页之前、末页之后各一段，等于总控栏 / 顶部工具栏的高度加上下各一份边距。
 export const ZONE_H = BAR_H + 2 * BAR_GAP;
+// 缩略图栏的页节点就是格子根（ui/tilekit.mjs，规格 docs/tile-ui.zh-CN.md）：画面放在它的 .t-bk 里（imageJob 会整个替换槽位里的内容，
+// 不能直接用格子根，否则角标、前置标记会被一并清掉）；读图、占位、视频画面、停止读取都以 .t-bk 为槽位（mvBk）；
+// 加载中 = .is-load、读不出 = .is-bad（.t-bk 里写文件名）；书签数、刻线、前置标记由 marks/pagemarks.mjs 经 hooks.page 画在格子根上。
+const slotOf = (node) => node.mvBk ?? node;
 // 移除一行折叠行（或缩略图栏里的折叠块）：其中的小图停止读取（release）。
 function dropRow(row) {
   for (const c of row.querySelectorAll('.fold-cell')) release(c);
@@ -51,6 +56,13 @@ export class Reader {
       rows: new Map(),
       starts: [0],
     }));
+    // 缩略图栏：画面一出现（img / canvas 放进 .t-bk）就撤掉 .is-load（imageJob 的 ready 在拖动、滚动中会推迟到停下后，不能靠它）；整个栏一个观察者。
+    new MutationObserver((records) => {
+      for (const r of records)
+        if (r.target.classList?.contains('t-bk') && r.target.parentElement?.classList.contains('is-load'))
+          for (const n of r.addedNodes)
+            if (n.localName === 'img' || n.localName === 'canvas') setLoad(r.target.parentElement, false);
+    }).observe(this.panes[1].strip, { childList: true, subtree: true });
     this.folded = null; // 当前排版用的折叠结果（见类前的「折叠」）
     this.base = 0; // 窗口起点（书坐标，整数像素）
     this.goal = null; // 运动器正在滑向的视窗顶部（reader/motion.mjs；缩略图栏直接对准它）
@@ -254,7 +266,7 @@ export class Reader {
     this.paint();
   }
   clear(p) {
-    for (const el of p.slots.values()) release(el);
+    for (const el of p.slots.values()) release(slotOf(el));
     p.slots.clear();
     for (const row of p.rows.values()) dropRow(row);
     p.rows.clear();
@@ -266,7 +278,7 @@ export class Reader {
     for (const p of this.panes) {
       for (const [i, node] of p.slots)
         if (next?.hide[i]) {
-          release(node);
+          release(slotOf(node));
           node.remove();
           p.slots.delete(i);
         }
@@ -417,8 +429,10 @@ export class Reader {
         k === 1,
       );
       if (fold) p.starts = collapse(p.starts, fold.runs, k ? FOLD_TILE_H : undefined);
-      if (k) p.strip.style.height = p.starts.at(-1) + 'px';
-      else {
+      if (k) {
+        p.strip.style.height = p.starts.at(-1) + 'px';
+        setTier(p.el, Math.max(1, p.el.clientWidth)); // 格子宽 = 栏宽（本来就要重算页高的地方切一次档位）
+      } else {
         const pad = this.pad;
         if (pad) p.starts = p.starts.map((y) => y + pad); // 首页之前的保险区
         this.fitWindow(p);
@@ -596,7 +610,7 @@ export class Reader {
         hi = Math.min(n - 1, hide?.[last] ? runAt(fold.runs, last)[1] : last + 1);
       for (const [i, node] of slots)
         if (i < lo || i > hi || hide?.[i]) {
-          release(node);
+          release(slotOf(node));
           node.remove();
           slots.delete(i);
         }
@@ -621,9 +635,19 @@ export class Reader {
           node.dataset.n = i + 1;
           // 缩略图栏里的图片悬停时显示文件名；视频、音频显示文件详情框（media/filecard.mjs，overview.mjs 接上），不设提示。
           if (k && pageKind(page) === 'image') node.title = shownName(page);
+          if (k) {
+            const av = pageKind(page);
+            tileRoot(node, { kind: 'page', av: av === 'image' ? undefined : av, profile: 'lite' });
+            node.mvBk = slot(node, 'bk');
+            if (av === 'image')
+              setLoad(node, true); // 占位扫光，读到图（ready）或读不出（fail）时撤掉
+            else node.classList.add('t-nm-on'); // 占位小块自带常驻名称条：书签数角标让到它上方
+            this.hooks.page?.(node, i, page); // 书签数、页内刻线、前置标记（marks/pagemarks.mjs）
+          }
           p.strip.append(node);
           slots.set(i, node);
         }
+        const target = slotOf(node); // 画面的槽位：缩略图栏是格子里的 .t-bk，正文是页节点自己
         node.style.top = starts[i] - base + 'px';
         node.style.height = starts[i + 1] - starts[i] + 'px';
         const kind = pageKind(page);
@@ -632,8 +656,8 @@ export class Reader {
         if (kind !== 'image') {
           node.style.maxWidth =
             !k && kind === 'video' && !this.single ? videoWidth(page, el.clientWidth, this.fit, this.cap) + 'px' : '';
-          this.hooks.media?.(node, this.book, page, kind, k, i >= first && i <= last);
-          if (k && kind === 'video') this.hooks.frame?.(node, this.book, page, i >= first && i <= last); // 缩略图栏里的视频叠上真实画面（frames.mjs）
+          this.hooks.media?.(target, this.book, page, kind, k, i >= first && i <= last);
+          if (k && kind === 'video') this.hooks.frame?.(target, this.book, page, i >= first && i <= last); // 缩略图栏里的视频叠上真实画面（frames.mjs）
           continue;
         }
         if (!k && !this.fit && page.w && !this.single) node.style.maxWidth = page.w + 'px';
@@ -642,7 +666,7 @@ export class Reader {
         const priority = (k ? 8 : 0) + (ahead ? 2 : i < first || i > last ? 4 : 0);
         const book = this.book;
         imageJob(
-          node,
+          target,
           () => this.hooks.file(book, page),
           priority,
           k,
@@ -663,7 +687,11 @@ export class Reader {
           (e) => {
             node.classList.add('failed');
             node.title = shownName(page);
-            node.replaceChildren(this.hooks.invalid(), midName(shownName(page)));
+            if (k) {
+              setLoad(node, false);
+              setBad(node, true);
+            }
+            target.replaceChildren(this.hooks.invalid(), midName(shownName(page)));
             this.hooks.error(e, page);
           },
           pageKey(book, page),

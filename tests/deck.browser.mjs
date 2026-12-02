@@ -482,12 +482,22 @@ try {
   assert.equal(marks[0][1], marks[2][1], 'One colour for every bookmark badge');
   assert.equal(marks[2][3], 'rgba(10, 10, 12, 0.85)', 'The badge style (bookmarks.css) in the panel');
   assert.equal(new Set(marks.map((m) => m[2])).size, 1, 'Names line up with or without a mark');
+  // 缩略图栏上的书签角标（栏停靠、该页在窗口里才有格子）：停靠后滚到那一页再比。
+  await js(`document.body.classList.contains('docked')||document.querySelector('#bar [data-act="preview"]').click()`);
+  await wait(() => js(`!!mvCtx.view.panes[1].el.clientHeight`), 'the strip is docked');
+  await js(
+    `(()=>{preview.dispatchEvent(new WheelEvent('wheel'));const s=mvCtx.view.panes[1].starts,i=mvCtx.current.pages.findIndex(p=>p.name==='05 b.wav');preview.scrollTop=Math.max(0,s[i]-40);})()`,
+  );
+  await wait(
+    () => js(`!!document.querySelector('#preview .page[data-name="05 b.wav"]>.t-bl use')`),
+    'the badge on the strip page',
+  );
   assert.equal(
     await js(
-      `rowOf('05 b.wav').querySelector('.mk svg').outerHTML===document.querySelector('#preview .pv-mk[data-name="05 b.wav"] .mk svg')?.outerHTML&&!rowOf('05 b.wav').querySelector('.mk b')`,
+      `rowOf('05 b.wav').querySelector('.mk use').getAttribute('href')===document.querySelector('#preview .page[data-name="05 b.wav"]>.t-bl use').getAttribute('href')&&!rowOf('05 b.wav').querySelector('.mk b')`,
     ),
     true,
-    'The same badge as on the thumbnail, without the count',
+    'The same bookmark icon as on the thumbnail, without the count',
   );
   const over = (n) =>
     js(`rowOf('${n}').dispatchEvent(new (W().PointerEvent)('pointerover',{bubbles:true,pointerType:'mouse'}))`);

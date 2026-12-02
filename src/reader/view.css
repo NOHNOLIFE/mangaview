@@ -67,7 +67,6 @@ body.docked {
   height: var(--bar-h);
   padding: 0;
   border: 0;
-  border-radius: 8px;
   background: none;
   color: var(--muted);
 }
@@ -76,24 +75,13 @@ body.docked {
   height: 1px;
 }
 .zone-cover {
-  position: absolute;
-  inset: 0;
   display: grid;
   place-items: center;
   padding: 6px;
-  overflow: hidden;
-  border: 1px solid var(--line2);
-  border-radius: 8px;
   background: var(--page-bg) center / cover no-repeat;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   font-size: 12px;
   line-height: 1.35;
   text-align: center;
-  opacity: 0.82;
-  transition:
-    opacity 0.15s,
-    border-color 0.15s,
-    transform 0.2s var(--ease);
 }
 .zone-cover > span {
   display: -webkit-box;
@@ -108,33 +96,14 @@ body.docked {
 .zone-cover.has-cover > span {
   display: none;
 }
-.zone-book:hover .zone-cover,
-.zone-book:focus-visible .zone-cover {
-  border-color: var(--accent);
-  opacity: 1;
-}
-.zone-book:focus-visible {
-  outline-offset: 0;
-}
 .zone-book.cur {
   cursor: default;
 }
-.zone-book.cur:active {
-  transform: none;
-}
-.zone-book.cur .zone-cover,
-.zone-book.cur:hover .zone-cover {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 1px var(--accent),
-    0 6px 18px rgba(0, 0, 0, 0.4);
-  opacity: 1;
-  transform: scale(0.86);
-}
 .zone-done {
   position: absolute;
+  z-index: var(--t-z-top); /* 在当前环之上 */
   left: 50%;
-  top: 10px; /* 封面（缩小到 0.86）的上沿内侧：底部居中的页码浮标（#hud）盖不到 */
+  top: 6px; /* 封面的上沿内侧（当前环 4px 之内）：底部居中的页码浮标（#hud）盖不到 */
   max-width: 100%;
   padding: 1px 9px;
   border-radius: 999px;
@@ -175,19 +144,62 @@ body.docked {
   overflow-wrap: anywhere;
   background: repeating-linear-gradient(-45deg, var(--page-bg) 0 12px, var(--page-hi) 12px 24px);
 }
-#preview .page::before {
+/* 缩略图栏（图片化列表，docs/tile-ui.zh-CN.md）：页节点同时是格子根（.page.tile，view.mjs 的 paint 建），无格距、无圆角；
+   画面在 .t-bk 里（读图的槽位）；页间 1px 暗线用下边框（伪元素让给 tilekit 的环层与罩层）；加载中 = .is-load（tilekit.css 的扫光），不再用 :empty。 */
+#preview {
+  --t-r: 0px;
+}
+#preview .page {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.7);
+}
+#preview .t-bk {
+  display: grid;
+  place-items: center;
+}
+/* 读不出的页：斜条纹底 + 文件名（画面里没有图可灰化，条纹与文字保持原样；TR 的警示标记由 tilekit 的 setBad 建） */
+#preview .page.failed {
+  display: block;
+  padding: 0;
+  background: var(--page-bg);
+}
+#preview .page.failed > .t-bk {
+  align-content: center;
+  gap: 4px;
+  padding: 4px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  background: repeating-linear-gradient(-45deg, var(--page-bg) 0 12px, var(--page-hi) 12px 24px);
+  filter: none;
+  opacity: 1;
+}
+/* 页内位置的书签刻线：.t-tk 一个元素，刻线是它的多层渐变（marks/pagemarks.mjs 写 background）。 */
+#preview .t-tk {
+  position: absolute;
+  inset: 0;
+  z-index: var(--t-z-chip);
+  pointer-events: none;
+}
+/* 前置标记（标记范围）：缩略图栏里是落点处的一条 --virt 横线（左端带方括号的前半），位置 --f 是页内的比例；不是左缘竖条。 */
+#preview .t-el {
+  left: 0;
+  right: 0;
+  top: var(--f, 0%);
+  bottom: auto;
+  width: auto;
+  height: 0;
+  border-top: 2px solid var(--virt);
+  background: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+#preview .t-el::before {
   content: '';
   position: absolute;
-  inset: auto 0 0;
-  height: 1px;
-  background: rgba(0, 0, 0, 0.7);
-  z-index: 1;
-}
-#preview .page:empty::after {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.14);
-}
-#preview .page.failed {
-  font-size: 10px;
-  padding: 4px;
+  left: 0;
+  top: -2px;
+  width: 6px;
+  height: 12px;
+  border: 2px solid var(--virt);
+  border-right: 0;
 }
