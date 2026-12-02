@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: min(340px, calc(100vw - 16px));
+  width: min(360px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   padding: 8px;
   border: 1px solid var(--line2);
@@ -96,8 +96,11 @@
   font-size: 12px;
   font-weight: 600;
 }
-/* 书签列表：每行 4 格、间距 6px（panel.mjs 按同样的数值排布，只为可见范围建格子，绝对定位在 .bm-cells 里）。 */
+/* 书签列表：每行 3 格、间距 6px（panel.mjs 按同样的数值排布，只为可见范围建格子，绝对定位在 .bm-cells 里）。
+   格子是图片化列表的格子（docs/tile-ui.zh-CN.md）：根 .bm-item / .bm-fold 同时是 .tile（槽位、状态环、悬停按钮、名称条的样式在 ui/tilekit.css），
+   这里只设圆角（--t-r）、尺寸比例、画面的底与填充方式、书签格特有的占位与改名输入框。状态只有 is-hot（悬停 / 聚焦 / 改名中）、is-cur（最近书签）、is-bad（.gone）、is-load，不缩放。 */
 .bm-grid {
+  --t-r: 8px;
   position: relative;
   min-height: 0;
   padding: 4px 2px 2px;
@@ -107,12 +110,14 @@
 .bm-cells {
   position: relative;
 }
-.bm-item {
-  --hl: var(--accent); /* 悬停、聚焦与当前标记的描边色 */
+.bm-item,
+.bm-fold {
   position: relative;
   min-width: 0;
   cursor: pointer;
-  transition: transform 0.12s var(--ease);
+}
+.bm-item {
+  aspect-ratio: var(--bm-ar, 0.75); /* 格子的高度由缩略图的宽高比决定（panel.mjs / dock.mjs 把比例设在列表上） */
 }
 .bm-cells > .bm-item,
 .sm-book > .bm-item,
@@ -120,39 +125,24 @@
 .sm-book > .bm-fold {
   position: absolute;
 }
-/* 折叠块（tile.mjs foldItem）：所在页被折叠的一串书签合成的一项，与书签一样占一格，
+/* 折叠块（tile.mjs foldItem）：所在页被折叠的一串书签合成的一项，与书签一样占一格（根是格子 data-kind="fold"，hot / cur 环画在整格上），
    中间是 reader/fold.mjs 的折叠块（ctx.fold.tile：一叠小图 + 数量角标，与缩略图列表里的同一个），没有额外的底色；
-   小图的尺寸固定、不随格子放大，高度不超过一格、明显小于未折叠的书签图；悬停、聚焦一圈描边，当前标记（.active）略缩小 + 双色描边。 */
+   小图的尺寸固定、不随格子放大，高度不超过一格、明显小于未折叠的书签图。 */
 .bm-fold {
   display: flex;
   height: auto;
-  aspect-ratio: var(--bm-ar, 0.75); /* 高度与书签格子相同（格子的高度由缩略图的宽高比决定） */
+  aspect-ratio: var(--bm-ar, 0.75); /* 高度与书签格子相同 */
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  min-width: 0;
   padding: 4px;
   border: 0;
-  border-radius: 8px;
   background: none;
-  cursor: pointer;
-  transition:
-    transform 0.12s var(--ease),
-    box-shadow 0.12s;
 }
 .bm-fold:not(:disabled):hover,
 .bm-fold:focus-visible {
   outline: none;
   background: none;
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-.bm-fold.active,
-.bm-fold.active:not(:disabled):hover {
-  transform: scale(0.94);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  box-shadow:
-    inset 0 0 0 1.5px #fff,
-    inset 0 0 0 4px var(--accent);
 }
 .ov-item.ov-fold {
   display: flex;
@@ -160,33 +150,22 @@
   justify-content: center;
   background: none;
 }
-.bm-fold > .fold-tile,
-.ov-item.ov-fold > .fold-tile {
+.bm-fold > .tile.fold-tile,
+.ov-item.ov-fold > .tile.fold-tile {
   flex: none;
   width: min(100%, 96px);
   height: 72px;
   max-height: 100%;
 }
+/* 画面（.t-bk.bm-thumb，face 里建）：书签图完整显示（与缩略图一致，同样宽度下画面大小相当），比例与格子不同时留边；书签面板、书架书签栏固定如此
+   （没有显示模式按钮），全屏书签的「填充」模式才裁切（overview.css）。 */
 .bm-thumb {
-  position: relative;
-  display: block;
-  aspect-ratio: var(--bm-ar, 0.75);
-  overflow: hidden;
-  border-radius: 8px;
   background: linear-gradient(160deg, #25272d, #16171b);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  transition:
-    box-shadow 0.12s,
-    transform 0.12s var(--ease);
 }
-/* 书签图完整显示（与缩略图一致，同样宽度下画面大小相当），比例与格子不同时留边；书签面板、书架书签栏固定如此（没有显示模式按钮）。 */
-.bm-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
+.bm-thumb > img {
   object-fit: contain;
 }
-/* 媒体书签：还没有画面的视频是占位小块（类型图标），音频是音频的图（封面或占位图）；文件名、书签名与类型角标叠在下部（见下面的 .bm-row）。 */
+/* 媒体书签：还没有画面的视频是占位小块（类型图标），音频是音频的图（封面或占位图）；文件名或书签名在名称条里，类型与时间点在 BR 胶囊里（槽位见 ui/tilekit.css）。 */
 .bm-ph {
   position: absolute;
   inset: 0;
@@ -207,157 +186,47 @@
   height: 26px;
   color: var(--faint);
 }
-/* 音频书签：整格是音频的图（media/art.css），不压暗；占位图的音符避开下沿的名称和时间角标。封面与书签图一样完整显示（art.css 默认铺满，这里改掉）。 */
+/* 有常驻名称条时，视频的占位图标避开下沿的名称条与胶囊。 */
+.t-nm-on > .t-bk > .bm-ph:not(.mv-art) {
+  padding-bottom: calc(var(--t-bar-h) + var(--t-chip-h) + 14px);
+}
+/* 音频书签：整格是音频的图（media/art.css），不压暗；占位图的音符避开下沿的名称条和时间胶囊。封面与书签图一样完整显示（art.css 默认铺满，这里改掉）。 */
 .bm-ph.mv-art {
   padding: 0;
 }
-.bm-thumb > .bm-ph.mv-art.has-cover,
-.cp-item .bm-ph.mv-art.has-cover,
-.ov-mark > .bm-ph.mv-art.has-cover {
+.bm-thumb > .bm-ph.mv-art.has-cover {
   background: var(--cover) center / contain no-repeat #16171b;
 }
 .bm-ph.mv-art > .mv-note {
   top: 40%;
 }
-.bm-thumb .bm-type,
-.ov-mark .bm-type,
-.cp-item .bm-type,
-.mv-tile .bm-type {
-  z-index: 1;
-  pointer-events: none;
+.bm-item.gone {
+  cursor: default;
 }
-.cp-item {
-  position: relative;
-}
-/* 下沿的文字条（media/art.mjs strip）：图片书签的名称条（.bm-name，改过名时）与视频、音频的文件名条（.mv-fname，媒体书签与缩略图里的音频共用）。
-   一行，超出省略（文件名省略中间）；底色接近不透明（白底页面上对比度仍远高于 4.5:1）。 */
-.mv-strip {
+/* 没有缩略图的图片书签：一个淡淡的书签轮廓（::after，::before 留给书架书签栏的格线）。 */
+.bm-thumb.empty::after {
+  content: '';
   position: absolute;
-  z-index: 1;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 20px;
-  padding: 0 6px;
-  overflow: hidden;
-  background: rgba(10, 10, 12, 0.88);
-  color: #fff;
-  font-size: 11px;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.12);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+    center/32% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+    center/32% no-repeat;
   pointer-events: none;
 }
-.mv-strip > .mid-name {
-  justify-content: flex-start;
-}
-/* 有文字条时，类型角标、全屏书签的页码移到它上方（缩略图里的音频：角标在文件名条上方的右端，见 media/media.css）。 */
-:is(.named, .filed) > .bm-type,
-.ov-mark.named > .ov-n {
-  bottom: 24px;
-}
-.named > .bm-ph:not(.mv-art) {
-  padding-bottom: 44px; /* 图标居中在名称和类型角标之上，不被盖住 */
-}
-/* 视频、音频书签（tile.mjs fileLine）：最底下是文件名条，其上一行（.bm-row，与缩略图的类型角标同一高度）左端是书签名，右端是类型角标；
-   书签名过长省略末尾，与角标之间留空，不重叠。页码（全屏书签）再往上一行，铅笔 / 删除按钮在上沿，互不重叠。 */
-.bm-row {
-  position: absolute;
-  z-index: 1;
-  left: 4px;
-  right: 4px;
-  bottom: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  height: 18px;
-  pointer-events: none;
-}
-.bm-row > .bm-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 1px 5px;
-  border-radius: 6px;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.78);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bm-row > .bm-name:empty {
-  visibility: hidden;
-}
-.bm-row > .bm-type {
-  position: static;
-  flex: none;
-  margin-left: auto;
-}
-/* 窄格子（书签面板常见的 70–90px、书架书签栏拖到最窄时的 106px，不宽于 110px）：这一行收紧边距，角标省去类型图标，把宽度让给书签名；
-   铅笔 / 删除按钮略小。书签面板、书架书签栏按排布算出的格子宽度给列表加 .bm-narrow（格子很多，不用逐格的容器查询），
-   设置封面的格子按容器查询。 */
-.cp-item.filed {
-  container: bm-cell / inline-size;
-}
-.bm-narrow .bm-item > :is(.bm-del, .bm-ren) {
-  width: 20px;
-  height: 20px;
-}
-.bm-narrow .bm-item > .bm-ren {
-  right: 25px;
-}
-.bm-narrow .bm-row {
-  left: 3px;
-  right: 3px;
-  gap: 3px;
-}
-.bm-narrow .bm-row > .bm-name,
-.bm-narrow .bm-row > .bm-type {
-  padding: 1px 4px;
-}
-.bm-narrow .bm-row > .bm-type > .i {
-  display: none;
-}
-@container bm-cell (max-width: 110px) {
-  .bm-row {
-    left: 3px;
-    right: 3px;
-    gap: 3px;
-  }
-  .bm-row > .bm-name,
-  .bm-row > .bm-type {
-    padding: 1px 4px;
-  }
-  .bm-row > .bm-type > .i {
-    display: none;
-  }
-}
-.ov-mark.filed > .ov-n {
-  bottom: 44px;
-}
-.filed > .bm-ph:not(.mv-art) {
-  padding-bottom: 44px; /* 图标居中在文件名条与书签名一行之上 */
-}
-/* 全屏书架书签：页码在左下角，类型角标在右下角，铅笔按钮在右上角。 */
-.ov-mark > .ov-n {
-  right: auto;
-  left: 3px;
-}
-/* 就地重命名（rename.mjs）：输入框盖在书签名的位置：图片书签在下沿，视频、音频书签盖住文件名条上方的书签名一行。 */
+/* 就地重命名（rename.mjs）：输入框盖在名称条的位置（同宽同高，S 档没有名称条时至少 22px），强调色内描边；改名中按钮层隐藏。 */
 .bm-edit {
   position: absolute;
-  z-index: 3;
+  z-index: var(--t-z-top);
   left: 0;
   right: 0;
   bottom: 0;
   width: 100%;
-  height: 24px;
+  height: max(var(--t-bar-h), 22px);
   min-width: 0;
   margin: 0;
-  padding: 0 6px;
+  padding: 0 var(--t-m);
   border: 0;
   border-radius: 0;
   outline: 2px solid var(--accent);
@@ -367,87 +236,11 @@
   font-size: 12px;
   user-select: text;
 }
-.filed > .bm-edit {
-  bottom: 20px;
-}
-.bm-thumb.empty::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(255, 255, 255, 0.12);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-    center/32% no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-    center/32% no-repeat;
-}
-/* 悬停与聚焦：贴边的一圈描边。
-   .active：当前标记（离阅读位置最近的书签，右键书签面板与书架书签列表一致），与悬停区分开、一眼能找到：格子缩小一圈，白色细线外再加粗描边，
-   留边处衬上高亮色（密集布局里的强调用缩小 + 描边：缩小让出的位置正好容下描边，不压到相邻的格子）；悬停在它上面时仍是这个样子。 */
-.bm-item:not(.gone):hover > .bm-thumb,
-.bm-item:focus-within > .bm-thumb {
-  box-shadow:
-    0 0 0 2px var(--hl),
-    0 6px 16px rgba(0, 0, 0, 0.4);
-}
-.bm-item.active {
-  transform: scale(0.88);
-}
-.bm-item.active > .bm-thumb,
-.bm-item.active:not(.gone):hover > .bm-thumb {
-  background: color-mix(in srgb, var(--hl) 24%, #16171b);
-  box-shadow:
-    0 0 0 1.5px #fff,
-    0 0 0 4.5px var(--hl),
-    0 4px 12px rgba(0, 0, 0, 0.5);
-}
-.bm-item.gone {
-  cursor: default;
-}
-.bm-item.gone .bm-thumb {
-  filter: grayscale(1);
-  opacity: 0.35;
-}
-.bm-del,
-.bm-ren {
-  position: absolute;
-  z-index: 2;
-  right: 3px;
-  top: 3px;
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: rgba(10, 10, 12, 0.78);
-  color: #fff;
+.bm-item.editing > .t-tr,
+.ov-mark.editing > .t-tr {
   opacity: 0;
-}
-.bm-ren {
-  right: 28px;
-}
-.ov-mark > .bm-ren {
-  right: 3px;
-}
-.bm-del:not(:disabled):hover {
-  background: rgba(10, 10, 12, 0.92);
-  color: var(--danger);
-}
-.bm-ren:not(:disabled):hover {
-  background: rgba(10, 10, 12, 0.92);
-  color: var(--accent-hi);
-}
-.bm-item:hover > :is(.bm-del, .bm-ren),
-.bm-item:focus-within > :is(.bm-del, .bm-ren),
-.ov-mark.sel > .bm-ren,
-:is(.bm-del, .bm-ren):focus-visible {
-  opacity: 1;
-}
-.bm-item.editing > :is(.bm-del, .bm-ren),
-.ov-mark.editing > .bm-ren {
-  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-}
-:is(.bm-del, .bm-ren) .i {
-  width: 14px;
-  height: 14px;
 }
 .bm-empty {
   grid-column: 1/-1;
@@ -540,31 +333,20 @@ body.shelfmarks {
   box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.5);
   pointer-events: none;
 }
-/* 书架书签栏的格子：直角、不描边，相邻格子之间一道暗色细线（同缩略图栏）。悬停与键盘选中用叠加在格子上的一层
-   （::before：内描边 + 淡色提亮），不改变格子的尺寸与位置，也不压到相邻的格子；铅笔 / 删除按钮在它之上。
-   当前标记（.active）仍是缩小 + 双色描边（缩小让出的边正好容下外圈描边），不叠这一层，与悬停区分开。 */
-.sm-book > .bm-item > .bm-thumb {
-  border-radius: 0;
+/* 书架书签栏的格子：直角（--t-r: 0）、不描边，相邻格子之间一道暗色细线（同缩略图栏）：画在画面上的伪元素上（::before 盖在图上、不吃指针，不改变格子的尺寸与位置）。
+   悬停 / 键盘选中（is-hot）与最近书签（is-cur）都是格内的环（ui/tilekit.css），不缩放、不压到相邻的格子。 */
+.sm-list {
+  --t-r: 0px;
 }
-.sm-book > .bm-item:not(.active) > .bm-thumb {
-  box-shadow: none;
-}
-.sm-book > .bm-item::before {
+.sm-book > .bm-item > .bm-thumb::before {
   content: '';
   position: absolute;
-  z-index: 2;
+  z-index: 1;
   inset: 0;
   box-shadow:
     inset -1px 0 rgba(0, 0, 0, 0.55),
     inset 0 -1px rgba(0, 0, 0, 0.55);
   pointer-events: none;
-}
-.sm-book > .bm-item:is(:not(.gone):hover, :focus-within):not(.active)::before {
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 2px var(--hl);
-}
-.sm-book > .bm-item.active::before {
-  content: none;
 }
 .sm-grip {
   position: absolute;

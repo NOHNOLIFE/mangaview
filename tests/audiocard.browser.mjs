@@ -172,20 +172,22 @@ try {
 
   // 书签面板里的音频书签：显示封面，不压暗、没有大图标；右下角仍是小音乐图标 + 时间。
   await menuAt(400, 300);
-  const audioMark = `document.querySelector('.bm-panel .bm-item[data-id="m2"] .bm-thumb')`;
+  const audioMark = `document.querySelector('.bm-panel .bm-item[data-id="m2"]')`;
   await wait(
     () => js(`${audioMark}?.querySelector('.bm-ph.audio')?.classList.contains('has-cover')`),
     'audio bookmark cover',
   );
   const mark =
-    await js(`(t=>({look:artLook(t.querySelector('.bm-ph')),thumb:box(t),badge:box(t.querySelector('.bm-type')),
-    icon:t.querySelector('.bm-type use').getAttribute('href'),time:t.querySelector('.bm-type span').textContent}))(${audioMark})`);
+    await js(`(t=>({look:artLook(t.querySelector('.bm-ph')),thumb:box(t.querySelector('.bm-thumb')),badge:box(t.querySelector('.t-type')),
+    icon:t.querySelector('.t-type use').getAttribute('href'),time:t.querySelector('.t-type').textContent}))(${audioMark})`);
   assert.match(mark.look.image, /^url\("blob:/);
   assert.deepEqual([mark.look.icons, mark.look.note, mark.look.filter, mark.look.opacity], [0, 'none', 'none', '1']);
   assert.deepEqual([mark.icon, mark.time], ['#i-music', '0:02']);
   assert.ok(
-    near(mark.badge.right, mark.thumb.right - 4, 2) && mark.badge.bottom <= mark.thumb.bottom,
-    'Badge bottom right',
+    mark.badge.right <= mark.thumb.right &&
+      mark.badge.right >= mark.thumb.right - 8 &&
+      mark.badge.bottom <= mark.thumb.bottom,
+    'Type chip bottom right',
   );
   // 面板顶部：「添加书签」「标记范围」两个等大的图标按钮在一行，右边是小的「设置为封面」；「添加书签」正好在鼠标下。
   const top = await js(

@@ -43,9 +43,9 @@ await browserTest(
     await wait(() => js('!document.querySelector(".bm-panel").hidden'), 'the panel');
     await js('frames2()');
     const panel =
-      await js(`(()=>{const g=document.querySelector('.bm-panel .bm-grid'),items=g.querySelectorAll('.bm-item'),a=g.querySelector('.bm-item.active'),
+      await js(`(()=>{const g=document.querySelector('.bm-panel .bm-grid'),items=g.querySelectorAll('.bm-item'),a=g.querySelector('.bm-item.is-cur'),
     c=g.querySelector('.bm-cells');
-    return {n:items.length,count:document.querySelector('.bm-head .count').textContent,active:a?.dataset.id,actives:g.querySelectorAll('.bm-item.active').length,
+    return {n:items.length,count:document.querySelector('.bm-head .count').textContent,active:a?.dataset.id,actives:g.querySelectorAll('.bm-item.is-cur').length,
       h:c.offsetHeight,rowH:parseFloat(getComputedStyle(items[0].querySelector('.bm-thumb')).height),gap:parseFloat(getComputedStyle(items[4]).top)-parseFloat(getComputedStyle(items[0]).top)-parseFloat(getComputedStyle(items[0].querySelector('.bm-thumb')).height),calls:thumbCalls,nodes:document.querySelector('.bm-panel').getElementsByTagName('*').length};})()`);
     assert.equal(panel.count, '2000');
     assert.ok(panel.n > 8 && panel.n < 200, 'Only nearby items are built: ' + panel.n);
@@ -54,8 +54,8 @@ await browserTest(
     assert.equal(panel.actives, 1);
     assert.equal(panel.active, 'm9_49', 'The nearest bookmark is marked');
     assert.ok(
-      Math.abs(panel.h - (500 * panel.rowH + 499 * Math.round(panel.gap))) < 2,
-      'List height as for all 500 rows: ' + JSON.stringify(panel),
+      Math.abs(panel.h - (667 * panel.rowH + 666 * panel.gap)) < 2,
+      'List height as for all 667 rows (3 columns): ' + JSON.stringify(panel),
     );
     await js(`(g=>g.scrollTop=g.scrollHeight)(document.querySelector('.bm-panel .bm-grid'))`);
     await js('frames2()');
@@ -73,11 +73,11 @@ await browserTest(
     // ==== 2. 书架书签栏：4000 个书签，节点与读缩略图有上限，定位到最近书签，切书只改高亮，滚到末尾看得到最后一组 ====
     await js('thumbCalls=0');
     await js(`document.querySelector('#bar [data-act="shelfmarks"]').click()`);
-    await wait(() => js(`!!document.querySelector('#shelfmarks .bm-item.active')`), 'the dock');
+    await wait(() => js(`!!document.querySelector('#shelfmarks .bm-item.is-cur')`), 'the dock');
     await js('frames2()');
     const list = `document.querySelector('#shelfmarks .sm-list')`;
     const dock =
-      await js(`(()=>{const l=${list},a=l.querySelector('.bm-item.active');return {n:l.querySelectorAll('.bm-item').length,groups:l.querySelectorAll('.sm-book').length,
+      await js(`(()=>{const l=${list},a=l.querySelector('.bm-item.is-cur');return {n:l.querySelectorAll('.bm-item').length,groups:l.querySelectorAll('.sm-book').length,
     count:document.querySelector('#shelfmarks .sm-head .count').textContent,active:a.dataset.id,current:a.closest('.sm-book').classList.contains('current'),
     seen:inside(a,l),calls:thumbCalls,nodes:document.getElementById('shelfmarks').getElementsByTagName('*').length};})()`);
     assert.equal(dock.count, '4000');
@@ -87,15 +87,15 @@ await browserTest(
     assert.deepEqual([dock.active, dock.current, dock.seen], ['m9_49', true, true], 'Located on the nearest bookmark');
     // 阅读滚动：高亮跟随，不重建也不滚动列表（新的当前标记本来就完整可见时）。格子高（不窄于 106px），先让前一格完整可见。
     await js(
-      `(()=>{const l=${list},p=l.querySelector('.bm-item.active').previousElementSibling;l.scrollTop+=Math.floor(p.getBoundingClientRect().top-l.getBoundingClientRect().top)-4;})()`,
+      `(()=>{const l=${list},p=l.querySelector('.bm-item.is-cur').previousElementSibling;l.scrollTop+=Math.floor(p.getBoundingClientRect().top-l.getBoundingClientRect().top)-4;})()`,
     );
     await js('frames2()');
     await js(
-      `window.keepNode=document.querySelector('#shelfmarks .bm-item.active').previousElementSibling;window.top0=${list}.scrollTop`,
+      `window.keepNode=document.querySelector('#shelfmarks .bm-item.is-cur').previousElementSibling;window.top0=${list}.scrollTop`,
     );
     await js('mvCtx.view.jump({i:9,f:0.49})');
     await wait(
-      () => js(`document.querySelector('#shelfmarks .bm-item.active')?.dataset.id==='m9_48'`),
+      () => js(`document.querySelector('#shelfmarks .bm-item.is-cur')?.dataset.id==='m9_48'`),
       'the mark follows reading',
     );
     assert.equal(await js(`keepNode.isConnected&&${list}.scrollTop===top0`), true, 'Items kept, list not scrolled');
@@ -104,7 +104,7 @@ await browserTest(
     await wait(() => js(`bookTitle.textContent!=='Big'`), 'next book');
     await js('frames2()');
     const moved =
-      await js(`(()=>{const l=${list},a=l.querySelector('.bm-item.active');return {title:bookTitle.textContent,group:a?.closest('.sm-book').getAttribute('aria-label'),
+      await js(`(()=>{const l=${list},a=l.querySelector('.bm-item.is-cur');return {title:bookTitle.textContent,group:a?.closest('.sm-book').getAttribute('aria-label'),
     current:l.querySelector('.sm-book.current')?.getAttribute('aria-label'),n:l.querySelectorAll('.bm-item').length,
     seen:a?inside(a,l):(r=>r.top<l.getBoundingClientRect().bottom&&r.bottom>l.getBoundingClientRect().top)(l.querySelector('.sm-book.current').getBoundingClientRect())};})()`);
     assert.equal(moved.current, moved.title, 'The current group follows');
@@ -114,7 +114,7 @@ await browserTest(
     await js(`document.querySelector('#controlbar [data-act="prev"]').click()`);
     await wait(() => js(`bookTitle.textContent==='Big'`), 'back to Big');
     // 就地改名时滚走：正在编辑的格子不回收，输入框留着焦点。
-    await js(`document.querySelector('#shelfmarks .bm-item.active .bm-ren').click()`);
+    await js(`document.querySelector('#shelfmarks .bm-item.is-cur .bm-ren').click()`);
     await wait(() => js(`document.activeElement?.classList.contains('bm-edit')`), 'the rename box');
     await js(`${list}.scrollTop=1e9`);
     await js('frames2()');

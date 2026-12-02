@@ -224,23 +224,28 @@ try {
   const tile = `document.querySelector('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(2)')`,
     look = () =>
       js(
-        `(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height,getComputedStyle(e,'::before').boxShadow];})(${tile})`,
+        `(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height,getComputedStyle(e,'::after').boxShadow,getComputedStyle(e,'::after').opacity];})(${tile})`,
       );
+  await mouse('mouseMoved', 700, 500); // 先移开：rest 是没有悬停时的样子
+  await delay(200);
   const rest = await look();
   await mouse('mouseMoved', p.x, p.y);
   await delay(300);
   assert.deepEqual(await center(), before, 'Hover does not jump');
-  // 悬停：叠加的高亮（强调色内描边），格子的尺寸与位置不变；与当前标记（缩小 + 双色描边）区分开。
+  // 悬停：is-hot 的环（白色内描边，::after），格子的尺寸与位置不变；与当前标记（is-cur，强调色环，不缩放）区分开。
   {
     const hot = await look();
     assert.deepEqual(hot.slice(0, 4), rest.slice(0, 4), 'Hover keeps the tile in place');
-    assert.ok(/rgb\(255, 122, 89\).*inset/.test(hot[4]) && hot[4] !== rest[4], 'Hover overlay: ' + hot[4]);
+    assert.ok(
+      /rgb\(255, 255, 255\)|rgba\(255, 255, 255/.test(hot[4]) && rest[5] === '0' && hot[5] === '1',
+      'Hover ring: ' + hot.slice(4),
+    );
     assert.deepEqual(
       await js(
-        `(e=>[getComputedStyle(e).transform,getComputedStyle(e,'::before').content])(document.querySelector('#shelfmarks .bm-item.active'))`,
+        `(e=>[getComputedStyle(e).transform,/rgb\\(255, 122, 89\\)/.test(getComputedStyle(e,'::after').boxShadow)])(document.querySelector('#shelfmarks .bm-item.is-cur'))`,
       ),
-      ['matrix(0.88, 0, 0, 0.88, 0, 0)', 'none'],
-      'The current mark shrinks and has no overlay',
+      ['none', true],
+      'The current mark has the accent ring and does not shrink',
     );
     await shot('shelfmarks-hover');
   }
@@ -248,7 +253,7 @@ try {
   await wait(async () => JSON.stringify(await center()) === JSON.stringify(['Alpha', 6, 0.5]));
   assert.equal(
     await js(
-      `document.querySelector('#shelfmarks .sm-book:nth-child(1)').classList.contains('current')&&document.querySelector('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(2)').classList.contains('active')`,
+      `document.querySelector('#shelfmarks .sm-book:nth-child(1)').classList.contains('current')&&document.querySelector('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(2)').classList.contains('is-cur')`,
     ),
     true,
   );
@@ -415,7 +420,7 @@ try {
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Alpha'&&!document.getElementById('shelfmarks').hidden`));
   await wait(() => js(`document.querySelectorAll('#shelfmarks .bm-item').length===2`));
-  // 列表定位：书签多到列表需要滚动时，切书后列表滚到当前书里离阅读位置最近的书签（淡色描边 .active）；阅读滚动时标记跟随（节流），但不滚动列表；
+  // 列表定位：书签多到列表需要滚动时，切书后列表滚到当前书里离阅读位置最近的书签（强调色环 .is-cur）；阅读滚动时标记跟随（节流），但不滚动列表；
   // 鼠标在列表上时不抢滚动位置；切到没有书签的书时列表不动。
   const original = await js(
     `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).map(b=>[b.id,b.bookmarks]))`,
@@ -429,7 +434,7 @@ try {
   const smList = 'document.querySelector("#shelfmarks .sm-list")';
   assert.ok(await js(`${smList}.scrollHeight>${smList}.clientHeight+200`), 'The list scrolls');
   const marked = () =>
-    js(`(()=>{const all=document.querySelectorAll('#shelfmarks .bm-item.active'),a=all[0],l=${smList}.getBoundingClientRect();if(all.length!==1)return all.length+' marked';
+    js(`(()=>{const all=document.querySelectorAll('#shelfmarks .bm-item.is-cur'),a=all[0],l=${smList}.getBoundingClientRect();if(all.length!==1)return all.length+' marked';
     const r=a.getBoundingClientRect();return (r.top>=l.top-1&&r.bottom<=l.bottom+1?'':'hidden ')+a.getAttribute('aria-label');})()`);
   const listTop = () => js(`${smList}.scrollTop`),
     nav = (d) => js(`document.querySelector('#controlbar [data-act="${d}"]').click()`);
@@ -438,7 +443,7 @@ try {
   await wait(async () => /^(hidden )?Alpha · Page 5$/.test(await marked()));
   // 格子高（不窄于 106px）：先让当前标记贴着列表顶部，下一格也完整可见；读到下一个书签时标记跟过去，列表不动。
   await js(
-    `(()=>{const l=${smList},a=l.querySelector('.bm-item.active');l.scrollTop+=Math.floor(a.getBoundingClientRect().top-l.getBoundingClientRect().top)-4;})()`,
+    `(()=>{const l=${smList},a=l.querySelector('.bm-item.is-cur');l.scrollTop+=Math.floor(a.getBoundingClientRect().top-l.getBoundingClientRect().top)-4;})()`,
   );
   await delay(100);
   let top = await listTop();
@@ -595,7 +600,7 @@ try {
   await wait(() => js(`document.querySelectorAll('#shelfmarks .bm-item').length===2`));
   const looseMarked = () =>
     js(
-      `[...document.querySelectorAll('#shelfmarks .sm-book.current .bm-item.active')].map(a=>a.getAttribute('aria-label')).join()`,
+      `[...document.querySelectorAll('#shelfmarks .sm-book.current .bm-item.is-cur')].map(a=>a.getAttribute('aria-label')).join()`,
     );
   await wait(async () => (await looseMarked()) === 'Loose images · Page 4');
   await goto(1, 0.6);

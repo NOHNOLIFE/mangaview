@@ -1,5 +1,5 @@
 // 书签列表跟随阅读位置（端到端，独立临时配置 + OPFS 里现场生成的测试图与音频，不读用户的书库或浏览器配置）：
-// 书架书签栏与书签面板的当前标记（最近书签，.active）随正文滚动、以及阅读位置所在音频的播放与定位更新（不派发滚动事件），
+// 书架书签栏与书签面板的当前标记（最近书签，.is-cur）随正文滚动、以及阅读位置所在音频的播放与定位更新（不派发滚动事件），
 // 变化后不在可见范围时列表自己滚到它居中；没变时不碰格子、变了只改前后两个格子；指针在列表上或刚手动滚动过列表时不抢滚动位置；
 // 当前标记与悬停的样式不同。书很长（正文窗口化，服务器把 limits.strip 改小），书签数超过全部建出的上限（只建可见范围）。
 import assert from 'node:assert/strict';
@@ -31,7 +31,7 @@ await browserTest(
     await js(`window.idx=n=>mvCtx.current.pages.findIndex(p=>p.name===n);
     window.inside=(el,box)=>{const r=el.getBoundingClientRect(),b=box.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1;};
     window.dl=()=>document.querySelector('#shelfmarks .sm-list');
-    window.act=box=>[...box.querySelectorAll('.bm-item.active')].map(e=>e.dataset.id).join();
+    window.act=box=>[...box.querySelectorAll('.bm-item.is-cur')].map(e=>e.dataset.id).join();
     window.frames2=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,0))));`);
     assert.ok((await js('mvCtx.view.panes[0].starts.at(-1)')) > 2 * LIMIT, 'The strip is windowed');
     const at = (n, f) => js(`mvCtx.view.jump({i:idx('${n}'),f:${f}})`);
@@ -40,7 +40,7 @@ await browserTest(
     await js(`document.querySelector('#bar [data-act="shelfmarks"]').click()`);
     await wait(async () => (await active()) === 'm02_14', 'the dock marks the nearest bookmark');
     await js('frames2()');
-    assert.equal(await js(`inside(dl().querySelector('.bm-item.active'),dl())`), true, 'Located on it when shown');
+    assert.equal(await js(`inside(dl().querySelector('.bm-item.is-cur'),dl())`), true, 'Located on it when shown');
     assert.ok((await js(`dl().querySelectorAll('.bm-item').length`)) < 400, 'Only nearby items are built');
 
     // ==== 1. 正文滚动：当前标记跟随，跳到列表的可见范围以外时列表滚到它居中 ====
@@ -48,13 +48,13 @@ await browserTest(
     await wait(async () => (await active()) === 'm16_14', 'the mark follows a far scroll');
     await js('frames2()');
     const far =
-      await js(`(()=>{const l=dl(),a=l.querySelector('.bm-item.active'),r=a.getBoundingClientRect(),b=l.getBoundingClientRect();
-      return {seen:inside(a,l),mid:Math.abs((r.top+r.bottom)/2-(b.top+b.bottom)/2),n:l.querySelectorAll('.bm-item.active').length};})()`);
+      await js(`(()=>{const l=dl(),a=l.querySelector('.bm-item.is-cur'),r=a.getBoundingClientRect(),b=l.getBoundingClientRect();
+      return {seen:inside(a,l),mid:Math.abs((r.top+r.bottom)/2-(b.top+b.bottom)/2),n:l.querySelectorAll('.bm-item.is-cur').length};})()`);
     assert.ok(far.seen && far.mid < 60 && far.n === 1, 'Scrolled into the middle of the list: ' + JSON.stringify(far));
     // 近处变化：只改前后两个格子，列表不滚动、其他格子不重建；标记没变时什么都不改。
-    await js(`window.flips=[];window.mo=new MutationObserver(rs=>{for(const r of rs)if(r.target.classList?.contains('bm-item')&&/\\bactive\\b/.test(r.oldValue||'')!==r.target.classList.contains('active'))flips.push(r.target.dataset.id);});
+    await js(`window.flips=[];window.mo=new MutationObserver(rs=>{for(const r of rs)if(r.target.classList?.contains('bm-item')&&/\\bis-cur\\b/.test(r.oldValue||'')!==r.target.classList.contains('is-cur'))flips.push(r.target.dataset.id);});
       mo.observe(dl(),{subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true});
-      window.keepNode=dl().querySelector('.bm-item.active').previousElementSibling;window.top0=dl().scrollTop;`);
+      window.keepNode=dl().querySelector('.bm-item.is-cur').previousElementSibling;window.top0=dl().scrollTop;`);
     await at('p16.svg', 0.45);
     await wait(async () => (await active()) === 'm16_13', 'a near change');
     await delay(300);
@@ -69,17 +69,17 @@ await browserTest(
     assert.deepEqual(await js('[flips.length,act(dl())]'), [0, 'm16_13'], 'Nothing changes while the mark stays');
     await js('mo.disconnect()');
 
-    // ==== 2. 样式：当前标记与悬停不同（缩小 + 隔一道缝的粗描边），悬停在它上面时也不变 ====
+    // ==== 2. 样式：当前标记（强调色环）与悬停（白环）不同，都不缩放 ====
     const look = (sel) =>
       js(
-        `(()=>{const e=dl().querySelector('${sel}');return e&&[getComputedStyle(e).transform,getComputedStyle(e.querySelector('.bm-thumb')).boxShadow];})()`,
+        `(()=>{const e=dl().querySelector('${sel}');return e&&[getComputedStyle(e).transform,getComputedStyle(e,'::after').boxShadow];})()`,
       );
     const box = await js(
-      `(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(dl().querySelector('.bm-item.active').nextElementSibling.getBoundingClientRect())`,
+      `(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(dl().querySelector('.bm-item.is-cur').nextElementSibling.getBoundingClientRect())`,
     );
     await move(box.x, box.y);
     await delay(250);
-    const [hov, act] = [await look('.bm-item:hover'), await look('.bm-item.active')];
+    const [hov, act] = [await look('.bm-item.is-hot'), await look('.bm-item.is-cur')];
     assert.ok(hov && act, 'Both found');
     assert.notDeepEqual(
       hov,
@@ -87,7 +87,8 @@ await browserTest(
       'The current mark looks different from a hovered item: ' + JSON.stringify([hov, act]),
     );
     assert.equal(hov[0], 'none', 'Hover does not shrink');
-    assert.match(act[0], /^matrix\(0\.88/, 'The current mark shrinks');
+    assert.equal(act[0], 'none', 'The current mark does not shrink');
+    assert.match(act[1], /rgb\(255, 122, 89\)/, 'The current mark has the accent ring');
     await shot('marksfollow-dock');
 
     // ==== 3. 指针在列表上：标记照常更新，列表不滚动；移开后的下一次变化照常滚过去 ====
@@ -99,7 +100,7 @@ await browserTest(
     await move(600, 400);
     await at('p06.svg', 0.5);
     await wait(async () => (await active()) === 'm06_14', 'after leaving');
-    await wait(() => js(`inside(dl().querySelector('.bm-item.active'),dl())`), 'scrolled to it after leaving');
+    await wait(() => js(`inside(dl().querySelector('.bm-item.is-cur'),dl())`), 'scrolled to it after leaving');
     // 刚手动滚动过列表（滚轮）：这段时间里不滚，过后照常。
     const lb = await js(`(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(dl().getBoundingClientRect())`);
     await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: lb.x, y: lb.y, deltaX: 0, deltaY: 120 });
@@ -122,7 +123,7 @@ await browserTest(
     await delay(1300);
     await at('p01.svg', 0.5);
     await wait(async () => (await active()) === 'm01_14', 'later');
-    await wait(() => js(`inside(dl().querySelector('.bm-item.active'),dl())`), 'scrolled again later');
+    await wait(() => js(`inside(dl().querySelector('.bm-item.is-cur'),dl())`), 'scrolled again later');
 
     // ==== 4. 音频：阅读位置是它时按播放时间跟随（播放、定位），不靠正文滚动 ====
     await at('p10a.wav', 0.5);
@@ -138,7 +139,7 @@ await browserTest(
     await js('window.top0=dl().scrollTop');
     await js(`new Promise(r=>{au.addEventListener('seeked',r,{once:true});au.currentTime=112;})`);
     await wait(async () => (await active()) === 'a22', 'follows a seek while paused (110 s)');
-    await wait(() => js(`inside(dl().querySelector('.bm-item.active'),dl())`), 'in view after the seek');
+    await wait(() => js(`inside(dl().querySelector('.bm-item.is-cur'),dl())`), 'in view after the seek');
 
     // ==== 5. 书签面板：打开时滚到当前标记，开着时同样跟随（滚动、定位），指针在列表上时不抢 ====
     await js(`new Promise(r=>{au.addEventListener('seeked',r,{once:true});au.currentTime=11;})`);
@@ -149,10 +150,10 @@ await browserTest(
     await wait(() => js('!document.querySelector(".bm-panel").hidden'), 'the panel');
     await wait(async () => (await js(`act(${pl})`)) === 'a2', 'the panel marks the nearest bookmark');
     await js('frames2()');
-    assert.equal(await js(`inside(${pl}.querySelector('.bm-item.active'),${pl})`), true, 'Opened on it');
+    assert.equal(await js(`inside(${pl}.querySelector('.bm-item.is-cur'),${pl})`), true, 'Opened on it');
     await at('p01.svg', 0.5);
     await wait(async () => (await js(`act(${pl})`)) === 'm01_14', 'the panel follows reading');
-    await wait(() => js(`inside(${pl}.querySelector('.bm-item.active'),${pl})`), 'the panel scrolls to it');
+    await wait(() => js(`inside(${pl}.querySelector('.bm-item.is-cur'),${pl})`), 'the panel scrolls to it');
     await shot('marksfollow-panel');
     const gb = await js(`(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(${pl}.getBoundingClientRect())`);
     await move(gb.x + 7, gb.y + 5);

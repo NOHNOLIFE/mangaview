@@ -145,7 +145,7 @@ try {
   await cdp('Emulation.clearDeviceMetricsOverride');
   await delay(200);
 
-  // ==== 3. 书签面板：一个书签一格；媒体书签显示文件名与名称（各占一行） ====
+  // ==== 3. 书签面板：一个书签一格；名称条只放一个主名（媒体书签没改名时是文件名） ====
   // 旧的 end 字段（s5 上）不再生成第二项。
   const helpers = `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
@@ -164,7 +164,7 @@ try {
   }
   const items = (root = '.bm-panel') =>
     js(
-      `[...document.querySelectorAll('${root} .bm-item')].map(e=>[e.dataset.id,'end' in e.dataset,e.getAttribute('aria-label'),e.querySelector(':scope>.bm-thumb>.bm-name,:scope>.bm-thumb>.bm-row>.bm-name')?.textContent??null,e.querySelector(':scope>.bm-thumb>.mv-fname>.mid-name')?.textContent??null])`,
+      `[...document.querySelectorAll('${root} .bm-item')].map(e=>[e.dataset.id,'end' in e.dataset,e.getAttribute('aria-label'),e.querySelector(':scope>.t-nm')?.textContent??null])`,
     );
   await menu();
   const list1 = await items();
@@ -172,21 +172,21 @@ try {
   assert.equal(await js(`document.querySelector('.bm-head .count').textContent`), '28');
   // 按页序、页内位置排序。
   assert.deepEqual(list1.slice(1, 6), [
-    ['i0b', false, 'Page 1', null, null],
-    ['i1a', false, 'Page 2', null, null],
-    ['i1b', false, 'Page 2', null, null],
-    ['i2a', false, 'Page 3', null, null],
-    ['i2b', false, 'Page 3', null, null],
+    ['i0b', false, 'Page 1', null],
+    ['i1a', false, 'Page 2', null],
+    ['i1b', false, 'Page 2', null],
+    ['i2a', false, 'Page 3', null],
+    ['i2b', false, 'Page 3', null],
   ]);
-  // 媒体书签：名称不带文件名；文件名（不带扩展名）在最底下的文件名条上，读屏说明里同样是不带扩展名的文件名；图片书签没有文件名条。
+  // 名称条只放一个主名：没改名的媒体书签是文件名（不带扩展名，默认名「书签N」不显示），改过名的是书签名；图片书签没改名时没有名称条。读屏说明里仍带文件名与名称。
   assert.deepEqual(list1.slice(24), [
-    ['c1', false, 'Page 13 · clip · 0:01 · Bookmark1', 'Bookmark1', 'clip'],
-    ['s2', false, 'Page 14 · song · 0:02 · Bookmark1', 'Bookmark1', 'song'],
-    ['s3', false, 'Page 14 · song · 0:03 · Verse', 'Verse', 'song'],
-    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2', 'Bookmark2', 'song'],
+    ['c1', false, 'Page 13 · clip · 0:01 · Bookmark1', 'clip'],
+    ['s2', false, 'Page 14 · song · 0:02 · Bookmark1', 'song'],
+    ['s3', false, 'Page 14 · song · 0:03 · Verse', 'Verse'],
+    ['s5', false, 'Page 14 · song · 0:05 · Bookmark2', 'song'],
   ]);
   const nth = (n, sel = '') => '.bm-panel .bm-item:nth-child(' + n + ')' + sel;
-  // 按版面尺寸比（最近书签那一格画得小一圈，marks/bookmarks.css .active 的缩放不改变版面）。
+  // 按版面尺寸比（状态不缩放、不改变版面）。
   const lay = (sel) =>
     js(
       `(()=>{const e=document.querySelector(${JSON.stringify(sel)});return {width:e.offsetWidth,height:e.offsetHeight};})()`,
@@ -197,29 +197,19 @@ try {
     'Every bookmark is one cell of the same size',
   );
   assert.equal(await js(`document.querySelectorAll('.bm-panel .bm-item[data-end]').length`), 0);
-  // 文件名条叠在缩略图下沿、占满宽度，底色接近不透明；其上一行左端是书签名、右端是类型角标，两者不重叠（各处的细节见 marktiles.browser.mjs）。
+  // 名称条叠在缩略图下沿、占满宽度；类型胶囊（BR）在名称条上方（各处的细节见 tiles.marks.browser.mjs）。
   await js(`document.querySelector('.bm-panel .bm-grid').scrollTop=1e5`);
   await delay(100);
-  const [nt, nn, nb, nf] = await Promise.all([
+  const [nt, nf, nb] = await Promise.all([
     box(nth(26, ' .bm-thumb')),
-    box(nth(26, ' .bm-row>.bm-name')),
-    box(nth(26, ' .bm-type')),
-    box(nth(26, ' .mv-fname')),
+    box(nth(26, ' .t-nm')),
+    box(nth(26, ' .t-type')),
   ]);
   assert.ok(
     Math.abs(nf.bottom - nt.bottom) < 0.5 && Math.abs(nf.left - nt.left) < 0.5 && Math.abs(nf.right - nt.right) < 0.5,
-    'File name strip at the bottom',
+    'Name bar at the bottom',
   );
-  assert.ok(nb.bottom <= nf.top + 0.5 && nn.bottom <= nf.top + 0.5, 'Name and type badge above the file strip');
-  assert.ok(nn.left < nb.left && nn.right <= nb.left + 0.5, 'Name on the left, type badge on the right');
-  assert.equal(
-    await js(`getComputedStyle(document.querySelector('${nth(26, ' .mv-fname')}')).backgroundColor`),
-    'rgba(10, 10, 12, 0.88)',
-  );
-  assert.equal(
-    await js(`getComputedStyle(document.querySelector('${nth(26, ' .bm-row>.bm-name')}')).backgroundColor`),
-    'rgba(0, 0, 0, 0.78)',
-  );
+  assert.ok(nb.bottom <= nf.top + 0.5, 'Type chip above the name bar');
   // 音频书签：书有封面（默认封面取自第一张图）时以封面作背景。
   await wait(() =>
     js(
@@ -263,25 +253,24 @@ try {
   await wait(async () => (await marksOf()).i2a[0] === 'Cliff');
   assert.deepEqual((await marksOf()).i2a, ['Cliff', true]);
   assert.equal(await js('document.querySelector(".bm-panel").hidden'), false, 'The panel stays open');
-  await wait(() => js(`document.querySelector('${nth(5, ' .bm-name')}')?.textContent==='Cliff'`));
+  await wait(() => js(`document.querySelector('${nth(5, ' .t-nm')}')?.textContent==='Cliff'`));
   assert.equal(await js(`document.querySelector('${nth(5)}').title`), 'Cliff');
   // Esc 取消：名称不变，面板不关闭。
   await js(`document.querySelector('.bm-panel .bm-grid').scrollTop=1e5`);
   await delay(100);
   p = await box(nth(26, ' .bm-thumb'));
   await mouse('mouseMoved', p.x, p.y);
-  await wait(() => js(`getComputedStyle(document.querySelector('${nth(26, ' .bm-ren')}')).opacity==='1'`));
+  await wait(() => js(`getComputedStyle(document.querySelector('${nth(26, ' .t-tr')}')).opacity==='1'`));
   p = await box(nth(26, ' .bm-ren'));
   await click(p.x, p.y);
   assert.deepEqual(await editor(), ['Bookmark1', 'Bookmark1', 's2']);
-  // 媒体书签：输入框盖住文件名条上方的书签名一行，不盖住文件名条。
+  // 输入框盖在名称条的位置（同宽，贴底）。
   const ed = await box(nth(26, ' .bm-edit')),
     th = await box(nth(26, ' .bm-thumb')),
-    row = await box(nth(26, ' .bm-row')),
-    fs = await box(nth(26, ' .mv-fname'));
+    fs = await box(nth(26, ' .t-nm'));
   assert.ok(
-    ed.top <= row.top + 0.5 && Math.abs(ed.bottom - fs.top) < 0.5 && Math.abs(ed.width - th.width) < 0.5,
-    'Editor over the name',
+    ed.top <= fs.top + 0.5 && Math.abs(ed.bottom - th.bottom) < 0.5 && Math.abs(ed.width - th.width) < 0.5,
+    'Editor over the name bar',
   );
   await shot('marknames-edit');
   await type('Zzz');
@@ -309,12 +298,13 @@ try {
   await delay(100);
   p = await box(nth(5, ' .bm-thumb'));
   await mouse('mouseMoved', p.x, p.y + 1);
+  await delay(150);
   await tap('F2');
   await tap('Backspace');
   await tap('Enter');
   await wait(async () => (await marksOf()).i2a[0] === null);
   assert.deepEqual((await marksOf()).i2a, [null, false]);
-  await wait(() => js(`!document.querySelector('${nth(5, ' .bm-name')}')`));
+  await wait(() => js(`!document.querySelector('${nth(5, ' .t-nm')}')`));
   await tap('Escape');
   await wait(() => js('document.querySelector(".bm-panel").hidden'));
 
@@ -355,7 +345,7 @@ try {
   await tap('Enter');
   await wait(async () => (await marksOf()).i3a[0] === 'Dock name');
   await wait(() =>
-    js(`document.querySelector('#shelfmarks .bm-item[data-id="i3a"] .bm-name')?.textContent==='Dock name'`),
+    js(`document.querySelector('#shelfmarks .bm-item[data-id="i3a"] .t-nm')?.textContent==='Dock name'`),
   );
   await shot('marknames-dock');
   await js(`document.querySelector('#bar [data-act="shelfmarks"]').click()`);
@@ -410,7 +400,7 @@ try {
   await wait(async () => (await marksOf()).s5[0] === 'Chorus');
   assert.deepEqual((await marksOf()).s5, ['Chorus', true]);
   assert.deepEqual(
-    await js(`[...document.querySelectorAll('#shelfOverview .ov-mark[data-id="s5"] .bm-name')].map(n=>n.textContent)`),
+    await js(`[...document.querySelectorAll('#shelfOverview .ov-mark[data-id="s5"] .t-nm')].map(n=>n.textContent)`),
     ['Chorus'],
     'The item shows the new name',
   );
@@ -421,7 +411,7 @@ try {
     'Focus back on the list',
   );
   // 铅笔按钮（选中项上）；Esc 只取消编辑，不关闭全屏界面。
-  await wait(() => js(`getComputedStyle(document.querySelector('${ovNode(s5)} .bm-ren')).opacity==='1'`));
+  await wait(() => js(`getComputedStyle(document.querySelector('${ovNode(s5)} .t-tr')).opacity==='1'`));
   p = await box(ovNode(s5) + ' .bm-ren');
   await click(p.x, p.y);
   assert.deepEqual(await editor(), ['Chorus', 'Bookmark5', 's5'], 'Cleared: numbered after the highest number again');

@@ -179,7 +179,7 @@ try {
   await menu(300, 400);
   p = await rect('.bm-item:nth-child(1) .bm-thumb');
   await mouse('mouseMoved', p.x, p.y);
-  await wait(() => js(`getComputedStyle(document.querySelector('.bm-item:nth-child(1) .bm-del')).opacity==='1'`));
+  await wait(() => js(`getComputedStyle(document.querySelector('.bm-item:nth-child(1) .t-tr')).opacity==='1'`));
   p = await rect('.bm-item:nth-child(1) .bm-del');
   await click(p.x, p.y);
   await wait(async () => (await record()).bookmarks.length === 3);

@@ -1,11 +1,31 @@
 import { vgrid } from '../ui/vgrid.mjs';
+import { setCur, setTier } from '../ui/tilekit.mjs';
 import { cell } from '../core/tilegrid.mjs';
 import { folds } from './list.mjs';
 // 书签列表的共用部分（书签面板 panel.mjs、书架书签栏 dock.mjs；书架书签栏的跨书折叠块 list.mjs crossFolds 的项自带书，at 给出它第一项所在的书）：虚拟挂载的格子（ui/vgrid.mjs，排布 core/tilegrid.mjs）的键、内容签名、新建与复用、
-// 最近书签（当前标记，.active）的更新与定位、「用户刚手动浏览过列表」的判断、折叠块的合并（折叠块占一格）。两个列表只留各自的数据来源（哪些书、怎么分组）与外壳。
+// 最近书签（当前标记，is-cur 环，ui/tilekit.mjs setCur）的更新与定位、「用户刚手动浏览过列表」的判断、折叠块的合并（折叠块占一格）。两个列表只留各自的数据来源（哪些书、怎么分组）与外壳。
 // 全屏书架书签（reader/overview-marks.mjs）是选项列表，不走这里，只共用 tile.mjs 的格子与折叠块。
-export const BROWSE = 1500, // 手动滚动列表后这段时间内不自动定位
-  NARROW = 110; // 格子不宽于它时用窄格子的样式（bookmarks.css 的 .bm-narrow）
+export const BROWSE = 1500; // 手动滚动列表后这段时间内不自动定位
+// 用户主动跳转（点书签、F / Enter 跳到下一个，dock.mjs 的 markDock 在每次跳转时调用 jumped）后这段时间内，最近书签换到的新格子播一次内光（setCur 的 flash）；
+// 被动跟随阅读位置、格子刚挂载、滚动中都不播。
+const FLASH = 1500;
+let jumpAt = -Infinity;
+export const jumped = () => {
+  jumpAt = performance.now();
+};
+const fresh = () => performance.now() - jumpAt < FLASH;
+// 这一格是不是最近书签：只在变化时改类（setCur）；第一次定位的格子（刚挂载）不播内光。
+function cur(el, on, flash = false) {
+  if (!el) return;
+  if (el._cur === undefined) {
+    el._cur = on;
+    if (on) setCur(el, true, { aria: 'location' });
+    return;
+  }
+  if (el._cur === on) return;
+  el._cur = on;
+  setCur(el, on, { aria: 'location', flash: on && flash });
+}
 
 // 项的键：书 + 书签 id，折叠块以它第一个书签为键（跨书折叠块的项带 .book，书取第一项所在的书）。
 export const ikey = (book, e) => {
@@ -21,7 +41,7 @@ export const isNear = (r) => {
 export const withFolds = (all, hide) => (hide && all.some(hide) ? folds(all, hide) : all);
 
 // o：{scroller, space, flat?, gkey? / group? / gplace?（分组，同 vgrid）, withBook 格子上带书名,
-//   at(k) → {book, e} 第 k 项所在的书与列表项（没有为 e 空）}。返回 {vg, near, seen, center, browsing, rest, mark}。
+//   at(k) → {book, e} 第 k 项所在的书与列表项（没有为 e 空）, tier 格子宽度算出后切列表根的档位（见 tier）}。返回 {vg, near, seen, center, browsing, rest, mark, tier}。
 export function markGrid(S, o) {
   let near = -1; // 最近书签那一项的序号（在折叠块里时是折叠块的序号；没有为 -1）
   const vg = vgrid({
@@ -43,7 +63,7 @@ export function markGrid(S, o) {
       const { book, e } = o.at(k);
       return e.fold ? S.foldItem(book, e.fold, 'bm-fold') : S.tile(book, e, o.withBook);
     },
-    place: (el, k) => el.classList.toggle('active', k === near),
+    place: (el, k) => cur(el, k === near, fresh()),
     keep: () => [near],
     drop: S.release,
   });
@@ -83,13 +103,15 @@ export function markGrid(S, o) {
     rest() {
       browsedAt = -Infinity;
     },
+    // 档位：在列表本来就要重算列宽的地方调用（排布之后，w 为格子宽度）；变了才写列表根的 data-tier。
+    tier: (w) => setTier(o.root ?? o.scroller, w),
     // 当前标记换到第 k 项：只改前后两个格子；返回新的一项是否该滚进可见范围（不在可见范围内）。
     mark(k) {
       if (k === near) return false;
-      vg.node(near)?.classList.remove('active');
+      cur(vg.node(near), false);
       near = k;
       const el = vg.node(k);
-      el?.classList.add('active');
+      cur(el, true, fresh());
       return k >= 0 && (!el || !seen(k));
     },
   };
