@@ -222,9 +222,9 @@ try {
   await js(`window.__art=art('03 b.wav');0`);
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'), 'shelf');
-  await wait(() => js(`!!document.querySelector('#books .book .actions .more')`), 'more button');
+  await wait(() => js(`!!document.querySelector('#books .book')`), 'more button');
   await js(
-    `document.querySelector('#books .book .actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
+    `__hover(document.querySelector('#books .book')).querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
   );
   await wait(
     () => js(`document.querySelector('.cover-pick')?.open&&!!document.querySelector('.cover-pick .cp-item')`),

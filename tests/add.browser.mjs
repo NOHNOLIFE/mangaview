@@ -256,10 +256,13 @@ try {
     `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${t}')`;
   await wait(() => js(`!!${card('A')}`));
   await js(
-    `${card('A')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:1,screenY:2}))`,
+    `(()=>{const p=${card('A')}.querySelector('.pick'),r=p.getBoundingClientRect();p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',screenX:1,screenY:2,clientX:r.left+6,clientY:r.bottom-30}))})()`,
   );
   await wait(() => js(`${card('A')}.classList.contains('active')`));
   await delay(500); // 新添加的书排在最前，其余卡片的移动过渡结束后再量位置
+  await js(
+    `(()=>{const p=${card('A')}.querySelector('.pick'),r=p.getBoundingClientRect();p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',screenX:1,screenY:2,clientX:r.left+6,clientY:r.bottom-30}))})()`,
+  ); // 卡片停稳后鼠标位置再报一次（指针坐标要对得上卡片）
   const icons = (t) =>
     js(
       `[...${card(t)}.querySelectorAll('.actions>*')].map(x=>x.querySelector('use')?.getAttribute('href')??x.className)`,
@@ -320,7 +323,11 @@ try {
   await press('esc');
   await wait(() => js(`!cardMenu.matches(':popover-open')`));
   assert.equal(await js('shelf.open'), true, 'Esc closes only the menu');
-  assert.equal(await js(`document.activeElement===${card('A')}.querySelector('.more')`), true, 'Focus returns to More');
+  assert.equal(
+    await js(`document.activeElement===${card('A')}.querySelector('.more')`),
+    true,
+    'Focus returns to More ',
+  );
   assert.equal(await js(`${card('A')}.querySelector('.more').getAttribute('aria-expanded')`), 'false');
   await delay(300);
   assert.equal(await js(`cardMenu.matches(':popover-open')`), false, 'Focus coming back does not open it again');
@@ -367,9 +374,9 @@ try {
   await click(`${card('A')}.querySelector('.more')`);
   await wait(() => js(`cardMenu.matches(':popover-open')`));
   await js(`${card('A')}.querySelector('.more').__keep=1;cardMenu.firstChild.__keep=1`);
-  await js(`import('./src/core/books.mjs').then(({books})=>{[...books.values()].find(b=>b.title==='A').tags=['zz'];})`);
+  await js(`import('./src/core/books.mjs').then(({books})=>{[...books.values()].find(b=>b.title==='A').rating=7.5;})`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 880, height: 900, deviceScaleFactor: 1, mobile: false });
-  await wait(() => js(`!!${card('A')}.querySelector('.veil .tags')`));
+  await wait(() => js(`!!${card('A')}.querySelector('.t-bl .t-chip')`)); // 评分角标出现：卡片内容更新了
   assert.equal(
     await js(
       `cardMenu.matches(':popover-open')&&${card('A')}.querySelector('.more').__keep===1&&cardMenu.firstChild.__keep===1&&${card('A')}.classList.contains('menu-open')`,
@@ -386,14 +393,14 @@ try {
   await js(`document.querySelector('#shelf [data-act="refresh"]').click()`);
   await delay(100);
   await wait(() => js(`!document.querySelector('#shelf [data-act="refresh"]').disabled`));
-  await wait(() => js(`!!${card('S2')}?.querySelector('.part')`));
+  await wait(() => js(`!!${card('S2')}?.querySelector('.t-warn')`));
   await js(
-    `${card('S2')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:3,screenY:4}))`,
+    `(()=>{const p=${card('S2')}.querySelector('.pick'),r=p.getBoundingClientRect();p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',screenX:3,screenY:4,clientX:r.left+6,clientY:r.bottom-30}))})()`,
   );
   await wait(() => js(`${card('S2')}.classList.contains('active')`));
   assert.deepEqual(await icons('S2'), ['#i-to-top', '#i-link', '#i-archive', '#i-star', '#i-more']);
   assert.deepEqual(await slots('S2'), normal, 'Same positions as a normal book');
-  await js(`${card('S2')}.querySelector('.more').click()`);
+  await js(`__hover(${card('S2')}).querySelector('.more').click()`);
   assert.deepEqual(await menuIcons(), ['#i-tag', '#i-pencil', '#i-cover', '#i-copy', '#i-trash']);
   await shot('card-lost');
   await js(`cardMenu.querySelector('[role=menuitem]').click()`);
@@ -403,12 +410,12 @@ try {
   await js(`document.querySelector('[data-view="expired"]').click()`);
   await wait(() => js(`!!${card('A')}`));
   await js(
-    `${card('A')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:5,screenY:6}))`,
+    `(()=>{const p=${card('A')}.querySelector('.pick'),r=p.getBoundingClientRect();p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',screenX:5,screenY:6,clientX:r.left+6,clientY:r.bottom-30}))})()`,
   );
   await wait(() => js(`${card('A')}.classList.contains('active')`));
   assert.deepEqual(await icons('A'), ['#i-to-top', '#i-link', 'slot', '#i-star', '#i-more']);
   assert.deepEqual(await slots('A'), normal, 'Same positions as a normal book');
-  await js(`${card('A')}.querySelector('.more').click()`);
+  await js(`__hover(${card('A')}).querySelector('.more').click()`);
   assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-trash']);
   await press('esc');
   // 13. 瀑布流与紧凑布局（约 360px 宽）：五个按钮仍在卡片内一行排开。
@@ -417,7 +424,7 @@ try {
   await wait(() => js(`layoutBtn.dataset.mode==='masonry'`));
   await delay(450);
   await js(
-    `${card('B')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:7,screenY:8}))`,
+    `(()=>{const p=${card('B')}.querySelector('.pick'),r=p.getBoundingClientRect();p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',screenX:7,screenY:8,clientX:r.left+6,clientY:r.bottom-30}))})()`,
   );
   await wait(() => js(`${card('B')}.classList.contains('active')`));
   assert.ok(await inside('B'), 'Masonry: buttons inside the card');
@@ -425,13 +432,13 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 1, mobile: false });
   await delay(500);
   await js(
-    `${card('B')}.querySelector('.pick').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',screenX:9,screenY:10}))`,
+    `(()=>{const p=${card('B')}.querySelector('.pick'),r=p.getBoundingClientRect();p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',screenX:9,screenY:10,clientX:r.left+6,clientY:r.bottom-30}))})()`,
   );
   await wait(() => js(`${card('B')}.classList.contains('active')`));
   assert.ok(await inside('B'), 'Compact: buttons inside the card');
   await js(`${card('B')}.scrollIntoView({block:'center'})`); // 新添加的书排在最前，B 不一定在首屏
   await delay(200);
-  await js(`${card('B')}.querySelector('.more').click()`);
+  await js(`__hover(${card('B')}).querySelector('.more').click()`);
   assert.ok(
     await js(
       `(()=>{const m=cardMenu.getBoundingClientRect();return m.left>=0&&m.right<=innerWidth&&m.bottom<=innerHeight;})()`,

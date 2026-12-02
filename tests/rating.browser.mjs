@@ -27,13 +27,13 @@ await browserTest(
     await js(`document.querySelector('[data-view="all"]').click()`);
     await wait(() => js(`document.querySelectorAll('#books .book').length===4`), 'cards');
     const card = (n) =>
-      `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='${n}')`;
+      `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${n}')`;
     const center = (expr) =>
       js(`(()=>{const r=(${expr}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
     const open = () => js(`ratePop.matches(':popover-open')`);
     const num = () => js(`ratePop.querySelector('.rp-num').textContent`);
     const fills = () => js(`[...ratePop.querySelectorAll('.rp-star')].map(s=>+s.style.getPropertyValue('--f')).join()`);
-    const flag = (n) => js(`${card(n)}.querySelector('.rate-flag')?.textContent??null`);
+    const flag = (n) => js(`${card(n)}.querySelector('.t-bl>.t-min-l')?.textContent??null`);
     const enter = async () => {
       const p = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...p, text: '\r' });
@@ -88,7 +88,7 @@ await browserTest(
     // 角标里的星按分数配色（与 criteria.mjs 的 rateColor 同一个颜色）。
     assert.equal(
       await js(`import('./src/shelf/criteria.mjs').then(({rateColor})=>{const s=document.createElement('span');s.style.color=rateColor(7.5);document.body.append(s);
-      const c=getComputedStyle(s).color;s.remove();return c===getComputedStyle(${card('A')}.querySelector('.rate-flag .i')).color;})`),
+      const c=getComputedStyle(s).color;s.remove();return c===getComputedStyle(${card('A')}.querySelector('.t-bl>.t-min-l .i')).color;})`),
       true,
     );
 
@@ -120,20 +120,21 @@ await browserTest(
     assert.equal(await js(`document.activeElement===${card('B')}.querySelector('.actions .rate')`), true);
 
     // 3. 角标的位置：在封面左下角，书签数角标的右侧紧挨着（同一行），没有书签角标时在它的位置；不与其他角标重叠。
-    await js(`${card('C')}.querySelector('.actions .rate').click()`);
+    await js(`__hover(${card('C')}).querySelector('.actions .rate').click()`);
     await wait(open, 'C');
     await key('ArrowRight');
     await enter();
     await wait(async () => (await flag('C')) === '1', 'flag 1 on C');
     await move(5, 5);
     await delay(300);
-    const overlaps = await js(`(()=>{const out=[];for(const el of document.querySelectorAll('#books .book .rate-flag')){
-      const r=el.getBoundingClientRect();for(const o of el.parentElement.querySelectorAll('.badge,.part,.kind-flag,.bm-flag')){const q=o.getBoundingClientRect();
+    const overlaps =
+      await js(`(()=>{const out=[];for(const el of document.querySelectorAll('#books .book .t-bl>.t-min-l')){
+      const r=el.getBoundingClientRect();for(const o of el.closest('.book').querySelectorAll('.t-bl>.t-chip:not(.t-min-l),.t-br>*,.t-warn')){const q=o.getBoundingClientRect();
       if(r.left<q.right&&q.left<r.right&&r.top<q.bottom&&q.top<r.bottom)out.push(o.className);}}return out;})()`);
     assert.deepEqual(overlaps, [], 'The rating flag overlaps no other flag');
     // 没有书签：在封面左下角（原书签角标的位置）。
     const place = (n) =>
-      js(`(()=>{const c=${card(n)}.querySelector('.cover')??${card(n)},cr=c.getBoundingClientRect(),f=${card(n)}.querySelector('.rate-flag').getBoundingClientRect(),m=${card(n)}.querySelector('.bm-flag')?.getBoundingClientRect();
+      js(`(()=>{const c=${card(n)}.querySelector('.cover')??${card(n)},cr=c.getBoundingClientRect(),f=${card(n)}.querySelector('.t-bl>.t-min-l').getBoundingClientRect(),m=${card(n)}.querySelector('.t-bl>.t-chip:not(.t-min-l)')?.getBoundingClientRect();
         return {left:Math.round(f.left-cr.left),bottom:Math.round(cr.bottom-f.bottom),mark:m?{gap:Math.round(f.left-m.right),row:Math.abs(f.top-m.top)<1}:null};})()`);
     const pc = await place('C');
     assert.equal(pc.mark, null, 'C has no bookmarks');
@@ -142,14 +143,17 @@ await browserTest(
     await js(
       `(()=>{const b=mvCtx.books.get(${card('C')}.dataset.id);b.bookmarks=[{id:'x1',page:'a.svg',y:0.1,created:Date.now()}];mvCtx.drawShelf();})()`,
     );
-    await wait(() => js(`!!${card('C')}.querySelector('.flags .bm-flag + .rate-flag')`), 'C gets a bookmark flag');
+    await wait(
+      () => js(`!!${card('C')}.querySelector('.t-bl>.t-chip:not(.t-min-l)+.t-min-l')`),
+      'C gets a bookmark flag',
+    );
     const pm = await place('C');
     assert.ok(
       pm.mark.row && pm.mark.gap >= 2 && pm.mark.gap <= 6,
       'Right next to the bookmark flag: ' + JSON.stringify(pm),
     );
     assert.equal(
-      await js(`getComputedStyle(${card('A')}.querySelector('.rate-flag')).backdropFilter`),
+      await js(`getComputedStyle(${card('A')}.querySelector('.t-bl>.t-min-l')).backdropFilter`),
       'none',
       'No backdrop-filter on a card flag',
     );
@@ -157,7 +161,7 @@ await browserTest(
 
     // 4. 清除评分：字段去掉，角标消失。
     await hover('A');
-    await js(`${card('A')}.querySelector('.actions .rate').click()`);
+    await js(`__hover(${card('A')}).querySelector('.actions .rate').click()`);
     await wait(open, 'A again');
     assert.equal(await num(), '7.5', 'Shows the saved rating');
     assert.equal(await js(`ratePop.querySelector('.rp-clear').disabled`), false);
@@ -192,7 +196,9 @@ await browserTest(
     );
     await shot('rating-filter-panel');
     const shown = () =>
-      js(`[...document.querySelectorAll('#books .book')].map(b=>b.querySelector('.name').textContent).sort().join('')`);
+      js(
+        `[...document.querySelectorAll('#books .book')].map(b=>b.querySelector('.pick').getAttribute('aria-label')).sort().join('')`,
+      );
     const type = async (id, v) => {
       await js(
         `(()=>{const i=document.getElementById('${id}');i.value='${v}';i.dispatchEvent(new Event('input',{bubbles:true}));})()`,
@@ -234,7 +240,7 @@ await browserTest(
     );
     await js(`${card('A')}.scrollIntoView({block:'center'})`);
     await delay(200);
-    await js(`${card('A')}.querySelector('.actions .rate').click()`);
+    await js(`__hover(${card('A')}).querySelector('.actions .rate').click()`);
     await wait(open, 'narrow');
     assert.ok(
       await js(

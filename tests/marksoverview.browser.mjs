@@ -425,10 +425,10 @@ try {
   // 卡片的操作按钮多了「设置封面」，按钮换行也不溢出卡片。
   const coverBtn = (t) =>
     js(
-      `${card(t)}.querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
+      `__hover(${card(t)}).querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
     );
   const over = await js(
-    `(()=>{const el=${card('Sections')},r=el.getBoundingClientRect();return [...el.querySelectorAll('.actions button')].every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left-.5&&q.right<=r.right+.5;});})()`,
+    `(()=>{const el=${card('Sections')},r=el.getBoundingClientRect();return [...__hover(el).querySelectorAll('.actions button')].every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left-.5&&q.right<=r.right+.5;});})()`,
   );
   assert.ok(over, 'Card actions stay inside the card');
   // 没有书签的书：提示先添加书签，不提供其他来源。

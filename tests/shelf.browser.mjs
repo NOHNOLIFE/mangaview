@@ -59,7 +59,7 @@ try {
   await wait(() => js(`document.querySelectorAll('#books .cover.ready img').length===3`));
   // 标签：添加、按 #标签 搜索、标签栏筛选。
   await js(
-    `[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Alpha').querySelector('[aria-label="编辑标签"]').click()`,
+    `__hover([...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Alpha')).querySelector('[aria-label="编辑标签"]').click()`,
   );
   await wait(() => js('tagEditor.open'));
   await js(`tagInput.value='动作, 热血';tagForm.requestSubmit()`);
@@ -164,12 +164,12 @@ try {
   assert.ok(await js(`document.querySelector('[data-view="expired"]').hidden`));
   // 删除后晚到的保存（这里用删除前打开的书名编辑框模拟后台任务）不会把刚删的记录写回。
   await js(
-    `[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta').querySelector('.more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='编辑书名').click()`,
+    `__hover([...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta')).querySelector('.more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='编辑书名').click()`,
   );
   await wait(() => js('renameBook.open'));
   await js(
     answerConfirm(true) +
-      `;[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta').querySelector('.more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='删除记录').click()`,
+      `;__hover([...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.pick').getAttribute('aria-label')==='Zeta')).querySelector('.more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='删除记录').click()`,
   );
   await wait(async () => (await js('records()')).length === 2);
   await js(`renameInput.value='Zeta again';renameForm.requestSubmit()`);

@@ -36,7 +36,7 @@ await browserTest(
     await delay(500); // 换模式后卡片的移动过渡结束
     const center = (t) =>
       js(
-        `(()=>{const c=[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='${t}');c.scrollIntoView({block:'nearest'});const r=c.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+        `(()=>{const c=[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${t}');c.scrollIntoView({block:'nearest'});const r=c.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
       );
     const rclick = async (t, shift = false) => {
       const [x, y] = await center(t);
@@ -55,7 +55,7 @@ await browserTest(
     };
     const picked = () =>
       js(
-        `[...document.querySelectorAll('#books .book.picked')].map(b=>b.querySelector('.name').textContent).sort().join('')`,
+        `[...document.querySelectorAll('#books .book.picked')].map(b=>b.querySelector('.pick').getAttribute('aria-label')).sort().join('')`,
       );
     const badge = () => js('bulkBadge.textContent');
     const menu = async () => {
@@ -119,7 +119,7 @@ await browserTest(
     assert.equal(await picked(), 'B');
     assert.equal(await badge(), '1');
     assert.deepEqual(
-      await js(`[shelf.open,bookTitle.textContent,!!document.querySelector('#books .book.picked .pick-mark')]`),
+      await js(`[shelf.open,bookTitle.textContent,!!document.querySelector('#books .book.picked .t-tick')]`),
       [true, reading, true],
     );
     await rclick('E', true);
@@ -151,20 +151,21 @@ await browserTest(
       ['', 'Exit multi-select', 'Exit multi-select', '30x30', true, true, true, '#i-exit'],
       'Exit multi-select is an icon-only button at the right end of the head row',
     );
-    // 多选用蓝色（--pick）：描边、罩层、打勾圆标、选中数角标；与「正在读」的强调色描边分得清。
+    // 多选用蓝色（--pick）：蓝罩（根的 ::before）、打勾圆标（TL）、选中数角标；多选不画环，与「正在读」的强调色环分得清。
     const blue = 'rgb(47, 125, 255)';
     await wait(
       () =>
         js(
-          `getComputedStyle(document.querySelector('#books .book.picked .pick')).boxShadow.startsWith('${blue} 0px 0px 0px 3px')`,
+          `(()=>{const c=document.querySelector('#books .book.picked');return getComputedStyle(c.querySelector('.t-tick')).opacity==='1'&&(c.matches('.is-hot,.is-cur')||getComputedStyle(c,'::after').opacity==='0')})()`,
         ),
-      'blue ring after the transition',
+      'the tick after the transition, the ring gone',
     );
     const looks = await js(`(()=>{const c=document.querySelector('#books .book.picked'),s=e=>getComputedStyle(e);
-      return {ring:s(c.querySelector('.pick')).boxShadow,veil:getComputedStyle(c.querySelector('.cover'),'::after').backgroundColor,
-      mark:s(c.querySelector('.pick-mark')).backgroundColor,badge:s(bulkBadge).backgroundColor};})()`);
-    assert.ok(looks.ring.startsWith(blue), looks.ring);
-    assert.equal(looks.veil, 'rgba(47, 125, 255, 0.22)');
+      return {ring:getComputedStyle(c,'::after').opacity,hotOrCur:c.matches('.is-hot,.is-cur'),cls:c.className,veil:getComputedStyle(c,'::before').backgroundColor,veilOn:getComputedStyle(c,'::before').opacity,
+      mark:s(c.querySelector('.t-tick')).backgroundColor,badge:s(bulkBadge).backgroundColor};})()`);
+    assert.equal(looks.hotOrCur ? '0' : looks.ring, '0', 'Pick itself draws no ring (only hot / current do)');
+    assert.equal(looks.veil, 'rgba(47, 125, 255, 0.28)');
+    assert.equal(looks.veilOn, '1');
     assert.equal(looks.mark, blue);
     assert.equal(looks.badge, blue);
     await shot('shelf-picked');
@@ -195,17 +196,15 @@ await browserTest(
       await js(`[shelf.open,bulkBadge.textContent,document.querySelectorAll('#books .book.picked').length]`),
       [true, '', 0],
     );
-    // 正在读的书被选中：内圈蓝色、外圈强调色，两者都在。
+    // 正在读的书被选中：蓝罩 + 打勾 + 强调色环，三者都在（多选不改环）。
     await rclick(reading);
     await wait(
       () =>
         js(
-          `(()=>{const s=getComputedStyle(document.querySelector('#books .book.current.picked .pick')).boxShadow;return s.startsWith('${blue} 0px 0px 0px 3px')&&s.includes('rgb(255, 122, 89) 0px 0px 0px 6px');})()`,
+          `(()=>{const c=document.querySelector('#books .book.current.picked');return !!c&&getComputedStyle(c,'::before').opacity==='1'&&getComputedStyle(c.querySelector('.t-tick')).opacity==='1'&&getComputedStyle(c,'::after').boxShadow.includes('rgb(255, 122, 89)');})()`,
         ),
       'picked and current',
     );
-    const both = await js(`getComputedStyle(document.querySelector('#books .book.current.picked .pick')).boxShadow`);
-    assert.ok(both.startsWith(blue) && both.includes('rgb(255, 122, 89)'), both);
     // 「退出多选」：取消全部选中，菜单收起，焦点回到批量按钮。
     await menu();
     await js(`bulkActions.querySelector('.bulk-exit').click()`);
@@ -296,7 +295,7 @@ await browserTest(
     await saveAs('Six');
     assert.equal(await sets(), 'Six:6');
     assert.equal(await setState(), 'Shelf preset: Six|true|false');
-    await js(`document.querySelector('#books .book [aria-label="Move to library"]').click()`);
+    await js(`__hover(document.querySelector('#books .book')).querySelector('[aria-label="Move to library"]').click()`);
     await wait(async () => (await setState()) === 'Shelf preset: Six (modified)|true|true', 'modified');
     await openSets();
     assert.equal(await js(`setPop.querySelector('.pp-row.on small').textContent`), 'modified · 6 books');
@@ -328,7 +327,7 @@ await browserTest(
     );
     await js(`document.querySelector('[data-view="library"]').click()`);
     await js(
-      `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='${lone}').querySelector('[aria-label="Move to shelf"]').click()`,
+      `__hover([...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${lone}')).querySelector('[aria-label="Move to shelf"]').click()`,
     );
     await wait(async () => (await shelfNames()).length === 6, 'one back');
     await js(`document.querySelector('[data-view="shelf"]').click()`);
@@ -465,10 +464,9 @@ await browserTest(
     // 删除已选书籍：确认框写明数量、不删除原文件；取消则不变；确认后只删除这几本的记录并退出多选。
     const total = () => js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).length)`);
     const n0 = await total();
-    const two = (await js(`[...document.querySelectorAll('#books .book .name')].map(e=>e.textContent).sort()`)).slice(
-      0,
-      2,
-    );
+    const two = (
+      await js(`[...document.querySelectorAll('#books .book .pick')].map(n=>n.getAttribute('aria-label')).sort()`)
+    ).slice(0, 2);
     await rclick(two[0]);
     await rclick(two[1]);
     const del = `[...bulkActions.querySelectorAll('button')].find(b=>b.textContent==='Delete selected books (2)')`;
@@ -490,7 +488,7 @@ await browserTest(
     assert.deepEqual([await picked(), await badge()], ['', ''], 'Deleting leaves multi-select');
     assert.equal(
       await js(
-        `[...document.querySelectorAll('#books .book .name')].some(e=>${JSON.stringify(two)}.includes(e.textContent))`,
+        `[...document.querySelectorAll('#books .book .pick')].some(e=>${JSON.stringify(two)}.includes(e.getAttribute('aria-label')))`,
       ),
       false,
     );

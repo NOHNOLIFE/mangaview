@@ -578,7 +578,9 @@ button.tag[aria-pressed='true'] {
 .menu-pop .sp-item[aria-checked='true'] {
   background: var(--accent-soft);
 }
-/* 书籍列表：绝对定位的瀑布流，只挂载可见范围附近的卡片（shelf.mjs）。 */
+/* 书籍列表：绝对定位的瀑布流，只挂载可见范围附近的卡片（layout.mjs）。
+   卡片是图片化列表的格子（docs/tile-ui.zh-CN.md）：根 .book 同时是 .tile，槽位、悬停 / 当前 / 多选 / 异常 / 加载的样式都在 ui/tilekit.css，
+   这里只写列表自己的：位置与尺寸（layout.mjs 内联）、圆角 --t-r、投影、封面的显示方式、透明的点击按钮 .pick。不重写环、罩层、勾、角标、名称条。 */
 #books {
   position: relative;
   display: block;
@@ -592,10 +594,12 @@ button.tag[aria-pressed='true'] {
   position: relative;
 }
 .book {
+  --t-r: 12px;
   position: absolute;
   left: 0;
   top: 0;
   min-width: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 .grid.moving .book {
   transition:
@@ -607,54 +611,30 @@ button.tag[aria-pressed='true'] {
   animation: rise 0.35s var(--ease) both;
   animation-delay: var(--d, 0ms);
 }
-.pick {
-  position: relative;
+/* 点击与键盘焦点所在：铺满卡片的透明按钮，在封面之上、各槽位之下（槽位自己不接收指针；TR 按钮层在它之上）。焦点环由 tilekit 的环层（hot）代替。 */
+.book > .pick {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   padding: 0;
-  overflow: hidden;
   border: 0;
-  border-radius: 12px;
-  background: linear-gradient(160deg, #25272d, #16171b);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  border-radius: inherit;
+  background: none;
   text-align: start;
-  white-space: normal;
-  transition:
-    transform 0.25s var(--ease),
-    box-shadow 0.25s;
 }
-.pick:not(:disabled):hover {
-  background: linear-gradient(160deg, #25272d, #16171b);
+.book > .pick:not(:disabled):hover {
+  background: none;
 }
-.pick:not(:disabled):active {
+.book > .pick:not(:disabled):active {
   transform: none;
 }
-.pick:focus-visible {
+.book > .pick:focus-visible {
   outline: none;
 }
-/* 选中的卡片（鼠标悬停或键盘焦点，二者是同一个状态） */
-.book.active .pick {
-  transform: translateY(-3px);
-  box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.55),
-    0 16px 32px rgba(0, 0, 0, 0.55);
-}
-.book.current .pick {
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 10px 30px rgba(255, 110, 80, 0.28);
-}
-.book.current.active .pick {
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 0 0 5px rgba(255, 255, 255, 0.35),
-    0 16px 32px rgba(0, 0, 0, 0.55);
-}
 .cover {
-  position: absolute;
-  inset: 0;
-  display: block;
+  background: linear-gradient(160deg, #25272d, #16171b);
 }
 .cover img {
   position: absolute;
@@ -669,242 +649,34 @@ button.tag[aria-pressed='true'] {
 .grid.fit .cover img {
   object-fit: contain;
 }
-.cover:not(.ready)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.04) 50%, transparent 65%) 0 0/300% 100%;
-  animation: shimmer 1.8s linear infinite;
+/* 加载中：灰底随 .is-load（tilekit）；封面还没有图时不用上面的渐变底。 */
+.book.is-load > .cover {
+  background: var(--page-hi, #26272d);
 }
-.cover::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-}
-.veil {
-  position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  gap: 5px;
-  padding: 36px 12px 12px;
-  background: linear-gradient(180deg, transparent, rgba(6, 6, 8, 0.82) 38%, rgba(6, 6, 8, 0.94));
+/* 悬停按钮层：键盘 / 鼠标留下的焦点（点过卡片、悬停时 .pick 得到的焦点）不让按钮留在已不悬停的卡片上；悬停 / 键盘选中（hot）才显示。 */
+.book:not(.is-hot):focus-within > .t-tr {
   opacity: 0;
-  transform: translateY(6px);
-  transition:
-    opacity 0.18s,
-    transform 0.25s var(--ease);
-  pointer-events: none;
+  visibility: hidden;
 }
-.book.active .veil,
-.cover:not(.ready) + .veil {
-  opacity: 1;
-  transform: none;
+/* 悬停按钮层：窄卡片（档位上限放得下、实际宽度不够，如 150–168px）上按钮一起等量收窄，不超出卡片。 */
+.book > .t-tr {
+  max-width: calc(100% - var(--t-m) * 2);
 }
-.cover:not(.ready) + .veil {
-  background: none;
-}
-.veil .name {
-  display: -webkit-box;
-  overflow: hidden;
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 650;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.veil .meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.veil .fresh {
-  color: rgba(255, 255, 255, 0.5);
-}
-.veil .info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.veil .marks {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.veil .marks .i {
-  width: 12px;
-  height: 12px;
-  color: var(--accent);
-  fill: currentColor;
-}
-.veil .lost {
-  color: var(--warn);
-}
-.veil .tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.veil .tag {
-  height: 20px;
-  padding: 0 7px;
-  font-size: 11px;
-}
-.pick .progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: rgba(0, 0, 0, 0.45);
-}
-.pick .progress::after {
-  content: '';
-  display: block;
-  width: calc(var(--p, 0) * 100%);
-  height: 100%;
-  background: var(--accent-grad);
-}
-.badge {
-  position: absolute;
-  z-index: 1;
-  left: 8px;
-  top: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 11px;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-/* 卡片上的角标、按钮不用 backdrop-filter：列表里每张卡片几个，滚动时每帧都要各做一次背景模糊（合成与主线程都慢），底色略深即可。 */
-/* 封面左下角一行角标（card.mjs）：书签数，紧挨着它右侧是评分（没有书签时评分在最左）；选中时让位（选中的卡片在说明文字里显示书签数）。 */
-.book .flags {
-  position: absolute;
-  z-index: 1;
-  left: 8px;
-  right: 8px;
-  bottom: 10px;
-  display: flex;
-  gap: 4px;
+.book > .t-tr > * {
+  flex: 0 1 var(--t-btn);
   min-width: 0;
-  transition: opacity 0.15s;
+}
+/* 过期书的空位（actions.mjs）：与按钮同宽，其余按钮的位置不随状态移动。 */
+.book > .t-tr > .slot {
+  width: var(--t-btn);
+  height: var(--t-btn);
   pointer-events: none;
 }
-.book.active .flags {
-  opacity: 0;
+.book .t-tr .more[aria-expanded='true'],
+.book .t-tr .rate[aria-expanded='true'] {
+  background: rgba(10, 10, 12, 0.96);
 }
-.bm-flag {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  padding: 0 7px 0 5px;
-  border-radius: 999px;
-  background: rgba(10, 10, 12, 0.8);
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  pointer-events: auto;
-}
-.bm-flag .i {
-  width: 13px;
-  height: 13px;
-  color: var(--accent);
-  fill: currentColor;
-}
-.book.expired .cover img {
-  filter: grayscale(1);
-  opacity: 0.5;
-}
-.book .part {
-  position: absolute;
-  z-index: 1;
-  left: 8px;
-  top: 8px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: rgba(10, 10, 12, 0.78);
-  color: #ffb35c;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-.book .badge ~ .part {
-  top: 36px;
-}
-/* 选中时左上角的「正在阅读」与缺卷提示让位给操作按钮（五个按钮从右排到左侧附近）；正在阅读仍有强调色描边。 */
-.book .badge,
-.book .part {
-  transition: opacity 0.15s;
-}
-.book.active .badge,
-.book.active .part {
-  opacity: 0;
-}
-.book .part .i {
-  width: 13px;
-  height: 13px;
-}
-/* 虚拟书的角标（card.mjs，样式 ui/virtmark.css 的 .virt-corner）：封面左上角；「正在阅读」与缺卷提示让到它右边；选中时同样让位给操作按钮。 */
-.book .virt-corner {
-  position: absolute;
-  z-index: 1;
-  left: 8px;
-  top: 8px;
-  transition: opacity 0.15s;
-}
-.book .virt-corner ~ .badge,
-.book .virt-corner ~ .part {
-  left: 36px;
-}
-.book.active .virt-corner {
-  opacity: 0;
-}
-/* 卡片上固定五个按钮（actions.mjs），不换行；过期书的空位（.slot）与按钮同宽，其余按钮位置不随状态移动；卡片窄时一起等量收窄。 */
-.book .actions {
-  position: absolute;
-  z-index: 1;
-  right: 6px;
-  top: 6px;
-  left: 6px;
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity 0.15s;
-  pointer-events: none;
-}
-.book.active .actions,
-.book.menu-open .actions {
-  opacity: 1;
-}
-.book.active .actions > *,
-.book.menu-open .actions > * {
-  pointer-events: auto;
-} /* 容器本身不挡住封面的点击 */
-/* 多选中的书（select.mjs）：多选的蓝色（--pick）粗描边与淡蓝罩层，右下角一个蓝底白勾、白边的圆标（蓝色封面上也看得清）；
-   与「正在读」（强调色细描边）、悬停（白色描边）区分：同时出现时蓝色在内圈，强调色 / 白色在外圈。 */
-.book.picked .pick {
-  box-shadow:
-    0 0 0 3px var(--pick),
-    0 10px 26px rgba(0, 0, 0, 0.5);
-}
-.book.picked .cover::after {
-  background: var(--pick-soft);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-}
+/* 多选勾的旧圆标 .pick-mark：全屏缩略图（reader/overview-pick.mjs、overview.css）还在用，它们迁到 tilekit 的勾后删。 */
 .pick-mark {
   position: absolute;
   z-index: 2;
@@ -926,70 +698,6 @@ button.tag[aria-pressed='true'] {
   width: 16px;
   height: 16px;
   stroke-width: 3;
-}
-.book.picked.active .pick {
-  box-shadow:
-    0 0 0 3px var(--pick),
-    0 0 0 6px rgba(255, 255, 255, 0.55),
-    0 16px 32px rgba(0, 0, 0, 0.55);
-}
-.book.picked.current .pick {
-  box-shadow:
-    0 0 0 3px var(--pick),
-    0 0 0 6px var(--accent),
-    0 10px 30px rgba(255, 110, 80, 0.28);
-}
-.book.picked.current.active .pick {
-  box-shadow:
-    0 0 0 3px var(--pick),
-    0 0 0 6px var(--accent),
-    0 0 0 9px rgba(255, 255, 255, 0.35),
-    0 16px 32px rgba(0, 0, 0, 0.55);
-}
-/* 选中（悬停 / 焦点）时书名与进度显示在底部，圆标让位（描边与罩层仍在）。 */
-.book.active .pick-mark {
-  opacity: 0;
-}
-.book .actions .slot {
-  flex: 0 1 30px;
-  min-width: 0;
-  height: 30px;
-  pointer-events: none;
-}
-.book .actions .icon-btn {
-  flex: 0 1 30px;
-  min-width: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 8px;
-  background: rgba(10, 10, 12, 0.8);
-  color: #fff;
-}
-.book .actions .icon-btn:hover {
-  background: rgba(10, 10, 12, 0.92);
-}
-.book .actions .icon-btn:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 1px;
-}
-.book .actions .danger:hover {
-  color: var(--danger);
-}
-.book .actions .more[aria-expanded='true'],
-.book .actions .rate[aria-expanded='true'] {
-  background: rgba(10, 10, 12, 0.92);
-}
-.book .actions .i {
-  width: 16px;
-  height: 16px;
-}
-/* 「添加到播放列表」（含视频、音频的书）：在四个固定按钮下方、靠右，不改变它们的位置。 */
-.book .actions .queue-add {
-  position: absolute;
-  top: 34px;
-  right: 0;
-  width: 30px;
 }
 .shelf-empty {
   display: grid;
@@ -1031,57 +739,13 @@ button.tag[aria-pressed='true'] {
   display: inline-flex;
   gap: 4px;
 }
-/* 类型角标：含视频 / 音频的书在封面右上角常显；选中时让位给操作按钮 */
-.book .kind-flag {
-  position: absolute;
-  z-index: 1;
-  right: 8px;
-  top: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: rgba(10, 10, 12, 0.8);
-  color: #fff;
-  transition: opacity 0.15s;
-}
-.book .kind-flag .i {
-  width: 13px;
-  height: 13px;
-}
-.book.active .kind-flag {
-  opacity: 0;
-}
-/* 评分角标：五角星（按分数配色）与分数，在左下角那一行里书签数的右侧（.flags，选中时一起让位） */
-.book .rate-flag {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  padding: 0 7px 0 5px;
-  border-radius: 999px;
-  background: rgba(10, 10, 12, 0.8);
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  pointer-events: auto;
-}
-.book .rate-flag .i {
-  width: 13px;
-  height: 13px;
-  fill: currentColor;
-}
-/* 只有音频的书：用作品名生成的文字封面（长名称换行，超出末尾省略） */
+/* 只有音频的书：用作品名生成的文字封面（长名称换行，超出末尾省略）；封面自己写着书名，卡片上没有悬停名称条 */
 .text-cover {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 16px 14px 44px;
+  padding: 16px 14px 40px;
   background: linear-gradient(160deg, #2b2d35, #15161a);
 }
 .text-cover > span {

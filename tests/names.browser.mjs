@@ -112,16 +112,16 @@ try {
   assert.equal(lo.title, LONG);
   assert.ok(lo.cut && lo.fits, 'Overview title is ellipsized inside the header');
   assert.equal(lo.btns, so.btns, 'Hint, position and buttons keep their place and size ' + so.dbg + ' || ' + lo.dbg);
-  // 书架卡片：书名最多两行、末尾省略，完整书名在提示里；卡片尺寸与短书名相同。
+  // 书架卡片：悬停名称条里的书名一行、末尾省略（完整书名在读屏名称与书详情框里）；卡片尺寸与短书名相同。
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   const card = (n) =>
-    `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent===${JSON.stringify(n)})`;
+    `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')===${JSON.stringify(n)})`;
   await wait(() => js(`!!(${card(LONG)})&&!!(${card('Short')})`));
   const c =
-    await js(`(()=>{const l=${card(LONG)},s=${card('Short')},n=l.querySelector('.name'),st=getComputedStyle(n),a=l.getBoundingClientRect(),b=s.getBoundingClientRect();
-    return {title:n.title,lines:Math.round(n.clientHeight/parseFloat(st.lineHeight)),cut:n.scrollHeight>n.clientHeight+1,same:Math.round(a.width)===Math.round(b.width)&&Math.round(a.height)===Math.round(b.height)}})()`);
-  assert.deepEqual(c, { title: LONG, lines: 2, cut: true, same: true });
+    await js(`(()=>{const l=${card(LONG)},s=${card('Short')},n=l.querySelector('.t-nm>span'),a=l.getBoundingClientRect(),b=s.getBoundingClientRect();
+    return {title:l.querySelector('.pick').getAttribute('aria-label'),one:n.getBoundingClientRect().height<=parseFloat(getComputedStyle(n).lineHeight)+1,cut:n.scrollWidth>n.clientWidth+1,same:Math.round(a.width)===Math.round(b.width)&&Math.round(a.height)===Math.round(b.height)}})()`);
+  assert.deepEqual(c, { title: LONG, one: true, cut: true, same: true });
   await shot('names-shelf');
   // 通知：书名按字符截短（末尾省略），通知保持简短。
   await js(

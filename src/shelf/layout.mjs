@@ -1,9 +1,14 @@
 // 书籍列表的布局与焦点：显示模式（全图显示 / 填充为等大的格子，封面完整显示 / 裁剪铺满；瀑布流按封面比例）、绝对定位、只挂载可见范围附近的卡片（虚拟列表）、
 // 选中的卡片（鼠标与键盘同一状态）与方向键导航。卡片内容见 card.mjs，何时重画见 shelf.mjs 的 draw。
+// 图片化列表接入（docs/tile-ui.zh-CN.md）：列表根 = 网格 .grid，档位 data-tier 在每次排版（place）里按列宽设一次（tilekit 的 setTier，不读 DOM 尺寸）；
+// 悬停 / 键盘选中经 tilekit 的 hotTracker 委托在 .grid 上（一份监听，滚动与惯性中不更新，停下后核对一次），卡片的类 is-hot；
+// 「选中的卡片」S.activeId（键盘焦点、Delete 与评分快捷键的对象）跟着悬停走，旧类 .active 仍标在它上面。键盘导航时悬停归键盘：
+// 滚动停下后不会被静止的鼠标下经过的卡片抢走，鼠标真的动了（pointerover 的屏幕坐标变了）才还给鼠标。
 import { $ } from '../ui/dom.mjs';
 import { remove } from './remove.mjs';
 import { modeOf } from '../ui/viewmode.mjs';
 import { COVER_RATIO } from './bookcover.mjs';
+import { hotTracker, setTier } from '../ui/tilekit.mjs';
 
 export function install(ctx, S) {
   const { books, make, safe, get, shelf } = ctx,
@@ -51,6 +56,7 @@ export function install(ctx, S) {
     slots = new Map();
     columns = Array.from({ length: cols }, () => []);
     laidWidth = w;
+    setTier(grid, cw); // 档位变了才写；卡片内容摘要里带档位，下面的 mount(true) 会按新档位重填受影响的卡片
     S.shown.forEach((b, i) => {
       let k = 0;
       if (!masonry) k = i % cols;
@@ -129,10 +135,12 @@ export function install(ctx, S) {
   }).observe(holder);
   // ---- 焦点：同一时间只有一张“选中”的卡片。鼠标移到卡片上和键盘方向键移动是同一个状态，显示相同的书名、进度、标签和操作按钮。
   function mark(el, on) {
+    if (on) S.tools?.(el); // 按钮层按需建（card.mjs）
     el.classList.toggle('active', on);
     for (const x of el.querySelectorAll('button')) x.tabIndex = on ? 0 : -1;
   }
-  function setActive(id, { focus = false, scroll = null } = {}) {
+  // pointer：来自鼠标悬停（hotTracker 的 onHot）；其余（键盘、重画后接替焦点、打开书架）悬停归键盘。
+  function setActive(id, { focus = false, scroll = null, pointer = false } = {}) {
     const prev = S.activeId !== id && nodes.get(S.activeId);
     S.activeId = id ?? null;
     if (prev) mark(prev, false);
@@ -142,6 +150,13 @@ export function install(ctx, S) {
     const el = nodes.get(id);
     if (!el) return;
     mark(el, true);
+    if (!pointer && (focus || scroll)) {
+      kbd = null; // 先放开上一张键盘钉住的，才换得了
+      inHot = true; // 悬停是我们自己设的，onHot 不必再回来选一次
+      hot.set(el);
+      inHot = false;
+      kbd = el;
+    }
     if (focus) el._pick.focus({ preventScroll: true });
   }
   function reveal(id, how) {
@@ -155,19 +170,47 @@ export function install(ctx, S) {
     else if (top + s.h > holder.scrollTop + h - pad) holder.scrollTop = top + s.h - h + pad;
     mount();
   }
-  // 只响应真实的鼠标移动：键盘滚动列表时卡片从静止的鼠标下经过，不能抢走键盘焦点。
-  let lastXY = '';
-  grid.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse') return;
-    const xy = e.screenX + ',' + e.screenY;
-    if (xy === lastXY) return;
-    lastXY = xy;
-    const el = e.target.closest('.book');
-    if (!el || (el.dataset.id === S.activeId && grid.contains(document.activeElement))) return;
-    const ae = document.activeElement,
-      typing = ae?.matches('input,select,textarea') || !!ae?.closest('[popover]');
-    setActive(el.dataset.id, { focus: !typing });
+  // 悬停：hotTracker 委托在列表根上（pointerover / pointerleave / focusin / focusout + 滚动容器的 scroll，共一份），不用 pointermove、不读布局；
+  // 悬停到的卡片同时成为「选中的卡片」（键盘焦点落在它的 .pick 上，除非正在输入框或弹出层里打字）。
+  // 钉住（不被别的卡片抢走）：键盘导航到的卡片 kbd、打开着「更多」菜单（.menu-open）或评分弹层的卡片；放开后经 S.unpin 回到指针所在的卡片。
+  let kbd = null, // 键盘导航到的卡片：鼠标真的动之前，滚动停下后的核对不会把悬停换给静止的鼠标下的卡片
+    lastXY = '',
+    inHot = false;
+  const hot = hotTracker(grid, {
+    tile: '.book',
+    scroller: holder,
+    pin: (el) => el === kbd || el.classList.contains('menu-open') || S.rating?.() === el.dataset.id,
+    onHot(el) {
+      if (!el || inHot) return;
+      S.tools?.(el);
+      if (el.dataset.id === S.activeId && grid.contains(document.activeElement)) return;
+      const ae = document.activeElement,
+        typing = ae?.matches('input,select,textarea') || !!ae?.closest('[popover]');
+      inHot = true;
+      setActive(el.dataset.id, { focus: !typing, pointer: true });
+      inHot = false;
+    },
   });
+  // 鼠标真的动了（屏幕坐标变了）才把悬停还给鼠标；滚动时浏览器补发的 pointerover 坐标不变，不算。捕获阶段，先于 hotTracker 自己的处理。
+  grid.addEventListener(
+    'pointerover',
+    (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const xy = e.screenX + ',' + e.screenY;
+      if (xy !== lastXY) {
+        lastXY = xy;
+        kbd = null;
+      }
+    },
+    true,
+  );
+  // 钉住的悬停放开后（菜单、评分弹层收起）：回到指针所在的卡片；指针已不在列表里就熄灭。
+  S.unpin = () => {
+    hot.refresh();
+    const h = hot.hot;
+    if (!grid.matches(':hover') && !h?.contains(document.activeElement)) hot.set(null); // 键盘焦点还在这张卡片里时保持（按钮要能收到焦点）
+  };
+  S.hot = hot;
   function beside(s, d) {
     const col = columns[s.col + d];
     if (!col) return null;

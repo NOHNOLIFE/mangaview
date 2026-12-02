@@ -121,11 +121,13 @@ try {
   await wait(() => js('!document.querySelector("#views [data-view=expired]").hidden'), 'the expired tab appears');
   await js('document.querySelector("#views [data-view=expired]").click()');
   await wait(() =>
-    js(`[...document.querySelectorAll('#books .book')].some(b=>b.querySelector('.name').textContent==='Mix')`),
+    js(
+      `[...document.querySelectorAll('#books .book')].some(b=>b.querySelector('.pick').getAttribute('aria-label')==='Mix')`,
+    ),
   );
   assert.equal(
     await js(
-      `(()=>{const card=[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='Mix');return card.querySelector('use[href="#i-link"]')?'restore':'none'})()`,
+      `(()=>{const card=[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='Mix');return card.querySelector('use[href="#i-link"]')?'restore':'none'})()`,
     ),
     'none',
     'An expired virtual book has no restore button',
