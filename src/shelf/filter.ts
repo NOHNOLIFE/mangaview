@@ -34,8 +34,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
   S.presets = presetStore(ctx, {
     key: 'shelfPresets',
     currentKey: 'shelfPreset',
-    // TODO(type): presetstore.ts（nocheck）把 extra 推断成 () => ({})，实际传入原始项 p。
-    clean: (v: unknown) => cleanList(v, ((p: { f?: unknown }) => ({ f: clean(p.f) })) as unknown as () => object),
+    clean: (v: unknown) => cleanList(v, (p) => ({ f: clean(p.f) })),
   });
   let saveTimer = 0;
   const storeFilter = (): void => {

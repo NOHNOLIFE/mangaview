@@ -180,7 +180,7 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
       !(await ctx.confirm(fmt(text, { n: list.length }), { ok: fmt(ok, { n: list.length }), danger: true }))
     )
       return;
-    ctx.virtual.remove(book(), list);
+    ctx.virtual.remove(book()!, list);
   }
   function drawBulk(): void {
     const b = book();

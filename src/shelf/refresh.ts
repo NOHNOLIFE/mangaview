@@ -1,5 +1,8 @@
-// @ts-nocheck
 // 刷新：按源（文件夹）列目录更新书（sync）；全部刷新（refreshAll：启动时的自动检查与手动刷新）；切回窗口时检查当前书。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, DirRef, ReadingAnchor, Source } from '../types/model.ts';
+import type { DirListing, RefPermission } from '../types/provider.ts';
+import type { SyncPrefKey } from '../types/prefs.ts';
 import { timed } from '../core/handles.ts';
 import { listDir } from '../core/scan.ts';
 import { applyNames } from '../core/rebind.ts';
@@ -8,12 +11,38 @@ import { fmt } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
 import { books, persist } from '../core/books.ts';
 import { expired, probeAll } from '../core/status.ts';
-import { safe, say, sayKey } from '../ui/dom.ts';
+import { safe, say, sayKey as domSayKey } from '../ui/dom.ts';
 import { current, here } from '../reader/session.ts';
-import { arrange } from '../reader/sort.ts';
+import { arrange as readerArrange } from '../reader/sort.ts';
 import { sameDir } from './relink.ts';
-import { toggle } from '../panels/settings.ts';
+import { toggle as settingsToggle } from '../panels/settings.ts';
 import { extend } from '../core/lang.ts';
+
+const sayKey = domSayKey as (key: string, ms?: number) => void;
+const arrange = readerArrange as (book: Book, manual?: boolean, anchor?: ReadingAnchor | null) => Promise<void>;
+const toggle = settingsToggle as (
+  ctx: Ctx,
+  opts: { id: SyncPrefKey; group: string; label: string; hint?: string; def?: boolean; apply?: (v: boolean) => void },
+) => void;
+const curBook = () => current as Book | null;
+
+interface PermissionDir extends DirRef {
+  queryPermission?(desc: { mode: 'read' }): Promise<RefPermission>;
+  requestPermission(desc: { mode: 'read' }): Promise<RefPermission>;
+}
+interface SyncUnit {
+  dir: DirRef;
+  refs: Array<{ book: Book; source: Source }>;
+  result?: DirListing;
+}
+interface SyncResult {
+  updated: number;
+  gone: number;
+  partial: number;
+  denied: number;
+  added: number;
+  removed: number;
+}
 
 extend({
   refreshing: ['Checking folders…', '正在检查文件夹…', 'フォルダーを確認中…', '폴더 확인 중…'],
@@ -39,14 +68,14 @@ extend({
     '{n}권의 폴더를 찾지 못해 「찾을 수 없는 책」으로 이동',
   ],
 });
-let ctx;
+let ctx: Ctx;
 // 刷新：以源（文件夹）为单位，只列目录、不读图；同一个文件夹被多本书引用时只列一次，结果同步到所有引用它的书。
 // 浏览器无法区分“文件夹已删除”和“移动硬盘未连接”，所以找不到的源只做标记：全部源都找不到的书归入「过期书籍」，
 // 部分找不到的书照常可读，缺失那几卷的页暂时不显示。记录、标签和书签都保留，用户手动删除才清除。
-async function sync(list, ask) {
+async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
   await probeAll(list);
-  const byTitle = new Map(),
-    units = [];
+  const byTitle = new Map<string | null, SyncUnit[]>(),
+    units: SyncUnit[] = [];
   for (const b of list)
     for (const s of b.sources) {
       if (!s.dir) continue;
@@ -63,31 +92,33 @@ async function sync(list, ask) {
       u.refs.push({ book: b, source: s });
     }
   // 合并作品先向当初选的文件夹请求一次授权，其下各卷随之可读，不必逐卷弹窗。
-  if (ask && current?.roots && list.includes(current))
-    for (const r of current.roots)
+  const cur = curBook();
+  if (ask && cur && 'roots' in cur && cur.roots && list.includes(cur))
+    for (const r of cur.roots as PermissionDir[])
       if (
         r.queryPermission &&
-        (await timed(r, () => r.queryPermission({ mode: 'read' })).catch(() => null)) === 'prompt'
+        (await timed(r, () => r.queryPermission!({ mode: 'read' })).catch(() => null)) === 'prompt'
       )
         await r.requestPermission({ mode: 'read' }).catch(() => {});
-  for (const u of units) u.result = await listDir(u.dir, ask && u.refs.some((r) => r.book === current));
-  const per = new Map();
+  for (const u of units) u.result = await listDir(u.dir, ask && u.refs.some((r) => r.book === cur));
+  const per = new Map<Book, Array<[Source, DirListing]>>();
   for (const u of units)
     for (const r of u.refs) {
-      if (!per.has(r.book)) per.set(r.book, []);
-      per.get(r.book).push([r.source, u.result]);
+      let arr = per.get(r.book);
+      if (!arr) per.set(r.book, (arr = []));
+      arr.push([r.source, u.result!]);
     }
-  const out = { updated: 0, gone: 0, partial: 0, denied: 0, added: 0, removed: 0 };
+  const out: SyncResult = { updated: 0, gone: 0, partial: 0, denied: 0, added: 0, removed: 0 };
   for (const [book, results] of per) {
     if (!books.has(book.id)) continue;
-    const before = book === current ? here() : null;
+    const before: ReadingAnchor | null = book === curBook() ? here() : null;
     let changed = false,
       added = 0,
       removed = 0,
       denied = false,
       subs = false;
     for (const [s, r] of results) {
-      if (!book.sources.includes(s)) continue; // 列目录期间这一卷已被移除或重建
+      if (!(book.sources as Source[]).includes(s)) continue; // 列目录期间这一卷已被移除或重建
       if (r === 'denied') denied = true;
       else if (r === 'gone') {
         if (!s.missing) {
@@ -123,31 +154,30 @@ async function sync(list, ask) {
   ctx.pbf.check(list); // 配对的 PotPlayer 书签随文件夹检查一起看大小和修改时间，有变化才读（pbf.ts）
   return out;
 }
-let refreshing = null;
-function busy(on) {
-  for (const el of document.querySelectorAll('[data-act="refresh"]')) {
+let refreshing: Promise<void> | null = null;
+function busy(on: boolean): void {
+  for (const el of document.querySelectorAll<HTMLButtonElement>('[data-act="refresh"]')) {
     el.classList.toggle('busy', on);
     el.disabled = on;
   }
 }
-export function refreshAll(manual) {
+export function refreshAll(manual: boolean): Promise<void> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
     busy(true);
     if (manual) sayKey('refreshing');
     // 当前书先查（只列它的几个文件夹），结果立即生效；其余的书等浏览器空闲后再串行列目录，不与首屏读图抢硬盘。
-    const r = { updated: 0, gone: 0, partial: 0, denied: 0, added: 0, removed: 0 },
-      sum = (x) => {
-        for (const k in r) r[k] += x[k];
+    const r: SyncResult = { updated: 0, gone: 0, partial: 0, denied: 0, added: 0, removed: 0 },
+      sum = (x: SyncResult) => {
+        for (const k of Object.keys(r) as Array<keyof SyncResult>) r[k] += x[k];
       };
-    const first = current && books.has(current.id) ? current : null;
+    const cur = curBook(),
+      first = cur && books.has(cur.id) ? cur : null;
     if (first) sum(await sync([first], manual));
     // 其余的书：多个窗口同时开着时，只由持有后台磁盘任务的窗口检查一次（windows.ts）；手动刷新照常检查全部。
     if (manual || (await ctx.disk.check())) {
-      if (!manual)
-        await new Promise((ok) =>
-          window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 2000 }) : setTimeout(ok, 300),
-        );
+      const ric = (window as { requestIdleCallback?: typeof requestIdleCallback }).requestIdleCallback;
+      if (!manual) await new Promise<void>((ok) => (ric ? ric(() => ok(), { timeout: 2000 }) : setTimeout(ok, 300)));
       sum(
         await sync(
           [...books.values()].filter((b) => b !== first),
@@ -158,7 +188,7 @@ export function refreshAll(manual) {
     }
     ctx.redrawShelf();
     emit('books');
-    const parts = [];
+    const parts: string[] = [];
     if (r.updated) parts.push(fmt('updatedN', { n: r.updated }));
     if (r.gone) parts.push(fmt('expiredN', { n: r.gone }));
     if (r.partial) parts.push(fmt('partialN', { n: r.partial }));
@@ -171,14 +201,16 @@ export function refreshAll(manual) {
   });
   return refreshing;
 }
-export function install(c) {
+export function install(c: Ctx): void {
   ctx = c;
   ctx.actions.refresh = () => refreshAll(true);
   toggle(ctx, { id: 'autoCheck', group: 'general', label: 'autoCheck' });
   // 本窗口接手后台磁盘任务、而启动时的全量检查还没有任何窗口完成：补做（windows.ts 派发；more() 为 true 时再做一次）。
   ctx.on('checkAll', (more) =>
     refreshAll(false)
-      .then(() => more() && refreshAll(false))
+      .then(() => {
+        if (more()) return refreshAll(false);
+      })
       .catch((e) => console.warn(e)),
   );
   // 切回窗口时只检查当前书：在资源管理器里增删图片后回来即可看到变化。
@@ -186,14 +218,14 @@ export function install(c) {
   window.addEventListener(
     'focus',
     safe(async () => {
-      const book = current;
+      const book = curBook();
       if (!book?.sources.some((s) => s.dir) || refreshing || Date.now() - focusCheck < 1500) return;
       focusCheck = Date.now();
       const r = await sync([book], false);
       if (r.gone) {
         say(fmt('expiredN', { n: 1 }));
         ctx.redrawShelf();
-      } else if ((r.added || r.removed) && book === current) say(fmt('pagesChanged', { a: r.added, r: r.removed }));
+      } else if ((r.added || r.removed) && book === curBook()) say(fmt('pagesChanged', { a: r.added, r: r.removed }));
       else if (r.updated) {
         ctx.redrawShelf();
         emit('books');

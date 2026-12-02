@@ -1,7 +1,10 @@
-// @ts-nocheck
 // 恢复的配对：扫描所选文件夹得到候选，与待恢复的槽（过期书的源、暂时找不到的卷）按名称、封面摘要、媒体文件大小配对，
 // 并把配对接回原记录；普通「添加文件夹」时的自动接回（autoMatch）；含媒体的书在后台记下各媒体文件的精确大小（installSizes）。
 // 不含界面，流程与对话框见 restore.ts。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, DirRef, Page, Source } from '../types/model.ts';
+import type { ScanGroup } from '../types/provider.ts';
+import type { Grade, GradeBook, GradeCand } from '../core/match.ts';
 import { fileOf, isAvPage } from '../core/model.ts';
 import { scan } from '../core/scan.ts';
 import { allPages, keyOf, isLoose, down, source } from '../core/sources.ts';
@@ -13,16 +16,42 @@ import { kindsOf } from './criteria.ts';
 import { linkBatch } from './relink.ts';
 import { slicer, queue, onSweep, wake } from './sweep.ts';
 
-export async function candidates(dir, progress) {
-  const out = [];
+interface FsaDir extends DirRef {
+  getFileHandle(name: string): Promise<FileSystemFileHandle>;
+}
+export interface Candidate extends ScanGroup {
+  names: string[];
+  hash?: string | null;
+  size?: number | null;
+  sizes?: Map<string, number>;
+}
+export interface RestoreSlot {
+  book: Book;
+  source: Source;
+  merged: boolean;
+  t: GradeBook;
+}
+export interface MatchPair extends Grade {
+  book: Book;
+  source: Source;
+  merged: boolean;
+  cand: Candidate;
+  box?: HTMLInputElement;
+}
+
+const gradeCand = (t: GradeBook, c: Candidate): Grade => grade(t, c as GradeCand);
+
+export async function candidates(dir: DirRef, progress?: (n: number) => void): Promise<Candidate[]> {
+  const out: Candidate[] = [];
   for await (const g of scan(dir)) {
     out.push({ ...g, names: g.pages.map((p) => p.name) });
     progress?.(out.length);
   }
   return out;
 }
-export const coverFile = async (c) => (await c.dir.getFileHandle(coverName(c.names))).getFile();
-export async function candHash(c) {
+export const coverFile = async (c: { dir?: DirRef; names: readonly string[] }): Promise<File> =>
+  (await (c.dir as FsaDir).getFileHandle(coverName(c.names)!)).getFile();
+export async function candHash(c: Candidate): Promise<string | null> {
   if (c.hash === undefined)
     try {
       const f = await coverFile(c);
@@ -33,7 +62,7 @@ export async function candHash(c) {
     }
   return c.hash;
 }
-async function candSize(c) {
+async function candSize(c: Candidate): Promise<number | null> {
   if (c.size === undefined)
     try {
       c.size = (await coverFile(c)).size;
@@ -43,33 +72,33 @@ async function candSize(c) {
   return c.size;
 }
 // 候选文件夹里媒体文件的大小（只读文件元数据），供按「文件名 + 大小」比较；只在记录里有已知大小的媒体文件时才读。
-export async function candSizes(c) {
+export async function candSizes(c: Candidate): Promise<Map<string, number>> {
   if (c.sizes === undefined) {
-    const m = new Map();
+    const m = new Map<string, number>();
     for (const n of c.names)
       if (mediaName(n))
         try {
-          m.set(n, (await (await c.dir.getFileHandle(n)).getFile()).size);
+          m.set(n, (await (await (c.dir as FsaDir).getFileHandle(n)).getFile()).size);
         } catch {}
     c.sizes = m;
   }
   return c.sizes;
 }
-export const sized = (t) => t.pages.some((p) => Number.isFinite(p.size) && mediaName(p.name));
+export const sized = (t: GradeBook): boolean => t.pages.some((p) => Number.isFinite(p.size) && mediaName(p.name));
 // 比较前备好候选的数据：t 有封面摘要就算候选的摘要，有已知大小的媒体文件就读候选的媒体大小。
-export async function prepare(c, t) {
+export async function prepare(c: Candidate, t: GradeBook): Promise<void> {
   if (t.fp?.cover?.hash) await candHash(c);
   if (sized(t)) await candSizes(c);
 }
 // 槽：{book,source,merged,t}，t 是供 grade 比较的 {title,pages,fp}。
 // want(title)：只要名称相符的槽（普通导入时用，避免为大量无关的书构造比较对象）；all：不论是否缺失（定位原文件）。
-export function slotsOf(b, want, all = false) {
+export function slotsOf(b: Book, want?: ((title: string | null) => boolean) | null, all = false): RestoreSlot[] {
   // 散图图集没有源，不按文件夹匹配：它的恢复是按相对目录 + 文件名逐页找回（restore.ts → pick.ts relocate）。
   if (isLoose(b)) return [];
-  let ex = all; // 名称不符的先剔除，过期与否（遍历全部源）只在有名称相符的源时才算
+  let ex: boolean | undefined = all; // 名称不符的先剔除，过期与否（遍历全部源）只在有名称相符的源时才算
   return b.sources
     .filter((s) => (!want || want(s.key ? s.title : b.title)) && ((ex ??= expired(b)) || down(b, s)))
-    .map((s) =>
+    .map((s): RestoreSlot =>
       s.key
         ? {
             book: b,
@@ -86,25 +115,26 @@ export function slotsOf(b, want, all = false) {
         : { book: b, source: s, merged: false, t: b },
     );
 }
-export const allSlots = () => [...books.values()].flatMap((b) => slotsOf(b));
-export async function pairs(slots, cands) {
-  const byName = new Map();
+export const allSlots = (): RestoreSlot[] => [...books.values()].flatMap((b) => slotsOf(b));
+export async function pairs(slots: readonly RestoreSlot[], cands: readonly Candidate[]): Promise<MatchPair[]> {
+  const byName = new Map<string, Candidate[]>();
   for (const c of cands) {
     const k = norm(c.title);
-    if (!byName.has(k)) byName.set(k, []);
-    byName.get(k).push(c);
+    let list = byName.get(k);
+    if (!list) byName.set(k, (list = []));
+    list.push(c);
   }
-  const out = [];
+  const out: MatchPair[] = [];
   for (const x of slots) {
     const t = x.t,
       named = byName.get(norm(t.title)) || [],
       fp = t.fp?.cover,
-      pair = (c, g) => ({ book: x.book, source: x.source, merged: x.merged, cand: c, ...g }),
+      pair = (c: Candidate, g: Grade): MatchPair => ({ book: x.book, source: x.source, merged: x.merged, cand: c, ...g }),
       media = sized(t),
-      seen = new Set(named);
+      seen = new Set<Candidate>(named);
     for (const c of named) {
       await prepare(c, t);
-      out.push(pair(c, grade(t, c)));
+      out.push(pair(c, gradeCand(t, c)));
     }
     if (named.some((c) => fp?.hash && c.hash === fp.hash)) continue;
     if (fp?.hash)
@@ -112,7 +142,7 @@ export async function pairs(slots, cands) {
         if (seen.has(c) || Math.abs(c.names.length - t.pages.length) > Math.max(2, t.pages.length * 0.1)) continue;
         if ((await candSize(c)) !== fp.size) continue;
         await prepare(c, t);
-        const g = grade(t, c);
+        const g = gradeCand(t, c);
         if (g.level) {
           seen.add(c);
           out.push(pair(c, g));
@@ -124,7 +154,7 @@ export async function pairs(slots, cands) {
       for (const c of cands) {
         if (seen.has(c) || overlap(mine, c.names.filter(mediaName)) < 0.5) continue;
         await prepare(c, t);
-        const g = grade(t, c);
+        const g = gradeCand(t, c);
         if (g.level) {
           seen.add(c);
           out.push(pair(c, g));
@@ -135,38 +165,38 @@ export async function pairs(slots, cands) {
   return out;
 }
 // 把配对按书分组接回，每本书只排序保存一次。返回恢复的书数。
-export async function apply(list) {
+export async function apply(list: readonly MatchPair[]): Promise<number> {
   const batch = linkBatch();
   for (const p of list) batch.add(p.book, p.cand, p.source);
   return batch.flush();
 }
 // 普通“添加文件夹”时：同名且封面摘要一致的过期书或缺失的卷直接接回原记录，避免产生重复条目。返回可自动接回的配对。
-export async function autoMatch(group) {
+export async function autoMatch(group: ScanGroup): Promise<MatchPair[]> {
   const k = norm(group.title),
     slots = [...books.values()].flatMap((b) => slotsOf(b, (x) => norm(x) === k));
   if (!slots.length) return [];
-  const c = { ...group, names: group.pages.map((p) => p.name) },
-    ps = [];
+  const c: Candidate = { ...group, names: group.pages.map((p) => p.name) },
+    ps: MatchPair[] = [];
   for (const x of slots) {
     if (x.t.fp?.cover?.hash) await candHash(c);
     else if (sized(x.t)) await candSizes(c);
-    ps.push({ book: x.book, source: x.source, merged: x.merged, cand: c, ...grade(x.t, c) });
+    ps.push({ book: x.book, source: x.source, merged: x.merged, cand: c, ...gradeCand(x.t, c) });
   }
   return assign(ps).filter((p) => p.level === 2);
 }
 // ---- 媒体文件的大小：含媒体的书记下各媒体文件的精确大小（page.size，只读文件元数据，不读内容），恢复时按「文件名 + 大小」比较。
 // 后台空闲时逐个读取，不阻塞导入；读不到的本次会话不再重试。
-export function installSizes(ctx) {
-  const tried = new WeakSet(),
-    hasMedia = (b) => {
+export function installSizes(ctx: Pick<Ctx, 'disk' | 'on'>): void {
+  const tried = new WeakSet<Page>(),
+    hasMedia = (b: Book): boolean => {
       const k = kindsOf(b); // 按页表缓存：纯图片书不必逐页判断
       return k.has('video') || k.has('audio');
     },
-    unsized = (b) =>
+    unsized = (b: Book): boolean =>
       hasMedia(b) && !expired(b) && b.pages.some((p) => isAvPage(p) && !Number.isFinite(p.size) && !tried.has(p));
   let sizing = false,
     resize = false;
-  async function sweepSizes() {
+  async function sweepSizes(): Promise<void> {
     if (sizing) {
       resize = true;
       return;
@@ -191,7 +221,8 @@ export function installSizes(ctx) {
               p.size = (await source(b, p)).size;
               n++;
             } catch (e) {
-              if (e?.name === 'TimeoutError' || e?.name === 'NotAllowedError') break;
+              const name = (e as { name?: string } | null)?.name;
+              if (name === 'TimeoutError' || name === 'NotAllowedError') break;
             }
           }
           if (n && books.has(b.id)) await persist(b);
