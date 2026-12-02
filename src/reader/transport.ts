@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 总控（transport）：总控栏背后的状态与对外接口 ctx.transport，不含界面（界面在 controlbar.ts，纯逻辑在 core/control.ts）。
 // - 运行时类偏好（ctx.prefs.runtime：各窗口独立，只写不读，见 core/prefs.ts，「还原默认设置」重置）：模式 mode（'comic' 图片 | 'mixed' 混合 | 'media' 影音，默认混合）、
 //   滚动速率 scrollRate、播放速率 playRate、单文件模式 single、循环 loop（键 'loopMode'：'file' 单文件 | 'book' 本书〔默认〕| 'books' 跨书，
@@ -12,12 +11,27 @@
 //   驱动器经 report(名称, on) 报告实际状态（如媒体被暂停、播完不再继续时为 false）；只有当前模式生效的驱动器的报告会改变 running。
 //   切换模式即停止自动滚动（折叠变化，reader/fold.ts），所以运行中不会换驱动器。
 // - 任何状态变化派发 ctx.emit('transport', 字段名)。
+import type { Ctx } from '../types/ctx.ts';
+import type { LoopMode, PlayMode } from '../types/prefs.ts';
+import type { TransportDriver } from './types.ts';
 import { modeOf, rateOf, loopOf } from '../core/control.ts';
 import { install as folding } from './fold.ts';
 import { say } from '../ui/dom.ts';
 
+interface TransportState {
+  mode: PlayMode;
+  scrollRate: number;
+  playRate: number;
+  single: boolean;
+  loop: LoopMode;
+  running: boolean;
+}
+type SettingField = Exclude<keyof TransportState, 'running'>;
+type TransportPrefKey = 'playMode' | 'scrollRate' | 'playRate' | 'singleFile' | 'loopMode';
+type FieldMap = { [K in SettingField]: readonly [TransportPrefKey, (v: unknown) => TransportState[K]] };
+
 // 字段 → 偏好键名与读入时的归一化。
-const FIELDS = {
+const FIELDS: FieldMap = {
   mode: ['playMode', modeOf],
   scrollRate: ['scrollRate', (v) => rateOf(v, 'scroll')],
   playRate: ['playRate', (v) => rateOf(v, 'play')],
@@ -25,31 +39,40 @@ const FIELDS = {
   loop: ['loopMode', loopOf],
 };
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const { get, put } = ctx;
-  const state = { running: false };
-  for (const [field, [key, norm]] of Object.entries(FIELDS)) {
+  const putPref = put as (key: TransportPrefKey, value: TransportState[SettingField]) => void;
+  const state: TransportState = {
+    mode: 'mixed',
+    scrollRate: 1,
+    playRate: 1,
+    single: false,
+    loop: 'book',
+    running: false,
+  };
+  for (const field of Object.keys(FIELDS) as SettingField[]) {
+    const [key, norm] = FIELDS[field];
     ctx.prefs.runtime(key);
-    state[field] = norm(get(key));
+    (state as Record<SettingField, TransportState[SettingField]>)[field] = norm(get(key));
   }
-  const drivers = new Map();
-  let active = null; // 正在运行的驱动器名
-  const effective = () => (drivers.has(state.mode) ? state.mode : 'media');
-  function running(on) {
+  const drivers = new Map<PlayMode, TransportDriver>();
+  let active: PlayMode | null = null; // 正在运行的驱动器名
+  const effective = (): PlayMode => (drivers.has(state.mode) ? state.mode : 'media');
+  function running(on: boolean): void {
     if (!on) active = null;
     if (state.running === on) return;
     state.running = on;
     ctx.emit('transport', 'running');
   }
-  function set(field, value) {
+  function set<K extends SettingField>(field: K, value: unknown): void {
     const [key, norm] = FIELDS[field],
       v = norm(value);
     if (state[field] === v) return;
     state[field] = v;
-    put(key, v);
+    putPref(key, v);
     ctx.emit('transport', field);
   }
-  function start() {
+  function start(): boolean {
     const name = effective(),
       d = drivers.get(name),
       book = ctx.current;
@@ -67,7 +90,7 @@ export function install(ctx) {
     running(ok);
     return ok;
   }
-  function stop() {
+  function stop(): void {
     const d = drivers.get(active ?? effective());
     running(false);
     d?.stop();
@@ -107,8 +130,9 @@ export function install(ctx) {
       drivers.set(mode, driver);
     },
     report(name, on) {
-      if (name !== effective()) return;
-      if (on) active = name;
+      const eff = effective();
+      if (name !== eff) return;
+      if (on) active = eff;
       running(!!on);
     },
   };

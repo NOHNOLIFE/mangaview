@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 正文的运动器（ctx.motion，nav.ts 安装）：单书内的一切跳转与推进都经它写正文的位置（书坐标的 ctx.view.top），同一时间只有一个运动。
 // - 滑动 to(位置, {focus, far, instant, owner, done, cancel, now})：位置是页内位置 {i, f}（该点到视窗中线；被折叠的页落在它的折叠行中央，
 //   view.onRow）或书坐标的视窗顶部（数字）。返回目标的视窗顶部（书坐标），
@@ -17,28 +16,41 @@
 // - 直接到位（不做动画）：instant（跨书之后的定位）、系统设了减少动态效果、窗口在后台（没有动画帧；随后立即重画，播放器照常挂上）、
 //   单文件模式（沿用翻页）、不到 1 像素；跨书（刚切了书，'select' 事件还没到：调用方切书后同一任务里定位，如书签的跨书跳转）。
 // - stop(owner)：停下进行中的滑动（给出 owner 时只停它自己的）；goal：正在滑向的视窗顶部（没有为 null），owner：它的发起方。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book } from '../types/model.ts';
+import type { MotionApi, MotionCancelReason, MotionToOptions, PagePos } from './types.ts';
 import { glidePlan, slideStep, slideDone, approach, MAX_DT } from '../core/engine.ts';
 import { at, point } from '../core/model.ts';
 import { stop as stopFling } from '../ui/dragscroll.ts';
 
+interface Slide {
+  goal: PagePos;
+  end: boolean;
+  y: number;
+  focus: number | null;
+  owner: string;
+  done: (() => void) | null;
+  cancel: ((why: MotionCancelReason) => void) | null;
+}
+
 const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-export function motion(ctx) {
+export function motion(ctx: Ctx): MotionApi {
   const { main } = ctx,
     view = ctx.view;
   let pos = 0, // 小数位置（浏览器把 scrollTop 取整到像素，自己保存；读回的值只用来判断别人有没有动过）
-    seen = null, // 上次写入后读回的 top
+    seen: number | null = null, // 上次写入后读回的 top
     v = 0, // 速度（像素 / 毫秒）
     t = 0, // 上次写入的时刻
-    book = null,
-    writer = null, // 上次写入的 owner
+    book: Book | null = null,
+    writer: string | null = null, // 上次写入的 owner
     moves = 0,
-    stirred = new Map(), // 发起方 → 它上次挪动位置的时刻（用户的滚动与别处的直接定位记作 'user'）
-    slide = null, // {goal, end, y, focus, owner, done, cancel}
+    slide: Slide | null = null, // {goal, end, y, focus, owner, done, cancel}
     frame = 0;
-  const H = () => main.clientHeight;
-  const clampTop = (y) => Math.min(Math.max(0, view.max), Math.max(0, y));
+  const stirred = new Map<string, number>(); // 发起方 → 它上次挪动位置的时刻（用户的滚动与别处的直接定位记作 'user'）
+  const H = (): number => main.clientHeight;
+  const clampTop = (y: number): number => Math.min(Math.max(0, view.max), Math.max(0, y));
   // 读回位置：别处动过即算打断（重排的校正除外：平移小数位置）；换了书从头算。
-  function sync() {
+  function sync(): void {
     const top = view.top;
     if (view.book !== book) {
       book = view.book;
@@ -63,7 +75,7 @@ export function motion(ctx) {
     writer = null;
     if (slide) quit('user');
   }
-  function put(y, owner) {
+  function put(y: number, owner: string): void {
     if (owner !== writer) {
       if (writer != null) moves++;
       writer = owner;
@@ -74,9 +86,10 @@ export function motion(ctx) {
     stirred.set(owner, performance.now());
   }
   // 目标的视窗顶部：按页内位置重算（重排后跟着内容走），书尾的目标始终是书尾。
-  const yOf = (s) => (s.end ? view.max : clampTop(point(view.panes[0].starts, s.goal) - H() / 2));
+  const yOf = (s: { goal: PagePos; end: boolean }): number =>
+    s.end ? view.max : clampTop(point(view.panes[0].starts, s.goal) - H() / 2);
   // 结束进行中的滑动：到位（done）或没有到位（原因）。
-  function quit(why = null) {
+  function quit(why: MotionCancelReason | null = null): void {
     const s = slide;
     if (!s) return;
     slide = null;
@@ -92,7 +105,7 @@ export function motion(ctx) {
       s.done?.();
     }
   }
-  function tick(now) {
+  function tick(now: number): void {
     frame = 0;
     if (!slide) return;
     sync();
@@ -113,7 +126,7 @@ export function motion(ctx) {
     v = 0;
     quit();
   }
-  const M = {
+  const M: MotionApi = {
     get goal() {
       return slide ? slide.y : null;
     },
@@ -152,20 +165,19 @@ export function motion(ctx) {
         done = null,
         cancel = null,
         now = performance.now(),
-      } = {},
+      }: MotionToOptions = {},
     ) {
       const starts = view.panes[0].starts;
       if (!view.book?.pages.length || starts.length !== view.book.pages.length + 1) return null;
       const fresh = view.book !== book; // 刚切了书（'select' 事件还没到）：跨书不做动画
       sync();
       const h = H();
-      let s;
+      let baseGoal: { goal: PagePos; end: boolean };
       if (typeof target === 'number') {
         const y = clampTop(target);
-        s = { goal: at(starts, y + h / 2), end: y >= view.max - 0.5 && view.max > 0 };
-      } else s = { goal: view.onRow(target), end: false }; // 被折叠的页：落在它的折叠行上
-      s.y = yOf(s);
-      Object.assign(s, { focus, owner, done, cancel });
+        baseGoal = { goal: at(starts, y + h / 2), end: y >= view.max - 0.5 && view.max > 0 };
+      } else baseGoal = { goal: view.onRow(target), end: false }; // 被折叠的页：落在它的折叠行上
+      const s: Slide = { ...baseGoal, y: yOf(baseGoal), focus, owner, done, cancel };
       const was = slide;
       if (was) {
         slide = null; // 被接管：落焦由新的运动重新设

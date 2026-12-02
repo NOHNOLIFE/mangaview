@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 折叠（ctx.fold）：按滚动模式（图片模式折叠视频、音频，影音模式折叠图片，混合模式不折叠）把当前书里要跳过的页折叠起来，规则在 core/fold.ts；正文里连续的一段折成一行（.fold-row，view.ts）。
 // - 折叠没有独立的状态：滚动模式变化后重算，结果变了即重排（view.refold，变化发生在视野内时有位移加淡入的过渡），
 //   之后派发 ctx.emit('fold')。单文件模式不折叠。重排时（plan）：
@@ -31,6 +30,10 @@
 // - next(d, 书?)：阅读列表里该书（默认当前书）之后（d = 1）/ 之前（-1）第一本 fits 的书，首尾循环，不含它自己；没有为 null。
 //   上一本 / 下一本（session.ts step）与开始自动滚动（transport.ts start）用它。
 // - exit()：停止自动滚动，滚动模式切回混合（折叠随之解除）；阅读位置不变。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, Page, ReadingAnchor } from '../types/model.ts';
+import type { PlayMode } from '../types/prefs.ts';
+import type { FoldResult, FoldTextKey, FoldTileElement, FoldTileEntry, FoldTileOptions } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { pageKind, at, kindIcon } from '../core/model.ts';
 import { stepWhere } from '../core/reading.ts';
@@ -38,6 +41,29 @@ import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../cor
 import { imageJob, release } from './imagequeue.ts';
 import { pageKey } from './thumbs.ts';
 import { tileRoot, slot, chip, nameBar } from '../ui/tilekit.ts';
+
+const makeTileRoot = tileRoot as <T extends HTMLElement>(
+  el: T,
+  opts?: { kind?: string; av?: string; profile?: string },
+) => T;
+const tileSlot = slot as (host: HTMLElement, name: string) => HTMLElement;
+const makeChip = chip as (iconId: string | null, text: string | null) => HTMLSpanElement;
+const makeNameBar = nameBar as (
+  host: HTMLElement,
+  spec: { main: string; when?: 'on' | 'hot'; min?: 'm' | 'l' },
+) => HTMLSpanElement | null;
+
+interface FoldCache extends FoldResult {
+  pages: Page[];
+  n: number;
+  version: number;
+  mode: PlayMode;
+}
+interface FoldPlan {
+  anchor?: ReadingAnchor | null;
+  land?: number;
+  image?: boolean;
+}
 
 extend({
   foldExitImage: ['Exit Image mode', '退出图片模式', '画像モードを終了', '이미지 모드 종료'],
@@ -85,7 +111,7 @@ extend({
   ],
 });
 // 按滚动模式取文案（见文件开头的 text）；字面量写全，文案检查按字符串找用处。
-const TEXT = {
+const TEXT: Record<'comic' | 'media', Record<FoldTextKey, string>> = {
   comic: { exit: 'foldExitImage', none: 'foldNoneImage', others: 'foldOthersImage', all: 'foldAllImage' },
   media: { exit: 'foldExitMedia', none: 'foldNoneMedia', others: 'foldOthersMedia', all: 'foldAllMedia' },
 };
@@ -95,14 +121,14 @@ const CELL = 34,
   PAD = 12,
   TAIL = 40 + 8 + 190;
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const view = ctx.view;
   view.main.style.setProperty('--fold-pad', FOLD_PAD + 'px');
   let version = 0;
-  const cache = new WeakMap();
-  const ruling = () => foldOn(ctx.transport.mode);
+  const cache = new WeakMap<Book, FoldCache>();
+  const ruling = (): boolean => foldOn(ctx.transport.mode);
   // 当前规则下这本书的折叠结果 {hide, runs, sig, fits}；规则不生效时为 null。
-  function result(book) {
+  function result(book: Book | null | undefined): FoldCache | null {
     const mode = ctx.transport.mode;
     if (!book || !foldOn(mode)) return null; // 每帧都会问（自动滚动的几何），不为它分配对象
     let c = cache.get(book);
@@ -122,13 +148,14 @@ export function install(ctx) {
     cache.set(book, c);
     return c;
   }
-  function fits(book) {
+  function fits(book: Book | null | undefined): boolean {
     if (!book?.pages.length) return false;
     const mode = ctx.transport.mode;
     return !foldOn(mode) || book.pages.some((p) => keeps(mode, pageKind(p)));
   }
-  const text = (key) => ctx.t(TEXT[ctx.transport.mode === 'comic' ? 'comic' : 'media'][key]);
-  const next = (d, book = ctx.current) => stepWhere(ctx.readingList(), book, d, fits, ctx.orderBooks);
+  const text = (key: FoldTextKey): string => ctx.t(TEXT[ctx.transport.mode === 'comic' ? 'comic' : 'media'][key]);
+  const next = (d: number, book: Book | null = ctx.current): Book | null =>
+    stepWhere(ctx.readingList(), book, d, fits, ctx.orderBooks);
   view.hooks.fold = (book) => result(book);
   // ---- 折叠行的内容（view.ts row 每次重画时调用；宽度没变就不动）。
   view.hooks.row = (row, book, a, b, visible) => {
@@ -145,49 +172,57 @@ export function install(ctx) {
     const more = ctx.make('span', 'fold-more', n > shown ? '+' + (n - shown) : '');
     const exit = ctx.make('button', 'fold-exit');
     exit.dataset.nodrag = '';
-    exit.append(ctx.icon('unfold'), ctx.make('span', null, text('exit')));
+    exit.append(ctx.icon('unfold'), ctx.make('span', undefined, text('exit')));
     exit.onclick = () => ctx.fold.exit();
     row.setAttribute('aria-label', ctx.fmt('foldRow', { n }));
     row.replaceChildren(strip, more, exit);
   };
   // ---- 缩略图栏里的折叠块（view.ts 的 .fold-slot）：书或段变了才重建。
-  view.hooks.tile = (slot, book, a, b) => {
-    if (slot.mvBook === book && slot.firstChild) return;
-    slot.firstChild?.release?.();
-    slot.mvBook = book;
-    const pages = [];
+  view.hooks.tile = (slotEl, book, a, b) => {
+    if (slotEl.mvBook === book && slotEl.firstChild) return;
+    const prev = slotEl.firstChild as (ChildNode & { release?: () => void }) | null;
+    prev?.release?.();
+    slotEl.mvBook = book;
+    const pages: number[] = [];
     for (let j = a; j < b && pages.length < 3; j++) pages.push(j);
-    slot.replaceChildren(tile(book, pages, { n: b - a }));
+    slotEl.replaceChildren(tile(book, pages, { n: b - a }));
   };
   // 折叠块（见文件开头）：小图与折叠行同一套（cell），叠放的次序由 --k 决定（0 在最上面）。
-  function tile(book, pages, { n = pages.length, caption = false, label } = {}) {
-    const el = tileRoot(ctx.make('div', 'fold-tile' + (caption ? ' caption' : '')), { kind: 'fold', profile: 'lite' }),
+  function tile(
+    book: Book | null,
+    pages: readonly FoldTileEntry[],
+    { n = pages.length, caption = false, label }: FoldTileOptions = {},
+  ): FoldTileElement {
+    const el = makeTileRoot(ctx.make('div', 'fold-tile' + (caption ? ' caption' : '')), {
+        kind: 'fold',
+        profile: 'lite',
+      }) as FoldTileElement,
       stack = ctx.make('div', 'fold-stack'),
       shown = pages
         .slice(0, 3)
         .map((j) => (typeof j === 'number' ? { book, i: j } : j))
-        .filter((p) => p.book?.pages[p.i]),
-      text = label ?? ctx.fmt('foldRow', { n });
-    stack.style.setProperty('--m', shown.length);
+        .filter((p): p is { book: Book; i: number } => !!p.book?.pages[p.i]),
+      tip = label ?? ctx.fmt('foldRow', { n });
+    stack.style.setProperty('--m', String(shown.length));
     for (const [k, p] of shown.entries()) {
       const c = cell(p.book, p.book.pages[p.i]);
-      c.style.setProperty('--k', k);
+      c.style.setProperty('--k', String(k));
       stack.append(c);
     }
-    slot(el, 'bk').append(stack);
-    const count = chip(null, '×' + n);
+    tileSlot(el, 'bk').append(stack);
+    const count = makeChip(null, '×' + n);
     count.classList.add('fold-count');
-    slot(el, 'bl').append(count);
+    tileSlot(el, 'bl').append(count);
     // 「已折叠」只在 l 档显示（列表的档位在 data-tier 上，样式按它隐藏）；常驻，角标在它上方。
-    if (caption) nameBar(el, { main: ctx.t('foldTile'), when: 'on', min: 'l' })?.classList.add('fold-caption');
-    el.title = text;
-    el.setAttribute('aria-label', text);
+    if (caption) makeNameBar(el, { main: ctx.t('foldTile'), when: 'on', min: 'l' })?.classList.add('fold-caption');
+    el.title = tip;
+    el.setAttribute('aria-label', tip);
     el.release = () => {
       for (const c of el.querySelectorAll('.fold-cell')) release(c);
     };
     return el;
   }
-  function cell(book, page) {
+  function cell(book: Book, page: Page): HTMLDivElement {
     const c = ctx.make('div', 'fold-cell'),
       kind = pageKind(page);
     c.dataset.kind = kind;
@@ -199,7 +234,7 @@ export function install(ctx) {
         true,
         null,
         () => c.classList.add('failed'),
-        pageKey(book, page),
+        pageKey(book, page) as never, // TODO(type): imagequeue.ts (reader2) types key as string | null; drop the cast after merging
       );
     } else {
       c.append(ctx.mediaTile(page, book) ?? ctx.icon(kindIcon(kind)));
@@ -209,34 +244,34 @@ export function install(ctx) {
   }
   // 重排的锚点：阅读位置（view.anchor）。折叠后的内容不满一屏时视窗停在书首、阅读位置为空：取阅读焦点（ctx.media.focus，
   // 落焦的那一页，如刚跳到、正在播放的媒体），没有时取视窗中线处（夹在内容之内）的页。
-  function anchorNow() {
+  function anchorNow(): ReadingAnchor | null {
     const a = view.anchor();
     if (a || !view.folded || !ctx.current) return a;
     const f = ctx.media.focus();
     if (f?.book === ctx.current && f.page && !view.folded.hide[f.i]) return { name: f.page.name, f: 0.5 };
     const s = view.panes[0].starts;
     if (s.length !== ctx.current.pages.length + 1) return null;
-    const { i, f: y } = at(s, Math.min(view.top + view.main.clientHeight / 2, s.at(-1) - 0.5));
+    const { i, f: y } = at(s, Math.min(view.top + view.main.clientHeight / 2, (s.at(-1) ?? 0) - 0.5));
     return { name: ctx.current.pages[i].name, f: y };
   }
   // 这次重排的锚点与落点（见文件开头）：{anchor, land?, image?}。在新的规则已生效（version 已变）、正文还是旧排版时调用。
-  function plan() {
+  function plan(): FoldPlan {
     const book = ctx.current;
     if (!book || view.single) return {};
     const old = view.folded,
       s = view.panes[0].starts,
       n = book.pages.length,
       focus = ctx.media.focus();
-    let anchor, i;
+    let anchor: ReadingAnchor | null, i: number;
     if (focus?.book === book && focus.i >= 0 && !old?.hide[focus.i] && s.length === n + 1) {
       i = focus.i;
       const h = s[i + 1] - s[i];
       anchor = { name: book.pages[i].name, f: h ? (view.top + view.main.clientHeight / 2 - s[i]) / h : 0.5 };
     } else {
-      anchor = anchorNow();
-      i = anchor ? book.pages.findIndex((p) => p.name === anchor.name) : -1;
+      const now = (anchor = anchorNow());
+      i = now ? book.pages.findIndex((p) => p.name === now.name) : -1;
     }
-    const next = view.hooks.fold(book);
+    const next = view.hooks.fold?.(book) ?? null;
     if (i < 0 || !next?.hide[i]) return { anchor };
     let j = i + 1;
     while (j < n && next.hide[j]) j++;
@@ -246,7 +281,7 @@ export function install(ctx) {
   }
   // ---- 规则变化：同一任务里的几处变化合并成一次重排。
   let queued = false;
-  function refresh() {
+  function refresh(): void {
     version++;
     if (queued) return;
     queued = true;
@@ -259,12 +294,13 @@ export function install(ctx) {
         p.anchor,
         j == null
           ? null
-          : () =>
+          : () => {
               ctx.motion.to(p.image ? view.panes[0].starts[j] : { i: j, f: 0.5 }, {
                 focus: j,
                 instant: true,
                 owner: 'fold',
-              }),
+              });
+            },
       );
       ctx.emit('fold');
     });
@@ -286,17 +322,19 @@ export function install(ctx) {
   note.setAttribute('role', 'status');
   note.append(noteText, noteExit);
   document.body.append(note);
-  function noted() {
+  function noted(): void {
     const book = ctx.current,
       on = !!book?.pages.length && !view.single && ruling() && !fits(book);
     if (on) {
       noteText.textContent = text('all');
-      noteExit.replaceChildren(ctx.icon('unfold'), ctx.make('span', null, text('exit')));
+      noteExit.replaceChildren(ctx.icon('unfold'), ctx.make('span', undefined, text('exit')));
     }
     note.hidden = !on;
   }
-  for (const type of ['fold', 'select', 'books', 'lang']) ctx.on(type, () => queueMicrotask(noted));
-  ctx.on('transport', (field) => field === 'single' && queueMicrotask(noted));
+  for (const type of ['fold', 'select', 'books', 'lang'] as const) ctx.on(type, () => queueMicrotask(noted));
+  ctx.on('transport', (field) => {
+    if (field === 'single') queueMicrotask(noted);
+  });
   ctx.fold = {
     get on() {
       return ruling();
