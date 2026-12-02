@@ -1,6 +1,6 @@
 /* 虚拟书的标识（ui/virtmark.mjs 的 virtMark）：图标 book-virtual + 配色 --virt（style.css），各处共用这一套，不各画一套。
    .virt-mark 是图标本身（书名前、分组小标题里）；.virt-mark.t-chip 是格子 BR 槽里的深底角标（virtChip，图片化列表的统一形态）；
-   .virt-corner 是旧的实底圆角标（封面角上），位置由各处的样式给（书架卡片 shelf.css、保险区封面、书架书签栏的分组），各列表迁到 BR 形态后清掉。
+   .virt-corner 是实底圆角标，现只有书架书签栏（marks/dock.mjs）里虚拟书的分组在用（下面的 .sm-book > .virt-corner）；该处迁到 BR 形态后删。
    播放器面板的播放列表里的位置样式在 media/decklist.css。 */
 .virt-mark {
   display: inline-flex;
@@ -45,19 +45,6 @@
 .virt-corner > .i {
   width: 14px;
   height: 14px;
-}
-/* 阅读区首尾保险区的封面（reader/zones.mjs）：左下角；不接收指针（点击与悬停属于封面按钮）。 */
-.zone-cover > .virt-corner {
-  position: absolute;
-  left: 6px;
-  bottom: 6px;
-  width: 20px;
-  height: 20px;
-  pointer-events: none;
-}
-.zone-cover > .virt-corner > .i {
-  width: 12px;
-  height: 12px;
 }
 /* 书架书签栏（marks/dock.mjs）里虚拟书的分组：组的左上角，叠在第一格上，不接收指针。 */
 .sm-book > .virt-corner {

@@ -287,23 +287,13 @@ export function install(ctx) {
         if (node) hooks.hover(node);
       });
     // 点列表的空白处（格子之间、列表下方）即关闭，与关闭按钮一样；拖动滚动过的不算点击（dragscroll.mjs 拦下拖动后的 click）。
-    // 按下和松开都要落在空白处；还没迁到格子样式的列表里，选中的格子缩小（transform）后让出的边缘仍算格子（按未缩小的大小判断；.tile 的格子从不缩放，不必量），滚动条、分组标题、「没有匹配的项」不算空白。
+    // 按下和松开都要落在空白处；格子之间、列表下方算空白（格子从不缩放，边缘不必另量），滚动条、分组标题、「没有匹配的项」不算。
     let downBlank = false;
     const blank = (e) => {
       const el = e.target;
       if (!scroller.contains(el) || el.closest('.ov-item, .ov-sec-head, .ov-none, button, input')) return false;
       const box = scroller.getBoundingClientRect();
-      if (e.clientX >= box.left + scroller.clientLeft + scroller.clientWidth) return false;
-      const scope = el.closest('.ov-sec') ?? (el === body || body.contains(el) ? body : null);
-      for (const n of scope?.querySelectorAll('.ov-item:not(.tile)') ?? []) {
-        const r = n.getBoundingClientRect();
-        if (
-          Math.abs(e.clientX - (r.left + r.width / 2)) <= n.offsetWidth / 2 &&
-          Math.abs(e.clientY - (r.top + r.height / 2)) <= n.offsetHeight / 2
-        )
-          return false;
-      }
-      return true;
+      return e.clientX < box.left + scroller.clientLeft + scroller.clientWidth;
     };
     scroller.addEventListener('pointerdown', (e) => {
       downBlank = e.button === 0 && blank(e);

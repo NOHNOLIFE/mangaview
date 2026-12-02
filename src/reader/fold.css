@@ -58,8 +58,6 @@
   object-fit: cover;
 }
 .fold-cell .mid-name,
-.fold-cell .mv-badge,
-.fold-cell .mv-strip,
 .fold-cell .t-br,
 .fold-cell .t-nm {
   display: none;

@@ -509,18 +509,13 @@ try {
   await move(m2.x, m2.y);
   await wait(async () => (await msel()) === 2);
   assert.equal(await js('document.querySelectorAll("#shelfOverview .ov-mark.sel").length'), 1);
-  await delay(250);
-  assert.ok(
-    await js(`new DOMMatrix(getComputedStyle(document.querySelector('#shelfOverview .ov-mark.sel')).transform).a<1`),
-    'Bookmark selection shrinks too',
-  );
   await press('ArrowLeft');
   await press('ArrowLeft');
   assert.equal(await msel(), 0);
   // 全屏书架书签的显示模式自己记（默认全图显示：书签图完整显示）；填充：同样的格子，书签图等比放大裁剪；瀑布流键盘照常。
   const markView = () =>
     js(
-      `[shelfOverview.dataset.view,document.querySelector('#shelfOverview .ov-layout').dataset.mode,getComputedStyle(document.querySelector('#shelfOverview .ov-mark>img')).objectFit,getComputedStyle(document.querySelector('#shelfOverview .ov-mark')).position]`,
+      `[shelfOverview.dataset.view,document.querySelector('#shelfOverview .ov-layout').dataset.mode,getComputedStyle(document.querySelector('#shelfOverview .ov-mark .bm-thumb>img')).objectFit,getComputedStyle(document.querySelector('#shelfOverview .ov-mark')).position]`,
     );
   assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'absolute']);
   const sl = await center('#shelfOverview .ov-layout');
@@ -686,7 +681,7 @@ try {
   await wait(mClosed);
   assert.equal(await js('reader.scrollTop'), top0, 'Closing does not jump');
   t.pass(
-    'full-width block buttons in mirrored sidebar heads open full-screen thumbnails / shelf bookmarks (floating, docked, focus mode), corner gestures removed, wider edge zone, regular grid, long strips capped, grid keyboard navigation, hover selection shared with keyboard, shrinking selection, display mode (whole image / fill / masonry, each view remembered on its own, old shared layout carried over), click on blank space closes, thumbnail cache across reopen and book switches, revalidation after focus, C / V / [ / ] keys, equal minimum widths',
+    'full-width block buttons in mirrored sidebar heads open full-screen thumbnails / shelf bookmarks (floating, docked, focus mode), corner gestures removed, wider edge zone, regular grid, long strips capped, grid keyboard navigation, hover selection shared with keyboard, display mode (whole image / fill / masonry, each view remembered on its own, old shared layout carried over), click on blank space closes, thumbnail cache across reopen and book switches, revalidation after focus, C / V / [ / ] keys, equal minimum widths',
   );
 } finally {
   await t.close();

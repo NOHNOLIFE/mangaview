@@ -4,8 +4,6 @@
 // BR 槽 = 类型胶囊（typeChip：图标 + 时长，没有时长只有图标；s 档只留图标）；名称条（nameBar，常驻，m 档起）= 文件名（不带扩展名，省略中间，
 // 完整文件名在文件详情框与 aria-label 里），有名称条时胶囊在它上方。小块自己带这两个槽位（建在 .mv-tile 里），所在格子的根只管环与状态。
 // 音频的图与书签列表里的音频书签同一种（audioArt）；悬停 / 聚焦时显示的是文件详情框（filecard.mjs），不设 title。
-// 旧形态 typeBadge / nameStrip / fileStrip（右下角 .mv-badge、下沿 .mv-strip）仍导出，书签格（marks/tile.mjs）在迁到槽位之前继续用；迁完后清掉。
-// 图片书签改过名时下沿是名称条（nameStrip）。
 // 所在的书有封面时显示书的当前封面（ctx.coverBg，自定义封面优先；封面换了经 'cover' 事件跟着变）；虚拟书的页用原书的封面（artBook），
 // 不用虚拟书自己的，免得全部音频一个样、分不出来源。没有封面时是占位图：
 // 按文件名自动配色（同名同色）的浅色渐变 + 音符，由 art.css 现场画出，不用图片文件。
@@ -74,37 +72,6 @@ export function typeChip(kind, s) {
   el.setAttribute('aria-hidden', 'true');
   return el;
 }
-// 类型角标（旧形态，书签与缩略图里的视频、音频共用）：视频 / 音频图标 + 时间（书签的时间点或文件的时长，没有就只有图标），叠在格子右下角，不改变排布。
-export function typeBadge(ctx, kind, s) {
-  const el = ctx.make('span', 'mv-badge bm-type');
-  el.setAttribute('aria-hidden', 'true');
-  el.append(ctx.icon(kind === 'audio' ? 'music' : 'film'));
-  if (Number.isFinite(s)) el.append(ctx.make('span', '', clock(s)));
-  return el;
-}
-// 下沿的文字条（.mv-strip，一行，超出省略）：名称条 nameStrip（.bm-name，图片书签的名称，格子带 .named）与文件名条 fileStrip
-// （.mv-fname，视频、音频的文件名，格子带 .filed）。content 为文字或元素；为空时移除。返回文字条（没有为 null）。
-function strip(ctx, holder, cls, flag, content) {
-  let el = holder.querySelector(':scope>.' + cls);
-  holder.classList.toggle(flag, !!content);
-  if (!content) {
-    el?.remove();
-    return null;
-  }
-  if (!el) {
-    el = ctx.make('span', cls + ' mv-strip');
-    el.setAttribute('aria-hidden', 'true');
-    holder.append(el);
-  }
-  if (typeof content === 'string') el.textContent = content;
-  else el.replaceChildren(content);
-  return el;
-}
-export const nameStrip = (ctx, holder, content) => strip(ctx, holder, 'bm-name', 'named', content);
-// 文件名条（缩略图里的音频、媒体书签共用）：name 为 ui/names.mjs 的 midName(shownName(页))，即带扩展名（散图带相对目录）、过长省略中间。
-// 有文件名条时类型角标移到它上方（样式在 bookmarks.css 的 .mv-strip / .filed）。
-export const fileStrip = (ctx, holder, name) => strip(ctx, holder, 'mv-fname', 'filed', name);
-
 // 音频的图的比例（高 / 宽），全屏缩略图、全屏书签的瀑布流按它排：有封面时是封面图的比例，没有封面时是占位图的固有比例（正方形，
 // 与音频卡片的小图一致）。封面图是已在内存里的小缩略图（ctx.bookCover），只解码取尺寸，结果按地址缓存。
 export const ART_RATIO = 1;

@@ -22,7 +22,7 @@ import { install as pageMarkers } from './pagemarks.mjs';
 // - names.mjs：where、name、fresh、fallback、rename。
 // - tile.mjs：tile、tileSig、face、named、cards、itemOf、ratio、hides、foldItem、foldSig（列表项、折叠块；listview.mjs 的 markGrid 用）。
 // - rename.mjs：edit、editItem、editing、later。
-// - snap.mjs：snap、shoot、dropThumb、paint、mediaBadge、release。
+// - snap.mjs：snap、shoot、dropThumb、paint、release。
 // - panel.mjs：panel、render、followPanel、close、panelThumbs；actions.mjs：last（最近一次跳到的书签）、goTo、add、markRange、target、here、seat、starts、drop、
 //   changed、jumpTo、nearest、cancel；origin.mjs：originLook、showOrigin。
 // 安装顺序里隐含的依赖（改顺序前先看这里；其余 S 成员都在事件或点击时才取，那时已全部装好）：
