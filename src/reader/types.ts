@@ -1,9 +1,85 @@
 // reader/ 在 ctx 上的成员契约（切片）：当前书与切书、正文视图、总控栏 / 运行驱动、折叠、导航、全屏缩略图、缩略图缓存的读写。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
-import type { Book, Page, ReadingAnchor, ThumbRecord } from '../types/model.ts';
+import type { Book, Page, PageKind, ReadingAnchor, ThumbRecord } from '../types/model.ts';
 import type { KeyHandler, Todo } from '../types/runtime.ts';
-import type { LoopMode, PlayMode } from '../types/prefs.ts';
+import type { LoopMode, PlayMode, TileMode } from '../types/prefs.ts';
+
+export interface CropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface ThumbView {
+  url: string;
+  w: number;
+  h: number;
+}
+export interface MadeThumb {
+  blob: Blob;
+  w: number;
+  h: number;
+  iw: number;
+  ih: number;
+}
+export type FrameTier = 'point' | 'show' | 'back';
+export interface FrameBlob {
+  blob: Blob;
+  w: number;
+  h: number;
+  src: string;
+}
+export interface FramePlayerLike {
+  kind?: string;
+  state?: string;
+  stamp?: string | null;
+  el?: HTMLMediaElement | null;
+  book: Book;
+  page: Page;
+}
+export interface FramesApi {
+  show(slot: Element, book: Book, page: Page, visible: boolean): void;
+  want(book: Book, page: Page, signal?: AbortSignal | null): Promise<ThumbView | null>;
+  get(book: Book, page: Page, opts?: { tier?: FrameTier }): Promise<FrameBlob | null | symbol>;
+  cached(book: Book, page: Page): Promise<ThumbView | null>;
+  keep(p: FramePlayerLike | null | undefined): void;
+  quiet(): Promise<void>;
+  touches(book: Book, page: Page, keys: readonly string[]): boolean;
+  src(book: Book, page: Page): string;
+  readonly BUSY: symbol;
+}
+export interface SheetBulkHandle {
+  btn: HTMLButtonElement;
+  badge: HTMLSpanElement;
+  pop: HTMLDivElement;
+  acts: HTMLDivElement;
+  h: {
+    show(): void;
+    hide(refocus?: boolean): void;
+    open(): boolean;
+  };
+}
+export interface OverviewSheet {
+  dialog: HTMLDialogElement;
+  name: HTMLElement;
+  pos: HTMLSpanElement;
+  note: HTMLSpanElement;
+  bulk: SheetBulkHandle | null;
+  scroller: HTMLDivElement;
+  body: HTMLDivElement;
+  lay: HTMLButtonElement;
+  mode(): TileMode;
+  query(): string;
+  kinds(): Set<PageKind>;
+  filtered(): boolean;
+  none(on: boolean): void;
+  is(e: KeyboardEvent): boolean;
+  open(quiet?: boolean): boolean;
+  live(): boolean;
+  reload(): void;
+  close(now?: boolean): void;
+}
 
 /** select 的选项（reader/session.ts）：auto 表示不是用户的操作（跨书运行、删除后接着读、导航历史恢复）。 */
 export interface SelectOptions {
@@ -95,6 +171,7 @@ export interface ReaderView {
   fit: boolean;
   book: Book | null;
   single: boolean;
+  browsing?: boolean;
   panes: [ReaderPane, ReaderPane];
   zones: EdgeZoneElement[];
   folded: FoldResult | null;
@@ -248,9 +325,9 @@ export interface ReaderCtx {
   // ---- 键盘处理器登记点（reader/keys.ts 分发）
   keys: KeyHandler[];
   // ---- 缩略图缓存的读写（reader/thumbs.ts）
-  getThumb(key: string): Promise<ThumbRecord | undefined>;
+  getThumb(key: string): Promise<ThumbView | null>;
   saveThumb(key: string, rec: { blob: Blob; w: number; h: number }): Promise<void>;
-  makeThumb(blob: Blob, opts?: { width?: number; crop?: Todo }): Promise<{ blob: Blob; w: number; h: number }>;
+  makeThumb(blob: Blob, opts?: { width?: number; crop?: CropRect | null }): Promise<MadeThumb>;
   // ---- reader/ 各模块 install 时挂上
   transport: TransportApi;
   /** 运行驱动（reader/engine.ts）：连续阅读 / 自动滚动。 */
@@ -264,12 +341,12 @@ export interface ReaderCtx {
   /** 折叠规则（reader/fold.ts）。 */
   fold: FoldApi;
   /** 取帧显示（reader/frames.ts）。 */
-  frames: { show: Todo; want: Todo; get: Todo; cached: Todo; keep: Todo; quiet: Todo; touches: Todo; src: Todo; BUSY: Todo };
+  frames: FramesApi;
   /** 滚动运动（reader/nav.ts motion）：to(pos, opts)。 */
   motion: MotionApi;
   /** 导航历史（reader/navhistory.ts）。 */
   nav: NavApi;
   /** 全屏缩略图 / 全屏书签界面（reader/overview.ts）。 */
-  overview: { thumbs: Todo; shelfmarks: Todo };
+  overview: { thumbs: OverviewSheet; shelfmarks: OverviewSheet };
 }
 // 待 P3（reader2 组）填充：controlBar、fileBar、frames、overview、makeThumb 里的 Todo 占位签名。

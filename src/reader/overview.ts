@@ -1,8 +1,8 @@
-// @ts-nocheck
 import { extend } from '../core/lang.ts';
 import { install as sheets } from './overview-sheet.ts';
 import { install as pages } from './overview-pages.ts';
 import { install as shelfmarks } from './overview-marks.ts';
+import type { Ctx } from '../types/ctx.ts';
 // 全屏总览：
 // · 全屏缩略图：缩略图栏顶部的按钮，或快捷键 V / ]。整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；
 //   缩略图与缩略图栏共用会话内存缓存（thumbs.ts），再次打开、切书后回来都不必重读原图。
@@ -44,8 +44,9 @@ extend({
   ovClear: ['Clear search', '清除搜索', '検索をクリア', '검색 지우기'],
 });
 // 两个全屏界面的显示模式偏好（各存各的）。
-const VIEW_KEYS = ['ovPagesView', 'ovMarksView'];
-export function install(ctx) {
+const VIEW_KEYS = ['ovPagesView', 'ovMarksView'] as const;
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+export function install(ctx: Ctx): void {
   const { t, make } = ctx;
   for (const k of VIEW_KEYS) ctx.prefs.add(k);
   const kit = sheets(ctx);
@@ -54,7 +55,7 @@ export function install(ctx) {
 
   // ---- 缩略图栏顶部：占满整行的块状“全屏缩略图”按钮（图标、文字、页数；书架书签列表的同款按钮见 bookmarks.ts，两侧镜像、等高）----
   // 浮动弹出和常驻时都可用；浮动时点开后先收起窄条。
-  const panel = document.getElementById('panel'),
+  const panel = $('panel'),
     pvHead = make('div', 'side-head pv-head'),
     pvName = make('span', 'side-title'),
     pvCount = make('span', 'count');
@@ -69,9 +70,9 @@ export function install(ctx) {
   pvOpen.append(pvName, pvCount);
   pvHead.append(pvOpen);
   panel.prepend(pvHead);
-  function pvSync() {
+  function pvSync(): void {
     pvName.textContent = t('pvOpenLabel');
-    pvCount.textContent = ctx.current?.pages.length || '';
+    pvCount.textContent = String(ctx.current?.pages.length || '');
     pvOpen.title = t('ovOpen');
     pvOpen.setAttribute('aria-label', t('ovOpen'));
   }
@@ -81,14 +82,14 @@ export function install(ctx) {
   ctx.on('marks', (b) => b === ctx.current && pvSync()); // 虚拟书编辑后页数变了
   ctx.on('lang', pvSync);
   // 缩略图栏里的视频、音频：悬停 / 聚焦时显示文件详情框（media/filecard.ts），取代提示；浮出的缩略图栏淡入完成后才弹。
-  const nav = document.getElementById('preview');
+  const nav = $('preview');
   ctx.fileCard.attach(
     nav,
-    (target) => {
-      const node = target.closest('.page'),
+    (target: Element) => {
+      const node = target.closest<HTMLElement>('.page'),
         book = ctx.current,
-        page = node && nav.contains(node) ? book?.pages[+node.dataset.n - 1] : null;
-      return page && page.name === node.dataset.name ? { el: node, book, page } : null;
+        page = node && nav.contains(node) ? book?.pages[+node.dataset.n! - 1] : null;
+      return page && node && book && page.name === node.dataset.name ? { el: node, book, page } : null;
     },
     { ready: () => ctx.settled(panel) },
   );

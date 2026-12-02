@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 全屏缩略图的多选与编辑：多选对所有的书可用，交互与书架多选一致（--pick、打勾圆标）。
 // - 右键点选 / 取消点选一页，Shift+右键选中从上一次点选到这里的一段（按显示顺序，只在搜索、筛选的结果内，规则在 core/selection.ts）；折叠块不能点选；
 //   左键、空格 / Enter 照常跳转并关闭。点选按页名记（编辑后页序变了也对得上）。有点选时 Esc 先取消全部点选（搜索框里的 Esc 仍先清空搜索）；
@@ -16,6 +15,50 @@ import { say } from '../ui/dom.ts';
 import { setPicked, slot } from '../ui/tilekit.ts';
 import { pickAt, keepPicked, pickedIn } from '../core/selection.ts';
 import { isVirtual, lostNames, dropSlot, movesPages, fullOf } from '../core/virtual.ts';
+import type { DropCell, DropSlot } from '../core/virtual.ts';
+import type { Book, Page, PageName } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { RangeFront } from '../marks/types.ts';
+import type { OverviewSheet } from './types.ts';
+
+export interface PickItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fold?: number[];
+}
+export interface PickHost {
+  book(): Book | null;
+  items(): readonly (PickItem | null)[];
+  shown(): readonly number[];
+  nodes: ReadonlyMap<number, HTMLElement>;
+  sc: HTMLDivElement;
+  grid: HTMLDivElement;
+}
+export interface PickController {
+  paint(node: HTMLElement, i: number): void;
+  sync(): void;
+  picking(): boolean;
+  reset(): void;
+  escape(): boolean;
+  cleanup(): void;
+  readonly picked: PageName[];
+}
+interface DragState {
+  id: number;
+  x: number;
+  y: number;
+  cx: number;
+  cy: number;
+  active: boolean;
+  noted: boolean;
+  slot: DropSlot | null;
+  frame: number;
+}
+
+const hit = (target: EventTarget | null, sel: string): HTMLElement | null =>
+  target instanceof Element ? target.closest<HTMLElement>(sel) : null;
 
 extend({
   pickHint: [
@@ -60,31 +103,31 @@ const SLOP = 5, // 按住拖动超过多少像素才算开始拖动
   SPEED = 20; // 贴着边缘时每帧滚动的像素
 
 // host：{book(), items(), shown(), nodes, sc, grid}（overview-pages.ts 的状态）；返回给 overview-pages 的接口见 return。
-export function install(ctx, thumbs, host) {
+export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickController {
   const { t, fmt, make, icon } = ctx,
     { sc, grid, nodes } = host,
     bulk = thumbs.bulk;
-  let picked = new Set(), // 点选的页名
-    anchor = null, // 上一次点选的页名（Shift+右键的起点）
-    front = null, // 前置标记所在的页（页对象）
-    drag = null,
+  let picked = new Set<PageName>(), // 点选的页名
+    anchor: PageName | null = null, // 上一次点选的页名（Shift+右键的起点）
+    front: RangeFront | null = null, // 前置标记所在的页（页对象）
+    drag: DragState | null = null,
     swallow = false;
-  const book = () => host.book(),
-    virt = () => isVirtual(book());
+  const book = (): Book | null => host.book(),
+    virt = (): boolean => isVirtual(book());
   // 可点选的页（显示的结果里、不是折叠块的）：按显示顺序的页序号与页名。
-  const order = () => host.shown().filter((i) => !host.items()[i]?.fold);
-  const names = () => order().map((i) => book().pages[i].name);
-  const pickedNames = () => pickedIn(names(), picked);
-  const pickedPages = () => {
-    const b = book();
+  const order = (): number[] => host.shown().filter((i) => !host.items()[i]?.fold);
+  const names = (): PageName[] => order().map((i) => book()!.pages[i].name);
+  const pickedNames = (): PageName[] => pickedIn(names(), picked);
+  const pickedPages = (): Page[] => {
+    const b = book()!;
     return order()
       .map((i) => b.pages[i])
       .filter((p) => picked.has(p.name));
   };
-  const picking = () => picked.size > 0;
+  const picking = (): boolean => picked.size > 0;
 
   // ---- 格子上的标记：打勾圆标、前置标记 ----
-  function paint(node, i) {
+  function paint(node: HTMLElement, i: number): void {
     const b = book(),
       page = b?.pages[i];
     if (!page || node.classList.contains('fold')) return;
@@ -98,12 +141,12 @@ export function install(ctx, thumbs, host) {
     if (front && front.book === b && front.page === page) slot(node, 'el');
     else el?.remove();
   }
-  const paintAll = () => {
+  const paintAll = (): void => {
     for (const [i, node] of nodes) paint(node, i);
   };
 
   // ---- 批量操作菜单与标题行的说明 ----
-  function sync() {
+  function sync(): void {
     const b = book();
     if (!b) return;
     const k = keepPicked(names(), picked, anchor);
@@ -113,25 +156,25 @@ export function install(ctx, thumbs, host) {
     paintAll();
     drawBulk();
   }
-  function note() {
-    const n = virt() ? ctx.virtual.lost(book()) : 0;
+  function note(): void {
+    const n: number = virt() ? ctx.virtual.lost(book()) : 0;
     thumbs.note.hidden = !n;
     thumbs.note.textContent = n ? fmt('pickLost', { n }) : '';
   }
-  function clear() {
+  function clear(): void {
     if (!picked.size && anchor == null) return;
     picked = new Set();
     anchor = null;
     paintAll();
     drawBulk();
   }
-  async function add() {
+  async function add(): Promise<void> {
     const list = pickedPages(),
       b = book();
-    if (!list.length) return;
+    if (!b || !list.length) return;
     if (await ctx.addTo.open(list.map((page) => ({ book: b, page })))) clear();
   }
-  async function remove(list, text, ok) {
+  async function remove(list: PageName[], text: string, ok: string): Promise<void> {
     if (
       !list.length ||
       !(await ctx.confirm(fmt(text, { n: list.length }), { ok: fmt(ok, { n: list.length }), danger: true }))
@@ -139,7 +182,7 @@ export function install(ctx, thumbs, host) {
       return;
     ctx.virtual.remove(book(), list);
   }
-  function drawBulk() {
+  function drawBulk(): void {
     const b = book();
     if (!b || !bulk) return;
     note();
@@ -163,7 +206,7 @@ export function install(ctx, thumbs, host) {
       );
     }
     bulk.acts.replaceChildren(head);
-    const btn = (name, label, fn, cls = '') => {
+    const btn = (name: string, label: string, fn: () => unknown, cls = ''): void => {
       const el = make('button', cls);
       el.type = 'button';
       el.append(icon(name), make('span', '', label));
@@ -186,7 +229,7 @@ export function install(ctx, thumbs, host) {
         () => remove(lost, 'pickLostConfirm', 'pickLostRemove'),
         'danger',
       );
-    bulk.badge.textContent = n || '';
+    bulk.badge.textContent = n ? String(n) : '';
     const label = t('bulk') + ' · ' + (n ? fmt('pickCount', { n }) : t('pickHint'));
     bulk.btn.title = label;
     bulk.btn.setAttribute('aria-label', label);
@@ -194,11 +237,11 @@ export function install(ctx, thumbs, host) {
 
   // ---- 右键点选 ----
   grid.addEventListener('contextmenu', (e) => {
-    const node = e.target.closest('.ov-item'),
+    const node = hit(e.target, '.ov-item'),
       b = book();
     if (!node || !b) return;
     e.preventDefault();
-    const i = +node.dataset.i,
+    const i = +node.dataset.i!,
       it = host.items()[i];
     if (!it || it.fold) return;
     const next = pickAt(names(), picked, anchor, b.pages[i].name, e.shiftKey);
@@ -209,20 +252,22 @@ export function install(ctx, thumbs, host) {
   });
 
   // ---- 拖动排序 ----
-  const cells = () =>
+  const cells = (): DropCell[] =>
     host.shown().map((i) => {
-      const it = host.items()[i];
-      return { x: it.x, y: it.y, w: it.w, h: it.h, at: i, end: it.fold ? it.fold.at(-1) : i };
+      const it = host.items()[i]!;
+      return { x: it.x, y: it.y, w: it.w, h: it.h, at: i, end: it.fold ? it.fold.at(-1)! : i };
     });
   const bar = make('div', 'ov-drop'),
     ghost = make('div', 'ov-ghost');
   bar.hidden = ghost.hidden = true;
   grid.append(bar);
-  function aim() {
+  function aim(): void {
+    const d = drag;
+    if (!d) return;
     const r = grid.getBoundingClientRect(),
       list = cells(),
-      slot = dropSlot(list, drag.cx - r.left, drag.cy - r.top);
-    drag.slot = slot;
+      slot = dropSlot(list, d.cx - r.left, d.cy - r.top);
+    d.slot = slot;
     bar.hidden = !slot;
     if (!slot) return;
     const c = list[slot.cell];
@@ -232,7 +277,8 @@ export function install(ctx, thumbs, host) {
       height: c.h + 'px',
     });
   }
-  function follow() {
+  function follow(): void {
+    if (!drag) return;
     drag.frame = requestAnimationFrame(() => {
       if (!drag?.active) return;
       const r = sc.getBoundingClientRect(),
@@ -247,7 +293,7 @@ export function install(ctx, thumbs, host) {
       follow();
     });
   }
-  function stopDrag() {
+  function stopDrag(): void {
     if (!drag) return;
     cancelAnimationFrame(drag.frame);
     if (drag.active || drag.noted) {
@@ -261,8 +307,8 @@ export function install(ctx, thumbs, host) {
     drag = null;
   }
   grid.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.pointerType !== 'mouse' || !virt() || !e.target.closest('.ov-item.is-picked')) return;
-    if (e.target.closest('.ov-origin')) return;
+    if (e.button !== 0 || e.pointerType !== 'mouse' || !virt() || !hit(e.target, '.ov-item.is-picked')) return;
+    if (hit(e.target, '.ov-origin')) return;
     drag = {
       id: e.pointerId,
       x: e.clientX,
@@ -299,15 +345,17 @@ export function install(ctx, thumbs, host) {
     ghost.style.transform = 'translate(' + (e.clientX + 14) + 'px,' + (e.clientY + 14) + 'px)';
     aim();
   });
-  const finish = (cancel) => (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const { active, slot } = drag,
-      b = book(),
-      list = pickedNames();
-    stopDrag();
-    if (cancel || !active || !slot || !b || !list.length) return;
-    if (movesPages(fullOf(b), b.pages, list, slot.at)) ctx.virtual.move(b, list, slot.at);
-  };
+  const finish =
+    (cancel: boolean) =>
+    (e: PointerEvent): void => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { active, slot } = drag,
+        b = book(),
+        list = pickedNames();
+      stopDrag();
+      if (cancel || !active || !slot || !isVirtual(b) || !list.length) return;
+      if (movesPages(fullOf(b), b.pages, list, slot.at)) ctx.virtual.move(b, list, slot.at);
+    };
   sc.addEventListener('pointerup', finish(false));
   sc.addEventListener('pointercancel', finish(true));
   // 拖动结束的这一下不算点击（不跳转、不关闭）。

@@ -751,7 +751,7 @@ export class Reader implements ReaderView {
           target,
           () => this.hooks.file(book, page),
           priority,
-          k,
+          !!k,
           (w: number, h: number) => {
             if (page.w === w && page.h === h) return;
             // 缩略图栏补齐的尺寸（view.ts 已推迟到停下后才报告）：同一帧里的多张合并为一次重排。
