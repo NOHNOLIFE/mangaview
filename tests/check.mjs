@@ -1,4 +1,4 @@
-// 跨组约定的把关（多代理开发用，见 {HiBako_H}/pwa/docs/guide/agent-workflow.md）：一个命令跑完「引用检查 + 核心测试 + eslint + 冒烟」。
+// 跨组约定的把关（多代理开发用，见 {HiBako_H}/pwa/docs/guide/agent-workflow.md）：一个命令跑完「引用检查 + 类型检查 + lint + 核心测试 + 冒烟」。
 //   node tests/check.mjs <基础提交> ["<浏览器路径>"] [--at=<提交或分支>]
 // - 子代理交付前：基础提交 = 自己的起点提交；统筹每合并一个分支之后：基础提交 = 派发时的提交。
 // - 不给浏览器路径时不跑冒烟（只跑核心测试）；给了 --at 时只做引用检查，对象是那个提交（不必检出，如合并前先查一个分支）。
@@ -14,7 +14,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const want = (p) => p === 'index.html' || /^src\/.*\.(?:mjs|css)$/.test(p) || /^tests\/[^/]+\.mjs$/.test(p);
+const want = (p) => p === 'index.html' || /^src\/.*\.(?:mjs|ts|css)$/.test(p) || /^tests\/[^/]+\.mjs$/.test(p);
 const git = (args, input) => {
   const r = spawnSync('git', args, { cwd: root, input, maxBuffer: 1 << 30 });
   if (r.status !== 0) throw Error('git ' + args.join(' ') + ': ' + r.stderr);
@@ -56,7 +56,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function keys(files) {
   const out = new Set();
   for (const [p, text] of Object.entries(files))
-    if (p.endsWith('.mjs') && isSrc(p))
+    if (/\.(?:mjs|ts)$/.test(p) && isSrc(p))
       for (const m of text.matchAll(/^(?:extend\(|const strings = )(\{\n[\s\S]*?\n\})\)?;$/gm))
         for (const k of Object.keys(new Function('return ' + m[1])())) out.add(k);
   return out;
@@ -80,12 +80,12 @@ export function stale(base, now) {
   const found = [];
   const users = (files, ok, re) =>
     Object.entries(files)
-      .filter(([p, text]) => ok(p) && re.test(p.endsWith('.mjs') ? bare(text) : text))
+      .filter(([p, text]) => ok(p) && re.test(/\.(?:mjs|ts)$/.test(p) ? bare(text) : text))
       .map(([p]) => p);
   const src = (files) =>
     Object.entries(files)
       .filter(([p]) => isSrc(p))
-      .map(([p, text]) => (p.endsWith('.mjs') ? bare(text) : text))
+      .map(([p, text]) => (/\.(?:mjs|ts)$/.test(p) ? bare(text) : text))
       .join('\n');
   const nowSrc = src(now),
     baseSrc = src(base);
@@ -145,7 +145,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       failed = true;
       console.log('FAILED  ' + label + '\n' + (r.stdout + r.stderr).trim().split('\n').slice(-25).join('\n'));
     };
-    run('eslint', 'npx eslint@9 -c tests/eslint.config.mjs src sw.js');
+    run('typecheck', 'npm run typecheck');
+    run('lint', 'npm run lint');
     if (chrome) run('核心测试 + 冒烟', 'node tests/run.mjs "' + chrome + '" smoke');
     else run('核心测试', 'node tests/run.mjs');
   }

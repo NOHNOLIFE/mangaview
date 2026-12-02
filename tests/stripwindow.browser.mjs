@@ -7,7 +7,7 @@ import { browserTest } from './harness.mjs';
 const LIMIT = 20000,
   N = 80;
 const serve = (path, data) =>
-  path === 'src/reader/limits.ts' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.ts' ? String(data).replace(/strip: (?:6e6|6000000)/, 'strip: ' + LIMIT) : null;
 
 await browserTest(
   { name: 'stripwindow', media: true, lang: 'en-US', serve },

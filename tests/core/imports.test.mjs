@@ -1,7 +1,7 @@
-// 没有构建步骤，import 写错要到浏览器里才报错（合并、移动文件后最容易出）。这里静态检查：
+// import 写错的名字要到浏览器里才报错（类型检查对带 // @ts-nocheck 的文件不管用；合并、移动文件后最容易出）。这里静态检查：
 // - src/ 里每个相对路径的 import（含动态 import('…')）都指向存在的文件；
 // - 具名 import 的名字在目标文件里有导出（export const a = …, b = …; 的后续名字按 prettier 的两格缩进识别）；
-// - tests/ 里写在字符串中的 src/….mjs 路径（页面里的动态 import、服务器改写的文件）都存在。
+// - tests/ 里写在字符串中的 src/….ts 路径（页面里的动态 import、服务器改写的文件）都存在。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
@@ -10,7 +10,7 @@ const root = new URL('../../', import.meta.url);
 const list = async (dir) =>
   (await readdir(new URL(dir + '/', root), { recursive: true }))
     .map((p) => dir + '/' + p.replaceAll('\\', '/'))
-    .filter((p) => p.endsWith('.mjs'));
+    .filter((p) => (dir === 'src' ? p.endsWith('.ts') : p.endsWith('.mjs')));
 const src = Object.fromEntries(
   await Promise.all((await list('src')).map(async (p) => [p, await readFile(new URL(p, root), 'utf8')])),
 );
@@ -68,17 +68,17 @@ test('src/ 里的相对 import 都指向存在的文件，具名 import 都有�
         if (name && !have.has(name)) bad.push(path + '：' + m[2] + ' 没有导出 ' + name);
       }
     }
-    for (const m of text.matchAll(/import\(\s*['"](\.[^'"]+\.mjs)['"]\s*\)/g))
+    for (const m of text.matchAll(/import\(\s*['"](\.[^'"]+\.ts)['"]\s*\)/g))
       if (!(resolve(path, m[1]) in src)) bad.push(path + '：找不到动态 import 的 ' + m[1]);
   }
   assert.deepEqual(bad, []);
 });
 
-test('tests/ 里字符串中的 src/….mjs 路径都存在', async () => {
+test('tests/ 里字符串中的 src/….ts 路径都存在', async () => {
   const bad = [];
   for (const path of await list('tests')) {
     const text = await readFile(new URL(path, root), 'utf8');
-    for (const m of text.matchAll(/(?<![\w/])(?:\.\.?\/)*(src\/[\w/-]+\.mjs)/g))
+    for (const m of text.matchAll(/(?<![\w/])(?:\.\.?\/)*(src\/[\w/-]+\.ts)/g))
       if (!(m[1] in src)) bad.push(path + '：' + m[1]);
   }
   assert.deepEqual(bad, []);

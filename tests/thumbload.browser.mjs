@@ -41,7 +41,7 @@ try {
   await wait(() => js(`document.body.classList.contains('docked')&&!!preview.querySelector('.page canvas,.page img')`));
   // 1. 缩略图在 Worker 里解码：Worker 脚本已载入。
   assert.ok(
-    await js(`performance.getEntriesByType('resource').some(e=>e.name.endsWith('/src/reader/thumbworker.ts'))`),
+    await js(`performance.getEntriesByType('resource').some(e=>/\\/thumbworker[\\w.-]*\\.(?:ts|js)$/.test(e.name))`),
     'Decoded in a worker',
   );
   const { FAST, SETTLE } = await js(`import('./src/reader/imagequeue.ts').then(m=>({FAST:m.FAST,SETTLE:m.SETTLE}))`);

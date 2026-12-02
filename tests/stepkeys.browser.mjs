@@ -9,7 +9,7 @@ const LIMIT = 10000,
   N = 40,
   MEDIA = { 12: '12 a.wav', 13: '13 v.webm', 30: '30 c.wav', 39: '39 t.wav' };
 const serve = (path, data) =>
-  path === 'src/reader/limits.ts' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.ts' ? String(data).replace(/strip: (?:6e6|6000000)/, 'strip: ' + LIMIT) : null;
 const height = (i) => 900 + ((i * 373) % 600);
 
 await browserTest(

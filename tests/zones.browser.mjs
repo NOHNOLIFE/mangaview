@@ -12,7 +12,7 @@ const COVER_W = Math.round(BAR_H / COVER_RATIO);
 
 const LIMIT = 20000;
 const serve = (path, data) =>
-  path === 'src/reader/limits.ts' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.ts' ? String(data).replace(/strip: (?:6e6|6000000)/, 'strip: ' + LIMIT) : null;
 
 await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, click, delay, shot, cdp, move, key }) => {
   await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');

@@ -9,7 +9,7 @@ async function walk(dir) {
   const out = [];
   for (const e of await readdir(new URL(dir, root), { withFileTypes: true })) {
     if (e.isDirectory()) out.push(...(await walk(dir + e.name + '/')));
-    else if (e.name.endsWith('.mjs')) out.push(dir + e.name);
+    else if (e.name.endsWith('.ts')) out.push(dir + e.name);
   }
   return out;
 }

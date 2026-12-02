@@ -1,6 +1,6 @@
 // 统一的测试入口（无依赖）：
 //   node tests/run.mjs                                  只跑核心测试（tests/core/*.test.mjs）
-//   node tests/run.mjs "<浏览器路径>" [名称…] [选项]      先跑核心测试，再并行跑浏览器测试（tests/browser.mjs 与 tests/*.browser.mjs），
+//   node tests/run.mjs "<浏览器路径>" [名称…] [选项]      先构建（npm run build:test）、跑核心测试，再并行跑浏览器测试（tests/browser.mjs 与 tests/*.browser.mjs），
 //                                                       给了名称时只跑文件名包含其中任一名称的浏览器测试
 // 选项：
 //   --jobs=N   同时最多 N 个浏览器测试（默认为逻辑核数的一半、至多 8，也可用环境变量 MV_JOBS；--jobs=1 即串行）。
@@ -15,7 +15,7 @@
 // 个数同 --jobs 的默认值，可用环境变量 MV_SLOTS 改）：几个代理在各自的 worktree 里同时跑测试时，全机的浏览器总数仍不超过它。按上次记录的用时从长到短开跑（tests/.last/times.json，没有记录的排最前），
 // 慢文件不会落在最后单独拖长总用时。量性能的测试（SOLO）在其余都跑完之后单独跑；失败的最后逐个单独重跑一次（排除并行时偶发的时序超时）。
 // 最后列出失败清单、重试过的文件、最慢的几个文件和总用时，有失败时退出码为 1。测试里的浏览器一律静音启动（tests/chrome.mjs）。
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readdir, stat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
@@ -50,6 +50,24 @@ if (
 ) {
   console.error('Browser not found: ' + browser + '\n' + USAGE);
   process.exit(2);
+}
+// 浏览器测试服务的是构建产物 build/（tests/harness.mjs）：开跑前先构建一次（mode=test：不压缩、保留 src/….ts 的文件名，见 vite.config.ts）。
+// 环境变量 MV_SKIP_BUILD=1 跳过（刚构建过、或有意拿 npm run build 的正式产物来测）。
+if (browser && !process.env.MV_SKIP_BUILD) {
+  const t0 = Date.now(),
+    r = spawnSync(
+      process.execPath,
+      ['node_modules/vite/bin/vite.js', 'build', '--mode', 'test', '--logLevel', 'warn'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
+  if (r.status !== 0) {
+    console.error('Build failed (run npm install first?):\n' + (r.stdout + r.stderr).trim());
+    process.exit(2);
+  }
+  console.log('Built build/ (mode=test) in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
 }
 const LIMIT = 10 * 60 * 1000; // 单个测试文件的时限
 const SOLO = ['readinglist'];

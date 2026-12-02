@@ -20,7 +20,7 @@ await browserTest({ name: 'wave', media: true, autoplay: true, lang: 'en-US' }, 
     window.made=[];window.asks=0;window.timeout=0;window.hold=800;let inRaf=false,inIdle=false;
     const AC=window.AudioContext;window.AudioContext=class extends AC{constructor(o){super(o);made.push({raf:inRaf,idle:inIdle,wave:bars()?.dataset.wave,sink:o?.sinkId?.type??null});}};
     const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>raf(t=>{inRaf=true;try{cb(t);}finally{inRaf=false;}});
-    const ric=window.requestIdleCallback.bind(window);window.requestIdleCallback=(cb,o)=>{if(!/wave\\.mjs/.test(Error().stack))return ric(cb,o);
+    const ric=window.requestIdleCallback.bind(window);window.requestIdleCallback=(cb,o)=>{if(!/wave\\.ts/.test(Error().stack))return ric(cb,o);
       asks++;window.timeout=o?.timeout;return setTimeout(()=>ric(d=>{inIdle=true;try{cb(d);}finally{inIdle=false;}},o),hold);};})()`);
   await wait(() => js('el()?.readyState>=1'), 'metadata');
 

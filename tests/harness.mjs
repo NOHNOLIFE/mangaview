@@ -1,4 +1,4 @@
-// 浏览器测试的共用骨架（测试都用它，不复制启动代码）：临时配置目录、本地静态服务器、静音的无头浏览器（tests/chrome.mjs）、
+// 浏览器测试的共用骨架（测试都用它，不复制启动代码）：临时配置目录、本地静态服务器（服务构建产物 build/，由 tests/run.mjs 先执行 npm run build:test；单个测试文件直接运行前自己先构建一次）、静音的无头浏览器（tests/chrome.mjs）、
 // CDP 连接与常用工具，结束时检查页面没有抛出异常并清理。只用测试自己生成的临时数据（开发文档 guide/principles.md 的红线）。
 // 两种用法：
 // 1) browserTest（新测试用它，tests/smoke.browser.mjs 是最小的例子）：
@@ -40,12 +40,15 @@ import { launch } from './chrome.mjs';
 import { MEDIA_FIXTURES, CTX_HOOK } from './media-fixtures.mjs';
 
 const MIME = {
+  ts: 'text/javascript', // mode=test 的产物保留 src/….ts 这个名字（vite.config.ts）
   mjs: 'text/javascript',
   js: 'text/javascript',
   html: 'text/html',
   webmanifest: 'application/manifest+json',
   png: 'image/png',
   css: 'text/css',
+  json: 'application/json',
+  svg: 'image/svg+xml',
 };
 const fixtures = new URL('./.last/fixtures/', import.meta.url);
 
@@ -114,13 +117,16 @@ export async function openBrowser({
 } = {}) {
   const binary = process.argv[2];
   if (!binary) throw Error('Usage: node tests/<name>.browser.mjs <chrome-or-edge-executable>');
+  await readFile(new URL('../build/index.html', import.meta.url)).catch(() => {
+    throw Error('build/ not found: run npm run build:test first (tests/run.mjs does it for you)');
+  });
   const profile = await mkdtemp(join(process.env.MV_TEST_TEMP || tmpdir(), 'mv-' + name + '-'));
   const server = createServer(async (req, res) => {
     try {
       const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
       if (path.startsWith('__fixture/')) return await fixture(req, res, path.slice(10));
       if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
-      let data = await readFile(new URL('../' + path, import.meta.url)).catch(() => null);
+      let data = await readFile(new URL('../build/' + path, import.meta.url)).catch(() => null);
       if (serve) data = (await serve(path, data)) ?? data;
       if (data === null) throw Error();
       res.writeHead(200, { 'Content-Type': MIME[path.split('.').pop()] ?? 'text/html', 'Cache-Control': 'no-cache' });
@@ -242,6 +248,8 @@ export async function openBrowser({
       await cdp('Target.closeTarget', { targetId: old });
       oldSocket.close();
       await wait(async () => !(await list()).some((x) => x.id === old), 'the old tab closes');
+      // 旧页面作为 Service Worker 的客户端要等渲染进程拆除后才释放，等待中的新版本才能接管；立刻导航会被旧版本接走（构建产物文件多时更慢）。
+      await delay(500);
       await setup();
     };
     // 过渡 / 动画结束（页面里没有在跑的有限动画）：样式快照前用它，不用固定的 delay(300)——机器忙时过渡会拖长，取到的是中间值。

@@ -27,7 +27,7 @@ async function sources() {
   const walk = async (dir) => {
     for (const e of await readdir(new URL(dir, root), { withFileTypes: true })) {
       if (e.isDirectory()) await walk(dir + e.name + '/');
-      else if (e.name.endsWith('.mjs'))
+      else if (e.name.endsWith('.ts'))
         out['src/' + dir.slice(4) + e.name] = await (
           await readFile(new URL(dir + e.name, root), 'utf8')
         ).replaceAll('\r\n', '\n');

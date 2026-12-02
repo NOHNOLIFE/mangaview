@@ -7,7 +7,7 @@ import { browserTest } from './harness.mjs';
 
 const LIMIT = 9000;
 const serve = (path, data) =>
-  path === 'src/reader/limits.ts' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.ts' ? String(data).replace(/strip: (?:6e6|6000000)/, 'strip: ' + LIMIT) : null;
 
 await browserTest(
   // 书签格子约 325px 高：窗口要高到列表放得下居中的一格和它上面完整的一格。

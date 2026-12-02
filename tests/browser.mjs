@@ -8,7 +8,7 @@ const t = await openBrowser({
   open: false,
   serve: (path, data) => {
     if (updated && path === 'sw.js')
-      return data.toString().replace(/(cacheName\s*=\s*prefix\s*\+\s*)'[^']+'/, "$1'browser-test-update'");
+      return data.toString().replace(/(cacheName\s*=\s*prefix\s*\+\s*)(['"])[^'"]+\2/, "$1'browser-test-update'");
     if (updated && path === 'index.html')
       return data.toString().replace('</head>', '<meta name="test-build" content="new"></head>');
   },
