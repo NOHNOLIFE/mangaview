@@ -6,3 +6,5 @@ desktop.ini
 node_modules/
 tests/.last/
 HiBako_H/
+build/
+*.tsbuildinfo

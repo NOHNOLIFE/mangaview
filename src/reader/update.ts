@@ -3,7 +3,7 @@
 // - 检查：启动时一次；窗口从后台回到前台时再查，至多每小时一次（长时间不关的窗口也能发现更新）。离线或下载失败时什么也不发生。
 // - 新版本就绪（新的 Service Worker 进入等待：本次启动之前就已下载好的也算）时，每个打开着的窗口各自弹出提示（popover，放在顶层；
 //   模态对话框开着时点不到它，关掉对话框后仍在）：「立即刷新」与「稍后」。首次安装（页面还没有被接管）不提示。
-// - 「稍后」：收起提示，本窗口不再提示；所有窗口继续使用完整的旧版本，全部关闭后重新打开即是新版（sw.js 不自行 skipWaiting）。本地运行时程序文件不走版本缓存、重新载入即读磁盘（sw.js fromDisk）。
+// - 「稍后」：收起提示，本窗口不再提示；所有窗口继续使用完整的旧版本，全部关闭后重新打开即是新版（sw.js 不自行 skipWaiting）。开发服务器（npm run dev）下不注册 Service Worker，改动重新载入即生效。
 // - 「立即刷新」：让等待中的新版本接管（给它发 'skipWaiting'）；它接管时（controllerchange）每个打开着的窗口都重新载入到新版本，
 //   不会出现新旧版本的窗口并存。
 import { extend } from '../core/lang.ts';
@@ -45,7 +45,7 @@ export function install(ctx) {
     }).show(),
   );
   const sw = navigator.serviceWorker;
-  if (!sw) return;
+  if (!sw || import.meta.env.DEV) return; // 开发服务器下不注册 Service Worker（vite.config.ts 的插件还会注销旧的注册）
   const controlled = !!sw.controller; // 载入时已被旧版本接管：之后换了接管者就是换了版本
   let reg = null,
     bar = null,

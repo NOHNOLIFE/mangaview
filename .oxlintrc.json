@@ -1,0 +1,57 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "node": false
+  },
+  "globals": {
+    "showDirectoryPicker": "readonly",
+    "showOpenFilePicker": "readonly",
+    "showSaveFilePicker": "readonly",
+    "FileSystemHandle": "readonly"
+  },
+  "rules": {
+    "no-undef": "error",
+    "no-unused-vars": [
+      "error",
+      {
+        "args": "none",
+        "caughtErrors": "none",
+        "ignoreRestSiblings": true
+      }
+    ],
+    "no-dupe-keys": "error",
+    "no-redeclare": "error",
+    "no-const-assign": "error",
+    "no-import-assign": "error",
+    "no-unreachable": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/sw.ts",
+        "src/reader/thumbworker.ts"
+      ],
+      "env": {
+        "browser": false,
+        "worker": true,
+        "serviceworker": true
+      }
+    },
+    {
+      "files": [
+        "vite.config.ts",
+        "scripts/**"
+      ],
+      "env": {
+        "browser": false,
+        "node": true
+      }
+    }
+  ]
+}

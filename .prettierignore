@@ -1,7 +1,8 @@
 .claude/
-dist/
+build/
+node_modules/
+public/
 docs/
-icons/
 *.md
 *.html
 *.json

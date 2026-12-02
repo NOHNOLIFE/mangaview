@@ -1,0 +1,29 @@
+{
+  "name": "mangaview",
+  "version": "2.2.24",
+  "private": true,
+  "type": "module",
+  "description": "HiBako (mangaview): a local-first PWA reader for images, video and audio.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:test": "vite build --mode test",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json",
+    "lint": "oxlint -c .oxlintrc.json src scripts vite.config.ts",
+    "test:core": "node --test \"tests/core/*.test.mjs\"",
+    "test": "node tests/run.mjs",
+    "check": "npm run typecheck && npm run test:core && npm run lint",
+    "progress": "node scripts/progress.mjs",
+    "format": "npx prettier@3 --write \"src/**/*.{ts,css}\" \"tests/**/*.mjs\" \"scripts/**/*.{mjs,ts}\" vite.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "oxlint": "^1.96.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
