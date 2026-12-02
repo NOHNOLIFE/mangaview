@@ -205,6 +205,7 @@
     - `store.mjs`：IndexedDB 存储（书目、缩略图）与写入通知。
     - `subtitles.mjs`：外挂字幕的解码与解析，某一时刻对应的一条、右键拖动的方向、上一条 / 下一条与搜索（字幕列表、右键横向拖动跳字幕用）。
     - `tilegrid.mjs`：分组格子列表的排布（等大格子 / 瀑布流，每组的组头高度可以按组给出，没有书名的组为 0）、可见范围与上下导航的纯计算（书签面板、书架书签栏、全屏书架书签共用），格子最小宽度 `CELL_MIN` 与两侧栏拖宽的下限 `SIDE_MIN`。
+    - `tilespec.mjs`：图片化列表的规格（纯数据与纯计算）：档位 `tierOf`（带迟滞）、几何 `GEOM`、环 `RING`、节点预算 `BUDGET`、槽位计划 `ITEMS`（`itemsAt` / `slotOf` / `visibleAt`）、名称条文本规则 `nameOf`、颜色与对比度的检查 `checkAll`；样式在 `ui/tilekit.css`，DOM 在 `ui/tilekit.mjs`。
     - `timeline.mjs`：进度条的时间轴（纯计算）：若干段首尾相接的（文件, 时间段），轴上位置与（文件, 时间）的互换、分隔、悬停预览的档（整个文件、带时间范围的页的范围、合并进度条共用），定位落点（`snap`：落在时间范围外的定位目标取到范围内），相对定位（`within` / `stepBy` / `atEdge`：停在轴的两端内，末端留 `EDGE_PAD`），页的时间范围（`clipOf`：页记录上的 `a` / `b`，`startIn` 取起播位置），一个文件自己的轴（`ownLine`：有范围时是范围，否则整个文件）。
     - `viewmode.mjs`：列表显示模式的纯规则：模式的轮换顺序（全图显示 / 填充 / 瀑布流）、不认识的值取默认、各模式的图标与文案 key（界面与轮换按钮在 `ui/viewmode.mjs`）。
     - `virtual.mjs`：虚拟书的规则（纯逻辑）：判断（`isVirtual`）、引用的原页（`origin` / `originOf`）、完整页序与失效的页（`fullOf` / `settleRefs`）、添加的页记录与范围取在已有范围内（`makePages`）、移动 / 移除 / 删除原书时移除引用（`reorder` / `removePages` / `dropOrigin`）、拖动排序的落点（`dropSlot`）、编辑后阅读位置留在原页（`stayAt`）。
@@ -392,6 +393,8 @@
     - `presetmenu.mjs`：预设菜单与按钮状态（搜索预设、书架预设、播放器面板的收藏列表共用）：应用并停留、「已修改」、用当前内容更新，头部一行的保存、空白预设、退出预设（纯图标），改名、删除、搜索（预设多于 6 个时）；宿主可换定位、键盘操作模式与文案；`anchor` 把弹出层放在按钮下方。
     - `sortmenu.css`：排序选项的样式（图标 + 短描述，按下为强调色）。
     - `sortmenu.mjs`：排序选项的共用组件（`sortItem`：阅读区的排序对话框、书架的「整理顺序」、播放器面板的两个整理按钮共用）与各排序种类的图标（↑A-Z / ↓A-Z、顺时针 / 逆时针的弯箭头）。
+    - `tilekit.css`：图片化列表的格子样式：全部 token（尺寸、颜色、环宽、时长）、三档变量（s / m / l）、槽位几何、四个状态通道（hot / cur / picked / bad、load）、动画与 reduced-motion。规则与数值在 `core/tilespec.mjs`，二者一一对应。
+    - `tilekit.mjs`：图片化列表的 DOM 小件：`tileRoot`、`slot`、`chip`、`nameBar`、`tickCheck`、`warnMark`、`tileButton`、`progressBar`、状态 `setCur` / `setPicked` / `setBad` / `setLoad`、档位 `setTier`、悬停委托 `hotTracker`、节点计数 `countNodes`；只改格子自己的类，不读布局、不建每格的监听。
     - `vgrid.mjs`：分组格子列表的虚拟挂载：按 `core/tilegrid.mjs` 的排布只为可见范围建分组与格子，按键复用、按顺序插入（三个书签列表共用）。
     - `viewmode.mjs`：列表的显示模式的切换按钮（`viewButton`：轮换按钮 `cycle.mjs`，提示「显示模式：当前模式」，不给按钮就自建；规则在 `core/viewmode.mjs`），全屏书签、全屏缩略图、书架共用。
     - `virtmark.css`：虚拟书标识的样式（图标 `.virt-mark`、实底角标 `.virt-corner`，以及保险区封面、书架书签栏分组、全屏书架书签小标题里的位置；播放器面板的播放列表里的位置样式在 `decklist.css`）。

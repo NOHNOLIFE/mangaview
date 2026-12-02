@@ -1,0 +1,574 @@
+/* 图片化列表（格子）的共用样式：token、槽位几何、状态层、三档变量、动画、减少动态效果。规格在 core/tilespec.mjs，DOM 小件在 ui/tilekit.mjs，
+   规则正文在 docs/tile-ui.zh-CN.md。改数值要同时改 tilespec.mjs（tests/tiles.browser.mjs 核对 token 与它一致）。
+   用法：格子根加 .tile（tilekit 的 tileRoot），里面按需放槽位：.t-bk 画面、.t-tl 多选勾、.t-tr 悬停按钮层、.t-bl / .t-br 角标、.t-nm 名称条、.t-pg 进度、.t-el 前置标记；
+   状态只用四个通道的类：.is-hot（悬停 / 键盘焦点 / 钉住）、.is-cur（当前）、.is-picked（多选）、.is-bad / .is-load（异常 / 加载）；
+   列表根设 data-tier="s|m|l"（tilekit 的 setTier，按格子宽度），格子继承其中的尺寸变量；没有 data-tier 时按 m 档。
+   两层画在格子根的伪元素上（根上的 inset box-shadow 会被图片盖住）：::before 罩层（多选的蓝罩），::after 环层（悬停 / 当前的环 + 提亮）。
+   所以格子根自己不要再用 ::before / ::after；原有的装饰搬到子元素上。
+   不做的事：不缩放、不放大、不位移格子（状态不改变几何）；格子上不用 backdrop-filter，不对 filter 做过渡，不用 :has()；动画只动 transform / opacity / box-shadow，
+   且只在受影响的那一格上。颜色：白 = 悬停 / 聚焦，强调色 = 当前，--pick = 多选，--virt = 虚拟书与标记范围，--warn = 异常。 */
+:root {
+  /* ---- 尺寸（m 档为默认；s / l 见下面的 [data-tier]）。与 tilespec.mjs 的 GEOM 一致。 ---- */
+  --t-m: 5px; /* 槽位边距 */
+  --t-chip-h: 18px; /* 角标高 */
+  --t-font: 10px; /* 角标字号 */
+  --t-icon: 12px; /* 角标里的图标 */
+  --t-tick: 20px; /* 多选勾 */
+  --t-btn: 24px; /* 悬停按钮 */
+  --t-bar-h: 20px; /* 名称条高 */
+  --t-bar-font: 11px;
+  --t-bar2-h: 20px; /* 两行名称条的高（只有 l 档有两行） */
+  --t-btn-gap: 4px;
+  --t-r: 8px; /* 格子圆角：各列表按自己的设（书架 12，面板 / 封面 8，全屏 4，书签栏 / 缩略图栏 0） */
+  --t-pg-h: 3px; /* 阅读进度条 */
+  --t-el-w: 4px; /* 前置标记 */
+  /* ---- 底色 ---- */
+  --t-chip-bg: rgba(10, 10, 12, 0.84); /* 角标、悬停按钮、异常标记 */
+  --t-bar-bg: rgba(10, 10, 12, 0.88); /* 名称条 */
+  --t-bk: #16171b; /* 画面的底 */
+  --t-ink: #fff;
+  /* ---- 环：悬停 = 白环 + 内侧深线；当前 = 强调色环 + 内侧深线 + 内光。环画在格内。 ---- */
+  --t-hot-w: 2px;
+  --t-hot-color: #fff;
+  --t-hot-deep-w: 1px;
+  --t-hot-deep: rgba(0, 0, 0, 0.55);
+  --t-cur-w: 4px;
+  --t-cur-deep-w: 1px;
+  --t-cur-deep: rgba(0, 0, 0, 0.75);
+  --t-cur-glow-blur: 14px;
+  --t-cur-glow: color-mix(in srgb, var(--accent) 50%, transparent);
+  --t-cur-flash-glow: color-mix(in srgb, var(--accent) 85%, transparent); /* 主动跳转时的一次内光（峰值） */
+  --t-lift: rgba(255, 255, 255, 0.08); /* 悬停的提亮罩 */
+  --t-press: rgba(0, 0, 0, 0.18); /* 按下：压暗取代提亮 */
+  --t-tint: rgba(47, 125, 255, 0.28); /* 多选的蓝罩（--pick） */
+  /* ---- 时长与曲线（只动 transform / opacity / box-shadow） ---- */
+  --t-in: 120ms; /* 进入 */
+  --t-out: 90ms; /* 退出 */
+  --t-slow: 200ms; /* 当前环进入 */
+  --t-cur-out: 120ms;
+  --t-pick-in: 100ms;
+  --t-pick-out: 80ms;
+  --t-tick-in: 160ms;
+  --t-flash: 520ms;
+  --t-ring-from: 1.04; /* 悬停环进入时从略大收到 1 */
+  /* ---- 层级（同一格内从下到上） ---- */
+  --t-z-tint: 1;
+  --t-z-chip: 2; /* el / 角标 / 名称条 / 进度 */
+  --t-z-ring: 3;
+  --t-z-top: 4; /* 多选勾、悬停按钮、异常标记 */
+}
+/* 环的组合值：用到随档位变的宽度，所以在根和每个档位的列表根上各算一次（自定义属性的 var() 在声明它的元素上就代入了），格子继承结果。 */
+:root,
+[data-tier] {
+  --t-hot:
+    inset 0 0 0 var(--t-hot-w) var(--t-hot-color),
+    inset 0 0 0 calc(var(--t-hot-w) + var(--t-hot-deep-w)) var(--t-hot-deep);
+  --t-cur:
+    inset 0 0 0 var(--t-cur-w) var(--accent), inset 0 0 0 calc(var(--t-cur-w) + var(--t-cur-deep-w)) var(--t-cur-deep),
+    inset 0 0 var(--t-cur-glow-blur) 0 var(--t-cur-glow);
+  /* 当前 + 悬停：强调环不变，内侧多一条白线（白 = 悬停）再接深线。 */
+  --t-cur-hot:
+    inset 0 0 0 var(--t-cur-w) var(--accent), inset 0 0 0 calc(var(--t-cur-w) + 1px) var(--t-hot-color),
+    inset 0 0 0 calc(var(--t-cur-w) + 2px) var(--t-cur-deep), inset 0 0 var(--t-cur-glow-blur) 0 var(--t-cur-glow);
+  --t-cur-flash:
+    inset 0 0 0 var(--t-cur-w) var(--accent), inset 0 0 0 calc(var(--t-cur-w) + var(--t-cur-deep-w)) var(--t-cur-deep),
+    inset 0 0 calc(var(--t-cur-glow-blur) * 2) calc(var(--t-cur-glow-blur) / 2) var(--t-cur-flash-glow);
+}
+[data-tier='s'] {
+  --t-m: 4px;
+  --t-chip-h: 16px;
+  --t-font: 10px;
+  --t-icon: 11px;
+  --t-tick: 18px;
+  --t-btn: 22px;
+  --t-bar-h: 0px;
+  --t-bar-font: 11px;
+  --t-bar2-h: 0px;
+  --t-cur-w: 3px;
+}
+[data-tier='m'] {
+  --t-m: 5px;
+  --t-chip-h: 18px;
+  --t-font: 10px;
+  --t-icon: 12px;
+  --t-tick: 20px;
+  --t-btn: 24px;
+  --t-bar-h: 20px;
+  --t-bar-font: 11px;
+  --t-bar2-h: 20px;
+  --t-cur-w: 4px;
+}
+[data-tier='l'] {
+  --t-m: 6px;
+  --t-chip-h: 20px;
+  --t-font: 11px;
+  --t-icon: 13px;
+  --t-tick: 22px;
+  --t-btn: 28px;
+  --t-bar-h: 22px;
+  --t-bar-font: 12px;
+  --t-bar2-h: 38px;
+  --t-cur-w: 4px;
+}
+
+/* ---- 格子根 ---- */
+.tile {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--t-r);
+  background: var(--t-bk);
+}
+.tile:focus-visible {
+  outline: none; /* 焦点就是 hot：由环层画，不再有第二种焦点轮廓 */
+}
+/* 全局的「按下缩小」（style.css button:active）对格子无效：状态不改变几何。 */
+button.tile:not(:disabled):active {
+  transform: none;
+}
+.t-bk {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--page-bg, #1e1f24);
+}
+.t-bk > img,
+.t-bk > canvas,
+.t-bk > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* ---- 两个状态层（格子根的伪元素） ---- */
+.tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--t-z-tint);
+  border-radius: inherit;
+  background: var(--t-tint);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-pick-out) linear;
+}
+.tile.is-picked::before {
+  opacity: 1;
+  transition-duration: var(--t-pick-in);
+}
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--t-z-ring);
+  border-radius: inherit;
+  box-shadow: var(--t-hot);
+  opacity: 0;
+  transform: scale(var(--t-ring-from));
+  pointer-events: none;
+  transition:
+    opacity var(--t-out) linear,
+    transform var(--t-out) var(--ease);
+}
+.tile.is-hot::after {
+  background: var(--t-lift);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--t-in) var(--ease),
+    transform var(--t-in) var(--ease);
+}
+.tile.is-hot:active::after {
+  background: var(--t-press);
+}
+.tile.is-cur::after {
+  box-shadow: var(--t-cur);
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--t-slow) var(--ease);
+}
+.tile.is-cur:not(.is-hot)::after {
+  transition: opacity var(--t-slow) var(--ease);
+}
+.tile.is-cur.is-hot::after {
+  box-shadow: var(--t-cur-hot);
+}
+
+/* ---- 槽位：都是绝对定位的叠加层，不参与布局 ---- */
+.t-tl,
+.t-tr,
+.t-bl,
+.t-br,
+.t-nm,
+.t-pg,
+.t-el,
+.t-warn {
+  position: absolute;
+  box-sizing: border-box;
+}
+.t-tl {
+  z-index: var(--t-z-top);
+  top: var(--t-m);
+  left: var(--t-m);
+}
+.t-tr {
+  z-index: var(--t-z-top);
+  top: var(--t-m);
+  right: var(--t-m);
+  display: flex;
+  gap: var(--t-btn-gap);
+}
+.t-bl,
+.t-br {
+  z-index: var(--t-z-chip);
+  bottom: var(--t-m);
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  pointer-events: none;
+}
+.t-bl {
+  left: var(--t-m);
+}
+.t-br {
+  right: var(--t-m);
+  justify-content: flex-end;
+}
+/* 常驻的名称条在下面：角标整体上移到条的上方（条高 + 4）；悬停才出现的条出现时角标淡出让位，位置不动。 */
+.t-nm-on > :is(.t-bl, .t-br) {
+  bottom: calc(var(--t-bar-h) + 4px);
+}
+.t-nm-hot.is-hot > :is(.t-bl, .t-br),
+.t-nm-hot.is-cur > :is(.t-bl, .t-br) {
+  opacity: 0;
+}
+.t-bl,
+.t-br {
+  transition: opacity var(--t-in) var(--ease);
+}
+.t-el {
+  z-index: var(--t-z-chip);
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--t-el-w);
+  background: var(--virt);
+  pointer-events: none;
+}
+.t-pg {
+  z-index: var(--t-z-chip);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--t-pg-h);
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.t-pg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent-grad);
+  transform: scaleX(var(--pg, 0));
+  transform-origin: left;
+}
+
+/* ---- 角标 ---- */
+.t-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  height: var(--t-chip-h);
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--t-chip-bg);
+  color: var(--t-ink);
+  font-size: var(--t-font);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.t-chip > .i {
+  flex: none;
+  width: var(--t-icon);
+  height: var(--t-icon);
+}
+.t-chip.t-ico {
+  justify-content: center;
+  width: var(--t-chip-h);
+  padding: 0;
+}
+.t-chip.t-fill > .i {
+  fill: currentColor;
+}
+.t-chip.t-tone-accent {
+  color: var(--accent);
+}
+.t-chip.t-tone-accent {
+  color: var(--accent);
+}
+.t-chip.t-tone-warn {
+  color: var(--warn);
+}
+.t-chip.t-tone-virt {
+  color: var(--virt);
+}
+/* 虚拟书标识（ui/virtmark.mjs 的 virtChip）放在 br 槽里：图标尺寸随档位。 */
+.t-chip.virt-mark > .i {
+  width: var(--t-icon);
+  height: var(--t-icon);
+}
+/* 档位：s 档每个角的槽位只留最靠前的一项；带图标与文字的角标 s 档只留一样（t-k-icon 留图标，t-k-text 留文字）；
+   只在 l 档显示的项（t-min-l）、m 档起显示的项（t-min-m）。降级只隐藏，不换位置。 */
+[data-tier='s'] :is(.t-bl, .t-br) > :not(.t-min-m, .t-min-l) ~ :not(.t-min-m, .t-min-l),
+[data-tier='s'] .t-min-m,
+[data-tier='s'] .t-nm {
+  display: none;
+}
+[data-tier='s'] .t-chip.t-k-icon {
+  gap: 0;
+  padding: 0 3px;
+  font-size: 0; /* 文字只是隐藏，仍在读屏与 textContent 里 */
+}
+[data-tier='s'] .t-chip.t-k-text > .i {
+  display: none;
+}
+.t-min-l {
+  display: none;
+}
+[data-tier='l'] .t-min-l {
+  display: inline-flex;
+}
+.t-nm.t-min-l {
+  display: none;
+}
+[data-tier='l'] .t-nm.t-min-l {
+  display: flex;
+}
+[data-tier='s'] .t-nm.t-min-m {
+  display: none;
+}
+/* 只在 m / l 档（或只在 l 档）显示的常驻名称条：角标上移也只在那几档。 */
+:is([data-tier='m'], [data-tier='l']) .t-nm-on-m > :is(.t-bl, .t-br),
+[data-tier='l'] .t-nm-on-l > :is(.t-bl, .t-br) {
+  bottom: calc(var(--t-bar-h) + 4px);
+}
+
+/* ---- 名称条 ---- */
+.t-nm {
+  z-index: var(--t-z-chip);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  height: var(--t-bar-h);
+  padding: 0 var(--t-m);
+  overflow: hidden;
+  background: var(--t-bar-bg);
+  color: var(--t-ink);
+  font-size: var(--t-bar-font);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.t-nm.mid-name {
+  justify-content: flex-start;
+}
+.t-nm > .i {
+  flex: none;
+  width: calc(var(--t-bar-font) + 1px);
+  height: calc(var(--t-bar-font) + 1px);
+  fill: currentColor;
+}
+.t-nm.t-rows2 {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+  height: var(--t-bar2-h);
+}
+.t-nm.t-rows2 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t-nm-sub {
+  color: var(--muted);
+  font-weight: 400;
+}
+.t-nm-sub.t-tone-warn {
+  color: var(--warn);
+}
+/* 悬停 / 当前时才出现的名称条：不占位，淡入并上移 4px；它必须是格子根的直接子元素。 */
+.t-nm[data-when='hot'] {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--t-out) linear,
+    transform var(--t-out) var(--ease);
+}
+.is-hot > .t-nm[data-when='hot'],
+.is-cur > .t-nm[data-when='hot'] {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--t-in), 140ms;
+  transition-timing-function: var(--ease);
+}
+
+/* ---- 多选勾（TL）：实心 --pick 圆 + 白勾 + 白圈 + 深线，任何画面上都分明；不画环 ---- */
+.t-tick {
+  width: var(--t-tick);
+  height: var(--t-tick);
+  border-radius: 50%;
+  background: var(--pick);
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 3px rgba(0, 0, 0, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+  transition:
+    opacity var(--t-pick-out) linear,
+    transform var(--t-pick-out) var(--ease);
+}
+.t-tick::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: 28%;
+  height: 52%;
+  border: solid var(--pick-ink, #fff);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translate(-50%, -55%) rotate(45deg);
+}
+.is-picked > .t-tick {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--t-tick-in);
+}
+
+/* ---- 悬停按钮层（TR）：每格各一份，只在 hot 的格子上显示；它必须是格子根的直接子元素。 ---- */
+.t-tr {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--t-out) linear,
+    visibility 0s var(--t-out);
+}
+.is-hot > .t-tr,
+.tile:focus-within > .t-tr {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--t-in) var(--ease),
+    visibility 0s;
+}
+.t-btn {
+  display: grid;
+  place-items: center;
+  width: var(--t-btn);
+  height: var(--t-btn);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--t-chip-bg);
+  color: var(--t-ink);
+  cursor: pointer;
+}
+.t-btn > .i {
+  width: calc(var(--t-btn) * 0.6);
+  height: calc(var(--t-btn) * 0.6);
+}
+.t-btn:hover {
+  background: rgba(10, 10, 12, 0.96);
+}
+.t-btn.t-danger:hover {
+  color: var(--danger);
+}
+.t-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+/* ---- 异常标记（TR 静态）：画面灰化，标记与名称条、角标、环保持正常颜色 ---- */
+.t-warn {
+  z-index: var(--t-z-top);
+  top: var(--t-m);
+  right: var(--t-m);
+  display: grid;
+  place-items: center;
+  width: calc(var(--t-chip-h) + 2px);
+  height: calc(var(--t-chip-h) + 2px);
+  border-radius: 50%;
+  background: var(--t-chip-bg);
+  color: var(--warn);
+  pointer-events: none;
+}
+.t-warn > .i {
+  width: var(--t-icon);
+  height: var(--t-icon);
+}
+.is-hot > .t-warn {
+  opacity: 0; /* hot 时按钮取代异常标记 */
+}
+.is-bad > .t-bk {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+/* ---- 加载中：灰底 + 扫光（只平移伪元素，不动 background-position） ---- */
+.is-load > .t-bk {
+  background: var(--page-hi, #26272d);
+}
+.is-load > .t-bk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+  transform: translateX(-100%);
+  animation: t-shimmer 1.8s linear infinite;
+}
+@keyframes t-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---- 当前的一次性提示：主动跳转时环的内光闪一次（ui/tilekit.mjs 的 setCur 用 Web Animations 播放同一组关键帧；
+   这里的类给不用脚本的场合） ---- */
+.tile.is-flash::after {
+  animation: t-flash var(--t-flash) var(--ease) 1;
+}
+@keyframes t-flash {
+  from {
+    box-shadow: var(--t-cur-flash);
+  }
+}
+
+/* 减少动态效果：全局规则（style.css）已关闭所有过渡与动画；这里再写一遍本文件的，单独使用时同样成立。环、罩层、勾、名称条都是静态可读的最终状态。 */
+@media (prefers-reduced-motion: reduce) {
+  .tile::before,
+  .tile::after,
+  .t-bl,
+  .t-br,
+  .t-nm,
+  .t-tr,
+  .t-tick,
+  .is-load > .t-bk::after {
+    transition: none;
+    animation: none;
+  }
+}

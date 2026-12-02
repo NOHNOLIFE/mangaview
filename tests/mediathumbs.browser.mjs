@@ -109,7 +109,7 @@ try {
   assert.deepEqual([vt.w, vt.h], [320, 180]);
   assert.ok(vt.light > 100, 'A near-black frame at 10% is retried at 30%: ' + vt.light);
   assert.ok(
-    await js(`!!document.querySelector('#preview .page[data-name="01 dark.webm"] .mv-tile.framed .mv-badge')`),
+    await js(`!!document.querySelector('#preview .page[data-name="01 dark.webm"] .mv-tile.framed .t-type')`),
     'The type badge stays over the frame',
   );
   // 播不了的视频：记下文件的大小 + 修改时间（page.vfail），保持类型占位。

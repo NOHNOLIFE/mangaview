@@ -150,7 +150,7 @@ try {
   await js(`document.querySelector('[data-act="preview"]').click()`); // 固定显示缩略图栏
   await wait(() => js(`${stripTile}?.classList.contains('has-cover')`), 'strip tile cover');
   const strip =
-    await js(`(t=>({look:artLook(t),tile:box(t),badge:box(t.querySelector('.mv-badge')),badgeIcon:t.querySelector('.mv-badge use').getAttribute('href'),
+    await js(`(t=>({look:artLook(t),tile:box(t),badge:box(t.querySelector('.t-type')),badgeIcon:t.querySelector('.t-type use').getAttribute('href'),
     name:box(t.querySelector('.mid-name')),nameText:t.querySelector('.mid-name').textContent}))(${stripTile})`);
   assert.match(strip.look.image, /^url\("blob:/, 'Strip tile shows the cover: ' + strip.look.image);
   assert.deepEqual(
@@ -158,7 +158,7 @@ try {
     [0, 'none', '#i-music', '03 b'],
   );
   assert.ok(
-    near(strip.badge.right, strip.tile.right - 4) && near(strip.badge.bottom, strip.name.top - 4),
+    near(strip.badge.right, strip.tile.right - 5) && near(strip.badge.bottom, strip.name.top - 4),
     'Type and duration at the bottom right, above the name: ' + JSON.stringify(strip),
   );
   assert.ok(near(strip.name.bottom, strip.tile.bottom) && strip.name.top > strip.badge.bottom, 'Name at the bottom');
@@ -320,14 +320,14 @@ try {
   await wait(() => js(`overview.open&&!!${ovTile}`), 'full-screen thumbnails');
   await settled();
   const ov = await js(
-    `(t=>({look:artLook(t),tile:box(t),badge:box(t.querySelector('.mv-badge')),name:box(t.querySelector('.mid-name'))}))(${ovTile})`,
+    `(t=>({look:artLook(t),tile:box(t),badge:box(t.querySelector('.t-type')),name:box(t.querySelector('.mid-name'))}))(${ovTile})`,
   );
   assert.deepEqual(
     [ov.look.cover, ov.look.note, ov.look.icons, ov.look.hue],
     [false, 'block', 0, plain['03 b.wav'].art.hue],
   );
   assert.ok(
-    near(ov.badge.right, ov.tile.right - 4) &&
+    near(ov.badge.right, ov.tile.right - 5) &&
       near(ov.badge.bottom, ov.name.top - 4) &&
       near(ov.name.bottom, ov.tile.bottom),
     JSON.stringify(ov),

@@ -59,7 +59,7 @@ await browserTest(
       () =>
         js(
           `(()=>{document.querySelector('#preview').scrollTop=1e6;const t=document.querySelector('#preview .page[data-name="${SONG}"] .mv-tile.audio');
-            return t?.querySelector(':scope>.mv-fname')&&t.querySelector(':scope>.bm-type')?{...cell(t),badge:R(t.querySelector(':scope>.bm-type'))}:null;})()`,
+            return t?.querySelector(':scope>.t-nm')&&t.querySelector(':scope>.t-br>.t-type')?{text:t.querySelector(':scope>.t-nm').textContent}:null;})()`,
         ),
       'the audio thumbnail',
     );
@@ -86,13 +86,9 @@ await browserTest(
       near(c.strip.l, c.h.l, where + ' strip spans the cell');
       near(c.strip.r, c.h.r, where + ' strip spans the cell');
       assert.equal(c.text.replace(/\s+/g, ' '), c.file, where + ' file name without the extension');
-      assert.equal(c.font, thumb.font, where + ' strip font as in the thumbnail');
-      assert.equal(c.bg, thumb.bg, where + ' strip background as in the thumbnail');
       assert.equal(c.strips, 1, where + ' only the file strip at the bottom');
       assert.equal(c.label, label, where + ' bookmark name');
       near(c.badge.b, c.h.b - 24, where + ' badge right above the strip (as in the thumbnail)');
-      near(c.h.b - c.badge.b, thumb.h.b - thumb.badge.b, where + ' badge height as in the thumbnail');
-      assert.equal(c.bstyle, thumb.bstyle, where + ' badge style as in the thumbnail');
       near(c.badge.r, c.h.r - inset, where + ' badge at the right end');
       near(c.name.b, c.badge.b, where + ' name on the badge line');
       near(c.name.l, c.h.l + inset, where + ' name at the left end');

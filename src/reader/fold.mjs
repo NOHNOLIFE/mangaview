@@ -11,7 +11,9 @@
 //   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示强调色的退出胶囊按钮（图标 + 文字，随模式写「退出图片模式」「退出影音模式」），点击即 exit()。
 // - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.onRow：view.place 与 ctx.motion.to 都经它），不改模式。
 // - 折叠块（tile）：缩略图栏（view.mjs 的 .fold-slot）、全屏缩略图（overview-pages.mjs）、书签列表里代表「一段连续被折叠的内容」的一格：
-//   一叠错开的小图（最多 3 张）+ 右下角的「×N」，带说明（caption）时下方另有「已折叠」字样；提示为「已折叠 N 个文件」。
+//   图片化列表的格子（规则见 docs/tile-ui.zh-CN.md，样式 ui/tilekit.css）：根 .fold-tile 同时是 .tile（data-kind="fold"，lite），
+//   bk 槽 = 虚线框里一叠错开的小图（最多 3 张，.fold-stack），BL 槽 = 折叠数「×N」（.fold-count），带说明（caption）时 l 档的名称条是「已折叠」（.fold-caption）；
+//   hot / cur 环由所在列表用 tilekit 的 setCur / hotTracker 加（含最近书签的折叠块是 cur），本文件不管状态；无勾、无按钮；提示为「已折叠 N 个文件」。
 // - 滚动模式变化（即任何进入、退出、切换折叠的操作）时停止正在进行的自动滚动；W / S 不受影响。
 // - 当前书整本被折叠（从书架打开、书签跨书跳转等强行进入）时，阅读区中央显示说明「内容已被折叠……」与醒目的「退出……模式」按钮（#foldNote），
 //   折叠行照常在；折叠退出或换到别的书后消失。上一本 / 下一本找不到别的书时（其余的书都被整本折叠）：手动的弹确认框是否退出（reader/session.mjs step，文案 text('others')），
@@ -34,6 +36,7 @@ import { stepWhere } from '../core/reading.mjs';
 import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../core/fold.mjs';
 import { imageJob, release } from './imagequeue.mjs';
 import { pageKey } from './thumbs.mjs';
+import { tileRoot, slot, chip, nameBar } from '../ui/tilekit.mjs';
 
 extend({
   foldExitImage: ['Exit Image mode', '退出图片模式', '画像モードを終了', '이미지 모드 종료'],
@@ -157,7 +160,7 @@ export function install(ctx) {
   };
   // 折叠块（见文件开头）：小图与折叠行同一套（cell），叠放的次序由 --k 决定（0 在最上面）。
   function tile(book, pages, { n = pages.length, caption = false, label } = {}) {
-    const el = ctx.make('div', 'fold-tile' + (caption ? ' caption' : '')),
+    const el = tileRoot(ctx.make('div', 'fold-tile' + (caption ? ' caption' : '')), { kind: 'fold', profile: 'lite' }),
       stack = ctx.make('div', 'fold-stack'),
       shown = pages
         .slice(0, 3)
@@ -170,8 +173,12 @@ export function install(ctx) {
       c.style.setProperty('--k', k);
       stack.append(c);
     }
-    el.append(stack, ctx.make('span', 'fold-count', '×' + n));
-    if (caption) el.append(ctx.make('span', 'fold-caption', ctx.t('foldTile')));
+    slot(el, 'bk').append(stack);
+    const count = chip(null, '×' + n);
+    count.classList.add('fold-count');
+    slot(el, 'bl').append(count);
+    // 「已折叠」只在 l 档显示（列表的档位在 data-tier 上，样式按它隐藏）；常驻，角标在它上方。
+    if (caption) nameBar(el, { main: ctx.t('foldTile'), when: 'on', min: 'l' })?.classList.add('fold-caption');
     el.title = text;
     el.setAttribute('aria-label', text);
     el.release = () => {
