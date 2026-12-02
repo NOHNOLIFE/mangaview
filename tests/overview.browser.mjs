@@ -510,9 +510,15 @@ try {
   await wait(async () => (await msel()) === 2);
   assert.equal(await js('document.querySelectorAll("#shelfOverview .ov-mark.sel").length'), 1);
   await delay(250);
-  assert.ok(
-    await js(`new DOMMatrix(getComputedStyle(document.querySelector('#shelfOverview .ov-mark.sel')).transform).a<1`),
-    'Bookmark selection shrinks too',
+  assert.equal(
+    await js(`document.querySelector('#shelfOverview .ov-mark.sel').classList.contains('is-hot')`),
+    true,
+    'Bookmark selection is the hot ring',
+  );
+  assert.equal(
+    await js(`new DOMMatrix(getComputedStyle(document.querySelector('#shelfOverview .ov-mark.sel')).transform).a`),
+    1,
+    'Bookmark selection does not scale',
   );
   await press('ArrowLeft');
   await press('ArrowLeft');
@@ -520,7 +526,7 @@ try {
   // 全屏书架书签的显示模式自己记（默认全图显示：书签图完整显示）；填充：同样的格子，书签图等比放大裁剪；瀑布流键盘照常。
   const markView = () =>
     js(
-      `[shelfOverview.dataset.view,document.querySelector('#shelfOverview .ov-layout').dataset.mode,getComputedStyle(document.querySelector('#shelfOverview .ov-mark>img')).objectFit,getComputedStyle(document.querySelector('#shelfOverview .ov-mark')).position]`,
+      `[shelfOverview.dataset.view,document.querySelector('#shelfOverview .ov-layout').dataset.mode,getComputedStyle(document.querySelector('#shelfOverview .ov-mark .bm-thumb>img')).objectFit,getComputedStyle(document.querySelector('#shelfOverview .ov-mark')).position]`,
     );
   assert.deepEqual(await markView(), ['fit', 'fit', 'contain', 'absolute']);
   const sl = await center('#shelfOverview .ov-layout');

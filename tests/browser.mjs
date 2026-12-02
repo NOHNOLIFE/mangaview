@@ -58,7 +58,7 @@ try {
     );
   await wait(async () => Math.abs((await frac()) - 0.7) < 0.002);
   await js(`barTitle.click()`);
-  await wait(() => js(`shelf.open&&document.querySelector('.pick').textContent.includes('65')`));
+  await wait(() => js(`shelf.open&&document.querySelector('#books .book')?.textContent.includes('65')`));
   await js('shelf.close()');
   await delay(1000);
   await cdp('Network.emulateNetworkConditions', {
