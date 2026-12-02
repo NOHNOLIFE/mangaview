@@ -150,7 +150,7 @@ export function install(ctx: Ctx, S: MediaState): void {
   async function load(p: MediaPlayer): Promise<void> {
     if (p.state !== 'idle') return;
     p.state = 'loading';
-    p.fail.hidden = true;
+    p.fail!.hidden = true;
     p.node.classList.remove('mv-failed');
     let file: File;
     try {
@@ -237,13 +237,13 @@ export function install(ctx: Ctx, S: MediaState): void {
     name.title = shownName(p.page);
     retry.append(make('span', '', t('mvRetry')));
     retry.classList.remove('icon-btn');
-    p.fail.replaceChildren(
+    p.fail!.replaceChildren(
       icon(p.kind === 'video' ? 'film' : 'music'),
       make('strong', '', t(bad ? 'mvUnplayable' : 'mvUnreadable')),
       name,
       retry,
     );
-    p.fail.hidden = false;
+    p.fail!.hidden = false;
     p.node.classList.add('mv-failed');
     S.render(p);
     S.changed(); // 运行状态（driver.ts）：等着播放的媒体打不开

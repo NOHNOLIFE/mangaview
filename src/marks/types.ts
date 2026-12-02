@@ -109,7 +109,7 @@ export interface MarksApi {
     book: Book | null,
     page: Page | null,
     d: Seconds | null | undefined,
-    seek: ((t: Seconds, file?: { book: Book; page: Page }) => void) | null,
+    seek: ((t: Seconds, file?: { book?: Book | null; page: Page } | null) => void) | null,
     tl?: unknown,
   ): void;
   attachPlayer(player: unknown): void;

@@ -211,7 +211,7 @@ export function install(ctx: Ctx, S: MediaState): void {
   surface(ctx.main, {
     player: (t) => S.playerOf(t.closest('.page.media')),
     seek: (e, p) =>
-      !elOf(e.target)?.closest('[data-nodrag]') && (p.kind !== 'audio' || inside(p.subs.getBoundingClientRect(), e)),
+      !elOf(e.target)?.closest('[data-nodrag]') && (p.kind !== 'audio' || inside(p.subs!.getBoundingClientRect(), e)),
     play: (t) => !t.closest('.mv-shell'),
     width: (p) => p.node,
     scroll: (p) => S.full !== p,

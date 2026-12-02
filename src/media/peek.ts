@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 进度条的悬停预览：鼠标停在进度条上时，在指针上方显示一个小浮层——视频是该时间点的画面 + 时间，音频是它的图（art.ts：书的封面或占位图）
 // + 该时间点的字幕（没有则不显示这一行）+ 时间。用于 seekbar.ts makeBar 建的全部可交互的进度条（文件栏、播放器、音频卡片；
 // 文件详情框里的不可交互，不接）。时间轴（core/timeline.ts）上按指针所在的 span 取对应的文件与时间（合并进度条同样），时间显示为轴上的位置。
@@ -16,11 +15,54 @@
 // - 浮层不拦指针（inert、pointer-events: none），popover（top layer），
 //   水平方向夹在所在面板内（播放器面板 .deck，否则是窗口），上方放不下时放到进度条下方。样式在 trackbar.css（.mv-peek）。
 // peek(ctx, 进度条, source)：source() → {tl: 时间轴, player: 进度条作用的播放器} 或 null（这时不预览）。
+import type { Book, Page, PageKind, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaPlayer, MediaTimeline } from './types.ts';
 import { until, limit, openMedia } from '../ui/openmedia.ts';
 import { clock, pageKind } from '../core/model.ts';
 import { cuesAt } from '../core/subtitles.ts';
 import { length, fromAxis, slot } from '../core/timeline.ts';
 import { audioArt } from './art.ts';
+
+interface CacheEntry {
+  bmp: ImageBitmap;
+  fk: string;
+  t: Seconds;
+}
+interface GrabJob {
+  book: Book;
+  page: Page;
+  fk: string;
+  t: Seconds;
+  key: string;
+}
+interface PeekOwner {
+  got(): void;
+}
+interface OpenMediaHandle {
+  el: HTMLMediaElement;
+  duration: Seconds | null;
+  close(): void;
+}
+interface PeekPopup {
+  el: HTMLDivElement;
+  pic: HTMLCanvasElement;
+  art: HTMLDivElement;
+  sub: HTMLDivElement;
+  time: HTMLDivElement;
+  drawn: ImageBitmap | null;
+  artPage: Page | null;
+}
+export interface PeekSource {
+  tl: MediaTimeline | null | undefined;
+  player?: MediaPlayer | null;
+}
+interface MarksLayerElement extends Element {
+  _hot?: unknown;
+}
+type PeekCurrent = { fk: string; kind: 'audio' } | { fk: string; t: Seconds; key: string; kind: PageKind };
+
+const $ = <T extends Element>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
 const WIDTH = 240, // 缓存的位图宽度
   CAP = 200, // 会话内至多缓存这么多张
@@ -33,11 +75,11 @@ const WIDTH = 240, // 缓存的位图宽度
   EDGE = 4;
 
 // ---- 位图缓存：键为「文件 + 时间」，Map 的顺序即最近使用的顺序。
-const cache = new Map(); // 键 → {bmp, fk, t}
-const failed = new Set(); // 本次会话读不出的文件
-const fileKey = (book, page) => (book?.id ?? '') + '\n' + page.name;
-const keyOf = (fk, t) => fk + '@' + t.toFixed(2);
-function hit(key) {
+const cache = new Map<string, CacheEntry>(); // 键 → {bmp, fk, t}
+const failed = new Set<string>(); // 本次会话读不出的文件
+const fileKey = (book: Book | null | undefined, page: Page): string => (book?.id ?? '') + '\n' + page.name;
+const keyOf = (fk: string, t: Seconds): string => fk + '@' + t.toFixed(2);
+function hit(key: string): CacheEntry | null {
   const e = cache.get(key);
   if (e) {
     cache.delete(key);
@@ -45,7 +87,7 @@ function hit(key) {
   }
   return e ?? null;
 }
-function store(key, e) {
+function store(key: string, e: CacheEntry): void {
   const old = cache.get(key);
   if (old) {
     cache.delete(key);
@@ -53,27 +95,39 @@ function store(key, e) {
   }
   cache.set(key, e);
   while (cache.size > CAP) {
-    const [k, x] = cache.entries().next().value;
+    const first = cache.entries().next();
+    if (first.done) break;
+    const [k, x] = first.value;
     cache.delete(k);
     x.bmp.close?.();
   }
 }
 // 同一文件已缓存的、时间离 t 最近的一张。
-function nearest(fk, t) {
-  let best = null;
+function nearest(fk: string, t: Seconds): CacheEntry | null {
+  let best: CacheEntry | null = null;
   for (const e of cache.values()) if (e.fk === fk && (!best || Math.abs(e.t - t) < Math.abs(best.t - t))) best = e;
   return best;
 }
 
 // ---- 取帧：一个隐藏的 <video>，同一时间只有一次定位在途（R.busy），R.want 只记最新的目标。
-const G = { v: null, fk: null, open: null, ctl: null };
-const R = { want: null, owner: null, busy: false, timer: 0 };
+const G: {
+  v: HTMLVideoElement | null;
+  fk: string | null;
+  open: OpenMediaHandle | null;
+  ctl: AbortController | null;
+} = { v: null, fk: null, open: null, ctl: null };
+const R: { want: GrabJob | null; owner: PeekOwner | null; busy: boolean; timer: number } = {
+  want: null,
+  owner: null,
+  busy: false,
+  timer: 0,
+};
 // 释放源：不保持文件打开。
-function drop() {
+function drop(): void {
   G.open?.close();
   G.open = G.fk = null;
 }
-async function grab(ctx, job, signal) {
+async function grab(ctx: Ctx, job: GrabJob, signal: AbortSignal): Promise<ImageBitmap> {
   const v = (G.v ??= Object.assign(document.createElement('video'), {
     muted: true,
     preload: 'metadata',
@@ -87,10 +141,16 @@ async function grab(ctx, job, signal) {
       OPEN,
       signal,
     );
-    G.open = await openMedia(file, 'video', { el: v, ms: OPEN, signal });
+    G.open = await (
+      openMedia as unknown as (
+        f: File,
+        k: string,
+        o: { el: HTMLVideoElement; ms: number; signal: AbortSignal | undefined },
+      ) => Promise<OpenMediaHandle>
+    )(file as File, 'video', { el: v, ms: OPEN, signal });
     G.fk = job.fk;
     if (!v.videoWidth || !v.videoHeight) throw new DOMException('', 'EncodingError');
-    if (G.open.duration) ctx.media.noteDuration(job.book, job.page, G.open.duration); // 顺手记下时长，合并进度条就少开文件
+    if (G.open?.duration) ctx.media.noteDuration(job.book, job.page, G.open.duration); // 顺手记下时长，合并进度条就少开文件
   }
   const d = Number.isFinite(v.duration) ? v.duration : Infinity,
     s = Math.max(0, Math.min(job.t, d - 0.05));
@@ -103,14 +163,14 @@ async function grab(ctx, job, signal) {
   const h = Math.max(1, Math.round((WIDTH * v.videoHeight) / v.videoWidth));
   return createImageBitmap(v, { resizeWidth: WIDTH, resizeHeight: h, resizeQuality: 'medium' });
 }
-function request(ctx, job, owner) {
+function request(ctx: Ctx, job: GrabJob, owner: PeekOwner): void {
   R.want = job;
   R.owner = owner;
   if (R.busy) return;
   clearTimeout(R.timer);
   R.timer = setTimeout(() => run(ctx), DWELL);
 }
-async function run(ctx) {
+async function run(ctx: Ctx): Promise<void> {
   R.timer = 0;
   const job = R.want;
   if (!job || R.busy) return;
@@ -122,8 +182,9 @@ async function run(ctx) {
     store(job.key, { bmp, fk: job.fk, t: job.t });
     if (R.want?.fk === job.fk) R.owner?.got();
   } catch (e) {
-    if (e?.name !== 'AbortError') {
-      if (e?.name !== 'TimeoutError') failed.add(job.fk); // 超时只算暂时读不到，下次悬停再取
+    const name = (e as { name?: string } | null)?.name;
+    if (name !== 'AbortError') {
+      if (name !== 'TimeoutError') failed.add(job.fk); // 超时只算暂时读不到，下次悬停再取
       drop();
     }
   } finally {
@@ -134,7 +195,7 @@ async function run(ctx) {
   if (!ctl.signal.aborted && next && next !== job && !cache.has(next.key) && !failed.has(next.fk)) run(ctx);
 }
 // 离开进度条：取消在途的请求、释放源（别的进度条已接手时不动）。
-function cancel(owner) {
+function cancel(owner: PeekOwner): void {
   if (R.owner !== owner) return;
   R.want = R.owner = null;
   clearTimeout(R.timer);
@@ -145,8 +206,8 @@ function cancel(owner) {
 }
 
 // ---- 浮层：全应用一个。
-let popup = null;
-function popOf() {
+let popup: PeekPopup | null = null;
+function popOf(): PeekPopup {
   if (popup?.el.isConnected) return popup;
   const el = document.createElement('div'),
     pic = document.createElement('canvas'),
@@ -165,7 +226,7 @@ function popOf() {
   document.body.append(el);
   return (popup = { el, pic, art, sub, time, drawn: null, artPage: null });
 }
-function paint(P, e) {
+function paint(P: PeekPopup, e: CacheEntry | null): void {
   if (!e) {
     P.pic.hidden = true;
     P.drawn = null;
@@ -176,30 +237,30 @@ function paint(P, e) {
   P.drawn = e.bmp;
   P.pic.width = e.bmp.width;
   P.pic.height = e.bmp.height;
-  P.pic.getContext('2d').drawImage(e.bmp, 0, 0);
+  P.pic.getContext('2d')?.drawImage(e.bmp, 0, 0);
 }
 
-export function peek(ctx, bar, source) {
+export function peek(ctx: Ctx, bar: HTMLElement, source: () => PeekSource | null): { hide(): void } {
   let x = 0,
     frame = 0,
     over = false,
     rest = 0, // 等指针停稳的定时器
     restX = 0,
-    cur = null; // 正显示的 {fk, t, key, kind}
-  const owner = { got: () => cur && update() };
+    cur: PeekCurrent | null = null; // 正显示的 {fk, t, key, kind}
+  const owner: PeekOwner = { got: () => cur && update() };
   const unrest = () => {
     clearTimeout(rest);
     rest = 0;
   };
-  function hide() {
+  function hide(): void {
     unrest();
     cur = null;
     const P = popup;
     if (P?.el.matches(':popover-open')) P.el.hidePopover();
   }
-  function update() {
+  function update(): void {
     if (!over || !bar.isConnected) return hide();
-    const layer = bar.querySelector(':scope > .mv-marks');
+    const layer = $<MarksLayerElement>(':scope > .mv-marks', bar);
     if (layer?._hot) return hide(); // 标记的提示优先
     const src = source(),
       tl = src?.tl,
@@ -224,7 +285,8 @@ export function peek(ctx, bar, source) {
         P.art.replaceChildren(audioArt(ctx, ctx.make('span', 'mv-peek-cover'), book, page));
       }
       // 字幕：只取这个文件正在用的（已读到的）字幕，不为预览另读字幕文件。
-      const p = src.player?.page === page ? src.player : null,
+      const sp = src?.player,
+        p = sp?.page === page ? sp : null,
         cues = p ? ctx.media?.subs?.cues?.(p) : null,
         text = cuesAt(cues, here.t)
           .map((c) => c.text)
@@ -242,11 +304,11 @@ export function peek(ctx, bar, source) {
         e = hit(key);
       paint(P, e ?? nearest(fk, here.t));
       cur = { fk, t, key, kind };
-      if (!e && !failed.has(fk)) request(ctx, { book, page, fk, t, key }, owner);
+      if (!e && !failed.has(fk) && book) request(ctx, { book, page, fk, t, key }, owner);
     }
     place(P, r);
   }
-  function place(P, r) {
+  function place(P: PeekPopup, r: DOMRect): void {
     const el = P.el;
     if (!el.matches(':popover-open')) el.showPopover();
     const box = bar.closest('.deck')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth },
@@ -294,4 +356,9 @@ export function peek(ctx, bar, source) {
   return { hide };
 }
 // 测试用：缓存的张数、在途与否、隐藏的 <video> 有没有源。
-export const peekState = () => ({ cached: cache.size, busy: R.busy, open: !!G.fk, failed: failed.size });
+export const peekState = (): { cached: number; busy: boolean; open: boolean; failed: number } => ({
+  cached: cache.size,
+  busy: R.busy,
+  open: !!G.fk,
+  failed: failed.size,
+});

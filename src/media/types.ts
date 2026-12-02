@@ -1,7 +1,7 @@
 // media/ 在 ctx 上的成员契约（切片）：播放器、播放列表、播放器模式、文件详情框。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
-import type { Book, MediaKind, Page, PageKind, ReadingAnchor, Seconds } from '../types/model.ts';
+import type { Book, MediaKind, Page, PageKind, PageName, ReadingAnchor, Seconds } from '../types/model.ts';
 import type { PlayMerge, PlayScope } from '../types/prefs.ts';
 import type { Todo } from '../types/runtime.ts';
 
@@ -23,10 +23,21 @@ export interface MediaTimelineSpan {
 export interface MediaTimeline {
   readonly spans: readonly MediaTimelineSpan[];
 }
+/** 合并进度条的一段（media/merge.ts timelineOf）。 */
+export interface MergeSpan {
+  book: Book;
+  page: Page;
+  a: Seconds;
+  b: Seconds;
+}
 export interface MergedTimeline extends MediaTimeline {
-  readonly spans: ReadonlyArray<{ book: Book; page: Page; a: Seconds; b: Seconds }>;
+  readonly spans: readonly MergeSpan[];
   index: number;
   count: number;
+}
+export interface MergePending {
+  known: number;
+  total: number;
 }
 export interface MediaCue {
   start: number;
@@ -53,14 +64,19 @@ export interface MediaHud {
 }
 export type HudHost = Element | (() => Element);
 
-export interface SeekBarParts {
-  bar: HTMLElement;
+export interface SeekBarTarget {
+  bar: HTMLDivElement;
   fill: HTMLElement;
   knob: HTMLElement;
   line?: ((p: MediaPlayer) => MediaTimeline | null) | null;
-  jump?: ((span: MediaTimelineSpan, t: Seconds) => void) | null;
+  jump?: ((span: MediaTimelineSpan, s: Seconds) => void) | null;
   hold?: Seconds | null;
   axis?: MediaTimeline | null;
+}
+export interface SeekBarParts extends SeekBarTarget {
+  line: ((p: MediaPlayer) => MediaTimeline | null) | null;
+  jump: ((span: MediaTimelineSpan, s: Seconds) => void) | null;
+  hold: Seconds | null;
 }
 export interface TimeBox {
   box: HTMLSpanElement;
@@ -96,14 +112,23 @@ export interface PlayerApiCore {
   duration(p: MediaPlayer): Seconds | null;
   time(p: MediaPlayer): Seconds;
 }
-
+export interface WaveController {
+  kick(): void;
+  seen(v: boolean): void;
+  resized(): void;
+}
+export interface MorePopHandle {
+  show(): void;
+  hide(): void;
+  open(): boolean;
+}
 /** 单个媒体页的播放器实例（shell.ts build() 建出）。 */
 export interface MediaPlayer {
   node: PageNode;
   book: Book;
   page: Page;
   kind: MediaKind;
-  el: HTMLMediaElement;
+  el: HTMLVideoElement | HTMLAudioElement;
   state: PlayerState;
   url: string | null;
   stamp: string | null;
@@ -120,13 +145,12 @@ export interface MediaPlayer {
   posEvery: number;
   screen: HTMLDivElement | null;
   lifted: boolean;
-  subs: HTMLDivElement;
-  big: HTMLSpanElement;
-  fail: HTMLDivElement;
-  // 音频卡片独有（视频为 null）：
+  subs: HTMLDivElement | null;
+  big: HTMLSpanElement | null;
+  fail: HTMLDivElement | null;
   card: HTMLDivElement | null;
   art: HTMLSpanElement | null;
-  wave: { kick(): void } | null;
+  wave: WaveController | null;
   shell: HTMLDivElement | null;
   bar: HTMLDivElement | null;
   fill: HTMLElement | null;
@@ -136,10 +160,10 @@ export interface MediaPlayer {
   play: HTMLButtonElement | null;
   more: HTMLButtonElement | null;
   pop: HTMLDivElement | null;
-  moreH: { show(): void; hide(): void; open(): boolean } | null;
+  moreH: MorePopHandle | null;
 }
 
-/** ctx.media.focus() / ctx.media.target() 的结果：阅读焦点或当前文件。 */
+/** ctx.media.focus() / target() 的结果：阅读焦点或当前文件。 */
 export interface ReadFocus {
   book: Book;
   page: Page;
@@ -197,6 +221,13 @@ export interface MediaRunApi {
 export type QueueEdge = 'top' | 'bottom';
 export type QueueJoin = 'up' | 'down' | 'both' | null;
 export type QueueMarkKind = 'none' | 'mark';
+export type QueueBookArrange = 'nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'shelf';
+export type QueueFileArrange = 'nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'pages';
+/** 播放列表内部项（按页名指称）。 */
+export interface QueueEntry {
+  book: Book;
+  name: PageName;
+}
 export interface QueueItemView {
   book: Book;
   page: Page;
@@ -213,6 +244,28 @@ export interface QueueTrackInfo {
   playing: boolean;
   by: PlayOrigin;
 }
+export interface FavoriteSummary {
+  id: string;
+  name: string;
+  count: number;
+}
+export interface FavoriteCurrent {
+  id: string;
+  name: string;
+  modified: boolean;
+}
+export interface QueueFavoritesApi {
+  list(): FavoriteSummary[];
+  defaultName(): string;
+  save(name?: string | null): FavoriteSummary | null;
+  load(id: string): boolean;
+  rename(id: string, name?: string | null): boolean;
+  remove(id: string): boolean;
+  update(id?: string): boolean;
+  leave(): boolean;
+  current(): FavoriteCurrent | null;
+}
+/** ctx.media.queue（media/queue.ts）：播放列表。 */
 export interface MediaQueueApi {
   items(): QueueItemView[];
   track(): QueueTrackInfo | null;
@@ -226,10 +279,10 @@ export interface MediaQueueApi {
   remove(item: MediaFileRef | null | undefined): void;
   addBook(book: Book | null | undefined): number;
   locate(item?: MediaFileRef | null): void;
-  toEdge(item: MediaFileRef, edge: QueueEdge): boolean;
-  bookToEdge(item: MediaFileRef, edge: QueueEdge): boolean;
-  arrangeBooks(mode: string): Promise<boolean>;
-  arrangeFiles(mode: string): Promise<boolean>;
+  toEdge(item: MediaFileRef | null | undefined, edge: QueueEdge): boolean;
+  bookToEdge(item: MediaFileRef | null | undefined, edge: QueueEdge): boolean;
+  arrangeBooks(kind: QueueBookArrange): Promise<boolean>;
+  arrangeFiles(kind: QueueFileArrange): Promise<boolean>;
   clear(): boolean;
   readonly scope: PlayScope;
   readonly types: MediaKind[];
@@ -238,16 +291,18 @@ export interface MediaQueueApi {
   setScope(v: PlayScope): void;
   setTypes(v: readonly MediaKind[]): void;
   setMarked(b: boolean): void;
-  favorites: Todo;
+  favorites: QueueFavoritesApi;
 }
+
+/** ctx.media.merge（media/merge.ts）：合并进度条。 */
 export interface MediaMergeApi {
   readonly on: boolean;
   readonly minutes: PlayMerge['minutes'];
   readonly force: boolean;
   set(v?: Partial<PlayMerge>): void;
   timelineOf(track: MediaFileRef | MediaPlayer | null | undefined, t?: Seconds): MergedTimeline | null;
-  seek(span: MediaTimelineSpan | null | undefined, t: Seconds): void;
-  readonly pending: { known: number; total: number } | null;
+  seek(span: { book?: Book | null; page?: Page | null } | null | undefined, t: Seconds): void;
+  readonly pending: MergePending | null;
   watch(): () => void;
   prepared(): MediaFileRef | null;
   join(book: Book, page: Page): QueueJoin;
@@ -315,9 +370,9 @@ export interface MediaState {
   // seekbar.ts
   makeBar(get: () => MediaPlayer | null): SeekBarParts;
   makeTime(get: () => MediaPlayer | null, cls: string, hud?: MediaHud): TimeBox;
-  paintBar(parts: SeekBarParts, p: MediaPlayer | null, at?: Seconds): string;
+  paintBar(parts: SeekBarTarget | MediaPlayer, p: MediaPlayer | null, at?: Seconds): string;
   paintLine(
-    parts: SeekBarParts,
+    parts: SeekBarTarget | MediaPlayer,
     tl: MediaTimeline,
     book: Book | null | undefined,
     page: Page | null | undefined,
@@ -403,7 +458,7 @@ export interface MediaState {
   playItem(book: Book, page: Page, opts?: { time?: Seconds | null; play?: boolean; hop?: boolean }): MediaPlayer | null;
   // merge.ts
   onDuration(p?: MediaPlayer): void;
-  mergeNext(p: MediaPlayer): { book: Book; page: Page; time: Seconds; same: boolean } | null;
+  mergeNext(p: MediaPlayer): MergeNextTarget | null;
   takeWarm(book: Book, page: Page): MediaPlayer | null;
 }
 
@@ -446,15 +501,17 @@ export interface MediaApi {
   tap(target: EventTarget | null): boolean;
   follow: MediaFollowApi;
 }
+export type BarMarkSeek = (t: Seconds, file?: { book?: Book | null; page: Page } | null) => void;
+
 /** ctx.player（media/media.ts 与 marks.ts）：播放器的扩展点与读取。 */
 export interface PlayerApi {
   add(c: PlayerControl): void;
   controls(): PlayerControl[];
   seekBar(get: () => MediaPlayer | null): SeekBarParts;
   timeBox(get: () => MediaPlayer | null, cls: string, hud?: MediaHud): TimeBox;
-  paintBar(parts: SeekBarParts, p: MediaPlayer | null, at?: Seconds): string;
+  paintBar(parts: SeekBarTarget | MediaPlayer, p: MediaPlayer | null, at?: Seconds): string;
   paintLine(
-    parts: SeekBarParts,
+    parts: SeekBarTarget | MediaPlayer,
     tl: MediaTimeline,
     book: Book | null | undefined,
     page: Page | null | undefined,
@@ -467,35 +524,62 @@ export interface PlayerApi {
   /** 播放器的命令与取值接口。 */
   api: PlayerApiCore;
   /** 进度条上的书签标记（marks.ts attachPlayer 挂上）。 */
-  drawMarks?: (
-    bar: HTMLElement,
-    p: MediaPlayer | null,
-    tl?: MediaTimeline | null,
-    seek?: ((t: Seconds, file?: MediaFileRef) => void) | null,
-  ) => void;
+  drawMarks?: (bar: HTMLElement, p: MediaPlayer | null, tl?: MediaTimeline | null, seek?: BarMarkSeek | null) => void;
+}
+
+export interface DeckLook {
+  pressed: boolean;
+  label: string;
 }
 /** ctx.deck（media/deck.ts）：播放器模式。 */
 export interface DeckApi {
   readonly on: boolean;
   enter: Todo;
   exit(): void;
-  entry: Todo;
-  look: Todo;
+  entry(file?: { book: Book; page: Page; kind?: PageKind | null } | null): void;
+  look(file?: unknown): DeckLook;
   play: Todo;
   mount: Todo;
   /** 应用窗口的外框操作（现状 realFrame；P2 C1 并入 PlatformHost.windows.frame）。 */
   frame: Todo;
 }
+
+export interface FileCardInfo {
+  book: Book;
+  page: Page;
+  mark?: { id: string } | null;
+}
+export interface FileCardResolved extends FileCardInfo {
+  el: HTMLElement;
+}
+export interface FileCardAttachOptions {
+  ready?: (() => boolean) | null;
+}
+export interface FileCardAttachHandle {
+  recheck(): void;
+}
+export interface FileCardInstance {
+  attach(
+    box: HTMLElement,
+    resolve: (target: Element) => FileCardResolved | null,
+    opts?: FileCardAttachOptions,
+  ): FileCardAttachHandle;
+  show(el: HTMLElement | null | undefined, info: FileCardInfo | null | undefined): void;
+  hide(): void;
+  current(): HTMLElement | null;
+}
 /** ctx.fileCard（media/filecard.ts）：文件详情框。 */
-export interface FileCardApi {
-  attach: Todo;
-  show: Todo;
-  hide: Todo;
-  current: Todo;
+export interface FileCardApi extends FileCardInstance {
   /** 带缩略图的版本（播放器的播放列表）；第一次取用时才建。 */
-  thumbed: Todo;
+  thumbed(): FileCardInstance;
 }
 
+export interface MergeNextTarget {
+  book: Book;
+  page: Page;
+  time: Seconds;
+  same: boolean;
+}
 export interface MediaCtx {
   media: MediaApi;
   player: PlayerApi;
@@ -509,5 +593,5 @@ export interface MediaCtx {
   deck: DeckApi;
   fileCard: FileCardApi;
 }
-// 待 P3（media2 组）填充：DeckApi（enter/entry/look/play/mount/frame）、FileCardApi、MediaQueueApi.favorites 的签名。
+// 待 P3（media2 组）填充：DeckApi（enter/play/mount/frame）的签名。
 // 媒体读取走 ../types/provider.ts 的 MediaResource（只有 url，不读字节）。

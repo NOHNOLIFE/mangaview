@@ -56,10 +56,10 @@ export function install(ctx: Ctx, S: MediaState): void {
   // 页内的原位置：视频的画面、字幕层在页节点里大播放键之前；音频的字幕区在卡片里壳之前，媒体元素在大播放键之前。
   function home(p: MediaPlayer, withEl: boolean): void {
     if (p.kind === 'video') {
-      move(p.subs, p.node, p.big);
+      move(p.subs!, p.node, p.big);
       if (withEl) move(p.el, p.node, p.subs);
     } else {
-      if (p.card) move(p.subs, p.card, p.shell);
+      if (p.card) move(p.subs!, p.card, p.shell);
       if (withEl) move(p.el, p.node, p.big);
     }
   }
@@ -70,7 +70,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       const scr = (p.screen ??= make('div', 'mv-screen ' + p.kind));
       if (scr.parentNode !== out) out.append(scr);
       move(p.el, scr);
-      move(p.subs, scr);
+      move(p.subs!, scr);
       p.node.classList.add('mv-out');
       return;
     }

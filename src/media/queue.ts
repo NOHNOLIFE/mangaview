@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 播放列表（后台播放的列表，ctx.media.queue）与收藏列表。规则在 core/playlist.ts。
 // - 列表：有序的项（书 + 文件，可以跨多本书），一个窗口一份，只在内存里（临时列表）。只收视频、音频，记为播不了的不显示、不接续。
 // - 替换（列表换成某本书的全部可播放视频、音频，按页序）：以任何方式开始播放一个不在列表里的文件（ensure：driver.ts 在阅读区点击、
@@ -49,6 +48,11 @@
 // 事件：ctx.emit('queue', key)：'list' 列表的内容、顺序或项的状态变了（替换、追加、移除、整理顺序、清空、过滤变化、列表里的书的书签或页变化、书被删除）；
 // 'scope' / 'types' / 'marked' 偏好变了；'favorites' 收藏列表或当前收藏变了（本窗口或别的窗口）。
 // 当前曲目变了是 ctx.emit('media', 'track')，播放 / 暂停 'state'，当前曲目的时间 'time'（当前曲目不一定是文件栏显示的文件，见 core/selection.ts fileTarget），画面的显示位置 'display'。
+import type { Book, MediaKind, Page, PageName, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { QueueEventKey } from '../types/events.ts';
+import type { PlayScope } from '../types/prefs.ts';
+import type { MediaPlayer, MediaState, QueueEntry, MediaFileRef, QueueTrackInfo } from './types.ts';
 import { pageKind } from '../core/model.ts';
 import {
   scopeOf,
@@ -69,42 +73,57 @@ import { install as merge } from './merge.ts';
 import { arranger } from './queuesort.ts';
 import { favorites } from './queuefav.ts';
 
-export function install(ctx, S) {
+export function install(ctx: Ctx, S: MediaState): void {
   const { get, put } = ctx,
     { times, failedPages } = S;
-  const start = (...a) => S.start(...a),
-    selfSeek = (...a) => S.selfSeek(...a),
-    on = (...a) => S.on(...a);
-  const Q = { items: [] }; // 项 {book, name}（name 为页名），按列表顺序
-  const emit = (key) => ctx.emit('queue', key);
+  const start = (p: MediaPlayer): void => S.start(p),
+    selfSeek = (p: MediaPlayer, t: number): void => S.selfSeek(p, t),
+    on = (p: MediaPlayer): boolean => S.on(p);
+  const Q: { items: QueueEntry[] } = { items: [] }; // 项 {book, name}（name 为页名），按列表顺序
+  const emit = (key: QueueEventKey): void => ctx.emit('queue', key);
 
   // ---- 偏好
-  const FIELDS = {
+  interface QueuePref {
+    scope: PlayScope;
+    types: MediaKind[];
+    marked: boolean;
+  }
+  type PrefField = keyof QueuePref;
+  const FIELDS: {
+    [F in PrefField]: [key: 'playScope' | 'playTypes' | 'playMarked', norm: (v: unknown) => QueuePref[F]];
+  } = {
     scope: ['playScope', scopeOf],
     types: ['playTypes', typesOf],
     marked: ['playMarked', markedOf],
   };
-  const pref = {};
-  for (const [field, [key, norm]] of Object.entries(FIELDS)) {
+  const pref = {} as QueuePref;
+  for (const field of Object.keys(FIELDS) as PrefField[]) {
+    const [key, norm] = FIELDS[field];
     ctx.prefs.runtime(key);
-    pref[field] = norm(get(key));
+    (pref as unknown as Record<PrefField, unknown>)[field] = norm(get(key));
   }
-  function setPref(field, value) {
+  function setPref(field: PrefField, value: unknown): void {
     const [key, norm] = FIELDS[field],
       v = norm(value);
     if (JSON.stringify(pref[field]) === JSON.stringify(v)) return;
-    pref[field] = v;
-    put(key, v);
+    (pref as unknown as Record<PrefField, unknown>)[field] = v;
+    (put as (k: string, v: unknown) => void)(key, v);
     emit(field);
     if (field !== 'scope') emit('list'); // 过滤变了：各项的「被过滤」随之变化，列表内容不变
   }
   const filter = () => ({ types: pref.types, marked: pref.marked });
 
   // ---- 项与页：项按页名指称（页对象会随刷新、别的窗口的改动换掉），页序号按书缓存，书的页变了（换了数组或原地重排）即重建。
-  const slots = new WeakMap(); // 书 → {pages, n, at: Map(页名 → 页序号)}
-  const index = (pages) => ({ pages, n: pages.length, at: new Map(pages.map((p, i) => [p.name, i])) });
-  function indexOf(book, name) {
-    const pages = book.pages;
+  interface Slot {
+    pages: Page[];
+    n: number;
+    at: Map<PageName, number>;
+  }
+  type PageMarkMap = Map<number, { n?: number }>;
+  const slots = new WeakMap<Book, Slot>(); // 书 → {pages, n, at: Map(页名 → 页序号)}
+  const index = (pages: Page[]): Slot => ({ pages, n: pages.length, at: new Map(pages.map((p, i) => [p.name, i])) });
+  function indexOf(book: Book, name: PageName): number {
+    const pages = book.pages as Page[];
     let s = slots.get(book);
     if (!s || s.pages !== pages || s.n !== pages.length) slots.set(book, (s = index(pages)));
     let i = s.at.get(name);
@@ -114,27 +133,29 @@ export function install(ctx, S) {
     }
     return i ?? -1;
   }
-  const pageOf = (e) => {
+  const pageOf = (e: QueueEntry): Page | null => {
     const i = indexOf(e.book, e.name);
     return i < 0 ? null : e.book.pages[i];
   };
-  const isAv = (page) => ['video', 'audio'].includes(pageKind(page));
-  const playable = (page) => !!page && isAv(page) && !page.bad && !failedPages.has(page);
-  const keyOf = (e) => e.book.id + '\n' + e.name;
-  const at = (p, items = Q.items) => items.findIndex((e) => e.book === p.book && e.name === p.page.name);
+  const isAv = (page: Page): boolean => ['video', 'audio'].includes(pageKind(page));
+  const playable = (page: Page | null | undefined): page is Page =>
+    !!page && isAv(page) && !page.bad && !failedPages.has(page);
+  const keyOf = (e: QueueEntry): string => e.book.id + '\n' + e.name;
+  const at = (p: MediaFileRef, items: QueueEntry[] = Q.items): number =>
+    items.findIndex((e) => e.book === p.book && e.name === p.page.name);
   // 一本书的全部可播放视频、音频（按页序）。
-  const entriesOf = (book) =>
+  const entriesOf = (book: Book): QueueEntry[] =>
     mediaOf(book.pages.map(pageKind), (i) => !playable(book.pages[i])).map((i) => ({ book, name: book.pages[i].name }));
   // 书签汇总（marks/list.ts pageMarks：页序号 → {n, …}），一次调用里每本书只算一次。
-  const marksOf = (book, cache) => {
+  const marksOf = (book: Book, cache: Map<Book, PageMarkMap>): PageMarkMap => {
     let m = cache.get(book);
-    if (!m) cache.set(book, (m = ctx.marks.pages(book)));
+    if (!m) cache.set(book, (m = ctx.marks.pages(book) as PageMarkMap));
     return m;
   };
   // 每项是否可接续：播得了、没有被过滤。
-  function oks(items = Q.items) {
+  function oks(items: QueueEntry[] = Q.items): boolean[] {
     const F = filter(),
-      marks = new Map();
+      marks = new Map<Book, PageMarkMap>();
     return items.map((e) => {
       const i = indexOf(e.book, e.name),
         page = i < 0 ? null : e.book.pages[i];
@@ -143,7 +164,7 @@ export function install(ctx, S) {
     });
   }
   // 当前曲目在 items 里的位置；不在其中（播不了的不列入）时按页序放在它所在书的项之间（如 1.5：第 1、2 项之间）。
-  function place(p, items = Q.items) {
+  function place(p: MediaFileRef, items: QueueEntry[] = Q.items): number {
     const k = at(p, items);
     if (k >= 0) return k;
     const i = indexOf(p.book, p.page.name),
@@ -151,14 +172,14 @@ export function install(ctx, S) {
     return (j < 0 ? items.length : j) - 0.5;
   }
   // 换掉列表的内容：whole 为整体替换（换成某本书、跨书换书；载入收藏另行处理）时脱离当前收藏，否则（追加、移除）是在它基础上改动。
-  function setItems(items, whole = false) {
+  function setItems(items: QueueEntry[], whole = false): void {
     Q.items = items;
     emit('list');
     if (whole && fav.detach()) emit('favorites');
   }
-  const replace = (book) => setItems(entriesOf(book), true);
-  const ensure = (p) => at(p) >= 0 || replace(p.book);
-  function addBook(book) {
+  const replace = (book: Book): void => setItems(entriesOf(book), true);
+  const ensure = (p: MediaFileRef): void | boolean => at(p) >= 0 || replace(p.book);
+  function addBook(book: Book | null | undefined): number {
     if (!book?.pages) return 0;
     const r = append(Q.items, entriesOf(book), keyOf);
     if (!r.added) return 0;
@@ -166,10 +187,14 @@ export function install(ctx, S) {
     return r.added;
   }
   // 从头开始的时间：带时间范围的页是范围的起点，否则 0。
-  const head = (page) => clipOf(page)?.a ?? 0;
+  const head = (page: Page): number => clipOf(page)?.a ?? 0;
 
   // ---- 播放某个文件（不跳转）：有播放器就用它，否则不经正文建一个（停放，track.ts）。成为当前曲目，保持显示位置。
-  function playAt(book, page, { time = null, play = true, hop = false } = {}) {
+  function playAt(
+    book: Book | null | undefined,
+    page: Page | null | undefined,
+    { time = null, play = true, hop = false }: { time?: Seconds | null; play?: boolean; hop?: boolean } = {},
+  ): MediaPlayer | null {
     if (!book || !page) return null;
     const kind = pageKind(page);
     if (kind !== 'video' && kind !== 'audio') return null;
@@ -190,14 +215,14 @@ export function install(ctx, S) {
     else if (S.track === p && p.state === 'ready' && !p.el.paused) S.pause(p);
     return p;
   }
-  function go(k, play) {
+  function go(k: number, play: boolean): MediaPlayer | null {
     const e = Q.items[k],
       page = e && pageOf(e);
     return page ? playAt(e.book, page, { time: head(page), play, hop: play }) : null;
   }
 
   // ---- 播完之后（order.ts finished，后台播放的当前曲目）
-  function proceed(p) {
+  function proceed(p: MediaPlayer) {
     if (p !== S.track) return;
     if (at(p) < 0) replace(p.book);
     // 合并进度条开着、循环范围为单文件：循环当前合并段（段内的下一项，段尾回到段首；merge.ts）。
@@ -208,7 +233,7 @@ export function install(ctx, S) {
     if (r.type === 'next') return go(r.next, true);
     if (r.type === 'onward') return cross(1, true);
   }
-  function restart(p, from = null) {
+  function restart(p: MediaPlayer, from: Seconds | null = null): void {
     const s = from ?? head(p.page);
     if (p.state === 'ready') selfSeek(p, s);
     else S.rest(p.page, s);
@@ -216,27 +241,28 @@ export function install(ctx, S) {
     start(p);
   }
   // 跨书（d 为 1 下一本、-1 上一本）：从列表末项 / 首项所在的书起，取阅读列表里下一本 / 上一本有可接续媒体的书（两端相接，可能回到它自己）。它的项已在列表里时切到列表里它的第一个 / 最后一个可接续项，列表不变；否则列表换成那本书。
-  function crossPlan(d) {
+  function crossPlan(d: number): { items: QueueEntry[]; k: number | undefined } | null {
     const end = d > 0 ? Q.items.at(-1) : Q.items[0],
       from = end?.book ?? S.track?.book;
     if (!from) return null;
     const ok = oks(),
-      mine = new Map();
+      mine = new Map<Book, number[]>();
     Q.items.forEach((e, k) => {
       if (!mine.has(e.book)) mine.set(e.book, []);
-      mine.get(e.book).push(k);
+      mine.get(e.book)!.push(k);
     });
     const list = ctx.readingList(),
       order = d > 0 ? list : [...list].reverse();
-    const fine = (b) => (mine.has(b) ? mine.get(b).some((k) => ok[k]) : oks(entriesOf(b)).some(Boolean));
+    const fine = (b: Book): boolean =>
+      mine.has(b) ? mine.get(b)!.some((k) => ok[k]) : oks(entriesOf(b)).some(Boolean);
     const to = nextBook(order, from, true, fine);
     if (!to) return null;
-    const pick = (ks) => (d > 0 ? ks[0] : ks.at(-1));
-    if (mine.has(to)) return { items: Q.items, k: pick(mine.get(to).filter((k) => ok[k])) };
+    const pick = (ks: number[]): number | undefined => (d > 0 ? ks[0] : ks.at(-1));
+    if (mine.has(to)) return { items: Q.items, k: pick(mine.get(to)!.filter((k) => ok[k])) };
     const items = entriesOf(to);
     return { items, k: pick(oks(items).flatMap((x, k) => (x ? [k] : []))) };
   }
-  function cross(d, play) {
+  function cross(d: number, play: boolean): void {
     const r = crossPlan(d);
     if (!r || r.k == null) return;
     if (r.items !== Q.items) setItems(r.items, true);
@@ -244,7 +270,7 @@ export function install(ctx, S) {
   }
 
   // ---- 上一个 / 下一个。当前曲目不在列表里时按它所在的书的列表算（切换时再替换）。
-  function plan(d) {
+  function plan(d: number) {
     const p = S.track;
     if (!p) return null;
     const items = at(p) >= 0 ? Q.items : entriesOf(p.book),
@@ -253,7 +279,7 @@ export function install(ctx, S) {
       r = stepTo({ scope: pref.scope, ok, cur, d });
     return r && { ...r, items, ok, cur };
   }
-  function step(d) {
+  function step(d: number): void {
     const p = S.track,
       r = plan(d);
     if (!p || !r) return;
@@ -262,14 +288,14 @@ export function install(ctx, S) {
     if (r.type === 'item') go(r.i, play);
     else cross(d, play);
   }
-  function canStep(d) {
+  function canStep(d: number): boolean {
     const r = plan(d);
     if (!r) return false;
     return r.type === 'item' || ctx.readingList().length > 1 || r.ok.some((x, k) => x && k !== r.cur);
   }
 
   // ---- 移除、定位
-  function remove(item) {
+  function remove(item: MediaFileRef | null | undefined): void {
     if (!item?.book || !item.page) return;
     const k = Q.items.findIndex((e) => e.book === item.book && e.name === item.page.name);
     if (k < 0) return;
@@ -282,12 +308,12 @@ export function install(ctx, S) {
     go(j, on(p));
   }
   // 没有可接续的项：停止播放、取消当前曲目（自动滚动正在播它时一并停止自动滚动）。
-  function end(p) {
+  function end(p: MediaPlayer): void {
     if (ctx.transport.running && p.by === 'scroll') ctx.transport.stop();
     if (on(p)) S.pause(p);
     S.stop();
   }
-  function locate(item) {
+  function locate(item?: MediaFileRef | null): void {
     const it = item ?? (S.track && { book: S.track.book, page: S.track.page });
     if (!it?.book || !it.page) return;
     const { book, page } = it;
@@ -295,8 +321,9 @@ export function install(ctx, S) {
     if (away) ctx.select(book);
     if (ctx.current !== book) return;
     const jump = () => {
-      const i = book.pages.indexOf(page),
-        starts = ctx.view.panes?.[0]?.starts ?? [];
+      const i = (book.pages as Page[]).indexOf(page),
+        // TODO(type): ctx.view.panes 在 reader/types.ts 里还是 Todo
+        starts = (ctx.view.panes as unknown as Array<{ starts?: number[] }> | undefined)?.[0]?.starts ?? [];
       if (ctx.current !== book || i < 0) return true;
       if (starts.length !== book.pages.length + 1) return false;
       if (S.full) S.leaveFull();
@@ -340,7 +367,7 @@ export function install(ctx, S) {
   }
 
   // ---- 列表里的书变了：被删除的书的项移除；书签、页变了时各项的状态随之变化。
-  const touches = (book) => Q.items.some((e) => e.book === book);
+  const touches = (book: Book): boolean => Q.items.some((e) => e.book === book);
   ctx.on('books', () => {
     const keep = Q.items.filter((e) => ctx.books.get(e.book.id) === e.book);
     if (keep.length === Q.items.length) return;
@@ -351,19 +378,20 @@ export function install(ctx, S) {
     if (touches(book) && keys.some((k) => k === 'bookmarks' || k === 'pages')) emit('list');
   });
 
-  const describe = (p) => (p ? { book: p.book, page: p.page, kind: p.kind, playing: on(p), by: p.by ?? 'user' } : null);
+  const describe = (p: MediaPlayer | null): QueueTrackInfo | null =>
+    p ? { book: p.book, page: p.page, kind: p.kind, playing: on(p), by: p.by ?? 'user' } : null;
   ctx.media.queue = {
     items() {
       const p = S.track,
         F = filter(),
-        marks = new Map(),
+        marks = new Map<Book, PageMarkMap>(),
         merging = !!ctx.media.merge.on,
         out = [];
       for (const e of Q.items) {
         const i = indexOf(e.book, e.name),
           page = i < 0 ? null : e.book.pages[i];
         if (!playable(page)) continue;
-        const kind = pageKind(page),
+        const kind = pageKind(page) as MediaKind,
           m = marksOf(e.book, marks).get(i);
         const current = !!p && p.book === e.book && p.page.name === e.name;
         out.push({
@@ -427,15 +455,20 @@ export function install(ctx, S) {
   };
   // 合并进度条（merge.ts）用：生效的列表（路线：播得了、没被过滤，按列表顺序）[{book, page}]；
   // 播放某一项（不跳转；不在列表里时替换列表）。
-  function routeItems() {
+  function routeItems(): MediaFileRef[] {
     const ok = oks(),
-      out = [];
+      out: MediaFileRef[] = [];
     Q.items.forEach((e, k) => {
-      if (ok[k]) out.push({ book: e.book, page: pageOf(e) });
+      if (ok[k]) out.push({ book: e.book, page: pageOf(e)! });
     });
     return out;
   }
-  function playItem(book, page, { time = null, play = true, hop = false } = {}) {
+  function playItem(
+    book: Book,
+    page: Page,
+    opts: { time?: Seconds | null; play?: boolean; hop?: boolean } = {},
+  ): MediaPlayer | null {
+    const { time = null, play = true, hop = false } = opts;
     const p = playAt(book, page, { time, play, hop });
     if (p) ensure(p);
     return p;

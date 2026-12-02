@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 播放列表的收藏列表（queue.ts 装配，格式的读写规则在 core/playlist.ts）。
 // - 存在 localStorage 的 'playlists'（用户数据：不随「还原默认设置」清除，随备份导出、导入时按 id 合并，见 panels/backup.ts），别的窗口改了经 'storage' 事件同步。
 //   每个收藏是 {id, name, runs: [{book: 书的 id, pages: [页名…]}]}（连续的同一本书的项一段，书 id 只写一次），保存后不随临时列表变化，
@@ -18,6 +17,10 @@
 // favorites(ctx, env) → {api, active(), detach()}：api 为上面的接口；active() 有没有当前收藏；detach() 列表被整体替换时由 queue.ts 调用，
 // 脱离当前收藏，返回是否脱离了。env（queue.ts 的内部函数）：items() 当前列表、replace(新列表)（换成它并派发 'list'）、indexOf(书, 页名)、
 // playable(页)、oks(列表)、go(序号, 是否播放)、emit(键)、keyOf(项)（项的唯一键，判断是否同一项）。
+import type { Book, FavoritePlaylist, Page, PageName } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { QueueEventKey } from '../types/events.ts';
+import type { QueueEntry, QueueFavoritesApi } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { append, favoritesOf, favoriteItems, favoriteRuns, favoriteCount, defaultName } from '../core/playlist.ts';
 import { say } from '../ui/dom.ts';
@@ -33,23 +36,43 @@ extend({
 });
 const FAVORITES = 'playlists';
 // 两份列表的内容是否相同（同一个数组一定相同，不用逐项比）。
-const same = (a, b) =>
+const same = (a: readonly QueueEntry[], b: readonly QueueEntry[]): boolean =>
   a === b || (a.length === b.length && a.every((e, i) => e.book === b[i].book && e.name === b[i].name));
 
-export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emit, keyOf }) {
+/** queue.ts 传入的内部函数。 */
+export interface FavoritesEnv {
+  items(): QueueEntry[];
+  replace(items: QueueEntry[]): void;
+  indexOf(book: Book, name: PageName): number;
+  playable(page: Page | null | undefined): boolean;
+  oks(items?: QueueEntry[]): boolean[];
+  go(k: number, play: boolean): unknown;
+  emit(key: QueueEventKey): void;
+  keyOf(e: QueueEntry): string;
+}
+export interface Favorites {
+  api: QueueFavoritesApi;
+  active(): boolean;
+  detach(): boolean;
+}
+
+export function favorites(
+  ctx: Ctx,
+  { items, replace, indexOf, playable, oks, go, emit, keyOf }: FavoritesEnv,
+): Favorites {
   const { get, put, t, fmt } = ctx;
   // 当前收藏：{id, base}，base 为载入 / 保存 / 更新那一刻的列表（数组引用）。
-  let cur = null,
-    cache = null; // 解析好的收藏列表；null 为要重新读
-  const all = () => (cache ??= favoritesOf(get(FAVORITES)));
+  let cur: { id: string; base: QueueEntry[] } | null = null,
+    cache: FavoritePlaylist[] | null = null; // 解析好的收藏列表；null 为要重新读
+  const all = () => (cache ??= favoritesOf(get(FAVORITES, [])));
   // 修改前重新读存储里的最新值（别的窗口可能刚改过）。
   const fresh = () => ((cache = null), all());
-  function write(list) {
+  function write(list: FavoritePlaylist[]): void {
     put(FAVORITES, list);
     cache = null;
     emit('favorites');
   }
-  ctx.on('storage', (key) => {
+  ctx.on('storage', (key: string) => {
     if (key !== FAVORITES) return;
     cache = null;
     emit('favorites');
@@ -59,8 +82,8 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
     const ok = oks(items());
     return items().filter((_, k) => ok[k]);
   };
-  const runsOf = (list) => favoriteRuns(list.map((e) => ({ book: e.book.id, page: e.name })));
-  function nameFor(list, taken) {
+  const runsOf = (list: QueueEntry[]) => favoriteRuns(list.map((e) => ({ book: e.book.id, page: e.name })));
+  function nameFor(list: QueueEntry[], taken: FavoritePlaylist[]): string {
     const books = [...new Set(list.map((e) => e.book))],
       first = ctx.title(books[0]),
       base = books.length > 1 ? fmt('qFavBooks', { s: first, n: books.length }) : first;
@@ -69,7 +92,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
       taken.map((f) => f.name),
     );
   }
-  const api = {
+  const api: QueueFavoritesApi = {
     list: () => all().map((f) => ({ id: f.id, name: f.name, count: favoriteCount(f) })),
     defaultName() {
       const list = saveable();
@@ -91,7 +114,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
     load(id) {
       const f = all().find((x) => x.id === id);
       if (!f) return false;
-      const found = [];
+      const found: QueueEntry[] = [];
       for (const x of favoriteItems(f)) {
         const book = ctx.books.get(x.book);
         if (!book || ctx.expired(book)) continue;
@@ -134,7 +157,7 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
         f = stored.find((x) => x.id === id);
       if (!f || !list.length) return false;
       f.runs = runsOf(list);
-      cur = { id, base: items() };
+      cur = { id: f.id, base: items() };
       write(stored);
       return true;
     },
@@ -146,13 +169,14 @@ export function favorites(ctx, { items, replace, indexOf, playable, oks, go, emi
       return true;
     },
     current() {
-      if (!cur) return null;
-      const f = all().find((x) => x.id === cur.id);
+      const c = cur;
+      if (!c) return null;
+      const f = all().find((x) => x.id === c.id);
       if (!f) {
         cur = null;
         return null;
       }
-      return { id: f.id, name: f.name, modified: !same(items(), cur.base) };
+      return { id: f.id, name: f.name, modified: !same(items(), c.base) };
     },
   };
   return {
