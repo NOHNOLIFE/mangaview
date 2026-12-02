@@ -2,7 +2,7 @@
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
 import type { Book, Page, PageKind, ReadingAnchor, ThumbRecord } from '../types/model.ts';
-import type { KeyHandler, Todo } from '../types/runtime.ts';
+import type { KeyHandler } from '../types/runtime.ts';
 import type { LoopMode, PlayMode, TileMode } from '../types/prefs.ts';
 
 export interface CropRect {
@@ -311,6 +311,27 @@ export interface NavApi {
   note(auto?: boolean): void;
 }
 
+/** 总控栏（reader/controlbar.ts）。 */
+export interface ControlBarApi {
+  show(on?: boolean): void;
+  fileRow: HTMLDivElement;
+  showing(): boolean;
+  pinned(): boolean;
+  pin(on: boolean): void;
+}
+/** 文件栏的媒体功能面板（media/mediapanel.ts，经 reader/filebar.ts 挂在 ctx.fileBar.panel）。 */
+export interface FileBarPanel {
+  pop: HTMLDivElement;
+  attach(el: HTMLElement, trigger: 'play' | 'time'): void;
+  show(el?: HTMLElement): void;
+  hide(): void;
+  open(): boolean;
+  sync(force?: boolean): void;
+}
+export interface FileBarApi {
+  panel: FileBarPanel;
+}
+
 export interface ReaderCtx {
   // ---- reader/session.ts
   readonly current: Book | null;
@@ -335,9 +356,9 @@ export interface ReaderCtx {
   /** 单文件模式（reader/single.ts）。 */
   single: SingleApi;
   /** 总控栏（reader/controlbar.ts）。 */
-  controlBar: { show(on?: boolean): void; fileRow: Todo; showing: Todo; pinned(): boolean; pin: Todo };
+  controlBar: ControlBarApi;
   /** 媒体功能面板（reader/filebar.ts）。 */
-  fileBar: { panel: Todo };
+  fileBar: FileBarApi;
   /** 折叠规则（reader/fold.ts）。 */
   fold: FoldApi;
   /** 取帧显示（reader/frames.ts）。 */
@@ -349,4 +370,3 @@ export interface ReaderCtx {
   /** 全屏缩略图 / 全屏书签界面（reader/overview.ts）。 */
   overview: { thumbs: OverviewSheet; shelfmarks: OverviewSheet };
 }
-// 待 P3（reader2 组）填充：controlBar、fileBar、frames、overview、makeThumb 里的 Todo 占位签名。

@@ -1,7 +1,9 @@
-// @ts-nocheck
 // 阅读区外壳的状态显示：书名、页码与进度（toolsState / updateProgress），文件夹找不到、句柄失效的提示条（accessState），
 // 静态文案的本地化与切换界面语言（localize / setLang）。
 // 没有内容的虚拟书显示空状态与「标记范围」的用法提示（virtualEmpty）。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book } from '../types/model.ts';
+import type { Lang } from '../types/prefs.ts';
 import { extend, detect, languageList } from '../core/lang.ts';
 import { t, fmt, title, lang, langPref, setLangValue } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
@@ -11,12 +13,43 @@ import { isDead } from '../core/handles.ts';
 import { isLoose } from '../core/sources.ts';
 import { isVirtual } from '../core/virtual.ts';
 import { handlesOf } from '../core/status.ts';
-import { $, make, localizeTree } from '../ui/dom.ts';
-import { banner } from '../ui/banner.ts';
+import { $, make as rawMake, localizeTree } from '../ui/dom.ts';
+import { banner as rawBanner } from '../ui/banner.ts';
 import { current, view } from './session.ts';
 import { pinned, preview } from './panel.ts';
 import { sortOptions, showSortChoices } from './sort.ts';
 import { atEnd } from './nav.ts';
+
+interface BannerAction {
+  key: string;
+  tip?: string;
+  icon?: string;
+  iconOnly?: boolean;
+  primary?: boolean;
+  act?: string;
+  run?: (btn: HTMLButtonElement) => void;
+}
+interface BannerOptions {
+  id: string;
+  icon: string;
+  text: string;
+  tone?: string;
+  popover?: boolean;
+  hidden?: boolean;
+  role?: string | null;
+  actions?: BannerAction[];
+}
+interface BannerHandle {
+  el: HTMLDivElement;
+  text: HTMLSpanElement;
+  buttons: Record<string, HTMLButtonElement>;
+  show(): void;
+}
+const make = rawMake as unknown as Ctx['make'];
+const banner = rawBanner as unknown as (opts: BannerOptions) => BannerHandle;
+const byId = <T extends Element = HTMLElement>(id: string) => $(id) as unknown as T;
+const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const cur = () => current as Book | null;
 
 extend({
   staleWhy: [
@@ -46,7 +79,7 @@ extend({
     '범위 표시: 두 곳에서 각각 Shift+F(또는 Shift+Enter)를 길게 누르면 그 사이의 내용이 가상 책에 추가됩니다.',
   ],
 });
-let ctx, hudTimer;
+let ctx: Ctx, hudTimer: ReturnType<typeof setTimeout> | undefined;
 // 文件夹找不到、句柄失效的提示条：按钮的动作由 actions.ts 按 data-act 委托（授权 / 定位原文件 / 打开书架）。
 const access = banner({
   id: 'access',
@@ -62,64 +95,66 @@ const access = banner({
 });
 // 启动时的句柄探测完成后才记下浏览器版本（accessState）。
 let probed = false;
-export function markProbed() {
+export function markProbed(): void {
   probed = true;
 }
-export function localize() {
+export function localize(): void {
   document.documentElement.lang = lang;
   localizeTree();
   queueMicrotask(() => accessState());
 }
-export function toolsState() {
-  $('bookTitle').textContent = $('bookTitle').title = $('barTitle').title = current ? title(current) : 'MangaView';
-  $('empty').hidden = !!current;
-  $('hud').hidden = !current;
-  for (const key of ['fit', 'preview']) document.querySelector(`#bar [data-act="${key}"]`).disabled = !current;
-  document.querySelector('[data-act="fit"]').setAttribute('aria-pressed', String(view.fit));
+export function toolsState(): void {
+  const book = cur();
+  byId('bookTitle').textContent = byId('bookTitle').title = byId('barTitle').title = book ? title(book) : 'MangaView';
+  byId('empty').hidden = !!book;
+  byId('hud').hidden = !book;
+  for (const key of ['fit', 'preview']) q<HTMLButtonElement>(`#bar [data-act="${key}"]`).disabled = !book;
+  q('[data-act="fit"]').setAttribute('aria-pressed', String(view.fit));
   preview(pinned);
   updateProgress();
 }
 // 页码、进度环和工具栏进度条；flash 表示由滚动触发，短暂显示页码浮标。
 // 每次滚动都会调用：值没变就不写（同值的写入也会让样式失效）。
-const shown = {};
-function paint(key, value, write) {
+const shown: Record<string, unknown> = {};
+function paint<T>(key: string, value: T, write: (v: T) => void): void {
   if (shown[key] === value) return;
   shown[key] = value;
   write(value);
 }
-export function updateProgress(flash = false) {
-  const pos = current && view.position(),
+export function updateProgress(flash = false): void {
+  const book = cur();
+  const pos = book ? (view.position() as { i: number; n: number; ratio: number } | null) : null,
     ratio = pos ? pos.ratio : 0,
     d = pos ? String(pos.n).length : 0;
   // 名称区：当前页 / 总页数 · 进度（已到书尾时是 n / n）；按总页数的位数预留宽度，滚动中位数变化不推动书名。
   const meta = pos
     ? `${atEnd() ? pos.n : pos.i + 1} / ${pos.n} · ${Math.round(ratio * 100)}%`
-    : current
-      ? `${current.pages.length} ${t('pages')}`
+    : book
+      ? `${book.pages.length} ${t('pages')}`
       : '';
-  paint('meta', meta, (v) => ($('bookMeta').textContent = v));
-  paint('room', pos ? `${'0'.repeat(d)} / ${'0'.repeat(d)} · 100%` : '', (v) => ($('bookMeta').dataset.room = v));
-  paint('page', pos ? `${pos.i + 1} / ${pos.n}` : '', (v) => ($('pageNum').textContent = v));
-  paint('empty', !!current && isVirtual(current) && !current.pages.length, (v) => {
+  paint('meta', meta, (v) => (byId('bookMeta').textContent = v));
+  paint('room', pos ? `${'0'.repeat(d)} / ${'0'.repeat(d)} · 100%` : '', (v) => (byId('bookMeta').dataset.room = v));
+  paint('page', pos ? `${pos.i + 1} / ${pos.n}` : '', (v) => (byId('pageNum').textContent = v));
+  paint('empty', !!book && isVirtual(book) && !book.pages.length, (v) => {
     const el = $('virtualEmpty');
     if (el) el.hidden = !v;
   });
-  paint('bar', ratio, (v) => ($('barProgress').style.transform = `scaleX(${v})`));
-  paint('ring', ratio, (v) => ($('ring').style.strokeDashoffset = String(100 - v * 100)));
+  paint('bar', ratio, (v) => (byId('barProgress').style.transform = `scaleX(${v})`));
+  paint('ring', ratio, (v) => (byId<SVGElement>('ring').style.strokeDashoffset = String(100 - v * 100)));
   if (flash && pos) {
-    $('hud').classList.add('show');
+    byId('hud').classList.add('show');
     clearTimeout(hudTimer);
-    hudTimer = setTimeout(() => $('hud').classList.remove('show'), 1400);
+    hudTimer = setTimeout(() => byId('hud').classList.remove('show'), 1400);
   }
 }
 // 浏览器作废的句柄数（文件夹逐个计，散图图集算一个）。大量失效通常是浏览器更新所致：提示条说明原因并直接给出恢复入口。
 const browserVer = () => /(?:Chrome|Firefox|Version)\/(\d+)/.exec(navigator.userAgent)?.[1] ?? '';
-export const staleCount = () =>
+export const staleCount = (): number =>
   new Set(handlesOf([...books.values()]).filter(isDead)).size +
   [...books.values()].filter((b) => isLoose(b) && b.pages.some((p) => isDead(p.handle))).length;
-export function accessState(show) {
+export function accessState(show?: boolean): void {
   const n = staleCount(),
-    was = get('ua'),
+    was = get('ua', ''),
     now = browserVer(),
     bar = access.el;
   if (probed && !n && now) put('ua', now); // 记下句柄完好时的浏览器版本，失效时用来说明是哪次更新之后出的问题
@@ -129,25 +164,26 @@ export function accessState(show) {
       ? fmt('stale', { n, why: fmt('staleWhy', { a: was, b: now }) })
       : fmt('stale', { n, why: '' })
     : t('missing');
-  access.buttons.allow.lastChild.textContent = t(n ? 'restoreAll' : 'allow');
+  if (access.buttons.allow.lastChild) access.buttons.allow.lastChild.textContent = t(n ? 'restoreAll' : 'allow');
   if (show && n) bar.hidden = false;
   else if (show === false && !n && bar.classList.contains('wasStale')) bar.hidden = true;
   bar.classList.toggle('wasStale', !!n);
 }
-function relocalize() {
+function relocalize(): void {
   localize();
   toolsState();
   if (sortOptions.open) showSortChoices();
   ctx.redrawShelf();
   emit('lang', lang);
 }
-function setLang(code) {
-  put('lang', code || null);
+function setLang(value: unknown): void {
+  const code = (value || null) as Lang | null;
+  put('lang', code);
   setLangValue(code || detect(navigator.languages || [navigator.language]));
   relocalize();
 }
 // 没有内容的虚拟书：阅读区显示空状态与「标记范围」的用法提示（updateProgress 按当前书显示 / 隐藏）。
-function virtualEmpty() {
+function virtualEmpty(): void {
   const box = make('section'),
     title = make('h2'),
     hint = make('p');
@@ -158,9 +194,9 @@ function virtualEmpty() {
   title.textContent = t('virtualEmptyTitle');
   hint.textContent = t('virtualEmptyHint');
   box.append(title, hint);
-  $('empty').after(box);
+  byId('empty').after(box);
 }
-export function install(c) {
+export function install(c: Ctx): void {
   ctx = c;
   virtualEmpty();
   prefs.sync('lang', (code) => {

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 总控栏：底部的操作栏。鼠标贴近底缘稍作停留即弹出、移开后收起（设置里可关闭底缘弹出），按 T 与顶部工具栏一起显示 / 收起。
 // 与顶部工具栏同高、同宽、同样式（limits.ts 的 BAR_H，样式在 controlbar.css）：固定两行，每行 44px，任何宽度、任何文件类型下高度都不变，内容不换行。
 // 靠窗口边缘的一行是功能按钮，靠正文的一行是信息，所以这里上面是文件行、下面是控制行：
@@ -22,8 +21,13 @@
 // 书名与阅读进度在顶部工具栏的书名行（toolbar.ts）。
 // 上一本 / 下一本不设 title：悬停或键盘聚焦弹出书详情框（ctx.bookPeek）显示此刻会切到的那本，筛选生效时带说明 cbScoped（aria-label 保留）。
 // 状态在 ctx.transport（transport.ts）；禁用规则在 core/control.ts（变暗禁用，不隐藏、不移动）。位置稳定：速率的数字宽度固定（一位小数），按钮禁用只变暗。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book } from '../types/model.ts';
+import type { LoopMode, PlayMode, SyncPrefKey } from '../types/prefs.ts';
+import type { ControlButtonId, RowPlan } from '../core/control.ts';
+import type { DialHandle } from './controlbar-dial.ts';
 import { extend } from '../core/lang.ts';
-import { toggle } from '../panels/settings.ts';
+import { toggle as rawToggle } from '../panels/settings.ts';
 import {
   RATES,
   RATE_STEP,
@@ -38,15 +42,71 @@ import {
   ROW,
   rowPlan,
 } from '../core/control.ts';
-import { make, icon, setIcon, setLabel, openDialog, say } from '../ui/dom.ts';
+import { make as rawMake, icon, setIcon, setLabel, openDialog, say } from '../ui/dom.ts';
 import { DWELL, LEAVE } from './toolbar.ts';
-import { edgeReveal, leaveWatch, atEdge } from './edge.ts';
+import { edgeReveal as rawEdgeReveal, leaveWatch as rawLeaveWatch, atEdge as rawAtEdge } from './edge.ts';
 import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './nav.ts';
 import { morePop } from '../ui/hoverpop.ts';
-import { cycle } from '../ui/cycle.ts';
+import { cycle as rawCycle } from '../ui/cycle.ts';
 import { dial } from './controlbar-dial.ts';
 import { BAR_H } from './limits.ts';
-import { neighbor } from './session.ts';
+import { neighbor as rawNeighbor } from './session.ts';
+
+interface CycleHandle {
+  button: HTMLButtonElement;
+  pop: HTMLDivElement;
+  sync(): void;
+  hide(): void;
+}
+type LabelSource = string | (() => string);
+interface ControlButton extends HTMLButtonElement {
+  label?: LabelSource;
+}
+const make = rawMake as unknown as Ctx['make'];
+const toggle = rawToggle as unknown as (
+  ctx: Ctx,
+  opt: {
+    id: SyncPrefKey;
+    group: string;
+    label: string;
+    hint?: string;
+    def?: boolean;
+    apply?: (on: boolean) => void;
+  },
+) => void;
+const cycle = rawCycle as unknown as <T extends string>(opt: {
+  id: string;
+  states: { value: T; icon: string }[];
+  get(): T;
+  set(v: T): void;
+  label(v: T): string;
+  cls?: string;
+  popCls?: string;
+}) => CycleHandle;
+const edgeReveal = rawEdgeReveal as unknown as (
+  ctx: Ctx,
+  opts: {
+    side: 'top' | 'bottom' | 'left' | 'right';
+    inset?: (() => number) | null;
+    dwell: number;
+    allow(): boolean;
+    near?: ((e: PointerEvent) => boolean) | null;
+    open(): void;
+  },
+) => { cancel(): void };
+const leaveWatch = rawLeaveWatch as unknown as (opts: {
+  leave: number;
+  inside(e: PointerEvent): boolean;
+  idle(): boolean;
+  close(): void;
+}) => { stay(): void; watch(e: PointerEvent): void };
+const atEdge = rawAtEdge as unknown as (
+  side: 'top' | 'bottom' | 'left' | 'right',
+  e: PointerEvent,
+  inset?: number,
+  box?: DOMRect | null,
+) => boolean;
+const neighbor = rawNeighbor as unknown as (d: number) => Book | null;
 
 extend({
   tbEdgeBottom: [
@@ -77,12 +137,12 @@ extend({
   toEnd: ['Jump to end', '滚到底部', '末尾へ', '맨 아래로'],
 });
 
-const MODE_ICON = { comic: 'mode-comic', mixed: 'mode-mixed', media: 'mode-media' },
-  MODE_LABEL = { comic: 'cbComic', mixed: 'cbMixed', media: 'cbMedia' },
-  LOOP_ICON = { file: 'loop-file', book: 'loop-book', books: 'loop-books' },
-  LOOP_LABEL = { file: 'cbLoopFile', book: 'cbLoopBook', books: 'cbLoopBooks' };
+const MODE_ICON: Record<PlayMode, string> = { comic: 'mode-comic', mixed: 'mode-mixed', media: 'mode-media' },
+  MODE_LABEL: Record<PlayMode, string> = { comic: 'cbComic', mixed: 'cbMixed', media: 'cbMedia' },
+  LOOP_ICON: Record<LoopMode, string> = { file: 'loop-file', book: 'loop-book', books: 'loop-books' },
+  LOOP_LABEL: Record<LoopMode, string> = { file: 'cbLoopFile', book: 'cbLoopBook', books: 'cbLoopBooks' };
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const { main, t, fmt } = ctx;
   const T = () => ctx.transport;
 
@@ -96,9 +156,15 @@ export function install(ctx) {
   const row = make('div', 'cb-row');
   bar.append(fileRow, row);
   // 图标按钮：文字只在 title 与 aria-label（label 为文案 key 或返回文字的函数）。
-  const btns = {};
-  function btn(id, name, label, action, cls = '') {
-    const b = make('button', 'cb-btn ' + cls);
+  const btns: Record<string, ControlButton> = {};
+  function btn(
+    id: string,
+    name: string,
+    label: LabelSource,
+    action: ((e: MouseEvent) => void) | null,
+    cls = '',
+  ): ControlButton {
+    const b: ControlButton = make('button', 'cb-btn ' + cls);
     b.dataset.id = id;
     b.append(icon(name));
     b.label = label;
@@ -106,11 +172,12 @@ export function install(ctx) {
     btns[id] = b;
     return b;
   }
-  const labelOf = (b) => (typeof b.label === 'function' ? b.label() : t(b.label));
-  const pressed = (b, on) => b.setAttribute('aria-pressed', String(!!on));
+  const labelOf = (b: ControlButton): string =>
+    typeof b.label === 'function' ? b.label() : b.label ? t(b.label) : '';
+  const pressed = (b: HTMLElement, on: boolean): void => b.setAttribute('aria-pressed', String(!!on));
   // 「⋯」弹出层：窄窗口时收进来的次要按钮。悬停或键盘聚焦即在「⋯」正上方弹出，点了里面的按钮即收起
   // （速率按钮除外：它的小面板在弹出层上方接着用，与「⋯」嵌套显示）。
-  const dials = [];
+  const dials: DialHandle[] = [];
   const moreB = btn('more', 'more', 'more', null, 'cb-more'),
     morePopEl = make('div', 'cb-pop cb-more-pop'),
     moreH = morePop(moreB, morePopEl);
@@ -148,7 +215,7 @@ export function install(ctx) {
   btns.scrollRate = scrollDial.button;
 
   // 滚动模式、循环是轮换按钮（ui/cycle.ts：一个按钮显示当前状态，点击轮换，悬停 / 聚焦弹出全部状态直接选，方向键左右逐个切换）。
-  const cycles = [];
+  const cycles: CycleHandle[] = [];
   const modeCycle = cycle({
     id: 'mode',
     states: MODES.map((m) => ({ value: m, icon: MODE_ICON[m] })),
@@ -198,12 +265,15 @@ export function install(ctx) {
 
   // ---- 排布：按 core/control.ts 的 rowPlan 把按钮（连同它的小面板）、「⋯」放进控制行的四组与「⋯」弹出层。
   // 控制行是三列的网格：左半边 | 主按钮 | 右半边（两半边等宽，主按钮因此在正中，样式见 controlbar.css）。
-  const popOf = {
+  const popOf: Partial<Record<ControlButtonId, HTMLElement>> = {
     scrollRate: scrollDial.pop,
     mode: modeCycle.pop,
     loop: loopCycle.pop,
   };
-  const nodesOf = (id) => [btns[id], ...(popOf[id] ? [popOf[id]] : [])];
+  const nodesOf = (id: ControlButtonId): HTMLElement[] => {
+    const pop = popOf[id];
+    return pop ? [btns[id], pop] : [btns[id]];
+  };
   const sideL = make('div', 'cb-side cb-side-l'),
     sideR = make('div', 'cb-side cb-side-r'),
     gLeft = make('div', 'cb-tools cb-far'), // 上一本、书首、书尾、下一本（靠左）
@@ -213,18 +283,18 @@ export function install(ctx) {
   sideL.append(gLeft, gMidL);
   sideR.append(gMidR, gEdge);
   row.append(sideL, play, sideR);
-  let placed = null;
+  let placed: string | null = null;
   function hidePops() {
     for (const d of dials) d.hide();
     moreH.hide();
     for (const x of cycles) x.hide();
   }
-  function place(plan) {
+  function place(plan: RowPlan) {
     const key = [...plan.hidden].join();
     if (key === placed) return;
     placed = key;
     hidePops();
-    const shown = (ids) => ids.filter((id) => !plan.hidden.has(id)).flatMap(nodesOf);
+    const shown = (ids: readonly ControlButtonId[]) => ids.filter((id) => !plan.hidden.has(id)).flatMap(nodesOf);
     moreB.hidden = !plan.more;
     gLeft.replaceChildren(...shown(ROW.left));
     gMidL.replaceChildren(...shown(ROW.midLeft));
@@ -238,11 +308,11 @@ export function install(ctx) {
 
   // ---- 状态显示
   const showing = () => ctx.showing(bar);
-  const others = () => !!ctx.current && ctx.readingList(ctx.current).some((b) => b !== ctx.current);
+  const others = () => !!ctx.current && ctx.readingList().some((b) => b !== ctx.current);
   function texts() {
     bar.setAttribute('aria-label', t('controlBar'));
     for (const b of Object.values(btns)) if (b.label && !b.classList.contains('cb-book')) setLabel(b, labelOf(b));
-    for (const b of [prevBook, nextBook]) b.setAttribute('aria-label', t(b.label)); // 上一本 / 下一本不设 title：悬停提示是书详情框（见下）
+    for (const b of [prevBook, nextBook]) b.setAttribute('aria-label', labelOf(b)); // 上一本 / 下一本不设 title：悬停提示是书详情框（见下）
   }
   function syncBooks() {
     const o = others(),
@@ -251,7 +321,7 @@ export function install(ctx) {
       b.disabled = !o;
       b.classList.toggle('scoped', scoped);
       b.removeAttribute('title');
-      b.setAttribute('aria-label', t(b.label) + (scoped ? ' · ' + t('cbScoped') : ''));
+      b.setAttribute('aria-label', labelOf(b) + (scoped ? ' · ' + t('cbScoped') : ''));
     }
   }
   // 上一本 / 下一本的悬停 / 键盘聚焦提示：书详情框（ctx.bookPeek，shelf/bookpeek.ts；reader/ 不引用 shelf/，经 ctx，第一次需要时才接上）。
@@ -260,8 +330,8 @@ export function install(ctx) {
   function wirePeek() {
     if (peeking || !ctx.bookPeek) return;
     peeking = true;
-    ctx.bookPeek.attach(bar, (target) => {
-      const el = target.closest?.('.cb-book');
+    ctx.bookPeek.attach(bar, (target: EventTarget | null) => {
+      const el = target instanceof Element ? target.closest('.cb-book') : null;
       if (!el || !bar.contains(el)) return null;
       const book = neighbor(el === prevBook ? -1 : 1);
       return book ? { el, book, note: ctx.filtering() ? t('cbScoped') : '', over: bar } : null;
@@ -304,12 +374,15 @@ export function install(ctx) {
     auto = false; // 由底缘弹出（或指针进过栏）：指针离开后自动收起；按 T 打开的不随指针移动收起
   const leaving = leaveWatch({
     leave: LEAVE,
-    inside: (e) => bar.contains(e.target) || nearBottom(e) || !!e.target.closest?.('.mv-subs-pop'), // 字幕菜单（媒体面板里点开的，在 body 上）算在栏里
+    inside: (e) =>
+      (e.target instanceof Node && bar.contains(e.target)) ||
+      nearBottom(e) ||
+      (e.target instanceof Element && !!e.target.closest('.mv-subs-pop')), // 字幕菜单（媒体面板里点开的，在 body 上）算在栏里
     idle: () => !bar.matches(':hover') && !bar.querySelector(':focus-visible'),
     close: () => show(false),
   });
   const { stay } = leaving;
-  function show(on, edge = false) {
+  function show(on: boolean, edge = false) {
     stay();
     if (!on && docked()) return; // 固定时常显
     if (on) auto = edge && !docked();
@@ -326,16 +399,21 @@ export function install(ctx) {
     }
   }
   // 指针在浮出的侧栏（缩略图栏、书架书签栏）上时不算：否则总控栏盖住侧栏底部的格子（同工具栏的 overSide）。
-  const nearBottom = (e) => {
+  const nearBottom = (e: PointerEvent): boolean => {
     if (!atEdge('bottom', e)) return false;
     const r = main.getBoundingClientRect();
-    return e.clientX >= r.left && e.clientX <= r.right && !e.target?.closest?.('#panel, #shelfmarks');
+    return (
+      e.clientX >= r.left &&
+      e.clientX <= r.right &&
+      !(e.target instanceof Element && e.target.closest('#panel, #shelfmarks'))
+    );
   };
   ctx.view.onScroll(() => showing() && syncScroll());
   new ResizeObserver(() => showing() && fit()).observe(row); // 窗口缩放、侧栏停靠时阅读区宽度变化
   // 按钮不留焦点，F / Enter / 空格继续作用于正文；速率小面板里的滑杆、键盘操作的小面板除外。
   bar.addEventListener('click', (e) => {
-    if (e.target.closest('.dial-pop') || (e.detail === 0 && e.target.closest('.hover-pop'))) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('.dial-pop') || (e.detail === 0 && target?.closest('.hover-pop'))) return;
     main.focus();
   });
   ctx.on('select', () => {
@@ -361,7 +439,7 @@ export function install(ctx) {
   });
   document.addEventListener('pointermove', (e) => {
     if (!showing() || e.pointerType !== 'mouse' || docked()) return;
-    if (bar.contains(e.target)) auto = true;
+    if (e.target instanceof Node && bar.contains(e.target)) auto = true;
     if (auto) leaving.watch(e);
   });
   // ---- 固定：停靠在阅读区底部常显（仍是两行），阅读区让出它的高度（--cbpin = BAR_H）。
@@ -383,7 +461,7 @@ export function install(ctx) {
       show(false);
     }
   }
-  function pin(on) {
+  function pin(on: boolean) {
     on = !!on;
     if (on === pinned) return;
     pinned = on;

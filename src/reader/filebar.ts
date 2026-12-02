@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 文件行：总控栏上面的一行（行容器是 ctx.controlBar.fileRow，即 #filebar，高度恒为一行 44px，与总控栏一起弹出 / 收起、同宽），作用于当前文件
 // （ctx.media.target()：有当前曲目时就是它——播放或暂停、在不在视窗里、在不在本书都一样；没有当前曲目时是阅读焦点所在的页，
 // 规则见 core/selection.ts fileTarget；长按 A / D 作用于同一个对象；空格作用于阅读焦点，见 spaceAction）。行里显示什么由文件类型决定（core/filebar.ts rowOf）：
@@ -16,25 +15,66 @@
 // 只在总控栏显示时更新：显示时取一次，之后随 'media' 事件（'current' 当前文件变了、'state' 播放 / 暂停、'time' 时间、'merge' 合并段变了）更新；
 // 收起后不做任何工作（面板自己只在开着时更新）。
 // ctx.fileBar = { panel }：媒体功能面板（open() 是否开着、show(触发处元素)、hide()），测试与别的模块用。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, Page, PageKind } from '../types/model.ts';
+import type { FileBarPanel } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { rowOf, buttonsOf, timeFits } from '../core/filebar.ts';
-import { make, icon, setIcon, setLabel } from '../ui/dom.ts';
-import { trackBar } from '../media/trackbar.ts';
-import { mediaPanel } from '../media/mediapanel.ts';
+import { make as rawMake, icon, setIcon, setLabel } from '../ui/dom.ts';
+import { trackBar as rawTrackBar } from '../media/trackbar.ts';
+import { mediaPanel as rawMediaPanel } from '../media/mediapanel.ts';
+
+interface FileTarget {
+  book: Book;
+  page: Page;
+  kind: PageKind;
+  player: { state?: string } | null;
+}
+interface TrackBarOptions {
+  names: { head: string; name: string; tools: string; line: string; play: string; time: string };
+  button(id: string, name: string, label: string, action: () => void): HTMLButtonElement;
+  target(): FileTarget | null;
+  live?: () => boolean;
+  press(f: FileTarget): unknown;
+  playable?: (f: FileTarget | null) => boolean;
+  hud?: unknown;
+  after?: (() => void) | null;
+}
+interface TrackBarHandle {
+  head: HTMLDivElement;
+  name: HTMLDivElement;
+  tools: HTMLDivElement;
+  line: HTMLDivElement;
+  play: HTMLButtonElement;
+  time: { box: HTMLElement };
+  setTools(nodes: HTMLElement[], opts?: { origin?: 'mark' | 'end' }): void;
+  refresh(): boolean;
+  states(): void;
+  progress(): boolean;
+  marks(book?: Book | null): void;
+  lang(): void;
+  file(): FileTarget | null;
+}
+type MediaWithPress = Ctx['media'] & {
+  press(player: unknown, source: string): void;
+};
+const make = rawMake as unknown as Ctx['make'];
+const trackBar = rawTrackBar as unknown as (ctx: Ctx, opts: TrackBarOptions) => TrackBarHandle;
+const mediaPanel = rawMediaPanel as unknown as (ctx: Ctx, opts: { host: HTMLElement }) => FileBarPanel;
 
 extend({
   fbBar: ['File bar', '文件栏', 'ファイルバー', '파일 바'],
 });
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const row = ctx.controlBar.fileRow;
   if (!row) return;
   const { t } = ctx;
-  const M = () => ctx.media;
+  const M = () => ctx.media as MediaWithPress | undefined;
   const showing = () => ctx.controlBar.showing();
 
   // ---- DOM
-  function btn(cls, name, action) {
+  function btn(cls: string, name: string, action?: () => void): HTMLButtonElement {
     const b = make('button', 'cb-btn ' + cls);
     b.append(icon(name));
     if (action) b.addEventListener('click', action);
@@ -50,10 +90,10 @@ export function install(ctx) {
       play: 'fb-play',
       time: 'fb-time',
     },
-    button: (id, name, label, action) => btn(id === 'play' ? 'cb-round media' : 'fb-x', name, action),
-    target: () => M()?.target() ?? null,
+    button: (id, name, _label, action) => btn(id === 'play' ? 'cb-round media' : 'fb-x', name, action),
+    target: () => (M()?.target() as FileTarget | null) ?? null,
     live: showing,
-    press: (f) => f.player && M().press(f.player, 'bar'),
+    press: (f) => f.player && M()?.press(f.player, 'bar'),
     after: () => later(),
   });
   const { head, line, time } = bar;
@@ -112,7 +152,7 @@ export function install(ctx) {
         if (showing()) refresh();
       });
   }
-  ctx.on('controlbar', (on) => {
+  ctx.on('controlbar', (on: boolean, _reason?: 'pin') => {
     if (on) refresh();
     else panel.hide();
   });
@@ -134,7 +174,7 @@ export function install(ctx) {
       bar.progress();
     } else refresh();
   });
-  const redraw = (book) => showing() && bar.marks(book);
+  const redraw = (book: Book) => showing() && bar.marks(book);
   ctx.on('marks', (book) => {
     if (!showing()) return;
     redraw(book);

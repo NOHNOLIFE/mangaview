@@ -1,12 +1,49 @@
-// @ts-nocheck
 // 右侧缩略图栏的开合：常驻停靠 / 浮动弹出（preview），右缘呼出与移开收起，拖动调宽。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book } from '../types/model.ts';
+import type { SyncPrefKey } from '../types/prefs.ts';
 import { get, put } from '../core/prefs.ts';
 import { $, fade, showing, openDialog } from '../ui/dom.ts';
 import { current } from './session.ts';
 import { SIDE_MIN } from '../core/tilegrid.ts';
-import { edgeReveal, atEdge } from './edge.ts';
-import { toggle } from '../panels/settings.ts';
+import { edgeReveal as rawEdgeReveal, atEdge as rawAtEdge } from './edge.ts';
+import { toggle as rawToggle } from '../panels/settings.ts';
 import { extend } from '../core/lang.ts';
+
+interface FadeElement extends HTMLElement {
+  fadeTimer?: ReturnType<typeof setTimeout>;
+}
+const byId = <T extends HTMLElement = FadeElement>(id: string) => $(id) as T;
+const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const cur = () => current as Book | null;
+const toggle = rawToggle as unknown as (
+  ctx: Ctx,
+  opt: {
+    id: SyncPrefKey;
+    group: string;
+    label: string;
+    hint?: string;
+    def?: boolean;
+    apply?: (on: boolean) => void;
+  },
+) => void;
+const edgeReveal = rawEdgeReveal as unknown as (
+  ctx: Ctx,
+  opts: {
+    side: 'top' | 'bottom' | 'left' | 'right';
+    inset?: (() => number) | null;
+    dwell: number;
+    allow(): boolean;
+    near?: ((e: PointerEvent) => boolean) | null;
+    open(): void;
+  },
+) => { cancel(): void };
+const atEdge = rawAtEdge as unknown as (
+  side: 'top' | 'bottom' | 'left' | 'right',
+  e: PointerEvent,
+  inset?: number,
+  box?: DOMRect | null,
+) => boolean;
 
 extend({
   edgeRight: [
@@ -16,24 +53,25 @@ extend({
     '오른쪽 가장자리에서 미리보기 표시',
   ],
 });
-let ctx;
+let ctx: Ctx;
 export let pinned = false;
 // 临时弹出时浮在正文上方；常驻时停靠在右侧，正文让出宽度，不被遮挡。
-export function preview(open) {
-  const panel = $('panel'),
+export function preview(open: boolean): void {
+  const panel = byId('panel'),
+    book = cur(),
     floating = !document.body.classList.contains('docked');
-  if (open && current) fade(panel, true);
-  else if (floating && current) fade(panel, false);
+  if (open && book) fade(panel, true);
+  else if (floating && book) fade(panel, false);
   else {
     clearTimeout(panel.fadeTimer);
     panel.classList.remove('leaving');
     panel.hidden = true;
   }
-  document.body.classList.toggle('docked', pinned && !!current);
-  document.querySelector('[data-act="preview"][aria-pressed]').setAttribute('aria-pressed', String(pinned));
+  document.body.classList.toggle('docked', pinned && !!book);
+  q('[data-act="preview"][aria-pressed]').setAttribute('aria-pressed', String(pinned));
 }
 // 工具栏的「固定缩略图栏」按钮（ctx.actions.preview）：常驻 / 浮动切换，记住选择。
-export function togglePinned() {
+export function togglePinned(): void {
   pinned = !pinned;
   put('preview', pinned);
   preview(pinned);
@@ -44,13 +82,13 @@ export function togglePinned() {
 // 两侧栏拖宽度的下限是同一个 SIDE_MIN（书架书签栏单列格子的最小宽度，定义在 core/tilegrid.ts）。
 const SIDE_DWELL = 150;
 let resizing = false;
-function setWidth(value) {
+function setWidth(value: number): number {
   const w = Math.max(SIDE_MIN, Math.min(innerWidth * 0.55, value));
   document.documentElement.style.setProperty('--panel', w + 'px');
   return w;
 }
-const grip = $('grip');
-export function install(c) {
+const grip = byId('grip');
+export function install(c: Ctx): void {
   ctx = c;
   toggle(ctx, { id: 'edgeRight', group: 'edge', label: 'edgeRight' });
   ctx.prefs.add('preview', false); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
@@ -59,7 +97,7 @@ export function install(c) {
   edgeReveal(ctx, {
     side: 'right',
     dwell: SIDE_DWELL,
-    allow: () => !!current && !pinned && ctx.get('edgeRight') && !showing($('panel')) && !openDialog(),
+    allow: () => !!cur() && !pinned && ctx.get('edgeRight') && !showing(byId('panel')) && !openDialog(),
     open: () => preview(true),
   });
   document.addEventListener('pointermove', (e) => {
@@ -68,13 +106,13 @@ export function install(c) {
       e.pointerType === 'mouse' &&
       !pinned &&
       !resizing &&
-      showing($('panel')) &&
+      showing(byId('panel')) &&
       !atEdge('right', e) &&
-      !$('panel').contains(e.target)
+      !(e.target instanceof Node && byId('panel').contains(e.target))
     )
       preview(false);
   });
-  $('panel').onpointerleave = () => {
+  byId('panel').onpointerleave = () => {
     if (!pinned && !resizing) preview(false);
   };
   setWidth(get('width'));
@@ -88,13 +126,13 @@ export function install(c) {
   };
   grip.onlostpointercapture = () => {
     resizing = false;
-    put('width', $('panel').offsetWidth);
+    put('width', byId('panel').offsetWidth);
   };
   grip.onkeydown = (e) => {
     if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault();
       e.stopPropagation();
-      put('width', setWidth($('panel').offsetWidth + (e.key === 'ArrowLeft' ? 16 : -16)));
+      put('width', setWidth(byId('panel').offsetWidth + (e.key === 'ArrowLeft' ? 16 : -16)));
     }
   };
 }
