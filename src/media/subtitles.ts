@@ -17,7 +17,7 @@ import type { MediaPlayer, PlayerControl } from './types.ts';
 import { withTimeout } from '../core/async.ts';
 import { extend } from '../core/lang.ts';
 import { fileOf, defaultSub } from '../core/model.ts';
-import { subsOf, subFile } from '../core/sidecars.ts';
+import { subsOf } from '../core/sidecars.ts';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.ts';
 import type { Cue } from '../core/subtitles.ts';
 import { upsertByPage } from './position.ts';
@@ -168,11 +168,12 @@ export function install(ctx: Ctx): void {
       key = p.book.id + '\n' + p.page.name + '\n' + file;
     s.loading = true;
     try {
-      const f = await subFile(p.book, p.page, file),
-        stamp = f.lastModified + ':' + f.size;
+      const f = await ctx.resolver.openText(p.book, p.page, { kind: 'sub', file });
+      if (!f) throw new DOMException('', 'NotFoundError');
+      const stamp = f.stamp;
       let hit = cache.get(key);
       if (hit?.stamp !== stamp) {
-        const text = decodeSubs(await withTimeout(f.arrayBuffer(), READ), ctx.lang, navigator.languages ?? []);
+        const text = decodeSubs(await withTimeout(f.bytes(), READ), ctx.lang, navigator.languages ?? []);
         hit = { stamp, cues: parseSubs(text, file) };
       }
       cache.delete(key);

@@ -1,7 +1,8 @@
 import type { Book, Bookmark, EpochMs, MediaBookmark, Page, PageName } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
+import type { TextResource } from '../types/provider.ts';
 import { extend } from '../core/lang.ts';
-import { pbfFile, hasPbf } from '../core/sidecars.ts';
+import { hasPbf } from '../core/sidecars.ts';
 import { withTimeout, idle } from '../core/async.ts';
 import { nameOf, autoName, nextNumber } from './names.ts';
 
@@ -162,13 +163,13 @@ export function install(ctx: Ctx): void {
       if (book !== ctx.current) await ctx.disk.turn();
       await idle(2000);
       if (!ctx.books.has(book.id) || !(book.pages as Page[]).includes(page) || !hasPbf(page) || ctx.expired(book)) continue;
-      let file: File | null, entries: PbfEntry[];
+      let file: TextResource | null, entries: PbfEntry[];
       try {
-        file = await pbfFile(book, page);
+        file = await ctx.resolver.openText(book, page, { kind: 'pbf' });
         if (!file) continue;
         const was = page.pbf ?? {};
-        if (was.size === file.size && was.mtime === file.lastModified) continue;
-        entries = parsePbf(decodePbf(await withTimeout(file.arrayBuffer(), READ)));
+        if (file.size != null && was.size === file.size && was.mtime === file.lastModified) continue;
+        entries = parsePbf(decodePbf(await withTimeout(file.bytes(), READ)));
       } catch (e) {
         if ((e as { name?: string } | null)?.name === 'TimeoutError') break;
         continue;
