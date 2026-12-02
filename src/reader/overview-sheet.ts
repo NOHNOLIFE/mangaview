@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 全屏总览的面板外壳（全屏缩略图、全屏书架书签共用）：标题行、搜索框与「筛选」（类型开关）、显示模式切换、滚动区、点空白处关闭、开合动画和按键分发。
 // 内容与导航由各自的 hooks 提供（overview-pages.ts、overview-marks.ts）。hooks.hover(node) 可选：给了就在滚动区上挂 pointermove 选中悬停的格子（书签），不给（全屏缩略图）则由内容自己用 hotTracker 委托。
 // hooks.bulk（全屏缩略图）：标题行在显示模式按钮右侧加「批量操作」按钮（s.bulk：{btn, badge, pop, acts, h（morePop 的句柄）}，菜单内容由 overview-pick.ts 画）；
@@ -8,7 +7,40 @@ import { morePop } from '../ui/hoverpop.ts';
 import { openDialog, setLabel } from '../ui/dom.ts';
 import { onClosed } from '../ui/dialog.ts';
 import { kindIcon } from '../core/model.ts';
-const ACTS = {
+import type { PageKind } from '../types/model.ts';
+import type { TileMode } from '../types/prefs.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { OverviewSheet as OverviewSheetShape, SheetBulkHandle as SheetBulkHandleShape } from './types.ts';
+
+// 不用 export type { … }：tests/core/imports.test.mjs 的静态检查只认 export type X = …
+export type OverviewSheet = OverviewSheetShape;
+export type SheetBulkHandle = SheetBulkHandleShape;
+export type SheetMoveAction = 'left' | 'right' | 'up' | 'down' | 'pageUp' | 'pageDown' | 'home' | 'end';
+type SheetAction = SheetMoveAction | 'choose';
+export type SheetViewPref = 'ovPagesView' | 'ovMarksView';
+export interface SheetHooks {
+  find: string;
+  view: SheetViewPref;
+  bulk?: boolean;
+  escape?(e: Event): boolean | void;
+  setup(quiet: boolean): boolean;
+  show(): void;
+  filter(): void;
+  move(act: SheetMoveAction): void;
+  relayout(): void;
+  hover?(node: HTMLElement): void;
+  choose(): void;
+  cleanup(): void;
+}
+export interface SheetKit {
+  sheets: OverviewSheet[];
+  sheet(id: string, keys: readonly string[], bodyClass: string, hooks: SheetHooks): OverviewSheet;
+}
+
+const hit = <T extends Element = HTMLElement>(target: EventTarget | null, sel: string): T | null =>
+  target instanceof Element ? target.closest<T>(sel) : null;
+
+const ACTS: Record<string, SheetAction | undefined> = {
   arrowleft: 'left',
   a: 'left',
   arrowright: 'right',
@@ -24,17 +56,17 @@ const ACTS = {
   ' ': 'choose',
   enter: 'choose',
 };
-const plain = (e) => !e.ctrlKey && !e.metaKey && !e.altKey;
+const plain = (e: KeyboardEvent): boolean => !e.ctrlKey && !e.metaKey && !e.altKey;
 // 类型开关：图标（kindIcon：photo 由 shelf.ts 登记，film / music 由 media.ts 登记）与文案 key。
-const KINDS = ['image', 'video', 'audio'].map((k) => [k, kindIcon(k)]),
-  KIND_LABEL = { image: 'kindImage', video: 'kindVideo', audio: 'kindAudio' };
-export function install(ctx) {
+const KINDS: Array<[PageKind, string]> = (['image', 'video', 'audio'] as const).map((k) => [k, kindIcon(k)]),
+  KIND_LABEL: Record<PageKind, string> = { image: 'kindImage', video: 'kindVideo', audio: 'kindAudio' };
+export function install(ctx: Ctx): SheetKit {
   const { t, make, main } = ctx;
-  const sheets = [];
+  const sheets: OverviewSheet[] = [];
   // 全屏面板外壳：标题行、滚动区、开合动画和按键分发；内容与导航由 hooks 提供。
   // hooks.view：显示模式的偏好键（全图显示 fit / 填充 fill / 瀑布流 masonry，ui/viewmode.ts，各界面各存各的，默认全图显示）；
   // 当前模式记在 dialog 的 data-view 上（overview.css 按它决定图的填充方式）。
-  function sheet(id, keys, bodyClass, hooks) {
+  function sheet(id: string, keys: readonly string[], bodyClass: string, hooks: SheetHooks): OverviewSheet {
     const dialog = make('dialog', 'overview');
     dialog.id = id;
     dialog.setAttribute('aria-labelledby', id + 'Title');
@@ -46,20 +78,20 @@ export function install(ctx) {
       shelfBtn = ctx.iconButton('library', t('ovShelf'), () => ctx.actions.shelf(), 'ov-shelf');
     // 显示模式按钮（轮换按钮，ui/viewmode.ts）：点击轮换（全图显示 → 填充 → 瀑布流）或在弹出层里直接选，重排后焦点回到列表，
     // 空格 / Enter 仍是“打开选中项”而不是再按一次按钮。
-    const mode = () => modeOf(ctx.get(hooks.view), 'fit'),
+    const mode = (): TileMode => modeOf(ctx.get(hooks.view), 'fit'),
       view = viewButton(ctx, null, {
         mode,
         cls: 'icon-btn ov-layout',
-        change(m) {
+        change(m: TileMode) {
           ctx.put(hooks.view, m);
           dialog.dataset.view = m;
           if (dialog.open) hooks.relayout();
           scroller.focus({ preventScroll: true });
         },
       }),
-      lay = view.button;
+      lay: HTMLButtonElement = view.button;
     // 批量操作（hooks.bulk）：按钮带选中数的角标，弹出层放在对话框里（popover，显示在最上层）；内容由 hooks 画。
-    let bulk = null;
+    let bulk: SheetBulkHandle | null = null;
     if (hooks.bulk) {
       const btn = ctx.iconButton('bulk', '', () => {}, 'ov-bulk'),
         badge = make('span', 'nbadge'),
@@ -85,7 +117,7 @@ export function install(ctx) {
     // 点开关不收起，可多选），全不选等于不限，有任何类型开着时按钮显示为按下；与搜索词一样只在本次打开期间有效。
     // 用鼠标切换后焦点回到列表（弹出层在指针移开后收起）；用键盘切换时焦点留在开关上。
     // 弹出层放在对话框里（模态对话框之外的元素不可操作），以 popover 显示在最上层。
-    const kinds = new Set(),
+    const kinds = new Set<PageKind>(),
       filterBtn = ctx.iconButton('filter', '', () => {}, 'ov-filter'),
       kindBox = make('div', 'ov-kinds');
     kindBox.setAttribute('role', 'group');
@@ -107,9 +139,9 @@ export function install(ctx) {
     });
     kindBox.append(...kindBtns);
     const filterPop = morePop(filterBtn, kindBox);
-    function syncKinds() {
+    function syncKinds(): void {
       for (const b of kindBtns) {
-        const k = b.dataset.kind,
+        const k = b.dataset.kind as PageKind,
           label = t(KIND_LABEL[k]);
         b.setAttribute('aria-pressed', String(kinds.has(k)));
         setLabel(b, label);
@@ -138,7 +170,7 @@ export function install(ctx) {
     dialog.append(head, scroller, kindBox, ...(bulk ? [bulk.pop] : []));
     document.body.append(dialog);
     let closing = 0;
-    const s = {
+    const s: OverviewSheet = {
       dialog,
       name,
       pos,
@@ -151,11 +183,11 @@ export function install(ctx) {
       query: () => q.value,
       kinds: () => kinds,
       filtered: () => !!q.value.trim() || kinds.size > 0,
-      none(on) {
+      none(on: boolean) {
         none.hidden = !on;
         clear.textContent = t(kinds.size ? 'clearFilters' : 'ovClear');
       },
-      is: (e) => plain(e) && keys.includes(e.key.toLowerCase()),
+      is: (e: KeyboardEvent) => plain(e) && keys.includes(e.key.toLowerCase()),
       open(quiet = false) {
         if (dialog.open || openDialog()) return false;
         q.value = '';
@@ -172,7 +204,7 @@ export function install(ctx) {
         for (const [b, k] of [
           [shut, 'close'],
           [shelfBtn, 'ovShelf'],
-        ])
+        ] as const)
           setLabel(b, t(k));
         clearTimeout(closing);
         closing = 0;
@@ -268,7 +300,7 @@ export function install(ctx) {
       }
       const k = e.key.toLowerCase(),
         act = ACTS[k];
-      if (!act || (e.target.closest('button') && act === 'choose')) return;
+      if (!act || (hit(e.target, 'button') && act === 'choose')) return;
       e.preventDefault();
       e.stopPropagation();
       if (act === 'choose') {
@@ -277,22 +309,27 @@ export function install(ctx) {
     });
     // 鼠标真正移动过才让选中跟随悬停：键盘滚动把别的格子移到静止的指针下时不改选中。
     // 没有 hooks.hover 的内容（全屏缩略图）自己用 hotTracker 委托悬停（ui/tilekit.ts），这里不挂 pointermove。
-    let px = null,
-      py = null;
+    let px: number | null = null,
+      py: number | null = null;
     if (hooks.hover)
       body.addEventListener('pointermove', (e) => {
         if (e.clientX === px && e.clientY === py) return;
         px = e.clientX;
         py = e.clientY;
-        const node = e.target.closest('.ov-item');
-        if (node) hooks.hover(node);
+        const node = hit(e.target, '.ov-item');
+        if (node) hooks.hover?.(node);
       });
     // 点列表的空白处（格子之间、列表下方）即关闭，与关闭按钮一样；拖动滚动过的不算点击（dragscroll.ts 拦下拖动后的 click）。
     // 按下和松开都要落在空白处；格子之间、列表下方算空白（格子从不缩放，边缘不必另量），滚动条、分组标题、「没有匹配的项」不算。
     let downBlank = false;
-    const blank = (e) => {
+    const blank = (e: MouseEvent): boolean => {
       const el = e.target;
-      if (!scroller.contains(el) || el.closest('.ov-item, .ov-sec-head, .ov-none, button, input')) return false;
+      if (
+        !(el instanceof Element) ||
+        !scroller.contains(el) ||
+        el.closest('.ov-item, .ov-sec-head, .ov-none, button, input')
+      )
+        return false;
       const box = scroller.getBoundingClientRect();
       return e.clientX < box.left + scroller.clientLeft + scroller.clientWidth;
     };

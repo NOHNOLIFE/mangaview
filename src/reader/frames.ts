@@ -1,35 +1,64 @@
-// @ts-nocheck
 import { thumbs } from '../core/store.ts';
 import { withTimeout, idle } from '../core/async.ts';
 import { getThumb, forget, fileStamp } from './thumbs.ts';
 import { FRAME_MS, frameOf, grabFrame, posterFrame } from './grab.ts';
 import { origin } from '../core/virtual.ts';
+import type { Book, MediaBookmark, Page } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { FrameBlob, FramePlayerLike, FrameTier, ThumbView } from './types.ts';
+
+type FrameSlotEl = Element & { _vf?: FrameSlotState };
+interface FrameSlotState {
+  slot: FrameSlotEl;
+  book: Book;
+  page: Page;
+  src: string | null;
+  visible: boolean;
+  state: 'load' | 'wait' | 'shown' | 'none';
+}
+interface FrameJob<T = unknown> {
+  rank: number;
+  fn: () => Promise<T>;
+  ok: (value: T | typeof BUSY) => void;
+  no: (reason: unknown) => void;
+}
+interface ProduceOptions {
+  tier?: FrameTier;
+  signal?: AbortSignal | null;
+  pos?: boolean;
+}
+interface PosStamp {
+  at?: number;
+  t?: number;
+}
+type ProduceResult = string | null | typeof BUSY;
+
 // 视频画面的小图与调度（ctx.frames）：截取本身在 grab.ts，缓存与存取在 thumbs.ts。
 // 用哪个画面：该视频时间最早的媒体书签（{page,t}，t 为秒），没有时为 null。来源标记（src）变了就重新生成。
-function firstMark(book, page) {
-  let m = null;
+function firstMark(book: Book, page: Page): MediaBookmark | null {
+  let m: MediaBookmark | null = null;
   for (const x of book.bookmarks || [])
     if (
       x &&
       x.page === page.name &&
       Number.isFinite(x.t) &&
-      (!m || x.t < m.t || (x.t === m.t && x.created < m.created))
+      (!m || x.t! < m.t || (x.t === m.t && x.created < m.created))
     )
-      m = x;
+      m = x as MediaBookmark;
   return m;
 }
 // 虚拟书里带时间范围的媒体（core/virtual.ts）的画面取范围起点（a）处，来源标记里带上它；
-const frameSrc = (book, page) => {
+const frameSrc = (book: Book, page: Page): string => {
   const m = firstMark(book, page);
   return m ? 'bm:' + m.id + '@' + m.t : Number.isFinite(page.a) ? 'auto@' + page.a : 'auto';
 };
 // 虚拟书里整个文件的媒体用原页的键（同一个文件只截一次），带范围的用虚拟书自己的键。
-const frameKey = (book, page) => {
+const frameKey = (book: Book, page: Page): string => {
   const o = page.ref && !Number.isFinite(page.a) && origin(page);
   return o ? o.book.id + ':vt:' + o.page.name : book.id + ':vt:' + page.name;
 };
 // 播放位置的画面（视频文件的小图跟随播放位置，见 installFrames 的 keep）：{blob,w,h,stamp,t（秒）,at（写入时间，毫秒）}。
-const posKey = (book, page) => book.id + ':vp:' + page.name;
+const posKey = (book: Book, page: Page): string => book.id + ':vp:' + page.name;
 
 // 视频页的缩略图（缩略图栏、全屏缩略图、播放器面板的列表的详情框）与封面共用截帧的实现（ctx.frames）：
 // - 文件的小图按优先级取：播放位置的画面（posKey，keep 写入）> 时间最早的书签的缩略图（书签模块生成，键为 ctx.marks.thumbKey；
@@ -54,29 +83,36 @@ export const BUSY = Symbol('busy');
 const GAP = 1500, // 可见的：正在播放时两张之间的间隔（毫秒）
   POS_EVERY = 30000, // 播放位置的画面：同一文件两次写入的最短间隔（毫秒）
   POS_MOVE = 5; // 播放位置的画面：两次写入之间位置至少变化（秒）
-const RANK = { point: 0, show: 1, back: 2 };
-export function installFrames(ctx) {
-  const checked = new Set(),
-    missed = new Set(),
-    slots = new Set(),
-    queue = new Set();
+const RANK: Record<FrameTier, number> = { point: 0, show: 1, back: 2 };
+export function installFrames(ctx: Ctx): void {
+  const checked = new Set<string>(),
+    missed = new Set<string>(),
+    slots = new Set<FrameSlotEl>(),
+    queue = new Set<FrameSlotState>();
   let pumping = false;
   addEventListener('focus', () => {
     checked.clear();
   });
-  const markKey = (book, m) => ctx.marks.thumbKey?.(book, m) ?? book.id + ':bm:' + m.id;
-  const playing = () => (ctx.player.list() ?? []).some((p) => p.state === 'ready' && !p.el.paused);
-  const reading = () => !!ctx.view.busy();
+  const markKey = (book: Book, m: MediaBookmark): string =>
+    (ctx.marks.thumbKey?.(book, m) as string | undefined) ?? book.id + ':bm:' + m.id;
+  const playing = (): boolean =>
+    ((ctx.player.list() ?? []) as FramePlayerLike[]).some((p) => p.state === 'ready' && !p.el?.paused);
+  const reading = (): boolean => !!ctx.view.busy();
   // ---- 截帧的排程（见上）：jobs 里每项 {rank, fn, ok, no, signal}；drain 串行执行。
-  const jobs = [];
+  const jobs: FrameJob[] = [];
   let draining = false,
     lastEnd = -Infinity,
-    poke = null;
-  const abortError = () => new DOMException('', 'AbortError');
-  function slot(tier, fn, signal = null) {
+    poke: (() => void) | null = null;
+  const abortError = (): DOMException => new DOMException('', 'AbortError');
+  function slot<T>(tier: FrameTier, fn: () => Promise<T>, signal: AbortSignal | null = null): Promise<T | typeof BUSY> {
     return new Promise((ok, no) => {
       if (signal?.aborted) return no(abortError());
-      const job = { rank: RANK[tier] ?? RANK.show, fn, ok, no };
+      const job: FrameJob = {
+        rank: RANK[tier] ?? RANK.show,
+        fn,
+        ok: ok as (value: unknown) => void,
+        no,
+      };
       signal?.addEventListener(
         'abort',
         () => {
@@ -93,9 +129,9 @@ export function installFrames(ctx) {
     });
   }
   // 等 ms 毫秒，有新的请求进来就提前醒（指向的插队）。
-  const nap = (ms) =>
-    new Promise((r) => {
-      const done = () => {
+  const nap = (ms: number): Promise<void> =>
+    new Promise<void>((r) => {
+      const done = (): void => {
         clearTimeout(timer);
         if (poke === done) poke = null;
         r();
@@ -104,7 +140,7 @@ export function installFrames(ctx) {
       poke = done;
     });
   // 能否开始：0 现在开始，正数为再等多少毫秒后重看，BUSY 为后台的不等。
-  async function gate(job) {
+  async function gate(job: FrameJob): Promise<number | typeof BUSY> {
     if (job.rank === RANK.point) return 0;
     await idle(1000, 100);
     if (jobs.some((j) => j.rank < job.rank)) return 1; // 等空闲期间来了更高档的
@@ -113,7 +149,7 @@ export function installFrames(ctx) {
     const rest = lastEnd + GAP - performance.now();
     return playing() && rest > 0 ? rest : 0;
   }
-  async function drain() {
+  async function drain(): Promise<void> {
     if (draining) return;
     draining = true;
     try {
@@ -144,51 +180,55 @@ export function installFrames(ctx) {
     }
   }
   // 等到安静（空闲、没有媒体在播放、正文没在读图），后台补全在排队前调用。
-  async function quiet() {
+  async function quiet(): Promise<void> {
     for (;;) {
       await idle(2000, 100);
       if (!playing() && !reading()) return;
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise<void>((r) => setTimeout(r, 800));
     }
   }
-  function save(book) {
+  function save(book: Book): void {
     if (!ctx.books.has(book.id)) return;
-    if (book === ctx.current) ctx.view.hooks.measured();
+    if (book === ctx.current) ctx.view.hooks.measured?.();
     else ctx.safe(ctx.persist)(book);
   }
-  const changed = (key) => ctx.emit('thumbs', [key]);
+  const changed = (key: string): void => ctx.emit('thumbs', [key]);
   // 取得（必要时生成）画面：返回所用缩略图的键，没有画面为 null，后台的轮到时不安静为 BUSY；signal 作废时抛出 AbortError。
   // pos：先看播放位置的画面（列表用；封面不用）。
   // 同一文件、同一档、同一种（没有 signal）的请求同时在途时合并：悬停、可见、封面几处先后要同一张时只查一次库、只截一次。
-  const flights = new Map();
-  function produce(book, page, opts = {}) {
+  const flights = new Map<string, Promise<ProduceResult>>();
+  function produce(book: Book, page: Page, opts: ProduceOptions = {}): Promise<ProduceResult> {
     if (opts.signal) return produceOnce(book, page, opts); // 作废只对发起的那个有效，不合并
     const id = frameKey(book, page) + '|' + (opts.tier ?? 'show') + '|' + (opts.pos ? 1 : 0);
     let p = flights.get(id);
     if (!p) flights.set(id, (p = produceOnce(book, page, opts).finally(() => flights.delete(id))));
     return p;
   }
-  async function produceOnce(book, page, { tier = 'show', signal = null, pos = false } = {}) {
+  async function produceOnce(
+    book: Book,
+    page: Page,
+    { tier = 'show', signal = null, pos = false }: ProduceOptions = {},
+  ): Promise<ProduceResult> {
     const src = frameSrc(book, page),
       m = firstMark(book, page),
       key = frameKey(book, page),
       pk = posKey(book, page);
-    let file = null;
-    const read = async () =>
-      (file ??= await withTimeout(
-        Promise.resolve().then(() => ctx.source(book, page)),
-        FRAME_MS,
-      ));
+    let file: File | null = null;
+    const read = async (): Promise<File> => {
+      if (!file) file = await withTimeout(Promise.resolve().then(() => ctx.source(book, page)), FRAME_MS);
+      return file as File; // TODO(type): TS 把闭包里的 file 收窄成 null（赋值后仍如此），运行时 file 此处必为 File
+    };
     if (pos) {
       const rec = await thumbs('get', pk);
       if (rec?.blob) {
         if (checked.has(pk)) return pk;
+        let f: File;
         try {
-          await read();
+          f = await read();
         } catch {
           return pk; // 读不到（如过期）：用已有的
         }
-        if (rec.stamp === fileStamp(file)) {
+        if (rec.stamp === fileStamp(f)) {
           checked.add(pk);
           return pk;
         }
@@ -199,13 +239,14 @@ export function installFrames(ctx) {
     if (m && (await thumbs('get', markKey(book, m)))) return markKey(book, m);
     if (missed.has(key + '|' + src)) return null;
     if (page.vfail && checked.has(key)) return null; // 本次会话已确认过播不了
+    let f: File;
     try {
-      await read();
+      f = await read();
     } catch {
       missed.add(key + '|' + src);
       return null;
     }
-    const stamp = fileStamp(file),
+    const stamp = fileStamp(f),
       rec = await thumbs('get', key);
     checked.add(key);
     if (rec?.blob && rec.src === src && rec.stamp === stamp) return key;
@@ -217,7 +258,7 @@ export function installFrames(ctx) {
       return null;
     }
     if (signal?.aborted) throw abortError();
-    return slot(
+    return slot<string | null>(
       tier,
       async () => {
         if (!ctx.books.has(book.id)) return null;
@@ -225,10 +266,10 @@ export function installFrames(ctx) {
         if (done?.blob && done.src === src && done.stamp === stamp) return key;
         try {
           const shot = m
-            ? await grabFrame(file, m.t)
+            ? await grabFrame(f, m.t)
             : Number.isFinite(page.a)
-              ? await grabFrame(file, page.a)
-              : await posterFrame(file);
+              ? await grabFrame(f, page.a!)
+              : await posterFrame(f);
           await thumbs('put', { blob: shot.blob, w: shot.w, h: shot.h, stamp, src }, key);
           forget(key);
           if (page.vfail) {
@@ -238,7 +279,7 @@ export function installFrames(ctx) {
           changed(key);
           return key;
         } catch (e) {
-          if (e?.name === 'TimeoutError') {
+          if ((e as { name?: unknown } | null)?.name === 'TimeoutError') {
             missed.add(key + '|' + src);
             return null;
           }
@@ -251,7 +292,7 @@ export function installFrames(ctx) {
     );
   }
   // 已有的画面（不读文件、不生成；播放器面板开着时页内占位、详情框先用）：{url,w,h}，没有为 null。
-  async function cached(book, page) {
+  async function cached(book: Book, page: Page): Promise<ThumbView | null> {
     const m = firstMark(book, page);
     return (
       (await getThumb(posKey(book, page))) ||
@@ -260,7 +301,11 @@ export function installFrames(ctx) {
     );
   }
   // 封面用：{blob,w,h,src}，没有画面为 null，后台的轮到时不安静为 BUSY。不用播放位置的画面。
-  async function get(book, page, { tier = 'show' } = {}) {
+  async function get(
+    book: Book,
+    page: Page,
+    { tier = 'show' }: { tier?: FrameTier } = {},
+  ): Promise<FrameBlob | null | typeof BUSY> {
     const key = await produce(book, page, { tier });
     if (key === BUSY) return BUSY;
     if (!key) return null;
@@ -268,17 +313,18 @@ export function installFrames(ctx) {
     return rec?.blob ? { blob: rec.blob, w: rec.w, h: rec.h, src: frameSrc(book, page) } : null;
   }
   // 指向的（详情框）：{url,w,h}，没有画面为 null；signal 作废时没开始的请求丢掉（AbortError）。
-  async function want(book, page, signal = null) {
+  async function want(book: Book, page: Page, signal: AbortSignal | null = null): Promise<ThumbView | null> {
     const key = await produce(book, page, { tier: 'point', signal, pos: true });
     return key && key !== BUSY ? getThumb(key) : null;
   }
   // 这些键的变化是否影响该文件的小图。
-  const touches = (book, page, keys) =>
+  const touches = (book: Book, page: Page, keys: readonly string[]): boolean =>
     keys.some((k) => k === frameKey(book, page) || k === posKey(book, page) || k.startsWith(book.id + ':bm:'));
   // ---- 播放位置的画面（见上）：posAt 记着各文件最近一次写入 {at, t}（本窗口），不必每次读记录。
-  const posAt = new Map();
-  const soon = (last, at, t) => !!last && (at - last.at < POS_EVERY || Math.abs(t - last.t) <= POS_MOVE);
-  function keep(p) {
+  const posAt = new Map<string, PosStamp>();
+  const soon = (last: PosStamp | undefined, at: number, t: number): boolean =>
+    !!last && ((last.at != null && at - last.at < POS_EVERY) || (last.t != null && Math.abs(t - last.t) <= POS_MOVE));
+  function keep(p: FramePlayerLike | null | undefined): void {
     const el = p?.el;
     if (p?.kind !== 'video' || p.state !== 'ready' || !p.stamp || !el || el.ended || el.readyState < 2) return;
     const { book, page, stamp } = p,
@@ -287,7 +333,7 @@ export function installFrames(ctx) {
       pk = posKey(book, page);
     if (!ctx.books.has(book.id) || !Number.isFinite(t) || soon(posAt.get(pk), at, t)) return;
     // frameOf 在调用时同步画下当前画面（之后卸载源也不影响），压缩在后面异步完成。
-    frameOf(el)
+    frameOf(el as HTMLVideoElement)
       .then(async (shot) => {
         if (shot.dark) return; // 接近纯黑：保留原图
         const rec = await thumbs('get', pk);
@@ -304,10 +350,10 @@ export function installFrames(ctx) {
       })
       .catch(() => {});
   }
-  function put(slot, th) {
+  function put(slot: FrameSlotEl, th: ThumbView): void {
     const tile = slot.querySelector('.mv-tile');
     if (!tile) return;
-    let img = tile.querySelector(':scope>img.mv-frame');
+    let img = tile.querySelector<HTMLImageElement>(':scope>img.mv-frame');
     if (!img) {
       img = new Image();
       img.className = 'mv-frame';
@@ -319,11 +365,11 @@ export function installFrames(ctx) {
     if (img.src !== th.url) img.src = th.url;
     tile.classList.add('framed');
   }
-  function clear(slot) {
+  function clear(slot: FrameSlotEl): void {
     slot.querySelector('.mv-tile>img.mv-frame')?.remove();
     slot.querySelector('.mv-tile')?.classList.remove('framed');
   }
-  async function pump() {
+  async function pump(): Promise<void> {
     if (pumping) return;
     pumping = true;
     try {
@@ -334,7 +380,7 @@ export function installFrames(ctx) {
         queue.delete(s);
         const key = await produce(s.book, s.page, { tier: 'show', pos: true }).catch(() => null);
         if (s.slot._vf !== s) continue;
-        const th = key && (await getThumb(key).catch(() => null));
+        const th = key && key !== BUSY ? await getThumb(key).catch(() => null) : null;
         if (s.slot._vf !== s) continue;
         if (th) {
           put(s.slot, th);
@@ -349,7 +395,7 @@ export function installFrames(ctx) {
     }
   }
   // slot：含 .mv-tile 占位的元素；visible：与视窗相交。每次重画都可以调用，来源没变时不做任何事。
-  function show(slot, book, page, visible) {
+  function show(slot: FrameSlotEl, book: Book, page: Page, visible: boolean): void {
     const src = frameSrc(book, page);
     let s = slot._vf;
     if (
@@ -375,7 +421,7 @@ export function installFrames(ctx) {
       const m = firstMark(book, page),
         key = frameKey(book, page),
         pk = posKey(book, page);
-      let th = null,
+      let th: ThumbView | null = null,
         fresh = false;
       if ((await thumbs('get', pk))?.blob) {
         th = await getThumb(pk);
@@ -407,7 +453,7 @@ export function installFrames(ctx) {
     })().catch((e) => console.warn(e));
   }
   // 书签变化、小图变了（本窗口或别的窗口）：重新确定受影响的格子。
-  function again(test) {
+  function again(test: (s: FrameSlotState) => boolean): void {
     for (const slot of [...slots]) {
       if (!slot.isConnected) {
         slots.delete(slot);

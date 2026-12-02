@@ -1,17 +1,39 @@
-// @ts-nocheck
 // 正文图与小图的读取队列（Reader 与全屏缩略图、折叠块共用）。
 import { pageThumb, hasPageThumb, pageStale, pageChecked, keepPageThumb, dropPage, fileStamp } from './thumbs.ts';
+import type { PageThumbEntry, ReadyPageThumbEntry } from './thumbs.ts';
 import { shrinkOff, offMain, vector } from './shrink.ts';
+import type { ShrinkBitmapResult, ShrinkResult } from './shrink.ts';
 import { limits } from './limits.ts';
 import { dragging } from '../ui/dragscroll.ts';
 import { withTimeout, idle } from '../core/async.ts';
+
+export type ImageSlot = Element & { _dispose?: (() => void) | null };
+
+interface ImageJob {
+  slot: ImageSlot;
+  file: () => File | Promise<File>;
+  priority: number;
+  small: boolean;
+  ready: ((w: number, h: number) => void) | null | undefined;
+  fail: ((e: unknown) => void) | null | undefined;
+  key: string | null;
+  started?: boolean;
+  held?: boolean;
+  dead?: boolean;
+  url?: string | null;
+}
+interface LaterJob {
+  key: string;
+  data: Blob;
+  stamp: string;
+}
 
 // 正文、预读、预览与封面共用两个读取/解码名额。已脱离视口的排队任务不碰硬盘。
 // 小图（缩略图栏、全屏缩略图）走 thumbs.ts 的会话内存缓存：命中即显示、不读原图；正文读图时也顺手生成小图，
 // 缩略图栏和全屏缩略图就不必为同一页再读一次硬盘。顺手生成的小图不在主线程解码、缩小（一页约 20ms 以上，正落在滚动中，会掉帧）：
 // 还没有小图的正文图整个读进内存一次（SHARE_MAX 以内），显示用的 <img> 和 Worker 里的缩小共用这份数据，逐张排队。
 // 浏览器的文件读取偶尔会挂起不返回：丢弃的任务立即让出名额，超时的任务按失败处理，单个文件卡住不会拖住整个队列。
-const jobs = new Map(),
+const jobs = new Map<ImageSlot, ImageJob>(),
   SMALL_W = 256,
   SMALL_H = 4096;
 const SHARE_MAX = 48 * 1024 * 1024; // 读进内存与 Worker 共用的文件大小上限；更大的图不预先生成小图
@@ -26,10 +48,10 @@ export const FAST = 1.5,
   SETTLE = 150;
 let fastUntil = 0,
   wake = 0;
-const fast = () => performance.now() < fastUntil;
-const seen = new WeakMap(),
-  boxes = new WeakSet(); // 含小图的滚动容器
-function hasSmall(el) {
+const fast = (): boolean => performance.now() < fastUntil;
+const seen = new WeakMap<Element, { top: number; t: number }>(),
+  boxes = new WeakSet<Element>(); // 含小图的滚动容器
+function hasSmall(el: Element): boolean {
   if (boxes.has(el)) return true;
   for (const j of jobs.values())
     if (j.small && el.contains(j.slot)) {
@@ -55,9 +77,9 @@ document.addEventListener(
   { capture: true, passive: true },
 );
 // 小图的真实尺寸：拖动、滑行或快速滚动时先记下，停下后再交给 ready。
-const waiting = [];
+const waiting: Array<[ImageJob, number, number]> = [];
 let waitTimer = 0;
-function report(j, w, h) {
+function report(j: ImageJob, w: number, h: number): void {
   if (!j.ready || j.dead) return;
   if (!dragging() && !fast()) return j.ready(w, h);
   waiting.push([j, w, h]);
@@ -65,24 +87,28 @@ function report(j, w, h) {
     if (dragging() || fast()) return;
     clearInterval(waitTimer);
     waitTimer = 0;
-    for (const [j, w, h] of waiting.splice(0)) if (!j.dead) j.ready(w, h);
+    for (const [j, w, h] of waiting.splice(0)) if (!j.dead) j.ready?.(w, h);
   }, 100);
 }
 // Worker 解码（thumbs.ts 的 shrinkOff）：返回 {bitmap, blob, w, h}；Worker 不可用或解不了时为 null（调用方改用 <img>）。
-const offThread = (file, blobOnly = false) => shrinkOff(file, { maxW: SMALL_W, maxH: SMALL_H, blobOnly });
+function offThread(file: Blob, blobOnly: true): Promise<ShrinkResult | null> | null;
+function offThread(file: Blob, blobOnly?: false): Promise<ShrinkBitmapResult | null> | null;
+function offThread(file: Blob, blobOnly = false): Promise<ShrinkResult | null> | null {
+  return shrinkOff(file, { maxW: SMALL_W, maxH: SMALL_H, blobOnly });
+}
 // 正文图顺手生成小图：data 是已读进内存的那份数据，在 Worker 里解码、缩小，一次一张。
 // 排队的至多 LATER_MAX 张（每张持有读进内存的整份数据）：快速滚过大书时最旧的丢掉，那些页下次读到时再生成。
 const LATER_MAX = 24,
-  later = [];
+  later: LaterJob[] = [];
 let making = false;
-function thumbLater(key, data, stamp) {
+function thumbLater(key: string, data: Blob, stamp: string): void {
   later.push({ key, data, stamp });
   if (later.length > LATER_MAX) later.shift();
   if (!making) makeLater();
 }
-async function makeLater() {
+async function makeLater(): Promise<void> {
   making = true;
-  for (let job; (job = later.shift());) {
+  for (let job: LaterJob | undefined; (job = later.shift()); ) {
     try {
       if (hasPageThumb(job.key)) continue;
       const out = await offThread(job.data, true);
@@ -91,15 +117,15 @@ async function makeLater() {
   }
   making = false;
 }
-function free(j) {
+function free(j: ImageJob): void {
   if (j.held) {
     j.held = false;
     running--;
     queueMicrotask(pump);
   }
 }
-const within = (p) => withTimeout(p, limits.read);
-export function release(slot) {
+const within = <T>(p: PromiseLike<T>): Promise<Awaited<T>> => withTimeout(p, limits.read);
+export function release(slot: ImageSlot): void {
   if (slot._dispose) {
     const fn = slot._dispose;
     slot._dispose = null;
@@ -115,13 +141,21 @@ export function release(slot) {
   slot.replaceChildren();
 }
 // key：页面缓存键（thumbs.ts 的 pageKey），省略则不用缓存。
-export function imageJob(slot, file, priority, small, ready, fail, key = null) {
+export function imageJob(
+  slot: ImageSlot,
+  file: () => File | Promise<File>,
+  priority: number,
+  small: boolean,
+  ready?: ((w: number, h: number) => void) | null,
+  fail?: ((e: unknown) => void) | null,
+  key: string | null = null,
+): void {
   const job = jobs.get(slot);
   if (job) {
     job.priority = priority;
     return;
   }
-  const j = { slot, file, priority, small, ready, fail, key };
+  const j: ImageJob = { slot, file, priority, small, ready, fail, key };
   jobs.set(slot, j);
   const hit = small && key && pageThumb(key);
   if (hit) {
@@ -131,7 +165,7 @@ export function imageJob(slot, file, priority, small, ready, fail, key = null) {
   }
   queueMicrotask(pump);
 }
-function show(j, e) {
+function show(j: ImageJob, e: ReadyPageThumbEntry): void {
   const img = new Image();
   img.alt = '';
   img.draggable = false;
@@ -142,17 +176,17 @@ function show(j, e) {
   if (pageStale(e)) verify(j, e);
 }
 // 校验只读文件信息（不读图），单独两个名额，不占读图队列；文件变了就丢掉缓存、重新排队读图。
-const checks = [];
+const checks: Array<[ImageJob, PageThumbEntry]> = [];
 let checking = 0;
-function verify(j, e) {
+function verify(j: ImageJob, e: PageThumbEntry): void {
   if (e.checking) return;
   e.checking = true;
   checks.push([j, e]);
   drain();
 }
-function drain() {
+function drain(): void {
   while (checking < 2 && checks.length) {
-    const [j, e] = checks.shift();
+    const [j, e] = checks.shift()!;
     if (j.dead) {
       e.checking = false;
       continue;
@@ -162,7 +196,7 @@ function drain() {
       .then((f) => {
         if (fileStamp(f) === e.stamp) pageChecked(e);
         else {
-          dropPage(j.key);
+          dropPage(j.key!);
           if (!j.dead) {
             j.started = false;
             pump();
@@ -177,27 +211,28 @@ function drain() {
       });
   }
 }
-function pump() {
+function pump(): void {
   const hold = fast(); // 高速滚动中：小图先不读
   while (running < 2) {
-    let best;
+    let best: ImageJob | undefined;
     for (const j of jobs.values())
       if (!j.started && !(hold && j.small) && (!best || j.priority < best.priority)) best = j;
     if (!best) break;
     best.started = best.held = true;
     running++;
-    load(best).finally(() => free(best));
+    const next = best;
+    load(next).finally(() => free(next));
   }
 }
-function shrink(img, w, h) {
+function shrink(img: HTMLImageElement, w: number, h: number): HTMLCanvasElement {
   const scale = Math.min(1, SMALL_W / w, SMALL_H / h),
     canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(w * scale));
   canvas.height = Math.max(1, Math.round(h * scale));
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
-function keep(key, canvas, w, h, file) {
+function keep(key: string, canvas: HTMLCanvasElement, w: number, h: number, file: File): void {
   const stamp = fileStamp(file);
   canvas.toBlob(
     (b) => {
@@ -207,7 +242,7 @@ function keep(key, canvas, w, h, file) {
     0.8,
   );
 }
-async function load(j) {
+async function load(j: ImageJob): Promise<void> {
   try {
     await within(read(j));
   } catch (e) {
@@ -221,7 +256,7 @@ async function load(j) {
     }
   }
 }
-async function read(j) {
+async function read(j: ImageJob): Promise<void> {
   if (j.small && j.key) {
     const hit = pageThumb(j.key);
     if (hit) {
@@ -238,7 +273,7 @@ async function read(j) {
       const canvas = document.createElement('canvas');
       canvas.width = out.bitmap.width;
       canvas.height = out.bitmap.height;
-      canvas.getContext('bitmaprenderer').transferFromImageBitmap(out.bitmap);
+      canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(out.bitmap);
       j.slot.replaceChildren(canvas);
       if (j.key && out.blob) keepPageThumb(j.key, out.blob, out.w, out.h, fileStamp(file));
       return report(j, out.w, out.h);
@@ -249,7 +284,7 @@ async function read(j) {
   img.alt = file.name;
   img.draggable = false;
   // 正文图还没有小图：读进内存一次，显示与生成小图共用（见文件头）。
-  let data = null;
+  let data: Blob | null = null;
   if (!j.small && j.key && !hasPageThumb(j.key) && offMain() && !vector(file) && file.size <= SHARE_MAX) {
     data = new Blob([await file.arrayBuffer()], { type: file.type });
     if (j.dead) return;
@@ -286,7 +321,7 @@ async function read(j) {
   j.ready?.(w, h);
 }
 // 正文是否还有图在排队或读取：后台生成视频画面让位于阅读（frames.ts）。
-export function reading() {
+export function reading(): boolean {
   for (const j of jobs.values()) if (!j.small && !j.dead && (!j.started || j.held)) return true;
   return false;
 }
