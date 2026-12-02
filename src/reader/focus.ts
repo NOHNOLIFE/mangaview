@@ -5,16 +5,6 @@ import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
 import { toggle } from '../panels/settings.ts';
 
-type ToggleOptions = {
-  id: string;
-  group: string;
-  label: string;
-  hint?: string;
-  def?: boolean;
-  apply?: (on: boolean) => void;
-};
-const registerToggle = toggle as (ctx: Ctx, opts: ToggleOptions) => void;
-
 extend({
   focusMode: [
     'Focus mode: side panels show their content only on hover',
@@ -27,7 +17,7 @@ export function install(ctx: Ctx): void {
   const apply = (on: boolean): void => {
     document.body.classList.toggle('focus-mode', on);
   };
-  registerToggle(ctx, { id: 'focusMode', group: 'reading', label: 'focusMode', apply }); // 设置类：别的窗口切换后即时跟随
+  toggle(ctx, { id: 'focusMode', group: 'reading', label: 'focusMode', apply }); // 设置类：别的窗口切换后即时跟随
   apply(!!ctx.get('focusMode'));
   // 键盘焦点在哪个侧栏里：焦点变化、按键（鼠标点出的焦点在按键后变为可见）之后更新。
   const kb = (): void => {

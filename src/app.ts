@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 启动装配：建立 ctx（各模块共用的上下文），按顺序安装各模块，载入书目并打开上次读的书。
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
 import { natural } from './core/model.ts';
@@ -8,6 +7,8 @@ import { installSources } from './core/provider.ts';
 import { source } from './core/sources.ts';
 import { t, fmt, title, lang } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
+import type { Ctx } from './types/ctx.ts';
+import type { EventHandler, EventName } from './types/events.ts';
 import { expired, probeAll } from './core/status.ts';
 import { prefs, prefix, get, put } from './core/prefs.ts';
 import { books, persist, load } from './core/books.ts';
@@ -72,8 +73,50 @@ localize();
 installIcons();
 const ring = holdRing();
 createView();
+// 装配这一刻还没有的 ctx 成员：由后装的模块在 install 里补上（见下方「其余成员」的清单），或由本文件的启动流程设置。
+// 这个清单之外的成员必须在下面的字面量里给出（类型检查会对不上就报错）；新加的由模块安装的成员也加进这里。
+type Installed =
+  | 'started'
+  | 'disk'
+  | 'hold'
+  | 'reloadOthers'
+  | 'shelfView'
+  | 'filtering'
+  | 'clearFilters'
+  | 'refreshCard'
+  | 'pickCover'
+  | 'virtual'
+  | 'shelfGo'
+  | 'listView'
+  | 'readFolderTimes'
+  | 'bookCover'
+  | 'coverBg'
+  | 'coverChanged'
+  | 'canSetCover'
+  | 'bookPeek'
+  | 'marks'
+  | 'shelfmarks'
+  | 'range'
+  | 'addTo'
+  | 'pbf'
+  | 'overview'
+  | 'frames'
+  | 'transport'
+  | 'engine'
+  | 'single'
+  | 'controlBar'
+  | 'fileBar'
+  | 'fold'
+  | 'motion'
+  | 'nav'
+  | 'media'
+  | 'player'
+  | 'mediaTile'
+  | 'pageHold'
+  | 'deck'
+  | 'fileCard';
 // 功能模块共用的上下文。成员按归属分组；名称和含义是模块间的约定，不随文件调整而改。
-const ctx = {
+const assembled: Omit<Ctx, Installed> = {
   // ---- 书目与当前书（core/books.ts、reader/session.ts）
   books,
   get current() {
@@ -122,8 +165,8 @@ const ctx = {
   // ---- 登记点。keys：{down(e)→true 表示已处理, up(e), blur()}；settings：设置面板条目，见下方 settings 描述；on / emit：模块间的事件
   keys: [],
   settings: [],
-  on(type, fn) {
-    (listeners[type] ??= []).push(fn);
+  on<K extends EventName>(type: K, fn: EventHandler<K>) {
+    ((listeners[type] ??= []) as Array<EventHandler<K>>).push(fn);
   },
   emit,
   // ---- 由后装的模块提供：这里先放默认值，安装后被覆盖
@@ -134,6 +177,8 @@ const ctx = {
     ctx.drawShelf(); // 书架没打开时 draw 什么也不做
   },
 };
+// 全文件唯一的 ctx 断言：Installed 里的成员在下面各模块 install 时补上，之后才会有人读它们；类型上视作完整的 Ctx。
+const ctx = assembled as Ctx;
 // 其余成员由各模块安装时添加：
 // - windows.ts：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
 // - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.ts：pickCover；shelf/virtual.ts：virtual（虚拟书）
@@ -189,12 +234,14 @@ playerMode(ctx);
 installFrames(ctx);
 pbfImport(ctx);
 navHistory(ctx);
-if (globalThis.__mvTest) globalThis.mvCtx = ctx; // 测试钩子：测试页先设 __mvTest（tests/media-fixtures.mjs 的 CTX_HOOK），装配完成后把 ctx 交给它
+const testHook = globalThis as typeof globalThis & { __mvTest?: unknown; mvCtx?: Ctx };
+if (testHook.__mvTest) testHook.mvCtx = ctx; // 测试钩子：测试页先设 __mvTest（tests/media-fixtures.mjs 的 CTX_HOOK），装配完成后把 ctx 交给它
 
 await probeAll([...books.values()]);
 markProbed();
 ctx.virtual.settle(); // 引用失效的页（原书过期、找不到）移出页表，须在句柄探测之后、打开书之前
-select(books.get(get('last')) || books.values().next().value);
+const last = get('last', null);
+select((last ? books.get(last) : undefined) || books.values().next().value || null);
 accessState(true);
 (listeners.books ??= []).push(() => accessState(false));
 ctx.started = true;

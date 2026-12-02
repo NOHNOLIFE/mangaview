@@ -22,11 +22,11 @@
 // 上一本 / 下一本不设 title：悬停或键盘聚焦弹出书详情框（ctx.bookPeek）显示此刻会切到的那本，筛选生效时带说明 cbScoped（aria-label 保留）。
 // 状态在 ctx.transport（transport.ts）；禁用规则在 core/control.ts（变暗禁用，不隐藏、不移动）。位置稳定：速率的数字宽度固定（一位小数），按钮禁用只变暗。
 import type { Ctx } from '../types/ctx.ts';
-import type { LoopMode, PlayMode, SyncPrefKey } from '../types/prefs.ts';
+import type { LoopMode, PlayMode } from '../types/prefs.ts';
 import type { ControlButtonId, RowPlan } from '../core/control.ts';
 import type { DialHandle } from './controlbar-dial.ts';
 import { extend } from '../core/lang.ts';
-import { toggle as rawToggle } from '../panels/settings.ts';
+import { toggle } from '../panels/settings.ts';
 import {
   RATES,
   RATE_STEP,
@@ -61,17 +61,6 @@ type LabelSource = string | (() => string);
 interface ControlButton extends HTMLButtonElement {
   label?: LabelSource;
 }
-const toggle = rawToggle as unknown as (
-  ctx: Ctx,
-  opt: {
-    id: SyncPrefKey;
-    group: string;
-    label: string;
-    hint?: string;
-    def?: boolean;
-    apply?: (on: boolean) => void;
-  },
-) => void;
 
 extend({
   tbEdgeBottom: [

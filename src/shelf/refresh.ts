@@ -2,7 +2,6 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, ReadingAnchor, Source } from '../types/model.ts';
 import type { DirListing, RefPermission } from '../types/provider.ts';
-import type { SyncPrefKey } from '../types/prefs.ts';
 import { timed } from '../core/handles.ts';
 import { listDir } from '../core/scan.ts';
 import { applyNames } from '../core/rebind.ts';
@@ -15,13 +14,9 @@ import { safe, say, sayKey } from '../ui/dom.ts';
 import { current, here } from '../reader/session.ts';
 import { arrange } from '../reader/sort.ts';
 import { sameDir } from './relink.ts';
-import { toggle as settingsToggle } from '../panels/settings.ts';
+import { toggle } from '../panels/settings.ts';
 import { extend } from '../core/lang.ts';
 
-const toggle = settingsToggle as (
-  ctx: Ctx,
-  opts: { id: SyncPrefKey; group: string; label: string; hint?: string; def?: boolean; apply?: (v: boolean) => void },
-) => void;
 const curBook = () => current as Book | null;
 
 interface PermissionDir extends DirRef {

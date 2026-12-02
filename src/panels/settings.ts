@@ -1,8 +1,10 @@
-// @ts-nocheck
 import { extend } from '../core/lang.ts';
 import { resetPrefs } from '../core/prefs.ts';
 import { dialogHeader, backdropClose } from '../ui/dialog.ts';
 import { addToolButton } from '../reader/toolbar.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { SettingItem, SettingOption } from '../types/runtime.ts';
+import type { ToggleCtx, ToggleOptions } from './types.ts';
 // 设置面板：打开时按 group 分节渲染 ctx.settings。条目字段见 app.ts，另支持可选字段：
 // hint(说明文案 key)；button 可加 action(按钮文字 key，缺省用 label)、icon、danger；type:'custom' 时 render(ctx)→Node 自绘整行。
 // 布尔开关用导出的 toggle(ctx, {id, group, label, hint?, def?, apply?}) 登记（偏好登记与条目一处完成）；其余类型直接 push 到 ctx.settings。
@@ -34,13 +36,13 @@ extend({
   ],
 });
 const groups = ['general', 'reading', 'edge', 'data'],
-  titles = { general: 'setGeneral', reading: 'setReading', edge: 'setEdge', data: 'setData' };
+  titles: Record<string, string> = { general: 'setGeneral', reading: 'setReading', edge: 'setEdge', data: 'setData' };
 
 // 声明式的开关登记：一处完成偏好登记（设置类，跨窗口同步，「还原默认设置」重置）与设置条目。
 // toggle(ctx, {id, group, label(文案 key), hint?, def?, apply?})：偏好键就是 id，值是布尔，缺省为 def（默认 true）；
 // apply(开关) 在本窗口切换、别的窗口切换（跨窗口同步）后调用，用来落实效果。
-export function toggle(ctx, { id, group, label, hint, def = true, apply }) {
-  ctx.prefs.sync(id, apply && ((v) => apply(!!(v ?? def))), def);
+export function toggle(ctx: ToggleCtx, { id, group, label, hint, def = true, apply }: ToggleOptions): void {
+  ctx.prefs.sync(id, apply ? (v) => apply(!!(v ?? def)) : null, def);
   ctx.settings.push({
     id,
     group,
@@ -55,9 +57,9 @@ export function toggle(ctx, { id, group, label, hint, def = true, apply }) {
   });
 }
 
-export function install(ctx) {
+export function install(ctx: Ctx): { dialog: HTMLDialogElement; draw: () => void } {
   const { make, icon, t } = ctx;
-  const label = (key) => t(key);
+  const label = (key: string) => t(key);
   const dialog = make('dialog');
   dialog.id = 'settings';
   dialog.setAttribute('aria-labelledby', 'settingsTitle');
@@ -68,9 +70,9 @@ export function install(ctx) {
   backdropClose(dialog);
   // 开关与选项在切换后只更新控件自己的状态（不重建整个面板，存储占用等耗时的自绘项不重新读取）：
   // 每个控件登记一个 sync，任何一项改动后全部核对一次（设置之间可能互相影响）。
-  let syncs = [];
+  let syncs: Array<() => void> = [];
   const syncAll = () => syncs.forEach((f) => f());
-  function control(s) {
+  function control(s: SettingItem<Ctx>): HTMLElement | null {
     if (s.type === 'toggle') {
       const el = make('button', 'set-switch');
       el.setAttribute('role', 'switch');
@@ -85,7 +87,7 @@ export function install(ctx) {
       return el;
     }
     if (s.type === 'choice') {
-      const text = (o) => o.text ?? label(o.label);
+      const text = (o: SettingOption) => o.text ?? label(o.label!);
       if (s.options.length <= 3) {
         // 选项少时用分段按钮，多时用下拉框
         const box = make('div', 'set-seg'),
@@ -98,16 +100,18 @@ export function install(ctx) {
             return b;
           });
         box.setAttribute('role', 'group');
-        box.style.setProperty('--n', s.options.length);
+        box.style.setProperty('--n', String(s.options.length));
         box.append(...buttons);
         const sync = () => {
           const value = s.get();
           s.options.forEach((o, i) => buttons[i].setAttribute('aria-pressed', String(o.value === value)));
           box.style.setProperty(
             '--i',
-            Math.max(
-              0,
-              s.options.findIndex((o) => o.value === value),
+            String(
+              Math.max(
+                0,
+                s.options.findIndex((o) => o.value === value),
+              ),
             ),
           );
         };
@@ -118,10 +122,10 @@ export function install(ctx) {
       const sel = make('select', 'set-select');
       for (const o of s.options) {
         const opt = make('option', '', text(o));
-        opt.value = o.value;
+        opt.value = String(o.value);
         sel.append(opt);
       }
-      const sync = () => (sel.value = s.get());
+      const sync = () => (sel.value = s.get() as string);
       sync();
       syncs.push(sync);
       sel.onchange = ctx.safe(async () => {
@@ -147,7 +151,7 @@ export function install(ctx) {
     }
     return null;
   }
-  function row(s) {
+  function row(s: SettingItem<Ctx>): HTMLElement {
     if (s.type === 'custom') {
       const el = make('div', 'set-row set-custom');
       el.dataset.id = s.id;
@@ -168,8 +172,9 @@ export function install(ctx) {
     return el;
   }
   // 整体重画：打开、换语言、别的窗口改了设置、按钮项执行之后。
-  function draw() {
-    const focus = dialog.contains(document.activeElement) && document.activeElement.closest('[data-id]')?.dataset.id;
+  function draw(): void {
+    const active = document.activeElement;
+    const focus = active && dialog.contains(active) && (active.closest<HTMLElement>('[data-id]')?.dataset.id ?? false);
     header.sync(t('settings'));
     syncs = [];
     const order = [...groups, ...new Set(ctx.settings.map((s) => s.group).filter((g) => !groups.includes(g)))];
@@ -189,10 +194,10 @@ export function install(ctx) {
       foot(),
     );
     const at = focus ? body.querySelector(`[data-id="${CSS.escape(focus)}"]`) : null;
-    (at?.querySelector('[aria-pressed=true]') || at?.querySelector('button,select'))?.focus();
+    (at?.querySelector<HTMLElement>('[aria-pressed=true]') || at?.querySelector<HTMLElement>('button,select'))?.focus();
   }
   // 面板末尾：还原默认设置（见 core/prefs.ts 的 resetPrefs），确认后重新载入。
-  function foot() {
+  function foot(): HTMLElement {
     const el = make('div', 'set-foot'),
       hint = make('small', '', t('resetPrefsHint')),
       b = make('button');

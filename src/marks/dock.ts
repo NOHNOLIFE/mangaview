@@ -1,5 +1,4 @@
 import type { Book, BookId } from '../types/model.ts';
-import type { SyncPrefKey } from '../types/prefs.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { CrossMarkItem, FoldGroup, FoldedEntry, MarkItem, MarkRef } from './types.ts';
 import type { MarksShared } from './bookmarks.ts';
@@ -8,23 +7,12 @@ import { cached, crossFolds, key } from './list.ts';
 import { markGrid, isNear, ikey, jumped } from './listview.ts';
 import { layout, cell, groupOf, CELL_MIN, SIDE_MIN } from '../core/tilegrid.ts';
 import { openDialog, setLabel } from '../ui/dom.ts';
-import { toggle as _toggle } from '../panels/settings.ts';
+import { toggle } from '../panels/settings.ts';
 import { addToolButton } from '../reader/toolbar.ts';
 import { atEdge } from '../reader/edge.ts';
 import { virtMark } from '../ui/virtmark.ts';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
-const toggle = _toggle as (
-  ctx: Ctx,
-  opts: {
-    id: SyncPrefKey;
-    group: string;
-    label: string;
-    hint?: string;
-    def?: boolean;
-    apply?: (on: boolean) => void;
-  },
-) => void;
 
 type FadeAsideEl = HTMLElement & { fadeTimer?: ReturnType<typeof setTimeout> };
 interface BookDockGroup {

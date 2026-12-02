@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 键鼠操作（工具栏的键盘按钮打开的 #help 对话框）：按左手、右手、鼠标三种用法画出的键位图，下方是图示覆盖不到的补充按键。
 // 键位图只画用得到的局部键盘：有功能的键高亮，键帽上只写键名；其余键是暗淡的占位，只为保持真实的相对位置。
 // 功能说明只在提示框里：悬停、键盘聚焦或点按一个功能键 / 阅读区边缘时显示（与它的 aria-label 相同）；占位键 aria-hidden。
@@ -6,6 +5,7 @@
 // 功能键按类别分色（CATS，登记在 KEYS 的数据里）：标题行的图例列出各类别；提示框与 aria-label 里也写类别名，不只靠颜色。
 // 左右手上等价的键（同一个功能对象）同色，悬停或聚焦一个键时另一只手上与它等价的键一起高亮（.twin）。
 import { extend } from '../core/lang.ts';
+import type { Ctx } from '../types/ctx.ts';
 extend({
   hkTipDeck: [
     'Player mode (inside: Space, A D, ↑ ↓ Enter, Q E; Esc or Z exits)',
@@ -184,8 +184,27 @@ extend({
 
 // ==== 键位数据。改键位（reader/keys.ts、media/keys.ts 及经 ctx.keys 接入的各模块的按键处理）要同步这里的 KEYS / MORE 和 README 的按键表。====
 // 真实键盘（ANSI 布局）每一行从左到右：[键 id, 宽度(u)]；id 为 null 是键之间的空隙。
-const row = (s) => s.split(' ').map((k) => [k, 1]);
-export const ROWS = {
+type CatId = 'nav' | 'media' | 'mark' | 'view' | 'del';
+type RowId = 'fn' | 'num' | 'tab' | 'caps' | 'shift' | 'ctrl';
+/** 一行里的一格：[键 id（null 是空隙）, 宽度（u）]。 */
+type KeyCell = [id: string | null, width: number];
+/** 有功能的键：tip 文案 key；cat 类别；hold / shift / mod 见下方说明。 */
+interface KeyDef {
+  tip: string;
+  cat?: CatId;
+  hold?: boolean;
+  shift?: boolean;
+  mod?: boolean;
+}
+interface Zone {
+  id: string;
+  title: string;
+  rows: Array<RowId | null>;
+  from: number;
+  to: number;
+}
+const row = (s: string): KeyCell[] => s.split(' ').map((k): KeyCell => [k, 1]);
+export const ROWS: Record<RowId, KeyCell[]> = {
   fn: [['Esc', 1], [null, 1], ...row('F1 F2 F3 F4'), [null, 0.5], ...row('F5 F6 F7 F8')],
   num: [...row('` 1 2 3 4 5 6 7 8 9 0 - ='), ['Backspace', 2], [null, 0.25], ...row('Insert Home PageUp')],
   tab: [['Tab', 1.5], ...row('Q W E R T Y U I O P [ ]'), ['\\', 1.5], [null, 0.25], ...row('Delete End PageDown')],
@@ -205,12 +224,12 @@ export const ROWS = {
   ],
 };
 // 两块键盘局部：rows 为显示的行（null 是行间的小空隙），from / to 为显示的横向范围（u）；跨边界的键截断，边缘淡出。
-export const ZONES = [
+export const ZONES: Zone[] = [
   { id: 'left', title: 'hkLeft', rows: ['fn', null, 'tab', 'caps', 'shift', 'ctrl'], from: 0, to: 8 },
   { id: 'right', title: 'hkRight', rows: ['num', 'tab', 'caps', 'shift', 'ctrl'], from: 10.5, to: 18.25 },
 ];
 // 功能类别（图例按这个顺序；颜色在 help.css 的 [data-cat]，与长按、Shift 两种强调色及彼此明显区分）。
-export const CATS = [
+export const CATS: Array<{ id: CatId; name: string }> = [
   { id: 'nav', name: 'hkCatNav' }, // 滚动、翻屏、书首 / 书尾、切书
   { id: 'media', name: 'hkCatMedia' }, // 播放、音量、切换媒体、播放器模式
   { id: 'mark', name: 'bookmarks' }, // 书签的跳转、添加、重命名
@@ -219,17 +238,17 @@ export const CATS = [
 ];
 // 有功能的键：tip 说明（文案 key）；cat：类别（CATS 的 id，Shift 键本身没有）；hold：有长按功能，shift：受 Shift 影响（键帽角上的小标记）；
 // mod：Shift 键本身（用 Shift 的强调色）。左右手上等价的键共用同一个对象（twins），类别也就相同。
-const up = { tip: 'hkTipUp', cat: 'nav', shift: true },
-  down = { tip: 'hkTipDown', cat: 'nav', shift: true },
-  back = { tip: 'hkTipBack', cat: 'nav', hold: true },
-  fwd = { tip: 'hkTipFwd', cat: 'nav', hold: true },
-  mark = { tip: 'hkTipMark', cat: 'mark', hold: true, shift: true },
-  rev = { tip: 'hkTipShift', mod: true },
-  marks = { tip: 'hkTipMarks', cat: 'view' },
-  thumbs = { tip: 'hkTipThumbs', cat: 'view' },
-  volDown = { tip: 'hkTipVolDown', cat: 'media', shift: true },
-  volUp = { tip: 'hkTipVolUp', cat: 'media', shift: true };
-export const KEYS = {
+const up: KeyDef = { tip: 'hkTipUp', cat: 'nav', shift: true },
+  down: KeyDef = { tip: 'hkTipDown', cat: 'nav', shift: true },
+  back: KeyDef = { tip: 'hkTipBack', cat: 'nav', hold: true },
+  fwd: KeyDef = { tip: 'hkTipFwd', cat: 'nav', hold: true },
+  mark: KeyDef = { tip: 'hkTipMark', cat: 'mark', hold: true, shift: true },
+  rev: KeyDef = { tip: 'hkTipShift', mod: true },
+  marks: KeyDef = { tip: 'hkTipMarks', cat: 'view' },
+  thumbs: KeyDef = { tip: 'hkTipThumbs', cat: 'view' },
+  volDown: KeyDef = { tip: 'hkTipVolDown', cat: 'media', shift: true },
+  volUp: KeyDef = { tip: 'hkTipVolUp', cat: 'media', shift: true };
+export const KEYS: Record<string, KeyDef> = {
   Esc: { tip: 'hkTipEsc', cat: 'view' },
   F2: { tip: 'hkTipRename', cat: 'mark' },
   W: up,
@@ -263,8 +282,9 @@ export const KEYS = {
   ArrowRight: fwd,
 };
 // 与这个键等价的键（另一只手上同一个功能）。
-export const twins = (id) => Object.keys(KEYS).filter((k) => k !== id && KEYS[id] && KEYS[k] === KEYS[id]);
-const NAMES = {
+export const twins = (id: string): string[] =>
+  Object.keys(KEYS).filter((k) => k !== id && KEYS[id] && KEYS[k] === KEYS[id]);
+const NAMES: Record<string, string> = {
   Insert: 'Ins',
   PageUp: 'PgUp',
   PageDown: 'PgDn',
@@ -284,7 +304,10 @@ const NAMES = {
   ArrowRight: '→',
 };
 // 鼠标：三个按键的图例，以及阅读区示意（四条边缘呼出带提示框；左 / 右半屏翻屏只是标注）。
-export const MOUSE = {
+export const MOUSE: {
+  buttons: Array<{ part: string; label: string }>;
+  areas: Array<{ id: string; label: string; tip?: string }>;
+} = {
   buttons: [
     { part: 'l', label: 'hkMouseL' },
     { part: 'w', label: 'hkMouseW' },
@@ -300,7 +323,7 @@ export const MOUSE = {
   ],
 };
 // 图示覆盖不到的按键：[[按键…], 说明]，多个按键之间是“或”，“+”表示组合键。
-export const MORE = [
+export const MORE: Array<[keys: string[], text: string]> = [
   [['W A S D', '↑ ↓ ← →'], 'hkMoreOverview'],
   [['/', 'Ctrl+F'], 'hkMoreSearch'],
   [['↑ ↓ ← →'], 'hkMoreShelf'],
@@ -309,32 +332,40 @@ export const MORE = [
   [['1 … 9 0'], 'hkMoreRate'], // shelf/rating.ts：阅读时作用于当前书，书架里作用于选中的卡片
 ];
 // 说明文字拆成片段：*…* 是长按（.em-hold），“Shift”是修饰键（.em-shift），其余是普通文字。plain 为去掉标记的纯文本。
-export const plain = (text) => text.replace(/\*/g, '');
-export function pieces(text) {
+export const plain = (text: string): string => text.replace(/\*/g, '');
+type Piece = [kind: 'hold' | 'shift' | '', text: string];
+export function pieces(text: string): Piece[] {
   return text
     .split(/(\*[^*]+\*|\bShift\b)/)
     .filter(Boolean)
-    .map((s) => (s[0] === '*' ? ['hold', s.slice(1, -1)] : s === 'Shift' ? ['shift', s] : ['', s]));
+    .map((s): Piece => (s[0] === '*' ? ['hold', s.slice(1, -1)] : s === 'Shift' ? ['shift', s] : ['', s]));
 }
 
-export function install(ctx) {
+// 固定存在于页面里的元素（index.html）；不 import ui/dom.ts，这个文件的数据部分要能在没有 DOM 的核心测试里加载。
+const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+export function install(ctx: Ctx): void {
   const { t, make } = ctx,
-    dialog = document.getElementById('help'),
-    body = document.getElementById('helpBody'),
+    dialog = byId<HTMLDialogElement>('help'),
+    body = byId('helpBody'),
     tip = make('div', 'hk-tip');
   tip.hidden = true;
   tip.setAttribute('aria-hidden', 'true');
   dialog.append(tip);
-  const name = (id) => (id === 'Space' ? t('hkSpace') : (NAMES[id] ?? id));
-  const rich = (text) => pieces(text).map(([kind, s]) => (kind ? make('span', 'em-' + kind, s) : s));
-  const richEl = (tag, cls, text) => {
+  const name = (id: string): string => (id === 'Space' ? t('hkSpace') : (NAMES[id] ?? id));
+  const rich = (text: string): Array<string | HTMLElement> =>
+    pieces(text).map(([kind, s]) => (kind ? make('span', 'em-' + kind, s) : s));
+  const richEl = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    cls: string,
+    text: string,
+  ): HTMLElementTagNameMap[K] => {
     const el = make(tag, cls);
     el.append(...rich(text));
     return el;
   };
   // 功能项：可聚焦；说明（功能键前加键名）写进 aria-label，也是悬停 / 聚焦时提示框的文字。
   // 功能键的类别名放在键名之后（提示框里是带类别色的小标签）。
-  function item(el, text, key, cat) {
+  function item(el: HTMLElement, text: string, key?: string, cat?: string): HTMLElement {
     el.tabIndex = 0;
     el.setAttribute('role', 'listitem');
     el.dataset.tip = text;
@@ -343,9 +374,9 @@ export function install(ctx) {
     el.setAttribute('aria-label', [key, cat && catName(cat), plain(text)].filter(Boolean).join(' '));
     return el;
   }
-  const catName = (id) => t(CATS.find((c) => c.id === id).name);
+  const catName = (id: string): string => t(CATS.find((c) => c.id === id)!.name);
   // 键帽上只有键名（单键宽放不下的长键名如 Home、PgUp 略小一号）；占位键的键名用 ::after 画（极淡），不进入 textContent 和读屏。长按 / Shift 的角标也是 CSS 画的。
-  function key(id) {
+  function key(id: string): HTMLElement {
     const f = KEYS[id],
       el = make('div', 'hk-key');
     el.dataset.key = id;
@@ -362,7 +393,7 @@ export function install(ctx) {
     return item(el, t(f.tip), name(id), f.cat);
   }
   // 键帽按 1/4 键宽的网格列排布，列号由真实键盘上的位置算出。
-  function zone(z) {
+  function zone(z: Zone): HTMLElement {
     const sec = make('section', 'hk-zone hk-' + z.id),
       grid = make('div', 'hk-keys');
     let cutL = false,
@@ -402,7 +433,7 @@ export function install(ctx) {
     sec.append(make('h3', '', t(z.title)), grid);
     return sec;
   }
-  function mouse() {
+  function mouse(): HTMLElement {
     const sec = make('section', 'hk-zone hk-mouse'),
       wrap = make('div', 'hk-mouse-body'),
       btns = make('div', 'hk-buttons'),
@@ -434,7 +465,7 @@ export function install(ctx) {
     sec.append(make('h3', '', t('hkMouse')), wrap);
     return sec;
   }
-  function more() {
+  function more(): HTMLElement {
     const list = make('dl', 'hk-more');
     for (const [alternatives, text] of MORE) {
       const line = make('div'),
@@ -452,7 +483,7 @@ export function install(ctx) {
     return list;
   }
   // 图例：两种强调色（与键帽角标、提示框里的颜色一致）与各功能类别的颜色和名称。
-  function legend() {
+  function legend(): HTMLElement {
     const p = make('p', 'hk-legend');
     p.append(
       make('span', 'lg-hold em-hold', t('hkHold')),
@@ -467,26 +498,26 @@ export function install(ctx) {
     return p;
   }
   // 图例放在标题行（窄窗口时自动换行），省出竖向空间。
-  function render() {
+  function render(): void {
     stale = false;
     hide();
     dialog.querySelector('.hk-legend')?.remove();
-    dialog.querySelector('header>[data-close]').before(legend());
+    dialog.querySelector('header>[data-close]')!.before(legend());
     body.replaceChildren(...ZONES.map(zone), mouse(), more());
   }
 
   // 悬停与键盘焦点是同一个“选中”：同一时间只有一个提示框；指针离开后回到焦点所在的项。
   // 提示框放在该项正下方，下面放不下就放上方，横向夹在对话框内，不遮住该项。
   // 选中一个功能键时，另一只手上与它等价的键一起高亮（.twin）。
-  let pointed = null;
-  function pair(el) {
+  let pointed: HTMLElement | null = null;
+  function pair(el: HTMLElement | null): void {
     for (const k of body.querySelectorAll('.hk-key.twin')) k.classList.remove('twin');
     const id = el?.dataset.key;
     if (id)
-      for (const k of body.querySelectorAll('.hk-key.on'))
-        if (twins(id).includes(k.dataset.key)) k.classList.add('twin');
+      for (const k of body.querySelectorAll<HTMLElement>('.hk-key.on'))
+        if (twins(id).includes(k.dataset.key as string)) k.classList.add('twin');
   }
-  function show(el) {
+  function show(el: HTMLElement | null): void {
     if (!el?.dataset.tip || !dialog.open) {
       tip.hidden = true;
       pair(null);
@@ -495,7 +526,7 @@ export function install(ctx) {
     pair(el);
     const cat = el.dataset.cat,
       chip = cat ? make('span', 'hk-cat', catName(cat)) : null;
-    if (chip) chip.dataset.cat = cat;
+    if (chip && cat) chip.dataset.cat = cat;
     tip.replaceChildren(
       ...(el.dataset.name ? [make('kbd', '', el.dataset.name), ' '] : []),
       ...(chip ? [chip, ' '] : []),
@@ -513,14 +544,15 @@ export function install(ctx) {
     tip.style.left = x + 'px';
     tip.style.top = (below + h <= d.height - 8 || above < 8 ? Math.min(below, d.height - 8 - h) : above) + 'px';
   }
-  function hide() {
+  function hide(): void {
     pointed = null;
     tip.hidden = true;
     pair(null);
   }
-  const focused = () => (body.contains(document.activeElement) ? document.activeElement : null);
+  const focused = (): HTMLElement | null =>
+    body.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
   body.addEventListener('pointerover', (e) => {
-    const el = e.target.closest('[data-tip]');
+    const el = (e.target as Element).closest<HTMLElement>('[data-tip]');
     if (el === pointed) return;
     pointed = el;
     show(el || focused());
@@ -529,7 +561,7 @@ export function install(ctx) {
     pointed = null;
     show(focused());
   });
-  body.addEventListener('focusin', (e) => show(e.target.closest('[data-tip]')));
+  body.addEventListener('focusin', (e) => show((e.target as Element).closest<HTMLElement>('[data-tip]')));
   body.addEventListener('focusout', () => queueMicrotask(() => show(pointed || focused())));
   // 滚动后提示框跟着焦点项重新定位，焦点项滚出可见范围（或只是悬停）就收起。
   body.addEventListener(

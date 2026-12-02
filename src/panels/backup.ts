@@ -1,10 +1,25 @@
-// @ts-nocheck
 // 应用数据导入 / 导出的界面（设置面板的「数据」组、导入时的合并 / 替换对话框）；数据逻辑在 core/backup.ts。
 import { extend } from '../core/lang.ts';
 import { storage } from '../core/store.ts';
 import { build, parse, merge, replace, BackupError } from '../core/backup.ts';
 import { dialogHeader, onClosed } from '../ui/dialog.ts';
 import { say, sayKey } from '../ui/dom.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { SessionSchema } from '../types/prefs.ts';
+import type { BackupData, BackupEnv } from '../core/backup.ts';
+
+interface PickerType {
+  description: string;
+  accept: Record<string, string[]>;
+}
+// 没有登记在 lib.dom 里的文件选择器（File System Access API）。
+interface FsaFilePicker {
+  showSaveFilePicker?(opts: { suggestedName: string; types: PickerType[] }): Promise<{
+    createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+  }>;
+  showOpenFilePicker?(opts: { types: PickerType[] }): Promise<Array<{ getFile(): Promise<File> }>>;
+}
+const fsa = () => window as unknown as Window & FsaFilePicker;
 extend({
   bakNote: [
     'Backups include book records, tags, bookmarks, reading positions, settings and thumbnails, but not the original files or folder access. After importing on another computer or browser, reconnect each folder.',
@@ -129,10 +144,10 @@ extend({
     '가져온 책은 폴더를 다시 연결해야 읽을 수 있습니다.',
   ],
 });
-const DONE = 'mv-backup-result',
-  types = [{ description: 'MangaView backup', accept: { 'application/json': ['.json'] } }];
-const size = (n) =>
-  !Number.isFinite(n)
+const DONE = 'mv-backup-result' satisfies keyof SessionSchema,
+  types: PickerType[] = [{ description: 'MangaView backup', accept: { 'application/json': ['.json'] } }];
+const size = (n: number | undefined): string =>
+  typeof n !== 'number' || !Number.isFinite(n)
     ? '?'
     : n < 1024
       ? n + ' B'
@@ -142,12 +157,13 @@ const size = (n) =>
           ? (n / 1048576).toFixed(1) + ' MB'
           : (n / 1073741824).toFixed(2) + ' GB';
 // 数据逻辑在 core/backup.ts，会话相关的依赖在这里接上。
-const env = (ctx) => ({ flush: ctx.flush, books: ctx.books, select: ctx.select, storage: storage() });
-async function exportData(ctx) {
+const env = (ctx: Ctx): BackupEnv => ({ flush: ctx.flush, books: ctx.books, select: ctx.select, storage: storage() });
+async function exportData(ctx: Ctx): Promise<void> {
   const d = new Date(),
     name = `mangaview-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
   // 先弹保存框：生成文件可能较慢，之后再调用会失去用户手势。
-  const handle = window.showSaveFilePicker ? await showSaveFilePicker({ suggestedName: name, types }) : null;
+  const picker = fsa();
+  const handle = picker.showSaveFilePicker ? await picker.showSaveFilePicker({ suggestedName: name, types }) : null;
   sayKey('bakExporting', 120000);
   const out = await build(env(ctx));
   if (handle) {
@@ -167,26 +183,27 @@ async function exportData(ctx) {
 }
 
 // 小对话框：第一步选合并 / 替换，选替换时再确认一次。返回 'merge' | 'replace' | null。
-function ask(ctx, data) {
+type ImportMode = 'merge' | 'replace';
+function ask(ctx: Ctx, data: BackupData): Promise<ImportMode | null> {
   const { make, t } = ctx,
     d = make('dialog', 'bak-ask');
   d.setAttribute('aria-labelledby', 'bakAskTitle');
   document.body.append(d);
   const date = new Date(data.exported),
-    when = isNaN(date) ? '?' : date.toLocaleString(ctx.lang);
-  const button = (key, cls, fn) => {
+    when = isNaN(date.getTime()) ? '?' : date.toLocaleString(ctx.lang);
+  const button = (key: string, cls: string, fn: () => void) => {
     const b = make('button', cls, t(key));
     b.type = 'button';
     b.onclick = fn;
     return b;
   };
   return new Promise((resolve) => {
-    let result = null;
-    const done = (v) => {
+    let result: ImportMode | null = null;
+    const done = (v: ImportMode) => {
       result = v;
       d.close();
     };
-    function step(warn) {
+    function step(warn: boolean): void {
       const { head, sync } = dialogHeader({ id: 'bakAskTitle', onClose: () => d.close() }),
         body = make('div', 'bak-body'),
         acts = make('div', 'bak-actions');
@@ -200,7 +217,7 @@ function ask(ctx, data) {
           button('bakReplaceNow', 'danger', () => done('replace')),
         );
       } else {
-        const choice = (key, hint) => {
+        const choice = (key: string, hint: string) => {
           const el = make('div', 'bak-choice');
           el.append(make('strong', '', t(key)), make('span', '', t(hint)));
           return el;
@@ -224,7 +241,7 @@ function ask(ctx, data) {
         );
       }
       d.replaceChildren(head, body, acts);
-      (warn ? acts.firstChild : acts.lastChild).focus();
+      (warn ? (acts.firstChild as HTMLElement) : (acts.lastChild as HTMLElement)).focus();
     }
     onClosed(d, () => {
       d.remove();
@@ -234,21 +251,22 @@ function ask(ctx, data) {
     d.showModal();
   });
 }
-function chooseFile() {
-  if (window.showOpenFilePicker) return showOpenFilePicker({ types }).then(([h]) => h.getFile());
+function chooseFile(): Promise<File | null> {
+  const picker = fsa();
+  if (picker.showOpenFilePicker) return picker.showOpenFilePicker({ types }).then(([h]) => h.getFile());
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
-    input.onchange = () => resolve(input.files[0] || null);
+    input.onchange = () => resolve(input.files?.[0] || null);
     input.oncancel = () => resolve(null);
     input.click();
   });
 }
-async function importData(ctx) {
+async function importData(ctx: Ctx): Promise<void> {
   const file = await chooseFile();
   if (!file) return;
-  let data;
+  let data: BackupData;
   try {
     data = await parse(file);
   } catch (e) {
@@ -261,7 +279,7 @@ async function importData(ctx) {
   const mode = await ask(ctx, data);
   if (!mode) return;
   sayKey('bakImporting', 120000);
-  let result;
+  let result: SessionSchema['mv-backup-result'];
   // 其他窗口先停止写入，导入后与本窗口一起重新载入（windows.ts）。
   await ctx.hold?.();
   try {
@@ -282,8 +300,12 @@ async function importData(ctx) {
 
 // 存储占用（缩略图张数、配额估算）读一次缓存 1 分钟：设置面板反复打开、面板里任一项改动后重画都不重读。
 const USAGE_TTL = 60000;
-let usageCache = null;
-const readUsage = (ctx) =>
+interface UsageCache {
+  at: number;
+  read: Promise<[number, StorageEstimate | undefined]>;
+}
+let usageCache: UsageCache | null = null;
+const readUsage = (ctx: Ctx): Promise<[number, StorageEstimate | undefined]> =>
   usageCache && Date.now() - usageCache.at < USAGE_TTL
     ? usageCache.read
     : (usageCache = {
@@ -293,7 +315,7 @@ const readUsage = (ctx) =>
           throw e;
         }),
       }).read;
-function usage(ctx) {
+function usage(ctx: Ctx): DocumentFragment {
   const { make, t } = ctx,
     text = make('div', 'set-text'),
     value = make('span', 'bak-usage', '…'),
@@ -308,7 +330,7 @@ function usage(ctx) {
         ? ctx.fmt('bakUsage', {
             used: size(est.usage),
             quota: size(est.quota),
-            p: est.quota ? Math.round((est.usage / est.quota) * 100) : 0,
+            p: est.quota ? Math.round(((est.usage ?? NaN) / est.quota) * 100) : 0,
           })
         : '';
     })
@@ -317,7 +339,7 @@ function usage(ctx) {
     });
   return out;
 }
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const done = sessionStorage.getItem(DONE);
   sessionStorage.removeItem(DONE);
   if (done)
@@ -366,7 +388,9 @@ export function install(ctx) {
       action: 'bakClearBtn',
       icon: 'trash',
       danger: true,
-      run: () => ctx.actions.clear(),
+      run: async () => {
+        await ctx.actions.clear();
+      },
     },
   );
 }

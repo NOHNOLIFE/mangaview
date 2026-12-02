@@ -8,9 +8,8 @@
 // 当前书是虚拟书时「刷新」按钮隐藏（它没有文件夹，select 事件），书名前显示虚拟书的标识（ui/virtmark.ts，--virt 色；不是虚拟书时隐藏）。
 // 底部总控栏见 controlbar.ts；T 同时开关两者（keys.ts）。
 import type { Ctx } from '../types/ctx.ts';
-import type { SyncPrefKey } from '../types/prefs.ts';
 import { extend } from '../core/lang.ts';
-import { toggle as rawToggle } from '../panels/settings.ts';
+import { toggle } from '../panels/settings.ts';
 import { t } from '../core/locale.ts';
 import { $, make, icon, fade, showing, openDialog } from '../ui/dom.ts';
 import { morePop } from '../ui/hoverpop.ts';
@@ -33,17 +32,6 @@ const q = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = 
   root.querySelector(sel) as T;
 const qa = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) =>
   root.querySelectorAll<T>(sel);
-const toggle = rawToggle as unknown as (
-  ctx: Ctx,
-  opt: {
-    id: SyncPrefKey;
-    group: string;
-    label: string;
-    hint?: string;
-    def?: boolean;
-    apply?: (on: boolean) => void;
-  },
-) => void;
 
 extend({
   tbEdgeTop: [

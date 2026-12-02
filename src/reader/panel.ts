@@ -1,13 +1,12 @@
 // 右侧缩略图栏的开合：常驻停靠 / 浮动弹出（preview），右缘呼出与移开收起，拖动调宽。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
-import type { SyncPrefKey } from '../types/prefs.ts';
 import { get, put } from '../core/prefs.ts';
 import { $, fade, showing, openDialog } from '../ui/dom.ts';
 import { current } from './session.ts';
 import { SIDE_MIN } from '../core/tilegrid.ts';
 import { edgeReveal, atEdge } from './edge.ts';
-import { toggle as rawToggle } from '../panels/settings.ts';
+import { toggle } from '../panels/settings.ts';
 import { extend } from '../core/lang.ts';
 
 interface FadeElement extends HTMLElement {
@@ -16,17 +15,6 @@ interface FadeElement extends HTMLElement {
 const byId = <T extends HTMLElement = FadeElement>(id: string) => $(id) as T;
 const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const cur = () => current as Book | null;
-const toggle = rawToggle as unknown as (
-  ctx: Ctx,
-  opt: {
-    id: SyncPrefKey;
-    group: string;
-    label: string;
-    hint?: string;
-    def?: boolean;
-    apply?: (on: boolean) => void;
-  },
-) => void;
 
 extend({
   edgeRight: [
