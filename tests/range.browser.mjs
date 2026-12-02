@@ -124,7 +124,7 @@ try {
   assert.equal(await dialogOpen(), false);
   assert.equal(await vm('return byTitle("Src A").bookmarks.length'), 0, 'No bookmark');
   assert.ok((await lit()) >= 1, 'The entry lights its left half');
-  assert.equal(await js('document.querySelectorAll(".pv-front").length'), 1, 'A marker on the thumbnail strip');
+  // （缩略图栏上的前置标记横线只在栏停靠、该页在窗口里时才有格子：见 tiles.strip.browser.mjs）
   await showBar();
   assert.equal(
     await js(
@@ -192,7 +192,6 @@ try {
   assert.equal(await front(), null, 'Confirming clears the front mark');
   assert.equal(await lit(), 0, 'Cleared: no entry stays lit');
   assert.equal(await text(), 'Added to “Src A”');
-  assert.equal(await js('document.querySelectorAll(".pv-front").length'), 0, 'The thumbnail marker goes with it');
   assert.equal(await js('bookTitle.textContent'), 'Src A', 'No book switch');
 
   // ---- 反向（先后、后前）：同一范围；加到已有的虚拟书开头；取消标记（弹出里的按钮）。

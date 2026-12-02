@@ -445,8 +445,8 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     await until(() => js('!panel.hidden&&!!preview.querySelector(".page canvas,.page img")'), 'thumb bar', 30000);
     row(
       M,
-      '缩略图栏书签标记 .pv-mk',
-      await js(`document.querySelectorAll('#preview .pv-mk').length`),
+      '缩略图栏书签数 .page>.t-bl',
+      await js(`document.querySelectorAll('#preview .page>.t-bl').length`),
       '个',
       '缩略图栏 .page ' + (await js('preview.querySelectorAll(".strip>.page").length')) + ' 个',
     );

@@ -94,11 +94,11 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
       ['下一本：Solo', false, 0, 'BUTTON', null],
     ],
   );
-  // 当前书缩小并描强调色边。
+  // 当前书不缩放，用强调色的当前环（is-cur，样式一致性见 tiles.strip.browser.mjs）。
   assert.deepEqual(
-    await js(`(()=>{const c=reader.querySelector('.edge-zone.top .zone-book.cur .zone-cover'),o=reader.querySelector('.edge-zone.top .zone-book:not(.cur) .zone-cover');
-      return [c.getBoundingClientRect().height<o.getBoundingClientRect().height,getComputedStyle(c).borderColor===getComputedStyle(document.documentElement).getPropertyValue('--accent')||getComputedStyle(c).borderColor!==getComputedStyle(o).borderColor]})()`),
-    [true, true],
+    await js(`(()=>{const b=reader.querySelector('.edge-zone.top .zone-book.cur'),o=reader.querySelector('.edge-zone.top .zone-book:not(.cur)'),c=b.getBoundingClientRect(),d=o.getBoundingClientRect();
+      return [c.height===d.height&&c.width===d.width,b.classList.contains('is-cur'),getComputedStyle(b,'::after').boxShadow.includes('rgb(255, 122, 89)'),o.classList.contains('is-cur')]})()`),
+    [true, true, true, false],
   );
   // 五本书时的一整行：右边第 k 本是连按 k 次「下一本」会到的，左边同理，首尾循环；每本书整行只出现一次。
   await js(`addBook('Four',3)`);
