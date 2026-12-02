@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 合并进度条（播放器面板的「合并进度条」，media/merge.ts）的拼装规则，纯函数，不碰界面和存储（tests/core/stitch.test.mjs 覆盖）。
 // 输入是播放列表里当前生效的各项（过滤之后，按列表顺序）各自的时间轴：项 k 为它实际播放的时间段 [{a, b}]（秒，按起点排序、
 // 互不重叠：整个文件为 [{a: 0, b: 时长}]，带时间范围的页为 [{a, b}] 这一段），时长未知为 null；目标时长 T（秒）。
@@ -10,20 +9,41 @@
 // - 强制切分：长度未知的项单独成段并断开，其余的一串首尾相接成一条时间轴，从头起每 T 切一刀；切点落在某项中间、离它的头或尾不到 SNAP × T 时
 //   移到那一项的边界（取近的一端），下一刀从实际的切点起算，于是每段在 0.9T–1.1T 之间；最后一段不足 T 照常成段，不足 SNAP × T 并入前一段。
 // 偏好（播放器面板的选项，media/merge.ts 保存）：{on 开关, minutes 目标时长（MINUTES 之一，默认 30）, force 强制切分}，读入时归一化。
-export const MINUTES = [10, 20, 30, 60, 90, 120, 180];
-export const mergeOf = (v) => ({
-  on: v?.on === true,
-  minutes: MINUTES.includes(v?.minutes) ? v.minutes : 30,
-  force: v?.force === true,
-});
+import type { Seconds } from '../types/model.ts';
+import type { PlayMerge } from '../types/prefs.ts';
+import type { TimeRange } from './timeline.ts';
+
+export type MergeMinutes = PlayMerge['minutes'];
+export interface StitchSpan {
+  index: number;
+  a: Seconds;
+  b: Seconds | null;
+}
+export interface StitchSegment {
+  spans: StitchSpan[];
+  alone: boolean;
+}
+export type IndexGroup = [from: number, to: number];
+export type TimeCut = [start: Seconds, end: Seconds];
+
+export const MINUTES: readonly MergeMinutes[] = [10, 20, 30, 60, 90, 120, 180];
+export const mergeOf = (v: unknown): PlayMerge => {
+  const o = v && typeof v === 'object' ? (v as { on?: unknown; minutes?: unknown; force?: unknown }) : null;
+  return {
+    on: o?.on === true,
+    minutes: MINUTES.includes(o?.minutes as MergeMinutes) ? (o!.minutes as MergeMinutes) : 30,
+    force: o?.force === true,
+  };
+};
 export const OVER = 1.2,
   SNAP = 0.1,
   GROUP_MAX = 256;
 // 一项的时间轴总长（秒），未知为 null。
-export const lengthOf = (ranges) => (ranges ? ranges.reduce((s, r) => s + Math.max(0, r.b - r.a), 0) : null);
+export const lengthOf = (ranges: readonly TimeRange[] | null | undefined): Seconds | null =>
+  ranges ? ranges.reduce((s, r) => s + Math.max(0, r.b - r.a), 0) : null;
 // 一项时间轴上的一段 [from, to)（从它自己的起点算的秒数）换成实际时间的 span（跨过时间段之间的空隙时为多个）。
-export function slice(ranges, from, to, index) {
-  const out = [];
+export function slice(ranges: readonly TimeRange[], from: Seconds, to: Seconds, index: number): StitchSpan[] {
+  const out: StitchSpan[] = [];
   let o = 0;
   for (const r of ranges) {
     const len = Math.max(0, r.b - r.a),
@@ -35,10 +55,10 @@ export function slice(ranges, from, to, index) {
   }
   return out;
 }
-const whole = (ranges, index) =>
+const whole = (ranges: readonly TimeRange[] | null | undefined, index: number): StitchSpan[] =>
   ranges ? ranges.filter((r) => r.b > r.a).map((r) => ({ index, a: r.a, b: r.b })) : [{ index, a: 0, b: null }];
 // 不强制切分时一串短项的分组：lens 为各项长度（都 < T），返回各组 [from, to)（按顺序、覆盖全部）。
-export function groups(lens, T, max = GROUP_MAX) {
+export function groups(lens: readonly Seconds[], T: Seconds, max = GROUP_MAX): IndexGroup[] {
   const n = lens.length,
     best = new Float64Array(n + 1).fill(Infinity),
     from = new Int32Array(n + 1);
@@ -55,14 +75,14 @@ export function groups(lens, T, max = GROUP_MAX) {
       }
     }
   }
-  const out = [];
+  const out: IndexGroup[] = [];
   for (let i = n; i > 0; i = from[i]) out.push([from[i], i]);
   return out.reverse();
 }
 // 强制切分时一串项的切点：lens 为各项长度，返回各段在这条时间轴上的 [s, e)（秒）。
-export function cuts(lens, T) {
+export function cuts(lens: readonly Seconds[], T: Seconds): TimeCut[] {
   const L = lens.reduce((s, x) => s + x, 0),
-    out = [];
+    out: TimeCut[] = [];
   let s = 0,
     j = 0,
     o = 0; // 第 j 项的起点 o
@@ -76,51 +96,56 @@ export function cuts(lens, T) {
     out.push([s, c]);
     s = c;
   }
-  if (L - s < SNAP * T && out.length) out.at(-1)[1] = L;
+  if (L - s < SNAP * T && out.length) out.at(-1)![1] = L;
   else out.push([s, L]);
   return out;
 }
 // 拼装：items 为各项的时间轴（null 为未知），T 为目标时长（秒）。返回段的数组（见文件开头）。
-export function stitch(items, T, { force = false } = {}) {
-  const segs = [],
+export function stitch(
+  items: readonly (readonly TimeRange[] | null)[],
+  T: Seconds,
+  { force = false }: { force?: boolean } = {},
+): StitchSegment[] {
+  const segs: StitchSegment[] = [],
     lens = items.map(lengthOf);
-  let run = [];
-  const flush = () => {
+  let run: number[] = [];
+  const flush = (): void => {
     if (!run.length) return;
     if (force) {
-      const offs = [];
-      run.reduce((o, k) => (offs.push(o), o + lens[k]), 0);
+      const offs: number[] = [];
+      run.reduce((o, k) => (offs.push(o), o + lens[k]!), 0);
       // 切点递增：j 沿 run 前进，每一刀只看与 [s, e) 相交的项（O(项数 + 段数)）。
       let j = 0;
       for (const [s, e] of cuts(
-        run.map((k) => lens[k]),
+        run.map((k) => lens[k]!),
         T,
       )) {
-        while (j < run.length && offs[j] + lens[run[j]] <= s) j++;
-        const spans = [],
-          only = []; // 与 [s, e) 相交的项在 run 里的序号
+        while (j < run.length && offs[j] + lens[run[j]]! <= s) j++;
+        const spans: StitchSpan[] = [],
+          only: number[] = []; // 与 [s, e) 相交的项在 run 里的序号
         for (let m = j; m < run.length && offs[m] < e; m++) {
           const k = run[m],
             o = offs[m],
             from = Math.max(s, o) - o,
-            to = Math.min(e, o + lens[k]) - o;
+            to = Math.min(e, o + lens[k]!) - o;
           only.push(m);
-          if (to > from) spans.push(...slice(items[k], from, to, k));
+          if (to > from) spans.push(...slice(items[k]!, from, to, k));
         }
         const m0 = only[0],
           k0 = run[m0];
-        if (spans.length) segs.push({ spans, alone: only.length === 1 && s <= offs[m0] && e >= offs[m0] + lens[k0] });
+        if (spans.length) segs.push({ spans, alone: only.length === 1 && s <= offs[m0] && e >= offs[m0] + lens[k0]! });
       }
     } else
       for (const [a, b] of groups(
-        run.map((k) => lens[k]),
+        run.map((k) => lens[k]!),
         T,
       ))
         segs.push({ spans: run.slice(a, b).flatMap((k) => whole(items[k], k)), alone: b - a === 1 });
     run = [];
   };
   items.forEach((ranges, k) => {
-    if (lens[k] == null || (!force && lens[k] >= T)) {
+    const len = lens[k];
+    if (len == null || (!force && len >= T)) {
       flush();
       segs.push({ spans: whole(ranges, k), alone: true });
     } else run.push(k);
@@ -130,8 +155,8 @@ export function stitch(items, T, { force = false } = {}) {
 }
 // 按（项，时间）查所在的段：返回 find(index, t) → 段序号（该项不在任何段里为 -1）。t 落在某个 span 里取它；
 // 落在两个 span 之间（空隙）取后面那个；在最后一个之后取最后一个。切点处属于后一段。
-export function finder(segs) {
-  const by = new Map();
+export function finder(segs: readonly StitchSegment[]): (index: number, t?: Seconds) => number {
+  const by = new Map<number, { n: number; b: number }[]>();
   segs.forEach((seg, n) => {
     for (const s of seg.spans) {
       let l = by.get(s.index);
@@ -143,6 +168,6 @@ export function finder(segs) {
     const l = by.get(index);
     if (!l) return -1;
     for (const x of l) if (t < x.b) return x.n;
-    return l.at(-1).n;
+    return l.at(-1)!.n;
   };
 }
