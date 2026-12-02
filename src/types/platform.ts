@@ -20,6 +20,11 @@ export interface PickOptions {
   mode?: 'read';
 }
 
+/** beginSave 的结果：写入已选好的目标（句柄或下载）。 */
+export interface SaveTarget {
+  write(blob: Blob): Promise<void>;
+}
+
 export interface FileHost {
   /** 能返回可持久化句柄的选择器是否可用（showDirectoryPicker）；否则回退到 <input webkitdirectory>，只有会话内的 File。 */
   readonly canPickHandles: boolean;
@@ -27,9 +32,14 @@ export interface FileHost {
   pickFolder(opts?: PickOptions): Promise<Picked | null>;
   /** 选零散文件（现状 types: 媒体与旁挂文件）。 */
   pickFiles(opts: { multiple?: boolean; types?: FileTypeFilter[] }): Promise<Picked | null>;
-  /** 拖放：同步取出一次 drop 里的项（句柄或 File[]；必须在 drop 事件的同步阶段调用，现状 shelf/addlist.ts itemsOfDrop）。 */
-  entriesOf(data: DataTransfer): Picked;
-  /** 保存备份：支持写入句柄的浏览器直接写盘，否则触发下载（现状 panels/backup.ts exportData）。返回 false 表示用户取消。 */
+  /** 拖放：取出一次 drop 里的项（句柄或 File[]）；必须在 drop 事件的同步阶段调用（之后 dataTransfer 就不可用了），结果异步（现状 shelf/addlist.ts itemsOfDrop，getAsFileSystemHandle 返回 Promise；已由同步改为 Promise<Picked>）。 */
+  entriesOf(data: DataTransfer): Promise<Picked>;
+  /**
+   * 补全：先弹保存框、取得写入目标（生成文件可能较慢，晚弹会失去用户手势，现状 panels/backup.ts exportData 的顺序）；
+   * 没有 showSaveFilePicker 时目标的 write 触发下载。用户取消为 null。
+   */
+  beginSave(suggestedName: string, types?: FileTypeFilter[]): Promise<SaveTarget | null>;
+  /** 保存备份：beginSave + write。返回 false 表示用户取消。 */
   saveFile(blob: Blob, suggestedName: string, types?: FileTypeFilter[]): Promise<boolean>;
   /** 选一个单独的文件（备份导入）。用户取消为 null。 */
   openFile(types?: FileTypeFilter[]): Promise<File | null>;
@@ -47,6 +57,10 @@ export interface LockHost {
   request(name: string, opts?: { mode?: 'exclusive' | 'shared'; signal?: AbortSignal }): Promise<() => void>;
   /** 当前持有这个锁的数量（deck.ts 判断本窗口是不是应用里第一个窗口）。 */
   holders(name: string): Promise<number>;
+  /** 补全：只在立即可得时取锁（Web Locks 的 ifAvailable），取不到为 null（windows.ts 启动时先试一次）。 */
+  tryRequest(name: string, opts?: { mode?: 'exclusive' | 'shared' }): Promise<(() => void) | null>;
+  /** 补全：正在排队等这个锁的数量（Web Locks 的 query().pending；windows.ts 判断是否有可见窗口在等，要不要交出锁）。 */
+  waiting(name: string): Promise<number>;
 }
 /** 窗口之间的消息通道（Web：BroadcastChannel）。post 不抛错；没有该能力时 channel 为 null。 */
 export interface MessageChannelHost {

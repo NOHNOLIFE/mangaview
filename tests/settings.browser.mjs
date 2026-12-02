@@ -17,7 +17,8 @@ try {
     await cdp('Page.navigate', { url });
     await wait(() => js(`location.href===${JSON.stringify(url)}&&document.readyState==='complete'&&${ready}`));
   };
-  const store = `import('./src/core/store.ts')`;
+  // 不运行应用的空白页里没有装配过存储（core/store.ts 的 initStorage 由 app.ts 调用）：先按 Web 实现装一次。
+  const store = `Promise.all([import('./src/core/store.ts'),import('./src/platform/web/index.ts')]).then(([s,p])=>{try{s.storage()}catch{s.initStorage(p.createWebStorage())}return s})`;
   // 设置面板由工具栏的 data-act="settings" 按钮打开；这里临时放一个同样的按钮。
   const openSettings = async () => {
     await js(
@@ -121,8 +122,9 @@ try {
   assert.match(await js('savedName'), /^mangaview-backup-\d{8}\.json$/);
   assert.equal(data.app, 'MangaView');
   assert.equal(data.format, 2);
+  assert.equal(data.schemaVersion, 1);
   assert.ok(!isNaN(Date.parse(data.exported)));
-  assert.deepEqual(Object.keys(data), ['app', 'format', 'exported', 'storage', 'books', 'thumbs']);
+  assert.deepEqual(Object.keys(data), ['app', 'format', 'schemaVersion', 'exported', 'storage', 'books', 'thumbs']);
   assert.ok(Object.keys(data.storage).every((k) => k.startsWith('mv2:')));
   assert.equal(data.storage['mv2:pos:' + b], JSON.stringify({ name: '1.svg', f: 0.25 }));
   assert.equal(data.storage['mv2:autoCheck'], 'false');

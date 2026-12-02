@@ -25,9 +25,14 @@ export interface BookRepository {
    * 一批记录共用一个读写事务（现状 updateMany，core/books.ts 的 persist / persistFields 用）：对每个 id 读出存储中的最新记录，
    * 同步调用 fn(id, 存储中的记录或 undefined)，返回要写入的记录（undefined 表示不写）；fn 抛出时整批不写。其他窗口的写入不会插在中间。
    */
-  update(ids: ReadonlyArray<BookId>, fn: (id: BookId, stored: StoredBook | undefined) => StoredBook | undefined): Promise<void>;
+  update(
+    ids: ReadonlyArray<BookId>,
+    fn: (id: BookId, stored: StoredBook | undefined) => StoredBook | undefined,
+  ): Promise<void>;
   /** 一批记录一个事务（备份导入，现状 putMany('books', …)）。 */
   putMany(records: ReadonlyArray<StoredBook>): Promise<void>;
+  /** 写入一条记录（补全：现状 library('put', 记录)，测试钩子与旧调用方在用）。 */
+  put(record: StoredBook): Promise<void>;
 }
 
 /** 缩略图缓存（IndexedDB 'thumbs'，外置字符串键；键约定见 model.ts ThumbRecord）。 */
@@ -67,7 +72,9 @@ export interface StorageAdapter {
   freeze(): void;
   isFrozen(): boolean;
   /** 写入完成的通知（逐条；windows.ts 合并成批转告其他窗口）。清空为 clear、key 为 null。 */
-  onWrite(fn: (store: StoreName, method: StoreWriteMethod, key: string | KeyPrefix | null | undefined) => void): Unsubscribe;
+  onWrite(
+    fn: (store: StoreName, method: StoreWriteMethod, key: string | KeyPrefix | null | undefined) => void,
+  ): Unsubscribe;
   /** 本窗口的升级被别的（旧）窗口挡住；已经挡住时订阅即立刻回调一次（现状 store.on('blocked')）。 */
   onBlocked(fn: () => void): Unsubscribe;
   /** 别的窗口以更高版本打开了数据库：本窗口已让出连接并冻结。 */

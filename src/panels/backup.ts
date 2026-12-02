@@ -1,7 +1,7 @@
 // @ts-nocheck
 // 应用数据导入 / 导出的界面（设置面板的「数据」组、导入时的合并 / 替换对话框）；数据逻辑在 core/backup.ts。
 import { extend } from '../core/lang.ts';
-import { library, thumbs, putMany } from '../core/store.ts';
+import { storage } from '../core/store.ts';
 import { build, parse, merge, replace, BackupError } from '../core/backup.ts';
 import { dialogHeader, onClosed } from '../ui/dialog.ts';
 import { say, sayKey } from '../ui/dom.ts';
@@ -142,7 +142,7 @@ const size = (n) =>
           ? (n / 1048576).toFixed(1) + ' MB'
           : (n / 1073741824).toFixed(2) + ' GB';
 // 数据逻辑在 core/backup.ts，会话相关的依赖在这里接上。
-const env = (ctx) => ({ flush: ctx.flush, books: ctx.books, select: ctx.select, library, thumbs, putMany });
+const env = (ctx) => ({ flush: ctx.flush, books: ctx.books, select: ctx.select, storage: storage() });
 async function exportData(ctx) {
   const d = new Date(),
     name = `mangaview-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;

@@ -145,6 +145,8 @@ export interface PrefRegistry {
   runtime<K extends RuntimePrefKey>(key: K, def?: RuntimePrefs[K]): PrefRegistry;
   /** 立刻把本窗口的整套运行时类偏好写回（窗口副本在新开窗口前调用）。 */
   save(): void;
+  /** 补全：这个键是不是登记过的偏好（不含运行时类的单项键，它们合在 'play' 一个键里；现状 Set.has，测试与 ctx 使用）。 */
+  has(key: string): boolean;
 }
 
 // ---- 不属于偏好的 localStorage 数据键（不随「还原默认设置」清除）----------------------------------------------------------

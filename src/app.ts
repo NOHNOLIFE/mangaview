@@ -2,7 +2,8 @@
 // 启动装配：建立 ctx（各模块共用的上下文），按顺序安装各模块，载入书目并打开上次读的书。
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
 import { natural } from './core/model.ts';
-import { thumbs } from './core/store.ts';
+import { initStorage, thumbs } from './core/store.ts';
+import { createWebPlatform } from './platform/web/index.ts';
 import { source } from './core/sources.ts';
 import { t, fmt, title, lang } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
@@ -62,6 +63,9 @@ import { install as playerMode } from './media/deck.ts';
 import { install as pbfImport } from './marks/pbf.ts';
 import { install as navHistory } from './reader/navhistory.ts';
 
+// 装配：存储与宿主能力的 Web 实现（platform/web/）在这里创建、注入 core/（连接不再在模块加载时打开）。须先于下面任何偏好 / 书目的读写。
+const platform = createWebPlatform();
+initStorage(platform.storage);
 localize();
 installIcons();
 const ring = holdRing();
@@ -135,7 +139,7 @@ const ctx = {
 // - media.ts：media、player、mediaTile、pageHold；filecard.ts：fileCard（文件详情框）；shelf/bookpeek.ts：bookPeek（书详情框）；deck.ts：deck（播放器模式）
 // - reader/navhistory.ts：nav（后退 / 前进）；shelf.ts：shelfGo（切到书架页签）
 // - 本文件启动流程：started（启动完成）
-prefsSync(ctx);
+prefsSync(ctx, platform.host.windows);
 readerShell(ctx);
 pageSort();
 bookStore(ctx);
@@ -158,7 +162,7 @@ keyInput(ctx);
 // 开关用 panels/settings.ts 的 toggle 登记（偏好与条目一处完成）。
 await load();
 // 功能模块：各自导出 install(ctx)，按依赖顺序安装。
-windows(ctx);
+windows(ctx, platform.host.windows);
 shelfUI(ctx);
 settingsPanel(ctx);
 backup(ctx);

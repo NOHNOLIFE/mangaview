@@ -350,9 +350,9 @@ try {
 
   // ---- 备份：页记录里的字幕信息（文件名、选择）随导出 / 导入，句柄不进备份。
   const backup =
-    await js(`(async()=>{const {library}=await import('./src/core/store.ts'),m=await import('./src/core/backup.ts');
+    await js(`(async()=>{const {library,storage}=await import('./src/core/store.ts'),m=await import('./src/core/backup.ts');
     const books=new Map((await library('getAll')).map(b=>[b.id,b]));
-    const out=await m.build({flush(){},books,thumbs:async()=>[]});const parsed=await m.parse(new File([out.blob],'b.json'));
+    const out=await m.build({flush(){},books,storage:{kv:storage().kv,thumbs:{getAllKeys:async()=>[]}}});const parsed=await m.parse(new File([out.blob],'b.json'));
     const json=JSON.parse(await out.blob.text());
     const pick=list=>list.map(b=>[b.title,b.pages.map(p=>[p.name,p.subs??null]),b.subPick?.length?b.subPick:null]).sort((x,y)=>String(x[0]).localeCompare(String(y[0])));
     return {exported:pick(json.books),imported:pick(parsed.books)};})()`);

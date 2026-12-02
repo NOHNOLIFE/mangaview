@@ -112,19 +112,27 @@ function fake() {
   for (const [k, f] of Object.entries(methods)) Object.defineProperty(store, k, { value: f });
   globalThis.localStorage = store;
   const log = [];
-  const env = {
-    flush() {},
-    select: (b) => log.push(['select', b]),
-    books: new Map(),
-    library: async (m, ...a) =>
-      m === 'getAllKeys'
-        ? ['mine', 'only-stored']
-        : m === 'get'
-          ? { id: a[0], tags: [], bookmarks: [] }
-          : log.push([m]),
-    thumbs: async (m) => (m === 'getAllKeys' ? ['a:cover'] : log.push([m])),
-    putMany: async (store, items) => log.push(['putMany', store, items.length]),
+  // StorageAdapter 的替身（只有备份用到的 books / thumbs / kv）：kv 读写上面的 localStorage 替身。
+  const storage = {
+    books: {
+      getAllKeys: async () => ['mine', 'only-stored'],
+      get: async (id) => ({ id, tags: [], bookmarks: [] }),
+      clear: async () => log.push(['clear']),
+      putMany: async (items) => log.push(['putMany', 'books', items.length]),
+    },
+    thumbs: {
+      getAllKeys: async () => ['a:cover'],
+      clear: async () => log.push(['clear']),
+      putMany: async (items) => log.push(['putMany', 'thumbs', items.length]),
+    },
+    kv: {
+      get: (k) => store[k] ?? null,
+      set: (k, v) => (store[k] = String(v)),
+      remove: (k) => delete store[k],
+      keys: () => Object.keys(store),
+    },
   };
+  const env = { flush() {}, select: (b) => log.push(['select', b]), books: new Map(), storage };
   return { ls, log, env };
 }
 test('合并导入：书目与缩略图各一个事务，本机的书只并入标签、书签，按 id 合并的设置取并集、其余覆盖', async () => {

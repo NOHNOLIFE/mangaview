@@ -1,7 +1,7 @@
 // core/ 在 ctx 上的成员契约（切片）：书目、存档、文案、偏好、事件、多窗口。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
-import type { Book, Page } from '../types/model.ts';
+import type { Book, BookId, Page } from '../types/model.ts';
 import type { EventBus } from '../types/events.ts';
 import type { Lang, PrefAccess, PrefRegistry } from '../types/prefs.ts';
 import type { LegacyThumbsFn } from '../types/storage.ts';
@@ -19,8 +19,8 @@ export interface DiskTurn {
 export type ReloadReason = 'reset' | 'merge' | 'replace' | 'clear';
 
 export interface CoreCtx {
-  /** 内存里的全部书（原地修改的数组，现状 core/books.ts 导出；P2 C1 随 BookRepository 一起改成具名对象）。 */
-  books: Book[];
+  /** 内存里的全部书（id → 书，原地修改的 Map，core/books.ts 导出；P1 草案误写为数组，已按代码改正）。 */
+  books: Map<BookId, Book>;
   /** 保存一本书（现状 save([book])；P2 C1：经 BookRepository.update 的逐字段合并）。 */
   persist(book: Book): Promise<void>;
   /** 取页对应的 File（现状 core/sources.ts；P2 C2 并入 ResourceResolver.file，之后随 openMedia / openImage 取代）。 */
