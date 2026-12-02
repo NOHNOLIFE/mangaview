@@ -110,8 +110,8 @@
 .mv-tile.audio > .mv-note {
   top: 40%;
 }
-/* 全屏缩略图的页码（overview.css .ov-n）移到名称条上方的左侧，不盖住文件名和类型角标。 */
-.ov-item:has(> .ov-img > .mv-tile.audio) > .ov-n {
+/* 全屏书签（未格子化的旧样式，G3 迁完后删）里的页码（overview.css .ov-n）移到名称条上方的左侧，不盖住文件名和类型角标。 */
+.ov-item:where(:not(.tile)):has(> .ov-img > .mv-tile.audio) > .ov-n {
   left: 3px;
   right: auto;
   bottom: 24px;

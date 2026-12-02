@@ -333,8 +333,8 @@ try {
     JSON.stringify(ov),
   );
   // 当前页的页码在文件名条上方，不盖住文件名。
-  const ovN = await js(`box(document.querySelector('#overview .ov-item.here > .ov-n'))`),
-    ovName = await js(`box(document.querySelector('#overview .ov-item.here .mid-name'))`);
+  const ovN = await js(`box(document.querySelector('#overview .ov-item.is-cur .ov-n'))`),
+    ovName = await js(`box(document.querySelector('#overview .ov-item.is-cur .mid-name'))`);
   assert.ok(ovN.bottom <= ovName.top + 0.5, 'Page number above the name: ' + JSON.stringify([ovN, ovName]));
   await shot('audiocard-overview');
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

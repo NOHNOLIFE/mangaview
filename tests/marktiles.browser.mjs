@@ -251,7 +251,7 @@ await browserTest(
     }, 'audio follows the cover ratio');
     await shot('marktiles-ovpages-masonry');
     // 封面换了（这里换成一张 1:2 的竖图）：原地重排，已建的格子不重建，选中项不跳。
-    const sel0 = await js(`(n=>{n._keep=1;return R(n);})(document.querySelector('#overview .ov-item.sel'))`);
+    const sel0 = await js(`(n=>{n._keep=1;return R(n);})(document.querySelector('#overview .ov-item.is-hot'))`);
     await js(`(()=>{const tall='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="400"><rect width="100%" height="100%" fill="teal"/></svg>');
       const own=mvCtx.bookCover;mvCtx.bookCover=b=>b===mvCtx.current?Promise.resolve(tall):own(b);window.mvAudioNode=document.querySelector('#overview .ov-item:has(.mv-tile.audio)');mvCtx.emit('cover',mvCtx.current);})()`);
     await wait(async () => {
@@ -262,7 +262,7 @@ await browserTest(
       await js(`document.querySelector('#overview .ov-item:has(.mv-tile.audio)')===mvAudioNode`),
       'Cell kept, not rebuilt',
     );
-    const sel1 = await js(`(n=>n._keep===1&&R(n))(document.querySelector('#overview .ov-item.sel'))`);
+    const sel1 = await js(`(n=>n._keep===1&&R(n))(document.querySelector('#overview .ov-item.is-hot'))`);
     assert.ok(sel1, 'Selected cell kept');
     near(sel1.t, sel0.t, 'Selected cell does not jump');
     await js('mvCtx.overview.thumbs.close()');

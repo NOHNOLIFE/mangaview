@@ -383,7 +383,7 @@ try {
   await tap('v');
   await wait(() => js("overview.open&&!overview.classList.contains('closing')"));
   await delay(200);
-  const sel = () => js("document.querySelector('#overview .ov-item.sel')?.dataset.i");
+  const sel = () => js("document.querySelector('#overview .ov-item.is-hot')?.dataset.i");
   for (let k = 0; k < 5 && (await sel()) !== '2'; k++) await tap((await sel()) > '2' ? 'ArrowLeft' : 'ArrowRight');
   await wait(
     async () => (await sel()) === '2' && (await js("card()?.querySelector('.fc-name').textContent")) === '03 song.wav',

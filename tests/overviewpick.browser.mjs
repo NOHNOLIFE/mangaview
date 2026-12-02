@@ -73,7 +73,8 @@ await browserTest(
         });
       await delay(30);
     };
-    const picked = () => js('[...document.querySelectorAll(".ov-item.picked")].map(n=>+n.dataset.i).sort((a,b)=>a-b)');
+    const picked = () =>
+      js('[...document.querySelectorAll(".ov-item.is-picked")].map(n=>+n.dataset.i).sort((a,b)=>a-b)');
     const badge = () => js('document.querySelector(".ov-bulk .nbadge").textContent');
     const menu = async () => {
       await js('document.querySelector(".ov-bulk").click()');
@@ -131,15 +132,15 @@ await browserTest(
     assert.equal(await badge(), '1');
     assert.equal(
       await js(
-        `document.querySelector('${cell(1)} .pick-mark')!==null&&document.querySelector('${cell(1)}').getAttribute('aria-description')`,
+        `document.querySelector('${cell(1)} > .t-tick')!==null&&document.querySelector('${cell(1)}').getAttribute('aria-description')`,
       ),
       'Selected',
     );
     await settled();
     assert.equal(
-      await js(`getComputedStyle(document.querySelector('${cell(1)}')).boxShadow.includes('47, 125, 255')`),
-      true,
-      'The picked cell has the blue ring',
+      await js(`getComputedStyle(document.querySelector('${cell(1)} > .t-tick')).opacity`),
+      '1',
+      'The picked cell shows the tick (top-left)',
     );
     await rclick(cell(4), true);
     assert.deepEqual(await picked(), [1, 2, 3, 4], 'Shift+right-click picks the run from the last pick');
@@ -262,17 +263,21 @@ await browserTest(
       1,
       'The virtual book mark sits before the title',
     );
-    // 每个格子左上角有「在原书中显示」，只在选中 / 悬停的格子上显示。
-    assert.equal(await js('document.querySelectorAll(".ov-item > .ov-origin").length'), 7, 'Every cell has the button');
+    // 「在原书中显示」在右上角的按钮组里，按需创建（格子第一次成为选中项时才建），只在选中 / 悬停的格子上显示。
+    assert.equal(
+      await js('document.querySelectorAll(".ov-item > .t-tr > .ov-origin").length'),
+      1,
+      'Only the selected cell has built its button',
+    );
     {
       const [x, y] = await center(cell(5));
       await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     }
-    await wait(() => js(`document.querySelector('${cell(5)}').classList.contains('sel')`));
+    await wait(() => js(`document.querySelector('${cell(5)}').classList.contains('is-hot')`));
     await settled();
     assert.deepEqual(
       await js(
-        `[...document.querySelectorAll('.ov-origin')].filter(b=>getComputedStyle(b).opacity==='1').map(b=>+b.parentNode.dataset.i)`,
+        `[...document.querySelectorAll('.ov-origin')].filter(b=>getComputedStyle(b.parentNode).opacity==='1').map(b=>+b.closest('.ov-item').dataset.i)`,
       ),
       [5],
       'Only the pointed cell shows it',
@@ -311,10 +316,14 @@ await browserTest(
       true,
       'The reading position stays on its page (now the 3rd)',
     );
-    assert.equal(await js('+document.querySelector(".ov-item.here").dataset.i'), 2, 'The reading page mark follows it');
+    assert.equal(
+      await js('+document.querySelector(".ov-item.is-cur").dataset.i'),
+      2,
+      'The reading page mark follows it',
+    );
     assert.equal(
       await js('document.querySelector(".ov-pos").textContent'),
-      'Page ' + (1 + (await js('+document.querySelector(".ov-item.sel").dataset.i'))) + ' / 7',
+      'Page ' + (1 + (await js('+document.querySelector(".ov-item.is-hot").dataset.i'))) + ' / 7',
     );
     // 移到开头。
     await menu();
@@ -441,15 +450,15 @@ await browserTest(
     await js(
       "window.mvCtx.range.front=()=>{const v=mvCtx.current;return {book:v,page:v.pages[2]}};mvCtx.emit('range')",
     );
-    await wait(() => js('document.querySelectorAll(".ov-item.front").length===1'), 'the front mark');
-    assert.equal(await js('document.querySelector(".ov-item.front").dataset.i'), '2');
+    await wait(() => js('document.querySelectorAll(".ov-item > .t-el").length===1'), 'the front mark');
+    assert.equal(await js('document.querySelector(".ov-item > .t-el").parentNode.dataset.i'), '2');
     assert.equal(
-      await js('getComputedStyle(document.querySelector(".ov-item.front"),"::after").borderLeftColor'),
+      await js('getComputedStyle(document.querySelector(".ov-item > .t-el")).backgroundColor'),
       'rgb(176, 140, 255)',
       'In the virtual book colour',
     );
     await js("mvCtx.range.front=()=>null;mvCtx.emit('range')");
-    await wait(() => js('document.querySelectorAll(".ov-item.front").length===0'));
+    await wait(() => js('document.querySelectorAll(".ov-item > .t-el").length===0'));
     await close();
 
     // ---- 失效的页：标题行说明与「移除不可用的页」 ----
@@ -542,7 +551,7 @@ await browserTest(
     {
       const [x, y] = await center(cell(4));
       await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      await wait(() => js(`document.querySelector('${cell(4)}').classList.contains('sel')`));
+      await wait(() => js(`document.querySelector('${cell(4)}').classList.contains('is-hot')`));
       await settled();
       const [bx, by] = await center(cell(4) + ' .ov-origin');
       await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: bx, y: by });

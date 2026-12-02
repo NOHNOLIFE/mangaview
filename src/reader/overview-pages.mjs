@@ -5,14 +5,33 @@ import { sourceOf } from '../core/sources.mjs';
 import { norm } from '../core/match.mjs';
 import { artRatio, knownRatio, artBook, ART_RATIO } from '../media/art.mjs';
 import { middle } from '../ui/middle.mjs';
-import { say, iconButton } from '../ui/dom.mjs';
+import { say } from '../ui/dom.mjs';
 import { virtMark } from '../ui/virtmark.mjs';
+import {
+  tileRoot,
+  slot,
+  chip,
+  nameBar,
+  tileButton,
+  hotTracker,
+  setTier,
+  setCur,
+  setBad,
+  setLoad,
+} from '../ui/tilekit.mjs';
+import { nameOf } from '../core/tilespec.mjs';
 import { isVirtual } from '../core/virtual.mjs';
 import { install as picks } from './overview-pick.mjs';
 // 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标；按文件名搜索、按类型过滤；
 // 多选与编辑（右键点选、批量操作菜单、虚拟书的拖动排序，overview-pick.mjs）；虚拟书的书名前带虚拟书标识（ui/virtmark.mjs）；
 // 编辑（移动、移除、添加）使页表变了时（'marks'）按页名对应新旧格子：还在的原地保留（只改序号与位置），没了的撤掉，选中项与阅读位置留在原来的页上；
-// 虚拟书的每个格子左上角有「在原书中显示」按钮（只在选中 / 悬停或键盘聚焦的格子上显示）：关闭全屏缩略图，切到原书定位到原页（ctx.marks.showOrigin）；
+// 图片化列表的格子（规则见 docs/tile-ui.zh-CN.md，样式 ui/tilekit.css）：每页是一个格子（.ov-item.tile，full 轮廓，档位随列宽 setTier，全屏恒为 l）：
+// bk 画面（.ov-img）、BL 页码（hot / cur 时出现，.ov-n）+ 书签数（.ov-mk）、TL 多选勾（overview-pick.mjs）、TR 按钮（虚拟书页的「在原书中显示」，首次 hot 时才建）、
+// 图片页的文件名条（hot / cur 时出现）、视频 / 音频的类型胶囊与文件名条在占位小块（ctx.mediaTile）里、el 前置标记、读图失败 = bad、读图中 = load。
+// 状态只有四个通道：选中项（鼠标悬停 = 键盘移动，同一时间只有一格）= is-hot，阅读位置页 = is-cur（aria-current="page"），多选 = is-picked；折叠块的状态画在它里面的 .fold-tile 上。
+// 悬停经 grid 上的 hotTracker（pointerover / focusin，滚动中不更新）：鼠标真正动过才让选中跟随悬停——键盘 / 程序移动选中后记一个锁（lock），
+// 锁住期间指针所在的格子不抢选中（滚动把别的格子移到静止的指针下时不改选中），指针真的动了一下（movementX / Y 非零的第一次 pointermove，只在锁住期间临时挂一个）才解锁并核对一次。
+// 虚拟书的每个格子有「在原书中显示」按钮（TR，只在选中 / 悬停或键盘聚焦的格子上显示）：关闭全屏缩略图，切到原书定位到原页（ctx.marks.showOrigin）；
 // 视频、音频的格子上按中键进入播放器模式并播放（ui/middle.mjs middle，不关闭全屏缩略图）。
 // 显示模式（偏好 ovPagesView，ui/viewmode.mjs）：全图显示与填充都是规整网格，瀑布流按页面比例排。
 // 网格：列宽不小于 MIN_COL；格子比例取本书已知页面比例的中位数（限制在 0.7 ~ 1.6），打开期间不变，图片加载不会挪动格子。
@@ -106,14 +125,6 @@ export function install(ctx, { sheet }) {
       );
       keyed = false;
     },
-    hover(node) {
-      const i = +node.dataset.i;
-      if (i !== sel) {
-        follow = false;
-        select(i, false);
-      }
-      card(i);
-    },
     relayout() {
       keep(layout);
       reveal(sel);
@@ -145,6 +156,9 @@ export function install(ctx, { sheet }) {
     cleanup() {
       pk?.cleanup();
       ctx.fileCard.hide();
+      setHot(null);
+      grid.removeEventListener('pointermove', unlock);
+      lock = false;
       for (const i of [...nodes.keys()]) drop(i);
       items = [];
       cols = [];
@@ -164,6 +178,33 @@ export function install(ctx, { sheet }) {
   const sc = thumbs.scroller,
     grid = thumbs.body;
   pk = picks(ctx, thumbs, { book: () => book, items: () => items, shown: () => shown, nodes, sc, grid });
+  // 悬停：grid 上一份委托监听（hotTracker，滚动中不更新，停下后核对一次），鼠标悬停与键盘焦点共用选中项（见文件开头）。
+  const hot = hotTracker(grid, {
+    tile: '.ov-item:not(.fold), .ov-item.fold > .fold-tile',
+    scroller: sc,
+    pin: () => lock,
+    onHot(next) {
+      if (next) buttons(next); // 悬停层按需建
+      if (own) return;
+      if (next) {
+        const i = +next.closest('.ov-item').dataset.i;
+        if (i !== sel) {
+          follow = false;
+          select(i, false, true);
+        }
+        card(i);
+      } else if (nodes.get(sel)) setHot(nodes.get(sel)); // 指针离开列表：选中项仍是 hot
+    },
+  });
+  // 虚拟书页的「在原书中显示」（TR 按钮组，首次 hot 时建）：与文件栏等处的同名按钮同一图标、文案与动作（ctx.marks.originLook / showOrigin）。
+  function buttons(t) {
+    const node = t.closest('.ov-item'),
+      page = book && !node.classList.contains('fold') && isVirtual(book) ? book.pages[+node.dataset.i] : null;
+    if (!page || t.querySelector(':scope>.t-tr')) return;
+    const b = tileButton('book-origin', ctx.marks.originLook(book, page).label);
+    b.classList.add('ov-origin');
+    slot(t, 'tr').append(b);
+  }
   function layout() {
     const pages = book?.pages || [],
       W = sc.clientWidth,
@@ -217,6 +258,7 @@ export function install(ctx, { sheet }) {
       return it;
     });
     grid.style.height = Math.max(...heights) + 'px';
+    setTier(grid, w); // 列宽 ≥ MIN_COL，恒为 l 档；仍照规矩在重算列宽处调一次
     for (const [i, node] of nodes) place(node, i);
   }
   function place(node, i) {
@@ -257,27 +299,31 @@ export function install(ctx, { sheet }) {
         node.dataset.i = i;
         node.setAttribute('role', 'option');
         node.append(ctx.fold.tile(b, it.fold, { n: it.fold.length, caption: true }));
-        node.classList.toggle('sel', i === sel);
-        node.classList.toggle('here', i === here);
-        node.setAttribute('aria-selected', String(i === sel));
         place(node, i);
         grid.append(node);
         nodes.set(i, node);
+        restate(node, i);
       }
       if (it.fold) return;
       if (!node) {
-        node = make('div', 'ov-item');
+        const kind0 = pageKind(page);
+        node = tileRoot(make('div', 'ov-item'), { kind: 'page', av: kind0, profile: 'full' });
         node.dataset.i = i;
         node.dataset.name = page.name;
         node.setAttribute('role', 'option');
-        if (pageKind(page) === 'image') node.title = shownName(page); // 视频、音频显示文件详情框
-
-        node.append(make('div', 'ov-img'), make('span', 'ov-n', String(i + 1)));
-        if (isVirtual(b)) node.append(originButton(b, page));
-        node.classList.toggle('sel', i === sel);
-        node.classList.toggle('here', i === here);
-        node.setAttribute('aria-selected', String(i === sel));
-        badge(node, i);
+        slot(node, 'bk').classList.add('ov-img');
+        // 页码（BL，hot / cur 时出现，样式 overview.css）；书签数在它后面（count）。
+        const num = chip(null, String(i + 1), { min: 'l' });
+        num.classList.add('ov-n');
+        slot(node, 'bl').append(num);
+        if (kind0 === 'image') {
+          node.title = shownName(page); // 视频、音频显示文件详情框
+          // 图片页的文件名条：hot / cur 时出现（视频、音频的在占位小块里，常驻）。
+          nameBar(node, nameOf({ kind: 'page', av: 'image', file: shownName(page) }, grid.dataset.tier || 'l'));
+          setLoad(node, true);
+        } else node.classList.add('t-nm-on'); // 占位小块里有常驻的名称条：页码、书签数在它上方
+        restate(node, i);
+        count(node, i);
         pk.paint(node, i);
         place(node, i);
         grid.append(node);
@@ -285,18 +331,20 @@ export function install(ctx, { sheet }) {
       }
       // 已在队列里的只更新优先级（imageJob 对同一个槽位不会重复读取）；缓存命中时立即显示。
       // 视频、音频：固定样式的占位（media.mjs）；视频叠上真实画面（ctx.frames，持久化，只为可见项生成），音频不读文件。
-      const kind = pageKind(page);
+      const kind = pageKind(page),
+        bk = node.firstChild;
       if (kind !== 'image') {
-        if (!node.firstChild.firstChild) node.firstChild.append(ctx.mediaTile(page, b));
-        if (kind === 'video') ctx.frames.show(node.firstChild, b, page, visible);
+        if (!bk.firstChild) bk.append(ctx.mediaTile(page, b));
+        if (kind === 'video') ctx.frames.show(bk, b, page, visible);
         return;
       }
       imageJob(
-        node.firstChild,
+        bk,
         () => view.hooks.file(b, page),
         visible ? 1 : 3,
         true,
         (w, h) => {
+          setLoad(node, false);
           if (page.w !== w || page.h !== h) {
             page.w = w;
             page.h = h;
@@ -304,9 +352,13 @@ export function install(ctx, { sheet }) {
             schedule();
           }
         },
-        () => node.classList.add('failed'),
+        () => {
+          setLoad(node, false);
+          setBad(node, true);
+        },
         pageKey(b, page),
       );
+      if (bk.firstChild && node.classList.contains('is-load')) setLoad(node, false); // 缓存命中：立即显示
     });
   }
   const keep = (fn) => {
@@ -373,14 +425,17 @@ export function install(ctx, { sheet }) {
       schedule();
     }
   }).observe(sc);
-  // 书签角标：只在内容变化时替换（ctx.on('marks')）。
-  function badge(node, i) {
-    const m = pm.get(i),
-      k = m ? ctx.marks.sig(m) : '';
-    if (node._mk === k) return;
-    node._mk = k;
-    node.querySelector(':scope>.mk')?.remove();
-    if (m) node.append(ctx.marks.badge(m));
+  // 书签数（BL 的角标，页码之后）：只在个数变化时替换（ctx.on('marks')）。
+  function count(node, i) {
+    const n = pm.get(i)?.n ?? 0;
+    if (node._mk === n) return;
+    node._mk = n;
+    const bl = slot(node, 'bl');
+    bl.querySelector(':scope>.ov-mk')?.remove();
+    if (!n) return;
+    const el = chip('bookmark', String(n), { tone: 'accent', fill: true, keep: 'text' });
+    el.classList.add('ov-mk');
+    bl.append(el);
   }
   // 页表变了（虚拟书的移动、移除、添加，别的窗口的改动）：按页名对应新旧格子，选中项与阅读位置留在原来的页上；
   // 还在的格子原地保留（只改序号与位置，不重读图），没了的撤掉，折叠块按新的段重建。页表没变（只是书签变了）只更新角标与说明。
@@ -401,7 +456,7 @@ export function install(ctx, { sheet }) {
         continue;
       }
       node.dataset.i = j;
-      node.querySelector(':scope>.ov-n').textContent = String(j + 1);
+      node.querySelector('.ov-n').textContent = String(j + 1);
       nodes.set(j, node);
     }
     hays = [];
@@ -411,7 +466,7 @@ export function install(ctx, { sheet }) {
     for (const [i, node] of [...nodes]) {
       const it = items[i];
       if (!it || !!it.fold !== node.classList.contains('fold')) drop(i);
-      else if (!it.fold) badge(node, i);
+      else if (!it.fold) count(node, i);
     }
     here = view.position()?.i ?? 0;
     here = owner.get(here) ?? here;
@@ -419,11 +474,8 @@ export function install(ctx, { sheet }) {
     sel = owner.get(sel) ?? sel;
     if (!items[sel]) sel = shown[0] ?? sel;
     thumbs.none(!shown.length);
-    for (const [i, node] of nodes) {
-      node.classList.toggle('here', i === here);
-      node.classList.toggle('sel', i === sel);
-      node.setAttribute('aria-selected', String(i === sel));
-    }
+    for (const [i, node] of nodes) restate(node, i);
+    lockOn();
     if (off != null && items[sel]) sc.scrollTop = items[sel].y - off;
     thumbs.pos.textContent = fmt('ovPos', { n: sel + 1, m: items.length });
     pk.sync();
@@ -433,17 +485,53 @@ export function install(ctx, { sheet }) {
     if (!thumbs.dialog.open || b !== book) return;
     if (b.pages.length !== names.length || b.pages.some((p, i) => p.name !== names[i])) return refresh();
     pm = ctx.marks.pages(b);
-    for (const [i, node] of nodes) badge(node, i);
+    for (const [i, node] of nodes) if (!node.classList.contains('fold')) count(node, i);
     pk.sync();
   });
-  function select(i, scroll = true) {
+  // 选中项 = hot（鼠标悬停与键盘共用，同一时间只有一格），阅读位置页 = cur；折叠块的环画在里面的 .fold-tile 上。
+  const rootOf = (node) => (node.classList.contains('fold') ? node.firstChild : node);
+  let own = false, // 正在由选中项去设 hot（不是指针驱动的）
+    lock = false; // 键盘 / 程序移动选中后，指针真的动一下之前，指针所在的格子不抢选中
+  function setHot(node) {
+    own = true;
+    const was = lock;
+    lock = false;
+    hot.set(node ? rootOf(node) : null);
+    lock = was;
+    own = false;
+  }
+  function unlock(e) {
+    if (!e.movementX && !e.movementY) return; // 滚动后浏览器补发的、位置没变的移动不算
+    grid.removeEventListener('pointermove', unlock);
+    lock = false;
+    hot.refresh();
+  }
+  function lockOn() {
+    if (lock) return;
+    lock = true;
+    grid.addEventListener('pointermove', unlock, { passive: true });
+  }
+  // 一个格子的 cur / hot / aria（建出、重排、选中项或阅读位置变了时）。
+  function restate(node, i) {
+    const on = i === here,
+      t = rootOf(node);
+    setCur(t, on, { aria: 'page' });
+    if (t !== node) {
+      t.removeAttribute('aria-current');
+      if (on) node.setAttribute('aria-current', 'page');
+      else node.removeAttribute('aria-current');
+    }
+    node.setAttribute('aria-selected', String(i === sel));
+    if (i === sel) setHot(node);
+  }
+  function select(i, scroll = true, byPointer = false) {
     if (!items[i]) return;
-    const old = nodes.get(sel);
-    old?.classList.remove('sel');
-    old?.setAttribute('aria-selected', 'false');
+    nodes.get(sel)?.setAttribute('aria-selected', 'false');
     sel = i;
-    nodes.get(sel)?.classList.add('sel');
-    nodes.get(sel)?.setAttribute('aria-selected', 'true');
+    const node = nodes.get(sel);
+    node?.setAttribute('aria-selected', 'true');
+    setHot(node);
+    if (!byPointer) lockOn();
     thumbs.pos.textContent = fmt('ovPos', { n: i + 1, m: items.length });
     if (scroll) {
       follow = true;
@@ -499,11 +587,6 @@ export function install(ctx, { sheet }) {
       // 落焦到它（书首 / 书尾无法居中时也是它）
       else ctx.motion.to(s[i], { owner: 'thumb' });
     }
-  }
-  // 「在原书中显示」：与文件栏等处的同名按钮同一图标、文案与动作（ctx.marks.originLook / showOrigin）。
-  function originButton(b, page) {
-    const look = ctx.marks.originLook(b, page);
-    return iconButton('book-origin', look.label, () => {}, 'ov-origin');
   }
   function toOrigin(i) {
     const b = book,

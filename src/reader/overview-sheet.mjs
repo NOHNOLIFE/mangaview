@@ -1,5 +1,5 @@
 // 全屏总览的面板外壳（全屏缩略图、全屏书架书签共用）：标题行、搜索框与「筛选」（类型开关）、显示模式切换、滚动区、点空白处关闭、开合动画和按键分发。
-// 内容与导航由各自的 hooks 提供（overview-pages.mjs、overview-marks.mjs）。
+// 内容与导航由各自的 hooks 提供（overview-pages.mjs、overview-marks.mjs）。hooks.hover(node) 可选：给了就在滚动区上挂 pointermove 选中悬停的格子（书签），不给（全屏缩略图）则由内容自己用 hotTracker 委托。
 // hooks.bulk（全屏缩略图）：标题行在显示模式按钮右侧加「批量操作」按钮（s.bulk：{btn, badge, pop, acts, h（morePop 的句柄）}，菜单内容由 overview-pick.mjs 画）；
 // 书名与页数之后有一处说明文字（s.note，如「N 页不可用」，没有内容时隐藏）；hooks.escape(e) 在 Esc 时先问一声（有点选、正在拖动时由它处理，返回真即不关闭）。
 import { viewButton, modeOf } from '../ui/viewmode.mjs';
@@ -275,17 +275,19 @@ export function install(ctx) {
       } else hooks.move(act);
     });
     // 鼠标真正移动过才让选中跟随悬停：键盘滚动把别的格子移到静止的指针下时不改选中。
+    // 没有 hooks.hover 的内容（全屏缩略图）自己用 hotTracker 委托悬停（ui/tilekit.mjs），这里不挂 pointermove。
     let px = null,
       py = null;
-    body.addEventListener('pointermove', (e) => {
-      if (e.clientX === px && e.clientY === py) return;
-      px = e.clientX;
-      py = e.clientY;
-      const node = e.target.closest('.ov-item');
-      if (node) hooks.hover(node);
-    });
+    if (hooks.hover)
+      body.addEventListener('pointermove', (e) => {
+        if (e.clientX === px && e.clientY === py) return;
+        px = e.clientX;
+        py = e.clientY;
+        const node = e.target.closest('.ov-item');
+        if (node) hooks.hover(node);
+      });
     // 点列表的空白处（格子之间、列表下方）即关闭，与关闭按钮一样；拖动滚动过的不算点击（dragscroll.mjs 拦下拖动后的 click）。
-    // 按下和松开都要落在空白处；选中的格子缩小（transform）后让出的边缘仍算格子（按未缩小的大小判断），滚动条、分组标题、「没有匹配的项」不算空白。
+    // 按下和松开都要落在空白处；还没迁到格子样式的列表里，选中的格子缩小（transform）后让出的边缘仍算格子（按未缩小的大小判断；.tile 的格子从不缩放，不必量），滚动条、分组标题、「没有匹配的项」不算空白。
     let downBlank = false;
     const blank = (e) => {
       const el = e.target;
@@ -293,7 +295,7 @@ export function install(ctx) {
       const box = scroller.getBoundingClientRect();
       if (e.clientX >= box.left + scroller.clientLeft + scroller.clientWidth) return false;
       const scope = el.closest('.ov-sec') ?? (el === body || body.contains(el) ? body : null);
-      for (const n of scope?.querySelectorAll('.ov-item') ?? []) {
+      for (const n of scope?.querySelectorAll('.ov-item:not(.tile)') ?? []) {
         const r = n.getBoundingClientRect();
         if (
           Math.abs(e.clientX - (r.left + r.width / 2)) <= n.offsetWidth / 2 &&

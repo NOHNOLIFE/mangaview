@@ -7,10 +7,12 @@
 //   虚拟书有失效的页时标题行显示「N 页不可用」，菜单里另有「移除不可用的页」（先确认）。编辑都经 ctx.virtual。
 // - 拖动排序（只在虚拟书、没有搜索词和类型筛选时）：按住已点选的页拖动即移动全部点选的页（点选的格子带 data-nodrag，不触发拖动滚动；未点选的页上仍是拖动滚动），
 //   格子之间显示插入位置（落点规则 core/virtual.mjs 的 dropSlot），靠近上下边缘时列表自动滚动，Esc 取消；有搜索或筛选时提示原因。
-// - 前置标记（ctx.range.front()，事件 'range'）：只读、只画，在对应页的格子左缘标出（--virt）。
+// - 前置标记（ctx.range.front()，事件 'range'）：只读、只画，在对应页的格子左缘标出（el 槽，--virt）。
+// - 点选 = is-picked（tilekit 的 setPicked：蓝罩 + TL 的勾，不画环），与选中项（is-hot）、阅读位置页（is-cur）互不遮挡。
 // 本文件不排版：格子、选中项与排版由 overview-pages.mjs 提供（host），这里只管点选的状态、格子上的标记、批量操作菜单与拖动。
 import { extend } from '../core/lang.mjs';
 import { say } from '../ui/dom.mjs';
+import { setPicked, slot } from '../ui/tilekit.mjs';
 import { pickAt, keepPicked, pickedIn } from '../core/selection.mjs';
 import { isVirtual, lostNames, dropSlot, movesPages, fullOf } from '../core/virtual.mjs';
 
@@ -86,18 +88,14 @@ export function install(ctx, thumbs, host) {
       page = b?.pages[i];
     if (!page || node.classList.contains('fold')) return;
     const on = picked.has(page.name);
-    node.classList.toggle('picked', on);
+    setPicked(node, on); // 罩层 + TL 的勾（tilekit）
     node.toggleAttribute('data-nodrag', on && isVirtual(b));
-    let mark = node.querySelector(':scope>.pick-mark');
-    if (on && !mark) {
-      mark = make('span', 'pick-mark');
-      mark.setAttribute('aria-hidden', 'true');
-      mark.append(icon('check'));
-      node.append(mark);
-    } else if (!on) mark?.remove();
     if (on) node.setAttribute('aria-description', t('picked'));
     else node.removeAttribute('aria-description');
-    node.classList.toggle('front', !!front && front.book === b && front.page === page);
+    // 前置标记：el 槽（左缘 4px --virt 竖条）。
+    const el = node.querySelector(':scope>.t-el');
+    if (front && front.book === b && front.page === page) slot(node, 'el');
+    else el?.remove();
   }
   const paintAll = () => {
     for (const [i, node] of nodes) paint(node, i);
@@ -262,7 +260,7 @@ export function install(ctx, thumbs, host) {
     drag = null;
   }
   grid.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.pointerType !== 'mouse' || !virt() || !e.target.closest('.ov-item.picked')) return;
+    if (e.button !== 0 || e.pointerType !== 'mouse' || !virt() || !e.target.closest('.ov-item.is-picked')) return;
     if (e.target.closest('.ov-origin')) return;
     drag = {
       id: e.pointerId,
