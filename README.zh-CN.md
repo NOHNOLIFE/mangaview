@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/192.png" width="88" alt="MangaView">
+<img src="public/icons/192.png" width="88" alt="MangaView">
 
 # MangaView
 
@@ -381,16 +381,18 @@ MangaView 会在三种情况下检查文件夹里文件的增删（第一种可�
 
 ## 开发
 
-没有构建步骤，也没有第三方依赖，全部是以静态文件提供的原生 ES 模块。
+代码是 TypeScript（逐文件迁移中，`npm run progress` 显示还带 `// @ts-nocheck` 的文件），由 Vite 打包。Vite 只是构建工具与开发服务器：没有界面框架，应用本身没有运行时依赖。开发需要 Node 22.18+。
 
 ### 本地运行
 
 仅用于开发调试；日常阅读请直接使用在线版。
 
-- **Windows**：安装 [Python 3](https://www.python.org/) 后，双击仓库根目录的 `local_run.bat`。它会在 http://127.0.0.1:4173/ 启动服务并打开浏览器，关闭命令行窗口即停止。
-- **任意平台**：在仓库根目录执行 `python -m http.server 4173 --bind 127.0.0.1`，然后打开 http://127.0.0.1:4173/ 。
+- **Windows**：安装 [Node.js](https://nodejs.org/) 22.18+ 后，双击仓库根目录的 `local_run.bat`。首次运行会安装依赖，随后在 http://127.0.0.1:4173/ 启动 Vite 开发服务器并打开浏览器，关闭命令行窗口即停止。
+- **任意平台**：先执行一次 `npm install`，之后 `npm run dev`。
 
-本地运行（4173 端口）时，程序文件以磁盘为准：改动代码后重新载入页面即生效，不需要改版本号，读到的也是目录里当时的内容（包括改到一半的代码）。服务没开时仍能打开，用的是最后一次读到的版本。`127.0.0.1` 和 `localhost` 是两个地址，缓存与应用数据各自独立。
+开发服务器直接提供源码，每次保存即刷新（包括改到一半的代码）；它不注册 Service Worker，开发时没有离线缓存，并会注销该地址上之前注册过的。`127.0.0.1` 和 `localhost` 是两个地址，应用数据各自独立。
+
+`npm run build` 把可发布的站点写进 `build/`（压缩；Service Worker `sw.js` 及其离线文件清单按产物自动生成），`npm run preview` 在 http://127.0.0.1:4174/ 预览它。`npm run check` 依次运行类型检查、核心测试与 lint。
 
 不支持直接双击 `index.html` 打开，因为安装、离线和文件访问都需要安全上下文（HTTPS 或 localhost）。
 
@@ -406,13 +408,15 @@ MangaView 会在三种情况下检查文件夹里文件的增删（第一种可�
 | `src/panels/` | 对话框式面板：设置、备份（导出 / 导入）、键鼠操作图示 |
 | `src/ui/` | 各目录共用的界面件：对话框、弹出层、图标表、虚拟列表、拖动与手势等；不含具体功能 |
 | `index.html`、`src/app.ts`、`src/style.css` | 页面结构与静态标签；启动装配（只建上下文、按顺序安装各模块）；全局样式 |
-| `sw.js` | 离线缓存（必须在根目录） |
-| `dist/` | 供 v1 用户迁移的过渡文件 |
+| `src/types/`、`src/platform/` | 类型契约（只依赖 `src/types/`）；平台实现，如 `platform/web/`（可依赖 `src/core/` 与 `src/types/`） |
+| `src/sw.ts` | Service Worker 源码；构建时输出为 `build/` 根目录的 `sw.js`，离线文件清单按产物自动生成 |
+| `public/` | 原样复制到站点根目录的文件：`icons/`、`app.webmanifest`、`dist/`（供 v1 用户迁移的过渡文件） |
+| `scripts/`、`vite.config.ts` | 构建插件、迁移进度脚本、Vite 配置 |
 | `tests/` | 核心测试 `tests/core/`、浏览器端到端测试 `tests/*.browser.mjs`、统一入口 `tests/run.mjs` |
 
 各文件的职责见文件开头的注释。
 
-测试需要 Node 22.12+，统一从 `tests/run.mjs` 运行：
+测试需要 Node 22.18+，统一从 `tests/run.mjs` 运行（端到端测试先以测试模式构建 `build/`，`MV_SKIP_BUILD=1` 可跳过）：
 
 ```sh
 # 全部测试（约 4 分钟）：先跑核心测试，再并行跑无头 Chrome / Edge 端到端测试（并行度默认是逻辑核数的一半、最多 8，--jobs=N 可改；浏览器静音），失败的最后单独重跑一次；
@@ -444,7 +448,7 @@ node tests/run.mjs
 
 ### 发布
 
-1. **同时**修改 `index.html` 的 `<title>` 和 `sw.js` 的 `cacheName` 中的版本号（有测试检查两者一致）。
+1. 修改 `package.json` 的 `version`（`index.html` 的 `<title>` 与 `sw.js` 的缓存名构建时从这里取）。
 2. 推送到 `main`，GitHub Pages 从仓库根目录提供服务。
 
 已打开的窗口继续使用启动时的版本。新版在后台下载完成后，每个打开着的窗口都弹出「新版本已就绪」的提示：点「立即刷新」，所有已打开的窗口一起重新载入到新版；点「稍后」则保持旧版，旧窗口全部关闭后重新打开才切换。下载失败或离线时继续使用当前版本。只要可能还有 v1 用户，就保留 `dist/`。

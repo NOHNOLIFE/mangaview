@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/192.png" width="88" alt="MangaView">
+<img src="public/icons/192.png" width="88" alt="MangaView">
 
 # MangaView
 
@@ -379,16 +379,18 @@ The old version that used to live at `/mangaview/dist/` has been replaced by v2.
 
 ## Development
 
-There is no build step and there are no dependencies, just plain ES modules served as static files.
+The code is TypeScript (migrating file by file; `npm run progress` shows what still carries `// @ts-nocheck`), bundled by Vite. Vite is only the build tool and dev server: there is no UI framework, and the app itself has no runtime dependencies. Node 22.18+ is needed to work on it.
 
 ### Run locally
 
 This is only for working on the code; to read manga, use the online version.
 
-- **Windows**: install [Python 3](https://www.python.org/) and double-click `local_run.bat` in the repository root. It starts a server at http://127.0.0.1:4173/ and opens your browser. Close the console window to stop it.
-- **Any platform**: run `python -m http.server 4173 --bind 127.0.0.1` from the repository root, then open http://127.0.0.1:4173/.
+- **Windows**: install [Node.js](https://nodejs.org/) 22.18+ and double-click `local_run.bat` in the repository root. The first run installs the dependencies; it then starts the Vite dev server at http://127.0.0.1:4173/ and opens your browser. Close the console window to stop it.
+- **Any platform**: run `npm install` once, then `npm run dev`.
 
-When run locally (port 4173), the files on disk win: reload the page to see code changes, no version bump needed, and you get whatever is in the folder at that moment (half-finished code included). The app still opens without the server, using the last version it read. `127.0.0.1` and `localhost` are separate addresses, each with its own cache and app data.
+The dev server serves the sources directly and reloads on every edit (half-finished code included). It does not register the service worker, so there is no offline cache while developing, and it removes any service worker an earlier run registered on that address. `127.0.0.1` and `localhost` are separate addresses, each with its own app data.
+
+`npm run build` writes the publishable site to `build/` (minified; the service worker `sw.js` with its offline file list is generated from the output), and `npm run preview` serves it at http://127.0.0.1:4174/. `npm run check` runs the type check, the core tests and the lint.
 
 Opening `index.html` straight from disk does not work, because installing, offline mode and file access all need a secure context (HTTPS or localhost).
 
@@ -404,13 +406,15 @@ Opening `index.html` straight from disk does not work, because installing, offli
 | `src/panels/` | Dialog-style panels: settings, backup (export / import), the keyboard and mouse picture |
 | `src/ui/` | UI parts shared by the other directories: dialogs, pop-overs, the icon table, virtual lists, drag and gesture helpers; no feature of its own |
 | `index.html`, `src/app.ts`, `src/style.css` | Page structure and static labels; start-up (builds the shared context and installs the modules in order); global styles |
-| `sw.js` | Offline cache (must sit in the root) |
-| `dist/` | Migration bridge for v1 users |
+| `src/types/`, `src/platform/` | Type contracts (imports only `src/types/`); platform implementations such as `platform/web/` (may import `src/core/` and `src/types/`) |
+| `src/sw.ts` | Service worker source; the build outputs it as `sw.js` in the root of `build/`, with the offline file list generated from the output |
+| `public/` | Files copied to the site root as they are: `icons/`, `app.webmanifest`, and `dist/` (migration bridge for v1 users) |
+| `scripts/`, `vite.config.ts` | Build plugin, migration progress script, Vite configuration |
 | `tests/` | Core tests in `tests/core/`, browser end-to-end tests in `tests/*.browser.mjs`, the single entry point `tests/run.mjs` |
 
 What each file does is described in the comment at its top.
 
-Tests need Node 22.12+ and run from `tests/run.mjs`:
+Tests need Node 22.18+ and run from `tests/run.mjs` (the end-to-end tests first build `build/` in test mode; `MV_SKIP_BUILD=1` skips that):
 
 ```sh
 # Everything (about 4 minutes): core tests first, then the headless Chrome / Edge end-to-end tests in parallel (half the logical cores by default, at most 8; --jobs=N to change; the browser is muted); failed ones are rerun once on their own at the end.
@@ -442,7 +446,7 @@ Things the automated tests can't cover:
 
 ### Releasing
 
-1. Change the version in **both** the `<title>` of `index.html` and `cacheName` in `sw.js` (a test checks they match).
+1. Change `version` in `package.json` (the `<title>` of `index.html` and the cache name in `sw.js` take it from there at build time).
 2. Push to `main`. GitHub Pages serves the repository root.
 
 Open windows keep the version they started with. Once the new version has downloaded in the background, every open window shows a *new version is ready* notice: *Refresh now* reloads all open windows into the new version, *Later* keeps the old one until every old window is closed and the app is opened again. If the download fails or you are offline, the current version keeps running. Keep `dist/` for as long as v1 users may still be around.
