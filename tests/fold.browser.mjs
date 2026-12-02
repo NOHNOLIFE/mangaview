@@ -303,7 +303,7 @@ await browserTest(
     await js(`${T}.setMode('media')`);
     const seen = new Set();
     for (let k = 0; k < 4; k++) {
-      await js('mvCtx.step(1)');
+      await js('import("./src/reader/session.ts").then(m=>m.step(1))');
       seen.add(await js('mvCtx.current.title'));
     }
     assert.deepEqual([...seen].sort(), ['Mix', 'Snd'], 'Media mode steps over the book without media');
@@ -344,7 +344,7 @@ await browserTest(
       'A note with an exit button in the middle of the reading area',
     );
     // 手动切书找不到别的书：确认框，取消不切书、不退出；确认即退出折叠。
-    await js('void mvCtx.step(1)'); // 等确认框的回答：不等它的 Promise
+    await js('void import("./src/reader/session.ts").then(m=>m.step(1))'); // 等确认框的回答：不等它的 Promise
     await wait(() => js('confirmBox.open'), 'the confirm box');
     assert.deepEqual(await js(`[confirmText.textContent,confirmBox.querySelector('.cf-ok').textContent]`), [
       '其他书的内容均被折叠。是否退出图片模式？',
@@ -359,7 +359,7 @@ await browserTest(
     assert.equal(await js(`${T}.running`), false);
     await wait(() => js(`notice.textContent==='其他书均被折叠，请先退出图片模式'`), 'the notice when starting');
     assert.equal(await js('!!confirmBox.open'), false, 'No confirm box for automatic switching');
-    await js('void mvCtx.step(-1)');
+    await js('void import("./src/reader/session.ts").then(m=>m.step(-1))');
     await wait(() => js('confirmBox.open'), 'the confirm box again');
     await js(`confirmBox.querySelector('.cf-ok').click()`);
     await wait(
@@ -381,7 +381,7 @@ await browserTest(
       await js(`[foldNote.querySelector('p').textContent,foldNote.querySelector('button').textContent]`),
       ['内容已被折叠，请退出影音模式或切换书', '退出影音模式'],
     );
-    await js('void mvCtx.step(1)');
+    await js('void import("./src/reader/session.ts").then(m=>m.step(1))');
     await wait(() => js('confirmBox.open'), 'the confirm box in media mode');
     assert.deepEqual(await js(`[confirmText.textContent,confirmBox.querySelector('.cf-ok').textContent]`), [
       '其他书的内容均被折叠。是否退出影音模式？',

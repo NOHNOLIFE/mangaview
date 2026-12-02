@@ -1,7 +1,6 @@
 // 数据源与资源读取的契约：SourceProvider（扫描、列目录、探测、读取）与 ResourceResolver（页 → 媒体 / 图片 / 文本资源）。只放类型，零运行时代码。
-// 现状：core/sources.ts 的 source(book, page): Promise<File> 是唯一的取文件入口（原经 ctx.source 与 view.hooks.file 分发，均已迁到 ctx.resolver）；扫描在 core/scan.ts，
-// 句柄限时与失效探测在 core/handles.ts，字幕与 .pbf 在 core/sidecars.ts，会话内的 File 在 core/live.ts。目标：这些收进 platform/web/ 的 FsaProvider（P2 C2），
-// core 与上层只依赖本文件的接口（原过渡包装 ResourceResolver.file 已随调用方迁完而删除）。
+// 上层一律经 ctx.resolver 取文件（装配见 core/provider.ts）；core 的扫描（core/scan.ts）、句柄限时与失效探测（core/handles.ts）、字幕与 .pbf（core/sidecars.ts）、
+// 会话内的 File（core/live.ts）只通过 FsDriver（platform/web/fsaProvider.ts 的 FSA 句柄实现）碰到真实存储，所以 core 与上层只依赖本文件的接口。
 //
 // ===== 必须保住的现有行为（实现与评审的检查清单）=====
 // 1. 读盘一次、正文与缩略图共享（reader/imagequeue.ts）：
@@ -119,7 +118,7 @@ export interface ResourceReader {
 }
 
 /**
- * 上层唯一的读取入口（取代原 core/sources.ts 的 source 与 ResourceResolver.file，P2 C2）：
+ * 上层唯一的读取入口（core/sources.ts 的 source 只是它在 core 内部的底层）：
  * 1. 虚拟页（page.ref）转到原书的原页（core/virtual.ts origin；原页找不到抛 NotFoundError），上层不自己解析 ref；
  * 2. 本次会话持有的 File（core/live.ts：文件选择器回退、没有句柄）优先；
  * 3. 其余按 source.locator?.provider ?? 'fsa' 交给对应的 SourceProvider。
@@ -157,7 +156,7 @@ export interface ScanGroup {
 }
 /**
  * 刷新时列目录的结果：names 为内容文件名；pbf、subs 为同目录的 .pbf 与字幕文件名；'gone'：找不到 / 句柄卡住 / 没有内容；'denied'：没有权限。
- * 原先（core/scan.ts listDir）把 pbf、subs 用 Object.defineProperty 挂在 names 数组上；P2 C2 已改为显式对象（core/rebind.ts applyNames 接收它）。
+ * pbf、subs 是显式字段（core/rebind.ts applyNames 接收它）。
  */
 export type DirListing = DirContent | 'gone' | 'denied';
 /** （补全）列目录得到的内容：names 为内容文件名，pbf、subs 为同目录的 .pbf 与字幕文件名（已是显式字段，不再挂在数组上）。 */

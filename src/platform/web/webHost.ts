@@ -1,6 +1,5 @@
 // PlatformHost 的 Web 实现：文件选择、窗口与跨窗口通道 / 锁、系统能力、版本更新。接口见 types/platform.ts。
-// 把散在各目录的浏览器 API 调用原样收口（调用点见 tracking/ts-p1 接线图）：本阶段只有 core/windows.ts 经 WindowHost 用上，
-// 其余由 P3 各目录逐个迁移过来；这里的行为与旧调用点一致（选择器参数、取消的处理、下载回退、窗口副本的 window.open 参数等）。
+// 把原来散在各目录的浏览器 API 调用原样收口；行为与旧调用点一致（选择器参数、取消的处理、下载回退、窗口副本的 window.open 参数等）。
 import type { DirRef, FileRef } from '../../types/model.ts';
 import type {
   FileHost,

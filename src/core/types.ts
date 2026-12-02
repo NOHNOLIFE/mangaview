@@ -1,6 +1,6 @@
 // core/ 在 ctx 上的成员契约（切片）：书目、存档、文案、偏好、事件、多窗口。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
-// 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
+// 成员签名按各目录的实际实现写全（数据形状在本文件或 ../types/）；新增 ctx 成员先加进本切片，不要直接往 types/ctx.ts 加。
 import type { Book, BookId } from '../types/model.ts';
 import type { EventBus } from '../types/events.ts';
 import type { Lang, PrefAccess, PrefRegistry } from '../types/prefs.ts';
@@ -22,9 +22,9 @@ export type ReloadReason = 'reset' | 'merge' | 'replace' | 'clear';
 export interface CoreCtx {
   /** 内存里的全部书（id → 书，原地修改的 Map，core/books.ts 导出；P1 草案误写为数组，已按代码改正）。 */
   books: Map<BookId, Book>;
-  /** 保存一本书（现状 save([book])；P2 C1：经 BookRepository.update 的逐字段合并）。 */
+  /** 保存一本书（save([book])：经 BookRepository.update 的逐字段合并）。 */
   persist(book: Book): Promise<void>;
-  /** 读取的统一入口（P2 C2 补全）：openMedia / openImage / openText / stat / openHead（reader / media / marks / shelf 都经它取文件）。装配见 core/provider.ts installSources。 */
+  /** 读取的统一入口：openMedia / openImage / openText / stat / openHead（reader / media / marks / shelf 都经它取文件）。装配见 core/provider.ts installSources。 */
   resolver: ResourceResolver;
   /** 宿主能力（文件选择与保存、窗口、系统、更新）：app.ts 装配时注入的 PlatformHost（Web 实现见 platform/web/webHost.ts）。 */
   host: PlatformHost;

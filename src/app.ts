@@ -16,7 +16,7 @@ import { confirm } from './ui/confirm.ts';
 import { installIcons } from './ui/icons.ts';
 import { getThumb, saveThumb, makeThumb } from './reader/thumbs.ts';
 import { installFrames } from './reader/frames.ts';
-import { current, view, createView, select, step, readingList, flush } from './reader/session.ts';
+import { current, view, createView, select, readingList, flush } from './reader/session.ts';
 import { localize, accessState, markProbed } from './reader/shell.ts';
 import { actions } from './reader/actions.ts';
 import { bindBar } from './reader/toolbar.ts';
@@ -123,7 +123,6 @@ const assembled: Omit<Ctx, Installed> = {
     return current;
   },
   select,
-  step,
   readingList,
   persist,
   flush,

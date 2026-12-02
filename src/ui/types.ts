@@ -1,6 +1,6 @@
 // ui/ 在 ctx 上的成员契约（切片）：提示条、自绘确认框、DOM 小工具、固定的两块容器元素。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
-// 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
+// 成员签名按各目录的实际实现写全（数据形状在本文件或 ../types/）；新增 ctx 成员先加进本切片，不要直接往 types/ctx.ts 加。
 /** ui/dom.ts 的长按进度环（holdRing）：show 开始填充，done 显示完成后自动消失。 */
 export interface HoldRing {
   show(icon: string, label: string): void;

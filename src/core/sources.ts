@@ -28,7 +28,7 @@ export const dirOf = (book: { sources?: Source[] }): ((p: Page) => string) => {
 };
 
 // 取页的文件：本次会话持有的 File（live.ts），或经源文件夹 / 页上的句柄读取；虚拟书的页转到原书的原页（引用失效时找不到文件）。
-// 读取经 FsDriver（io 省略时用 app.ts 装配的当前驱动）；这是 ResourceResolver.file 的实现（core/provider.ts），上层继续用这个名字过渡。
+// 读取经 FsDriver（io 省略时用 app.ts 装配的当前驱动）；core/provider.ts 的 openImage / openText / stat / openHead 都经它取文件。
 export async function source(book: Book, page: Page, io?: FsDriver): Promise<File> {
   if (page.ref) {
     const o = origin(page);

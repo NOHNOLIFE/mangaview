@@ -23,7 +23,7 @@ export type QueueEventKey = 'list' | 'scope' | 'types' | 'marked' | 'favorites';
 /** 'transport' 事件的字段（总控栏状态）。 */
 export type TransportField = 'mode' | 'scrollRate' | 'playRate' | 'single' | 'loop' | 'running';
 
-/** 存储层的写入通知：键为记录键；删除一本书的缩略图时为键前缀（现状是 IDBKeyRange，windows.ts 读它的 lower；P2 C1 随 ThumbCache.deletePrefix 改成 { prefix }）。 */
+/** 存储层的写入通知：键为记录键；删除一本书的缩略图时为键前缀 { prefix }（ThumbCache.deletePrefix）。 */
 export interface KeyPrefix {
   prefix: string;
 }

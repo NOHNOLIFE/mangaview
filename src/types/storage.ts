@@ -1,8 +1,7 @@
 // 持久化的契约：StorageAdapter = BookRepository（书目）+ ThumbCache（缩略图）+ KeyValueStore（偏好与小数据）。只放类型，零运行时代码。
-// 现状：core/store.ts 在模块加载时就 indexedDB.open('mangaview-reader-v2', 2)，导出 library(method, …)、thumbs(method, …)、updateMany、putMany、freeze / isFrozen、on；
-// core/prefs.ts、core/backup.ts、core/locale.ts、media/deck.ts 直接读写 localStorage；reader/thumbs.ts 直接用 IDBKeyRange。目标（P2 C1）：业务代码一律经本文件的接口，
-// 默认实现仍是 IndexedDB + localStorage（platform/web/idbStore.ts、localKv.ts），不在模块加载时打开数据库（连接在 createWebStorage() 里创建）。
-// 行为必须与现状等价：多窗口语义（updateMany 在一个读写事务里读最新记录、算出新记录、写回）、冻结（freeze 后不再写，读照常）、写入通知逐条发出。
+// 业务代码一律经本文件的接口（core/store.ts 的 storage()，由 app.ts 启动时注入），不直接碰 indexedDB / localStorage / sessionStorage / BroadcastChannel。
+// Web 实现是 IndexedDB + localStorage + sessionStorage（platform/web/idbStore.ts、localKv.ts），连接在 createWebStorage() 里创建，模块加载时不打开数据库。
+// 语义（实现与测试要保住）：多窗口语义（updateMany 在一个读写事务里读最新记录、算出新记录、写回）、冻结（freeze 后不再写，读照常）、写入通知逐条发出。
 import type { Book, BookId, ThumbRecord } from './model.ts';
 import type { KeyPrefix, StoreName, StoreWriteMethod } from './events.ts';
 
@@ -31,7 +30,7 @@ export interface BookRepository {
   ): Promise<void>;
   /** 一批记录一个事务（备份导入，现状 putMany('books', …)）。 */
   putMany(records: ReadonlyArray<StoredBook>): Promise<void>;
-  /** 写入一条记录（补全：现状 library('put', 记录)，测试钩子与旧调用方在用）。 */
+  /** 写入一条记录（补全：整条写入，测试钩子在用）。 */
   put(record: StoredBook): Promise<void>;
 }
 
@@ -40,7 +39,7 @@ export interface ThumbCache {
   get(key: string): Promise<ThumbRecord | undefined>;
   put(key: string, value: ThumbRecord): Promise<void>;
   delete(key: string): Promise<void>;
-  /** 删除某个键前缀下的全部记录（现状 reader/thumbs.ts 直接用 IDBKeyRange.bound(prefix, prefix + '\u{ffff}')）：删除一本书时用 `${bookId}:`。 */
+  /** 删除某个键前缀下的全部记录（Web 实现为 IDBKeyRange.bound(prefix, prefix + '\u{ffff}')）：删除一本书时用 `${bookId}:`。 */
   deletePrefix(prefix: string): Promise<void>;
   clear(): Promise<void>;
   getAllKeys(): Promise<string[]>;

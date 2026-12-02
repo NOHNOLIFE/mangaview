@@ -2,8 +2,8 @@
 // 依据：src/core/{model,normalize,books,store,backup,virtual,sources,scan,loose,sidecars}.ts 与各模块实际读写的字段（2.2.24）。
 // 字段标注：@sync 可同步的用户数据；@derived 由文件夹 / 播放器测得的派生数据（可重算，可同步但不触发 updatedAt）；
 // @device 本机状态（句柄、会话标记），不同步；字段随书目一起存入 IndexedDB 'books'（结构化克隆），备份导出时句柄被剔除（core/backup.ts strip / noHandles）。
-// 2.3.0 新增的类型位（schemaVersion、updatedAt、SourceLocator）：本阶段只有类型，是否写入由 P2 C1 决定（见 tracking/ts-p1/ 冻结字段表）。
-// 不确定处写「待确认」，汇总在 P1 报告里。
+// 2.3.0 新增的类型位（schemaVersion、updatedAt、SourceLocator）：目前只有类型，没有写入。
+// 不确定处写「待确认」。
 
 // ---- 基础别名 -------------------------------------------------------------------------------------------
 /** 书的唯一 id（crypto.randomUUID()）。 */

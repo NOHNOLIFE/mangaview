@@ -133,8 +133,7 @@ export interface PrefAccess {
   dropKey(key: PrefKey | UserDataKey): void;
 }
 /**
- * 偏好登记表（ctx.prefs）：现状是被改造的 Set<string>（add 的参数个数与 Set 不同，另挂 sync / runtime / save）。
- * 目标形态：一个具名对象，不再继承 Set（P2 C1；has / 迭代只在 core/prefs.ts 内部和还原默认设置里用）。
+ * 偏好登记表（ctx.prefs）：一个具名对象（core/prefs.ts），不再是被改造的 Set<string>；has / 迭代只在 core/prefs.ts 内部和还原默认设置里用。
  */
 export interface PrefRegistry {
   /** 设置类。apply 在别的窗口改动后调用（值已按登记的默认值补全）。 */

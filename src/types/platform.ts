@@ -1,8 +1,8 @@
 // 宿主能力的契约：PlatformHost。把与运行环境强相关的浏览器 API 收口，由启动入口注入（Web：platform/web/webHost.ts；以后 Tauri 另给一份）。只放类型，零运行时代码。
-// 现状（调用点见 tracking/ts-p1 接线图）：这些 API 散在 core/windows.ts、media/deck.ts、reader/{toolbar,actions,update,shell}.ts、media/fullscreen.ts、
-// shelf/{pick,restore,addlist,drop,shelf}.ts、panels/backup.ts、ui/dom.ts。本阶段只定接口；Web 实现是把现有代码原样搬进去（行为等价，不增加读盘）。
+// 业务代码经 ctx.host（core/windows.ts、media/deck.ts、reader/{toolbar,update,shell}.ts、media/fullscreen.ts、shelf/{pick,restore,addlist,drop,shelf}.ts、panels/backup.ts 等）使用，
+// 不再直接调用浏览器 API；Web 实现把原来散在各处的代码原样收到 platform/web/webHost.ts（行为等价，不增加读盘）。
 // 本文件范围保守：只收「宿主」能力；文件读写在 provider.ts，持久化在 storage.ts，偏好与事件在 prefs.ts / events.ts。DOM 事件（pointer、键盘、drop 的坐标等）不在这里。
-// 待确认：低频能力（显示模式探测、reduced-motion）先不列入，P2 C1 落 WebHost 时按需补。
+// 低频能力（显示模式探测、reduced-motion）没有列入，需要时再补。
 import type { DirRef, FileRef } from './model.ts';
 import type { Unsubscribe } from './storage.ts';
 

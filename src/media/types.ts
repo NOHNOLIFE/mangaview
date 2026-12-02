@@ -1,6 +1,6 @@
 // media/ 在 ctx 上的成员契约（切片）：播放器、播放列表、播放器模式、文件详情框。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
-// 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
+// 成员签名按各目录的实际实现写全（数据形状在本文件或 ../types/）；新增 ctx 成员先加进本切片，不要直接往 types/ctx.ts 加。
 import type { Book, MediaKind, Page, PageKind, PageName, Seconds } from '../types/model.ts';
 import type { PlayMerge, PlayScope, WindowRect } from '../types/prefs.ts';
 import type { MediaResource } from '../types/provider.ts';
@@ -544,7 +544,7 @@ export interface DeckApi {
   look(file?: DeckFile | null): DeckLook;
   play(file?: MediaFileRef | null): void;
   mount(box: HTMLElement, opts?: DeckMountOptions): DeckViewHandle;
-  /** 应用窗口的外框操作（现状 realFrame；P2 C1 并入 PlatformHost.windows.frame）。 */
+  /** 应用窗口的外框操作（对应 PlatformHost.windows.frame 的外框，加上本模式的进出逻辑）。 */
   frame: DeckFrame;
 }
 

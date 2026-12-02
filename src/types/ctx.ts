@@ -1,7 +1,7 @@
 // ctx 的装配：各目录切片（*/types.ts）拼成完整的 Ctx。这是 types/ 里唯一允许 import 目录切片的文件（tests/core/layers.test.mjs 放行）。只放类型，零运行时代码。
-// 现状 ctx 在 app.ts 里建（对象字面量 + 各模块 install(ctx) 追加成员，共 81 个：80 个被使用，step 只定义未使用）；
-// 目标：app.ts 里 Ctx 有完整类型，各模块 install(ctx: Ctx)，或只声明自己用到的切片（Pick / 交叉类型，如 install(ctx: CoreCtx & UiCtx)），降低耦合。
-// 成员归属表见 HiBako_H/pwa/docs/tracking/ts-p1/ctx-ownership.md；新增成员先加进对应目录的切片，不要直接往 Ctx 加。
+// ctx 在 app.ts 里建：对象字面量（类型 Omit<Ctx, Installed>）+ 各模块 install(ctx) 追加装配时还没有的成员（Installed 清单见 app.ts）。
+// 各模块 install(ctx: Ctx)，或只声明自己用到的切片（Pick / 交叉类型，如 install(ctx: CoreCtx & UiCtx)），降低耦合。
+// 新增成员先加进对应目录的切片（<dir>/types.ts），不要直接往 Ctx 加。
 import type { CoreCtx } from '../core/types.ts';
 import type { UiCtx } from '../ui/types.ts';
 import type { ReaderCtx } from '../reader/types.ts';
