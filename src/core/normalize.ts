@@ -2,7 +2,7 @@
 // 数据结构版本 schemaVersion（2.3.0 起，冻结字段表见开发文档）：记录与备份各带一个，缺省按 1；转换链在 upgrade，现在只有 1 版所以是空链。
 // 高于本程序支持的版本：备份拒绝导入（core/backup.ts）；存储里读到的记录原样保留、不降级（normalize 不改它的 schemaVersion，保存时 books.ts 也不会往下写）。
 // 虚拟书（virtual）读入时只留可用的引用页、顺序固定为手动（normalizeVirtual）。
-import type { Book, DirRef, SchemaVersion, Source } from '../types/model.ts';
+import type { Book, DirRef, SchemaVersion, Source, VirtualBook } from '../types/model.ts';
 import { orderOf, sortedPages } from './model.ts';
 import { dirOf } from './sources.ts';
 import { MANUAL, fullOf } from './virtual.ts';
@@ -74,7 +74,7 @@ function normalizeVirtual(b: RawBook): Book {
     if (!(p.b >= 0 && Number.isFinite(p.b)) || p.b <= (p.a ?? 0)) delete p.b;
   }
   if (b.parked?.length) {
-    b.pages = fullOf(b);
+    b.pages = fullOf(b as VirtualBook);
     delete b.parked;
   }
   return b as Book;
