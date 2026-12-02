@@ -13,7 +13,7 @@
 // 接口：ctx.media.follow = {locate(项?), bind(按钮)}；S.trail(原曲目)：queue.ts 的 playAt 换了曲目之后调用；S.inFront(曲目)、S.leftFull(进入全屏时在眼前的视频)：fullscreen.ts 用。
 import type { Ctx } from '../types/ctx.ts';
 import type { Page } from '../types/model.ts';
-import type { MediaFileRef, MediaState, ReaderViewLike } from './types.ts';
+import type { MediaFileRef, MediaState } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { point } from '../core/model.ts';
 
@@ -25,7 +25,7 @@ const SCROLLING = 150; // 正文的位置在这么多毫秒内动过，就算正
 export function install(ctx: Ctx, S: MediaState): void {
   const { t, main } = ctx;
   const Q = () => ctx.media.queue;
-  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
+  const viewOf = (): Ctx['view'] => ctx.view;
   // ---- 文件名按钮的提示
   const refs: Array<WeakRef<HTMLElement>> = [], // 登记的按钮（弱引用）
     seen = new WeakSet<HTMLElement>();

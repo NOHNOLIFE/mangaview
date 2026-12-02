@@ -36,11 +36,8 @@ const THUMB_W = 240,
   READ = 20000; // READ：截取书签画面时取文件的时限（毫秒）
 export function install(ctx: Ctx, S: MarksShared): void {
   const { make, icon } = ctx;
-  const getThumb = (k: string): Promise<ThumbView | null> => ctx.getThumb(k) as unknown as Promise<ThumbView | null>;
-  const makeThumb = ctx.makeThumb as unknown as (
-    blob: Blob,
-    opts?: { width?: number; crop?: CropRect | null },
-  ) => Promise<{ blob: Blob; w: number; h: number }>;
+  const getThumb = (k: string): Promise<ThumbView | null> => ctx.getThumb(k);
+  const makeThumb = ctx.makeThumb;
   // 缩略图：截取屏幕中心所在那张图、以中心为准、与视口等比例的区域，换算到原图像素。
   async function snap(book: Book, bm: ImageBookmark, page: Page, p: HerePos, vw: number, vh: number): Promise<void> {
     let crop: CropRect | null = null;

@@ -11,19 +11,11 @@ import type { AddToItem, AddToOptions } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { summarize, freshTitle } from '../core/range.ts';
 import { clock } from '../core/model.ts';
-import { modal as _modal, onClosed, backdropClose } from '../ui/dialog.ts';
+import { modal, onClosed, backdropClose } from '../ui/dialog.ts';
 import { virtMark, bookName } from '../ui/virtmark.ts';
-import { say, icon, make as _make, setLabel } from '../ui/dom.ts';
+import { say, icon, make, setLabel } from '../ui/dom.ts';
 
 const $ = <T extends Element>(sel: string, root: ParentNode = document): T => root.querySelector(sel) as T;
-const modal = _modal as (opts: {
-  id: string;
-  titleId: string;
-  titleKey?: string | null;
-  className?: string;
-  html?: string;
-}) => HTMLDialogElement;
-const make = _make as Ctx['make'];
 
 type AddToWhere = 'end' | 'start';
 interface AddToState {

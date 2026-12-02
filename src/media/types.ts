@@ -1,7 +1,7 @@
 // media/ 在 ctx 上的成员契约（切片）：播放器、播放列表、播放器模式、文件详情框。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
-import type { Book, MediaKind, Page, PageKind, PageName, ReadingAnchor, Seconds } from '../types/model.ts';
+import type { Book, MediaKind, Page, PageKind, PageName, Seconds } from '../types/model.ts';
 import type { PlayMerge, PlayScope } from '../types/prefs.ts';
 import type { Todo } from '../types/runtime.ts';
 
@@ -308,32 +308,13 @@ export interface MediaMergeApi {
   join(book: Book, page: Page): QueueJoin;
 }
 
-// ---- media/ 内部共享状态 S 与 reader/view 最小视图形状 --------------------------------------------------
+// ---- media/ 内部共享状态 S --------------------------------------------------
 export interface MediaSelectEvent {
   type: string;
   player?: MediaPlayer | null;
   auto?: boolean;
   inView?: boolean;
   full?: boolean;
-}
-export interface ReaderPaneLike {
-  starts?: number[];
-  slots?: Map<number, HTMLElement>;
-}
-/** 本目录从 ctx.view 读取的最小视图形状（reader/types.ts 里这些字段尚用 Todo 占位）。 */
-export interface ReaderViewLike {
-  book: Book | null;
-  single: boolean;
-  panes?: ReaderPaneLike[];
-  base: number;
-  top: number;
-  max: number;
-  folded: { runs: [number, number][] } | null;
-  correctedTop: number;
-  anchor(): ReadingAnchor | null;
-  jump(pos: { i: number; f: number }): void;
-  position(): { i: number; f: number } | null;
-  sized(page: Page, w: number, h: number): void;
 }
 export interface MediaState {
   // media.ts

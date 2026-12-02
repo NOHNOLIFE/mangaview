@@ -9,12 +9,12 @@
 // - 自动滚动开始时先播哪个、空格作用于哪个（pick：阅读焦点是能播放的视频、音频时是它的播放器，否则为 null）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Page } from '../types/model.ts';
-import type { MediaPlayer, MediaSelectEvent, MediaState, ReadFocus, ReaderViewLike } from './types.ts';
+import type { MediaPlayer, MediaSelectEvent, MediaState, ReadFocus } from './types.ts';
 import { selectAfter, fileTarget, markTarget } from '../core/selection.ts';
 
 export function install(ctx: Ctx, S: MediaState): void {
   const { main } = ctx;
-  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
+  const viewOf = (): Ctx['view'] => ctx.view;
   // stay：保持原来的显示位置；page：在页内显示（全屏）。其余登记着容器（播放器模式）就在容器里（见 stage.ts）。
   function setTrack(p: MediaPlayer | null | undefined, stay = false, page = false): void {
     const old = S.track;

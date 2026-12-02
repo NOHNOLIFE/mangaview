@@ -64,7 +64,7 @@ interface ParkedMedia {
   play: boolean;
 }
 
-const runOf = (ctx: Ctx): MediaRun => ctx.media.run as unknown as MediaRun;
+const runOf = (ctx: Ctx): MediaRun => ctx.media.run;
 
 export const QUIET = 250;
 

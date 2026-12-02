@@ -1,19 +1,11 @@
 import type { Book, Page } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
-import type { TileSlot } from '../core/tilespec.ts';
 import type { PageMarkSummary } from './types.ts';
-import type { HotTracker, MarksShared } from './bookmarks.ts';
+import type { MarksShared } from './bookmarks.ts';
 import { pageMarks } from './list.ts';
-import { slot as _slot, chip as _chip, hotTracker as _hotTracker } from '../ui/tilekit.ts';
+import { slot, chip, hotTracker } from '../ui/tilekit.ts';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
-const slot = _slot as (host: HTMLElement, name: TileSlot) => HTMLElement;
-const chip = _chip as (
-  iconId: string | null,
-  text: string | null,
-  opts?: { tone?: 'accent' | 'warn' | 'virt'; fill?: boolean; keep?: 'text' | 'icon'; min?: 'm' | 'l' },
-) => HTMLSpanElement;
-const hotTracker = _hotTracker as (root: HTMLElement, opts?: { tile: string }) => HotTracker;
 
 type PageSlotEl = HTMLElement & { mvN?: number; mvTk?: string; mvEl?: string };
 interface PageMarksView {

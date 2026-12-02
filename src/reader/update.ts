@@ -7,34 +7,14 @@
 //   不会出现新旧版本的窗口并存。
 import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
-import { banner as rawBanner } from '../ui/banner.ts';
+import { banner } from '../ui/banner.ts';
 
-interface BannerAction {
-  key: string;
-  tip?: string;
-  icon?: string;
-  iconOnly?: boolean;
-  primary?: boolean;
-  act?: string;
-  run?: (btn: HTMLButtonElement) => void;
-}
-interface BannerOptions {
-  id: string;
-  icon: string;
-  text: string;
-  tone?: string;
-  popover?: boolean;
-  hidden?: boolean;
-  role?: string | null;
-  actions?: BannerAction[];
-}
 interface BannerHandle {
   el: HTMLDivElement;
   text: HTMLSpanElement;
   buttons: Record<string, HTMLButtonElement>;
   show(): void;
 }
-const banner = rawBanner as unknown as (opts: BannerOptions) => BannerHandle;
 
 extend({
   updateReady: [

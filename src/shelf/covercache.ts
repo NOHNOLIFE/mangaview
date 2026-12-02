@@ -3,7 +3,7 @@
 // 逐本检查的扫描（sweep / sweepFrames）按时间片、由 sweep.ts 统一调度；媒体文件大小的后台记录在 pairing.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Page, Source } from '../types/model.ts';
-import type { ShelfState } from './types.ts';
+import type { ShelfState } from './state.ts';
 import { fileOf, nameOrder, pageKind } from '../core/model.ts';
 import { keyOf, dirOf, down } from '../core/sources.ts';
 import { expired } from '../core/status.ts';

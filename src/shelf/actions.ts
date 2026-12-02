@@ -12,7 +12,7 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { Tier } from '../core/tilespec.ts';
-import type { CardEl, ShelfState } from './types.ts';
+import type { CardEl, ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { $, say, copy } from '../ui/dom.ts';
 import { lostSources } from '../core/status.ts';
@@ -175,7 +175,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     !ex && (['video', 'audio'] as const).some((k) => kindsOf(b).has(k));
   // 卡片上的按钮与批量操作菜单（bulk.ts）共用：按给出的顺序逐本追加，提示一共追加了几项。
   function addToQueue(list: Book[]): void {
-    const mediaQueue = ctx.media?.queue as unknown as { addBook(b: Book): number } | undefined;
+    const mediaQueue = ctx.media?.queue;
     let n = 0;
     for (const b of list) n += mediaQueue?.addBook(live(b)) ?? 0;
     say(n ? ctx.fmt('qAdded', { n }) : t('qAddedNone'));

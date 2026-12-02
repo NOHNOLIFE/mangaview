@@ -6,7 +6,7 @@ import { get, put } from '../core/prefs.ts';
 import { $, fade, showing, openDialog } from '../ui/dom.ts';
 import { current } from './session.ts';
 import { SIDE_MIN } from '../core/tilegrid.ts';
-import { edgeReveal as rawEdgeReveal, atEdge as rawAtEdge } from './edge.ts';
+import { edgeReveal, atEdge } from './edge.ts';
 import { toggle as rawToggle } from '../panels/settings.ts';
 import { extend } from '../core/lang.ts';
 
@@ -27,23 +27,6 @@ const toggle = rawToggle as unknown as (
     apply?: (on: boolean) => void;
   },
 ) => void;
-const edgeReveal = rawEdgeReveal as unknown as (
-  ctx: Ctx,
-  opts: {
-    side: 'top' | 'bottom' | 'left' | 'right';
-    inset?: (() => number) | null;
-    dwell: number;
-    allow(): boolean;
-    near?: ((e: PointerEvent) => boolean) | null;
-    open(): void;
-  },
-) => { cancel(): void };
-const atEdge = rawAtEdge as unknown as (
-  side: 'top' | 'bottom' | 'left' | 'right',
-  e: PointerEvent,
-  inset?: number,
-  box?: DOMRect | null,
-) => boolean;
 
 extend({
   edgeRight: [

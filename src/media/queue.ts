@@ -107,7 +107,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       v = norm(value);
     if (JSON.stringify(pref[field]) === JSON.stringify(v)) return;
     (pref as unknown as Record<PrefField, unknown>)[field] = v;
-    (put as (k: string, v: unknown) => void)(key, v);
+    put(key, v);
     emit(field);
     if (field !== 'scope') emit('list'); // 过滤变了：各项的「被过滤」随之变化，列表内容不变
   }
@@ -322,8 +322,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     if (ctx.current !== book) return;
     const jump = () => {
       const i = (book.pages as Page[]).indexOf(page),
-        // TODO(type): ctx.view.panes 在 reader/types.ts 里还是 Todo
-        starts = (ctx.view.panes as unknown as Array<{ starts?: number[] }> | undefined)?.[0]?.starts ?? [];
+        starts = ctx.view.panes[0].starts;
       if (ctx.current !== book || i < 0) return true;
       if (starts.length !== book.pages.length + 1) return false;
       if (S.full) S.leaveFull();

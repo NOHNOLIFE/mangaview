@@ -9,7 +9,8 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { ShelfView, TileMode } from '../types/prefs.ts';
-import type { ShelfCounts, ShelfState, ShelfViewTab } from './types.ts';
+import type { ShelfViewTab } from './types.ts';
+import type { ShelfCounts, ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { $ as byId, say, copy } from '../ui/dom.ts';
 import { listOf } from '../core/reading.ts';

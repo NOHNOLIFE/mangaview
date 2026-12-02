@@ -13,41 +13,14 @@ import { isDead } from '../core/handles.ts';
 import { isLoose } from '../core/sources.ts';
 import { isVirtual } from '../core/virtual.ts';
 import { handlesOf } from '../core/status.ts';
-import { $, make as rawMake, localizeTree } from '../ui/dom.ts';
-import { banner as rawBanner } from '../ui/banner.ts';
+import { $, make, localizeTree } from '../ui/dom.ts';
+import { banner } from '../ui/banner.ts';
 import { current, view } from './session.ts';
 import { pinned, preview } from './panel.ts';
 import { sortOptions, showSortChoices } from './sort.ts';
 import { atEnd } from './nav.ts';
 
-interface BannerAction {
-  key: string;
-  tip?: string;
-  icon?: string;
-  iconOnly?: boolean;
-  primary?: boolean;
-  act?: string;
-  run?: (btn: HTMLButtonElement) => void;
-}
-interface BannerOptions {
-  id: string;
-  icon: string;
-  text: string;
-  tone?: string;
-  popover?: boolean;
-  hidden?: boolean;
-  role?: string | null;
-  actions?: BannerAction[];
-}
-interface BannerHandle {
-  el: HTMLDivElement;
-  text: HTMLSpanElement;
-  buttons: Record<string, HTMLButtonElement>;
-  show(): void;
-}
-const make = rawMake as unknown as Ctx['make'];
-const banner = rawBanner as unknown as (opts: BannerOptions) => BannerHandle;
-const byId = <T extends Element = HTMLElement>(id: string) => $(id) as unknown as T;
+const byId = <T extends Element = HTMLElement>(id: string) => $(id) as T;
 const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const cur = () => current as Book | null;
 

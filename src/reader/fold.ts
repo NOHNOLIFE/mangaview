@@ -40,18 +40,7 @@ import { stepWhere } from '../core/reading.ts';
 import { foldOn, keeps, folded, runsOf, fits as anyKept, FOLD_PAD } from '../core/fold.ts';
 import { imageJob, release } from './imagequeue.ts';
 import { pageKey } from './thumbs.ts';
-import { tileRoot, slot, chip, nameBar } from '../ui/tilekit.ts';
-
-const makeTileRoot = tileRoot as <T extends HTMLElement>(
-  el: T,
-  opts?: { kind?: string; av?: string; profile?: string },
-) => T;
-const tileSlot = slot as (host: HTMLElement, name: string) => HTMLElement;
-const makeChip = chip as (iconId: string | null, text: string | null) => HTMLSpanElement;
-const makeNameBar = nameBar as (
-  host: HTMLElement,
-  spec: { main: string; when?: 'on' | 'hot'; min?: 'm' | 'l' },
-) => HTMLSpanElement | null;
+import { tileRoot as makeTileRoot, slot as tileSlot, chip as makeChip, nameBar as makeNameBar } from '../ui/tilekit.ts';
 
 interface FoldCache extends FoldResult {
   pages: Page[];
@@ -234,7 +223,7 @@ export function install(ctx: Ctx): void {
         true,
         null,
         () => c.classList.add('failed'),
-        pageKey(book, page) as never, // TODO(type): imagequeue.ts (reader2) types key as string | null; drop the cast after merging
+        pageKey(book, page),
       );
     } else {
       c.append(ctx.mediaTile(page, book) ?? ctx.icon(kindIcon(kind)));

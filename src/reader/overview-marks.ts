@@ -347,8 +347,7 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     ctx.marks.face(node, img, book, x, 'full');
     // BL：页码（l 档、hot / cur 时出现，bookmarks.css）。
     if (i >= 0) {
-      // TODO(type): ui/tilekit.ts 尚未类型化，选项形状按推断取
-      const idx = chip(null, String(i + 1), { min: 'l' } as never);
+      const idx = chip(null, String(i + 1), { min: 'l' });
       idx.classList.add('t-idx');
       slot(node, 'bl').append(idx);
     }

@@ -11,15 +11,13 @@ import { fmt } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
 import { books, persist } from '../core/books.ts';
 import { expired, probeAll } from '../core/status.ts';
-import { safe, say, sayKey as domSayKey } from '../ui/dom.ts';
+import { safe, say, sayKey } from '../ui/dom.ts';
 import { current, here } from '../reader/session.ts';
-import { arrange as readerArrange } from '../reader/sort.ts';
+import { arrange } from '../reader/sort.ts';
 import { sameDir } from './relink.ts';
 import { toggle as settingsToggle } from '../panels/settings.ts';
 import { extend } from '../core/lang.ts';
 
-const sayKey = domSayKey as (key: string, ms?: number) => void;
-const arrange = readerArrange as (book: Book, manual?: boolean, anchor?: ReadingAnchor | null) => Promise<void>;
 const toggle = settingsToggle as (
   ctx: Ctx,
   opts: { id: SyncPrefKey; group: string; label: string; hint?: string; def?: boolean; apply?: (v: boolean) => void },

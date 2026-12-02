@@ -10,10 +10,8 @@
 import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
 import { nudge as step } from '../core/model.ts';
-import { make as rawMake, icon, setIcon, setLabel } from '../ui/dom.ts';
+import { make, icon, setIcon, setLabel } from '../ui/dom.ts';
 import { hoverPop } from '../ui/hoverpop.ts';
-
-const make = rawMake as unknown as Ctx['make'];
 
 export interface SliderSpec {
   min: number;
@@ -186,7 +184,7 @@ export function volumeModel(ctx: Ctx, hud: unknown = null): VolumeModel {
 }
 
 export function volumeDial(ctx: Ctx, { cls = '', hud = null }: { cls?: string; hud?: unknown } = {}): VolumeDialHandle {
-  const M = () => ctx.media as (Ctx['media'] & VolumeMedia) | undefined,
+  const M = () => ctx.media as Ctx['media'] | undefined,
     { t } = ctx;
   const { toggleMute, nudge, level, slider: sl, presets } = volumeModel(ctx, hud);
   const mute = make('button', 'cb-btn dial-mute');

@@ -39,9 +39,7 @@ const knownLength = (page: Page | null | undefined): Seconds | null =>
 
 // 只读元数据：读完即释放（openmedia.ts）。
 async function probe(file: File, kind: string): Promise<Seconds | null> {
-  const h = (await (openMedia as unknown as (f: File, k: string, o: { ms: number }) => Promise<unknown>)(file, kind, {
-    ms: META,
-  })) as { duration: Seconds | null; close(): void };
+  const h = await openMedia(file, kind, { ms: META });
   h.close();
   return h.duration;
 }

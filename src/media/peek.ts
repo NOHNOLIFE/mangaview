@@ -141,13 +141,7 @@ async function grab(ctx: Ctx, job: GrabJob, signal: AbortSignal): Promise<ImageB
       OPEN,
       signal,
     );
-    G.open = await (
-      openMedia as unknown as (
-        f: File,
-        k: string,
-        o: { el: HTMLVideoElement; ms: number; signal: AbortSignal | undefined },
-      ) => Promise<OpenMediaHandle>
-    )(file as File, 'video', { el: v, ms: OPEN, signal });
+    G.open = await openMedia(file as File, 'video', { el: v, ms: OPEN, signal });
     G.fk = job.fk;
     if (!v.videoWidth || !v.videoHeight) throw new DOMException('', 'EncodingError');
     if (G.open?.duration) ctx.media.noteDuration(job.book, job.page, G.open.duration); // 顺手记下时长，合并进度条就少开文件

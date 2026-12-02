@@ -13,10 +13,8 @@ import type { AddToItem, MarkPos, RangeFront } from './types.ts';
 import type { MediaPlayer } from './bookmarks.ts';
 import { extend } from '../core/lang.ts';
 import { rangeItems } from '../core/range.ts';
-import { say, sayKey as _sayKey } from '../ui/dom.ts';
+import { say, sayKey } from '../ui/dom.ts';
 import { closePops } from './rangepop.ts';
-
-const sayKey = _sayKey as (key: string, ms?: number) => void;
 
 extend({
   rangeFront: [
@@ -75,7 +73,12 @@ export function install(ctx: Ctx): void {
       { i: from, ...posOf(front!) },
       { i: at.i, ...pos },
       { hidden: (i) => ctx.fold.hidden(i), dur: durOf },
-    ).map(({ i, a, b }): AddToItem => ({ book, page: book.pages[i], ...(a != null && { a }), ...(b != null && { b }) }));
+    ).map(({ i, a, b }): AddToItem => ({
+      book,
+      page: book.pages[i],
+      ...(a != null && { a }),
+      ...(b != null && { b }),
+    }));
     const done = await ctx.addTo.open(items, { title: ctx.title(book) });
     if (done && front) set(null);
     return !!done;

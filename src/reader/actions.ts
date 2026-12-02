@@ -18,7 +18,7 @@ export const actions: Actions = {
   // folder、files（shelf/add.ts）、refresh（shelf/refresh.ts）、clear、remove（shelf/remove.ts）、allow、locate（shelf/restore.ts）等由所属模块安装时登记到这里。
   shelf: () => {
     shelfEl.showModal();
-    (ctx.drawShelf as (reason?: string) => void)('open');
+    ctx.drawShelf('open');
   },
   help: () => byId<HTMLDialogElement>('help').showModal(),
   prev: () => step(-1),

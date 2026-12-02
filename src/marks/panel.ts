@@ -6,17 +6,8 @@ import { list } from './list.ts';
 import { markGrid, isNear, withFolds } from './listview.ts';
 import { layout, cell } from '../core/tilegrid.ts';
 import { setLabel } from '../ui/dom.ts';
-import { addToolButton as _addToolButton } from '../reader/toolbar.ts';
+import { addToolButton } from '../reader/toolbar.ts';
 import { lit, rangePop } from './rangepop.ts';
-
-const addToolButton = _addToolButton as (opts: {
-  act: string;
-  icon: string;
-  label: string;
-  before?: string;
-  after?: string;
-  pressed?: boolean;
-}) => HTMLButtonElement;
 
 // 书签面板（右键或快捷键呼出）：顶部是「添加书签」「标记范围」两个图标按钮（有前置标记时「标记范围」的图标左半边亮起，悬停弹出「跳到前置标记」「取消标记」，rangepop.ts）和小的「设置为封面」按钮，下面是当前书的书签列表，点击跳转。
 // 列表每行 COLS 格，只为可见范围建格子（ui/vgrid.ts，排布 core/tilegrid.ts；书签再多节点数也有上限），关闭时释放。

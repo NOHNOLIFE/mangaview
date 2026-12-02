@@ -4,7 +4,7 @@
 // 输入框不写 placeholder，悬停显示最少页数 / 最多页数 / 最低评分 / 最高评分（data-label，aria-label 同）；页数的图标（双页）在这里登记，评分用五角星。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, PageKind } from '../types/model.ts';
-import type { ShelfState, TagCount } from './types.ts';
+import type { ShelfState, TagCount } from './state.ts';
 import { norm } from '../core/match.ts';
 import { extend } from '../core/lang.ts';
 import { EMPTY, PART_RESET, parts, normTag } from './criteria.ts';

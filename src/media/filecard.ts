@@ -172,12 +172,9 @@ export function install(ctx: Ctx): void {
       if (full) {
         const name = shownName(page);
         head.replaceChildren(
-          (midLines as unknown as (name: string, o: { lead: Node }) => HTMLElement)(
-            name.slice(name.lastIndexOf('/') + 1),
-            {
-              lead: icon(kind === 'audio' ? 'music' : 'film'),
-            },
-          ),
+          midLines(name.slice(name.lastIndexOf('/') + 1), {
+            lead: icon(kind === 'audio' ? 'music' : 'film'),
+          }),
         );
         if (card.matches(':popover-open')) fit();
       }

@@ -2,13 +2,11 @@
 // 须在其余模块之前安装：'synced' 里先重排正文，'remoteWrite' 里先换掉缩略图缓存，之后才轮到别的监听者。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
-import { sayKey } from '../ui/dom.ts';
+import { sayKey as notifyKey } from '../ui/dom.ts';
 import { forget, forgetPages } from './thumbs.ts';
 import { current, reloadView, successorOf, leave } from './session.ts';
 import { toolsState } from './shell.ts';
 import { sortRequests } from './sort.ts';
-
-const notifyKey = sayKey as (key: string, ms?: number) => void;
 
 export function install(ctx: Ctx): void {
   // 别的窗口改过的字段已换进内存（books.ts 的 pull）：页面列表变了才重排正文。

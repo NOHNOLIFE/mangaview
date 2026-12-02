@@ -41,7 +41,7 @@ const FIELDS: FieldMap = {
 
 export function install(ctx: Ctx): void {
   const { get, put } = ctx;
-  const putPref = put as (key: TransportPrefKey, value: TransportState[SettingField]) => void;
+  const putPref = put;
   const state: TransportState = {
     mode: 'mixed',
     scrollRate: 1,

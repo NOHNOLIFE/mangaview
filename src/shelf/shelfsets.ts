@@ -9,7 +9,7 @@
 // 别的窗口改了经 'storage' 事件重新读入；当前预设是哪个记在布局类偏好 shelfSet（各窗口各自的）；存取与搜索预设共用 presetstore.ts。纯逻辑见 setlogic.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId, Place, ShelfSet } from '../types/model.ts';
-import type { ShelfState } from './types.ts';
+import type { ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { $ as byId, say } from '../ui/dom.ts';
 import { presetMenu } from '../ui/presetmenu.ts';

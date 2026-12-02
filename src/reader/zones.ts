@@ -4,21 +4,14 @@ import type { Book } from '../types/model.ts';
 import type { EdgeZoneElement, ZoneSide } from './types.ts';
 import { t, fmt, title } from '../core/locale.ts';
 import { extend } from '../core/lang.ts';
-import { main, make } from '../ui/dom.ts';
+import { main, make as makeEl } from '../ui/dom.ts';
 import { view, select, neighbors } from './session.ts';
 import { BAR_H } from './limits.ts';
 import { virtChip, bookName } from '../ui/virtmark.ts';
-import { tileRoot, slot, setCur, setTier, hotTracker } from '../ui/tilekit.ts';
+import { tileRoot as makeTileRoot, slot as tileSlot, setCur, setTier, hotTracker as trackHot } from '../ui/tilekit.ts';
 import { isVirtual } from '../core/virtual.ts';
 
 const mainEl = main as HTMLElement;
-const makeEl = make as Ctx['make'];
-const makeTileRoot = tileRoot as <T extends HTMLElement>(
-  el: T,
-  opts?: { kind?: string; av?: string; profile?: string },
-) => T;
-const tileSlot = slot as (host: HTMLElement, name: string) => HTMLElement;
-const trackHot = hotTracker as (root: HTMLElement, opts: { tile: string; scroller?: HTMLElement }) => void;
 
 extend({
   zoneEnd: ['The end', '已看完', '読了', '다 읽음'],

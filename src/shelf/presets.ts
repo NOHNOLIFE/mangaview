@@ -3,15 +3,13 @@
 // 别的窗口改了预设时重新读入。图标是「列表 + 放大镜」（list-search，按钮与菜单里未选中的行；五角星只表示评分）。
 // 菜单与按钮状态是与书架预设（shelfsets.ts）共用的 ui/presetmenu.ts。
 import type { Ctx } from '../types/ctx.ts';
-import type { SearchPreset, ShelfFilter } from '../types/model.ts';
-import type { ShelfState } from './types.ts';
+import type { SearchPreset } from '../types/model.ts';
+import type { ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
-import { clean as cleanFilter, same as sameFilter } from './criteria.ts';
+import { clean, same } from './criteria.ts';
 import { $ as byId } from '../ui/dom.ts';
 import { presetMenu } from '../ui/presetmenu.ts';
 
-const clean = cleanFilter as (f: ShelfFilter) => ShelfFilter;
-const same = sameFilter as (a: ShelfFilter, b: ShelfFilter) => boolean;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
 
 extend({

@@ -11,9 +11,8 @@ import { emit } from '../core/events.ts';
 import { books } from '../core/books.ts';
 import { forgetPages } from '../reader/thumbs.ts';
 import { current, here } from '../reader/session.ts';
-import { arrange as readerArrange } from '../reader/sort.ts';
+import { arrange } from '../reader/sort.ts';
 
-const arrange = readerArrange as (book: Book, manual?: boolean, anchor?: ReadingAnchor | null) => Promise<void>;
 const curBook = () => current as Book | null;
 
 export interface LinkEntry {

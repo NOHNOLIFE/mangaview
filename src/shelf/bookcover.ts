@@ -9,12 +9,6 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 
-interface CachedThumb {
-  url: string;
-  w: number;
-  h: number;
-}
-
 export const COVER_RATIO = 1.42; // 卡片默认的高 : 宽
 export const defaultKey = (id: BookId): string => id + ':cover',
   customKey = (id: BookId): string => id + ':custom';
@@ -32,7 +26,7 @@ export const coverSig = (b: Book): string =>
         ? 'd' + (b.fp.pic ?? '') + '|' + (b.fp.src ?? '')
         : '';
 export function install(ctx: Ctx): void {
-  const getThumb = ctx.getThumb as unknown as (key: string) => Promise<CachedThumb | null>;
+  const getThumb = ctx.getThumb;
   const sigs = new Map<BookId, string>(); // 书 id → 最近一次取封面时的签名
   async function load(b: Book): Promise<string | null> {
     const custom = b.customCover ? await getThumb(customKey(b.id)).catch(() => null) : null;

@@ -3,7 +3,7 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type { GradeCand } from '../core/match.ts';
-import type { ShelfState } from './types.ts';
+import type { ShelfState } from './state.ts';
 import { isLoose, mergeKeys, down, sourceOf } from '../core/sources.ts';
 import { isStuck } from '../core/handles.ts';
 import { grade, assign } from '../core/match.ts';
@@ -11,7 +11,7 @@ import { t, fmt } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
 import { books } from '../core/books.ts';
 import { expired, looseLost } from '../core/status.ts';
-import { $ as byId, safe, say as domSay, sayKey as domSayKey } from '../ui/dom.ts';
+import { $ as byId, safe, say, sayKey } from '../ui/dom.ts';
 import type { RestoreSlot } from './pairing.ts';
 import { candidates, prepare, slotsOf, allSlots, pairs, apply, installSizes } from './pairing.ts';
 import { planRestore } from './restoreplan.ts';
@@ -23,8 +23,6 @@ import { openRestore } from './restoredialog.ts';
 import { extend } from '../core/lang.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
-const say = domSay as (text: string, ms?: number) => void;
-const sayKey = domSayKey as (key: string, ms?: number) => void;
 const curBook = () => current as Book | null;
 const unavailable = () => unavailablePage as Page | null;
 /** 带权限请求的文件 / 文件夹句柄（File System Access）。 */

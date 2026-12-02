@@ -1,23 +1,16 @@
 // 书的标签：标签芯片、标签统计（按使用次数）、标签编辑对话框（输入行下方的联想面板、最近用过的标签）；书名编辑对话框（同属「书的编辑对话框」）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
-import type { ChipOptions, ShelfState, TagCount } from './types.ts';
+import type { ChipOptions, ShelfState, TagCount } from './state.ts';
 import { natural } from '../core/model.ts';
 import { hue } from '../core/match.ts';
 import { extend } from '../core/lang.ts';
 import { tagsOf, normTag } from './criteria.ts';
 import { $ as byId } from '../ui/dom.ts';
-import { modal as uiModal } from '../ui/dialog.ts';
+import { modal } from '../ui/dialog.ts';
 import { toolsState } from '../reader/shell.ts';
 import { bookName } from '../ui/virtmark.ts';
 
-const modal = uiModal as (opts: {
-  id: string;
-  titleId: string;
-  titleKey?: string | null;
-  className?: string;
-  html?: string;
-}) => HTMLDialogElement;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
 interface Suggestion extends TagCount {
   recent?: boolean;

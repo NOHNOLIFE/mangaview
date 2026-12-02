@@ -7,7 +7,7 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { TileMode } from '../types/prefs.ts';
-import type { CardEl, SetActiveOptions, ShelfState } from './types.ts';
+import type { CardEl, SetActiveOptions, ShelfState } from './state.ts';
 import { $ } from '../ui/dom.ts';
 import { remove } from './remove.ts';
 import { modeOf } from '../ui/viewmode.ts';

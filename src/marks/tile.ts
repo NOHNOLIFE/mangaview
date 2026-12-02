@@ -1,6 +1,5 @@
 import type { Book, Bookmark, PageKind } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
-import type { TileKind, TileSlot } from '../core/tilespec.ts';
 import type { FoldRunItem, MarkHideFn, MarkItem } from './types.ts';
 import type { HotTracker, MarkTileEl, MarksShared, TileItemInfo, TileListEl } from './bookmarks.ts';
 import { isMedia, key } from './list.ts';
@@ -8,31 +7,7 @@ import { typeChip } from '../media/art.ts';
 import { shownName, stem, pageKind } from '../core/model.ts';
 import { nameOf as barText } from '../core/tilespec.ts';
 import { setLabel } from '../ui/dom.ts';
-import {
-  tileRoot as _tileRoot,
-  slot as _slot,
-  nameBar,
-  setBad as _setBad,
-  setLoad,
-  hotTracker as _hotTracker,
-} from '../ui/tilekit.ts';
-
-const tileRoot = _tileRoot as <T extends HTMLElement>(
-  el: T,
-  opts?: { kind?: TileKind; av?: PageKind; profile?: 'lite' | 'full' },
-) => T;
-const slot = _slot as (host: HTMLElement, name: TileSlot) => HTMLElement;
-const setBad = _setBad as (tile: HTMLElement, on: boolean, opts?: { mark?: boolean; label?: string }) => void;
-const hotTracker = _hotTracker as (
-  root: HTMLElement,
-  opts?: {
-    tile: string;
-    pin?: (el: HTMLElement) => boolean;
-    scroller?: HTMLElement;
-    scrolling?: () => boolean;
-    onHot?: (next: HTMLElement | null, prev: HTMLElement | null) => void;
-  },
-) => HotTracker;
+import { tileRoot, slot, nameBar, setBad, setLoad, hotTracker } from '../ui/tilekit.ts';
 
 // 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：图片化列表的格子（规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，样式 ui/tilekit.css、marks/bookmarks.css），
 // 显示比例，以及列表复用格子用的内容签名（tileSig）。列表只为可见范围建格子（ui/vgrid.ts）。
@@ -178,7 +153,8 @@ export function install(ctx: Ctx, S: MarksShared): void {
   }
   // 缩略图按视口形状截取；格子的比例限制在 3:4 ~ 4:3，避免窄窗口或宽屏下变成长条。书签图在格子里完整显示（contain，与缩略图一致，
   // 同样宽度下画面大小相当），比例不同时留边；全屏书签的「填充」模式才裁切（overview.css）。
-  const ratio = (): string => String(Math.min(4 / 3, Math.max(3 / 4, main.clientWidth / Math.max(1, main.clientHeight))));
+  const ratio = (): string =>
+    String(Math.min(4 / 3, Math.max(3 / 4, main.clientWidth / Math.max(1, main.clientHeight))));
   // 这本书里所在页被折叠的项：返回判断函数（列表的项 → 是否被折叠），没有折叠时为 null（列表照常逐项显示）。
   // 用 ctx.fold.hidden(i, book)（reader/fold.ts，任意一本书）；所在页已不存在的项不折叠。
   function hides(book: Book | null | undefined): MarkHideFn | null {

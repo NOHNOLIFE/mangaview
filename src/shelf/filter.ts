@@ -2,7 +2,8 @@
 // 搜索预设的存取（S.presets，presetstore.ts）。筛选界面见 filterbar.ts，预设菜单见 presets.ts，条件的纯逻辑（含匹配规则）见 criteria.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, ShelfFilter } from '../types/model.ts';
-import type { FilterPart, SetFilterOptions, ShelfState, ShelfViewTab } from './types.ts';
+import type { ShelfViewTab } from './types.ts';
+import type { FilterPart, SetFilterOptions, ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { clean, KIND_LABEL, parts, filtering as isFiltering, compileFilter } from './criteria.ts';
 import { presetStore, cleanList } from './presetstore.ts';

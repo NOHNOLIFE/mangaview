@@ -12,18 +12,13 @@ import type { SyncPrefKey } from '../types/prefs.ts';
 import { extend } from '../core/lang.ts';
 import { toggle as rawToggle } from '../panels/settings.ts';
 import { t } from '../core/locale.ts';
-import { $, make as rawMake, icon, fade, showing, openDialog } from '../ui/dom.ts';
+import { $, make, icon, fade, showing, openDialog } from '../ui/dom.ts';
 import { morePop } from '../ui/hoverpop.ts';
 import { virtMark } from '../ui/virtmark.ts';
 import { overflow } from '../core/overflow.ts';
 import { isVirtual } from '../core/virtual.ts';
 import { updateProgress } from './shell.ts';
-import {
-  edgeReveal as rawEdgeReveal,
-  leaveWatch as rawLeaveWatch,
-  cachedInset as rawCachedInset,
-  atEdge as rawAtEdge,
-} from './edge.ts';
+import { edgeReveal, leaveWatch, cachedInset, atEdge } from './edge.ts';
 
 export interface ToolButtonOptions {
   act: string;
@@ -33,7 +28,6 @@ export interface ToolButtonOptions {
   after?: string;
   pressed?: boolean;
 }
-const make = rawMake as unknown as Ctx['make'];
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
 const q = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) =>
   root.querySelector(sel) as T;
@@ -50,30 +44,6 @@ const toggle = rawToggle as unknown as (
     apply?: (on: boolean) => void;
   },
 ) => void;
-const edgeReveal = rawEdgeReveal as unknown as (
-  ctx: Ctx,
-  opts: {
-    side: 'top' | 'bottom' | 'left' | 'right';
-    inset?: (() => number) | null;
-    dwell: number;
-    allow(): boolean;
-    near?: ((e: PointerEvent) => boolean) | null;
-    open(): void;
-  },
-) => { cancel(): void };
-const leaveWatch = rawLeaveWatch as unknown as (opts: {
-  leave: number;
-  inside(e: PointerEvent): boolean;
-  idle(): boolean;
-  close(): void;
-}) => { stay(): void; watch(e: PointerEvent): void };
-const cachedInset = rawCachedInset as unknown as (measure: () => number) => () => number;
-const atEdge = rawAtEdge as unknown as (
-  side: 'top' | 'bottom' | 'left' | 'right',
-  e: PointerEvent,
-  inset?: number,
-  box?: DOMRect | null,
-) => boolean;
 
 extend({
   tbEdgeTop: [

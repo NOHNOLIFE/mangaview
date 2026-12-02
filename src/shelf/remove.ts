@@ -8,15 +8,19 @@ import { t, fmt, title } from '../core/locale.ts';
 import { dropKey } from '../core/prefs.ts';
 import { books } from '../core/books.ts';
 import { dropThumbs } from '../reader/thumbs.ts';
-import { current, setCurrent, select, flush, successorOf, leave } from '../reader/session.ts';
+import {
+  current,
+  setCurrent,
+  select as selectBook,
+  flush,
+  successorOf as successor,
+  leave as leaveTo,
+} from '../reader/session.ts';
 import { sortRequests } from '../reader/sort.ts';
 import { affected, dropOrigins } from './virtual.ts';
 import { extend } from '../core/lang.ts';
 
 const curBook = () => current as Book | null;
-const successor = successorOf as (book: Book, gone?: ReadonlySet<Book>) => Book | null | undefined;
-const selectBook = select as (book: Book | null, opts?: unknown) => void;
-const leaveTo = leave as (next?: Book | null) => void;
 
 extend({
   confirmClear: [

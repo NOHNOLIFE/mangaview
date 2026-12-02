@@ -19,7 +19,7 @@ import { pageKey } from './thumbs.ts';
 import { limits, BAR_H, BAR_GAP } from './limits.ts';
 import { midName } from '../ui/names.ts';
 import { stop as stopFling, dragging } from '../ui/dragscroll.ts';
-import { tileRoot, slot, setLoad, setBad, setTier } from '../ui/tilekit.ts';
+import { tileRoot as makeTileRoot, slot as tileSlot, setLoad, setBad, setTier } from '../ui/tilekit.ts';
 
 interface HeldAnchor {
   anchor: ReadingAnchor | null;
@@ -28,12 +28,6 @@ interface HeldAnchor {
 interface HaltedState {
   anchor: ReadingAnchor | null;
 }
-
-const makeTileRoot = tileRoot as <T extends HTMLElement>(
-  el: T,
-  opts?: { kind?: string; av?: string; profile?: string },
-) => T;
-const tileSlot = slot as (host: HTMLElement, name: string) => HTMLElement;
 
 const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
 const FOLD_MS = 200; // 折叠变化时视野内的过渡（毫秒）
@@ -776,7 +770,7 @@ export class Reader implements ReaderView {
             target.replaceChildren(this.hooks.invalid(), midName(shownName(page)));
             this.hooks.error(e, page);
           },
-          pageKey(book, page) as never, // TODO(type): imagequeue.ts (reader2) types key as string | null; drop the cast after merging
+          pageKey(book, page),
         );
       }
     }

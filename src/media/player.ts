@@ -6,7 +6,7 @@
 // 所有「设置当前时间」都经 moveTo（含时间范围的吸附，sections.ts）。壳的 DOM 与状态显示在 shell.ts；播完之后做什么在 driver.ts（finished）。
 import type { Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
-import type { MediaPlayer, MediaState, ReaderViewLike } from './types.ts';
+import type { MediaPlayer, MediaState } from './types.ts';
 import { withTimeout } from '../core/async.ts';
 import { extend } from '../core/lang.ts';
 import { shownName } from '../core/model.ts';
@@ -37,7 +37,7 @@ const META = 20000;
 export function install(ctx: Ctx, S: MediaState): void {
   const { t, make, icon } = ctx,
     { failedPages, fitter } = S;
-  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
+  const viewOf = (): Ctx['view'] => ctx.view;
   // 定位到 t 秒（所有「设置当前时间」都经这里，返回实际落点）。
   // snap（默认）：该媒体带时间范围时，落点取到范围内（sections.ts clipAim）；没挂上源的顺带挂上源。
   //   snap 为 false 的由调用方自己算好落点（接手时的起点、回到范围起点）。

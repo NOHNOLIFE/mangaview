@@ -172,7 +172,7 @@ export function install(ctx: Ctx): void {
       const p = player as VideoPlayer;
       return p.book === b && p.kind === 'video' ? { b, page: p.page, player: p } : null;
     }
-    const panes = view.panes as unknown as Array<{ starts: number[] }>;
+    const panes = view.panes;
     const s = panes[0].starts;
     if (s.length !== b.pages.length + 1) return null;
     let i: number, f: number;
@@ -180,7 +180,7 @@ export function install(ctx: Ctx): void {
       const a = view.anchor() as { name: string; f: number } | null;
       i = a ? b.pages.findIndex((p) => p.name === a.name) : -1;
       f = a?.f ?? 0.5;
-    } else ({ i, f } = at(s, (view.top as unknown as number) + ctx.main.clientHeight / 2));
+    } else ({ i, f } = at(s, view.top + ctx.main.clientHeight / 2));
     const page = b.pages[i],
       kind = page && pageKind(page);
     if (!page || kind === 'audio') return null;

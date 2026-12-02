@@ -1,7 +1,7 @@
 // reader/ 在 ctx 上的成员契约（切片）：当前书与切书、正文视图、总控栏 / 运行驱动、折叠、导航、全屏缩略图、缩略图缓存的读写。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
-import type { Book, Page, PageKind, ReadingAnchor, ThumbRecord } from '../types/model.ts';
+import type { Book, Page, PageKind, ReadingAnchor } from '../types/model.ts';
 import type { KeyHandler } from '../types/runtime.ts';
 import type { LoopMode, PlayMode, TileMode } from '../types/prefs.ts';
 
@@ -321,7 +321,7 @@ export interface ControlBarApi {
 }
 /** 文件栏的媒体功能面板（media/mediapanel.ts，经 reader/filebar.ts 挂在 ctx.fileBar.panel）。 */
 export interface FileBarPanel {
-  pop: HTMLDivElement;
+  pop: HTMLElement;
   attach(el: HTMLElement, trigger: 'play' | 'time'): void;
   show(el?: HTMLElement): void;
   hide(): void;

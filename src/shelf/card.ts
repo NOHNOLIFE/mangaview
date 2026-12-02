@@ -9,7 +9,7 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { Tier } from '../core/tilespec.ts';
-import type { CardEl, ShelfState } from './types.ts';
+import type { CardEl, ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { KIND_LABEL, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.ts';
 import { $, say } from '../ui/dom.ts';
@@ -43,16 +43,11 @@ extend({
     '폴더 {n}개를 지금 찾을 수 없습니다. 다시 찾으면 내용이 자동으로 표시됩니다',
   ],
 });
-interface CachedThumb {
-  url: string;
-  w: number;
-  h: number;
-}
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
 export function install(ctx: Ctx, S: ShelfState): void {
   const { books, t, fmt, make, icon, safe } = ctx,
     shelf = ctx.shelf as HTMLDialogElement,
-    getThumb = ctx.getThumb as unknown as (key: string) => Promise<CachedThumb | null>,
+    getThumb = ctx.getThumb,
     holder = byId('books'),
     { nodes } = S;
   const needs = (...a: Parameters<ShelfState['needs']>) => S.needs(...a);

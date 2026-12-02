@@ -7,7 +7,8 @@
 // 批量删除、清空的确认框同样补上引用它们的虚拟书数（remove.ts 的 refsNote）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
-import type { ShelfCounts, ShelfState, ShelfViewTab } from './types.ts';
+import type { ShelfViewTab } from './types.ts';
+import type { ShelfCounts, ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { $, say, copy } from '../ui/dom.ts';
 import { morePop } from '../ui/hoverpop.ts';

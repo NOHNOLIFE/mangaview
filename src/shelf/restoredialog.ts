@@ -5,25 +5,13 @@ import type { RestoreRow } from './restoreplan.ts';
 import { allPages, keyOf } from '../core/sources.ts';
 import { extend } from '../core/lang.ts';
 import { t, title as bookTitle } from '../core/locale.ts';
-import { $ as byId, make as domMake, safe } from '../ui/dom.ts';
-import { onClosed, modal as uiModal } from '../ui/dialog.ts';
+import { $ as byId, make, safe } from '../ui/dom.ts';
+import { onClosed, modal } from '../ui/dialog.ts';
 import { getThumb, makeThumb } from '../reader/thumbs.ts';
 import { coverFile } from './pairing.ts';
 import { defaultKey } from './bookcover.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
-const make = domMake as <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string | null,
-) => HTMLElementTagNameMap[K];
-const modal = uiModal as (opts: {
-  id: string;
-  titleId: string;
-  titleKey?: string | null;
-  className?: string;
-  html?: string;
-}) => HTMLDialogElement;
 
 export interface OpenRestoreOptions<R extends RestoreRow = RestoreRow> {
   title: string;
@@ -58,7 +46,12 @@ function release(): void {
   for (const u of urls) URL.revokeObjectURL(u);
   urls = [];
 }
-function side(label: string, name: string | null, meta: string, load: () => Promise<string | undefined>): HTMLSpanElement {
+function side(
+  label: string,
+  name: string | null,
+  meta: string,
+  load: () => Promise<string | undefined>,
+): HTMLSpanElement {
   const s = make('span', 'side'),
     mini = make('span', 'mini'),
     txt = make('span', 'txt');

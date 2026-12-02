@@ -17,7 +17,7 @@
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）；变化时派发 ctx.emit('media', 字段名)。
 import type { Book, Page, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
-import type { MediaHud, MediaPlayer, MediaRunApi, MediaState, PlayOrigin, PressFrom, ReaderViewLike } from './types.ts';
+import type { MediaHud, MediaPlayer, MediaRunApi, MediaState, PlayOrigin, PressFrom } from './types.ts';
 import { avOf, pageKind } from '../core/model.ts';
 import { turnTo } from '../core/engine.ts';
 import { stepIn } from '../core/sections.ts';
@@ -35,7 +35,7 @@ interface QueuedPlay {
 export function install(ctx: Ctx, S: MediaState): void {
   const { main } = ctx,
     { players } = S;
-  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
+  const viewOf = (): Ctx['view'] => ctx.view;
   // 从头开始的时间：带时间范围的页是范围的起点（秒），否则 0。
   const head = (page: Page): Seconds => clipOf(page)?.a ?? 0;
   // ---- 播完后的去向与待接手的播放请求

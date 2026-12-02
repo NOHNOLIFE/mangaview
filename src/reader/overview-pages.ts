@@ -203,7 +203,6 @@ export function install(ctx: Ctx, { sheet }: SheetKit): OverviewSheet {
     grid = thumbs.body;
   pk = picks(ctx, thumbs, { book: () => book, items: () => items, shown: () => shown, nodes, sc, grid });
   // 悬停：grid 上一份委托监听（hotTracker，滚动中不更新，停下后核对一次），鼠标悬停与键盘焦点共用选中项（见文件开头）。
-  // TODO(type): ui/tilekit.ts 尚未类型化，选项形状按推断取
   const hot = hotTracker(grid, {
     tile: '.ov-item:not(.fold), .ov-item.fold > .fold-tile',
     scroller: sc,
@@ -220,7 +219,7 @@ export function install(ctx: Ctx, { sheet }: SheetKit): OverviewSheet {
         card(i);
       } else if (nodes.get(sel)) setHot(nodes.get(sel)); // 指针离开列表：选中项仍是 hot
     },
-  } as never);
+  });
   // 虚拟书页的「在原书中显示」（TR 按钮组，首次 hot 时建）：与文件栏等处的同名按钮同一图标、文案与动作（ctx.marks.originLook / showOrigin）。
   function buttons(t: HTMLElement): void {
     const node = t.closest<HTMLElement>('.ov-item')!,
@@ -335,21 +334,22 @@ export function install(ctx: Ctx, { sheet }: SheetKit): OverviewSheet {
       if (it.fold) return;
       if (!node) {
         const kind0 = pageKind(page);
-        // TODO(type): ui/tilekit.ts 尚未类型化，选项形状按推断取
-        node = tileRoot(make('div', 'ov-item'), { kind: 'page', av: kind0, profile: 'full' } as never) as PageNode;
+        node = tileRoot(make('div', 'ov-item'), { kind: 'page', av: kind0, profile: 'full' }) as PageNode;
         node.dataset.i = String(i);
         node.dataset.name = page.name;
         node.setAttribute('role', 'option');
         slot(node, 'bk').classList.add('ov-img');
         // 页码（BL，hot / cur 时出现，样式 overview.css）；书签数在它后面（count）。
-        // TODO(type): ui/tilekit.ts 尚未类型化，选项形状按推断取
-        const num = chip(null, String(i + 1), { min: 'l' } as never);
+        const num = chip(null, String(i + 1), { min: 'l' });
         num.classList.add('ov-n');
         slot(node, 'bl').append(num);
         if (kind0 === 'image') {
           node.title = shownName(page); // 视频、音频显示文件详情框
           // 图片页的文件名条：hot / cur 时出现（视频、音频的在占位小块里，常驻）。
-          nameBar(node, nameOf({ kind: 'page', av: 'image', file: shownName(page) }, (grid.dataset.tier || 'l') as Tier));
+          nameBar(
+            node,
+            nameOf({ kind: 'page', av: 'image', file: shownName(page) }, (grid.dataset.tier || 'l') as Tier),
+          );
           setLoad(node, true);
         } else node.classList.add('t-nm-on'); // 占位小块里有常驻的名称条：页码、书签数在它上方
         restate(node, i);
@@ -463,8 +463,7 @@ export function install(ctx: Ctx, { sheet }: SheetKit): OverviewSheet {
     const bl = slot(node, 'bl');
     bl.querySelector(':scope>.ov-mk')?.remove();
     if (!n) return;
-    // TODO(type): ui/tilekit.ts 尚未类型化，选项形状按推断取
-    const el = chip('bookmark', String(n), { tone: 'accent', fill: true, keep: 'text' } as never);
+    const el = chip('bookmark', String(n), { tone: 'accent', fill: true, keep: 'text' });
     el.classList.add('ov-mk');
     bl.append(el);
   }
@@ -520,7 +519,8 @@ export function install(ctx: Ctx, { sheet }: SheetKit): OverviewSheet {
     pk.sync();
   });
   // 选中项 = hot（鼠标悬停与键盘共用，同一时间只有一格），阅读位置页 = cur；折叠块的环画在里面的 .fold-tile 上。
-  const rootOf = (node: PageNode): HTMLElement => (node.classList.contains('fold') ? (node.firstChild as HTMLElement) : node);
+  const rootOf = (node: PageNode): HTMLElement =>
+    node.classList.contains('fold') ? (node.firstChild as HTMLElement) : node;
   let own = false, // 正在由选中项去设 hot（不是指针驱动的）
     lock = false; // 键盘 / 程序移动选中后，指针真的动一下之前，指针所在的格子不抢选中
   function setHot(node: PageNode | null | undefined): void {
@@ -608,7 +608,7 @@ export function install(ctx: Ctx, { sheet }: SheetKit): OverviewSheet {
   // 跳过去：图片停在该页的上沿；视频、音频把该文件放到阅读区中央并落焦（不选中、不播放）。
   function choose(i: number): void {
     const b = book,
-      s = (view.panes as unknown as Array<{ starts: number[] }>)[0].starts; // TODO(type): ReaderView.panes 仍是 Todo（view.ts 归 reader1）
+      s = view.panes[0].starts;
     thumbs.close();
     if (b && ctx.current === b && s.length === b.pages.length + 1) {
       view.browsing = false;

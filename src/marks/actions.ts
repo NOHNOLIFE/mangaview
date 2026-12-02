@@ -6,9 +6,7 @@ import type { MarksShared, MediaPlayer } from './bookmarks.ts';
 import { at, point, pageKind, clipEnd } from '../core/model.ts';
 import { recent } from '../core/recent.ts';
 import { isMedia, key, list, cached } from './list.ts';
-import { say, sayKey as _sayKey } from '../ui/dom.ts';
-
-const sayKey = _sayKey as (key: string, ms?: number) => void;
+import { say, sayKey } from '../ui/dom.ts';
 
 interface MarksReaderView {
   single: boolean;
@@ -43,8 +41,8 @@ const SHOW = 150,
 export function install(ctx: Ctx, S: MarksShared): void {
   const { main, view, t, fmt } = ctx;
   const rview = view as unknown as MarksReaderView;
-  const motion = (): MarksMotion => ctx.motion as unknown as MarksMotion;
-  const playerApi = (): PlayerApiMethods => ctx.player.api as unknown as PlayerApiMethods;
+  const motion = (): MarksMotion => ctx.motion;
+  const playerApi = (): PlayerApiMethods => ctx.player.api;
   function starts(): number[] | null {
     const s = rview.panes[0].starts,
       b = ctx.current;

@@ -9,7 +9,7 @@ import { markGrid, isNear, ikey, jumped } from './listview.ts';
 import { layout, cell, groupOf, CELL_MIN, SIDE_MIN } from '../core/tilegrid.ts';
 import { openDialog, setLabel } from '../ui/dom.ts';
 import { toggle as _toggle } from '../panels/settings.ts';
-import { addToolButton as _addToolButton } from '../reader/toolbar.ts';
+import { addToolButton } from '../reader/toolbar.ts';
 import { atEdge } from '../reader/edge.ts';
 import { virtMark } from '../ui/virtmark.ts';
 
@@ -25,14 +25,6 @@ const toggle = _toggle as (
     apply?: (on: boolean) => void;
   },
 ) => void;
-const addToolButton = _addToolButton as (opts: {
-  act: string;
-  icon: string;
-  label: string;
-  before?: string;
-  after?: string;
-  pressed?: boolean;
-}) => HTMLButtonElement;
 
 type FadeAsideEl = HTMLElement & { fadeTimer?: ReturnType<typeof setTimeout> };
 interface BookDockGroup {
@@ -84,7 +76,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
       'overview',
       '',
       () => {
-        if ((ctx.overview.shelfmarks as unknown as { open(): boolean }).open() && !pinned) float(false);
+        if (ctx.overview.shelfmarks.open() && !pinned) float(false);
       },
       'side-open',
     ),
@@ -186,18 +178,17 @@ export function install(ctx: Ctx, S: MarksShared): void {
               hide = S.hides(book);
             return { book, items, hid: hide ? items.map(hide) : null };
           }),
-        ).map(
-          (g): DockGroup =>
-            g.run
-              ? {
-                  key: ikey(g.run[0].book, { fold: g.run }),
-                  cross: true,
-                  book: g.run[0].book,
-                  books: g.books,
-                  n: 1,
-                  ents: [{ fold: g.run }],
-                }
-              : { key: g.book.id, book: g.book, n: g.tiles.length, ents: g.tiles },
+        ).map((g): DockGroup =>
+          g.run
+            ? {
+                key: ikey(g.run[0].book, { fold: g.run }),
+                cross: true,
+                book: g.run[0].book,
+                books: g.books,
+                n: 1,
+                ents: [{ fold: g.run }],
+              }
+            : { key: g.book.id, book: g.book, n: g.tiles.length, ents: g.tiles },
         )
       : books.map((book): BookDockGroup => ({ key: book.id, book, n: count(book), ents: null }));
     index = new Map();

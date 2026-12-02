@@ -7,7 +7,7 @@
 // - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）、移入书架 / 书库（S.move，卡片按钮与批量操作菜单）；重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Place } from '../types/model.ts';
-import type { ShelfState } from './types.ts';
+import type { ShelfState } from './state.ts';
 import { natural } from '../core/model.ts';
 import { readMissingTimes } from '../core/sources.ts';
 import { persistFields } from '../core/books.ts';

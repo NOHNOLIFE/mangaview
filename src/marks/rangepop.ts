@@ -4,7 +4,7 @@
 //   浮层只有一个（sharedPop），按钮第一次被指向 / 聚焦时才接上；没有前置标记时弹出即收起。
 import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
-import { sharedPop as _sharedPop } from '../ui/hoverpop.ts';
+import { sharedPop } from '../ui/hoverpop.ts';
 import { setLabel } from '../ui/dom.ts';
 
 interface SharedPopHandle {
@@ -15,10 +15,6 @@ interface SharedPopHandle {
   open(): boolean;
   owner(): HTMLElement | null;
 }
-const sharedPop = _sharedPop as (
-  pop: HTMLElement,
-  opts?: { fill?: (btn: HTMLElement) => void; after?: (btn: HTMLElement) => void; hold?: () => boolean },
-) => SharedPopHandle;
 
 extend({
   rangeJump: ['Jump to range start', '跳到前置标记', '範囲の始点へ移動', '범위 시작으로 이동'],
@@ -65,7 +61,11 @@ export function rangePop(ctx: Ctx, btn: HTMLElement): void {
     armed = true;
     const shared = popFor(ctx);
     shared.attach(btn);
-    if (e.type === 'pointerenter' ? (e as PointerEvent).pointerType === 'mouse' : (e.target as Element | null)?.matches?.(':focus-visible'))
+    if (
+      e.type === 'pointerenter'
+        ? (e as PointerEvent).pointerType === 'mouse'
+        : (e.target as Element | null)?.matches?.(':focus-visible')
+    )
       shared.show(btn);
   };
   btn.addEventListener('pointerenter', arm);

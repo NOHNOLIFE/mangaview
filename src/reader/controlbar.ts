@@ -22,7 +22,6 @@
 // 上一本 / 下一本不设 title：悬停或键盘聚焦弹出书详情框（ctx.bookPeek）显示此刻会切到的那本，筛选生效时带说明 cbScoped（aria-label 保留）。
 // 状态在 ctx.transport（transport.ts）；禁用规则在 core/control.ts（变暗禁用，不隐藏、不移动）。位置稳定：速率的数字宽度固定（一位小数），按钮禁用只变暗。
 import type { Ctx } from '../types/ctx.ts';
-import type { Book } from '../types/model.ts';
 import type { LoopMode, PlayMode, SyncPrefKey } from '../types/prefs.ts';
 import type { ControlButtonId, RowPlan } from '../core/control.ts';
 import type { DialHandle } from './controlbar-dial.ts';
@@ -42,15 +41,15 @@ import {
   ROW,
   rowPlan,
 } from '../core/control.ts';
-import { make as rawMake, icon, setIcon, setLabel, openDialog, say } from '../ui/dom.ts';
+import { make, icon, setIcon, setLabel, openDialog, say } from '../ui/dom.ts';
 import { DWELL, LEAVE } from './toolbar.ts';
-import { edgeReveal as rawEdgeReveal, leaveWatch as rawLeaveWatch, atEdge as rawAtEdge } from './edge.ts';
+import { edgeReveal, leaveWatch, atEdge } from './edge.ts';
 import { toStart as goStart, toEnd as goEnd, atStart, atEnd } from './nav.ts';
 import { morePop } from '../ui/hoverpop.ts';
-import { cycle as rawCycle } from '../ui/cycle.ts';
+import { cycle } from '../ui/cycle.ts';
 import { dial } from './controlbar-dial.ts';
 import { BAR_H } from './limits.ts';
-import { neighbor as rawNeighbor } from './session.ts';
+import { neighbor } from './session.ts';
 
 interface CycleHandle {
   button: HTMLButtonElement;
@@ -62,7 +61,6 @@ type LabelSource = string | (() => string);
 interface ControlButton extends HTMLButtonElement {
   label?: LabelSource;
 }
-const make = rawMake as unknown as Ctx['make'];
 const toggle = rawToggle as unknown as (
   ctx: Ctx,
   opt: {
@@ -74,39 +72,6 @@ const toggle = rawToggle as unknown as (
     apply?: (on: boolean) => void;
   },
 ) => void;
-const cycle = rawCycle as unknown as <T extends string>(opt: {
-  id: string;
-  states: { value: T; icon: string }[];
-  get(): T;
-  set(v: T): void;
-  label(v: T): string;
-  cls?: string;
-  popCls?: string;
-}) => CycleHandle;
-const edgeReveal = rawEdgeReveal as unknown as (
-  ctx: Ctx,
-  opts: {
-    side: 'top' | 'bottom' | 'left' | 'right';
-    inset?: (() => number) | null;
-    dwell: number;
-    allow(): boolean;
-    near?: ((e: PointerEvent) => boolean) | null;
-    open(): void;
-  },
-) => { cancel(): void };
-const leaveWatch = rawLeaveWatch as unknown as (opts: {
-  leave: number;
-  inside(e: PointerEvent): boolean;
-  idle(): boolean;
-  close(): void;
-}) => { stay(): void; watch(e: PointerEvent): void };
-const atEdge = rawAtEdge as unknown as (
-  side: 'top' | 'bottom' | 'left' | 'right',
-  e: PointerEvent,
-  inset?: number,
-  box?: DOMRect | null,
-) => boolean;
-const neighbor = rawNeighbor as unknown as (d: number) => Book | null;
 
 extend({
   tbEdgeBottom: [
@@ -172,8 +137,7 @@ export function install(ctx: Ctx): void {
     btns[id] = b;
     return b;
   }
-  const labelOf = (b: ControlButton): string =>
-    typeof b.label === 'function' ? b.label() : b.label ? t(b.label) : '';
+  const labelOf = (b: ControlButton): string => (typeof b.label === 'function' ? b.label() : b.label ? t(b.label) : '');
   const pressed = (b: HTMLElement, on: boolean): void => b.setAttribute('aria-pressed', String(!!on));
   // 「⋯」弹出层：窄窗口时收进来的次要按钮。悬停或键盘聚焦即在「⋯」正上方弹出，点了里面的按钮即收起
   // （速率按钮除外：它的小面板在弹出层上方接着用，与「⋯」嵌套显示）。

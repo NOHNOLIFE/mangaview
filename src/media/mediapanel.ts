@@ -183,7 +183,7 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
   });
   subs.dataset.control = 'subs'; // 字幕菜单按 [data-control="subs"] 判断是否点在同一个按钮上（再点一次即收起）
   delete subs.dataset.label;
-  modes.append(rate.button, scope.button as unknown as HTMLButtonElement, merge.button, subs);
+  modes.append(rate.button, scope.button, merge.button, subs);
   foot.append(marks, sepOf(), modes);
   pop.append(head, main, foot);
   // 滑杆上的点击不交给总控栏的「按钮不留焦点」处理（controlbar.ts）：滑杆要保留焦点，方向键才能继续调。
@@ -258,13 +258,7 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
       failed = p?.state === 'failed';
     // 头部
     if (f.page !== shown || force) {
-      (
-        locateName as unknown as (
-          file: ReadFocus,
-          follow: unknown,
-          o: { lines: number; lead: Node; button: HTMLButtonElement },
-        ) => void
-      )(f, M().follow, { lines: 2, lead: icon(headIcon(f.kind)), button: nameBtn });
+      locateName(f, M().follow, { lines: 2, lead: icon(headIcon(f.kind)), button: nameBtn });
       shown = f.page;
       if (open()) fitName();
     }

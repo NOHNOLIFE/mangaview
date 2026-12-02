@@ -6,7 +6,7 @@
 // 选中变化只重画受影响的那几张卡片（右键点的一张 / Shift 选的一段 / 退出多选时原来选中的），不遍历全部卡片。
 import type { Ctx } from '../types/ctx.ts';
 import type { BookId } from '../types/model.ts';
-import type { CardEl, ShelfState } from './types.ts';
+import type { CardEl, ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { pickRange } from '../core/selection.ts';
 import { setPicked } from '../ui/tilekit.ts';

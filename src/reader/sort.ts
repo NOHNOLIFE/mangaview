@@ -4,7 +4,6 @@
 // 页序或排序变了即派发 'marks'（书签的更新途径）：折叠、缩略图上的标记、书签列表据此重算。
 // 虚拟书（core/virtual.ts）只有手动顺序：当前书是虚拟书时，「本书」范围的全部选项 aria-disabled + 变暗，悬停提示与点击的通知是同一句原因（sortVirtual），
 // 不切换；顺序在全屏缩略图里调整。默认排序（「默认」范围）照常可改，它只作用于别的书；arrange 对虚拟书不重排页。
-import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookBase, DefaultSort, ReadingAnchor, SortMode } from '../types/model.ts';
 import { ownSort, needsSort } from '../core/model.ts';
 import { isVirtual } from '../core/virtual.ts';
@@ -15,10 +14,10 @@ import { t } from '../core/locale.ts';
 import { extend } from '../core/lang.ts';
 import { get, put, prefs } from '../core/prefs.ts';
 import { books, persist } from '../core/books.ts';
-import { $, safe, say, sayKey as rawSayKey } from '../ui/dom.ts';
+import { $, safe, say, sayKey } from '../ui/dom.ts';
 import { current, here, reloadView, savePos } from './session.ts';
-import { sortItem as rawSortItem } from '../ui/sortmenu.ts';
-import { modal as rawModal } from '../ui/dialog.ts';
+import { sortItem } from '../ui/sortmenu.ts';
+import { modal } from '../ui/dialog.ts';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
 const q = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) =>
@@ -26,19 +25,6 @@ const q = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = 
 const qa = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) =>
   root.querySelectorAll<T>(sel);
 const cur = () => current as Book | null;
-const sayKey = rawSayKey as unknown as Ctx['sayKey'];
-const sortItem = rawSortItem as unknown as (
-  kind: string,
-  label: string,
-  opts?: { sub?: { id?: string } | null; check?: boolean },
-) => HTMLButtonElement;
-const modal = rawModal as unknown as (opts: {
-  id: string;
-  titleId: string;
-  titleKey?: string | null;
-  className?: string;
-  html?: string;
-}) => HTMLDialogElement;
 
 extend({
   // 虚拟书只有手动顺序：本书范围的排序选项不可用。

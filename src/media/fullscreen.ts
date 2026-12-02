@@ -7,7 +7,7 @@
 // 全屏画面换成它（不重新请求页面全屏，退出时仍回到最初进入前的位置），是音频（或没有曲目、播不了）时退出全屏。
 import type { Page, ReadingAnchor } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
-import type { MediaPlayer, MediaState, ReaderViewLike } from './types.ts';
+import type { MediaPlayer, MediaState } from './types.ts';
 import { extend } from '../core/lang.ts';
 
 extend({
@@ -16,7 +16,7 @@ extend({
 });
 
 export function install(ctx: Ctx, S: MediaState): void {
-  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
+  const viewOf = (): Ctx['view'] => ctx.view;
   // ---- 视频全屏：页面全屏，该视频铺满窗口（.mv-full，样式在 shell.css），总控栏与文件栏照常从底缘弹出。
   // own：全屏是这里请求的（退出视频全屏时一并退出）；进入前已在全屏（工具栏的全屏按钮）时只铺满、不改变页面的全屏。
   let own = false,

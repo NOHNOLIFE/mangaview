@@ -33,11 +33,9 @@ import {
   MANUAL,
 } from '../core/virtual.ts';
 import { topRank } from './order.ts';
-import { current, reloadView as sessionReload, here as sessionHere } from '../reader/session.ts';
+import { current, reloadView, here } from '../reader/session.ts';
 
 const curBook = () => current as Book | null;
-const reloadView = sessionReload as (anchor?: ReadingAnchor | null) => void;
-const here = sessionHere as () => ReadingAnchor | null;
 
 extend({
   virtualName: ['Virtual book', '虚拟书', '仮想ブック', '가상 책'],

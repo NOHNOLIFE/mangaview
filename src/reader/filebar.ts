@@ -17,12 +17,11 @@
 // ctx.fileBar = { panel }：媒体功能面板（open() 是否开着、show(触发处元素)、hide()），测试与别的模块用。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Page, PageKind } from '../types/model.ts';
-import type { FileBarPanel } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { rowOf, buttonsOf, timeFits } from '../core/filebar.ts';
-import { make as rawMake, icon, setIcon, setLabel } from '../ui/dom.ts';
+import { make, icon, setIcon, setLabel } from '../ui/dom.ts';
 import { trackBar as rawTrackBar } from '../media/trackbar.ts';
-import { mediaPanel as rawMediaPanel } from '../media/mediapanel.ts';
+import { mediaPanel } from '../media/mediapanel.ts';
 
 interface FileTarget {
   book: Book;
@@ -58,9 +57,7 @@ interface TrackBarHandle {
 type MediaWithPress = Ctx['media'] & {
   press(player: unknown, source: string): void;
 };
-const make = rawMake as unknown as Ctx['make'];
 const trackBar = rawTrackBar as unknown as (ctx: Ctx, opts: TrackBarOptions) => TrackBarHandle;
-const mediaPanel = rawMediaPanel as unknown as (ctx: Ctx, opts: { host: HTMLElement }) => FileBarPanel;
 
 extend({
   fbBar: ['File bar', '文件栏', 'ファイルバー', '파일 바'],

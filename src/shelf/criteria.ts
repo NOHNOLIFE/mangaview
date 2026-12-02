@@ -1,7 +1,7 @@
 // 筛选条件的纯逻辑：条件的归一化与比较、哪些条件生效（parts）、按条件匹配书（compileFilter），书的标签、书签数、页数、页类型、评分（取值、显示、配色、星的填充），
 // 不碰 DOM，可在 Node 里测试（tests/core/criteria.test.mjs）。
 import type { Book, Page, PageKind, ShelfFilter } from '../types/model.ts';
-import type { FilterPart } from './types.ts';
+import type { FilterPart } from './state.ts';
 import { pageKind } from '../core/model.ts';
 import { norm } from '../core/match.ts';
 

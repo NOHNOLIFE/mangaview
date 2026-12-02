@@ -1,28 +1,20 @@
 // 文件 / 文件夹选择入口：系统选择框（showDirectoryPicker / showOpenFilePicker）与不支持时回退的 <input>。
 // choose 给添加对话框（add.ts）选文件夹或文件，只返回待添加项（句柄或本次会话的 File），不扫描；
 // pick 给单本书重新指定文件夹，relocate 给散图图集定位原文件。
-import type { Book, DirRef, FileRef, Place } from '../types/model.ts';
-import type { ScanGroup, SkippedCounter } from '../types/provider.ts';
+import type { Book, DirRef, FileRef } from '../types/model.ts';
 import { skipped, fileGroups, looseImages, looseFiles } from '../core/scan.ts';
 import { reconnect } from '../core/rebind.ts';
 import { settle, isMerged, isLoose } from '../core/sources.ts';
 import { mediaSizes } from '../core/loose.ts';
 import { t } from '../core/locale.ts';
-import { $ as byId, safe, sayKey as domSayKey } from '../ui/dom.ts';
-import { arrange as readerArrange } from '../reader/sort.ts';
-import { add as importAdd } from './import.ts';
+import { $ as byId, safe, sayKey } from '../ui/dom.ts';
+import { arrange } from '../reader/sort.ts';
+import { add } from './import.ts';
 import type { AddItem } from './addlist.ts';
 import { PICK_TYPES, ACCEPT, fromHandle, fromFiles } from './addlist.ts';
 import { extend } from '../core/lang.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
-const sayKey = domSayKey as (key: string, ms?: number) => void;
-const arrange = readerArrange as (book: Book, manual?: boolean) => Promise<void>;
-const add = importAdd as (
-  groups: Iterable<ScanGroup> | AsyncIterable<ScanGroup>,
-  place?: Place,
-  odd?: SkippedCounter | null,
-) => Promise<Book[]>;
 
 export type PickKind = 'folder' | 'file';
 type PendingTarget = Book | ((files: File[]) => void);
@@ -114,8 +106,7 @@ export async function pick(kind: PickKind, book: Book): Promise<void> {
 export async function choose(kind: PickKind): Promise<AddItem[]> {
   try {
     const w = fsa();
-    if (kind === 'folder' && w.showDirectoryPicker)
-      return [fromHandle(await w.showDirectoryPicker({ mode: 'read' }))];
+    if (kind === 'folder' && w.showDirectoryPicker) return [fromHandle(await w.showDirectoryPicker({ mode: 'read' }))];
     if (kind === 'file' && w.showOpenFilePicker)
       return (
         await w.showOpenFilePicker({ multiple: true, types: [{ description: t('imageTypes'), accept: PICK_TYPES }] })

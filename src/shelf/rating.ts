@@ -10,7 +10,7 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { HoldRing } from '../ui/types.ts';
-import type { ShelfState } from './types.ts';
+import type { ShelfState } from './state.ts';
 import { extend } from '../core/lang.ts';
 import { $ as byId } from '../ui/dom.ts';
 import { STARS, RATE_MIN, RATE_MAX, ratingOf, rateText, rateColor, starFill, starValue, rateKey } from './criteria.ts';

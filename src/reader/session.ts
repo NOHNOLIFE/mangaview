@@ -2,7 +2,7 @@
 // 阅读位置（停止滚动后写，POS_QUIET）与页尺寸的保存（flush）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId, DefaultSort, Page, ReadingAnchor } from '../types/model.ts';
-import type { ReadingPosKey, ShelfView } from '../types/prefs.ts';
+import type { ReadingPosKey } from '../types/prefs.ts';
 import type { SelectOptions } from './types.ts';
 import { Reader } from './view.ts';
 import { needsSort } from '../core/model.ts';
@@ -14,18 +14,15 @@ import { books, persist } from '../core/books.ts';
 import { expired } from '../core/status.ts';
 import { listOf, inList, stepBook, successor, around } from '../core/reading.ts';
 import { $, main, nav, shelf, safe } from '../ui/dom.ts';
-import { accessState, toolsState, updateProgress } from './shell.ts';
-import { arrange, defaultSort } from './sort.ts';
+import { accessState as syncAccessState, toolsState, updateProgress } from './shell.ts';
+import { arrange as arrangeBook, defaultSort } from './sort.ts';
 import { extend } from '../core/lang.ts';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => $(id) as T;
 const mainEl = main as HTMLElement,
   navEl = nav as HTMLElement,
   shelfEl = shelf as HTMLDialogElement;
-const syncAccessState = accessState as (show?: boolean) => void;
-const arrangeBook = arrange as (book: Book, manual?: boolean, anchor?: ReadingAnchor | null) => Promise<void>;
-const getPos = (id: BookId): ReadingAnchor | null =>
-  (get as (key: ReadingPosKey) => ReadingAnchor | null)(`pos:${id}`);
+const getPos = (id: BookId): ReadingAnchor | null => (get as (key: ReadingPosKey) => ReadingAnchor | null)(`pos:${id}`);
 const putPos = (id: BookId, pos: ReadingAnchor | null): void =>
   (put as (key: ReadingPosKey, value: ReadingAnchor | null) => void)(`pos:${id}`, pos);
 
@@ -143,7 +140,7 @@ export function reloadView(anchor: ReadingAnchor | null = here()): void {
 // 符合筛选条件（ctx.matchFilter）的书，按书架页里的顺序（ctx.orderBooks），跳过过期书。与当前书在哪个列表无关。
 // 上一本 / 下一本、跨书运行（engine.ts、media/driver.ts）、书签快捷键跨书与书架书签列表（marks/dock.ts）、删除当前书后切书都用它。
 export function readingList(_book?: Book | null): Book[] {
-  const list = (ctx.listView?.() as unknown as ShelfView | undefined) ?? listOf(undefined);
+  const list = ctx.listView?.() ?? listOf(undefined);
   return ctx.orderBooks([...books.values()].filter((b) => inList(b, list) && !expired(b) && ctx.matchFilter(b)));
 }
 // 上一本 / 下一本按钮此刻会切到的书（与 step 同一规则；没有可切的书、或只会切回自己时为 null）。总控栏的这两个按钮弹出书详情框时用它。

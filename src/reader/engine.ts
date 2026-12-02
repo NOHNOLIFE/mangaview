@@ -39,7 +39,7 @@ interface SinglePlaying {
 }
 
 export function install(ctx: Ctx): void {
-  const M = (): MediaRun => ctx.media.run as unknown as MediaRun;
+  const M = (): MediaRun => ctx.media.run;
   let mode: PlayMode | null = null, // 正在运行的驱动器名，未运行为 null
     walk: Walker | null = null, // 长条里的步进（autoscroll.ts walker）
     frame = 0,

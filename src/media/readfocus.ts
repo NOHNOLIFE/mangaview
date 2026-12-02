@@ -9,7 +9,7 @@
 //   当前曲目不显示）；页节点回收、停放（unhost / host）时不带走，由下一次核对标到新节点上。
 import type { Book, Page } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
-import type { MediaState, ReadFocus, ReaderViewLike } from './types.ts';
+import type { MediaState, ReadFocus } from './types.ts';
 import { pageKind, isAv, at } from '../core/model.ts';
 import { focusAt } from '../core/selection.ts';
 import type { FocusLand, FoldState } from '../core/selection.ts';
@@ -21,7 +21,7 @@ interface LandedFocus extends FocusLand {
 
 export function install(ctx: Ctx, S: MediaState): void {
   const { main } = ctx;
-  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
+  const viewOf = (): Ctx['view'] => ctx.view;
   // 视窗中心所在的页（单文件模式下是显示的那一页），没有时为 -1。
   function centerIndex(): number {
     const book = ctx.current,
