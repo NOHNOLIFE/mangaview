@@ -1,17 +1,20 @@
 // 正文图与小图的读取队列（Reader 与全屏缩略图、折叠块共用）。
-import { pageThumb, hasPageThumb, pageStale, pageChecked, keepPageThumb, dropPage, fileStamp } from './thumbs.ts';
+import { pageThumb, hasPageThumb, pageStale, pageChecked, keepPageThumb, dropPage } from './thumbs.ts';
 import type { PageThumbEntry, ReadyPageThumbEntry } from './thumbs.ts';
 import { shrinkOff, offMain, vector } from './shrink.ts';
 import type { ShrinkBitmapResult, ShrinkResult } from './shrink.ts';
 import { limits } from './limits.ts';
 import { dragging } from '../ui/dragscroll.ts';
 import { withTimeout, idle } from '../core/async.ts';
+import type { ImageBlobResource, ImageResource, ImageUrlResource, ImageVariant } from '../types/provider.ts';
 
 export type ImageSlot = Element & { _dispose?: (() => void) | null };
 
+/** 取页的图片资源（ctx.resolver.openImage）：小图（缩略图栏、全屏缩略图）要 'thumb'，正文要 'full'。 */
+export type ImageOpen = (variant: ImageVariant) => Promise<ImageResource>;
 interface ImageJob {
   slot: ImageSlot;
-  file: () => File | Promise<File>;
+  open: ImageOpen;
   priority: number;
   small: boolean;
   ready: ((w: number, h: number) => void) | null | undefined;
@@ -21,6 +24,7 @@ interface ImageJob {
   held?: boolean;
   dead?: boolean;
   url?: string | null;
+  revoke?: (() => void) | null; // url 型资源（远端 / 原生生成）的撤销函数：不是本队列创建的对象 URL
 }
 interface LaterJob {
   key: string;
@@ -136,6 +140,7 @@ export function release(slot: ImageSlot): void {
     job.dead = true;
     free(job);
     if (job.url) URL.revokeObjectURL(job.url);
+    job.revoke?.();
     jobs.delete(slot);
   }
   slot.replaceChildren();
@@ -143,7 +148,7 @@ export function release(slot: ImageSlot): void {
 // key：页面缓存键（thumbs.ts 的 pageKey），省略则不用缓存。
 export function imageJob(
   slot: ImageSlot,
-  file: () => File | Promise<File>,
+  open: ImageOpen,
   priority: number,
   small: boolean,
   ready?: ((w: number, h: number) => void) | null,
@@ -155,7 +160,7 @@ export function imageJob(
     job.priority = priority;
     return;
   }
-  const j: ImageJob = { slot, file, priority, small, ready, fail, key };
+  const j: ImageJob = { slot, open, priority, small, ready, fail, key };
   jobs.set(slot, j);
   const hit = small && key && pageThumb(key);
   if (hit) {
@@ -192,9 +197,9 @@ function drain(): void {
       continue;
     }
     checking++;
-    within(Promise.resolve().then(j.file))
-      .then((f) => {
-        if (fileStamp(f) === e.stamp) pageChecked(e);
+    within(Promise.resolve().then(() => j.open('thumb')))
+      .then((r) => {
+        if (r.stamp === e.stamp) pageChecked(e);
         else {
           dropPage(j.key!);
           if (!j.dead) {
@@ -232,8 +237,7 @@ function shrink(img: HTMLImageElement, w: number, h: number): HTMLCanvasElement 
   canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
-function keep(key: string, canvas: HTMLCanvasElement, w: number, h: number, file: File): void {
-  const stamp = fileStamp(file);
+function keep(key: string, canvas: HTMLCanvasElement, w: number, h: number, stamp: string): void {
   canvas.toBlob(
     (b) => {
       if (b) keepPageThumb(key, b, w, h, stamp);
@@ -252,9 +256,27 @@ async function load(j: ImageJob): Promise<void> {
         URL.revokeObjectURL(j.url);
         j.url = null;
       }
+      j.revoke?.();
+      j.revoke = null;
       j.fail?.(e);
     }
   }
+}
+const isVector = (r: ImageBlobResource): boolean => vector({ type: r.blob.type, name: r.name });
+// 可直接显示的地址（远端或原生生成的图，本地 Web 不会出现）：不再本地缩小、不顺手生成小图，直接显示。
+async function readUrl(j: ImageJob, res: ImageUrlResource): Promise<void> {
+  j.revoke = res.revoke ? () => res.revoke!() : null;
+  const img = new Image();
+  img.alt = res.name;
+  img.draggable = false;
+  img.src = res.url;
+  await img.decode();
+  if (j.dead) return;
+  const w = res.w ?? img.naturalWidth,
+    h = res.h ?? img.naturalHeight;
+  j.slot.replaceChildren(img);
+  if (j.small) return report(j, w, h);
+  j.ready?.(w, h);
 }
 async function read(j: ImageJob): Promise<void> {
   if (j.small && j.key) {
@@ -264,8 +286,13 @@ async function read(j: ImageJob): Promise<void> {
       return;
     }
   } // 排队期间正文已生成
-  const file = await j.file();
-  if (j.dead) return;
+  const res = await j.open(j.small ? 'thumb' : 'full');
+  if (j.dead) {
+    if (res.kind === 'url') res.revoke?.();
+    return;
+  }
+  if (res.kind === 'url') return readUrl(j, res);
+  const { blob: file, stamp } = res; // 本地文件：磁盘支撑的 Blob，尚未读入内存
   if (j.small) {
     const out = await offThread(file);
     if (out) {
@@ -275,17 +302,18 @@ async function read(j: ImageJob): Promise<void> {
       canvas.height = out.bitmap.height;
       canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(out.bitmap);
       j.slot.replaceChildren(canvas);
-      if (j.key && out.blob) keepPageThumb(j.key, out.blob, out.w, out.h, fileStamp(file));
+      if (j.key && out.blob) keepPageThumb(j.key, out.blob, out.w, out.h, stamp);
       return report(j, out.w, out.h);
     }
     if (j.dead) return;
   }
   const img = new Image();
-  img.alt = file.name;
+  img.alt = res.name;
   img.draggable = false;
+  const svg = isVector(res);
   // 正文图还没有小图：读进内存一次，显示与生成小图共用（见文件头）。
   let data: Blob | null = null;
-  if (!j.small && j.key && !hasPageThumb(j.key) && offMain() && !vector(file) && file.size <= SHARE_MAX) {
+  if (!j.small && j.key && !hasPageThumb(j.key) && offMain() && !svg && file.size <= SHARE_MAX) {
     data = new Blob([await file.arrayBuffer()], { type: file.type });
     if (j.dead) return;
   }
@@ -300,7 +328,7 @@ async function read(j: ImageJob): Promise<void> {
     j.slot.replaceChildren(canvas);
     URL.revokeObjectURL(j.url);
     j.url = null;
-    if (j.key) keep(j.key, canvas, w, h, file);
+    if (j.key) keep(j.key, canvas, w, h, stamp);
     return report(j, w, h);
   } else {
     j.slot.replaceChildren(img);
@@ -308,12 +336,12 @@ async function read(j: ImageJob): Promise<void> {
     // 矢量图直接在主线程画（很轻）；超过 SHARE_MAX 的不预先生成。
     if (j.key && !hasPageThumb(j.key)) {
       const key = j.key;
-      if (data) thumbLater(key, data, fileStamp(file));
-      else if (!offMain() || vector(file))
+      if (data) thumbLater(key, data, stamp);
+      else if (!offMain() || svg)
         idle(1500).then(() => {
           if (!hasPageThumb(key))
             try {
-              keep(key, shrink(img, w, h), w, h, file);
+              keep(key, shrink(img, w, h), w, h, stamp);
             } catch {}
         });
     }

@@ -6,7 +6,6 @@ import type { ReadingPosKey } from '../types/prefs.ts';
 import type { SelectOptions } from './types.ts';
 import { Reader } from './view.ts';
 import { needsSort } from '../core/model.ts';
-import { source } from '../core/sources.ts';
 import { t } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
 import { get, put, prefs } from '../core/prefs.ts';
@@ -73,7 +72,7 @@ export function flush(): void {
 export let view: Reader;
 export function createView(): Reader {
   view = new Reader(mainEl, navEl, {
-    file: source,
+    image: (book, page, opts) => ctx.resolver.openImage(book, page, opts),
     invalid: () => t('invalid'),
     error(e, page) {
       if ((e as { name?: string } | null)?.name !== 'EncodingError') {

@@ -218,7 +218,7 @@ export function install(ctx: Ctx): void {
     if (kind === 'image') {
       imageJob(
         c,
-        () => view.hooks.file(book, page),
+        (variant) => view.hooks.image(book, page, { variant }),
         9,
         true,
         null,

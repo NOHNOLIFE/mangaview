@@ -1,7 +1,8 @@
-import { thumbs } from '../core/store.ts';
+import { storage } from '../core/store.ts';
 import { shrinkOff } from './shrink.ts';
 import { origin } from '../core/virtual.ts';
 import type { Book, Page } from '../types/model.ts';
+import type { ImageResource } from '../types/provider.ts';
 import type { CropRect, MadeThumb, ThumbView } from './types.ts';
 export type { CropRect, MadeThumb, ThumbView };
 
@@ -30,7 +31,21 @@ export interface ReadyPageThumbEntry extends PageThumbEntry {
 // 解码与缩小在 shrink.ts（Worker），视频画面在 grab.ts / frames.ts，正文图的读取队列在 imagequeue.ts。
 // 缩略图只存压缩后的 WebP（默认宽 320px），不复制原图：书架瀑布流、过期书和书签都不必再读原图。
 // 先在 Worker 里做；Worker 解不了的（SVG：createImageBitmap 在 Chrome 中不支持 SVG Blob）退回主线程用 <img> 解码。
-export async function makeThumb(blob: Blob, { width = 320, crop = null }: MakeThumbOptions = {}): Promise<MadeThumb> {
+// 图片来源：本地文件的 blob（尚未读入内存，ImageResource.kind 'blob'），或可直接显示的地址（kind 'url'，本地 Web 不会出现：取回字节再缩小）。
+async function blobOf(src: Blob | ImageResource): Promise<Blob> {
+  if (src instanceof Blob) return src;
+  if (src.kind === 'blob') return src.blob;
+  try {
+    return await (await fetch(src.url)).blob();
+  } finally {
+    src.revoke?.();
+  }
+}
+export async function makeThumb(
+  src: Blob | ImageResource,
+  { width = 320, crop = null }: MakeThumbOptions = {},
+): Promise<MadeThumb> {
+  const blob = await blobOf(src);
   const out = await shrinkOff(blob, { maxW: width, crop, quality: 0.82, blobOnly: true });
   if (out?.blob) return { blob: out.blob, w: out.tw, h: out.th, iw: out.w, ih: out.h };
   const url = URL.createObjectURL(blob);
@@ -72,7 +87,7 @@ export async function getThumb(key: string): Promise<ThumbView | null> {
     cache.set(key, hit);
     return hit.out;
   }
-  const rec = await thumbs('get', key);
+  const rec = await storage().thumbs.get(key);
   if (!rec) return null;
   const again = cache.get(key); // 同一个键并发读取时只留一份
   if (again) return again.out;
@@ -105,7 +120,7 @@ export function limitThumbs(bytes: number): void {
   for (const k of [...cache.keys()]) if (thumbBytes > THUMB_BYTES) dropThumb(k, true);
 }
 export async function saveThumb(key: string, { blob, w, h }: { blob: Blob; w: number; h: number }): Promise<void> {
-  await thumbs('put', { blob, w, h }, key);
+  await storage().thumbs.put(key, { blob, w, h });
   forget(key);
 }
 export function forget(prefix: string): void {
@@ -114,7 +129,7 @@ export function forget(prefix: string): void {
 export async function dropThumbs(bookId: string): Promise<void> {
   forget(bookId + ':');
   forgetPages(bookId + ':');
-  await thumbs('delete', IDBKeyRange.bound(bookId + ':', bookId + ':\u{ffff}'));
+  await storage().thumbs.deletePrefix(bookId + ':');
 }
 
 // 页面小图（缩略图栏与全屏缩略图共用）：会话级内存缓存，不写 IndexedDB，关闭应用即清空。
@@ -138,7 +153,6 @@ export function pageKey(book: Book, page: Page): string {
   if (id == null) pageIds.set(page, (id = ++nextPage));
   return book.id + ':' + id;
 }
-export const fileStamp = (file: { lastModified: number; size: number }): string => file.lastModified + ':' + file.size;
 // 命中时移到最近使用的一端；对象 URL 首次显示时才创建。
 export function pageThumb(key: string): ReadyPageThumbEntry | null {
   const e = pages.get(key);
@@ -148,6 +162,7 @@ export function pageThumb(key: string): ReadyPageThumbEntry | null {
   e.url ??= URL.createObjectURL(e.blob);
   return e as ReadyPageThumbEntry;
 }
+export const fileStamp = (file: { lastModified: number; size: number }): string => file.lastModified + ':' + file.size;
 export const hasPageThumb = (key: string): boolean => pages.has(key);
 export const pageStale = (e: PageThumbEntry): boolean => e.epoch !== epoch;
 export function pageChecked(e: PageThumbEntry): void {

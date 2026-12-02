@@ -35,7 +35,7 @@ const OFF_MS = 30000;
 let worker: Worker | false | null = null,
   asked = 0;
 const asks = new Map<number, (out: ShrinkResult | null) => void>();
-export const vector = (file: BlobLike): boolean => file.type === 'image/svg+xml' || /\.svg$/i.test(file.name ?? '');
+export const vector = (file: { type: string; name?: string }): boolean => file.type === 'image/svg+xml' || /\.svg$/i.test(file.name ?? '');
 export const offMain = (): boolean => worker !== false;
 export function shrinkOff(file: BlobLike, opts: ShrinkOptions & { blobOnly: true }): Promise<ShrinkResult | null> | null;
 export function shrinkOff(

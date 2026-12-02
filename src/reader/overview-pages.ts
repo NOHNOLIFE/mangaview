@@ -370,7 +370,7 @@ export function install(ctx: Ctx, { sheet }: SheetKit): OverviewSheet {
       }
       imageJob(
         bk,
-        () => view.hooks.file!(b, page),
+        (variant) => view.hooks.image(b, page, { variant }),
         visible ? 1 : 3,
         true,
         (w, h) => {

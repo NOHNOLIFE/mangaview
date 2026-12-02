@@ -4,6 +4,7 @@
 import type { Book, Page, PageKind, ReadingAnchor } from '../types/model.ts';
 import type { KeyHandler } from '../types/runtime.ts';
 import type { LoopMode, PlayMode, TileMode } from '../types/prefs.ts';
+import type { ImageOpenOptions, ImageResource } from '../types/provider.ts';
 
 export interface CropRect {
   x: number;
@@ -137,8 +138,8 @@ export interface ViewPosition {
 
 /** 正文视图（reader/view.ts 的 Reader 实例，经 createView 建出）。 */
 export interface ViewHooks {
-  /** 取页文件（现状 = ctx.source；P2 C2 后改为 ResourceResolver）。 */
-  file: (book: Book, page: Page) => Promise<File>;
+  /** 取页的图片资源（= ctx.resolver.openImage，reader/session.ts）：消费者是 reader/imagequeue.ts 的读取队列。 */
+  image: (book: Book, page: Page, opts?: ImageOpenOptions) => Promise<ImageResource>;
   /** 图片无法显示时的提示文字（reader/session.ts）。 */
   invalid: () => string;
   /** 读取失败（reader/session.ts）。 */
@@ -348,7 +349,7 @@ export interface ReaderCtx {
   // ---- 缩略图缓存的读写（reader/thumbs.ts）
   getThumb(key: string): Promise<ThumbView | null>;
   saveThumb(key: string, rec: { blob: Blob; w: number; h: number }): Promise<void>;
-  makeThumb(blob: Blob, opts?: { width?: number; crop?: CropRect | null }): Promise<MadeThumb>;
+  makeThumb(src: Blob | ImageResource, opts?: { width?: number; crop?: CropRect | null }): Promise<MadeThumb>;
   // ---- reader/ 各模块 install 时挂上
   transport: TransportApi;
   /** 运行驱动（reader/engine.ts）：连续阅读 / 自动滚动。 */

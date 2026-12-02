@@ -743,7 +743,7 @@ export class Reader implements ReaderView {
         const priority = (k ? 8 : 0) + (ahead ? 2 : i < first || i > last ? 4 : 0);
         imageJob(
           target,
-          () => this.hooks.file(book, page),
+          (variant) => this.hooks.image(book, page, { variant }),
           priority,
           !!k,
           (w: number, h: number) => {
