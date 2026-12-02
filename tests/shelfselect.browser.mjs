@@ -495,7 +495,7 @@ await browserTest(
     // 「设置封面」的书签图完整显示（与书签列表一致）。
     assert.equal(
       await js(
-        `(()=>{const b=document.createElement('button');b.className='cp-item';b.append(document.createElement('img'));document.querySelector('.cover-pick .cp-grid').append(b);const f=getComputedStyle(b.firstChild).objectFit;b.remove();return f;})()`,
+        `(()=>{const b=document.createElement('button');b.className='cp-item';const t=document.createElement('div');t.className='t-bk bm-thumb';t.append(document.createElement('img'));b.append(t);document.querySelector('.cover-pick .cp-grid').append(b);const f=getComputedStyle(t.firstChild).objectFit;b.remove();return f;})()`,
       ),
       'contain',
     );

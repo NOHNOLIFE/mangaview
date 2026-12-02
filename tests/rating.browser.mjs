@@ -120,6 +120,8 @@ await browserTest(
     assert.equal(await js(`document.activeElement===${card('B')}.querySelector('.actions .rate')`), true);
 
     // 3. 角标的位置：在封面左下角，书签数角标的右侧紧挨着（同一行），没有书签角标时在它的位置；不与其他角标重叠。
+    await js(`${card('C')}.scrollIntoView({block:'center'})`);
+    await delay(250); // 滚动会收起弹出层：先滚到位再点
     await js(`__hover(${card('C')}).querySelector('.actions .rate').click()`);
     await wait(open, 'C');
     await key('ArrowRight');
