@@ -90,7 +90,7 @@ export function install(ctx: Ctx): void {
     decorators: [] as PlayerDecorator[],
     failedPages: new WeakSet<Page>(), // 本次会话里打不开的页：自动切换时跳过
     track: null as MediaPlayer | null,
-  } as unknown as MediaState;
+  } as MediaState;
   // 能播放的视频、音频页：是影音类型，没有记为播不了（page.bad），本次会话里也没打不开过。各处判断「能不能停下来播放」都经它。
   S.playable = (page) => !!page && isAvPage(page) && !page.bad && !S.failedPages.has(page);
   // 全部活着的播放器：正文里的，加上停放中的当前曲目（只有它可以不在正文里）。

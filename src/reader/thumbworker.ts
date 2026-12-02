@@ -32,12 +32,12 @@ interface ThumbWorkerFailure {
 }
 type ThumbWorkerResponse = ThumbWorkerSuccess | ThumbWorkerFailure;
 
-const scope = self as unknown as {
-  onmessage: ((e: MessageEvent<ThumbWorkerRequest>) => void) | null;
-  postMessage(message: ThumbWorkerResponse, transfer?: Transferable[]): void;
-};
+// 回复的消息形状在这里约束（worker 全局的 postMessage 收任意值）。
+const reply = (message: ThumbWorkerResponse, transfer: Transferable[] = []): void => self.postMessage(message, transfer);
 
-scope.onmessage = async ({ data: { id, file, maxW, maxH = Infinity, crop = null, quality = 0.8, blobOnly } }) => {
+self.onmessage = async ({
+  data: { id, file, maxW, maxH = Infinity, crop = null, quality = 0.8, blobOnly },
+}: MessageEvent<ThumbWorkerRequest>) => {
   try {
     const full = await createImageBitmap(file),
       w = full.width,
@@ -54,9 +54,9 @@ scope.onmessage = async ({ data: { id, file, maxW, maxH = Infinity, crop = null,
       th = canvas.height,
       blob = await canvas.convertToBlob({ type: 'image/webp', quality }).catch(() => null),
       bitmap = blobOnly ? null : canvas.transferToImageBitmap();
-    scope.postMessage({ id, bitmap, blob, w, h, tw, th }, bitmap ? [bitmap] : []);
+    reply({ id, bitmap, blob, w, h, tw, th }, bitmap ? [bitmap] : []);
   } catch (e) {
-    scope.postMessage({ id, error: (e as { name?: string } | null)?.name || 'Error' });
+    reply({ id, error: (e as { name?: string } | null)?.name || 'Error' });
   }
 };
 

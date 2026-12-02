@@ -246,7 +246,7 @@ async function importData(ctx: Ctx): Promise<void> {
   sayKey('bakImporting', 120000);
   let result: SessionSchema['mv-backup-result'];
   // 其他窗口先停止写入，导入后与本窗口一起重新载入（windows.ts）。
-  await ctx.hold?.();
+  await ctx.hold();
   try {
     if (mode === 'merge') {
       const r = await merge(env(ctx), data);
@@ -256,7 +256,7 @@ async function importData(ctx: Ctx): Promise<void> {
       result = ['bakReplaced', { books: data.books.length }, data.books.length > 0];
     }
   } finally {
-    ctx.reloadOthers?.(mode);
+    ctx.reloadOthers(mode);
   }
   // 重新载入页面，让书架、当前书和各模块状态都从存储重新读取；结果提示在载入后按导入后的语言显示。
   storage().session.set(DONE, JSON.stringify(result));

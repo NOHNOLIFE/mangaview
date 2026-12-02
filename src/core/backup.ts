@@ -10,7 +10,7 @@ import { normalize, SCHEMA_VERSION } from './normalize.ts';
 const APP = 'MangaView',
   FORMAT = 2,
   PREFIX = 'mv2:';
-const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v); // TODO(any): 备份文件里的字段类型不可信，逐项校验后才使用
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v); // 备份文件里的字段类型不可信，逐项校验后才使用
 export class BackupError extends Error {
   readonly key: string;
   constructor(key: string) {
@@ -34,9 +34,10 @@ export interface BackupData {
   books: Book[];
 }
 // 去掉不能序列化或只在本次会话有效的字段：根文件夹句柄、源的目录句柄与失效标记。页上的句柄（页、.pbf、字幕）由 noHandles 在序列化时丢掉。
-export function strip(book: RawBook): RawBook {
-  const { roots, ...out } = book;
-  if (Array.isArray(book.sources)) out.sources = book.sources.map(({ dir, missing, ...s }: RawBook) => s);
+export function strip(book: object): RawBook {
+  const raw = book as RawBook, // 内存里的书或备份里读出的记录：只按键处理
+    { roots, ...out } = raw;
+  if (Array.isArray(raw.sources)) out.sources = raw.sources.map(({ dir, missing, ...s }: RawBook) => s);
   return out;
 }
 // 文件 / 目录句柄（FileSystemHandle，原型不是普通对象、带 kind 与 name）与 Blob 不进备份。core 不引用 FileSystem*Handle 类型，按形状判断。
@@ -164,8 +165,8 @@ export async function parse(file: { text(): Promise<string> }): Promise<BackupDa
         key: x.key,
         value: {
           blob: new Blob([bytes(x.data)], { type: (typeof x.type === 'string' && x.type) || 'image/webp' }),
-          w: x.w,
-          h: x.h,
+          w: x.w as number, // 不校验：宽高由导出时写入；读不出来时界面按原样处理
+          h: x.h as number,
         },
       };
     } catch {
@@ -173,7 +174,7 @@ export async function parse(file: { text(): Promise<string> }): Promise<BackupDa
     }
   });
   return {
-    exported: data.exported,
+    exported: data.exported as string, // 不校验：面板只拿它 new Date()，读不出来显示 '?'
     storage,
     thumbs,
     books: (data.books as RawBook[]).map((b) =>

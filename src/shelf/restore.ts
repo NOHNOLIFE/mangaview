@@ -2,7 +2,6 @@
 // 虚拟书没有文件夹可恢复（restoreOne 只说明原因）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
-import type { GradeCand } from '../core/match.ts';
 import type { ShelfState } from './state.ts';
 import { isLoose, mergeKeys, down, sourceOf } from '../core/sources.ts';
 import { isStuck, requestAccess } from '../core/handles.ts';
@@ -155,7 +154,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
         graded = [];
         for (const c of cands) {
           await prepare(c, b);
-          graded.push({ book: b, source: mine[0].source, merged: false, cand: c, ...grade(b, c as GradeCand) }); // TODO(type): Candidate.hash 可为 null，GradeCand.hash 不可（运行时都只判真假）
+          graded.push({ book: b, source: mine[0].source, merged: false, cand: c, ...grade(b, c) });
         }
       }
     }

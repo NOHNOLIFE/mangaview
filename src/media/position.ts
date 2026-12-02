@@ -26,12 +26,12 @@ export function upsertByPage<T extends { page: PageName }>(
     same = patch
       ? !!old &&
         Object.keys(patch).every(
-          (k) => (old as unknown as Record<string, unknown>)[k] === (patch as unknown as Record<string, unknown>)[k],
+          (k) => Reflect.get(old, k) === Reflect.get(patch, k),
         )
       : !old;
   if (same && list.every((x) => names.has(x?.page))) return null;
   const next = list.filter((x) => x?.page !== page && names.has(x?.page));
-  if (patch) next.push({ page, ...patch } as unknown as T);
+  if (patch) next.push({ page, ...patch } as T);
   return next;
 }
 

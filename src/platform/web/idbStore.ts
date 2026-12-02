@@ -72,7 +72,7 @@ export function createIdbStore(factory: IDBFactory = indexedDB): IdbStore {
     if (write && frozen) return undefined;
     return new Promise<T | undefined>((resolve, reject) => {
       const tx = conn.transaction(store, write ? 'readwrite' : 'readonly');
-      const os = tx.objectStore(store) as unknown as Record<string, (...a: unknown[]) => IDBRequest>;
+      const os = tx.objectStore(store) as unknown as Record<string, (...a: unknown[]) => IDBRequest>; // 按方法名调用（get / put / delete / …）：IDBObjectStore 的重载签名无法按字符串键表达
       const req = os[method](...args);
       tx.oncomplete = () => {
         resolve(req.result as T);

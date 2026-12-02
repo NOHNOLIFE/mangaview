@@ -129,7 +129,7 @@ function save(list: Book[], keys?: string[]): Promise<void> {
     if (r.take.length) took.push([book, r.take]);
     return !edited && keys && keys.every((k) => r.out[k] === at(stored, k))
       ? undefined
-      : (r.out as unknown as StoredBook);
+      : (r.out as unknown as StoredBook); // 合并结果按键处理（Record），形状与存储的记录相同
   };
   return (async () => {
     const ids = [...byId.keys()];

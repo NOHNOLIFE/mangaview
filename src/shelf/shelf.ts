@@ -68,8 +68,8 @@ export function install(ctx: Ctx): void {
   // S：子模块之间共享的状态与函数。状态：view 当前列表、shown 显示中的书、activeId 选中的卡片、viewMode 显示模式、
   // picked 多选中的书、F 筛选条件、presets 搜索预设的存取（presetstore.ts）；
   // 函数由各子模块安装时登记（S.draw 等），子模块之间经 S 互相调用。
-  // TODO(type): 先只有 draw，其余成员由各子模块 install 时登记（ShelfState 是装配完成后的形状）
-  const S = { draw } as unknown as ShelfState;
+  // 装配这一刻只有 draw，其余成员由各子模块 install 时登记（ShelfState 是装配完成后的形状）。
+  const S = { draw } as ShelfState;
   // Esc 的处理栈（书架开着时）：各弹出层 / 状态登记 S.onEscape(e => 是否已处理)，按登记顺序（先装的优先）问，第一个处理的拦下这次 Esc，不关闭书架。
   const escapes: Array<(e: KeyboardEvent) => boolean> = [];
   S.onEscape = (fn) => escapes.push(fn);

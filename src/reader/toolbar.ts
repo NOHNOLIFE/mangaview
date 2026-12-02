@@ -192,8 +192,8 @@ export function bindBar(): void {
     clearTimeout(barTimer);
     if (!toolbar.querySelector(':focus-visible')) barTimer = setTimeout(() => showBar(false), 450);
   };
-  // TODO(type): onfocusout 不是 HTMLElement 的标准属性（浏览器里不会触发），保持原样赋值
-  (toolbar as HTMLElement & { onfocusout?: () => void }).onfocusout = () =>
+  // onfocusout 不是 HTMLElement 的属性（浏览器不会触发它，应为 focusout 监听，已记入 known-issues）：行为保持原样，只是给元素挂一个自有属性。
+  (toolbar as ToolbarFocusOut).onfocusout = () =>
     queueMicrotask(() => {
       if (!toolbar.contains(document.activeElement) && !toolbar.matches(':hover')) showBar(false);
     });
@@ -201,6 +201,7 @@ export function bindBar(): void {
 // 窗口副本：新开一个同样的应用窗口。先把阅读位置与本窗口的整套播放设置写入存档（ctx.flush、ctx.prefs.save），新窗口照常启动，读到的就是这本书、这个位置和这套设置
 // （播放列表、播放器模式不复制）。开法由宿主决定（ctx.host.windows.openCopy：应用窗口里为 popup，宽高与当前窗口相同、位置向右下偏移；浏览器标签页里开新标签页；
 // Web 实现都带 noopener：新窗口不带打开者的 sessionStorage、不与它共用进程，两个窗口互不拖累）。
+type ToolbarFocusOut = HTMLElement & { onfocusout?: () => void }; // lib.dom 里没有 onfocusout，见 install 里赋值处
 function cloneWindow(ctx: Ctx): void {
   ctx.flush();
   ctx.prefs.save();

@@ -96,17 +96,18 @@ export function install(ctx: Ctx, S: MediaState): void {
     types: ['playTypes', typesOf],
     marked: ['playMarked', markedOf],
   };
-  const pref = {} as QueuePref;
-  for (const field of Object.keys(FIELDS) as PrefField[]) {
+  const pref = {} as QueuePref; // 下面的循环按各字段的 norm 补齐
+  function load<F extends PrefField>(field: F): void {
     const [key, norm] = FIELDS[field];
     ctx.prefs.runtime(key);
-    (pref as unknown as Record<PrefField, unknown>)[field] = norm(get(key));
+    pref[field] = norm(get(key));
   }
-  function setPref(field: PrefField, value: unknown): void {
+  for (const field of Object.keys(FIELDS) as PrefField[]) load(field);
+  function setPref<F extends PrefField>(field: F, value: unknown): void {
     const [key, norm] = FIELDS[field],
       v = norm(value);
     if (JSON.stringify(pref[field]) === JSON.stringify(v)) return;
-    (pref as unknown as Record<PrefField, unknown>)[field] = v;
+    pref[field] = v;
     put(key, v);
     emit(field);
     if (field !== 'scope') emit('list'); // 过滤变了：各项的「被过滤」随之变化，列表内容不变

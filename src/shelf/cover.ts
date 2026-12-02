@@ -211,6 +211,7 @@ export function install(ctx: Ctx): void {
         else
           th = await grabFrame(
             await ctx.resolver.openMedia(b, page),
+            // VideoPlayer 是本文件用到的最小形状，api.time 声明要完整的 MediaPlayer（运行时是同一个对象）
             (p && (ctx.player.api as unknown as { time(p: VideoPlayer): number }).time(p)) || 0,
             { width: 320 },
           );

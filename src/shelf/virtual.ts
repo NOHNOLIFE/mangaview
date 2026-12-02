@@ -104,13 +104,12 @@ export function dropOrigins(id: BookId): VirtualBook[] {
   return hit;
 }
 function create({ title, items = [], where = 'end' }: VirtualCreateOptions = {}): VirtualBook {
-  // TODO(type): newBook 返回 Book，这里的字段（virtual: true）使它成为 VirtualBook
   const book = newBook({
     virtual: true,
     ordered: MANUAL,
     title: title || t('virtualName'),
     rank: topRank(books.values()),
-  }) as VirtualBook;
+  });
   lay(book, insertPages([], makePages(items), where), usable);
   books.set(book.id, book);
   ctx.redrawShelf();

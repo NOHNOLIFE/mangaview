@@ -9,6 +9,7 @@ type FadeElement = HTMLElement & { fadeTimer?: number };
 const all = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string): NodeListOf<T> =>
   root.querySelectorAll<T>(sel);
 
+// 按 id 取元素：调用方用类型参数声明它是什么元素（页面里一定有，找不到才是 null）；整个应用里按 id 取元素的类型断言只在这里。
 export const $ = <T extends Element = HTMLElement>(id: string): T => document.getElementById(id) as unknown as T,
   main = $('reader'),
   nav = $('preview'),

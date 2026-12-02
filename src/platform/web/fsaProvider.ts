@@ -21,6 +21,7 @@ interface FsaDir extends DirRef, PermissionHandle {
 interface FsaFile extends FileRef, PermissionHandle {
   getFile?(): Promise<File>;
 }
+// DirRef / FileRef 是契约里不透明的引用（types/model.ts），在 Web 实现里它们就是 File System Access 的句柄：这三个函数是引用 → 句柄形状的唯一入口。
 const dirOf = (ref: DirRef): FsaDir => ref as unknown as FsaDir;
 const fileOf = (ref: FileRef): FsaFile => ref as unknown as FsaFile;
 const permOf = (ref: Handle): PermissionHandle => ref as unknown as PermissionHandle;

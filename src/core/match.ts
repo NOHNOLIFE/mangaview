@@ -56,7 +56,7 @@ export interface GradeBook {
 export interface GradeCand {
   title: string | null;
   names: readonly string[];
-  hash?: string;
+  hash?: string | null;
   sizes?: ReadonlyMap<string, number>;
 }
 export interface Grade {

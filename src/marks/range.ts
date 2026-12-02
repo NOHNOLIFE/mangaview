@@ -40,8 +40,7 @@ extend({
 
 export function install(ctx: Ctx): void {
   const { t } = ctx;
-  const playerApi = (): { duration(p: MediaPlayer): Seconds | null | undefined } =>
-    ctx.player.api as unknown as { duration(p: MediaPlayer): Seconds | null | undefined };
+  const playerApi = (): { duration(p: MediaPlayer): Seconds | null | undefined } => ctx.player.api;
   let front: RangeFront | null = null; // {book, page, f?, t?}
   const set = (v: RangeFront | null): void => {
     front = v;

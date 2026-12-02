@@ -40,7 +40,7 @@ const SHOW = 150,
   NEAR = 2; // NEAR：同一媒体这么多秒内已有书签即视为已存在
 export function install(ctx: Ctx, S: MarksShared): void {
   const { main, view, t, fmt } = ctx;
-  const rview = view as unknown as MarksReaderView;
+  const rview: MarksReaderView = view;
   const motion = (): MarksMotion => ctx.motion;
   const playerApi = (): PlayerApiMethods => ctx.player.api;
   function starts(): number[] | null {

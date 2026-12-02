@@ -51,7 +51,7 @@ export function presetStore<K extends PresetListKey, CK extends PresetCurrentKey
   },
 ): PresetStore<UserDataSchema[K][number]> {
   type T = UserDataSchema[K][number];
-  const read = (): T[] => clean(ctx.get(key, [] as unknown as UserDataSchema[K]));
+  const read = (): T[] => clean(ctx.get(key, [] as UserDataSchema[K]));
   let list: T[] = read(),
     cur: string | null = ctx.get(currentKey, null as PrefSchema[CK]) as string | null;
   const known = () => list.some((p) => p.id === cur);

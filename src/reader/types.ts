@@ -190,6 +190,8 @@ export interface ReaderView {
   zonesStale(): void;
   edgeZones(top: number, H: number): void;
   sized(page: Page, w: number, h: number): void;
+  /** 一页在竖向上占的高度（reader/view.ts；marks 取书签位置的像素高度用）。 */
+  stripH(page: Page): number;
   pause(): void;
   resume(): void;
   refold(anchor?: ReadingAnchor | null, fix?: (() => void) | null): boolean;

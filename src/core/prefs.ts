@@ -41,19 +41,23 @@ const mine = () => {
 const isPref = (k: string) => keys.has(k) || wild.some((p) => k.startsWith(p));
 const layout = (k: string) => !synced.has(k) && isPref(k);
 
+// 设置类与布局类都要登记键与默认值。
+function register(key: string, def?: unknown): void {
+  if (key.endsWith('*')) wild.push(key.slice(0, -1));
+  if (def !== undefined) defaults.set(key, def);
+  keys.add(key);
+}
 // 登记表：具名对象（不再是被改造的 Set）。方法都返回 prefs 自己，可以链式调用。
 // 内部实现按 string 键写；对外的键名与值类型由 PrefRegistry 的签名约束。
 export const prefs: PrefRegistry = {
   sync(key: string, apply: ((value: never) => void) | null = null, def?: unknown) {
-    prefs.add(key as never, def as never);
-    synced.set(key, apply as ((value: unknown) => void) | null);
+    register(key, def);
+    synced.set(key, apply as ((value: unknown) => void) | null); // 内部按 unknown 存：调用方的 apply 由 PrefRegistry 的签名保证值的类型
     own.delete(key);
     return prefs;
   },
   add(key: string, def?: unknown) {
-    if (key.endsWith('*')) wild.push(key.slice(0, -1));
-    if (def !== undefined) defaults.set(key, def);
-    keys.add(key);
+    register(key, def);
     return prefs;
   },
   runtime(key: string, def?: unknown) {
@@ -150,16 +154,16 @@ export function install(c: PrefsCtx, h: Pick<WindowHost, 'reload'>) {
 // 其他窗口先停止写入，本窗口清除偏好后连同它们一起重新载入（windows.ts）。
 export async function resetPrefs() {
   ctx.flush();
-  await ctx.hold?.();
+  await ctx.hold();
   try {
     const { kv, session } = storage();
     for (const key of kv.keys()) if (key.startsWith(prefix) && isPref(key.slice(prefix.length))) kv.remove(key);
     session.set(prefix + 'reset', '1');
   } catch {
     ctx.sayKey('storage');
-    ctx.reloadOthers?.('reset');
+    ctx.reloadOthers('reset');
     return;
   }
-  ctx.reloadOthers?.('reset');
+  ctx.reloadOthers('reset');
   host.reload();
 }

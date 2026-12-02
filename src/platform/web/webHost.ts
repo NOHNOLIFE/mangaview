@@ -37,7 +37,7 @@ interface FsaWindow {
 interface DroppedItem extends DataTransferItem {
   getAsFileSystemHandle?(): Promise<(FileSystemHandle & (DirRef | FileRef)) | null>;
 }
-const fsa = () => window as unknown as FsaWindow;
+const fsa = () => window as unknown as FsaWindow; // lib.dom 里没有 File System Access 的 show*Picker，FsaWindow 只声明用到的那几个
 const aborted = (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError';
 // 用户取消选择器：旧调用点的 try / catch 都按 AbortError 判断。
 async function cancellable<T>(run: () => Promise<T>): Promise<T | null> {

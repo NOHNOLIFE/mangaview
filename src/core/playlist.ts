@@ -62,10 +62,12 @@ export function mediaOf(kinds: readonly PageKind[], skip: (i: number) => boolean
   return out;
 }
 // 追加：list 后面按顺序接上 more 里还没有的项（key 判断是否同一项，more 里重复的也只接一次）。返回 {list, added}。
-export function append<T, K = T>(
+export function append<T>(list: readonly T[], more: readonly T[]): { list: T[]; added: number };
+export function append<T, K>(list: readonly T[], more: readonly T[], key: (x: T) => K): { list: T[]; added: number };
+export function append<T>(
   list: readonly T[],
   more: readonly T[],
-  key: (x: T) => K = (x) => x as unknown as K,
+  key: (x: T) => unknown = (x) => x,
 ): { list: T[]; added: number } {
   const have = new Set(list.map(key)),
     out = [...list];

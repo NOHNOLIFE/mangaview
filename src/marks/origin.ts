@@ -31,8 +31,7 @@ extend({
 export function install(ctx: Ctx, S: MarksShared): void {
   const { t, fmt } = ctx;
   const virtual = (book: Book | null | undefined): book is Book => !!book && ctx.virtual.is(book);
-  const playerApi = (): { time(p: MediaPlayer): number | null | undefined } =>
-    ctx.player.api as unknown as { time(p: MediaPlayer): number | null | undefined };
+  const playerApi = (): { time(p: MediaPlayer): number | null | undefined } => ctx.player.api;
   function originLook(book: Book | null | undefined, page: Page): OriginLook {
     if (!virtual(book)) return { shown: false, why: '', label: t('originShowAny') };
     const o = ctx.virtual.originOf(book, page) as { book: Book; page: Page } | null;

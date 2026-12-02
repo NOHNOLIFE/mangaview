@@ -4,7 +4,7 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, Page, Source } from '../types/model.ts';
 import type { ImageResource, ResourceResolver, ScanGroup } from '../types/provider.ts';
-import type { Grade, GradeBook, GradeCand } from '../core/match.ts';
+import type { Grade, GradeBook } from '../core/match.ts';
 import { fileOf, isAvPage } from '../core/model.ts';
 import { scan } from '../core/scan.ts';
 import { fileIn } from '../core/handles.ts';
@@ -38,7 +38,7 @@ export interface MatchPair extends Grade {
   box?: HTMLInputElement;
 }
 
-const gradeCand = (t: GradeBook, c: Candidate): Grade => grade(t, c as GradeCand);
+const gradeCand = (t: GradeBook, c: Candidate): Grade => grade(t, c);
 
 export async function candidates(dir: DirRef, progress?: (n: number) => void): Promise<Candidate[]> {
   const out: Candidate[] = [];

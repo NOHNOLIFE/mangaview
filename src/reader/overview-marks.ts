@@ -282,11 +282,8 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     gplace(sec: HTMLElement, g: number) {
       const entry = gl[g],
         { n, cross } = entry,
-        [mark, name, num] = (sec.firstChild as HTMLElement).children as unknown as [
-          HTMLElement,
-          HTMLElement,
-          HTMLElement,
-        ],
+        parts = (sec.firstChild as HTMLElement).children,
+        [mark, name, num] = [parts[0], parts[1], parts[2]] as HTMLElement[],
         text = cross ? '' : ctx.title(entry.book),
         total = cross ? '' : String(n);
       sec.classList.toggle('current', !cross && entry.book === ctx.current);

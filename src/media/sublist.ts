@@ -112,7 +112,7 @@ export function sublist(ctx: Ctx): SublistApi {
       ours: false,
       hover: false,
       frame: 0,
-      vr: null as unknown as VRowsHandle,
+      vr: null as unknown as VRowsHandle, // vrows 的回调要读 v，所以 v.vr 在下一句才有
     };
     v.vr = vrows({
       host: space,

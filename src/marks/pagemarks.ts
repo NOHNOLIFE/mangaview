@@ -17,7 +17,7 @@ interface PageMarksView {
 // 每页的标记汇总见 list.ts 的 pageMarks。
 export function install(ctx: Ctx, S: MarksShared): void {
   const { view, make, icon } = ctx;
-  const rview = view as unknown as PageMarksView;
+  const rview: PageMarksView = view;
   // 角标：一个书签图标，书签多于一个时带数量。绝对定位叠在缩略图一角，不改变排布。全屏缩略图（overview-pages.ts）、播放列表（decklist.ts）用；
   // 缩略图栏已改为格子的 BL 槽（见下），不再用它。
   function badge(m: Pick<PageMarkSummary, 'n'>): HTMLSpanElement {

@@ -2,14 +2,14 @@
 // 数据结构版本 schemaVersion（2.3.0 起，冻结字段表见开发文档）：记录与备份各带一个，缺省按 1；转换链在 upgrade，现在只有 1 版所以是空链。
 // 高于本程序支持的版本：备份拒绝导入（core/backup.ts）；存储里读到的记录原样保留、不降级（normalize 不改它的 schemaVersion，保存时 books.ts 也不会往下写）。
 // 虚拟书（virtual）读入时只留可用的引用页、顺序固定为手动（normalizeVirtual）。
-import type { Book, DirRef, SchemaVersion, Source, VirtualBook } from '../types/model.ts';
+import type { Book, BookBase, DirRef, SchemaVersion, Source, VirtualBook } from '../types/model.ts';
 import { orderOf, sortedPages } from './model.ts';
 import { dirOf } from './sources.ts';
 import { MANUAL, fullOf } from './virtual.ts';
 /** 本程序写入、能完整读懂的数据结构版本。 */
 export const SCHEMA_VERSION: SchemaVersion = 1;
 /** 读入时的原始记录：来自存储或备份文件，字段类型不可信，normalize 之后才是 Book。 */
-export type RawBook = Record<string, any>; // TODO(any): 原始记录的字段类型不可信，由 normalize 逐项防御
+export type RawBook = Record<string, unknown>;
 /** 记录带的数据结构版本：缺省或不是正整数按 1。 */
 export const schemaOf = (rec: { schemaVersion?: unknown } | null | undefined): number => {
   const v = rec?.schemaVersion;
@@ -31,8 +31,10 @@ export function upgrade(b: RawBook): RawBook {
 // 新建一本书的记录，fields 覆盖默认值。place 区分书架 / 书库；tags、bookmarks 随书目保存，导出时一并带走；
 // added 是添加时间；sort（本书的排序设置）为 null 表示页序跟随默认排序（页表实际的排序记在 ordered）；mediaPos、subPick 是按页记的播放位置与字幕选择（media/）。
 // 不放进 books（调用方 books.set 后 persist）。
-export const newBook = (fields: Partial<Book> = {}): Book =>
-  ({
+export function newBook(fields: Partial<VirtualBook> & { virtual: true }): VirtualBook;
+export function newBook(fields?: Partial<Book>): Book;
+export function newBook(fields: Partial<Book> = {}): Book {
+  return {
     schemaVersion: SCHEMA_VERSION,
     id: crypto.randomUUID(),
     added: Date.now(),
@@ -45,7 +47,8 @@ export const newBook = (fields: Partial<Book> = {}): Book =>
     sources: [],
     pages: [],
     ...fields,
-  }) as Book; // 文件夹书的 title、虚拟书的 virtual 等由调用方经 fields 给出
+  } as Book; // 文件夹书的 title、虚拟书的 virtual 等由调用方经 fields 给出
+}
 // 导入的一组文件（sources.ts 的 scan / handleGroups 等产出的 group）对应的源：key 为卷的 key（单文件夹的书用 ''）。
 export const folderSource = (group: { title?: string | null; path?: string; dir?: DirRef }, key = ''): Source => ({
   key,
@@ -58,6 +61,12 @@ export const folderSource = (group: { title?: string | null; path?: string; dir?
 // 虚拟书（virtual.ts）：没有源、页表只有手动顺序；页不是对象或引用（ref）不全的跳过，时间范围（a、b）不合理的去掉；暂存的页（失效的引用）按完整页序（order）放回。
 const LISTS = ['tags', 'bookmarks', 'pages', 'mediaPos', 'subPick', 'sources'];
 const isStr = (x: unknown): x is string => typeof x === 'string' && !!x;
+const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
+const isNum = (x: unknown): x is number => typeof x === 'number';
+const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+// 原始记录逐项防御之后当作 Book：这是 normalize 里字段类型从「不可信」变成「可信」的唯一一处转换
+// （书的种类 Folder / Loose / Virtual 由 virtual 与 sources 决定，类型上无法从 Record 推出，只能用 unknown 中转）。
+const trusted = (b: RawBook): Book => b as unknown as Book;
 function normalizeVirtual(b: RawBook): Book {
   b.virtual = true;
   b.ordered = MANUAL;
@@ -65,33 +74,37 @@ function normalizeVirtual(b: RawBook): Book {
   b.sources = [];
   delete b.roots;
   if (!Array.isArray(b.order)) delete b.order;
-  const good = (p: RawBook | null) =>
-    p && typeof p === 'object' && isStr(p.name) && isStr(p.file) && isStr(p.ref?.book) && isStr(p.ref?.page);
-  b.pages = b.pages.filter(good);
-  if (b.parked) b.parked = b.parked.filter(good);
-  for (const p of b.pages.concat(b.parked ?? [])) {
-    if (!(p.a >= 0 && Number.isFinite(p.a))) delete p.a;
-    if (!(p.b >= 0 && Number.isFinite(p.b)) || p.b <= (p.a ?? 0)) delete p.b;
+  const good = (p: unknown): p is Record<string, unknown> =>
+    isRec(p) && isStr(p.name) && isStr(p.file) && isRec(p.ref) && isStr(p.ref.book) && isStr(p.ref.page);
+  const pages = arr(b.pages).filter(good);
+  b.pages = pages;
+  const parked = b.parked ? arr(b.parked).filter(good) : null;
+  if (parked) b.parked = parked;
+  for (const p of parked ? pages.concat(parked) : pages) {
+    if (!(isNum(p.a) && p.a >= 0 && Number.isFinite(p.a))) delete p.a;
+    if (!(isNum(p.b) && p.b >= 0 && Number.isFinite(p.b)) || p.b <= (isNum(p.a) ? p.a : 0)) delete p.b;
   }
-  if (b.parked?.length) {
-    b.pages = fullOf(b as VirtualBook);
+  if (parked?.length) {
+    b.pages = fullOf(trusted(b) as VirtualBook);
     delete b.parked;
   }
-  return b as Book;
+  return trusted(b);
 }
-export function normalize(raw: RawBook): Book {
-  const b = upgrade(raw);
+export function normalize(raw: object): Book {
+  const b = upgrade(raw as RawBook); // 存储 / 备份里读出的记录（对象），字段类型不可信：以下逐项防御
   if (b.place !== 'library') b.place = 'shelf';
   for (const k of LISTS) if (!Array.isArray(b[k])) b[k] = [];
   if (b.parked != null && !Array.isArray(b.parked)) delete b.parked;
-  b.sources = b.sources.filter((s: RawBook | null) => s && typeof s === 'object' && typeof s.key === 'string');
+  const sources = arr(b.sources).filter((s): s is Record<string, unknown> => isRec(s) && typeof s.key === 'string');
+  b.sources = sources;
   if (b.roots != null && !Array.isArray(b.roots)) delete b.roots;
-  for (const s of b.sources) delete s.missing;
+  for (const s of sources) delete s.missing;
   if (b.virtual) return normalizeVirtual(b);
-  if (b.parked?.length) {
-    b.pages = b.pages.concat(b.parked);
-    delete b.parked;
-    if (orderOf(b) !== 'shuffle') b.pages = sortedPages(b.pages, orderOf(b), dirOf(b));
+  const book: BookBase = trusted(b);
+  if (book.parked?.length) {
+    book.pages = book.pages.concat(book.parked);
+    delete book.parked;
+    if (orderOf(book) !== 'shuffle') book.pages = sortedPages(book.pages, orderOf(book), dirOf(book));
   }
-  return b as Book;
+  return book as Book;
 }
