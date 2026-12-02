@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 书详情框（可复用）：书的封面行（阅读区首尾保险区的封面、总控栏的上一本 / 下一本按钮）悬停或键盘聚焦时弹出，取代 title 提示。
 // 内容以图形为主（宽约 220px）：大封面（没有封面图时是书名文字封面）、书名（最多两行）、阅读进度条与百分比、一行图标 + 数字
 // （图片 / 视频 / 音频各多少、书签数，为 0 的不显示）、评分（与书架卡片的评分角标同一套显示）、标签（最多 3 个，其余写「+N」）、可选的一行说明 note。
@@ -15,6 +14,9 @@
 //   ready()：所在的面板是否已完全显示（为假时不弹，面板的动画、过渡结束时复查），同 ctx.fileCard.attach。
 // - show(el, {book, note?, over?})：立即为 el 弹出（调用方自己管理停留时，如总控栏的按钮）；内容相同时不重画。
 // - hide()：收起。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, PageKind } from '../types/model.ts';
+import type { BookPeekAttachOptions, BookPeekInfo, BookPeekTarget } from './types.ts';
 import { pageKind, kindIcon } from '../core/model.ts';
 import { hue } from '../core/match.ts';
 import { ratingOf, rateText, rateColor, tagsOf, KIND_LABEL } from './criteria.ts';
@@ -40,28 +42,35 @@ const DWELL = 320, // 指针停留多久才弹出（毫秒）
   COVER_MIN = 120,
   COVER_MAX = 240;
 // 这本书各类页的个数（按页序一遍，只看扩展名）。
-function counts(book) {
-  const n = { image: 0, video: 0, audio: 0 };
+function counts(book: Book): Record<PageKind, number> {
+  const n: Record<PageKind, number> = { image: 0, video: 0, audio: 0 };
   for (const p of book.pages) n[pageKind(p)]++;
   return n;
 }
 // 虚拟书引用了几本原书（可见的页与暂时失效的页都算）。
-const originCount = (book) =>
+const originCount = (book: Book): number =>
   new Set([...book.pages, ...(book.parked ?? [])].map((p) => p.ref?.book).filter(Boolean)).size;
-export function install(ctx) {
+interface PeekCurrent {
+  el: Element;
+  book: Book;
+  note: string;
+  over: Element | null;
+  box: Element | null;
+}
+export function install(ctx: Ctx): void {
   const { t, fmt, make, icon, title } = ctx;
-  let card = null,
-    cover,
-    name,
-    virt,
-    fill,
-    pct,
-    stats,
-    tags,
-    note,
-    cur = null, // {el, book, note, box}
-    timer = 0;
-  function build() {
+  let card: HTMLDivElement | null = null,
+    cover!: HTMLDivElement,
+    name!: HTMLDivElement,
+    virt!: HTMLDivElement,
+    fill!: HTMLSpanElement,
+    pct!: HTMLSpanElement,
+    stats!: HTMLDivElement,
+    tags!: HTMLDivElement,
+    note!: HTMLDivElement,
+    cur: PeekCurrent | null = null, // {el, book, note, box}
+    timer: ReturnType<typeof setTimeout> | number = 0;
+  function build(): void {
     card = make('div', 'bp');
     card.popover = 'manual';
     card.inert = true;
@@ -82,34 +91,40 @@ export function install(ctx) {
     card.append(cover, name, virt, prog, stats, tags, note);
     document.body.append(card);
   }
-  const same = (a, b) => a.el === b.el && a.book === b.book && a.note === b.note;
-  function show(el, info, box = null) {
+  const same = (a: PeekCurrent, b: PeekCurrent): boolean => a.el === b.el && a.book === b.book && a.note === b.note;
+  function show(
+    el: Element | null | undefined,
+    info: BookPeekInfo | null | undefined,
+    box: Element | null = null,
+  ): void {
     if (!el?.isConnected || !info?.book) return hide();
-    const next = { el, book: info.book, note: info.note ?? '', over: info.over ?? null, box };
+    const next: PeekCurrent = { el, book: info.book, note: info.note ?? '', over: info.over ?? null, box };
     if (cur && same(cur, next) && card?.matches(':popover-open')) {
       cur.box = box;
       return;
     }
     if (!card) build();
+    const elCard = card!;
     clearTimeout(timer);
     cur = next;
     render();
     // 重新放进 top layer：之后才打开的对话框也盖不住它。
-    if (card.matches(':popover-open')) card.hidePopover();
-    card.showPopover();
+    if (elCard.matches(':popover-open')) elCard.hidePopover();
+    elCard.showPopover();
     place();
   }
-  function hide() {
+  function hide(): void {
     clearTimeout(timer);
     timer = 0;
     cur = null;
     if (card?.matches(':popover-open')) card.hidePopover();
   }
-  function render() {
+  function render(): void {
+    if (!cur) return;
     const { book } = cur,
       ratio = book.customCover?.r || book.coverRatio || COVER_RATIO,
       ex = ctx.expired(book),
-      p = ex ? 0 : readRatio(book),
+      p = ex ? 0 : (readRatio(book) as number),
       n = counts(book),
       r = ratingOf(book),
       tg = tagsOf(book);
@@ -124,18 +139,18 @@ export function install(ctx) {
     ctx.coverBg(cover, book);
     bookName(name, title(book), isVirtual(book));
     virt.hidden = !isVirtual(book);
-    if (!virt.hidden) virt.lastChild.textContent = fmt('bpVirtual', { n: originCount(book) });
+    if (!virt.hidden) virt.lastChild!.textContent = fmt('bpVirtual', { n: originCount(book) });
     fill.style.width = Math.round(p * 100) + '%';
     pct.textContent = Math.round(p * 100) + '%';
-    const parts = [];
-    for (const kind of ['image', 'video', 'audio'])
+    const parts: HTMLSpanElement[] = [];
+    for (const kind of ['image', 'video', 'audio'] as const)
       if (n[kind]) parts.push(stat(kindIcon(kind), n[kind], t(KIND_LABEL[kind])));
     if (book.bookmarks.length)
       parts.push(stat('bookmark', book.bookmarks.length, fmt('bmCount', { n: book.bookmarks.length })));
     if (r != null) {
       const s = stat('star', rateText(r), fmt('rateSet', { n: rateText(r) }));
       s.classList.add('bp-rate');
-      s.firstChild.style.color = rateColor(r);
+      (s.firstChild as SVGElement).style.color = rateColor(r);
       parts.push(s);
     }
     stats.replaceChildren(...parts);
@@ -143,7 +158,7 @@ export function install(ctx) {
     tags.replaceChildren(
       ...tg.slice(0, 3).map((x) => {
         const c = make('span', 'tag', x);
-        c.style.setProperty('--h', hue(x));
+        c.style.setProperty('--h', String(hue(x)));
         return c;
       }),
       ...(tg.length > 3 ? [make('span', 'bp-more', '+' + (tg.length - 3))] : []),
@@ -152,14 +167,14 @@ export function install(ctx) {
     note.textContent = cur.note;
     note.hidden = !cur.note;
   }
-  const stat = (name, value, label) => {
+  const stat = (iconName: string, value: string | number, label: string): HTMLSpanElement => {
     const s = make('span', 'bp-stat');
-    s.append(icon(name), String(value));
+    s.append(icon(iconName), String(value));
     s.setAttribute('aria-label', label);
     return s;
   };
-  function place() {
-    if (!cur) return;
+  function place(): void {
+    if (!cur || !card) return;
     const r = cur.el.getBoundingClientRect(),
       W = innerWidth,
       H = innerHeight;
@@ -172,18 +187,24 @@ export function install(ctx) {
     card.style.left = Math.round(Math.min(W - w - EDGE, Math.max(EDGE, r.left + r.width / 2 - w / 2))) + 'px';
     card.style.top = Math.round(Math.min(H - h - EDGE, Math.max(EDGE, y))) + 'px';
   }
-  function attach(box, resolve, { ready = null } = {}) {
-    let over = null, // 指针所在的元素（离开 box 时清空）
-      inside = null; // 键盘焦点所在的元素（焦点移出 box 时清空）
-    const info = (target) => (target instanceof Element && (!ready || ready()) ? resolve(target) : null);
-    const pick = (target) => {
+  function attach(
+    box: Element,
+    resolve: (target: Element) => BookPeekTarget | null | undefined,
+    { ready = null }: BookPeekAttachOptions = {},
+  ): void {
+    let over: Element | null = null, // 指针所在的元素（离开 box 时清空）
+      inside: Element | null = null; // 键盘焦点所在的元素（焦点移出 box 时清空）
+    const info = (target: EventTarget | null) =>
+      target instanceof Element && (!ready || ready()) ? resolve(target) : null;
+    const pick = (target: EventTarget | null) => {
       const i = info(target);
       if (i?.el) show(i.el, i, box);
       else if (cur?.box === box) hide();
     };
     box.addEventListener('pointerover', (e) => {
-      if (e.pointerType === 'touch') return;
-      over = e.target;
+      const pe = e as PointerEvent;
+      if (pe.pointerType === 'touch') return;
+      over = pe.target instanceof Element ? pe.target : null;
       const i = info(over);
       if (!i?.el) {
         clearTimeout(timer);
@@ -195,7 +216,7 @@ export function install(ctx) {
         timer = setTimeout(() => {
           timer = 0;
           // 容器的内容可能刚被重填（保险区在指针移入时重填），原来的元素已不在文档里：取指针下现在的那个。
-          if (!over?.isConnected) over = [...box.querySelectorAll(':hover')].at(-1);
+          if (!over?.isConnected) over = [...box.querySelectorAll(':hover')].at(-1) ?? null;
           if (over?.isConnected && box.contains(over)) pick(over);
         }, DWELL);
       }
@@ -207,23 +228,25 @@ export function install(ctx) {
       if (cur?.box === box) hide();
     });
     box.addEventListener('focusin', (e) => {
-      if (!e.target.matches?.(':focus-visible')) return; // 点击得到的焦点不弹
-      inside = e.target;
+      const target = e.target;
+      if (!(target instanceof Element) || !target.matches(':focus-visible')) return; // 点击得到的焦点不弹
+      inside = target;
       pick(inside);
     });
     box.addEventListener('focusout', (e) => {
-      if (box.contains(e.relatedTarget)) return;
+      const fe = e as FocusEvent;
+      if (fe.relatedTarget instanceof Node && box.contains(fe.relatedTarget)) return;
       inside = null;
       if (cur?.box === box) hide();
     });
     // 面板（box 或它的祖先）的进场动画、过渡结束即复查。
     if (ready) {
-      const settle = (e) => {
+      const settle = (e: Event) => {
         if (cur?.box === box || !(e.target instanceof Element) || !e.target.contains(box)) return;
         const target = over?.isConnected && box.contains(over) ? over : inside?.isConnected ? inside : null;
         if (target) pick(target);
       };
-      for (const type of ['animationend', 'transitionend']) document.addEventListener(type, settle, true);
+      for (const type of ['animationend', 'transitionend'] as const) document.addEventListener(type, settle, true);
     }
   }
   document.addEventListener('pointerdown', hide, true);
@@ -238,7 +261,7 @@ export function install(ctx) {
   addEventListener('blur', hide);
   addEventListener('resize', hide);
   // 语言、书的数据（书签、评分、标签）、封面变化时正显示的就地重画。
-  const refresh = (book) => {
+  const refresh = (book?: Book): void => {
     if (cur && (!book || book === cur.book) && card?.matches(':popover-open')) {
       render();
       place();

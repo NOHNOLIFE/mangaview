@@ -1,10 +1,12 @@
-// @ts-nocheck
 // 添加对话框（#addDialog）。浏览器的系统选择框不能同时多选文件夹和文件，所以「添加」先开文件夹选择框、
 // 「添加到散图图集」先开文件选择框，选完进入对话框：列出待添加项（名称、类型图标，可逐项移除），
 // 可用「＋文件夹」「＋文件」继续追加，也可以把多个文件夹和文件一起拖进对话框；同一个文件夹 / 文件只列一次。
 // 待添加项只记句柄（回退的 <input> 为本次会话的 File），确认后才扫描（纯逻辑见 addlist.ts）：
 // 添加为多个作品：文件夹按现有规则各自成书，零散文件进散图图集；添加为单个作品：并成一本（import.ts addMerged）；
 // 添加到散图图集：文件夹里的文件（含子文件夹）也全部并入图集。拖放到窗口的三块区域不经过这里（drop.ts）。
+import type { Ctx } from '../types/ctx.ts';
+import type { AddItem, AddItemType } from './addlist.ts';
+import type { ImportHow } from './import.ts';
 import { extend } from '../core/lang.ts';
 import { t, fmt } from '../core/locale.ts';
 import { skipped } from '../core/scan.ts';
@@ -50,28 +52,35 @@ extend({
   addRemove: ['Remove {name}', '移除：{name}', '{name} を外す', '{name} 제거'],
   addTypeFile: ['File', '文件', 'ファイル', '파일'],
 });
-const TYPE_ICON = { folder: 'folder', image: 'photo', video: 'film', audio: 'music', file: 'file' },
-  TYPE_LABEL = {
+const TYPE_ICON: Record<AddItemType, string> = {
+    folder: 'folder',
+    image: 'photo',
+    video: 'film',
+    audio: 'music',
+    file: 'file',
+  },
+  TYPE_LABEL: Record<AddItemType, string> = {
     folder: 'addFolder',
     image: 'kindImage',
     video: 'kindVideo',
     audio: 'kindAudio',
     file: 'addTypeFile',
   };
-let dlg,
-  list = [],
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
+let dlg: HTMLDialogElement,
+  list: AddItem[] = [],
   busy = false;
 const drag = dragCounter();
-const rows = new WeakMap(); // 待添加项 → 列表行
-function draw() {
-  const ul = $('addList');
+const rows = new WeakMap<AddItem, HTMLLIElement>(); // 待添加项 → 列表行
+function draw(): void {
+  const ul = byId<HTMLUListElement>('addList');
   ul.replaceChildren(
     ...list.map((it, i) => {
-      const li = make('li', 'add-item'),
+      const li = make('li', 'add-item', undefined) as HTMLLIElement,
         type = typeOf(it),
-        mark = make('span', 'add-type ' + type),
-        name = make('span', 'add-name', it.name),
-        x = make('button', 'icon-btn add-x');
+        mark = make('span', 'add-type ' + type, undefined) as HTMLSpanElement,
+        name = make('span', 'add-name', it.name) as HTMLSpanElement,
+        x = make('button', 'icon-btn add-x', undefined) as HTMLButtonElement;
       setLabel(mark, t(TYPE_LABEL[type]));
       mark.setAttribute('role', 'img');
       mark.append(icon(TYPE_ICON[type]));
@@ -84,20 +93,20 @@ function draw() {
       return li;
     }),
   );
-  $('addEmpty').hidden = list.length > 0;
+  byId('addEmpty').hidden = list.length > 0;
   const folder = hasFolder(list);
-  $('addMany').disabled = $('addLoose').disabled = !list.length;
-  $('addOne').disabled = !folder;
-  $('addOne').title = t(folder ? 'addOneHint' : 'addOneNoFolder');
+  byId<HTMLButtonElement>('addMany').disabled = byId<HTMLButtonElement>('addLoose').disabled = !list.length;
+  byId<HTMLButtonElement>('addOne').disabled = !folder;
+  byId<HTMLButtonElement>('addOne').title = t(folder ? 'addOneHint' : 'addOneNoFolder');
 }
-function removeAt(i) {
+function removeAt(i: number): void {
   list.splice(i, 1);
   draw();
-  const xs = $('addList').querySelectorAll('.add-x');
-  (xs[i] ?? xs[i - 1] ?? $('addFolder')).focus();
+  const xs = byId('addList').querySelectorAll<HTMLButtonElement>('.add-x');
+  (xs[i] ?? xs[i - 1] ?? byId<HTMLButtonElement>('addFolder')).focus();
 }
 // 重复选入的：不再加一行，列表里已有的那一行闪一下。
-function flash(items) {
+function flash(items: readonly AddItem[]): void {
   for (const it of items) {
     const li = rows.get(it);
     if (!li) continue;
@@ -107,14 +116,15 @@ function flash(items) {
     li.scrollIntoView({ block: 'nearest' });
   }
 }
-async function take(items) {
+async function take(items: Iterable<AddItem>): Promise<void> {
   const { added, dups } = await append(list, items);
   if (!dlg.open && !list.length) return;
   draw();
   flash(dups);
-  rows.get(added.at(-1))?.scrollIntoView({ block: 'nearest' });
+  const last = added.at(-1);
+  if (last) rows.get(last)?.scrollIntoView({ block: 'nearest' });
 }
-async function more(kind) {
+async function more(kind: 'folder' | 'file'): Promise<void> {
   if (busy) return;
   busy = true;
   try {
@@ -123,7 +133,7 @@ async function more(kind) {
     busy = false;
   }
 }
-async function confirm(how) {
+async function confirm(how: ImportHow): Promise<void> {
   if (!list.length || (how === 'one' && !hasFolder(list))) return;
   const items = list,
     place = importPlace(),
@@ -133,7 +143,7 @@ async function confirm(how) {
   await importAs(how, items, place, odd);
 }
 // 拖放到对话框：一次可以拖入多个文件夹和文件，追加进列表；拖放事件不再传到窗口（不弹出窗口的拖入覆盖层）。
-function dropping() {
+function dropping(): void {
   dlg.addEventListener('dragenter', (e) => {
     e.stopPropagation();
     if (!hasFiles(e)) return;
@@ -149,7 +159,7 @@ function dropping() {
     e.stopPropagation();
     if (!hasFiles(e)) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
   });
   dlg.addEventListener('drop', (e) => {
     e.stopPropagation();
@@ -161,29 +171,29 @@ function dropping() {
     safe(async () => take(await got))();
   });
 }
-function setup() {
+function setup(): void {
   if (dlg) return;
-  dlg = $('addDialog');
-  $('addFolder').onclick = safe(() => more('folder'));
-  $('addFiles').onclick = safe(() => more('file'));
-  $('addMany').onclick = safe(() => confirm('many'));
-  $('addOne').onclick = safe(() => confirm('one'));
-  $('addLoose').onclick = safe(() => confirm('loose'));
+  dlg = byId<HTMLDialogElement>('addDialog');
+  byId<HTMLButtonElement>('addFolder').onclick = safe(() => more('folder'));
+  byId<HTMLButtonElement>('addFiles').onclick = safe(() => more('file'));
+  byId<HTMLButtonElement>('addMany').onclick = safe(() => confirm('many'));
+  byId<HTMLButtonElement>('addOne').onclick = safe(() => confirm('one'));
+  byId<HTMLButtonElement>('addLoose').onclick = safe(() => confirm('loose'));
   onClosed(dlg, () => {
     list = [];
     drag.reset();
     dlg.classList.remove('over');
-    $('addList').replaceChildren();
+    byId('addList').replaceChildren();
   });
   dropping();
 }
 // 装配：「添加」「添加到散图图集」按钮（data-act）的动作。
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   ctx.actions.folder = () => openAdd('add');
   ctx.actions.files = () => openAdd('loose');
 }
 // 入口：「添加」（mode 'add'）与「添加到散图图集」（'loose'）。取消系统选择框且列表为空时不弹出对话框。
-export async function openAdd(how) {
+export async function openAdd(how: 'add' | 'loose'): Promise<void> {
   setup();
   if (dlg.open || busy) return;
   busy = true;
@@ -197,17 +207,17 @@ export async function openAdd(how) {
   }
   const loose = how === 'loose';
   // 文案每次打开时按当前语言写入（这些文案登记在本模块，不在 index.html 的静态标签里）。
-  $('addTitle').textContent = t(loose ? 'dropLoose' : 'add');
-  $('addHint').textContent = t('addHint');
-  $('addEmpty').textContent = t('addEmpty');
-  $('addFolder').lastChild.textContent = t('addFolder');
-  $('addFiles').lastChild.textContent = t('addTypeFile');
-  $('addOne').textContent = t('dropMerge');
-  $('addMany').textContent = t('addMany');
+  byId('addTitle').textContent = t(loose ? 'dropLoose' : 'add');
+  byId('addHint').textContent = t('addHint');
+  byId('addEmpty').textContent = t('addEmpty');
+  byId('addFolder').lastChild!.textContent = t('addFolder');
+  byId('addFiles').lastChild!.textContent = t('addTypeFile');
+  byId('addOne').textContent = t('dropMerge');
+  byId('addMany').textContent = t('addMany');
   dlg.classList.toggle('loose', loose);
-  $('addMany').hidden = $('addOne').hidden = loose;
-  $('addLoose').hidden = !loose;
+  byId('addMany').hidden = byId('addOne').hidden = loose;
+  byId('addLoose').hidden = !loose;
   draw();
   dlg.showModal();
-  $(loose ? 'addLoose' : 'addMany').focus();
+  byId(loose ? 'addLoose' : 'addMany').focus();
 }

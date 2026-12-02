@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 拖放导入：拖入覆盖层（默认区域、「添加为单个作品」、「添加到散图图集」三块）与窗口的拖放事件。拖放不经过选择框。
 import { skipped } from '../core/scan.ts';
 import { t } from '../core/locale.ts';
@@ -25,30 +24,33 @@ extend({
 // 散图区域：拖入内容里的所有图片（包括文件夹里的，递归）都作为散图加入散图图集，不按文件夹建书。
 // 只拖入图片文件（没有文件夹）时，整个覆盖层就是「添加到散图图集」。拖动途中读不到文件内容，只能看 items 的 kind / type：
 // 图片、视频、音频文件的 type 是 image/* 等，文件夹的 type 为空；判断不出时按含文件夹处理。
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
 const drag = dragCounter();
 let onlyImages = false;
-const dropOverlay = $('dropOverlay'),
-  zones = [...dropOverlay.querySelectorAll('.zone')];
-const imagesOnly = (dt) => {
+const dropOverlay = byId<HTMLDivElement>('dropOverlay'),
+  zones = [...dropOverlay.querySelectorAll<HTMLElement>('.zone')];
+const imagesOnly = (dt: DataTransfer | null): boolean => {
   const items = [...(dt?.items || [])];
   return items.length > 0 && items.every((x) => x.kind === 'file' && /^(image|video|audio)\//.test(x.type));
 };
-const zoneAt = (e) => {
+const zoneAt = (e: DragEvent): string | null => {
   if (dropOverlay.hidden) return null;
   if (onlyImages) return 'loose';
   for (const z of zones) {
     const r = z.getBoundingClientRect();
     if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
-      return z.dataset.zone;
+      return z.dataset.zone ?? null;
   }
   return null;
 };
-function overlay(show, dt) {
+function overlay(show: boolean, dt?: DataTransfer | null): void {
   if (show) {
-    onlyImages = imagesOnly(dt);
+    onlyImages = imagesOnly(dt ?? null);
     dropOverlay.classList.toggle('images', onlyImages);
-    dropOverlay.querySelector('.box use').setAttribute('href', onlyImages ? '#i-image-plus' : '#i-upload');
-    $('dropText').textContent = t(onlyImages ? 'dropImages' : importPlace() === 'library' ? 'dropLibrary' : 'dropHere');
+    dropOverlay.querySelector('.box use')?.setAttribute('href', onlyImages ? '#i-image-plus' : '#i-upload');
+    byId('dropText').textContent = t(
+      onlyImages ? 'dropImages' : importPlace() === 'library' ? 'dropLibrary' : 'dropHere',
+    );
     dropOverlay.hidden = false;
     if (dropOverlay.showPopover && !dropOverlay.matches(':popover-open'))
       try {
@@ -63,7 +65,7 @@ function overlay(show, dt) {
       } catch {}
   }
 }
-export function install() {
+export function install(): void {
   window.addEventListener('dragenter', (e) => {
     if (hasFiles(e)) {
       drag.enter();
@@ -76,7 +78,7 @@ export function install() {
   window.addEventListener('dragover', (e) => {
     if (hasFiles(e)) {
       e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
       const at = onlyImages ? null : zoneAt(e);
       for (const z of zones) z.classList.toggle('over', z.dataset.zone === at);
     }
