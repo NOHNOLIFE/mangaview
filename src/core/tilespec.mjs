@@ -1,4 +1,4 @@
-// 图片化列表（格子）的规格：纯函数与常量，不碰 DOM。规则的正文在 docs/tile-ui.zh-CN.md；改规则要同时改本文件、
+// 图片化列表（格子）的规格：纯函数与常量，不碰 DOM。规则的正文在 {HiBako_H}/pwa/docs/guide/tile-ui.md；改规则要同时改本文件、
 // 样式 ui/tilekit.css 与 tests/tiles*.browser.mjs（tests/tiles.browser.mjs 会核对样式里的 token 与这里的数值一致）。
 // 内容：
 // - 档位 tierOf（按格子宽度分 s / m / l，带迟滞）与各档的尺寸 GEOM；

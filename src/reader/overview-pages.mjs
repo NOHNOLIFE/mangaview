@@ -25,7 +25,7 @@ import { install as picks } from './overview-pick.mjs';
 // 全屏缩略图：整本书的页面排成规整网格或瀑布流，只为可见范围创建元素；书签角标；按文件名搜索、按类型过滤；
 // 多选与编辑（右键点选、批量操作菜单、虚拟书的拖动排序，overview-pick.mjs）；虚拟书的书名前带虚拟书标识（ui/virtmark.mjs）；
 // 编辑（移动、移除、添加）使页表变了时（'marks'）按页名对应新旧格子：还在的原地保留（只改序号与位置），没了的撤掉，选中项与阅读位置留在原来的页上；
-// 图片化列表的格子（规则见 docs/tile-ui.zh-CN.md，样式 ui/tilekit.css）：每页是一个格子（.ov-item.tile，full 轮廓，档位随列宽 setTier，全屏恒为 l）：
+// 图片化列表的格子（规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，样式 ui/tilekit.css）：每页是一个格子（.ov-item.tile，full 轮廓，档位随列宽 setTier，全屏恒为 l）：
 // bk 画面（.ov-img）、BL 页码（hot / cur 时出现，.ov-n）+ 书签数（.ov-mk）、TL 多选勾（overview-pick.mjs）、TR 按钮（虚拟书页的「在原书中显示」，首次 hot 时才建）、
 // 图片页的文件名条（hot / cur 时出现）、视频 / 音频的类型胶囊与文件名条在占位小块（ctx.mediaTile）里、el 前置标记、读图失败 = bad、读图中 = load。
 // 状态只有四个通道：选中项（鼠标悬停 = 键盘移动，同一时间只有一格）= is-hot，阅读位置页 = is-cur（aria-current="page"），多选 = is-picked；折叠块的状态画在它里面的 .fold-tile 上。

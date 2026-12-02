@@ -15,7 +15,7 @@ export function install(ctx, S) {
     return el;
   }
 
-  // 缩略图栏（图片化列表，规格 docs/tile-ui.zh-CN.md）：页节点就是格子根（view.mjs 的 paint 建，.page.tile），本文件给它画三样东西，都直接画在格子根上：
+  // 缩略图栏（图片化列表，规格 {HiBako_H}/pwa/docs/guide/tile-ui.md）：页节点就是格子根（view.mjs 的 paint 建，.page.tile），本文件给它画三样东西，都直接画在格子根上：
   // - BL 槽：书签数（书签图标 + 数字，s 档只留数字）；
   // - .t-tk：页内位置的刻线（左缘 12×3 的横线）——一个元素、多层渐变，不论一页里有几个书签都只占一个节点；
   // - .t-el：前置标记（标记范围，ctx.range.front()）：落点处一道 --virt 的横线（图片按页内位置，媒体在页的上沿）。

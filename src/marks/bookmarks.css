@@ -97,7 +97,7 @@
   font-weight: 600;
 }
 /* 书签列表：每行 3 格、间距 6px（panel.mjs 按同样的数值排布，只为可见范围建格子，绝对定位在 .bm-cells 里）。
-   格子是图片化列表的格子（docs/tile-ui.zh-CN.md）：根 .bm-item / .bm-fold 同时是 .tile（槽位、状态环、悬停按钮、名称条的样式在 ui/tilekit.css），
+   格子是图片化列表的格子（{HiBako_H}/pwa/docs/guide/tile-ui.md）：根 .bm-item / .bm-fold 同时是 .tile（槽位、状态环、悬停按钮、名称条的样式在 ui/tilekit.css），
    这里只设圆角（--t-r）、尺寸比例、画面的底与填充方式、书签格特有的占位与改名输入框。状态只有 is-hot（悬停 / 聚焦 / 改名中）、is-cur（最近书签）、is-bad（.gone）、is-load，不缩放。 */
 .bm-grid {
   --t-r: 8px;

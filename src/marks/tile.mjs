@@ -4,7 +4,7 @@ import { shownName, stem, pageKind } from '../core/model.mjs';
 import { nameOf as barText } from '../core/tilespec.mjs';
 import { setLabel } from '../ui/dom.mjs';
 import { tileRoot, slot, nameBar, setBad, setLoad, hotTracker } from '../ui/tilekit.mjs';
-// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：图片化列表的格子（规则见 docs/tile-ui.zh-CN.md，样式 ui/tilekit.css、marks/bookmarks.css），
+// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：图片化列表的格子（规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，样式 ui/tilekit.css、marks/bookmarks.css），
 // 显示比例，以及列表复用格子用的内容签名（tileSig）。列表只为可见范围建格子（ui/vgrid.mjs）。
 // 书签格（根 .bm-item / .ov-mark / .cp-item 同时是 .tile，data-kind="mark"，data-av = image | video | audio）：bk 槽 = 缩略图或媒体占位（.t-bk.bm-thumb）；
 // BR 槽 = 类型胶囊（视频 / 音频图标 + 书签时间点，仅媒体书签）；名称条 = 画面不能自证身份的才有，且只放一个主名（tilespec nameOf：已改名 → 书签名，带书签图标；

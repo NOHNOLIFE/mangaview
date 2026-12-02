@@ -11,7 +11,7 @@
 //   不可操作：不挂播放器、不响应中键（不是 .page），点击照常翻屏；悬停该行或键盘聚焦到按钮时最右端显示强调色的退出胶囊按钮（图标 + 文字，随模式写「退出图片模式」「退出影音模式」），点击即 exit()。
 // - 跳到被折叠的页（书签、缩略图、文件名定位）落在它所在的折叠行上（view.onRow：view.place 与 ctx.motion.to 都经它），不改模式。
 // - 折叠块（tile）：缩略图栏（view.mjs 的 .fold-slot）、全屏缩略图（overview-pages.mjs）、书签列表里代表「一段连续被折叠的内容」的一格：
-//   图片化列表的格子（规则见 docs/tile-ui.zh-CN.md，样式 ui/tilekit.css）：根 .fold-tile 同时是 .tile（data-kind="fold"，lite），
+//   图片化列表的格子（规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，样式 ui/tilekit.css）：根 .fold-tile 同时是 .tile（data-kind="fold"，lite），
 //   bk 槽 = 虚线框里一叠错开的小图（最多 3 张，.fold-stack），BL 槽 = 折叠数「×N」（.fold-count），带说明（caption）时 l 档的名称条是「已折叠」（.fold-caption）；
 //   hot / cur 环由所在列表用 tilekit 的 setCur / hotTracker 加（含最近书签的折叠块是 cur），本文件不管状态；无勾、无按钮；提示为「已折叠 N 个文件」。
 // - 滚动模式变化（即任何进入、退出、切换折叠的操作）时停止正在进行的自动滚动；W / S 不受影响。

@@ -1,6 +1,6 @@
 // 书籍列表的布局与焦点：显示模式（全图显示 / 填充为等大的格子，封面完整显示 / 裁剪铺满；瀑布流按封面比例）、绝对定位、只挂载可见范围附近的卡片（虚拟列表）、
 // 选中的卡片（鼠标与键盘同一状态）与方向键导航。卡片内容见 card.mjs，何时重画见 shelf.mjs 的 draw。
-// 图片化列表接入（docs/tile-ui.zh-CN.md）：列表根 = 网格 .grid，档位 data-tier 在每次排版（place）里按列宽设一次（tilekit 的 setTier，不读 DOM 尺寸）；
+// 图片化列表接入（{HiBako_H}/pwa/docs/guide/tile-ui.md）：列表根 = 网格 .grid，档位 data-tier 在每次排版（place）里按列宽设一次（tilekit 的 setTier，不读 DOM 尺寸）；
 // 悬停 / 键盘选中经 tilekit 的 hotTracker 委托在 .grid 上（一份监听，滚动与惯性中不更新，停下后核对一次），卡片的类 is-hot；
 // 「选中的卡片」S.activeId（键盘焦点、Delete 与评分快捷键的对象）跟着悬停走，旧类 .active 仍标在它上面。键盘导航时悬停归键盘：
 // 滚动停下后不会被静止的鼠标下经过的卡片抢走，鼠标真的动了（pointerover 的屏幕坐标变了）才还给鼠标。

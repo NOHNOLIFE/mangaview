@@ -144,7 +144,7 @@ body.docked {
   overflow-wrap: anywhere;
   background: repeating-linear-gradient(-45deg, var(--page-bg) 0 12px, var(--page-hi) 12px 24px);
 }
-/* 缩略图栏（图片化列表，docs/tile-ui.zh-CN.md）：页节点同时是格子根（.page.tile，view.mjs 的 paint 建），无格距、无圆角；
+/* 缩略图栏（图片化列表，{HiBako_H}/pwa/docs/guide/tile-ui.md）：页节点同时是格子根（.page.tile，view.mjs 的 paint 建），无格距、无圆角；
    画面在 .t-bk 里（读图的槽位）；页间 1px 暗线用下边框（伪元素让给 tilekit 的环层与罩层）；加载中 = .is-load（tilekit.css 的扫光），不再用 :empty。 */
 #preview {
   --t-r: 0px;

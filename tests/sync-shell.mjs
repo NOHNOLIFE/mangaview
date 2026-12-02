@@ -1,6 +1,6 @@
 // 按磁盘上的文件重写 sw.js 的 shell 列表（根目录的壳文件 + icons/ + src/ 下全部 .mjs / .css，按字母序）。
 // 新增、移动、删除 src/ 下的文件后，或合并时 shell 列表冲突，运行：node tests/sync-shell.mjs
-// 列表是否同步由 tests/core/sw.test.mjs 检查；开发约定第 7 节的文件清单带说明文字，仍需手工维护。
+// 列表是否同步由 tests/core/sw.test.mjs 检查；开发文档 guide/file-map.md 的文件清单带说明文字，仍需手工维护。
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url),

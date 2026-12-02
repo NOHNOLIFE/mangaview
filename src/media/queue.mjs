@@ -24,7 +24,7 @@
 // - 运行时类偏好（ctx.prefs.runtime：各窗口独立，「还原默认设置」重置）：循环范围 'playScope'（'file' 单文件 | 'list' 列表〔默认〕| 'books' 跨书，
 //   都循环）、类型 'playTypes'（'audio' / 'video' 的子集，空为不限，默认不限）、只含书签 'playMarked'（默认关）。
 //   它们的按钮和列表本身在播放器面板里。
-// - 收藏列表（queuefav.mjs）：存在 localStorage 的 'playlists'，与书架预设、搜索预设是同一种交互（开发约定「预设行为一致」）；
+// - 收藏列表（queuefav.mjs）：存在 localStorage 的 'playlists'，与书架预设、搜索预设是同一种交互（开发文档 guide/interaction.md「预设行为一致」）；
 //   列表被整体替换（换成某本书、跨书换书、载入另一个收藏）或清空（空白列表）时脱离当前收藏（setItems 的 whole）。
 //
 // 接口 ctx.media.queue（列表界面只调用它）：

@@ -1,4 +1,4 @@
-// 书目记录：新建（newBook、folderSource：建书记录只在这里）与读入存储时的归一化（normalize：只做类型防御，不做版本转换；2.3.0 起的兼容处理见 docs/todo-2.3.0.zh-CN.md）。
+// 书目记录：新建（newBook、folderSource：建书记录只在这里）与读入存储时的归一化（normalize：只做类型防御，不做版本转换；2.3.0 起的兼容处理见 {HiBako_H}/pwa/docs/tracking/todo-2.3.0.zh-CN.md）。
 // 虚拟书（virtual）读入时只留可用的引用页、顺序固定为手动（normalizeVirtual）。
 import { orderOf, sortedPages } from './model.mjs';
 import { dirOf } from './sources.mjs';

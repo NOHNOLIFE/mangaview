@@ -1,4 +1,4 @@
-// 图片化列表（格子）的 DOM 小件：规格在 core/tilespec.mjs，样式在 ui/tilekit.css，规则正文在 docs/tile-ui.zh-CN.md。
+// 图片化列表（格子）的 DOM 小件：规格在 core/tilespec.mjs，样式在 ui/tilekit.css，规则正文在 {HiBako_H}/pwa/docs/guide/tile-ui.md。
 // 各列表（书架、书签格、全屏缩略图、缩略图栏、折叠块、保险区封面）自己管构造与虚拟化，只调用这里的小件，不另做一套。
 // 本文件不含业务、不碰 ctx；不在加载时碰 DOM（被核心测试直接加载的 media/art.mjs 会 import 它）。
 // 用法（一个格子）：

@@ -1,4 +1,4 @@
-// 全屏缩略图的格子一致性（docs/tile-ui.zh-CN.md，ui/tilekit.*，tests/tilecheck.mjs）：槽位象限、hot / cur / pick / bad / load 的样式与组合（与同样状态的探针格子逐值比较）、
+// 全屏缩略图的格子一致性（{HiBako_H}/pwa/docs/guide/tile-ui.md，ui/tilekit.*，tests/tilecheck.mjs）：槽位象限、hot / cur / pick / bad / load 的样式与组合（与同样状态的探针格子逐值比较）、
 // 状态不改变几何、节点预算、减少动态效果、悬停经列表根的委托（格子上没有监听、不挂 pointermove、滚动中不更新悬停、键盘移动后静止的指针不抢选中）、
 // 虚拟书页的「在原书中显示」在 TR 且按需创建、折叠块的状态画在 .fold-tile 上。
 // 独立临时配置 + OPFS 里现场生成的「花哨」测试图（高频条纹、白、黑、强调色近色、渐变）与音频、视频，不读取用户的任何数据。

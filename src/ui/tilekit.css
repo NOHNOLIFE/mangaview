@@ -1,5 +1,5 @@
 /* 图片化列表（格子）的共用样式：token、槽位几何、状态层、三档变量、动画、减少动态效果。规格在 core/tilespec.mjs，DOM 小件在 ui/tilekit.mjs，
-   规则正文在 docs/tile-ui.zh-CN.md。改数值要同时改 tilespec.mjs（tests/tiles.browser.mjs 核对 token 与它一致）。
+   规则正文在 {HiBako_H}/pwa/docs/guide/tile-ui.md。改数值要同时改 tilespec.mjs（tests/tiles.browser.mjs 核对 token 与它一致）。
    用法：格子根加 .tile（tilekit 的 tileRoot），里面按需放槽位：.t-bk 画面、.t-tl 多选勾、.t-tr 悬停按钮层、.t-bl / .t-br 角标、.t-nm 名称条、.t-pg 进度、.t-el 前置标记；
    状态只用四个通道的类：.is-hot（悬停 / 键盘焦点 / 钉住）、.is-cur（当前）、.is-picked（多选）、.is-bad / .is-load（异常 / 加载）；
    列表根设 data-tier="s|m|l"（tilekit 的 setTier，按格子宽度），格子继承其中的尺寸变量；没有 data-tier 时按 m 档。

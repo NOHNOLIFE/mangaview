@@ -1,0 +1,2 @@
+# 让 rg（及基于它的搜索工具）在主工作目录里也搜私有开发文档 HiBako_H（.gitignore 排除了它）
+!HiBako_H/

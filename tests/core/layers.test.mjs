@@ -1,4 +1,4 @@
-// 分层（开发约定第 7 节）：
+// 分层（开发文档 guide/code.md）：
 // - src/core/ 只引用 src/core/：不碰界面与功能模块，对外的联系只经事件（events.mjs）和 app.mjs 装配时注入的 ctx；
 // - src/ui/ 是不带业务的界面件，只引用 src/ui/ 与 src/core/；
 // - src/reader/ 不引用 src/shelf/：书架的动作由 shelf 的模块登记到 ctx.actions。

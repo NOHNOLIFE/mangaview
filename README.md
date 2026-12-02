@@ -35,7 +35,7 @@ Handles huge libraries, works offline, and never uploads your files.
 - **Built for long strips**: each book is one continuous vertical strip with no snapping at image borders, so tall webtoon pages read naturally, and even a book of tens of thousands of pages scrolls all the way to its end.
 - **Fast with big libraries**: only visible pages are created and decoded, behind a small read queue. Thousands of images on a spinning hard drive stay responsive.
 - **Thumbnail navigator**: pops out at the right window edge or stays pinned beside the page, and can show the whole book full screen. Click any point of a thumbnail to jump to that exact spot, even inside a very tall image.
-- **Shelf and library**: keep what you are reading on the shelf and everything else in the library. Both show a cover-only wall in one of three display modes (whole image, fill or masonry); titles and actions appear when you hover a cover or select it with the arrow keys. Every picture list (shelf covers, bookmark dock and panel, full-screen bookmarks, thumbnail strip, full-screen thumbnails) follows one tile layout: type icon at the bottom right, bookmark count / page number / rating at the bottom left, the name along the bottom, action buttons at the top right on hover, the multi-select tick at the top left; hover is a white ring, current (the book you are reading, the reading position, the nearest bookmark) an accent ring, multi-select a blue tint with a tick (see `docs/tile-ui.zh-CN.md`). Which books are on the shelf can be saved as shelf presets and switched with one click; right-click books to select several for batch moves, deletion or the play list.
+- **Shelf and library**: keep what you are reading on the shelf and everything else in the library. Both show a cover-only wall in one of three display modes (whole image, fill or masonry); titles and actions appear when you hover a cover or select it with the arrow keys. Every picture list (shelf covers, bookmark dock and panel, full-screen bookmarks, thumbnail strip, full-screen thumbnails) follows one tile layout: type icon at the bottom right, bookmark count / page number / rating at the bottom left, the name along the bottom, action buttons at the top right on hover, the multi-select tick at the top left; hover is a white ring, current (the book you are reading, the reading position, the nearest bookmark) an accent ring, multi-select a blue tint with a tick. Which books are on the shelf can be saved as shelf presets and switched with one click; right-click books to select several for batch moves, deletion or the play list.
 - **Search, filters and presets**: filter by title, path, tags, page count, rating, whether a book has bookmarks or which file types it contains (images / videos / audio), and save the search and filters you use often as search presets.
 - **Tags**: add your own tags to any book, with suggestions from the tags you already use. Each tag gets its own colour, and you can filter by clicking a tag or typing `#tag` in the search box.
 - **Bookmarks**: press and hold `F` to bookmark the current spot, or `Shift+F` to mark a range. Bookmarks are listed as small pictures of the page, because nobody remembers file names, and thumbnails show which pages have them.
@@ -407,9 +407,8 @@ Opening `index.html` straight from disk does not work, because installing, offli
 | `sw.js` | Offline cache (must sit in the root) |
 | `dist/` | Migration bridge for v1 users |
 | `tests/` | Core tests in `tests/core/`, browser end-to-end tests in `tests/*.browser.mjs`, the single entry point `tests/run.mjs` |
-| `docs/` | Development conventions and workflow (Chinese) |
 
-The file-by-file list is in section 7 of the development conventions ([`docs/dev-guidelines.zh-CN.md`](docs/dev-guidelines.zh-CN.md), Chinese).
+What each file does is described in the comment at its top.
 
 Tests need Node 22.12+ and run from `tests/run.mjs`:
 
@@ -425,8 +424,7 @@ node tests/run.mjs "<path>" shelf media
 node tests/run.mjs
 ```
 
-The end-to-end tests (`tests/browser.mjs`, `tests/*.browser.mjs`) share `tests/harness.mjs` and each use a throwaway browser profile and generated images; videos and audio are generated in the test page by `tests/media-fixtures.mjs`. For the test workflow and how to write timing-safe tests, see [`docs/agent-workflow.zh-CN.md`](docs/agent-workflow.zh-CN.md) and the development conventions (both in Chinese).
-
+The end-to-end tests (`tests/browser.mjs`, `tests/*.browser.mjs`) share `tests/harness.mjs` and each use a throwaway browser profile and generated images; videos and audio are generated in the test page by `tests/media-fixtures.mjs`.
 Things the automated tests can't cover:
 
 - an offline cold start of the installed app;

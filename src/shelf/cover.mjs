@@ -12,7 +12,7 @@ import { columns } from '../core/tilegrid.mjs';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
 // 「设置为封面」（ctx.actions.setCover，书签面板的小按钮；可用与否见 ctx.canSetCover）：不必先有书签，直接以当前画面作自定义封面。
 // 书的当前封面（音频的图用）见 bookcover.mjs，在这里一并安装。
-// 列表是图片化列表的格子（规则见 docs/tile-ui.zh-CN.md，full 轮廓）：.cp-item 同时是 .tile（格子内容见 marks/tile.mjs 的 face，没有悬停按钮）；
+// 列表是图片化列表的格子（规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，full 轮廓）：.cp-item 同时是 .tile（格子内容见 marks/tile.mjs 的 face，没有悬停按钮）；
 // hot = 悬停 / 键盘聚焦（hotTracker 一份委托）；cur = 当前封面所用的书签（强调色环，aria-current）；档位按对话框里的列宽在打开与窗口缩放时切一次 .cp-grid 的 data-tier。
 // 自定义封面是一份独立的压缩小图，存在 thumbs 的 `${book.id}:custom`，记录为 book.customCover={bm,r,at}（r：高宽比，瀑布流按它排版；at：设置时间，卡片据此判断要不要换图）。
 // 之后删除该书签、刷新、恢复、重新导入都不改变它；随书目和缩略图进入备份。它不参与识别：恢复用的指纹（book.fp）只来自默认封面。

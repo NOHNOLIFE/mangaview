@@ -27,7 +27,7 @@ let ctx;
 // 底部保险区里它的封面上沿带「已看完」，不被底部居中的页码浮标盖住），左边依次是往前的书、右边依次是往后的书（右边第 k 本 = 连按 k 次「下一本」会到的书，规则见
 // core/reading.mjs 的 around、session.mjs 的 neighbors；其余的书不够多时每本书只出现一次，短的一边补空位），按宽度能放几本放几本、不滚动不换行；
 // 点击其他书即切到那本。
-// 封面是图片化列表的格子（docs/tile-ui.zh-CN.md，S 档 76×108，lite 轮廓）：画面 .t-bk（兼 .zone-cover），虚拟书的标识在 BR 槽（virtChip，书名只着 --virt 色），
+// 封面是图片化列表的格子（{HiBako_H}/pwa/docs/guide/tile-ui.md，S 档 76×108，lite 轮廓）：画面 .t-bk（兼 .zone-cover），虚拟书的标识在 BR 槽（virtChip，书名只着 --virt 色），
 // 当前书是 cur 环（不缩放）加 aria-current，悬停 / 键盘聚焦是 hot 环（每个保险区一份委托监听）。「已看完」（.zone-done）是正文流程的提示，不属于格子。
 // 封面图放在按钮里的子元素（.zone-cover）上（按钮悬停时的背景不会盖住它），没有封面图时是书名文字封面；不设 title，悬停 / 键盘聚焦弹出书详情框
 // （ctx.bookPeek，shelf/bookpeek.mjs；第一次填充时才接上）。进入视窗、书目、折叠规则、语言变化或宽度改变了能放几本时由 view 重新调用。
