@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 播放列表的整理顺序与置顶 / 置底（queue.ts 装配，规则在 core/playlist.ts）：一次性的，只排这一次，之后顺序保持。
 // - 整理书的顺序（arrangeBooks：书名正序 / 反序、文件夹时间正序 / 反序、书架顺序 ctx.orderBooks；同一本书的项归并成连续的一段）、
 //   整理文件顺序（arrangeFiles：每本书只在它原来占的位置之间重排：文件名正序 / 反序 core/model.ts nameOrder、修改时间正序 / 反序、书内顺序即页序）；
@@ -9,30 +8,48 @@
 // 都返回是否改了顺序（按时间的先读盘，返回 Promise）。
 // arranger(ctx, env) → {toEdge(项, 'top' | 'bottom', 整本书?), arrangeBooks(种类), arrangeFiles(种类)}；
 // env：items() 当前列表、setItems(新列表)、pageOf(项)、playable(页)、indexOf(书, 页名)（queue.ts 的内部函数，不新增全局状态）。
+import type { Book, Page, PageName } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { QueueBookArrange, QueueEdge, QueueEntry, QueueFileArrange, QueueItemRef } from './types.ts';
 import { natural, nameOrder } from '../core/model.ts';
 import { moveItem, moveRun, groupBooks, sortWithin, reorderShown, timeOrder } from '../core/playlist.ts';
 import { readMissingTimes } from '../core/sources.ts';
 
 const TIMES = ['timeAsc', 'timeDesc'];
 
-export function arranger(ctx, { items, setItems, pageOf, playable, indexOf }) {
-  function reorder(f) {
+/** queue.ts 传入的内部函数。 */
+export interface ArrangerEnv {
+  items(): QueueEntry[];
+  setItems(items: QueueEntry[]): void;
+  pageOf(e: QueueEntry): Page | null;
+  playable(page: Page | null | undefined): boolean;
+  indexOf(book: Book, name: PageName): number;
+}
+export interface Arranger {
+  toEdge(item: QueueItemRef | null | undefined, edge: QueueEdge, whole?: boolean): boolean;
+  arrangeBooks(kind: QueueBookArrange): Promise<boolean>;
+  arrangeFiles(kind: QueueFileArrange): Promise<boolean>;
+}
+
+export function arranger(ctx: Ctx, { items, setItems, pageOf, playable, indexOf }: ArrangerEnv): Arranger {
+  function reorder(f: (vis: QueueEntry[]) => QueueEntry[]): boolean {
     const next = reorderShown(items(), (e) => playable(pageOf(e)), f);
     if (next === items()) return false;
     setItems(next);
     return true;
   }
-  const spot = (item, list) => list.findIndex((e) => e.book === item?.book && e.name === item?.page?.name);
-  const toEdge = (item, edge, whole) =>
+  const spot = (item: QueueItemRef | null | undefined, list: QueueEntry[]): number =>
+    list.findIndex((e) => e.book === item?.book && e.name === item?.page?.name);
+  const toEdge = (item: QueueItemRef | null | undefined, edge: QueueEdge, whole?: boolean): boolean =>
     reorder((vis) => {
       const k = spot(item, vis);
       return k < 0 ? vis : (whole ? moveRun : moveItem)(vis, k, edge);
     });
-  const byTitle = (a, b) => natural(ctx.title(a), ctx.title(b));
+  const byTitle = (a: Book, b: Book): number => natural(ctx.title(a), ctx.title(b));
   let timeJob = 0;
   // 列表里显示的项（播得了的）。
   const visible = () => items().filter((e) => playable(pageOf(e)));
-  async function readFor(kind, files) {
+  async function readFor(kind: string, files: boolean): Promise<boolean> {
     const id = ++timeJob,
       active = () => id === timeJob;
     if (!TIMES.includes(kind)) return true;
@@ -43,42 +60,44 @@ export function arranger(ctx, { items, setItems, pageOf, playable, indexOf }) {
         const pages = vis
           .filter((e) => e.book === book)
           .map(pageOf)
-          .filter((p) => p && !Number.isFinite(p.lastModified));
+          .filter((p): p is Page => !!p && !Number.isFinite(p.lastModified));
         if (!pages.length) continue;
-        await readMissingTimes({ ...book, pages }, active); // 只读这本书里列表中的文件
+        await readMissingTimes({ ...book, pages } as Book, active); // 只读这本书里列表中的文件
         if (!active()) return false;
         if (pages.some((p) => Number.isFinite(p.lastModified)) && ctx.books.has(book.id)) await ctx.persist(book);
       }
     else await ctx.readFolderTimes(books, active); // 书架 shelf/sort.ts 的文件夹时间（记在书上，显示读取进度）
     return active();
   }
-  async function arrangeBooks(kind) {
+  async function arrangeBooks(kind: QueueBookArrange): Promise<boolean> {
     if (!(await readFor(kind, false))) return false;
     return reorder((vis) => {
-      let cmp = kind === 'nameDesc' ? (a, b) => byTitle(b, a) : byTitle;
-      if (TIMES.includes(kind)) cmp = timeOrder((b) => b.folderTime, kind === 'timeDesc', byTitle);
+      let cmp: (a: Book, b: Book) => number = kind === 'nameDesc' ? (a, b) => byTitle(b, a) : byTitle;
+      if (TIMES.includes(kind)) cmp = timeOrder((b: Book) => b.folderTime, kind === 'timeDesc', byTitle);
       if (kind === 'shelf') {
-        const rank = new Map(ctx.orderBooks([...new Set(vis.map((e) => e.book))]).map((b, i) => [b, i]));
-        cmp = (a, b) => rank.get(a) - rank.get(b);
+        const rank = new Map(
+          ctx.orderBooks([...new Set(vis.map((e) => e.book))]).map((b, i): [Book, number] => [b, i]),
+        );
+        cmp = (a, b) => rank.get(a)! - rank.get(b)!;
       }
       return groupBooks(vis, cmp);
     });
   }
-  const byName = nameOrder();
-  async function arrangeFiles(kind) {
+  const byName = nameOrder<Page>();
+  async function arrangeFiles(kind: QueueFileArrange): Promise<boolean> {
     if (!(await readFor(kind, true))) return false;
     return reorder((vis) => {
-      const cmp = TIMES.includes(kind)
+      const cmp: (a: QueueEntry, b: QueueEntry) => number = TIMES.includes(kind)
         ? timeOrder(
-            (e) => pageOf(e)?.lastModified,
+            (e: QueueEntry) => pageOf(e)?.lastModified,
             kind === 'timeDesc',
-            (a, b) => byName(pageOf(a), pageOf(b)),
+            (a, b) => byName(pageOf(a)!, pageOf(b)!),
           )
         : kind === 'pages'
           ? (a, b) => indexOf(a.book, a.name) - indexOf(b.book, b.name)
           : kind === 'nameDesc'
-            ? (a, b) => byName(pageOf(b), pageOf(a))
-            : (a, b) => byName(pageOf(a), pageOf(b));
+            ? (a, b) => byName(pageOf(b)!, pageOf(a)!)
+            : (a, b) => byName(pageOf(a)!, pageOf(b)!);
       return sortWithin(vis, cmp);
     });
   }

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 单个文件的播放面板（壳）：正文里每个媒体页的 DOM（build）、音频卡片上的控件与宽度不够时的「⋯」弹出层，以及状态显示（render：播放键、登记的按钮、进度与时间）、
 // 书签标记等装饰（decorate）的重画。进度条与时间在 seekbar.ts，视频全屏在 fullscreen.ts。
 // 视频画面内没有控件，只有字幕和未选中时的大播放键；它的文件名、播放键、进度条等按钮在文件栏（reader/filebar.ts）。
@@ -12,6 +11,9 @@
 // 没有字幕可显示（.mv-nosubs，subtitles.ts）的音频选中时显示、横向铺满字幕区，播放中按真实音频（取不到时随机波形）跳动（wave.ts，render 时通知它）。
 // 只有按钮、进度条、可选中的文件名带 data-nodrag，面板的空白处可以拖动滚动正文。
 // 音频卡片：纯色底，右侧一张方形小图（像内嵌的专辑图，art.ts：书的当前封面，没有封面时按文件名配色的占位图；封面换了已显示的卡片跟着变）。
+import type { Book, MediaKind, Page } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaPlayer, MediaShared, PlayerControl, PlayerPageNode } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { shownName, stem } from '../core/model.ts';
 import { midName } from '../ui/names.ts';
@@ -33,11 +35,11 @@ const BTN = 32,
   BAR_MIN = 120,
   BARS = 24;
 
-export function install(ctx, S) {
+export function install(ctx: Ctx, S: MediaShared): void {
   const { t, make, icon } = ctx,
     { players, controls, decorators, api } = S;
   // 壳里的按钮：鼠标点击不夺焦点（否则之后按空格会再点一次它），键盘仍可 Tab 聚焦；不参与拖动滚动。
-  function button(name, label, action, cls = '') {
+  function button(name: string, label: string, action: (e: MouseEvent) => unknown, cls = ''): HTMLButtonElement {
     const b = keepFocus(ctx.iconButton(name, label, action, cls));
     b.dataset.nodrag = '';
     return b;
@@ -45,7 +47,7 @@ export function install(ctx, S) {
 
   // ---- 播放器。node 为正文里的页节点；为 null 时（播放列表接续到不在正文里的文件）建在一个不在文档里的节点上，
   // 之后该页出现在正文里时由 stage.ts host 放进去。
-  function build(node, book, page, kind) {
+  function build(node: PlayerPageNode | null, book: Book, page: Page, kind: MediaKind): MediaPlayer {
     const host = node ?? document.createElement('div');
     if (!node) host.className = 'page';
     const el = document.createElement(kind);
@@ -53,10 +55,10 @@ export function install(ctx, S) {
     el.controls = false;
     el.disableRemotePlayback = true;
     if (kind === 'video') {
-      el.playsInline = true;
-      el.disablePictureInPicture = true;
+      (el as HTMLVideoElement).playsInline = true;
+      (el as HTMLVideoElement).disablePictureInPicture = true;
     }
-    const p = {
+    const p: MediaPlayer = {
       node: host,
       book,
       page,
@@ -125,7 +127,7 @@ export function install(ctx, S) {
       for (let i = 0; i < BARS; i++) bars.append(make('i'));
       p.subs.append(bars);
       p.wave = wave(p, bars);
-      card.append(head, art, p.subs, p.shell);
+      card.append(head, art, p.subs!, p.shell!);
       p.card = card;
       p.art = art;
       host.replaceChildren(card, el, p.big);
@@ -147,7 +149,7 @@ export function install(ctx, S) {
     return p;
   }
   // 音频卡片上的一行控件（视频没有）：播放键、进度条、时间（悬停换成快退 / 快进）、登记的按钮、「⋯」。
-  function shell(p) {
+  function shell(p: MediaPlayer): void {
     const s = make('div', 'mv-shell'),
       { bar, fill, knob } = S.makeBar(() => p),
       clockEl = S.makeTime(() => p, 'mv-time');
@@ -162,18 +164,19 @@ export function install(ctx, S) {
     layoutControls(p);
   }
   // 登记的按钮（ctx.player.add）在这个播放器上的那一个：点击、状态都带上按钮本身（字幕菜单按它定位）。
-  function extraButton(p, c) {
+  function extraButton(p: MediaPlayer, c: PlayerControl): HTMLButtonElement {
     let b = p.extra.get(c);
     if (!b) {
-      b = button(c.icon, t(c.label), () => c.click?.(p, api, b), 'mv-x');
+      const nb: HTMLButtonElement = button(c.icon, t(c.label), () => c.click?.(p, api, nb), 'mv-x');
+      b = nb;
       b.dataset.control = c.id;
       p.extra.set(c, b);
     }
     return b;
   }
   // 次要控件：登记的按钮。宽度够时排在一行，不够时收进「更多」弹出层（不换行、不溢出）。
-  function secondary(p) {
-    const list = [];
+  function secondary(p: MediaPlayer): Array<{ node: HTMLButtonElement; w: number; order: number }> {
+    const list: Array<{ node: HTMLButtonElement; w: number; order: number }> = [];
     for (const c of controls)
       if (c.card !== false && (!c.kinds || c.kinds.includes(p.kind))) {
         const b = extraButton(p, c);
@@ -182,28 +185,28 @@ export function install(ctx, S) {
       }
     return list.sort((a, b) => a.order - b.order);
   }
-  function primaryExtra(p) {
+  function primaryExtra(p: MediaPlayer): HTMLButtonElement[] {
     return controls
       .filter((c) => c.secondary === false && c.card !== false && (!c.kinds || c.kinds.includes(p.kind)))
       .map((c) => p.extra.get(c))
-      .filter(Boolean);
+      .filter((b): b is HTMLButtonElement => !!b);
   }
-  function layoutControls(p) {
+  function layoutControls(p: MediaPlayer): void {
     if (!p.shell) return;
     const sec = secondary(p),
       W = p.shell.clientWidth,
       extra = primaryExtra(p);
-    const fixed = PAD + BTN + p.timeEl.offsetWidth + BTN + extra.length * BTN + BAR_MIN + GAP * (4 + extra.length);
+    const fixed = PAD + BTN + p.timeEl!.offsetWidth + BTN + extra.length * BTN + BAR_MIN + GAP * (4 + extra.length);
     const need = fixed + sec.reduce((n, x) => n + x.w + GAP, 0),
       narrow = W > 0 && W < need;
-    p.more.before(...extra);
+    p.more!.before(...extra);
     if (narrow) {
-      p.pop.append(...sec.map((x) => x.node));
-      p.more.hidden = false;
+      p.pop!.append(...sec.map((x) => x.node));
+      p.more!.hidden = false;
     } else {
-      p.more.before(...sec.map((x) => x.node));
-      p.more.hidden = true;
-      p.moreH.hide();
+      p.more!.before(...sec.map((x) => x.node));
+      p.more!.hidden = true;
+      p.moreH!.hide();
     }
     p.narrow = narrow;
     p.shell.classList.toggle('narrow', narrow);
@@ -211,18 +214,18 @@ export function install(ctx, S) {
   }
   const fitter = new ResizeObserver((entries) => {
     for (const e of entries) {
-      const p = players.get(e.target.closest('.page'));
+      const p = players.get(e.target.closest('.page') as Element);
       if (p) layoutControls(p);
     }
   });
   // 时间显示按总时长的位数预留宽度：播放中数字变化不推动其他控件。
-  function sizeTime(p) {
+  function sizeTime(p: MediaPlayer): void {
     if (p.clockEl?.size(api.duration(p))) layoutControls(p);
   }
-  function progress(p, at) {
-    if (p.bar) p.clockEl.text.textContent = S.paintBar(p, p, at);
+  function progress(p: MediaPlayer, at?: number): void {
+    if (p.bar) p.clockEl!.text.textContent = S.paintBar(p, p, at);
   }
-  function renderControls(p) {
+  function renderControls(p: MediaPlayer): void {
     for (const [c, b] of p.extra) {
       const s = c.state?.(p, api, b) ?? {};
       b.disabled = !!s.disabled;
@@ -231,7 +234,7 @@ export function install(ctx, S) {
       setLabel(b, t(s.label ?? c.label));
     }
   }
-  function render(p) {
+  function render(p: MediaPlayer): void {
     const on = !p.el.paused && p.state === 'ready';
     if (p.play) {
       setIcon(p.play, on ? 'pause' : 'play');
@@ -244,7 +247,7 @@ export function install(ctx, S) {
     progress(p);
   }
   // 进度条上的标记随书签、设置变化重画。
-  function decorate(p) {
+  function decorate(p: MediaPlayer): void {
     for (const fn of decorators)
       try {
         fn(p);
@@ -253,7 +256,7 @@ export function install(ctx, S) {
       }
     progress(p);
   }
-  function refreshAll() {
+  function refreshAll(): void {
     for (const p of S.all()) {
       renderControls(p);
       decorate(p);
@@ -264,8 +267,8 @@ export function install(ctx, S) {
     for (const p of S.all()) {
       if (p.bar) {
         p.bar.setAttribute('aria-label', t('mvSeek'));
-        setLabel(p.more, t('mvMore'));
-        p.clockEl.labels();
+        setLabel(p.more!, t('mvMore'));
+        p.clockEl!.labels();
       }
       render(p);
     }

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 文件详情框（可复用）：视频、音频在列表里悬停或键盘聚焦时立即弹出，取代 title 提示。用于缩略图栏、全屏缩略图、书签面板、书架书签、
 // 全屏书签（以及播放列表）。
 // 内容：文件名（不带路径，类型图标在首行开头，最多两行，放不下时省略中间、保留结尾：ui/names.ts 的 midLines / fitLines）、
@@ -24,34 +23,68 @@
 //   （ctx.frames：播放位置的画面 > 最早的书签 > 片长约 10% 处；已有的直接用，没有时按「指向的」一档立即生成（插队，正在播放也生成），
 //   生成中显示类型图标占位，完成后就地换上；指向别的项或收起时没开始的请求作废），音频是它的图（art.ts）。
 //   小图变了（'thumbs' 事件）时正显示的详情框就地换上新的。其他详情框不带图。
+import type { Book, Page, PageKind } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type {
+  FileCardAttachHandle,
+  FileCardAttachOptions,
+  FileCardInfo,
+  FileCardInstance,
+  FileCardResolved,
+  SeekBarParts,
+} from './types.ts';
 import { shownName, pageKind, isAvPage, clock } from '../core/model.ts';
 import { midLines, fitLines } from '../ui/names.ts';
 import { audioArt } from './art.ts';
 import { EMPTY, ownLine, length, toAxis } from '../core/timeline.ts';
 
+interface TipElement extends HTMLElement {
+  fcTip?: boolean;
+}
+interface PicElement extends HTMLDivElement {
+  _page?: Page;
+}
+interface MarksLayerElement extends HTMLElement {
+  _sig?: string | null;
+}
+interface CardState {
+  el: TipElement;
+  book: Book;
+  page: Page;
+  mark: { id: string } | null;
+  box: HTMLElement | null;
+}
+interface LiveCard extends FileCardInstance {
+  lang(): void;
+  thumbs(keys: string[]): void;
+  marks(book: Book): void;
+}
+
+const $ = <T extends Element>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
+
 const GAP = 8,
   EDGE = 4,
   TICK = 250; // 正在播放时刷新进度的间隔（毫秒）
-const isAv = (page) => !!page && isAvPage(page);
+const isAv = (page: Page | null | undefined): page is Page => !!page && isAvPage(page);
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const { t, make, icon } = ctx;
-  const live = new Set(); // 全部详情框（普通的一个，带缩略图的一个）
+  const live = new Set<LiveCard>(); // 全部详情框（普通的一个，带缩略图的一个）
   // 一个详情框。fallback：窗口小到放不下（会盖住所指的元素或超出窗口）时不弹出，改在元素上设 title（播放器用）。
   // thumb：顶部带缩略图（播放器的播放列表）。
-  function instance(fallback = false, thumb = false) {
-    let card = null,
-      pic = null,
-      head = null,
-      parts = null,
-      pin = null,
-      note = null,
-      cur = null, // {el, book, page, mark, box}
-      wanted = null, // 正在请求生成画面的 AbortController（带图的详情框）
+  function instance(fallback = false, thumb = false): LiveCard {
+    let card: HTMLDivElement | null = null,
+      pic: PicElement | null = null,
+      head: HTMLDivElement | null = null,
+      parts: SeekBarParts | null = null,
+      pin: HTMLElement | null = null,
+      note: HTMLDivElement | null = null,
+      cur: CardState | null = null, // {el, book, page, mark, box}
+      wanted: AbortController | null = null, // 正在请求生成画面的 AbortController（带图的详情框）
       timer = 0,
       frame = 0;
     // 第一次弹出时才建（进度条要等播放器模块装好）。
-    function build() {
+    function build(): void {
       card = make('div', 'fc');
       card.popover = 'manual';
       card.inert = true;
@@ -70,21 +103,26 @@ export function install(ctx) {
       card.append(note);
       document.body.append(card);
     }
-    const same = (a, b) =>
+    const same = (a: CardState, b: CardState): boolean =>
       a.el === b.el && a.book === b.book && a.page === b.page && (a.mark?.id ?? null) === (b.mark?.id ?? null);
-    function show(el, info, box = null) {
+    function show(
+      el: TipElement | null | undefined,
+      info: FileCardInfo | null | undefined,
+      box: HTMLElement | null = null,
+    ): void {
       if (!el?.isConnected || !info?.book || !isAv(info.page)) return hide();
-      const next = { el, book: info.book, page: info.page, mark: info.mark ?? null, box };
+      const next: CardState = { el, book: info.book, page: info.page, mark: info.mark ?? null, box };
       if (cur && same(cur, next) && card?.matches(':popover-open')) {
         cur.box = box;
         return;
       }
       if (!card) build();
+      const c = card!;
       cur = next;
       render(true);
       // 重新放进 top layer：之后才打开的对话框（全屏界面、对话框）也盖不住它。
-      if (card.matches(':popover-open')) card.hidePopover();
-      card.showPopover();
+      if (c.matches(':popover-open')) c.hidePopover();
+      c.showPopover();
       fit();
       if (!place() && fallback) {
         hide();
@@ -103,11 +141,11 @@ export function install(ctx) {
       timer = setInterval(tick, TICK);
     }
     // 文件名按详情框的宽度截成至多两行（要在详情框显示之后测量）。
-    function fit() {
+    function fit(): void {
       const n = head?.firstElementChild;
       if (n) fitLines(n);
     }
-    function hide() {
+    function hide(): void {
       cur = null;
       wanted?.abort();
       wanted = null;
@@ -116,16 +154,17 @@ export function install(ctx) {
       if (card?.matches(':popover-open')) card.hidePopover();
     }
     // 正在播放时刷新进度；所指的元素没了就收起。
-    function tick() {
+    function tick(): void {
       if (!cur) return;
       if (!cur.el.isConnected) return hide();
       render(false);
     }
-    function render(full) {
+    function render(full: boolean): void {
+      if (!cur || !card || !head || !note) return;
       const { book, page, mark } = cur,
         kind = pageKind(page),
         pos = ctx.player?.position?.(book, page) ?? { t: 0, d: page.d ?? null, playing: false },
-        d = Number.isFinite(pos.d) && pos.d > 0 ? pos.d : null,
+        d = pos.d != null && Number.isFinite(pos.d) && pos.d > 0 ? pos.d : null,
         now = Math.max(0, pos.t || 0),
         // 进度条按这个文件自己的时间轴画（页带时间范围时只含这一段，core/timeline.ts ownLine）；进度条、指针都用它。
         tl = d ? ownLine(book, page, d) : EMPTY;
@@ -133,7 +172,12 @@ export function install(ctx) {
       if (full) {
         const name = shownName(page);
         head.replaceChildren(
-          midLines(name.slice(name.lastIndexOf('/') + 1), { lead: icon(kind === 'audio' ? 'music' : 'film') }),
+          (midLines as unknown as (name: string, o: { lead: Node }) => HTMLElement)(
+            name.slice(name.lastIndexOf('/') + 1),
+            {
+              lead: icon(kind === 'audio' ? 'music' : 'film'),
+            },
+          ),
         );
         if (card.matches(':popover-open')) fit();
       }
@@ -142,25 +186,29 @@ export function install(ctx) {
         parts.bar.hidden = !d;
         if (d) {
           ctx.player.paintLine(parts, tl, book, page, Math.min(d, now));
-          if (full || !parts.bar.querySelector('.mv-marks')?._sig) ctx.marks.drawBar(parts.bar, book, page, d, null);
+          if (full || !$<MarksLayerElement>('.mv-marks', parts.bar)?._sig)
+            ctx.marks.drawBar(parts.bar, book, page, d, null);
         }
       }
       // 书签：指针指在它的时间上，它的标记高亮，最下一行是它的时间和名称。
-      const bm = mark ? book.bookmarks?.find((b) => b.id === mark.id) : null,
-        at = Number.isFinite(bm?.t) ? bm.t : null;
-      if (pin) {
+      const bm = mark ? (book.bookmarks?.find((b) => b.id === mark.id) ?? null) : null,
+        at = bm && bm.t != null && Number.isFinite(bm.t) ? bm.t : null;
+      if (pin && parts) {
         pin.hidden = at == null || !d;
         if (at != null && d) {
           const L = length(tl); // 指针按同一条时间轴
           pin.style.left = Math.min(100, Math.max(0, L ? ((toAxis(tl, book, page, at) ?? 0) / L) * 100 : 0)) + '%';
         }
-        const layer = parts.bar.querySelector('.mv-marks');
+        const layer = $<MarksLayerElement>('.mv-marks', parts.bar);
         for (const el of layer?.children ?? [])
-          el.classList.toggle('hot', !!bm && el.classList.contains('mark') && +el.dataset.t === bm.t);
+          el.classList.toggle(
+            'hot',
+            !!bm && el.classList.contains('mark') && el instanceof HTMLElement && Number(el.dataset.t) === bm.t,
+          );
       }
       note.hidden = at == null;
       if (full && at != null) {
-        const name = ctx.marks?.name(book, bm) ?? '';
+        const name: string = ctx.marks?.name(book, bm) ?? '';
         note.replaceChildren(
           icon('bookmark'),
           make('span', '', t('bmWord') + ' ' + clock(at) + (name ? ' · ' + name : '')),
@@ -169,20 +217,25 @@ export function install(ctx) {
     }
     // 缩略图：视频用缩略图栏的同一张画面（没有时先显示类型图标，按「指向的」一档立即生成），音频用它的图。
     // 同一个文件重画（小图变了、语言、书签）时原来的画面留到新的到来。
-    function picture(book, page, kind) {
+    function picture(book: Book, page: Page, kind: PageKind): void {
+      if (!pic) return;
+      const box = pic;
       wanted?.abort();
       wanted = null;
-      const same = pic._page === page;
-      pic._page = page;
-      if (kind === 'audio') return pic.replaceChildren(audioArt(ctx, make('span', 'fc-art'), book, page));
-      if (!same || !pic.querySelector('.fc-frame')) pic.replaceChildren(icon('film'));
+      const same = box._page === page;
+      box._page = page;
+      if (kind === 'audio') {
+        box.replaceChildren(audioArt(ctx, make('span', 'fc-art'), book, page));
+        return;
+      }
+      if (!same || !box.querySelector('.fc-frame')) box.replaceChildren(icon('film'));
       const ctl = (wanted = new AbortController());
-      const put = (th) => {
+      const put = (th: { url?: string } | null | undefined) => {
         if (!th?.url || cur?.page !== page || ctl.signal.aborted) return th;
         const img = make('img', 'fc-frame');
         img.alt = '';
         img.src = th.url;
-        pic.replaceChildren(img);
+        box.replaceChildren(img);
         return th;
       };
       Promise.resolve(ctx.frames?.cached?.(book, page))
@@ -197,8 +250,8 @@ export function install(ctx) {
         });
     }
     // 放在格子旁边，不挡住它：右侧放得下放右侧，否则左侧，再否则下方、上方；夹在窗口内。返回是否放得下（不挡住它、不超出窗口）。
-    function place() {
-      if (!cur) return false;
+    function place(): boolean {
+      if (!cur || !card) return false;
       const r = cur.el.getBoundingClientRect(),
         W = window.innerWidth,
         H = window.innerHeight;
@@ -210,8 +263,8 @@ export function install(ctx) {
         h = card.offsetHeight,
         midY = r.top + r.height / 2 - h / 2,
         midX = r.left + r.width / 2 - w / 2;
-      let x,
-        y,
+      let x: number,
+        y: number,
         fits = w + 2 * EDGE <= W && h + 2 * EDGE <= H;
       if (r.right + GAP + w <= W - EDGE) [x, y] = [r.right + GAP, midY];
       else if (r.left - GAP - w >= EDGE) [x, y] = [r.left - GAP - w, midY];
@@ -225,10 +278,14 @@ export function install(ctx) {
       return fits;
     }
     // 委托：容器里的元素由 resolve 认出；离开容器即收起。ready 为假（面板还在淡入）时不弹，就绪时补弹指针 / 焦点所在的那一项。
-    function attach(box, resolve, { ready = null } = {}) {
-      let over = null, // 指针所在的元素（离开 box 时清空）
-        inside = null; // 焦点所在的元素（焦点移出 box 时清空）
-      const pick = (target) => {
+    function attach(
+      box: HTMLElement,
+      resolve: (target: Element) => FileCardResolved | null,
+      { ready = null }: FileCardAttachOptions = {},
+    ): FileCardAttachHandle {
+      let over: Element | null = null, // 指针所在的元素（离开 box 时清空）
+        inside: Element | null = null; // 焦点所在的元素（焦点移出 box 时清空）
+      const pick = (target: EventTarget | null) => {
         if (ready && !ready()) {
           if (cur?.box === box) hide();
           return;
@@ -244,7 +301,7 @@ export function install(ctx) {
       };
       box.addEventListener('pointerover', (e) => {
         if (e.pointerType === 'touch') return;
-        over = e.target;
+        over = e.target instanceof Element ? e.target : null;
         pick(over);
       });
       box.addEventListener('pointerleave', () => {
@@ -252,20 +309,20 @@ export function install(ctx) {
         if (cur?.box === box) hide();
       });
       box.addEventListener('focusin', (e) => {
-        inside = e.target;
+        inside = e.target instanceof Element ? e.target : null;
         pick(inside);
       });
       box.addEventListener('focusout', (e) => {
-        if (box.contains(e.relatedTarget)) return;
+        if (e.relatedTarget instanceof Node && box.contains(e.relatedTarget)) return;
         inside = null;
         if (cur?.box === box) hide();
       });
       // 面板（box 或它的祖先）的进场动画、过渡结束即复查。
       if (ready) {
-        const settle = (e) => {
+        const settle = (e: Event) => {
           if ((over || inside) && e.target instanceof Element && e.target.contains(box)) recheck();
         };
-        for (const type of ['animationend', 'transitionend']) document.addEventListener(type, settle, true);
+        for (const type of ['animationend', 'transitionend'] as const) document.addEventListener(type, settle, true);
       }
       return { recheck };
     }
@@ -284,7 +341,7 @@ export function install(ctx) {
     );
     addEventListener('blur', hide);
     addEventListener('resize', hide);
-    const it = {
+    const it: LiveCard = {
       attach,
       show: (el, info) => show(el, info),
       hide,
@@ -299,7 +356,7 @@ export function install(ctx) {
       },
       marks(book) {
         if (cur?.book === book) {
-          const l = parts?.bar.querySelector('.mv-marks');
+          const l = parts ? $<MarksLayerElement>('.mv-marks', parts.bar) : null;
           if (l) l._sig = null;
           render(true);
         }
@@ -318,7 +375,7 @@ export function install(ctx) {
     for (const it of live) it.thumbs(keys);
   });
   const main = instance();
-  let withThumb = null;
+  let withThumb: LiveCard | null = null;
   ctx.fileCard = {
     attach: main.attach,
     show: main.show,
