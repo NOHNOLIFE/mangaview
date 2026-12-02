@@ -4,7 +4,6 @@ import { natural } from './core/model.ts';
 import { initStorage, thumbs } from './core/store.ts';
 import { createWebPlatform, createFsaProvider } from './platform/web/index.ts';
 import { installSources } from './core/provider.ts';
-import { source } from './core/sources.ts';
 import { t, fmt, title, lang } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
 import type { Ctx } from './types/ctx.ts';
@@ -131,7 +130,6 @@ const assembled: Omit<Ctx, Installed> = {
   view,
   main,
   shelf,
-  source,
   resolver,
   actions,
   // ---- 书的状态（core/status.ts）

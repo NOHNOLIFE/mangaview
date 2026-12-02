@@ -1,5 +1,5 @@
 // 数据源与资源读取的契约：SourceProvider（扫描、列目录、探测、读取）与 ResourceResolver（页 → 媒体 / 图片 / 文本资源）。只放类型，零运行时代码。
-// 现状：core/sources.ts 的 source(book, page): Promise<File> 是唯一的取文件入口（经 ctx.source 与 view.hooks.file 分发）；扫描在 core/scan.ts，
+// 现状：core/sources.ts 的 source(book, page): Promise<File> 是唯一的取文件入口（原经 ctx.source 与 view.hooks.file 分发，均已迁到 ctx.resolver）；扫描在 core/scan.ts，
 // 句柄限时与失效探测在 core/handles.ts，字幕与 .pbf 在 core/sidecars.ts，会话内的 File 在 core/live.ts。目标：这些收进 platform/web/ 的 FsaProvider（P2 C2），
 // core 与上层只依赖本文件的接口。迁移期间保留 ResourceResolver.file（= 现有 source）作过渡包装，P3 各组迁完后删除。
 //
@@ -37,7 +37,7 @@ export interface SourceError extends Error {
 /** 读取一个资源时的公共信息（不读内容即可得到）。 */
 export interface ResourceInfo {
   readonly name: string;
-  /** `${lastModified}:${size}`（现状 reader/thumbs.ts fileStamp）：文件变了即不同，缩略图、播放失败记号（page.bad / vfail）据此作废。 */
+  /** `${lastModified}:${size}`（原 reader/thumbs.ts fileStamp，已并入 core/resource.ts stampOf）：文件变了即不同，缩略图、播放失败记号（page.bad / vfail）据此作废。 */
   readonly stamp: string;
   readonly size?: number;
   readonly lastModified?: EpochMs;
@@ -116,7 +116,7 @@ export interface ResourceReader {
 export interface ResourceResolver extends ResourceReader {
   /**
    * 过渡包装 = 现有 source(book, page)：返回 File（Web 下的磁盘支撑 File）。给尚未迁到 openMedia / openImage / openText 的上层使用
-   * （ctx.source、view.hooks.file、shelf/covercache、marks/snap、reader/frames 等，见接线图）。P3 各组迁完后删除。
+   * （reader / media / marks / shelf 封面已迁到 openMedia / openImage / openText；现仅 shelf/pairing 还经 core/sources 的 source 取 File）。P3 各组迁完后删除。
    */
   file(book: Book, page: Page): Promise<File>;
 }

@@ -162,7 +162,6 @@ export function pageThumb(key: string): ReadyPageThumbEntry | null {
   e.url ??= URL.createObjectURL(e.blob);
   return e as ReadyPageThumbEntry;
 }
-export const fileStamp = (file: { lastModified: number; size: number }): string => file.lastModified + ':' + file.size;
 export const hasPageThumb = (key: string): boolean => pages.has(key);
 export const pageStale = (e: PageThumbEntry): boolean => e.epoch !== epoch;
 export function pageChecked(e: PageThumbEntry): void {

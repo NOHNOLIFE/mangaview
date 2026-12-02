@@ -10,7 +10,7 @@ import type {
   TextResource,
 } from '../types/provider.ts';
 
-/** `${lastModified}:${size}`：文件变了即不同（缩略图、播放失败记号据此作废；同 reader/thumbs.ts fileStamp）。 */
+/** `${lastModified}:${size}`：文件变了即不同（缩略图、播放失败记号据此作废；原 reader/thumbs.ts fileStamp，已并入这里）。 */
 export const stampOf = (file: Pick<File, 'lastModified' | 'size'>): string => file.lastModified + ':' + file.size;
 
 function infoOf(file: File): ResourceInfo {
