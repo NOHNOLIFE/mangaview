@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 媒体画面的同一套交互：页内视频（含全屏）、音频卡片与播放器面板的内容区都经这里的登记（ctx.media.surface）接入，表现与逻辑相同：
 // - 单击（没有拖动）= 播放 / 暂停这块画面的播放器；
 // - 按住横向拖动 = 快进 / 快退：经全局拖动滚动（ui/dragscroll.ts sideways）接入，方向判定与换算见 core/scrub.ts，
@@ -28,6 +27,8 @@
 // （不是当前曲目时，字幕文字上也一样），控件（壳）上不动作；带 data-nodrag 的元素、播不了的不接手；
 // 竖向拖动滚动正文，全屏的视频除外（什么也不做，不滚动背后的正文）；提示在阅读区（全屏时在全屏的播放器里）。
 // 播放器面板的登记在 deckview.ts：当前曲目，整个内容区（按钮除外），竖向拖动不滚动，提示在面板自己的浮层里。
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaHud, MediaPlayer, MediaState, MediaSurfaceOptions } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { clock } from '../core/model.ts';
 import { offset } from '../core/scrub.ts';
@@ -54,17 +55,36 @@ extend({
   ],
 });
 
-export function install(ctx, S) {
+interface ResolvedSurfaceOptions {
+  player(el: Element): MediaPlayer | null;
+  seek(e: PointerEvent, p: MediaPlayer): boolean;
+  play(el: Element, p: MediaPlayer): boolean;
+  width(p: MediaPlayer): Element;
+  scroll(p: MediaPlayer): boolean;
+  hud(p: MediaPlayer): MediaHud;
+  press(p: MediaPlayer): void;
+  tap?: boolean;
+}
+interface SidewaysSession {
+  el: Element;
+  fixed: boolean;
+  move(dx: number, dy?: number): void;
+  end(): void;
+  cancel(): void;
+}
+
+export function install(ctx: Ctx, S: MediaState): void {
   const { api } = S,
     { t } = ctx;
-  const areas = new Map(); // 根元素 → 参数
-  const elOf = (t) => (t instanceof Element ? t : (t?.parentElement ?? null));
-  const areaOf = (t) => {
-    for (let el = t; el; el = el.parentElement) if (areas.has(el)) return el;
+  const areas = new Map<Element, ResolvedSurfaceOptions>(); // 根元素 → 参数
+  const elOf = (t: EventTarget | null | undefined): Element | null =>
+    t instanceof Element ? t : t instanceof Node ? t.parentElement : null;
+  const areaOf = (t: Element | null): Element | null => {
+    for (let el: Element | null = t; el; el = el.parentElement) if (areas.has(el)) return el;
     return null;
   };
-  function surface(root, o) {
-    const opts = {
+  function surface(root: Element, o: MediaSurfaceOptions): () => void {
+    const opts: ResolvedSurfaceOptions = {
       seek: () => true,
       play: () => true,
       width: () => root,
@@ -74,20 +94,21 @@ export function install(ctx, S) {
       ...o,
     };
     areas.set(root, opts);
-    const untap = o.tap ? tap(root, (e, down) => click(down.target)) : null;
+    const untap = o.tap ? (tap(root, (_e: MouseEvent, down: PointerEvent) => click(down.target)) as () => void) : null;
     return () => {
       if (areas.get(root) === opts) areas.delete(root);
       untap?.();
     };
   }
   // 当前曲目上、有字幕时被按到的字幕文字（没有为 null）。
-  const cueAt = (el, p) => (p === S.track && ctx.media.subs.cues(p) ? (el.closest('.mv-cue') ?? null) : null);
+  const cueAt = (el: Element, p: MediaPlayer): Element | null =>
+    p === S.track && ctx.media.subs.cues(p) ? (el.closest('.mv-cue') ?? null) : null;
   // 点击：属于某块画面时按它的规则播放 / 暂停（字幕文字上是打开字幕列表），返回 true。
-  function click(target) {
+  function click(target: EventTarget | null): boolean {
     const el = elOf(target),
       root = areaOf(el);
-    if (!root) return false;
-    const o = areas.get(root),
+    if (!el || !root) return false;
+    const o = areas.get(root)!,
       p = o.player(el);
     if (!p) return false;
     if (p.state === 'failed') return true;
@@ -97,13 +118,13 @@ export function install(ctx, S) {
     return true;
   }
   // 横向定位的会话：p 为当前曲目，el 为捕获指针、按其宽度换算的元素，hud 为提示浮层，fixed 为竖向拖动不滚动。
-  function session(p, el, hud, fixed) {
+  function session(p: MediaPlayer, el: Element, hud: MediaHud, fixed: boolean): SidewaysSession {
     // 在进度条画出来的那条时间轴上拖（keys.ts axisOf：合并进度条时跨文件，到两端即停）。
     const tl = S.axisOf(p),
       L = length(tl),
       u0 = toAxis(tl, p.book, p.page, api.time(p)) ?? 0,
       width = el.getBoundingClientRect().width;
-    let off = null,
+    let off: number | null = null,
       to = u0,
       shown = '';
     return {
@@ -132,13 +153,13 @@ export function install(ctx, S) {
   }
   // 右键横向拖动的会话：方向随位移（cueDir：向左拖下一条、向右拖上一条，拖回另一侧即换方向），松手时按当时的播放位置跳到上一条 / 下一条的开始时间。
   // 当前曲目没有（或关着）字幕时只提示缺少字幕。
-  function cueSession(p, el, hud, fixed) {
+  function cueSession(p: MediaPlayer, el: Element, hud: MediaHud, fixed: boolean): SidewaysSession {
     let dir = 0;
     const cuesOf = () => ctx.media.subs.cues(p) ?? null;
-    const goal = () => {
+    const goal = (): number | null => {
       const cues = cuesOf(),
         i = cues ? cueStep(cues, api.time(p), dir) : -1;
-      return i >= 0 ? cues[i].start : null;
+      return cues && i >= 0 ? cues[i].start : null;
     };
     return {
       el,
@@ -166,16 +187,16 @@ export function install(ctx, S) {
     };
   }
   sideways({
-    grab(e) {
+    grab(e: PointerEvent): SidewaysSession | null {
       const t = elOf(e.target),
         root = areaOf(t);
-      if (!root) return null;
-      const o = areas.get(root),
+      if (!t || !root) return null;
+      const o = areas.get(root)!,
         p = o.player(t);
       if (!p || p.state === 'failed' || !o.seek(e, p)) return null;
       const el = o.width(p),
         fixed = !o.scroll(p),
-        idle = { el, fixed, move() {}, end() {}, cancel() {} };
+        idle: SidewaysSession = { el, fixed, move() {}, end() {}, cancel() {} };
       // 右键：当前曲目上跳字幕；其他媒体上横向拖动什么也不做（不弹右键菜单的动作），竖向本来就不滚动。
       if (e.button === 2) return p === S.track ? cueSession(p, el, o.hud(p), fixed) : idle;
       // 左键：不是当前曲目（或时长未知）时横向拖动什么也不做。
@@ -185,11 +206,12 @@ export function install(ctx, S) {
   });
 
   // ---- 正文里的媒体页
-  const inside = (r, e) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  const inside = (r: DOMRect, e: PointerEvent): boolean =>
+    e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
   surface(ctx.main, {
     player: (t) => S.playerOf(t.closest('.page.media')),
     seek: (e, p) =>
-      !e.target.closest('[data-nodrag]') && (p.kind !== 'audio' || inside(p.subs.getBoundingClientRect(), e)),
+      !elOf(e.target)?.closest('[data-nodrag]') && (p.kind !== 'audio' || inside(p.subs.getBoundingClientRect(), e)),
     play: (t) => !t.closest('.mv-shell'),
     width: (p) => p.node,
     scroll: (p) => S.full !== p,

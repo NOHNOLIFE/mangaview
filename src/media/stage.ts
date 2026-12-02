@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 后台播放的停放与当前曲目的画面的显示位置（ctx.media.stage）。当前曲目的选择在 track.ts，阅读焦点在 readfocus.ts。
 // - 后台播放：当前曲目的播放器脱离正文的虚拟列表存活。正文回收它所在的页时（view.ts release → letGo）不释放，而是把页的内容收进一个
 //   不在文档里的节点（unhost），媒体元素移到主文档里隐藏的停放处（#mv-park），继续播放、保持源；该页再出现在正文里时（hooks.media → host）
@@ -18,29 +17,36 @@
 //   只有视频全屏（{page: true}）时在页内显示。
 // - 视频全屏期间（S.full，fullscreen.ts）当前曲目不在正文里时（别的书里、没滚到的），lift(p) 把它的页节点临时挂到阅读区里
 //   （铺满窗口显示），unlift(p) 取下（媒体元素先回停放处）；该页回到正文时 host 一并接手。playerOf(页节点) 找节点对应的播放器（含这种情况）。
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaPlayer, MediaState, PageNode, StageWhere } from './types.ts';
 import { artBook } from './art.ts';
 
-export function install(ctx, S) {
+interface MoveBeforeNode extends Node {
+  moveBefore?(child: Node, before: Node | null): void;
+}
+
+export function install(ctx: Ctx, S: MediaState): void {
   const { main, make } = ctx,
     { players } = S;
   const park = make('div');
   park.id = 'mv-park';
   park.setAttribute('aria-hidden', 'true');
   document.body.append(park);
-  const stage = { where: 'page', out: null };
-  const hosted = (p) => !!p && players.get(p.node) === p;
-  const changed = () => ctx.emit('media', 'display');
+  const stage: { where: StageWhere; out: HTMLElement | null } = { where: 'page', out: null };
+  const hosted = (p: MediaPlayer | null | undefined): boolean => !!p && players.get(p.node) === p;
+  const changed = (): void => ctx.emit('media', 'display');
   // 换当前曲目 p 时画面放哪里：登记着容器（播放器模式）就在容器里，page 为 true（全屏）时在页内。
-  function choose(p, page) {
+  function choose(_p: MediaPlayer | null, page: boolean): void {
     stage.where = !page && !S.full && stage.out ? 'out' : 'page';
   }
 
   // ---- 搬动：两头都在文档里时用 moveBefore（不重新加载、不中断），否则 insertBefore（同一任务内移回文档的媒体不会被暂停）。
-  function move(child, parent, before = null) {
+  function move(child: Node, parent: Node, before: Node | null = null): void {
     if (child.parentNode === parent && child.nextSibling === before) return;
-    if (parent.moveBefore && child.isConnected && parent.isConnected)
+    const mb = (parent as MoveBeforeNode).moveBefore;
+    if (mb && child.isConnected && parent.isConnected)
       try {
-        parent.moveBefore(child, before);
+        mb.call(parent, child, before);
         return;
       } catch {
         // 退回普通插入
@@ -48,17 +54,17 @@ export function install(ctx, S) {
     parent.insertBefore(child, before);
   }
   // 页内的原位置：视频的画面、字幕层在页节点里大播放键之前；音频的字幕区在卡片里壳之前，媒体元素在大播放键之前。
-  function home(p, withEl) {
+  function home(p: MediaPlayer, withEl: boolean): void {
     if (p.kind === 'video') {
       move(p.subs, p.node, p.big);
       if (withEl) move(p.el, p.node, p.subs);
     } else {
-      move(p.subs, p.card, p.shell);
+      if (p.card) move(p.subs, p.card, p.shell);
       if (withEl) move(p.el, p.node, p.big);
     }
   }
   // 按状态放好媒体元素与字幕容器：外部容器里（当前曲目且 where 为 'out'）、页里（在正文里）、停放处（不在正文里，字幕容器留在页的内容里）。
-  function seat(p) {
+  function seat(p: MediaPlayer): void {
     const out = p === S.track && stage.where === 'out' && stage.out;
     if (out) {
       const scr = (p.screen ??= make('div', 'mv-screen ' + p.kind));
@@ -77,7 +83,7 @@ export function install(ctx, S) {
     p.screen?.remove();
   }
   // 停放中的播放器回到正文的页节点 node：页的内容、类名一起搬过去，媒体元素放回原处（或留在外部容器里）。
-  function host(p, node) {
+  function host(p: MediaPlayer, node: PageNode): void {
     const old = p.node;
     for (const c of old.classList) if (c !== 'mv-focus') node.classList.add(c);
     node.replaceChildren(...old.childNodes);
@@ -93,10 +99,10 @@ export function install(ctx, S) {
     S.render(p);
   }
   // 正文回收当前曲目的页：媒体元素先移到停放处（仍在文档里，不中断），页的内容收进不在文档里的节点。
-  function unhost(p) {
+  function unhost(p: MediaPlayer): void {
     if (S.full === p) S.leaveFull();
     const node = p.node,
-      keep = make('div');
+      keep: PageNode = make('div');
     for (const c of node.classList) if (c !== 'mv-focus') keep.classList.add(c);
     players.delete(node);
     p.node = keep;
@@ -105,12 +111,12 @@ export function install(ctx, S) {
     keep.append(...node.childNodes);
   }
   // 正文回收一页（view.ts release 经 node._dispose）：当前曲目停放，其余释放。
-  function letGo(p) {
+  function letGo(p: MediaPlayer): void {
     if (p === S.track && p.state !== 'failed') unhost(p);
     else S.dispose(p);
   }
   // 释放播放器时：移除停放处、外部容器里的媒体元素与 .mv-screen。
-  function unpark(p) {
+  function unpark(p: MediaPlayer): void {
     if (p.el.parentNode === park) p.el.remove();
     p.screen?.remove();
   }
@@ -139,20 +145,21 @@ export function install(ctx, S) {
   };
 
   // ---- 全屏的当前曲目不在正文里：页节点临时挂到阅读区里（铺满窗口），取下时媒体元素先回停放处（同一任务内，不中断）。
-  function lift(p) {
+  function lift(p: MediaPlayer | null): void {
     if (!p || hosted(p) || p.lifted) return;
     p.lifted = true;
     main.append(p.node);
     seat(p);
   }
-  function unlift(p) {
+  function unlift(p: MediaPlayer | null): void {
     if (!p?.lifted) return;
     p.lifted = false;
     seat(p);
     p.node.remove();
   }
   // 页节点对应的播放器：正文里的，或临时挂在阅读区里的当前曲目。
-  const playerOf = (node) => (node && (players.get(node) ?? (S.track?.node === node ? S.track : null))) || null;
+  const playerOf = (node: Element | null | undefined): MediaPlayer | null =>
+    (node && (players.get(node) ?? (S.track?.node === node ? S.track : null))) || null;
   Object.assign(S, {
     hosted,
     host,

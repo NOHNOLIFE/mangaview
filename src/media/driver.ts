@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 媒体与总控（reader/transport.ts 的 ctx.transport）、文件栏、总控栏的衔接：
 // - 后台播放（press，用于点击画面 / 卡片、它自己的播放键、文件栏的播放键、空格）：只播放 / 暂停这个文件，不滚动、不跳转，不启动自动滚动；
 //   在阅读区点击的（from 'page'）同时落焦到它（readfocus.ts land，播不了的也落焦）；
@@ -16,26 +15,39 @@
 //   都不是时在本书里按页序滑到上一个 / 下一个媒体居中、落焦（ctx.motion，两端相接，被折叠的跳过），不播放、不选中。
 // - 播放速率 ctx.transport.playRate 作用于所有媒体元素（含之后加载的），变速不变调（preservesPitch 保持默认）。
 // - 总控栏、文件栏经 ctx.media 读写音量，读当前文件（target）；变化时派发 ctx.emit('media', 字段名)。
+import type { Book, Page, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaHud, MediaPlayer, MediaRunApi, MediaState, PlayOrigin, PressFrom, ReaderViewLike } from './types.ts';
 import { avOf, pageKind } from '../core/model.ts';
 import { turnTo } from '../core/engine.ts';
 import { stepIn } from '../core/sections.ts';
 import { clipOf } from '../core/timeline.ts';
 
-export function install(ctx, S) {
+interface QueuedPlay {
+  page: Page;
+  time: Seconds;
+  play: boolean;
+  hop: boolean;
+  by?: PlayOrigin;
+  fresh?: boolean;
+}
+
+export function install(ctx: Ctx, S: MediaState): void {
   const { main } = ctx,
     { players } = S;
+  const viewOf = (): ReaderViewLike => ctx.view as unknown as ReaderViewLike;
   // 从头开始的时间：带时间范围的页是范围的起点（秒），否则 0。
-  const head = (page) => clipOf(page)?.a ?? 0;
+  const head = (page: Page): Seconds => clipOf(page)?.a ?? 0;
   // ---- 播完后的去向与待接手的播放请求
   // 一个媒体播完（或播不了而跳过）之后（finished）看是谁开始播放它（p.by）：自动滚动的（'scroll'）交给自动滚动（ctx.engine.ended，reader/engine.ts：
   // 三种模式都按它的步进与循环接着走，窗口在后台时也照样接续）；后台播放的（'user'）按播放列表接续（queue.ts S.proceed），不滚动、不跳转。
   // 自动播放（'auto'）开始的视频播完同样按播放列表接续（只是开始的方式不同：之后与手动开始的视频、音频一样接续、跟随）；W / S（'walk'）开始的播完即停。
   // 待接手的播放请求（queued：自动滚动要播放的页 {page,time,play,hop,by,fresh}，该页的播放器出现在视窗里时由 claim 接手）；切书时清掉。
-  let queued = null,
-    lastFinish = null;
+  let queued: QueuedPlay | null = null,
+    lastFinish: { p: MediaPlayer; at: number } | null = null;
   // 候选媒体（上一个 / 下一个媒体用）：当前书里能播放的媒体（S.playable），按当前页序。
-  const candidates = (book) => avOf(book).filter((i) => S.playable(book.pages[i]));
-  function finished(p) {
+  const candidates = (book: Book): number[] => avOf(book).filter((i) => S.playable(book.pages[i]));
+  function finished(p: MediaPlayer): void {
     const now = performance.now();
     if (lastFinish?.p === p && now - lastFinish.at < 800) return;
     lastFinish = { p, at: now }; // 范围末尾播完与 ended 可能先后到达
@@ -44,7 +56,7 @@ export function install(ctx, S) {
   }
   // 要播放的页的播放器在视窗里时接手：成为当前曲目，定位到指定时间，play 为真则播放，否则只挂上源停在该画面。
   // fresh：后台播放（by 'user'）不在播放列表里时替换列表（queue.ts）。
-  function claim(p) {
+  function claim(p: MediaPlayer): void {
     if (!queued || queued.page !== p.page || p.book !== ctx.current) return;
     const q = queued;
     queued = null;
@@ -66,20 +78,20 @@ export function install(ctx, S) {
     queued = null;
   });
   // 用户重新开始播放这个媒体：之前那次播完不再算重复（短文件刚播完又被点开，0.8 秒内播完的也要接续）。
-  const fresh = (p) => {
+  const fresh = (p: MediaPlayer): void => {
     if (lastFinish?.p === p) lastFinish = null;
   };
 
-  const on = (p) => (p.state === 'ready' && !p.el.paused) || p.wantPlay;
-  const playerOf = (el) => S.playerOf(el?.closest?.('.page'));
-  const pause = (p) => {
+  const on = (p: MediaPlayer): boolean => (p.state === 'ready' && !p.el.paused) || p.wantPlay;
+  const playerOf = (el: Element | null | undefined): MediaPlayer | null => S.playerOf(el?.closest?.('.page') ?? null);
+  const pause = (p: MediaPlayer): void => {
     if (p.wantPlay) p.wantPlay = false;
     else if (p.state === 'ready' && !p.el.paused) p.el.pause();
     p.userPaused = true;
   };
 
   // 停止自动滚动：暂停它正在播放和等着播放的媒体（算作手动暂停）；后台播放的不动。
-  function pauseScroll() {
+  function pauseScroll(): void {
     if (queued?.play && queued.by === 'scroll') queued = null;
     for (const p of S.all()) if (p.by === 'scroll' && on(p)) pause(p);
   }
@@ -87,9 +99,9 @@ export function install(ctx, S) {
   S.changed = () => later();
 
   // ---- 后台播放：单个媒体自己的播放键、点击画面、文件栏的播放键、空格。from：'page' 在阅读区点击，'bar' 文件栏的播放键、空格。
-  function press(p, from = 'bar') {
+  function press(p: MediaPlayer, from: PressFrom = 'bar'): void {
     if (from === 'page' && p.book === ctx.current && S.hosted(p)) {
-      const i = p.book.pages.indexOf(p.page);
+      const i = (p.book.pages as Page[]).indexOf(p.page);
       if (i >= 0) S.land(i);
     }
     if (p.state === 'failed') return;
@@ -112,8 +124,9 @@ export function install(ctx, S) {
   }
 
   // ---- 混合模式的驱动器（reader/engine.ts）用：媒体按页（page 对象）指称，只看当前书、正文里的播放器。
-  const playerAt = (page) => [...players.values()].find((p) => p.page === page && p.book === ctx.current);
-  const run = {
+  const playerAt = (page: Page): MediaPlayer | undefined =>
+    [...players.values()].find((p) => p.page === page && p.book === ctx.current);
+  const run: MediaRunApi = {
     // 能否停下来播放：视频、音频，且没有记为播不了。
     playable: (page) => S.playable(page),
     // 开始运行时先播哪一个：阅读焦点是能播放的媒体就是它（在播放的接着播；刚播完的当前曲目除外）；否则为 null（直接滚动）。
@@ -157,8 +170,8 @@ export function install(ctx, S) {
   };
 
   // ---- 当前文件的变化（选中、滚动、切书后）：派发 'current'；marked 是当前媒体（它的时间变化派发 'time'）。
-  let marked = null,
-    markedPage = null,
+  let marked: MediaPlayer | null = null,
+    markedPage: Page | null = null,
     frame = 0;
   function mark() {
     const tg = S.target(),
@@ -181,24 +194,25 @@ export function install(ctx, S) {
 
   // ---- 翻屏对齐（reader/nav.ts、keys.ts 的 A / D / ← / → 经 ctx.media.align）：翻 d 屏（step 像素）后有视频进入播放范围时为该视频居中的位置
   // （书坐标，ctx.view.top），否则为 null（照常翻屏）。只在未运行、混合 / 影音模式、自动播放开启时对齐（S.autoplayOn，autoplay.ts）；播不了的视频不算。
-  function align(d, step) {
+  function align(d: number, step: number): number | null {
     const book = ctx.current,
-      starts = ctx.view.panes?.[0]?.starts ?? [];
+      view = viewOf(),
+      starts = view.panes?.[0]?.starts ?? [];
     if (!book || !S.autoplayOn() || ctx.transport.running || starts.length !== book.pages.length + 1) return null;
-    const videos = [];
+    const videos: Array<{ mid: number }> = [];
     book.pages.forEach((pg, i) => {
       if (pageKind(pg) === 'video' && S.playable(pg)) videos.push({ mid: (starts[i] + starts[i + 1]) / 2 });
     });
     if (!videos.length) return null;
-    const top = ctx.view.top,
-      max = ctx.view.max,
+    const top = view.top,
+      max = view.max,
       to = turnTo({ top, d, step, viewH: main.clientHeight, max, videos });
     return Math.abs(to - Math.min(max, Math.max(0, top + d * step))) < 0.5 ? null : to;
   }
 
   // ---- 播放速率
-  const rate = () => ctx.transport.playRate;
-  function applyRate(p) {
+  const rate = (): number => ctx.transport.playRate;
+  function applyRate(p: MediaPlayer): void {
     p.el.defaultPlaybackRate = rate();
     p.el.playbackRate = rate();
   }
@@ -224,16 +238,19 @@ export function install(ctx, S) {
 
   // ---- 上一个 / 下一个媒体
   // 本书里按页序的目标页序号（两端相接；没有别的媒体时为 null）：从当前媒体或阅读焦点所在的页算起。
-  function target(d) {
+  function target(d: number): number | null {
     const book = ctx.current;
     if (!book) return null;
     const list = candidates(book).filter((i) => !ctx.fold.hidden(i)), // 被折叠的跳过
       p = S.current(),
-      cur = p && p.book === book ? book.pages.indexOf(p.page) : (S.focusFile()?.i ?? ctx.view.position()?.i ?? 0); // 滑动中是正在滑向的那一页
+      cur =
+        p && p.book === book
+          ? (book.pages as Page[]).indexOf(p.page)
+          : (S.focusFile()?.i ?? viewOf().position()?.i ?? 0); // 滑动中是正在滑向的那一页
     return stepIn(list, cur, d);
   }
-  const queueMode = () => !ctx.transport.running && !!S.track;
-  function step(d) {
+  const queueMode = (): boolean => !ctx.transport.running && !!S.track;
+  function step(d: number): void {
     if (queueMode()) return ctx.media.queue.step(d);
     const book = ctx.current,
       i = target(d);
@@ -246,15 +263,15 @@ export function install(ctx, S) {
   // ---- 总控栏读写的接口（ctx.media 由 media.ts 建立；按属性描述符并入，保留取值函数）
   const bar = {
     // 后台播放 / 暂停：x 为播放器（文件栏传 target().player）或正文里媒体页内的元素。
-    press: (x, from = 'bar') => {
-      const p = x?.el instanceof HTMLMediaElement ? x : playerOf(x);
+    press: (x: MediaPlayer | Element | null | undefined, from: PressFrom = 'bar'): void => {
+      const p = x && 'el' in x && x.el instanceof HTMLMediaElement ? x : playerOf(x instanceof Element ? x : null);
       if (p) press(p, from);
     },
     // 当前文件（文件栏）：{book, page, i, kind, player}，见 track.ts target。
     target: () => S.target(),
     // 视频全屏（文件栏的全屏按钮）：再按一次退出；isFull(p) 是否正在全屏。
-    fullscreen: (p) => S.fullscreen(p),
-    isFull: (p) => !!p && S.full === p,
+    fullscreen: (p: MediaPlayer) => S.fullscreen(p),
+    isFull: (p: MediaPlayer | null | undefined) => !!p && S.full === p,
     get volume() {
       return S.volume;
     },
@@ -262,12 +279,12 @@ export function install(ctx, S) {
       return S.muted;
     },
     // hud：提示浮层（hud.ts 的实例，播放器面板的按键传入），省略时不显示提示。
-    setVolume: (v, hud = null) => S.setVolume(v, hud),
-    setMuted: (b) => S.setMuted(b),
+    setVolume: (v: unknown, hud: MediaHud | boolean | null = null) => S.setVolume(v, hud),
+    setMuted: (b: boolean) => S.setMuted(b),
     volIcon: () => S.volIcon(),
     step,
-    canStep: (d) => (queueMode() ? ctx.media.queue.canStep(d) : target(d) != null),
-    hasMedia: (book) => !!book && avOf(book).length > 0,
+    canStep: (d: number) => (queueMode() ? ctx.media.queue.canStep(d) : target(d) != null),
+    hasMedia: (book: Book | null | undefined) => !!book && avOf(book).length > 0,
     // 有没有当前曲目（总控栏右区的禁用规则用）。
     hasTrack: () => !!S.track,
     run,

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 视频、音频：正文里的播放器（原生 <video> / <audio> 负责播放，外面套一层自绘的壳）、当前曲目与后台播放、播放列表、自动播放、统一音量和媒体按键。
 // - 页的类型按扩展名判断（model.ts kindOf）；排版见 model.ts offsets（视频按帧比例、高于视窗时封顶到一屏，音频是固定高度的横条）。
 // - 正文里的媒体页由 view.ts 的 hooks.media 交给这里：与视窗相交的媒体挂上源（对象 URL，浏览器按需读取，不整体读进内存），
@@ -34,6 +33,17 @@
 // stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
 // queue 播放列表；follow 跟随（播放列表换曲目时正文跟到新曲目）与定位；subtitles 外挂字幕。
 // 进度条上的书签标记在 marks.ts（由 bookmarks.ts 安装，建好 ctx.player 后经 ctx.marks.attachPlayer 登记）。
+import type { Book, MediaKind, Page, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type {
+  MediaApi,
+  MediaPlayer,
+  MediaState,
+  PageNode,
+  PlayerApiCore,
+  PlayerControl,
+  PlayerDecorator,
+} from './types.ts';
 import { isAvPage, pageKind, shownName, stem } from '../core/model.ts';
 import { midName } from '../ui/names.ts';
 import { mediaTile } from './art.ts';
@@ -57,7 +67,7 @@ import { install as queue } from './queue.ts';
 import { install as subtitles } from './subtitles.ts';
 import { install as follow } from './follow.ts';
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   // S：子模块之间共享的状态与函数。状态：players 正文里的媒体页节点 → 播放器（不含停放中的当前曲目；全部播放器用 S.all()）、
   // times 会话内的播放位置、controls / decorators 登记的按钮与装饰、failedPages 打不开的页、
   // track 当前曲目（track.ts）、api 播放器对外的操作；
@@ -74,15 +84,15 @@ export function install(ctx) {
   //   queue.ts：proceed ensure routeItems playItem；merge.ts：onDuration mergeNext takeWarm；marks.ts（书签模块安装）：drawPlayer drawBar attachPlayer。
   // 播放器对象 p 的全部字段在 shell.ts build() 里一次声明（含 by、hop 等的含义）。
   const S = {
-    players: new Map(), // 正文里的媒体页节点 → 播放器
-    times: new WeakMap(), // 本次会话里各媒体的播放位置（页对象 → 秒），卸载源之后回来从这里继续
-    controls: [],
-    decorators: [],
-    failedPages: new WeakSet(), // 本次会话里打不开的页：自动切换时跳过
-    track: null,
-  };
+    players: new Map<Element, MediaPlayer>(), // 正文里的媒体页节点 → 播放器
+    times: new WeakMap<Page, Seconds>(), // 本次会话里各媒体的播放位置（页对象 → 秒），卸载源之后回来从这里继续
+    controls: [] as PlayerControl[],
+    decorators: [] as PlayerDecorator[],
+    failedPages: new WeakSet<Page>(), // 本次会话里打不开的页：自动切换时跳过
+    track: null as MediaPlayer | null,
+  } as unknown as MediaState;
   // 能播放的视频、音频页：是影音类型，没有记为播不了（page.bad），本次会话里也没打不开过。各处判断「能不能停下来播放」都经它。
-  S.playable = (page) => isAvPage(page) && !page.bad && !S.failedPages.has(page);
+  S.playable = (page) => !!page && isAvPage(page) && !page.bad && !S.failedPages.has(page);
   // 全部活着的播放器：正文里的，加上停放中的当前曲目（只有它可以不在正文里）。
   S.all = () => {
     const out = [...players.values()],
@@ -90,11 +100,12 @@ export function install(ctx) {
     if (tr && players.get(tr.node) !== tr) out.push(tr);
     return out;
   };
-  const find = (book, page) => S.all().find((q) => q.book === book && q.page === page) ?? null;
+  const find = (book: Book, page: Page): MediaPlayer | null =>
+    S.all().find((q) => q.book === book && q.page === page) ?? null;
   S.find = find;
   const { players, controls, decorators } = S;
   // 播放器对外的操作（供书签等使用）。
-  const api = {
+  const api: PlayerApiCore = {
     play: (p) => S.start(p),
     pause: (p) => {
       p.userPaused = true;
@@ -119,7 +130,7 @@ export function install(ctx) {
 
   // ---- 正文里的媒体页（view.ts paint 调用）：k 为 0 是正文，1 是缩略图栏；visible 为与视窗相交。
   // 停放中的当前曲目的页回到正文：放回页里（stage.ts host），不重新加载。当前曲目不可见时也不卸载源（后台播放）。
-  ctx.view.hooks.media = (node, book, page, kind, k, visible) => {
+  ctx.view.hooks.media = (node: PageNode, book: Book, page: Page, kind: MediaKind, k: number, visible: boolean) => {
     if (k) {
       if (!node.firstChild) node.append(ctx.mediaTile(page, book));
       return;
@@ -166,7 +177,7 @@ export function install(ctx) {
       const p = find(book, page);
       if (p && p.state !== 'failed') S.seek(p, s);
     },
-  };
+  } as MediaApi;
   keys(ctx, S);
   surface(ctx, S);
   // ---- 播放器的扩展点：登记按钮、画进度条上的标记。
@@ -211,7 +222,7 @@ export function install(ctx) {
   follow(ctx, S);
   subtitles(ctx);
   // 书签增删（本窗口或别的窗口）后重画该书的播放器上的标记；别的窗口保存的播放位置，本窗口还没挂上源的播放器随之跟进。
-  const refreshBook = (book) => {
+  const refreshBook = (book: Book) => {
     for (const p of S.all()) if (p.book === book) S.decorate(p);
   };
   ctx.on('marks', refreshBook);

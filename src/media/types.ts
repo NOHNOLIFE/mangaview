@@ -1,16 +1,151 @@
 // media/ 在 ctx 上的成员契约（切片）：播放器、播放列表、播放器模式、文件详情框。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
-import type { Book, Page, Seconds } from '../types/model.ts';
+import type { Book, MediaKind, Page, PageKind, ReadingAnchor, Seconds } from '../types/model.ts';
+import type { PlayMerge, PlayScope } from '../types/prefs.ts';
 import type { Todo } from '../types/runtime.ts';
 
-/** ctx.media.focus() 的结果：阅读焦点所在的文件。 */
+// ---- 基础形状（与 core/timeline.ts、core/subtitles.ts 结构等价，避免目录切片跨层 import） ----
+export interface MediaFileRef {
+  book: Book;
+  page: Page;
+}
+export interface MediaTimeRange {
+  a: Seconds;
+  b: Seconds;
+}
+export interface MediaTimelineSpan {
+  book?: Book | null;
+  page: Page;
+  a: Seconds;
+  b: Seconds;
+}
+export interface MediaTimeline {
+  readonly spans: readonly MediaTimelineSpan[];
+}
+export interface MergedTimeline extends MediaTimeline {
+  readonly spans: ReadonlyArray<{ book: Book; page: Page; a: Seconds; b: Seconds }>;
+  index: number;
+  count: number;
+}
+export interface MediaCue {
+  start: number;
+  end: number;
+  text: string;
+}
+
+// ---- 播放器与组件 ---------------------------------------------------------------------------------------
+export type PlayerState = 'idle' | 'loading' | 'ready' | 'failed';
+export type PlayOrigin = 'user' | 'scroll' | 'auto' | 'walk';
+export type PressFrom = 'page' | 'bar';
+export type StageWhere = 'page' | 'out';
+export type VolumeIcon = 'volume-x' | 'volume-low' | 'volume';
+export type RunMediaState = 'wait' | 'playing' | 'done' | 'failed' | 'away' | 'paused';
+export type MediaNotifyType = 'play' | 'pause' | 'ended' | 'emptied' | 'time' | 'durationchange' | 'meta';
+
+export interface PageNode extends HTMLElement {
+  _dispose?: () => void;
+}
+export interface MediaHud {
+  el: HTMLDivElement;
+  show(name: string, text: string, ratio?: number | null, ms?: number): void;
+  hide(ms?: number): void;
+}
+export type HudHost = Element | (() => Element);
+
+export interface SeekBarParts {
+  bar: HTMLElement;
+  fill: HTMLElement;
+  knob: HTMLElement;
+  line?: ((p: MediaPlayer) => MediaTimeline | null) | null;
+  jump?: ((span: MediaTimelineSpan, t: Seconds) => void) | null;
+  hold?: Seconds | null;
+  axis?: MediaTimeline | null;
+}
+export interface TimeBox {
+  box: HTMLSpanElement;
+  text: HTMLSpanElement;
+  sync(p: MediaPlayer | null): void;
+  size(d: Seconds | null | undefined): boolean;
+  labels(): void;
+}
+
+export interface PlayerControlState {
+  disabled?: boolean;
+  pressed?: boolean;
+  icon?: string;
+  label?: string;
+}
+export interface PlayerControl {
+  id: string;
+  icon: string;
+  label: string;
+  order?: number;
+  secondary?: boolean;
+  card?: boolean;
+  kinds?: readonly MediaKind[];
+  click?(p: MediaPlayer, api: PlayerApiCore, btn: HTMLButtonElement): void;
+  state?(p: MediaPlayer, api: PlayerApiCore, btn: HTMLButtonElement): PlayerControlState | void;
+}
+export type PlayerDecorator = (p: MediaPlayer) => void;
+
+export interface PlayerApiCore {
+  play(p: MediaPlayer): void;
+  pause(p: MediaPlayer): void;
+  seek(p: MediaPlayer, s: Seconds): void;
+  duration(p: MediaPlayer): Seconds | null;
+  time(p: MediaPlayer): Seconds;
+}
+
+/** 单个媒体页的播放器实例（shell.ts build() 建出）。 */
+export interface MediaPlayer {
+  node: PageNode;
+  book: Book;
+  page: Page;
+  kind: MediaKind;
+  el: HTMLMediaElement;
+  state: PlayerState;
+  url: string | null;
+  stamp: string | null;
+  timer: number;
+  wantPlay: boolean;
+  userPaused: boolean;
+  done: boolean;
+  narrow: boolean | null;
+  extra: Map<PlayerControl, HTMLButtonElement>;
+  by: PlayOrigin | null;
+  visible: boolean;
+  hop: boolean;
+  _line: { d: Seconds | null; a: Seconds | undefined; b: Seconds | undefined; tl: MediaTimeline } | null;
+  posEvery: number;
+  screen: HTMLDivElement | null;
+  lifted: boolean;
+  subs: HTMLDivElement;
+  big: HTMLSpanElement;
+  fail: HTMLDivElement;
+  // 音频卡片独有（视频为 null）：
+  card: HTMLDivElement | null;
+  art: HTMLSpanElement | null;
+  wave: { kick(): void } | null;
+  shell: HTMLDivElement | null;
+  bar: HTMLDivElement | null;
+  fill: HTMLElement | null;
+  knob: HTMLElement | null;
+  timeEl: HTMLSpanElement | null;
+  clockEl: TimeBox | null;
+  play: HTMLButtonElement | null;
+  more: HTMLButtonElement | null;
+  pop: HTMLDivElement | null;
+  moreH: { show(): void; hide(): void; open(): boolean } | null;
+}
+
+/** ctx.media.focus() / ctx.media.target() 的结果：阅读焦点或当前文件。 */
 export interface ReadFocus {
   book: Book;
   page: Page;
   i: number;
-  kind: 'image' | 'video' | 'audio';
-  player: unknown;
+  kind: PageKind;
+  player: MediaPlayer | null;
 }
 /** ctx.player.position(book, page)：不读文件；有播放器用实时值，否则取本次会话记下或已保存的位置。d 未知为 null。 */
 export interface PlayPosition {
@@ -19,53 +154,331 @@ export interface PlayPosition {
   playing: boolean;
 }
 
-/** ctx.media（media/media.ts 与 driver / queue / follow / subtitles / surface / fullscreen 追加的字段）。 */
+/** ctx.media.stage（stage.ts）：当前曲目画面的显示位置。 */
+export interface MediaStage {
+  where(): StageWhere;
+  readonly container: HTMLElement | null;
+  take(container: HTMLElement | null): void;
+  drop(): void;
+  screen(): HTMLDivElement | null;
+}
+/** ctx.media.surface 的登记选项（surface.ts）。 */
+export interface MediaSurfaceOptions {
+  player(el: Element): MediaPlayer | null;
+  seek?(e: PointerEvent, p: MediaPlayer): boolean;
+  play?(el: Element, p: MediaPlayer): boolean;
+  width?(p: MediaPlayer): Element;
+  scroll?(p: MediaPlayer): boolean;
+  hud?(p: MediaPlayer): MediaHud;
+  press?(p: MediaPlayer): void;
+  tap?: boolean;
+}
+/** ctx.media.follow（follow.ts）。 */
+export interface MediaFollowApi {
+  locate(item?: MediaFileRef | null): void;
+  bind(btn: HTMLElement): void;
+}
+/** ctx.media.subs（subtitles.ts）。 */
+export interface MediaSubsApi {
+  cues(p: MediaPlayer): readonly MediaCue[] | null;
+  open(p: MediaPlayer, cue?: Element | null): boolean;
+}
+/** ctx.media.run（driver.ts）：自动滚动与 W / S 用的播放控制。 */
+export interface MediaRunApi {
+  playable(page: Page | null | undefined): boolean;
+  first(): Page | null;
+  play(page: Page, by?: PlayOrigin, fresh?: boolean): void;
+  busy(): boolean;
+  state(page: Page): RunMediaState;
+  pause(): void;
+}
+
+// ---- 播放列表与合并进度条（queue.ts / merge.ts） --------------------------------------------------------
+export type QueueEdge = 'top' | 'bottom';
+export type QueueJoin = 'up' | 'down' | 'both' | null;
+export type QueueMarkKind = 'none' | 'mark';
+export interface QueueItemView {
+  book: Book;
+  page: Page;
+  kind: MediaKind;
+  current: boolean;
+  filtered: boolean;
+  join: QueueJoin;
+  marks: QueueMarkKind;
+}
+export interface QueueTrackInfo {
+  book: Book;
+  page: Page;
+  kind: MediaKind;
+  playing: boolean;
+  by: PlayOrigin;
+}
+export interface MediaQueueApi {
+  items(): QueueItemView[];
+  track(): QueueTrackInfo | null;
+  playing(): boolean;
+  play(item: MediaFileRef | null | undefined, opts?: { time?: Seconds | null }): void;
+  toggle(): void;
+  step(d: number): void;
+  prev(): void;
+  next(): void;
+  canStep(d: number): boolean;
+  remove(item: MediaFileRef | null | undefined): void;
+  addBook(book: Book | null | undefined): number;
+  locate(item?: MediaFileRef | null): void;
+  toEdge(item: MediaFileRef, edge: QueueEdge): boolean;
+  bookToEdge(item: MediaFileRef, edge: QueueEdge): boolean;
+  arrangeBooks(mode: string): Promise<boolean>;
+  arrangeFiles(mode: string): Promise<boolean>;
+  clear(): boolean;
+  readonly scope: PlayScope;
+  readonly types: MediaKind[];
+  readonly marked: boolean;
+  filtering(): boolean;
+  setScope(v: PlayScope): void;
+  setTypes(v: readonly MediaKind[]): void;
+  setMarked(b: boolean): void;
+  favorites: Todo;
+}
+export interface MediaMergeApi {
+  readonly on: boolean;
+  readonly minutes: PlayMerge['minutes'];
+  readonly force: boolean;
+  set(v?: Partial<PlayMerge>): void;
+  timelineOf(track: MediaFileRef | MediaPlayer | null | undefined, t?: Seconds): MergedTimeline | null;
+  seek(span: MediaTimelineSpan | null | undefined, t: Seconds): void;
+  readonly pending: { known: number; total: number } | null;
+  watch(): () => void;
+  prepared(): MediaFileRef | null;
+  join(book: Book, page: Page): QueueJoin;
+}
+
+// ---- media/ 内部共享状态 S 与 reader/view 最小视图形状 --------------------------------------------------
+export interface MediaSelectEvent {
+  type: string;
+  player?: MediaPlayer | null;
+  auto?: boolean;
+  inView?: boolean;
+  full?: boolean;
+}
+export interface ReaderPaneLike {
+  starts?: number[];
+  slots?: Map<number, HTMLElement>;
+}
+/** 本目录从 ctx.view 读取的最小视图形状（reader/types.ts 里这些字段尚用 Todo 占位）。 */
+export interface ReaderViewLike {
+  book: Book | null;
+  single: boolean;
+  panes?: ReaderPaneLike[];
+  base: number;
+  top: number;
+  max: number;
+  folded: { runs: [number, number][] } | null;
+  correctedTop: number;
+  anchor(): ReadingAnchor | null;
+  jump(pos: { i: number; f: number }): void;
+  position(): { i: number; f: number } | null;
+  sized(page: Page, w: number, h: number): void;
+}
+export interface MediaState {
+  // media.ts
+  players: Map<Element, MediaPlayer>;
+  times: WeakMap<Page, Seconds>;
+  controls: PlayerControl[];
+  decorators: PlayerDecorator[];
+  failedPages: WeakSet<Page>;
+  track: MediaPlayer | null;
+  api: PlayerApiCore;
+  playable(page: Page | null | undefined): boolean;
+  all(): MediaPlayer[];
+  find(book: Book, page: Page): MediaPlayer | null;
+  // volume.ts
+  volume: number;
+  muted: boolean;
+  setVolume(v: unknown, hud?: MediaHud | boolean | null): void;
+  setMuted(on: boolean): void;
+  volIcon(): VolumeIcon;
+  // sections.ts
+  clipOf(p: MediaPlayer | null | undefined): MediaTimeRange | null;
+  clipStart(p: MediaPlayer, t: Seconds): Seconds;
+  clipTick(p: MediaPlayer): void;
+  clipAim(p: MediaPlayer, from: Seconds, to: Seconds): Seconds | null;
+  // position.ts
+  savedPos(book: Book | null | undefined, page: Page): Seconds;
+  resume(book: Book | null | undefined, page: Page): Seconds;
+  rest(page: Page, t: Seconds): void;
+  forget(page: Page): void;
+  remember(p: MediaPlayer, t: Seconds): void;
+  // hud.ts
+  hud: MediaHud;
+  makeHud(host: HudHost): MediaHud;
+  // seekbar.ts
+  makeBar(get: () => MediaPlayer | null): SeekBarParts;
+  makeTime(get: () => MediaPlayer | null, cls: string, hud?: MediaHud): TimeBox;
+  paintBar(parts: SeekBarParts, p: MediaPlayer | null, at?: Seconds): string;
+  paintLine(
+    parts: SeekBarParts,
+    tl: MediaTimeline,
+    book: Book | null | undefined,
+    page: Page | null | undefined,
+    t: Seconds,
+  ): string;
+  // shell.ts
+  button(name: string, label: string, action: (e: MouseEvent) => unknown, cls?: string): HTMLButtonElement;
+  build(node: PageNode | null, book: Book, page: Page, kind: MediaKind): MediaPlayer;
+  layoutControls(p: MediaPlayer): void;
+  fitter: ResizeObserver;
+  sizeTime(p: MediaPlayer): void;
+  progress(p: MediaPlayer, at?: Seconds): void;
+  render(p: MediaPlayer): void;
+  decorate(p: MediaPlayer): void;
+  refreshAll(): void;
+  // fullscreen.ts
+  full: MediaPlayer | null;
+  fullscreen(p: MediaPlayer): void;
+  leaveFull(): void;
+  follow(old: MediaPlayer | null, p: MediaPlayer | null): void;
+  // player.ts
+  moveTo(p: MediaPlayer, t: Seconds, opts?: { snap?: boolean }): Seconds;
+  seek(p: MediaPlayer, t: Seconds): void;
+  selfSeek(p: MediaPlayer, t: Seconds): void;
+  events(p: MediaPlayer): void;
+  load(p: MediaPlayer): Promise<void>;
+  unload(p: MediaPlayer): void;
+  dispose(p: MediaPlayer): void;
+  start(p: MediaPlayer): void;
+  // stage.ts
+  stage: MediaStage;
+  hosted(p: MediaPlayer | null | undefined): boolean;
+  host(p: MediaPlayer, node: PageNode): void;
+  lift(p: MediaPlayer | null): void;
+  unlift(p: MediaPlayer | null): void;
+  playerOf(node: Element | null | undefined): MediaPlayer | null;
+  letGo(p: MediaPlayer): void;
+  unpark(p: MediaPlayer): void;
+  seat(p: MediaPlayer): void;
+  chooseStage(p: MediaPlayer | null, page: boolean): void;
+  stageChanged(): void;
+  // track.ts
+  select(p: MediaPlayer | null, type?: string, opts?: { stay?: boolean; page?: boolean }): void;
+  release(p: MediaPlayer): void;
+  after(e: MediaSelectEvent): void;
+  stop(): void;
+  inView(p: MediaPlayer): boolean;
+  target(): ReadFocus | null;
+  current(): MediaPlayer | null;
+  here(): MediaPlayer | null;
+  pick(): MediaPlayer | null;
+  // readfocus.ts
+  focusFile(): ReadFocus | null;
+  land(i: number, to?: number | null): void;
+  focusSoon(): void;
+  // autoplay.ts
+  autoplayOn(): boolean;
+  // keys.ts
+  axisOf(p: MediaPlayer): MediaTimeline;
+  axisGo(tl: MediaTimeline, u: Seconds, p: MediaPlayer): void;
+  hold: {
+    start(p: MediaPlayer | null | undefined, d: number, hud?: MediaHud): boolean;
+    stop(): void;
+  };
+  // driver.ts
+  press(p: MediaPlayer, from?: PressFrom): void;
+  mark(): void;
+  markNow(): void;
+  on(p: MediaPlayer): boolean;
+  pause(p: MediaPlayer): void;
+  changed(): void;
+  notify(p: MediaPlayer, type: MediaNotifyType): void;
+  finished(p: MediaPlayer): void;
+  claim(p: MediaPlayer): void;
+  // follow.ts
+  trail(old: MediaPlayer | null): void;
+  inFront(tr: MediaFileRef): boolean;
+  leftFull(first: MediaPlayer | null): boolean;
+  // queue.ts
+  proceed(p: MediaPlayer): void;
+  ensure(p: MediaPlayer): boolean | void;
+  routeItems(): MediaFileRef[];
+  playItem(book: Book, page: Page, opts?: { time?: Seconds | null; play?: boolean; hop?: boolean }): MediaPlayer | null;
+  // merge.ts
+  onDuration(p?: MediaPlayer): void;
+  mergeNext(p: MediaPlayer): { book: Book; page: Page; time: Seconds; same: boolean } | null;
+  takeWarm(book: Book, page: Page): MediaPlayer | null;
+}
+
+// ---- ctx 切片 -------------------------------------------------------------------------------------------
+/** ctx.media（media/media.ts 与 driver / queue / follow / subtitles / surface / merge 追加的字段）。 */
 export interface MediaApi {
-  current: Todo;
-  here: Todo;
+  // media.ts
+  current(): MediaPlayer | null;
+  here(): MediaPlayer | null;
   /** 当前曲目的播放器（没有为 null）。 */
-  track(): unknown;
-  stage: Todo;
+  track(): MediaPlayer | null;
+  stage: MediaStage;
   focus(): ReadFocus | null;
-  land(i: number, to?: unknown): void;
+  land(i: number, to?: number | null): void;
   /** 别处顺手读到的时长（悬停预览取帧）：页上还没有时记下并保存。 */
   noteDuration(book: Book, page: Page, d: Seconds): void;
-  hud: Todo;
+  hud(host: HudHost): MediaHud;
   goto(book: Book, page: Page, s: Seconds): void;
-  // 以下由 media/ 内别的文件追加
-  queue: Todo;
-  merge: Todo;
-  subs: Todo;
-  surface: Todo;
-  tap: Todo;
-  target: Todo;
-  align: Todo;
-  follow: Todo;
-  run: Todo;
-  fullscreen: Todo;
-  isFull: Todo;
-  step: Todo;
+  // driver.ts
+  press(x: MediaPlayer | Element | null | undefined, from?: PressFrom): void;
+  target(): ReadFocus | null;
+  fullscreen(p: MediaPlayer): void;
+  isFull(p: MediaPlayer | null | undefined): boolean;
+  readonly volume: number;
+  readonly muted: boolean;
+  setVolume(v: unknown, hud?: MediaHud | boolean | null): void;
+  setMuted(b: boolean): void;
+  volIcon(): VolumeIcon;
+  step(d: number): void;
+  canStep(d: number): boolean;
+  hasMedia(book: Book | null | undefined): boolean;
+  hasTrack(): boolean;
+  run: MediaRunApi;
+  align(d: number, step: number): number | null;
+  // queue.ts / merge.ts / subtitles.ts / surface.ts / follow.ts
+  queue: MediaQueueApi;
+  merge: MediaMergeApi;
+  subs: MediaSubsApi;
+  surface(root: Element, opts: MediaSurfaceOptions): () => void;
+  tap(target: EventTarget | null): boolean;
+  follow: MediaFollowApi;
 }
-/** ctx.player（media/media.ts）：播放器的扩展点与读取。 */
+/** ctx.player（media/media.ts 与 marks.ts）：播放器的扩展点与读取。 */
 export interface PlayerApi {
-  add: Todo;
-  controls: Todo;
-  seekBar: Todo;
-  timeBox: Todo;
-  paintBar: Todo;
-  paintLine: Todo;
-  decorate: Todo;
+  add(c: PlayerControl): void;
+  controls(): PlayerControl[];
+  seekBar(get: () => MediaPlayer | null): SeekBarParts;
+  timeBox(get: () => MediaPlayer | null, cls: string, hud?: MediaHud): TimeBox;
+  paintBar(parts: SeekBarParts, p: MediaPlayer | null, at?: Seconds): string;
+  paintLine(
+    parts: SeekBarParts,
+    tl: MediaTimeline,
+    book: Book | null | undefined,
+    page: Page | null | undefined,
+    t: Seconds,
+  ): string;
+  decorate(fn: PlayerDecorator): void;
   refresh(): void;
-  list: Todo;
+  list(): MediaPlayer[];
   position(book: Book, page: Page): PlayPosition;
   /** 播放器的命令与取值接口。 */
-  api: Todo;
+  api: PlayerApiCore;
+  /** 进度条上的书签标记（marks.ts attachPlayer 挂上）。 */
+  drawMarks?: (
+    bar: HTMLElement,
+    p: MediaPlayer | null,
+    tl?: MediaTimeline | null,
+    seek?: ((t: Seconds, file?: MediaFileRef) => void) | null,
+  ) => void;
 }
 /** ctx.deck（media/deck.ts）：播放器模式。 */
 export interface DeckApi {
   readonly on: boolean;
   enter: Todo;
-  exit: Todo;
+  exit(): void;
   entry: Todo;
   look: Todo;
   play: Todo;
@@ -89,9 +502,12 @@ export interface MediaCtx {
   /** 建一个媒体文件的格子（缩略图格，见 guide/tile-ui.md）。book 默认为当前书。 */
   mediaTile(page: Page, book?: Book | null): HTMLElement;
   /** 按住翻页（media/keys.ts）。 */
-  pageHold: { start: Todo; stop: Todo };
+  pageHold: {
+    start(d: number, p?: MediaPlayer | null, hud?: MediaHud): boolean;
+    stop(): void;
+  };
   deck: DeckApi;
   fileCard: FileCardApi;
 }
-// 待 P3（media 组）填充：Todo 占位成员的签名；播放器对象 p（media/player.ts）与队列项的形状；MediaApi 里字段的归属（queue / merge / subs ... 各来自 media/ 内的哪个文件）。
+// 待 P3（media2 组）填充：DeckApi（enter/entry/look/play/mount/frame）、FileCardApi、MediaQueueApi.favorites 的签名。
 // 媒体读取走 ../types/provider.ts 的 MediaResource（只有 url，不读字节）。

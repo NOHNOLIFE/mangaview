@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 自动播放：
 // - 自动播放（偏好 'autoplay'，默认关闭；开关是总控栏控制行里的「自动播放」按钮，reader/controlbar.ts，设置面板里没有这一项）：未在自动滚动、混合 / 影音模式、没有任何媒体在播放（含后台播放的当前曲目）时，
 //   滚动停稳后阅读焦点（readfocus.ts）是视频就播放它（音频不自动开始；播不了的、手动暂停过、播完的在它中线离开视窗之前不再自动播放；
@@ -8,6 +7,8 @@
 //   （driver.ts finished：它不在列表里时列表换成它所在的书；接下去的是普通的后台播放，原曲目在眼前时正文跟过去，follow.ts），W / S 开始的播完即停；
 //   用户手动接管（点它播放 / 暂停，driver.ts press）后按后台播放对待。
 // - 翻屏对齐（driver.ts 的 align，A / D / ← / →）与自动播放共用开关 S.autoplayOn（图片模式、自动播放关闭时都不生效）。
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaPlayer, MediaState } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { autoplayOk } from '../core/control.ts';
 
@@ -29,14 +30,14 @@ extend({
 // 自动播放：滚动停稳 SETTLE 毫秒后才开始。
 const SETTLE = 300;
 
-export function install(ctx, S) {
+export function install(ctx: Ctx, S: MediaState): void {
   const { main, get } = ctx,
     { players } = S;
   let armed = false;
   // 自动播放、W / S 开始、用户尚未接手的当前曲目：离开视窗、切书即取消。
-  const passing = (p) => p?.by === 'auto' || p?.by === 'walk';
+  const passing = (p: MediaPlayer | null): p is MediaPlayer => p?.by === 'auto' || p?.by === 'walk';
   // 由自动播放开始、用户尚未接手的当前曲目离开视窗或切书：暂停并取消。
-  function drop(p) {
+  function drop(p: MediaPlayer): void {
     p.wantPlay = false;
     if (p.state === 'ready' && !p.el.paused) p.el.pause();
   }
@@ -76,7 +77,7 @@ export function install(ctx, S) {
     },
     { passive: true },
   );
-  for (const type of ['keydown', 'pointerdown', 'wheel'])
+  for (const type of ['keydown', 'pointerdown', 'wheel'] as const)
     window.addEventListener(
       type,
       (e) => {

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 外挂字幕的显示：字幕按钮（开关、多个字幕时的选择菜单；登记在 ctx.player.add，card: false：按钮只在文件栏的媒体功能面板底部（media/mediapanel.ts，带
 // data-control="subs"），作用于文件栏显示的那个媒体，菜单按所点的按钮定位；菜单开着时面板与总控栏都不收起）、读取与缓存、随播放时间更新。
 // 没有字幕可显示（没有字幕文件，或字幕关着）的媒体页带 .mv-nosubs：音频卡片的字幕区改为显示音柱（shell.css、wave.ts）。
@@ -12,15 +11,41 @@
 // - 字幕文字可以操作（手势在 surface.ts，只对当前曲目）：单击打开字幕列表（sublist.ts，在字幕所在的窗口里），横向拖动跳到上一条 / 下一条。
 //   为此对外提供 ctx.media.subs：cues(播放器) 它正在用的字幕（没有、关着、还没读到为 null），open(播放器, 字幕元素) 打开字幕列表（打开了返回 true）。
 //   字幕换了、关了、源被卸载时开着的列表随之关闭。
+import type { Book } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaPlayer, PlayerControl } from './types.ts';
 import { withTimeout } from '../core/async.ts';
 import { extend } from '../core/lang.ts';
 import { fileOf, defaultSub } from '../core/model.ts';
 import { subsOf, subFile } from '../core/sidecars.ts';
 import { decodeSubs, parseSubs, cuesAt } from '../core/subtitles.ts';
+import type { Cue } from '../core/subtitles.ts';
 import { upsertByPage } from './position.ts';
 import { sublist } from './sublist.ts';
 import { menuKeys } from '../ui/hoverpop.ts';
 import { say } from '../ui/dom.ts';
+
+interface VideoFrameElement extends HTMLMediaElement {
+  requestVideoFrameCallback?(cb: () => void): number;
+  cancelVideoFrameCallback?(id: number): void;
+}
+type PopoverWithSource = HTMLElement & {
+  showPopover(options?: { source?: HTMLElement }): void;
+};
+interface SubCacheEntry {
+  stamp: string;
+  cues: Cue[];
+}
+interface SubState {
+  box: HTMLDivElement;
+  cue: HTMLDivElement;
+  file: string | null;
+  cues: Cue[] | null;
+  loading: boolean;
+  token: number;
+  frame: number;
+  sig: string;
+}
 
 extend({
   mvSubs: ['Subtitles', '字幕', '字幕', '자막'],
@@ -37,21 +62,21 @@ extend({
 const CACHE = 32,
   READ = 20000;
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const { t, make, icon, get, put } = ctx;
   let on = get('subs') !== false;
-  const cache = new Map(), // 书 id、页名、字幕文件名 → {stamp,cues}，最近用过的在末尾
-    state = new WeakMap(), // 播放器 → {box,cue,file,cues,loading,token,frame,sig}
-    failed = new Set(), // 本次会话已提示过读不到的字幕
+  const cache = new Map<string, SubCacheEntry>(), // 书 id、页名、字幕文件名 → {stamp,cues}，最近用过的在末尾
+    state = new WeakMap<MediaPlayer, SubState>(), // 播放器 → {box,cue,file,cues,loading,token,frame,sig}
+    failed = new Set<string>(), // 本次会话已提示过读不到的字幕
     list = sublist(ctx);
   // ---- 选择：按媒体记住的，其次默认。
-  function chosen(p) {
+  function chosen(p: MediaPlayer): string | null {
     const list = subsOf(p.page);
     if (!list.length) return null;
     const e = p.book.subPick.find((x) => x?.page === p.page.name);
-    return list.includes(e?.f) ? e.f : defaultSub(fileOf(p.page), list);
+    return e && list.includes(e.f) ? e.f : defaultSub(fileOf(p.page), list);
   }
-  function choose(p, file) {
+  function choose(p: MediaPlayer, file: string): void {
     const book = p.book,
       next = upsertByPage(book.subPick, new Set(book.pages.map((x) => x.name)), p.page.name, { f: file });
     if (next) {
@@ -61,7 +86,7 @@ export function install(ctx) {
     for (const q of ctx.player.list()) if (q.book === book && q.page === p.page) show(q);
   }
   // ---- 容器：面板建好的 .mv-subs（shell.ts），字幕模块只往里放一行 .mv-cue。
-  function setup(p) {
+  function setup(p: MediaPlayer): SubState | null {
     let s = state.get(p);
     if (s) return s;
     const box = p.subs;
@@ -92,23 +117,24 @@ export function install(ctx) {
     return s;
   }
   // 逐帧刷新只在有字幕可显示时进行（没有字幕的视频不逐帧回调主线程）；字幕读完后 show 再调用一次。
-  function frames(p) {
+  function frames(p: MediaPlayer): void {
     const s = state.get(p),
-      el = p.el;
+      el = p.el as VideoFrameElement;
     if (!s || !s.cues?.length || !el.requestVideoFrameCallback || s.frame) return;
+    const req = el.requestVideoFrameCallback.bind(el);
     const step = () => {
       s.frame = 0;
       draw(p);
-      if (!el.paused && !el.ended && s.cues?.length) s.frame = el.requestVideoFrameCallback(step);
+      if (!el.paused && !el.ended && s.cues?.length) s.frame = req(step);
     };
-    s.frame = el.requestVideoFrameCallback(step);
+    s.frame = req(step);
   }
-  function stopFrames(p) {
+  function stopFrames(p: MediaPlayer): void {
     const s = state.get(p);
-    if (s?.frame) p.el.cancelVideoFrameCallback?.(s.frame);
+    if (s?.frame) (p.el as VideoFrameElement).cancelVideoFrameCallback?.(s.frame);
     if (s) s.frame = 0;
   }
-  function draw(p) {
+  function draw(p: MediaPlayer): void {
     const s = state.get(p);
     if (!s) return;
     const text =
@@ -121,7 +147,7 @@ export function install(ctx) {
     s.cue.hidden = !text;
   }
   // ---- 读取：每次挂上源后核对一次文件（只取大小和修改时间），缓存里有同样的就不读内容。
-  async function show(p) {
+  async function show(p: MediaPlayer): Promise<void> {
     const s = setup(p);
     if (!s) return;
     p.node.classList.toggle('mv-nosubs', !(on && chosen(p)));
@@ -151,10 +177,14 @@ export function install(ctx) {
       }
       cache.delete(key);
       cache.set(key, hit);
-      while (cache.size > CACHE) cache.delete(cache.keys().next().value);
+      while (cache.size > CACHE) {
+        const first = cache.keys().next().value;
+        if (first === undefined) break;
+        cache.delete(first);
+      }
       if (token !== s.token) return;
       s.cues = hit.cues;
-    } catch (e) {
+    } catch (e: unknown) {
       if (token !== s.token) return;
       const old = cache.get(key); // 暂时读不到（硬盘慢、被占用）：用上次读到的
       s.cues = old?.cues ?? [];
@@ -162,7 +192,8 @@ export function install(ctx) {
         failed.add(key);
         say(t('mvSubsUnreadable'));
       }
-      if (!['NotFoundError', 'NotAllowedError', 'NotReadableError', 'TimeoutError', 'SecurityError'].includes(e?.name))
+      const errName = (e as { name?: string } | null)?.name ?? '';
+      if (!['NotFoundError', 'NotAllowedError', 'NotReadableError', 'TimeoutError', 'SecurityError'].includes(errName))
         console.warn(e);
     } finally {
       if (token === s.token) s.loading = false;
@@ -176,7 +207,7 @@ export function install(ctx) {
     show(p);
   });
   // ---- 字幕上的操作（surface.ts）用：正在用的字幕、打开字幕列表。
-  const using = (p) => {
+  const using = (p: MediaPlayer): Cue[] | null => {
     const s = state.get(p);
     return on && p.state === 'ready' && s?.cues?.length ? s.cues : null;
   };
@@ -195,11 +226,12 @@ export function install(ctx) {
   menu.dataset.nodrag = '';
   document.body.append(menu);
   // owner：菜单为哪个按钮（音频卡片或文件栏上的）打开 {p, b}。
-  let owner = null,
-    downOpen = null;
+  let owner: { p: MediaPlayer; b: HTMLButtonElement } | null = null,
+    downOpen: HTMLButtonElement | null = null;
   menu.addEventListener('toggle', (e) => {
-    owner?.b.setAttribute('aria-expanded', String(e.newState === 'open'));
-    if (e.newState === 'open') menu.querySelector('[aria-checked=true]')?.focus({ preventScroll: true });
+    const isOpen = (e as Event & { newState?: string }).newState === 'open';
+    owner?.b.setAttribute('aria-expanded', String(isOpen));
+    if (isOpen) menu.querySelector<HTMLElement>('[aria-checked=true]')?.focus({ preventScroll: true });
     else owner = null;
   });
   menuKeys(menu, 'button');
@@ -207,14 +239,13 @@ export function install(ctx) {
   document.addEventListener(
     'pointerdown',
     (e) => {
+      const target = e.target instanceof Element ? e.target : null;
       downOpen =
-        menu.matches(':popover-open') && owner && e.target.closest?.('[data-control="subs"]') === owner.b
-          ? owner.b
-          : null;
+        menu.matches(':popover-open') && owner && target?.closest('[data-control="subs"]') === owner.b ? owner.b : null;
     },
     true,
   );
-  function item(label, checked, act) {
+  function item(label: string, checked: boolean, act: () => void): HTMLButtonElement {
     const b = make('button', 'sp-item');
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', String(checked));
@@ -227,7 +258,7 @@ export function install(ctx) {
     };
     return b;
   }
-  function openMenu(p, btn) {
+  function openMenu(p: MediaPlayer, btn: HTMLButtonElement): void {
     const cur = chosen(p);
     owner = { p, b: btn };
     menu.replaceChildren(
@@ -247,30 +278,30 @@ export function install(ctx) {
       bottom: Math.max(4, innerHeight - r.top + 6) + 'px',
     });
     try {
-      menu.showPopover({ source: btn });
+      (menu as PopoverWithSource).showPopover({ source: btn });
     } catch {
       menu.showPopover();
     }
   }
-  function setOn(v) {
+  function setOn(v: boolean): void {
     v = !!v;
     if (v === on) return;
     on = v;
     put('subs', on);
     apply();
   }
-  function apply() {
+  function apply(): void {
     for (const p of ctx.player.list()) show(p);
     ctx.player.refresh();
   }
   ctx.prefs.runtime('subs', true);
-  const control = {
+  const control: PlayerControl = {
     id: 'subs',
     icon: 'subtitles',
     label: 'mvSubs',
     order: 20,
     card: false,
-    click(p, api, b) {
+    click(p, _api, b) {
       const list = subsOf(p.page);
       if (!list.length || !b) return;
       if (list.length === 1) return setOn(!on);
@@ -278,7 +309,7 @@ export function install(ctx) {
       if (downOpen === b) return;
       openMenu(p, b);
     },
-    state(p, api, b) {
+    state(p, _api, b) {
       const n = subsOf(p.page).length;
       if (b && n > 1) b.setAttribute('aria-haspopup', 'menu');
       else b?.removeAttribute('aria-haspopup');
@@ -287,7 +318,7 @@ export function install(ctx) {
   };
   ctx.player.add(control);
   // 刷新、导入后页上的字幕可能有增减，别的窗口可能改了选择：只重新核对受影响的播放器。
-  const again = (book, picked = false) => {
+  const again = (book?: Book, picked = false): void => {
     let any = false;
     for (const p of ctx.player.list()) {
       const s = state.get(p),
