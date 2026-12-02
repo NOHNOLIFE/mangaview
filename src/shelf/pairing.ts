@@ -7,6 +7,7 @@ import type { ScanGroup } from '../types/provider.ts';
 import type { Grade, GradeBook, GradeCand } from '../core/match.ts';
 import { fileOf, isAvPage } from '../core/model.ts';
 import { scan } from '../core/scan.ts';
+import { fileIn } from '../core/handles.ts';
 import { allPages, keyOf, isLoose, down, source } from '../core/sources.ts';
 import { norm, coverName, grade, assign, overlap, digest, isMedia as mediaName } from '../core/match.ts';
 import { idle } from '../core/async.ts';
@@ -16,9 +17,6 @@ import { kindsOf } from './criteria.ts';
 import { linkBatch } from './relink.ts';
 import { slicer, queue, onSweep, wake } from './sweep.ts';
 
-interface FsaDir extends DirRef {
-  getFileHandle(name: string): Promise<FileSystemFileHandle>;
-}
 export interface Candidate extends ScanGroup {
   names: string[];
   hash?: string | null;
@@ -49,8 +47,8 @@ export async function candidates(dir: DirRef, progress?: (n: number) => void): P
   }
   return out;
 }
-export const coverFile = async (c: { dir?: DirRef; names: readonly string[] }): Promise<File> =>
-  (await (c.dir as FsaDir).getFileHandle(coverName(c.names)!)).getFile();
+export const coverFile = (c: { dir?: DirRef; names: readonly string[] }): Promise<File> =>
+  fileIn(c.dir as DirRef, coverName(c.names)!);
 export async function candHash(c: Candidate): Promise<string | null> {
   if (c.hash === undefined)
     try {
@@ -78,7 +76,7 @@ export async function candSizes(c: Candidate): Promise<Map<string, number>> {
     for (const n of c.names)
       if (mediaName(n))
         try {
-          m.set(n, (await (await (c.dir as FsaDir).getFileHandle(n)).getFile()).size);
+          m.set(n, (await fileIn(c.dir as DirRef, n)).size);
         } catch {}
     c.sizes = m;
   }

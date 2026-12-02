@@ -1,8 +1,8 @@
 // 刷新：按源（文件夹）列目录更新书（sync）；全部刷新（refreshAll：启动时的自动检查与手动刷新）；切回窗口时检查当前书。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, ReadingAnchor, Source } from '../types/model.ts';
-import type { DirListing, RefPermission } from '../types/provider.ts';
-import { timed } from '../core/handles.ts';
+import type { DirListing } from '../types/provider.ts';
+import { queryAccess, requestAccess } from '../core/handles.ts';
 import { listDir } from '../core/scan.ts';
 import { applyNames } from '../core/rebind.ts';
 import { settle, down } from '../core/sources.ts';
@@ -19,10 +19,6 @@ import { extend } from '../core/lang.ts';
 
 const curBook = () => current as Book | null;
 
-interface PermissionDir extends DirRef {
-  queryPermission?(desc: { mode: 'read' }): Promise<RefPermission>;
-  requestPermission(desc: { mode: 'read' }): Promise<RefPermission>;
-}
 interface SyncUnit {
   dir: DirRef;
   refs: Array<{ book: Book; source: Source }>;
@@ -87,12 +83,7 @@ async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
   // 合并作品先向当初选的文件夹请求一次授权，其下各卷随之可读，不必逐卷弹窗。
   const cur = curBook();
   if (ask && cur && 'roots' in cur && cur.roots && list.includes(cur))
-    for (const r of cur.roots as PermissionDir[])
-      if (
-        r.queryPermission &&
-        (await timed(r, () => r.queryPermission!({ mode: 'read' })).catch(() => null)) === 'prompt'
-      )
-        await r.requestPermission({ mode: 'read' }).catch(() => {});
+    for (const r of cur.roots) if ((await queryAccess(r)) === 'prompt') await requestAccess(r);
   for (const u of units) u.result = await listDir(u.dir, ask && u.refs.some((r) => r.book === cur));
   const per = new Map<Book, Array<[Source, DirListing]>>();
   for (const u of units)
