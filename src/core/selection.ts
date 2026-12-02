@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 当前曲目（选中媒体）与阅读焦点的规则（纯逻辑）：每个窗口最多一个当前曲目（视频或音频）、一个阅读焦点（当前书里的一页），
 // 两者都与键盘焦点（HTML focus）无关。
 // - 成为当前曲目：点击画面或播放键（press）、开始播放（play，含自动滚动、自动播放、播放列表接续）、上一个 / 下一个媒体切到（switch）。
@@ -17,10 +16,54 @@
 // - 点选（全屏缩略图的多选，交互同书架多选）：右键点选 / 取消一页（pickAt），Shift+右键选中从上一次点选到这里的一段（pickRange，按显示顺序，
 //   上一次点选的不在显示的结果里时只选这一页）；点选的集合只保留仍在显示的结果里的（keepPicked）。
 import { unfolded } from './fold.ts';
-export const PICKS = new Set(['press', 'play', 'switch']);
+
+export type PickEventType = 'press' | 'play' | 'switch';
+export interface SelectEvent<T> {
+  type: string;
+  player?: T | null;
+  auto?: boolean;
+  inView?: boolean;
+  full?: boolean;
+}
+export interface FocusLand {
+  i: number;
+  top: number;
+  fix: number;
+  until?: number;
+}
+export interface FocusView {
+  top?: number;
+  fixed?: number;
+  now?: number;
+}
+export interface FoldState {
+  runs: [number, number][];
+  n: number;
+}
+export interface FocusResult<L extends FocusLand = FocusLand> {
+  i: number;
+  land: L | null;
+}
+export type SpaceAction = 'toggle' | 'focus' | 'track' | 'start';
+export interface SpaceActionInput {
+  shift?: boolean;
+  running?: boolean;
+  playable?: boolean;
+  track?: boolean;
+}
+export interface MarkTargetState {
+  inBook?: boolean;
+  inView?: boolean;
+}
+export interface PickState<T> {
+  picked: Set<T>;
+  anchor: T | null;
+}
+
+export const PICKS: ReadonlySet<string> = new Set<PickEventType>(['press', 'play', 'switch']);
 // 事件之后的当前曲目：e = {type, player?, auto?, inView?, full?}；auto：当前曲目由自动播放开始、用户尚未接手。
 // 'view' 是滚动、重排后的检查（inView：中线在视窗内，full：正在全屏），'book' 是切书。
-export function selectAfter(sel, e) {
+export function selectAfter<T>(sel: T | null, e: SelectEvent<T>): T | null {
   if (PICKS.has(e.type)) return e.player ?? sel;
   if (e.type === 'stop') return null;
   if (e.type === 'gone') return e.player === sel ? null : sel;
@@ -35,30 +78,44 @@ export function selectAfter(sel, e) {
 // 到位后调用方重新落焦（不带 until），被打断则取消落焦。
 // fold = {runs, n}：当前的折叠（core/fold.ts runsOf 的段、页数），没有折叠为 null。
 // 返回 {i, land}：land 是仍然有效的落焦（经重排校正的换成校正后的位置），视窗动过即为 null、i 取 center；i 不是被折叠的页。
-export function focusAt(land, view, center, fold = null) {
-  const shown = (r) => (fold?.runs.length ? { ...r, i: unfolded(fold.runs, fold.n, r.i) } : r);
+export function focusAt<L extends FocusLand>(
+  land: L | null,
+  view: FocusView,
+  center: number,
+  fold: FoldState | null = null,
+): FocusResult<L> {
+  const shown = (r: FocusResult<L>): FocusResult<L> =>
+    fold?.runs.length ? { ...r, i: unfolded(fold.runs, fold.n, r.i) } : r;
   if (land) {
-    if (land.until != null && view.now < land.until) return shown({ i: land.i, land });
-    if (Math.abs(view.top - land.top) < 1) return shown({ i: land.i, land });
-    if (view.fixed !== land.fix && Math.abs(view.top - view.fixed) < 1)
+    if (land.until != null && view.now != null && view.now < land.until) return shown({ i: land.i, land });
+    if (view.top != null && Math.abs(view.top - land.top) < 1) return shown({ i: land.i, land });
+    if (view.top != null && view.fixed != null && view.fixed !== land.fix && Math.abs(view.top - view.fixed) < 1)
       return shown({ i: land.i, land: { ...land, top: view.top, fix: view.fixed } });
   }
   return shown({ i: center, land: null });
 }
 // 空格：'toggle' 切换自动滚动、'focus' 播放 / 暂停阅读焦点（playable：它是能播放的视频、音频）、'track' 播放 / 暂停当前曲目、'start' 开始自动滚动。
-export function spaceAction({ shift = false, running = false, playable = false, track = false } = {}) {
+export function spaceAction({
+  shift = false,
+  running = false,
+  playable = false,
+  track = false,
+}: SpaceActionInput = {}): SpaceAction {
   if (shift || running) return 'toggle';
   if (playable) return 'focus';
   return track ? 'track' : 'start';
 }
 // 当前文件：有当前曲目时是它，否则阅读焦点所在的页；都没有为 null。
-export const fileTarget = (track, focus) => track ?? focus ?? null;
+export const fileTarget = <T, F>(track: T, focus: F): NonNullable<T> | NonNullable<F> | null => track ?? focus ?? null;
 // 书签作用的对象：当前曲目在本书（inBook）且中线在视窗内（inView）时是它，否则阅读焦点所在的页；都没有为 null。
-export const markTarget = (track, { inBook = false, inView = false } = {}, focus = null) =>
-  track && inBook && inView ? track : (focus ?? null);
+export const markTarget = <T, F = null>(
+  track: T,
+  { inBook = false, inView = false }: MarkTargetState = {},
+  focus?: F,
+): NonNullable<T> | NonNullable<F> | null => (track && inBook && inView ? track : (focus ?? null));
 
 // 点选的范围：order（显示顺序的 id 列表）里 from 到 to 之间（含两端）的 id；from 不在列表里时只有 to，to 不在时为空。
-export function pickRange(order, from, to) {
+export function pickRange<T>(order: readonly T[], from: T, to: T): T[] {
   const a = order.indexOf(from),
     b = order.indexOf(to);
   if (b < 0) return [];
@@ -67,7 +124,13 @@ export function pickRange(order, from, to) {
 }
 // 点选一项：返回新的 {picked, anchor}（不改传入的集合）。shift 且有上一次点选的（anchor）：并入它到这一项的一段；否则这一项已选就取消、未选就选上。
 // 不在 order 里的项（折叠块、被搜索与类型筛选掉的）点不中，原样返回。
-export function pickAt(order, picked, anchor, id, shift = false) {
+export function pickAt<T>(
+  order: readonly T[],
+  picked: Set<T>,
+  anchor: T | null,
+  id: T,
+  shift = false,
+): PickState<T> {
   if (!order.includes(id)) return { picked, anchor };
   const next = new Set(picked);
   if (shift && anchor != null) for (const x of pickRange(order, anchor, id)) next.add(x);
@@ -76,7 +139,7 @@ export function pickAt(order, picked, anchor, id, shift = false) {
   return { picked: next, anchor: id };
 }
 // 点选的集合只保留仍在显示的结果（order）里的；上一次点选的不在了就清掉。
-export function keepPicked(order, picked, anchor) {
+export function keepPicked<T>(order: readonly T[], picked: Set<T>, anchor: T | null): PickState<T> {
   const here = new Set(order),
     next = new Set([...picked].filter((x) => here.has(x)));
   return {
@@ -85,4 +148,4 @@ export function keepPicked(order, picked, anchor) {
   };
 }
 // 已点选的项按显示顺序排好。
-export const pickedIn = (order, picked) => order.filter((x) => picked.has(x));
+export const pickedIn = <T>(order: readonly T[], picked: ReadonlySet<T>): T[] => order.filter((x) => picked.has(x));

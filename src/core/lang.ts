@@ -1,5 +1,7 @@
-// @ts-nocheck
-const languages = ['en', 'zh', 'ja', 'ko'];
+import type { Lang } from '../types/prefs.ts';
+
+export type LangEntry = readonly [string, string, string, string];
+const languages: readonly Lang[] = ['en', 'zh', 'ja', 'ko'];
 const strings = {
   welcome: ['Open a comic', '打开一本漫画', '漫画を開く', '만화 열기'],
   intro: [
@@ -146,18 +148,21 @@ const strings = {
   setToolbar: ['Toolbar', '工具栏', 'ツールバー', '도구 모음'],
   deckPanel: ['Player mode', '播放器模式', 'プレーヤーモード', '플레이어 모드'],
 };
-export function detect(list) {
+export function detect(list: readonly string[]): Lang {
   for (const tag of list) {
     const base = tag.toLowerCase().split('-')[0];
-    if (languages.includes(base)) return base;
+    if ((languages as readonly string[]).includes(base)) return base as Lang;
   }
   return 'en';
 }
 // 功能模块用 extend 注册自己的文案，格式与上方相同：key:[en,zh,ja,ko]。
-export function extend(table) {
+export function extend(table: Record<string, LangEntry>): void {
   Object.assign(strings, table);
 }
-export const languageList = languages;
-export function translate(key, lang) {
-  return strings[key][languages.indexOf(lang)] ?? strings[key][0];
+export const languageList: readonly Lang[] = languages;
+export function translate(key: string, lang: Lang): string {
+  return (
+    (strings as Record<string, readonly string[]>)[key][languages.indexOf(lang)] ??
+    (strings as Record<string, readonly string[]>)[key][0]
+  );
 }
