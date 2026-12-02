@@ -135,7 +135,7 @@ await browserTest(
       ),
       [
         [false, false, true, true, false, true, false],
-        ['fold-tile caption', 3, '×7', '已折叠', '已折叠 7 个书签', '已折叠 7 个书签', 'function'],
+        ['fold-tile caption tile t-nm-on-l', 3, '×7', '已折叠', '已折叠 7 个书签', '已折叠 7 个书签', 'function'],
       ],
       'ctx.fold.hidden(i, book) and ctx.fold.tile',
     );
