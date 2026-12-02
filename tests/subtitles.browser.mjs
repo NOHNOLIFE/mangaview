@@ -40,10 +40,10 @@ try {
   await js(helpers);
   const record = (title = 'Subs') =>
     js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.title===${JSON.stringify(title)}))`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title===${JSON.stringify(title)}))`,
     );
   const atlas = () =>
-    js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>!b.sources?.length))`);
+    js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>!b.sources?.length))`);
   // 显示总控栏（已显示就不动）、悬停文件行的播放键弹出媒体功能面板，等到它作用于 name：字幕按钮在面板里。
   const openPanel = async (name) => {
     if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);
@@ -333,7 +333,7 @@ try {
   assert.deepEqual(subsOf(a), { 'tune.wav': ['tune.srt'] });
   assert.ok(
     await js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>!b.sources?.length).pages[0].subs[0].handle instanceof FileSystemFileHandle)`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>!b.sources?.length).pages[0].subs[0].handle instanceof FileSystemFileHandle)`,
     ),
     'The handle is stored with the page',
   );
@@ -350,8 +350,8 @@ try {
 
   // ---- 备份：页记录里的字幕信息（文件名、选择）随导出 / 导入，句柄不进备份。
   const backup =
-    await js(`(async()=>{const {library,storage}=await import('./src/core/store.ts'),m=await import('./src/core/backup.ts');
-    const books=new Map((await library('getAll')).map(b=>[b.id,b]));
+    await js(`(async()=>{const {storage}=await import('./src/core/store.ts'),m=await import('./src/core/backup.ts');
+    const books=new Map((await storage().books.getAll()).map(b=>[b.id,b]));
     const out=await m.build({flush(){},books,storage:{kv:storage().kv,thumbs:{getAllKeys:async()=>[]}}});const parsed=await m.parse(new File([out.blob],'b.json'));
     const json=JSON.parse(await out.blob.text());
     const pick=list=>list.map(b=>[b.title,b.pages.map(p=>[p.name,p.subs??null]),b.subPick?.length?b.subPick:null]).sort((x,y)=>String(x[0]).localeCompare(String(y[0])));
@@ -406,7 +406,7 @@ try {
   });
   assert.ok(
     await js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>!b.sources?.length).pages.every(p=>p.subs.every(e=>e.handle instanceof FileSystemFileHandle)))`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>!b.sources?.length).pages.every(p=>p.subs.every(e=>e.handle instanceof FileSystemFileHandle)))`,
     ),
     'Handles kept for the loose subtitles',
   );

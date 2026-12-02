@@ -14,9 +14,9 @@ try {
       for(let j=0;j<2;j++){const w=await (await d.getFileHandle(j+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="hsl('+(n.charCodeAt(0)*37+j*40)+',50%,40%)"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(
-    async () => (await js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`)).length === 4,
+    async () => (await js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`)).length === 4,
   );
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll');
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const all=await storage().books.getAll();
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='A').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='A'&&mvCtx.started`));

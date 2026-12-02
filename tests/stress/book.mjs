@@ -376,7 +376,7 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     // ---- 5. 书签：直接写库（带缩略图），并去掉后一半页的尺寸（之前读过的页已记下尺寸，去掉后滚到那里才会边读边重排），重新载入。
     phase('书签 ' + MARKS);
     const M = '书签 ' + MARKS + ' / ' + S;
-    await js(`(async()=>{const {library}=await import('./src/core/store.ts');const b=(await library('getAll')).find(x=>x.title==='Huge');
+    await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const b=(await storage().books.getAll()).find(x=>x.title==='Huge');
       const blob=await mvStress.picture(240,336,3),marks=[],th=[],n=b.pages.length,step=Math.max(1,Math.floor(n/${MARKS}));
       for(let k=0;k<${MARKS};k++){const id='bm'+k,i=(k*step)%n,m={id,page:b.pages[i].name,f:0.2+(k%4)*0.2,created:k+1};
         marks.push(m);th.push({key:b.id+':bm:'+id,value:{blob,w:240,h:336}});}

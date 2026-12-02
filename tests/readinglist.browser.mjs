@@ -16,11 +16,11 @@ try {
     for(const n of 'ABCDEF'){const d=await root.getDirectoryHandle(n,{create:true});
       for(let j=0;j<2;j++){const w=await (await d.getFileHandle(j+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="hsl('+(n.charCodeAt(0)*37+j*40)+',50%,40%)"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`);
   await wait(async () => (await records()).length === 6);
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll');
-    for(const b of all){if('DE'.includes(b.title))b.place='library';if('AD'.includes(b.title))b.bookmarks=[{id:'m'+b.title,page:'0.svg',f:.5,created:1}];await library('put',b);}
-    await library('put',{id:'x-expired',title:'X',place:'shelf',added:1,pages:[{name:'0.svg'}],sources:[{key:'',title:'X'}],tags:[],bookmarks:[]});
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const all=await storage().books.getAll();
+    for(const b of all){if('DE'.includes(b.title))b.place='library';if('AD'.includes(b.title))b.bookmarks=[{id:'m'+b.title,page:'0.svg',f:.5,created:1}];await storage().books.put(b);}
+    await storage().books.put({id:'x-expired',title:'X',place:'shelf',added:1,pages:[{name:'0.svg'}],sources:[{key:'',title:'X'}],tags:[],bookmarks:[]});
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='A').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='A'&&!!document.querySelector('#shelfmarks .sm-list .bm-item')`));
@@ -123,8 +123,8 @@ try {
   await wait(() => js('!shelf.open'));
   // 6. 别的窗口删除了当前书（core/books.ts 的 vanish）：同样切到列表里的下一本 / 上一本；列表空了回到书架页。
   const vanish = (t) =>
-    js(`(async()=>{const {library}=await import('./src/core/store.ts');const id=(await library('getAll')).find(b=>b.title==='${t}').id;
-      await library('delete',id);await (await import('./src/core/books.ts')).pull([id]);})()`);
+    js(`(async()=>{const {storage}=await import('./src/core/store.ts');const id=(await storage().books.getAll()).find(b=>b.title==='${t}').id;
+      await storage().books.delete(id);await (await import('./src/core/books.ts')).pull([id]);})()`);
   await next();
   assert.equal(await current(), 'A');
   await vanish('A');
@@ -141,12 +141,12 @@ try {
     for(let j=0;j<3;j++){const w=await (await d.getFileHandle(j+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="teal"/></svg>');await w.close();}
     window.showDirectoryPicker=async()=>d;document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(async () => (await current()) === 'Z');
-  await js(`(async()=>{const {library,thumbs}=await import('./src/core/store.ts');const z=(await library('getAll')).find(b=>b.title==='Z');
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const z=(await storage().books.getAll()).find(b=>b.title==='Z');
     const c=new OffscreenCanvas(240,340),g=c.getContext('2d');g.fillStyle='#596';g.fillRect(0,0,240,340);const blob=await c.convertToBlob({type:'image/webp'});
     const recs=[];for(let i=0;i<2000;i++){const id='bulk'+String(i).padStart(4,'0'),name='N'+String(i).padStart(4,'0');
       const b={...structuredClone(z),id,title:name,name:null,added:i,place:i%2?'library':'shelf',sources:z.sources.map(s=>({...s,title:name})),bookmarks:[]};
-      if(i%20<3)for(let k=0;k<3;k++){b.bookmarks.push({id:id+'m'+k,page:z.pages[k].name,f:.5,created:k});await thumbs('put',{blob,w:240,h:340},id+':bm:'+id+'m'+k);}
-      recs.push(library('put',b));}
+      if(i%20<3)for(let k=0;k<3;k++){b.bookmarks.push({id:id+'m'+k,page:z.pages[k].name,f:.5,created:k});await storage().thumbs.put(id+':bm:'+id+'m'+k,{blob,w:240,h:340});}
+      recs.push(storage().books.put(b));}
     await Promise.all(recs);localStorage.setItem('mv2:shelfView','"all"');localStorage.setItem('mv2:last',JSON.stringify('bulk1000'));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='N1000'&&document.querySelectorAll('#shelfmarks .sm-book').length>0`));

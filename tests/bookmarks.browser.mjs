@@ -31,7 +31,7 @@ try {
   };
   const record = () =>
     js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last'))))`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last'))))`,
     );
   const marks = async () => (await record()).bookmarks.map((b) => [b.page, +b.f.toFixed(3)]);
   const text = () => js(`document.getElementById('notice').textContent`);
@@ -89,7 +89,7 @@ try {
     thumbKey = book.id + ':bm:' + book.bookmarks[0].id;
   const thumb = await wait(() =>
     js(
-      `import('./src/core/store.ts').then(async({thumbs})=>{const t=await thumbs('get','${thumbKey}');return t&&[t.blob.type,t.w,t.h];})`,
+      `import('./src/core/store.ts').then(async({storage})=>{const t=await storage().thumbs.get('${thumbKey}');return t&&[t.blob.type,t.w,t.h];})`,
     ),
   );
   const W = await js('reader.clientWidth');
@@ -117,7 +117,7 @@ try {
   await wait(async () => (await marks()).length === 3);
   await wait(
     async () =>
-      (await js(`import('./src/core/store.ts').then(({thumbs})=>thumbs('getAllKeys'))`)).filter((k) =>
+      (await js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.getAllKeys())`)).filter((k) =>
         k.includes(':bm:'),
       ).length === 3,
   );
@@ -263,7 +263,7 @@ try {
     ['10.svg', 0.25],
     ['20.svg', 0.75],
   ]);
-  assert.equal(await js(`import('./src/core/store.ts').then(({thumbs})=>thumbs('get','${thumbKey}'))`), undefined);
+  assert.equal(await js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.get('${thumbKey}'))`), undefined);
   assert.equal(await js('document.querySelectorAll(".bm-item").length'), 2);
   assert.equal(await js('document.querySelector(".bm-panel").hidden'), false);
   await key('Escape', 'keyDown');

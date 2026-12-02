@@ -54,7 +54,7 @@ try {
     await mouse('mouseReleased', x, y + dy, { button: 'left', buttons: 0, clickCount: 1 });
   }
   const B = (id) => `document.querySelector('#controlbar [data-id="${id}"]')`;
-  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`);
   const record = async (title) => (await records()).find((b) => b.title === title);
 
   const size = (width, height) =>

@@ -27,7 +27,7 @@ await browserTest({ name: 'tiles-shelf', media: true, lang: 'en-US', size: '1100
     for(let i=1;i<=14;i++)await make('Fill '+String(i).padStart(2,'0'),rect('hsl('+i*47+',45%,40%)'),1);
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`);
   await wait(async () => {
     const r = await records();
     return r.length === 21 && r.every((b) => b.fp?.thumb);

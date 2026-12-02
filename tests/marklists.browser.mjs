@@ -20,11 +20,11 @@ await browserTest(
       'the book',
     );
     // 本书 2000 个书签（每页 100 个，m<页>_<序号>，页内位置 (序号 + 0.5) / 100）；另 200 本书（B000…B199）各 10 个。
-    await js(`import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Big');
+    await js(`import('./src/core/store.ts').then(async({storage})=>{const b=(await storage().books.getAll()).find(b=>b.title==='Big');
     b.bookmarks=[];for(let p=0;p<20;p++)for(let j=0;j<100;j++)b.bookmarks.push({id:'m'+p+'_'+j,page:b.pages[p].name,f:(j+0.5)/100,created:p*100+j});
-    const recs=[library('put',b)];
+    const recs=[storage().books.put(b)];
     for(let i=0;i<200;i++){const id='bk'+i,title='B'+String(i).padStart(3,'0');
-      recs.push(library('put',{...structuredClone(b),id,title,name:null,added:i,sources:b.sources.map(s=>({...s,title})),
+      recs.push(storage().books.put({...structuredClone(b),id,title,name:null,added:i,sources:b.sources.map(s=>({...s,title})),
         bookmarks:Array.from({length:10},(_,k)=>({id:id+'m'+k,page:b.pages[k*2].name,f:0.5,created:k}))}));}
     await Promise.all(recs);localStorage.setItem('mv2:last',JSON.stringify(b.id));localStorage.setItem('mv2:shelfView','"all"');})`);
     await cdp('Page.reload');

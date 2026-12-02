@@ -1,7 +1,7 @@
 // 启动装配：建立 ctx（各模块共用的上下文），按顺序安装各模块，载入书目并打开上次读的书。
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
 import { natural } from './core/model.ts';
-import { initStorage, thumbs } from './core/store.ts';
+import { initStorage } from './core/store.ts';
 import { createWebPlatform, createFsaProvider } from './platform/web/index.ts';
 import { installSources } from './core/provider.ts';
 import { t, fmt, title, lang, initLocale } from './core/locale.ts';
@@ -157,8 +157,7 @@ const assembled: Omit<Ctx, Installed> = {
   get,
   put,
   prefs,
-  // ---- 存储与缩略图（core/store.ts、reader/thumbs.ts、frames.ts）
-  thumbs,
+  // ---- 缩略图（reader/thumbs.ts、frames.ts；缓存经 storage().thumbs）
   getThumb,
   saveThumb,
   makeThumb,

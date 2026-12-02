@@ -85,7 +85,7 @@ try {
   const count = () =>
     js('JSON.parse(localStorage.getItem("mv2:last"))').then((id) =>
       js(
-        `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).reduce((n,b)=>n+b.bookmarks.length,0))`,
+        `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).reduce((n,b)=>n+b.bookmarks.length,0))`,
       ),
     );
   const mouse = (type, x, y, button = 'none') =>
@@ -423,10 +423,10 @@ try {
   // 列表定位：书签多到列表需要滚动时，切书后列表滚到当前书里离阅读位置最近的书签（强调色环 .is-cur）；阅读滚动时标记跟随（节流），但不滚动列表；
   // 鼠标在列表上时不抢滚动位置；切到没有书签的书时列表不动。
   const original = await js(
-    `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).map(b=>[b.id,b.bookmarks]))`,
+    `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).map(b=>[b.id,b.bookmarks]))`,
   );
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');for(const b of await library('getAll')){
-    b.bookmarks=[...b.bookmarks,...Array.from({length:20},(_,k)=>({id:b.title+k,page:(k>>1)+'.svg',f:k%2?.75:.25,created:k+10}))];await library('put',b);}})()`);
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');for(const b of await storage().books.getAll()){
+    b.bookmarks=[...b.bookmarks,...Array.from({length:20},(_,k)=>({id:b.title+k,page:(k>>1)+'.svg',f:k%2?.75:.25,created:k+10}))];await storage().books.put(b);}})()`);
   await cdp('Page.reload');
   await wait(() =>
     js(`bookTitle.textContent==='Alpha'&&document.querySelectorAll('#shelfmarks .bm-item').length===42`),
@@ -485,8 +485,8 @@ try {
   await nav('next');
   await wait(() => js(`bookTitle.textContent==='Gamma'`));
   await wait(async () => (await marked()) === 'Beta · Page 10', 'The last bookmark of the book before');
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll'),keep=new Map(${JSON.stringify(original)});
-    for(const b of all){if(b.title==='Gamma')await library('delete',b.id);else{b.bookmarks=keep.get(b.id);await library('put',b);}}
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const all=await storage().books.getAll(),keep=new Map(${JSON.stringify(original)});
+    for(const b of all){if(b.title==='Gamma')await storage().books.delete(b.id);else{b.bookmarks=keep.get(b.id);await storage().books.put(b);}}
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='Alpha').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Alpha'&&document.querySelectorAll('#shelfmarks .bm-item').length===2`));
@@ -515,7 +515,7 @@ try {
   assert.equal(await js('shelfOverview.open'), false);
   await filterBy('');
   await wait(() => js(`document.querySelectorAll('#shelfmarks .bm-item').length===2`));
-  const total = () => js('import("./src/core/store.ts").then(async({library})=>(await library("getAll")).length)');
+  const total = () => js('import("./src/core/store.ts").then(async({storage})=>(await storage().books.getAll()).length)');
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   await js(`document.querySelector('#views [data-view="shelf"][aria-selected="false"]')?.click()`); // 再点已激活的页签会关闭书架
@@ -570,7 +570,7 @@ try {
     drag('dragenter',10,10);const z=dropLoose.getBoundingClientRect();drag('drop',z.left+z.width/2,z.top+z.height/2);})()`);
   await wait(() =>
     js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>!b.title)?.pages.map(p=>p.name).join()==='P/0.svg,P/0.svg (2),P/1.svg,P/1.svg (2),P/2.svg,P/2.svg (2)')`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>!b.title)?.pages.map(p=>p.name).join()==='P/0.svg,P/0.svg (2),P/1.svg,P/1.svg (2),P/2.svg,P/2.svg (2)')`,
     ),
   );
   await wait(() =>
@@ -590,7 +590,7 @@ try {
   await wait(async () => (await count()) === 2);
   assert.deepEqual(
     await js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>!b.title).bookmarks.map(m=>[m.page,Math.round(m.f*100)/100]))`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>!b.title).bookmarks.map(m=>[m.page,Math.round(m.f*100)/100]))`,
     ),
     [
       ['P/0.svg (2)', 0.5],

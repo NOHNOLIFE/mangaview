@@ -46,10 +46,10 @@ await browserTest(
         ['e1', '04.wav'],
       ],
     };
-    await js(`import('./src/core/store.ts').then(async({library})=>{const a=(await library('getAll')).find(b=>b.title==='A'),marks=${JSON.stringify(marks)};
+    await js(`import('./src/core/store.ts').then(async({storage})=>{const a=(await storage().books.getAll()).find(b=>b.title==='A'),marks=${JSON.stringify(marks)};
     const recs=[];
     for(const [title,list] of Object.entries(marks)){const b=title==='A'?a:{...structuredClone(a),id:'bk'+title,title,name:null,added:title.charCodeAt(0),sources:a.sources.map(s=>({...s,title}))};
-      b.bookmarks=list.map(([id,page],k)=>({id,page,...(page.endsWith('.wav')?{t:1}:{f:.5}),created:k+1}));recs.push(library('put',b));}
+      b.bookmarks=list.map(([id,page],k)=>({id,page,...(page.endsWith('.wav')?{t:1}:{f:.5}),created:k+1}));recs.push(storage().books.put(b));}
     await Promise.all(recs);localStorage.setItem('mv2:last',JSON.stringify(a.id));localStorage.setItem('mv2:shelfmarks','true');localStorage.setItem('mv2:shelfView','"all"');})`);
     await js('location.reload()');
     await wait(

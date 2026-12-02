@@ -258,7 +258,7 @@ await browserTest(
       );
     const stored = (title) =>
       js(
-        `import('./src/core/store.ts').then(async({library})=>{const v=(await library('getAll')).find(b=>b.title===${JSON.stringify(title)});return v?{n:v.pages.length,marks:(v.bookmarks||[]).map(b=>b.id)}:null})`,
+        `import('./src/core/store.ts').then(async({storage})=>{const v=(await storage().books.getAll()).find(b=>b.title===${JSON.stringify(title)});return v?{n:v.pages.length,marks:(v.bookmarks||[]).map(b=>b.id)}:null})`,
       );
     // 取消：什么都不变。
     await js('window.asked=[];window.answer=false');

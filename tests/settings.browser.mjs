@@ -36,13 +36,13 @@ try {
     for(const [name,n] of [['Alpha',3],['Beta',2]]){const d=await root.getDirectoryHandle(name,{create:true});
       for(let i=0;i<n;i++){const w=await (await d.getFileHandle(i+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="90"><rect width="100%" height="100%" fill="teal"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  await wait(() => js(`${store}.then(async m=>(await m.library('getAll')).length===2)`));
+  await wait(() => js(`${store}.then(async m=>(await m.storage().books.getAll()).length===2)`));
   // 在不运行应用的同源页面里补标签、书签、缩略图和阅读位置，避免应用把内存中的旧记录写回。
   await go(origin + 'blank', 'true');
-  const [a, b] = await js(`(async()=>{const {library,thumbs}=await ${store};const all=await library('getAll');
+  const [a, b] = await js(`(async()=>{const {storage}=await ${store};const all=await storage().books.getAll();
     const a=all.find(x=>x.title==='Alpha'),b=all.find(x=>x.title==='Beta');
-    a.tags=['action','color'];a.bookmarks=[{id:'m1',page:'1.svg',f:.5}];await library('put',a);b.tags=['drama'];await library('put',b);
-    const c=new OffscreenCanvas(4,6);c.getContext('2d').fillRect(0,0,4,6);await thumbs('put',{blob:await c.convertToBlob({type:'image/png'}),w:4,h:6},a.id+':bm:m1');
+    a.tags=['action','color'];a.bookmarks=[{id:'m1',page:'1.svg',f:.5}];await storage().books.put(a);b.tags=['drama'];await storage().books.put(b);
+    const c=new OffscreenCanvas(4,6);c.getContext('2d').fillRect(0,0,4,6);await storage().thumbs.put(a.id+':bm:m1',{blob:await c.convertToBlob({type:'image/png'}),w:4,h:6});
     localStorage.setItem('mv2:last',JSON.stringify(a.id));localStorage.setItem('mv2:pos:'+b.id,JSON.stringify({name:'1.svg',f:.25}));localStorage.setItem('mv2:edgeRight','false');
     return [a.id,b.id];})()`);
   await go(origin);
@@ -155,9 +155,9 @@ try {
 
   // 4. 另一个源 = 新的空配置：预置一本同 id 的本机书和一本只在本机的书，然后合并导入。
   await go(other + 'blank', 'true');
-  const g = await js(`(async()=>{const {library}=await ${store};const g=crypto.randomUUID();
-    await library('put',{id:${JSON.stringify(a)},title:'Alpha',pages:[{name:'0.svg'}],sort:null,place:'library',tags:['local','action'],bookmarks:[{id:'m0',page:'0.svg',f:0},{id:'m1',page:'1.svg',f:.9}],added:1});
-    await library('put',{id:g,title:'Gamma',pages:[{name:'x.svg'}],sort:null,place:'shelf',tags:[],bookmarks:[],added:2});
+  const g = await js(`(async()=>{const {storage}=await ${store};const g=crypto.randomUUID();
+    await storage().books.put({id:${JSON.stringify(a)},title:'Alpha',pages:[{name:'0.svg'}],sort:null,place:'library',tags:['local','action'],bookmarks:[{id:'m0',page:'0.svg',f:0},{id:'m1',page:'1.svg',f:.9}],added:1});
+    await storage().books.put({id:g,title:'Gamma',pages:[{name:'x.svg'}],sort:null,place:'shelf',tags:[],bookmarks:[],added:2});
     localStorage.setItem('mv2:last',JSON.stringify(g));localStorage.setItem('mv2:pos:'+${JSON.stringify(a)},JSON.stringify({name:'0.svg',f:.9}));
     localStorage.setItem('mv2:custom','1');localStorage.setItem('mv2:autoCheck','true');return g;})()`);
   await go(other);
@@ -175,9 +175,9 @@ try {
   await js(`document.querySelector('.bak-ask .bak-actions .primary').click()`);
   await wait(() => js('!window.before&&!!document.getElementById("settings")&&document.readyState==="complete"'));
   const state = () =>
-    js(`(async()=>{const {library,thumbs}=await ${store};const books=(await library('getAll')).sort((x,y)=>x.title.localeCompare(y.title));
+    js(`(async()=>{const {storage}=await ${store};const books=(await storage().books.getAll()).sort((x,y)=>x.title.localeCompare(y.title));
     const ls={};for(const k of Object.keys(localStorage))if(k.startsWith('mv2:'))ls[k]=localStorage.getItem(k);
-    return {books:books.map(x=>({id:x.id,title:x.title,tags:x.tags,marks:x.bookmarks.map(m=>m.id),place:x.place,pages:x.pages.length,dir:!!x.dir})),thumbs:await thumbs('getAllKeys'),ls};})()`);
+    return {books:books.map(x=>({id:x.id,title:x.title,tags:x.tags,marks:x.bookmarks.map(m=>m.id),place:x.place,pages:x.pages.length,dir:!!x.dir})),thumbs:await storage().thumbs.getAllKeys(),ls};})()`);
   let s = await state();
   assert.deepEqual(
     s.books.map((x) => x.title),
@@ -206,7 +206,7 @@ try {
   await wait(() => js(`notice.textContent.includes('导入完成：新增 1 本，合并 1 本')`));
   assert.equal(
     await js(
-      `(async()=>{const {library}=await ${store};return (await library('getAll')).filter(b=>b.title!=='Beta'&&'rank' in b).length;})()`,
+      `(async()=>{const {storage}=await ${store};return (await storage().books.getAll()).filter(b=>b.title!=='Beta'&&'rank' in b).length;})()`,
     ),
     0,
     '合并导入不带入旧的书架排序设置，本机的书不会被按它重排',

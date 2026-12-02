@@ -27,11 +27,11 @@ try {
   await wait(() => js(`document.querySelector('#reader [data-name="00.svg"] img')?.naturalHeight===1120`));
   const store = `import('./src/core/store.ts')`;
   const record = (title = 'Names') =>
-    js(`${store}.then(async({library})=>(await library('getAll')).find(b=>b.title===${JSON.stringify(title)}))`);
+    js(`${store}.then(async({storage})=>(await storage().books.getAll()).find(b=>b.title===${JSON.stringify(title)}))`);
   // 在页面里改存储中的记录（句柄等不能经 JSON 往返）。
   const patch = (title, fields) =>
     js(
-      `${store}.then(async({library})=>{const b=(await library('getAll')).find(b=>b.title===${JSON.stringify(title)});Object.assign(b,${JSON.stringify(fields)});await library('put',b);})`,
+      `${store}.then(async({storage})=>{const b=(await storage().books.getAll()).find(b=>b.title===${JSON.stringify(title)});Object.assign(b,${JSON.stringify(fields)});await storage().books.put(b);})`,
     );
   const mouse = (type, x, y, button = 'none') =>
     cdp('Input.dispatchMouseEvent', { type, x, y, button, clickCount: button === 'none' ? 0 : 1 });
@@ -89,9 +89,9 @@ try {
     ],
   });
   // 图片书签的缩略图（正常添加时截取，这里直接按测试图生成）。
-  await js(`(async()=>{const {thumbs}=await import('./src/core/store.ts'),{makeThumb}=await import('./src/reader/thumbs.ts');
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts'),{makeThumb}=await import('./src/reader/thumbs.ts');
     const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Names');
-    for(const m of ${JSON.stringify(imgMarks)}){const th=await makeThumb(await (await dir.getFileHandle(m.page)).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(rec.id)}+':bm:'+m.id);
+    for(const m of ${JSON.stringify(imgMarks)}){const th=await makeThumb(await (await dir.getFileHandle(m.page)).getFile(),{width:240});await storage().thumbs.put(${JSON.stringify(rec.id)}+':bm:'+m.id,{blob:th.blob,w:th.w,h:th.h});
 }})()`);
   await reload();
   // 媒体书签的名称读入后原样保留（不改写、不额外保存字段）。

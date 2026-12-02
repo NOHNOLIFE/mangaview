@@ -275,7 +275,7 @@ const readUsage = (ctx: Ctx): Promise<[number, QuotaInfo | null]> =>
     ? usageCache.read
     : (usageCache = {
         at: Date.now(),
-        read: Promise.all([ctx.thumbs('count'), ctx.host.system.quota()]).catch((e) => {
+        read: Promise.all([storage().thumbs.count(), ctx.host.system.quota()]).catch((e) => {
           usageCache = null;
           throw e;
         }),

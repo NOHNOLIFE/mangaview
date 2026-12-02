@@ -7,7 +7,7 @@
 //   每 3 本一本在书架、其余在书库，每 4 本一本带 1–3 个标签，每 3 本一本有阅读位置；marked 本均匀分布的书各有 marks 个书签（带缩略图）。
 // 量的项（每项一行，结束时打印成 markdown 表）：
 //   1. 造数据各阶段用时、IndexedDB 占用（navigator.storage.estimate）；
-//   2. 启动（autoCheck 关 / 开）：导航到 ctx.started、单独的 library('getAll') 与 probeAll、启动后 8 秒内（后台封面扫描）的帧间隔，
+//   2. 启动（autoCheck 关 / 开）：导航到 ctx.started、单独的 storage().books.getAll() 与 probeAll、启动后 8 秒内（后台封面扫描）的帧间隔，
 //      autoCheck 开时全部检查跑完的用时与期间的帧间隔（另量列一个文件夹的原生耗时与 listDir 的耗时，区分浏览器与应用的开销）；
 //   3. 启动后的 JS 堆、DOM 节点数、进程内存；
 //   4. 书架：打开（B 键）到卡片出现、可见封面加载完；页签切换；整个列表从头滚到尾；三种显示模式；搜索框逐字输入；DOM 节点数；
@@ -139,19 +139,19 @@ async function importFirst() {
   document.querySelector('#bar [data-act="folder"]').click();
   await H.until(() => addDialog.open, 20000);
   addMany.click();
-  const { library } = await import('./src/core/store.ts');
+  const { storage } = await import('./src/core/store.ts');
   return H.until(async () => {
-    const z = (await library('getAll')).find((b) => b.title === 'L0');
+    const z = (await storage().books.getAll()).find((b) => b.title === 'L0');
     return z?.fp?.thumb && z.fp.cover?.hash && z.pages.length ? z.pages.length : 0;
   }, 120000);
 }
 
 async function generate(o) {
-  const { library } = await import('./src/core/store.ts'),
+  const { storage } = await import('./src/core/store.ts'),
     root = await navigator.storage.getDirectory(),
     dirs = [];
   for (let d = 0; d < o.dirs; d++) dirs.push(await root.getDirectoryHandle('L' + d));
-  const z = (await library('getAll')).find((b) => b.title === 'L0'),
+  const z = (await storage().books.getAll()).find((b) => b.title === 'L0'),
     t = {};
   let t0 = performance.now();
   const covers = [],
@@ -250,7 +250,7 @@ async function generate(o) {
 }
 
 async function loadCosts() {
-  const { library } = await import('./src/core/store.ts'),
+  const { storage } = await import('./src/core/store.ts'),
     { probeAll } = await import('./src/core/status.ts'),
     { readingList } = await import('./src/reader/session.ts'),
     med = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
@@ -260,7 +260,7 @@ async function loadCosts() {
   let n = 0;
   for (let k = 0; k < 3; k++) {
     let t = performance.now();
-    n = (await library('getAll')).length;
+    n = (await storage().books.getAll()).length;
     getAll.push(performance.now() - t);
     t = performance.now();
     await probeAll([...mvCtx.books.values()]);
@@ -436,7 +436,7 @@ async function stepBooks(n) {
 
 // 添加书签：滚到两个书签之间，右键打开书签面板，点「添加书签」，到记录写进库（含保存）。
 async function addMark(at) {
-  const { library } = await import('./src/core/store.ts'),
+  const { storage } = await import('./src/core/store.ts'),
     b = mvCtx.current,
     n = b.bookmarks.length,
     main = document.getElementById('reader');
@@ -455,7 +455,7 @@ async function addMark(at) {
   const add = await mvStress.frames(async () => {
     document.querySelector('.bm-panel .bm-add:not(.bm-range)').click();
     await H.until(
-      async () => b.bookmarks.length === n + 1 && (await library('get', b.id))?.bookmarks.length === n + 1,
+      async () => b.bookmarks.length === n + 1 && (await storage().books.get(b.id))?.bookmarks.length === n + 1,
       30000,
     );
     await H.frame();
@@ -479,15 +479,15 @@ async function persistCost(n) {
 
 // 阅读区 Delete 删除当前书（确认框桩为同意）：到切到下一本、记录与缩略图删完。
 async function deleteCurrent() {
-  const { library, thumbs } = await import('./src/core/store.ts'),
+  const { storage } = await import('./src/core/store.ts'),
     b = mvCtx.current,
     size = mvCtx.books.size;
   window.confirm = () => true;
   document.getElementById('reader').focus();
   const f = await mvStress.frames(async () => {
     H.press('Delete');
-    await H.until(async () => mvCtx.current && mvCtx.current !== b && !(await library('get', b.id)), 30000);
-    await H.until(async () => !(await thumbs('getAllKeys', IDBKeyRange.bound(b.id + ':', b.id + ':￿'))).length, 30000);
+    await H.until(async () => mvCtx.current && mvCtx.current !== b && !(await storage().books.get(b.id)), 30000);
+    await H.until(async () => !(await storage().thumbs.getAllKeys()).filter((k) => k.startsWith(b.id + ':')).length, 30000);
     await H.frame();
   });
   const after = await mvStress.frames(() => H.sleep(2000));
@@ -495,7 +495,7 @@ async function deleteCurrent() {
 }
 // 书架里选中的卡片上按 Delete：到卡片移除、列表重画完。
 async function deleteCard() {
-  const { library } = await import('./src/core/store.ts');
+  const { storage } = await import('./src/core/store.ts');
   window.confirm = () => true;
   const el = document.querySelector('#books .book.active') || H.visibleCards()[0],
     id = el.dataset.id;
@@ -503,7 +503,7 @@ async function deleteCard() {
     el._pick.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true }),
     );
-    await H.until(async () => !el.isConnected && !(await library('get', id)), 30000);
+    await H.until(async () => !el.isConnected && !(await storage().books.get(id)), 30000);
     await H.frame();
   });
   const after = await mvStress.frames(() => H.sleep(2000));
@@ -603,7 +603,7 @@ await stress('library', async ({ js, cdp, startup, heap, procMem, row }) => {
     }
   }
   const lc = await run(loadCosts);
-  row('启动', "library('getAll')", lc.getAll, 'ms', lc.n + ' 条，3 次取中位数');
+  row('启动', "storage().books.getAll()", lc.getAll, 'ms', lc.n + ' 条，3 次取中位数');
   row('启动', 'probeAll（全部书的句柄探测）', lc.probe, 'ms', '3 次取中位数');
   row('启动', 'readingList()（切书、书签栏用的阅读列表）', lc.list, 'ms', '3 次取中位数');
   await js('new Promise(r=>setTimeout(r,2000))');

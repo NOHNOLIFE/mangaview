@@ -19,7 +19,7 @@ await browserTest(
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
     await wait(
-      () => js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).length===8)`),
+      () => js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length===8)`),
       '8 books',
     );
     await wait(() => js(`bookTitle.textContent!=='MangaView'`), 'a current book');
@@ -270,7 +270,7 @@ await browserTest(
     };
     const shelfNames = () =>
       js(
-        `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).filter(b=>b.place!=='library').map(b=>b.title).sort().join(''))`,
+        `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).filter(b=>b.place!=='library').map(b=>b.title).sort().join(''))`,
       );
     assert.equal(await setState(), 'Shelf presets|false|false');
     assert.equal(
@@ -323,7 +323,7 @@ await browserTest(
     assert.equal(await js(`document.querySelector('[data-view="library"] .count').textContent`), '3');
     // 书库里的一本移回书架：未保存；切回「Six」先确认（列出会移到书库的书），取消则不变。
     const lone = await js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.place==='library').title)`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.place==='library').title)`,
     );
     await js(`document.querySelector('[data-view="library"]').click()`);
     await js(
@@ -462,7 +462,7 @@ await browserTest(
     ]);
     await js('setPop.hidePopover()');
     // 删除已选书籍：确认框写明数量、不删除原文件；取消则不变；确认后只删除这几本的记录并退出多选。
-    const total = () => js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).length)`);
+    const total = () => js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length)`);
     const n0 = await total();
     const two = (
       await js(`[...document.querySelectorAll('#books .book .pick')].map(n=>n.getAttribute('aria-label')).sort()`)

@@ -38,8 +38,8 @@ try {
     );
   const store = `import('./src/core/store.ts')`;
   const record = (title = 'Sections') =>
-    js(`${store}.then(async({library})=>(await library('getAll')).find(b=>b.title===${JSON.stringify(title)}))`);
-  const thumbKeys = () => js(`${store}.then(({thumbs})=>thumbs('getAllKeys'))`);
+    js(`${store}.then(async({storage})=>(await storage().books.getAll()).find(b=>b.title===${JSON.stringify(title)}))`);
+  const thumbKeys = () => js(`${store}.then(({storage})=>storage().thumbs.getAllKeys())`);
   const marks = async () => (await record()).bookmarks.map((b) => [b.page, +b.f.toFixed(2)]); // 两位：滚动位置取整带来的千分之一误差随阅读区宽度变化
   const text = () => js(`document.getElementById('notice').textContent`);
   const said = async (msg) => {
@@ -468,7 +468,7 @@ try {
   await wait(async () => !!(await record()).customCover);
   await said('Cover set');
   const custom = await js(
-    `${store}.then(async({thumbs})=>{const t=await thumbs('get',${JSON.stringify(sections.id + ':custom')});return t&&[t.blob.type,t.w,t.h];})`,
+    `${store}.then(async({storage})=>{const t=await storage().thumbs.get(${JSON.stringify(sections.id + ':custom')});return t&&[t.blob.type,t.w,t.h];})`,
   );
   assert.deepEqual(custom, ['image/webp', 320, 454], 'Cropped around the bookmark at the cover ratio');
   assert.equal(JSON.stringify((await record()).fp), fp, 'The custom cover does not touch the recognition fingerprint');

@@ -80,22 +80,3 @@ export interface StorageAdapter {
   /** 别的窗口以更高版本打开了数据库：本窗口已让出连接并冻结。 */
   onVersionChange(fn: () => void): Unsubscribe;
 }
-
-// ---- 迁移期的旧形态（P2 C1 保留为过渡包装，P3 迁完后删除）-----------------------------------------------------------
-/** 现状 ctx.thumbs / core/store.ts thumbs(method, …) 的重载形态。 */
-export interface LegacyThumbsFn {
-  (method: 'get', key: string): Promise<ThumbRecord | undefined>;
-  (method: 'put', value: ThumbRecord, key: string): Promise<void>;
-  (method: 'delete', key: string | IDBKeyRange): Promise<void>;
-  (method: 'clear'): Promise<void>;
-  (method: 'getAllKeys'): Promise<string[]>;
-  (method: 'count'): Promise<number>;
-}
-/** 现状 core/store.ts library(method, …) 的重载形态。 */
-export interface LegacyLibraryFn {
-  (method: 'get', id: BookId): Promise<StoredBook | undefined>;
-  (method: 'getAll'): Promise<StoredBook[]>;
-  (method: 'getAllKeys'): Promise<BookId[]>;
-  (method: 'delete', id: BookId): Promise<void>;
-  (method: 'clear'): Promise<void>;
-}

@@ -16,7 +16,7 @@ try {
     for(let i=1;i<=n;i++){const w=await (await d.getFileHandle(i+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="'+(400+i)+'"><rect width="100%" height="100%" fill="'+color+'"/></svg>');await w.close();}};
     window.dirOf=async path=>{let d=await navigator.storage.getDirectory();for(const part of path.split('/'))d=await d.getDirectoryHandle(part);return d;};
     window.rm=async path=>{const parts=path.split('/'),name=parts.pop();const d=parts.length?await dirOf(parts.join('/')):await navigator.storage.getDirectory();await d.removeEntry(name,{recursive:true});};
-    window.records=()=>import('./src/core/store.ts').then(({library})=>library('getAll'));
+    window.records=()=>import('./src/core/store.ts').then(({storage})=>storage().books.getAll());
     window.byTitle=async t=>(await records()).find(b=>b.title===t);
     window.merged=async()=>(await records()).find(b=>b.title==='s'&&b.sources?.some(s=>s.key));`;
   await js(helpers);
@@ -62,7 +62,7 @@ try {
   assert.equal(await js('bookTitle.textContent'), 's');
   // 3. 同一组文件夹再次导入为单个作品时更新原书；新加的一卷按顺序插入，书签按页名保留。
   await js(
-    `(async()=>{const {library}=await import('./src/core/store.ts');const b=await merged();b.bookmarks=[{id:'m1',page:'Vol 2/1.svg',f:.5,created:1}];await library('put',b);})()`,
+    `(async()=>{const {storage}=await import('./src/core/store.ts');const b=await merged();b.bookmarks=[{id:'m1',page:'Vol 2/1.svg',f:.5,created:1}];await storage().books.put(b);})()`,
   );
   await reload();
   await wait(() => js('bookTitle.textContent==="s"'));
@@ -311,9 +311,9 @@ try {
   await js(`drag('dragleave',10,10)`);
   assert.ok(await js('dropOverlay.hidden'));
   // 8. 缺字段的记录（没有 mediaPos / subPick）和损坏的记录：载入时归一化，不报错、不白屏。
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');
-    await library('put',{id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sort:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',page:'2.svg',f:0,created:1,name:'Old'}],added:1});
-    await library('put',{id:'broken',title:'Broken',pages:'oops',sources:'bad',parked:5,roots:7,added:2});
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');
+    await storage().books.put({id:'legacy',title:'Vol 1',path:'old/Vol 1',sources:[{key:'',title:'Vol 1',path:'old/Vol 1',dir:await dirOf('m2/Vol 1')}],pages:[{name:'1.svg',w:300,h:401},{name:'2.svg'},{name:'3.svg'}],sort:null,place:'shelf',tags:['old'],bookmarks:[{id:'b',page:'2.svg',f:0,created:1,name:'Old'}],added:1});
+    await storage().books.put({id:'broken',title:'Broken',pages:'oops',sources:'bad',parked:5,roots:7,added:2});
     localStorage.setItem('mv2:last',JSON.stringify('legacy'));})()`);
   await reload();
   await wait(() => js(`bookTitle.textContent==='Vol 1'&&!!document.querySelector('#reader [data-name="1.svg"] img')`));
@@ -483,7 +483,7 @@ try {
   await pick('t', 'merge');
   await wait(async () => (await js(`byTitle('t')`))?.sources?.every((s) => s.fp?.hash));
   await js(
-    `(async()=>{const {library}=await import('./src/core/store.ts');const b=await byTitle('t');delete b.roots;const s=b.sources.find(s=>s.key==='Q');delete s.dir;s.fp={name:'1.svg',size:1,hash:'bogus:1'};await library('put',b);})()`,
+    `(async()=>{const {storage}=await import('./src/core/store.ts');const b=await byTitle('t');delete b.roots;const s=b.sources.find(s=>s.key==='Q');delete s.dir;s.fp={name:'1.svg',size:1,hash:'bogus:1'};await storage().books.put(b);})()`,
   );
   await reload();
   await open();
@@ -500,7 +500,7 @@ try {
   await pick('u', 'merge');
   await wait(async () => (await js(`byTitle('u')`))?.sources?.every((s) => s.fp?.hash));
   await js(
-    `(async()=>{const {library}=await import('./src/core/store.ts');const b=await byTitle('u');delete b.roots;for(const s of b.sources)delete s.dir;await library('put',b);localStorage.setItem('mv2:last',JSON.stringify(b.id));})()`,
+    `(async()=>{const {storage}=await import('./src/core/store.ts');const b=await byTitle('u');delete b.roots;for(const s of b.sources)delete s.dir;await storage().books.put(b);localStorage.setItem('mv2:last',JSON.stringify(b.id));})()`,
   );
   await reload();
   await wait(() => js(`bookTitle.textContent==='u'`));
@@ -510,9 +510,9 @@ try {
   await wait(() => js(`byTitle('u').then(b=>b.sources.map(s=>s.key+':'+!!s.dir).join()==='U1:false,U2:true')`));
   assert.equal((await js(`byTitle('u')`)).sources[1].path, 'U2');
   // 15. 过期的散图图集（没有句柄）恢复时不变成文件夹书，而是在所选文件夹里按相对目录 + 文件名逐页找回。
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');await mk('lz','L',2,'orange');await mk('lz/L','sub',1,'teal');
-    for(const b of await library('getAll'))if(!b.title)await library('delete',b.id);
-    await library('put',{id:'loose',title:null,pages:[{name:'1.svg'},{name:'2.svg'},{name:'2.svg (2)',file:'2.svg'},{name:'sub/1.svg',path:'sub',file:'1.svg'}],sort:null,place:'shelf',tags:[],bookmarks:[],added:3});
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');await mk('lz','L',2,'orange');await mk('lz/L','sub',1,'teal');
+    for(const b of await storage().books.getAll())if(!b.title)await storage().books.delete(b.id);
+    await storage().books.put({id:'loose',title:null,pages:[{name:'1.svg'},{name:'2.svg'},{name:'2.svg (2)',file:'2.svg'},{name:'sub/1.svg',path:'sub',file:'1.svg'}],sort:null,place:'shelf',tags:[],bookmarks:[],added:3});
     localStorage.setItem('mv2:last',JSON.stringify('loose'));})()`);
   await reload();
   const albums = () => js('records()').then((r) => r.filter((b) => !b.title));

@@ -19,7 +19,7 @@ await browserTest(
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
     await js(`window.store=()=>import('./src/core/store.ts');
-      window.rec=k=>store().then(({thumbs})=>thumbs('get',k));
+      window.rec=k=>store().then(({storage})=>storage().thumbs.get(k));
       window.book=t=>[...mvCtx.books.values()].find(b=>b.title===t);
       window.pg=(t,n)=>book(t).pages.find(p=>p.name===n);
       window.Q=()=>mvCtx.media.queue;

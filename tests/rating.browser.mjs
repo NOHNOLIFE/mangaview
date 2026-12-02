@@ -18,7 +18,7 @@ await browserTest(
     await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('zz');
     window.showDirectoryPicker=async()=>d;document.querySelector('[data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-    const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
+    const records = () => js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`);
     const rec = async (n) => (await records()).find((b) => b.title === n);
     await wait(async () => (await records()).length === 4, '4 books');
     await wait(() => js(`bookTitle.textContent!=='MangaView'`), 'a current book');
@@ -311,7 +311,7 @@ await browserTest(
     // 7. 过期且没有封面图的书：文字封面（作品名），不留空白。
     const xid = (await rec('X')).id;
     await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('zz');await d.removeEntry('X',{recursive:true});
-    const {thumbs}=await import('./src/core/store.ts');await thumbs('delete','${xid}:cover');})()`);
+    const {storage}=await import('./src/core/store.ts');await storage().thumbs.delete('${xid}:cover');})()`);
     await cdp('Page.reload');
     await wait(
       () => js('document.readyState==="complete"&&!!window.mvCtx&&bookTitle.textContent!=="MangaView"'),

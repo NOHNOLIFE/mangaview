@@ -58,9 +58,9 @@ try {
   await wait(() => js("bookTitle.textContent==='Cards'"), 'book opened');
   // 书签直接写进记录后重新载入：03 song.wav 上两个书签（2 秒、5 秒），01.svg 上一个书签，03 上次播到 4 秒。
   await js(
-    "import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Cards');" +
+    "import('./src/core/store.ts').then(async({storage})=>{const b=(await storage().books.getAll()).find(b=>b.title==='Cards');" +
       "b.bookmarks=[{id:'i3',page:'01.svg',f:.5,created:1},{id:'a1',page:'03 song.wav',t:2,created:2,name:'song-A'},{id:'b2',page:'03 song.wav',t:5,created:3,name:'song-B'}];" +
-      "b.mediaPos=[{page:'03 song.wav',t:4}];await library('put',b);})",
+      "b.mediaPos=[{page:'03 song.wav',t:4}];await storage().books.put(b);})",
   );
   await cdp('Page.reload');
   await wait(

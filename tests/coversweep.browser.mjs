@@ -14,15 +14,15 @@ await browserTest({ name: 'coversweep', media: true, lang: 'en-US' }, async ({ j
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   const store = `import('./src/core/store.ts')`;
   await wait(
-    () => js(`${store}.then(async({library})=>(await library('getAll')).some(b=>b.fp?.thumb&&b.fp.cover?.hash))`),
+    () => js(`${store}.then(async({storage})=>(await storage().books.getAll()).some(b=>b.fp?.thumb&&b.fp.cover?.hash))`),
     'the template book has its cover',
   );
   // 合成：N 本书各 PAGES 页（按文件名第一页是图片），指纹与封面都已是最新；另有一本排在最后、没有封面的书。
-  await js(`${store}.then(async({library})=>{const z=(await library('getAll'))[0],pages=Array.from({length:${PAGES}},(_,j)=>({name:'p'+String(${PAGES}-j).padStart(4,'0')+'.svg',w:300,h:420}));
+  await js(`${store}.then(async({storage})=>{const z=(await storage().books.getAll())[0],pages=Array.from({length:${PAGES}},(_,j)=>({name:'p'+String(${PAGES}-j).padStart(4,'0')+'.svg',w:300,h:420}));
     const recs=[];for(let i=0;i<${N};i++)recs.push({...structuredClone({...z,sources:[]}),sources:z.sources,id:'sb'+String(i).padStart(5,'0'),title:'S'+i,pages:pages.map(p=>({...p})),
       fp:{...z.fp,cover:{...z.fp.cover,name:'p0001.svg'},pic:'p0001.svg',thumb:true}});
     const last={...structuredClone({...z,sources:[]}),sources:z.sources,id:'sz-last',title:'Last',fp:undefined};delete last.fp;recs.push(last);
-    for(let i=0;i<recs.length;i+=500)await Promise.all(recs.slice(i,i+500).map(r=>library('put',r)));})`);
+    for(let i=0;i<recs.length;i+=500)await Promise.all(recs.slice(i,i+500).map(r=>storage().books.put(r)));})`);
   // 长任务从页面一开始就记下（扫描在启动后 2.5 秒开始）。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `window.__lt=[];new PerformanceObserver(l=>{for(const e of l.getEntries())window.__lt.push([Math.round(e.startTime),Math.round(e.duration)]);}).observe({type:'longtask'});`,

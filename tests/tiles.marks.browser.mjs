@@ -51,13 +51,13 @@ await browserTest({ name: 'tiles.marks', media: true, lang: 'en-US', size: '1100
     'the book',
   );
   // 书签：音频（没改名 / 改过名）、视频、图片（没改名 / 改过名）、页已不存在的一个（gone）；自定义封面用 i1。
-  await js(`import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='TilesMarks');b.bookmarks=[
+  await js(`import('./src/core/store.ts').then(async({storage})=>{const b=(await storage().books.getAll()).find(b=>b.title==='TilesMarks');b.bookmarks=[
     {id:'s1',page:${JSON.stringify(SONG)},t:2,created:2,name:'Bookmark1'},
     {id:'s2',page:${JSON.stringify(SONG)},t:5,created:2,name:'A rather long bookmark name here',named:true},
     {id:'c1',page:'clip.webm',t:1,created:2,name:'Bookmark1'},
     {id:'i1',page:'01.svg',f:0.5,created:1},{id:'i2',page:'02.svg',f:0.5,created:1,name:'Named',named:true},
     {id:'i3',page:'03.svg',f:0.5,created:1},{id:'i4',page:'04.svg',f:0.5,created:1},{id:'g1',page:'gone.svg',f:0.5,created:1}];
-    b.customCover={bm:'i1',r:1.4,at:1};await library('put',b);})`);
+    b.customCover={bm:'i1',r:1.4,at:1};await storage().books.put(b);})`);
   await cdp('Page.reload');
   await wait(() => js("bookTitle.textContent==='TilesMarks'&&!!document.querySelector('#reader .page')"), 'reload');
   await tc.install(t);

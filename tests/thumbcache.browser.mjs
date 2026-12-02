@@ -21,7 +21,7 @@ await browserTest({ name: 'thumbcache', media: true, lang: 'en-US' }, async ({ j
     window.ok=u=>fetch(u).then(r=>r.ok,()=>false);})()`);
   // 1. LRU：上限比三张封面的字节数少一点；命中的移到最近一端，再取第三张时淘汰最久没用的那张，总字节数不超过上限。
   const lru =
-    await js(`(async()=>{T.forget('');const k=b=>b.id+':cover',size=async b=>(await S.thumbs('get',k(b))).blob.size;
+    await js(`(async()=>{T.forget('');const k=b=>b.id+':cover',size=async b=>(await S.storage().thumbs.get(k(b))).blob.size;
     T.limitThumbs(await size(A)+await size(B)+await size(D)-1);
     const a=await T.getThumb(k(A)),b=await T.getThumb(k(B)),a2=await T.getThumb(k(A)),d=await T.getThumb(k(D)),s=T.thumbCacheSize();
     const a3=await T.getThumb(k(A)),b2=await T.getThumb(k(B));
@@ -30,7 +30,7 @@ await browserTest({ name: 'thumbcache', media: true, lang: 'en-US' }, async ({ j
   // 2. 淘汰的地址延后释放：先记下书架封面、音频的图（书的当前封面）和书签图的地址，再把上限降到最小、全部淘汰，等它们被释放。
   await js(`(async()=>{T.limitThumbs(48*1024*1024);
     const bm={id:'tc-m1',page:'0.svg',f:0.5,created:Date.now()};A.bookmarks.push(bm);
-    const th=await S.thumbs('get',A.id+':cover');await mvCtx.saveThumb(mvCtx.marks.thumbKey(A,bm),th);await mvCtx.persist(A);mvCtx.marks.changed(A);})()`);
+    const th=await S.storage().thumbs.get(A.id+':cover');await mvCtx.saveThumb(mvCtx.marks.thumbKey(A,bm),th);await mvCtx.persist(A);mvCtx.marks.changed(A);})()`);
   await js('barTitle.click()');
   await wait(() => js('shelf.open'), 'shelf');
   const cardsShown = () =>

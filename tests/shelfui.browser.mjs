@@ -17,7 +17,7 @@ try {
     for(let i=1;i<=80;i++){const d=await root.getDirectoryHandle('B'+String(i).padStart(2,'0'),{create:true});
       for(let j=0;j<1+(i-1)%5;j++){const w=await (await d.getFileHandle(j+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="'+(400+(i%3)*90)+'"><rect width="100%" height="100%" fill="hsl('+i*37+',50%,40%)"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`);
   const longWait = async (check) => {
     for (let i = 0; i < 60; i++) {
       if (await check().catch(() => false)) return;
@@ -30,11 +30,11 @@ try {
     return r.length === 80 && r.every((b) => b.fp?.thumb);
   });
   // 书签与标签直接写入记录后重新载入；当前书设为 B30（没有书签、没有标签）。
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll'),by=n=>all.find(b=>b.title===n);
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const all=await storage().books.getAll(),by=n=>all.find(b=>b.title===n);
     for(const n of ['B10','B35','B60']){const b=by(n);b.bookmarks=[{id:'m'+n,page:b.pages[0].name,f:.5,created:Date.now()}];}
     by('B35').bookmarks.push({id:'m2',page:by('B35').pages[0].name,f:.8,created:Date.now()});
     by('B10').tags=['xtag'];by('B35').tags=['xtag','other'];by('B60').tags=['xother'];
-    for(const b of all)await library('put',b);localStorage.setItem('mv2:last',JSON.stringify(by('B30').id));})()`);
+    for(const b of all)await storage().books.put(b);localStorage.setItem('mv2:last',JSON.stringify(by('B30').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='B30'`));
   const key = async (k, code, vk, extra = {}) => {
@@ -596,7 +596,7 @@ try {
     `localStorage.setItem('mv2:shelfFilter','{"q":5,"tags":"x","min":"-3","max":"abc","preset":"nope"}');localStorage.setItem('mv2:shelfPresets','{"a":1}');localStorage.setItem('mv2:shelfDisplay','"weird"');localStorage.setItem('mv2:recentTags','7');`,
   );
   await js(
-    `import('./src/core/store.ts').then(async({library})=>{const all=await library('getAll');all[0].tags='bad';all[0].bookmarks=null;await library('put',all[0]);})`,
+    `import('./src/core/store.ts').then(async({storage})=>{const all=await storage().books.getAll();all[0].tags='bad';all[0].bookmarks=null;await storage().books.put(all[0]);})`,
   );
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='B35'`));

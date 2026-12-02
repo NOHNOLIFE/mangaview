@@ -41,7 +41,7 @@ try {
   await js(helpers);
   const store = `import('./src/core/store.ts')`;
   const record = (title) =>
-    js(`${store}.then(async({library})=>(await library('getAll')).find(b=>b.title===${JSON.stringify(title)}))`);
+    js(`${store}.then(async({storage})=>(await storage().books.getAll()).find(b=>b.title===${JSON.stringify(title)}))`);
   const songs = ['02 a.wav', '03 b.wav', '04 c.wav'];
   const lookAll = async () =>
     Object.fromEntries(await Promise.all(songs.map(async (n) => [n, await js(`look(${JSON.stringify(n)})`)])));
@@ -125,10 +125,10 @@ try {
   await wait(() => js(`art('03 b.wav')?.classList.contains('has-cover')`), 'default cover');
   const album = await record('Album');
   // 书签：第五张图（供「设置封面」选用，缩略图按测试图生成），以及 03 b.wav 里 2 秒处的音频书签。
-  await js(`${store}.then(async({library,thumbs})=>{const b=(await library('getAll')).find(b=>b.title==='Album');
-    b.bookmarks=[{id:'m1',page:'05.svg',f:.5,created:1},{id:'m2',page:'03 b.wav',t:2,created:2,name:'03 b-Bookmark1'}];await library('put',b);
+  await js(`${store}.then(async({storage})=>{const b=(await storage().books.getAll()).find(b=>b.title==='Album');
+    b.bookmarks=[{id:'m1',page:'05.svg',f:.5,created:1},{id:'m2',page:'03 b.wav',t:2,created:2,name:'03 b-Bookmark1'}];await storage().books.put(b);
     const {makeThumb}=await import('./src/reader/thumbs.ts'),dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Album');
-    const th=await makeThumb(await (await dir.getFileHandle('05.svg')).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(album.id)}+':bm:m1');})`);
+    const th=await makeThumb(await (await dir.getFileHandle('05.svg')).getFile(),{width:240});await storage().thumbs.put(${JSON.stringify(album.id)}+':bm:m1',{blob:th.blob,w:th.w,h:th.h});})`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Album'&&!!document.querySelector('#reader .page')`), 'reloaded');
   await js(helpers);

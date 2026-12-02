@@ -85,7 +85,7 @@ const raw = (p, body) =>
   (async()=>{${body}})().then(v=>{out=v;},no);tx.oncomplete=()=>{db.close();ok(out);};tx.onabort=()=>no(tx.error);};r.onerror=()=>no(r.error);})`);
 const records = (p) =>
   p.js(
-    `import('./src/core/store.ts').then(({library})=>library('getAll')).then(l=>l.map(b=>({id:b.id,title:b.title,name:b.name??null,place:b.place,tags:b.tags,marks:(b.bookmarks||[]).length,future:b.future??null})))`,
+    `import('./src/core/store.ts').then(({storage})=>storage().books.getAll()).then(l=>l.map(b=>({id:b.id,title:b.title,name:b.name??null,place:b.place,tags:b.tags,marks:(b.bookmarks||[]).length,future:b.future??null})))`,
   );
 const record = async (p, title) => (await records(p)).find((b) => b.title === title);
 // 在 OPFS 里生成一个文件夹（与默认尺寸 800×1120 相同的图），并让文件夹选择器返回它。

@@ -91,7 +91,7 @@ try {
   await wait(
     async () =>
       (await js(
-        `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.title==='Mix').pages.map(p=>p.ref.page).join())`,
+        `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Mix').pages.map(p=>p.ref.page).join())`,
       )) === 'p9.wav,p1.svg,p0.svg',
     'The order is saved',
   );

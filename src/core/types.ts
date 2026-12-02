@@ -4,7 +4,6 @@
 import type { Book, BookId } from '../types/model.ts';
 import type { EventBus } from '../types/events.ts';
 import type { Lang, PrefAccess, PrefRegistry } from '../types/prefs.ts';
-import type { LegacyThumbsFn } from '../types/storage.ts';
 import type { ResourceResolver } from '../types/provider.ts';
 import type { PlatformHost } from '../types/platform.ts';
 
@@ -40,8 +39,6 @@ export interface CoreCtx {
   get: PrefAccess['get'];
   put: PrefAccess['put'];
   prefs: PrefRegistry;
-  // ---- 缩略图缓存（现状 core/store.ts 的 thumbs(method, …)；P2 C1 换成 ThumbCache）
-  thumbs: LegacyThumbsFn;
   // ---- 事件
   on: EventBus['on'];
   emit: EventBus['emit'];

@@ -14,10 +14,10 @@ try {
     for(let i=1;i<=40;i++){const d=await root.getDirectoryHandle('B'+String(i).padStart(2,'0'),{create:true});
       for(let j=0;j<(i===1?40:1+i%3);j++){const w=await (await d.getFileHandle(String(j).padStart(2,'0')+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="hsl('+(i*37+j*11)+',50%,40%)"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`);
   await wait(async () => (await records()).length === 40);
-  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll');
-    for(const b of all){b.bookmarks=(b.title==='B01'?[...Array(24).keys()]:[0,0]).map((k,n)=>({id:'m'+b.title+n,page:b.pages[Math.min(k,b.pages.length-1)].name,f:n?.8:.3,created:Date.now()}));await library('put',b);}
+  await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const all=await storage().books.getAll();
+    for(const b of all){b.bookmarks=(b.title==='B01'?[...Array(24).keys()]:[0,0]).map((k,n)=>({id:'m'+b.title+n,page:b.pages[Math.min(k,b.pages.length-1)].name,f:n?.8:.3,created:Date.now()}));await storage().books.put(b);}
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='B01').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='B01'&&!!document.querySelector('#shelfmarks .sm-list .bm-item')`));

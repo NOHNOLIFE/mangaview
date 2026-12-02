@@ -16,7 +16,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
     js(`(async()=>{let d=await navigator.storage.getDirectory();for(const p of ${JSON.stringify(path)})d=await d.getDirectoryHandle(p);
       window.showDirectoryPicker=async()=>d;document.querySelector('[data-act="folder"]').click();
       await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({storage})=>storage().books.getAll())`);
   await pickAndAdd(['zz']);
   await wait(async () => (await records()).length === 4, '4 books');
   await wait(() => js(`bookTitle.textContent!=='MangaView'`), 'a current book');

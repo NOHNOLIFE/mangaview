@@ -133,7 +133,7 @@ try {
   await wait(() => js('panel.hidden'));
   const record = () =>
     js(
-      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last')))).then(b=>({id:b.id,own:b.sort,mode:b.ordered,pages:b.pages.map(p=>[p.name,p.lastModified])}))`,
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last')))).then(b=>({id:b.id,own:b.sort,mode:b.ordered,pages:b.pages.map(p=>[p.name,p.lastModified])}))`,
     );
   const order = async () => (await record()).pages.map((p) => p[0]);
   async function setSort(mode, scope = 'folder') {
@@ -265,7 +265,7 @@ try {
   await js(`document.querySelector('#bar [data-act="refresh"]').click()`);
   await wait(() => js(`!document.querySelector('#bar [data-act="refresh"]').disabled`));
   assert.equal(
-    await js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).length)`),
+    await js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length)`),
     2,
     'Missing folders keep their records',
   );
@@ -274,7 +274,7 @@ try {
   await js(`document.querySelector('[data-view="expired"]').click()`);
   await wait(() => js(`document.querySelectorAll('#books .book.expired').length===1`));
   await js(`[...document.querySelectorAll('#bulkActions button')].at(-1).click()`);
-  await wait(() => js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).length===1)`));
+  await wait(() => js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length===1)`));
   await js('shelf.close()');
   t.pass(
     'locale, import, virtual strip, floating toolbar geometry, long-image navigation, shelf, offline cold start, shuffle persistence, non-disruptive update, folder refresh',
