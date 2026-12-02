@@ -1,0 +1,110 @@
+// 宿主能力的契约：PlatformHost。把与运行环境强相关的浏览器 API 收口，由启动入口注入（Web：platform/web/webHost.ts；以后 Tauri 另给一份）。只放类型，零运行时代码。
+// 现状（调用点见 tracking/ts-p1 接线图）：这些 API 散在 core/windows.ts、media/deck.ts、reader/{toolbar,actions,update,shell}.ts、media/fullscreen.ts、
+// shelf/{pick,restore,addlist,drop,shelf}.ts、panels/backup.ts、ui/dom.ts。本阶段只定接口；Web 实现是把现有代码原样搬进去（行为等价，不增加读盘）。
+// 本文件范围保守：只收「宿主」能力；文件读写在 provider.ts，持久化在 storage.ts，偏好与事件在 prefs.ts / events.ts。DOM 事件（pointer、键盘、drop 的坐标等）不在这里。
+// 待确认：低频能力（显示模式探测、reduced-motion）先不列入，P2 C1 落 WebHost 时按需补。
+import type { DirRef, FileRef } from './model.ts';
+import type { Unsubscribe } from './storage.ts';
+
+/** 选择器的结果：有句柄的（可持久化，存进书目）或只有本次会话的 File（<input> 回退，不入库，见 core/live.ts）。 */
+export type Picked = { handles: Array<DirRef | FileRef> } | { files: File[] };
+export interface FileTypeFilter {
+  description: string;
+  /** MIME → 扩展名列表，同 showOpenFilePicker 的 types[].accept。 */
+  accept: Record<string, string[]>;
+}
+export interface PickOptions {
+  /** 选择器记住上次位置用的 id（现状 restore 用 'mv-restore'）。 */
+  id?: string;
+  /** 现状全部为 'read'：不申请写权限。 */
+  mode?: 'read';
+}
+
+export interface FileHost {
+  /** 能返回可持久化句柄的选择器是否可用（showDirectoryPicker）；否则回退到 <input webkitdirectory>，只有会话内的 File。 */
+  readonly canPickHandles: boolean;
+  /** 选文件夹。用户取消为 null。 */
+  pickFolder(opts?: PickOptions): Promise<Picked | null>;
+  /** 选零散文件（现状 types: 媒体与旁挂文件）。 */
+  pickFiles(opts: { multiple?: boolean; types?: FileTypeFilter[] }): Promise<Picked | null>;
+  /** 拖放：同步取出一次 drop 里的项（句柄或 File[]；必须在 drop 事件的同步阶段调用，现状 shelf/addlist.ts itemsOfDrop）。 */
+  entriesOf(data: DataTransfer): Picked;
+  /** 保存备份：支持写入句柄的浏览器直接写盘，否则触发下载（现状 panels/backup.ts exportData）。返回 false 表示用户取消。 */
+  saveFile(blob: Blob, suggestedName: string, types?: FileTypeFilter[]): Promise<boolean>;
+  /** 选一个单独的文件（备份导入）。用户取消为 null。 */
+  openFile(types?: FileTypeFilter[]): Promise<File | null>;
+}
+
+/** 应用窗口的外框（屏幕坐标，CSS 像素）。 */
+export interface FrameRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export interface LockHost {
+  /** 排队取得一个独占 / 共享锁，返回释放函数；signal 中止排队（现状 windows.ts 的磁盘锁、deck.ts 的窗口锁）。 */
+  request(name: string, opts?: { mode?: 'exclusive' | 'shared'; signal?: AbortSignal }): Promise<() => void>;
+  /** 当前持有这个锁的数量（deck.ts 判断本窗口是不是应用里第一个窗口）。 */
+  holders(name: string): Promise<number>;
+}
+/** 窗口之间的消息通道（Web：BroadcastChannel）。post 不抛错；没有该能力时 channel 为 null。 */
+export interface MessageChannelHost {
+  post(message: unknown): void;
+  onMessage(fn: (message: unknown) => void): Unsubscribe;
+}
+export interface WindowHost {
+  /** 跨窗口通道，按名字取（现状只有 'mangaview'）；不支持时为 null（当作只有本窗口）。 */
+  channel(name: string): MessageChannelHost | null;
+  /** 跨窗口锁（Web Locks）；不支持时为 null。 */
+  readonly locks: LockHost | null;
+  /** 重新载入本窗口（调用前由 windows.ts 经 StorageAdapter.session 记下原因）。 */
+  reload(): void;
+  /** 当前窗口是否在后台（document.hidden）与变化通知。 */
+  isHidden(): boolean;
+  onVisibility(fn: (hidden: boolean) => void): Unsubscribe;
+  /** 页面即将卸载 / 隐藏（pagehide）：保存阅读位置、播放位置等。 */
+  onPageHide(fn: () => void): Unsubscribe;
+  /** 是作为独立应用窗口运行，还是浏览器标签页（决定能否改外框、窗口副本的开法）。 */
+  readonly isAppWindow: boolean;
+  /** 应用窗口的外框（播放器模式据此切换窗口大小，现状 media/deck.ts realFrame）：can() 为假时 apply 无效。 */
+  frame: { can(): boolean; rect(): FrameRect; apply(rect: FrameRect): void; resizeBy(dw: number, dh: number): void };
+  /** 窗口副本：新开一个同样的应用窗口（应用窗口里为 popup，大小同当前窗口、位置偏移；标签页里开新标签页）。调用前由调用方 flush 阅读位置与偏好。 */
+  openCopy(opts?: { offset?: number }): void;
+  /** 整个文档的全屏。 */
+  fullscreen: { active(): boolean; toggle(): Promise<void>; onChange(fn: () => void): Unsubscribe };
+}
+
+export interface QuotaInfo {
+  usage?: number;
+  quota?: number;
+}
+export interface SystemHost {
+  clipboard: { writeText(text: string): Promise<void> };
+  /** 存储用量（navigator.storage.estimate）；不支持为 null。 */
+  quota(): Promise<QuotaInfo | null>;
+  /** 申请持久化存储；返回是否已持久。 */
+  persistStorage(): Promise<boolean>;
+  /** 浏览器语言偏好（navigator.languages），界面语言未固定时据此检测。 */
+  languages(): readonly string[];
+  /** 浏览器主版本号（现状 reader/shell.ts 解析 userAgent，说明句柄失效是哪次更新之后的事）。 */
+  browserVersion(): string | null;
+}
+
+/** 应用更新（Web：Service Worker 的等待 / 接管；Tauri：Updater）。 */
+export interface UpdateHost {
+  /** 新版本已就绪：apply() 让它接管（Web：对等待中的 worker postMessage('skipWaiting')）。 */
+  onUpdateReady(fn: (apply: () => void) => void): Unsubscribe;
+  /** 检查更新（回到前台时按最短间隔调用）。 */
+  check(): Promise<void>;
+  /** 已可离线使用。 */
+  onOfflineReady(fn: () => void): Unsubscribe;
+}
+
+export interface PlatformHost {
+  readonly kind: 'web' | 'tauri';
+  readonly files: FileHost;
+  readonly windows: WindowHost;
+  readonly system: SystemHost;
+  readonly updater: UpdateHost;
+}

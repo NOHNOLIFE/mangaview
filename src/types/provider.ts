@@ -1,0 +1,192 @@
+// 数据源与资源读取的契约：SourceProvider（扫描、列目录、探测、读取）与 ResourceResolver（页 → 媒体 / 图片 / 文本资源）。只放类型，零运行时代码。
+// 现状：core/sources.ts 的 source(book, page): Promise<File> 是唯一的取文件入口（经 ctx.source 与 view.hooks.file 分发）；扫描在 core/scan.ts，
+// 句柄限时与失效探测在 core/handles.ts，字幕与 .pbf 在 core/sidecars.ts，会话内的 File 在 core/live.ts。目标：这些收进 platform/web/ 的 FsaProvider（P2 C2），
+// core 与上层只依赖本文件的接口。迁移期间保留 ResourceResolver.file（= 现有 source）作过渡包装，P3 各组迁完后删除。
+//
+// ===== 必须保住的现有行为（实现与评审的检查清单）=====
+// 1. 读盘一次、正文与缩略图共享（reader/imagequeue.ts）：
+//    - openImage 只做「定位 + 取元数据」：Web 下 getFile() 得到磁盘支撑的 File，不读内容、不复制、不生成缩略图；同一页多次 openImage 得到的 blob 指向同一个文件。
+//    - 需要同时显示与生成小图的消费者（正文图，文件 ≤ SHARE_MAX = 48MiB 且小图不在缓存时）自己对 blob 做一次 arrayBuffer() 读进内存，
+//      把得到的同一个内存 Blob 同时交给 <img> 的对象 URL 和 ThumbWorker（shrinkOff）；不得由 provider 替它读，也不得各读一次。
+//    - 小图（缩略图栏、全屏缩略图）直接把 blob（File）交给 ThumbWorker，由 Worker 自己读取并解码。
+//    - 远端 / 压缩包等 provider 可以对 variant: 'thumb' 返回 kind: 'url'（服务端或原生生成的小图），消费者见到 url 就跳过本地缩小与「顺手生成小图」，直接显示。
+// 2. 视频 / 音频不整份读入内存：MediaResource 只暴露 url()，没有任何读字节的方法，类型上就读不出整份内容。Web 实现 url() = URL.createObjectURL(File)
+//    （Chromium 按字节范围从文件描述符读）；远端 provider 返回带鉴权的 Range URL。取帧（reader/grab.ts、frames.ts、marks/snap.ts、media/peek.ts）、
+//    读时长（media/durations.ts）也经 url() 挂到隐藏的 <video> / <audio>，同样不读字节。
+// 3. 刷新、扫描不额外打开文件：scan 与 listDir 只列目录；stat 只取元数据（getFile() 不读内容）。读盘类后台任务仍由调用方在每一项前 await ctx.disk.turn()。
+// 4. 卡住的句柄不重复等待：限时（core/handles.ts timed）、失效探测（probe）与「卡住一段时间按找不到处理」的策略是 provider 的内部行为，调用方只看到错误。
+// 5. 文件夹里的页按文件夹记卡住：同一文件夹的其他页不逐张等待（现状 source() 里 timed(dir ?? handle)）。
+
+import type { Book, DirRef, EpochMs, FileRef, FolderPage, LoosePage, Page, ProviderKind, Source } from './model.ts';
+
+// ---- 错误 -------------------------------------------------------------------------------------------------
+/** 调用方按 error.name 分支（现状是 DOMException 的名字），provider 一律抛出这些名字之一。 */
+export type SourceErrorName =
+  | 'NotFoundError' // 文件或文件夹找不到 / 引用失效
+  | 'NotAllowedError' // 没有权限（需要用户重新授权）
+  | 'SecurityError'
+  | 'NotReadableError' // 被占用 / 读不出
+  | 'TimeoutError' // 限时到了（句柄卡住也按此处理）
+  | 'EncodingError' // 媒体 / 图片无法解码（由消费者抛）
+  | 'AbortError';
+export interface SourceError extends Error {
+  name: SourceErrorName;
+}
+
+// ---- 资源 -------------------------------------------------------------------------------------------------
+/** 读取一个资源时的公共信息（不读内容即可得到）。 */
+export interface ResourceInfo {
+  readonly name: string;
+  /** `${lastModified}:${size}`（现状 reader/thumbs.ts fileStamp）：文件变了即不同，缩略图、播放失败记号（page.bad / vfail）据此作废。 */
+  readonly stamp: string;
+  readonly size?: number;
+  readonly lastModified?: EpochMs;
+  readonly mime?: string;
+}
+/**
+ * 可播放的媒体资源。只有 url：不提供读字节的方法（见文件头第 2 条）。
+ * url() 幂等，第一次调用才创建（Web：对象 URL，不读盘）；release() 幂等，撤销 url（没创建过也安全）。
+ * 调用方的顺序：先看 stamp（如 page.bad === stamp 则不必创建 url），再 url()，卸载时 release()。
+ */
+export interface MediaResource extends ResourceInfo {
+  url(): string;
+  release(): void;
+}
+/** 图片资源（见文件头第 1 条）。 */
+export type ImageResource = ImageBlobResource | ImageUrlResource;
+/** 本地文件：blob 是尚未读入内存的、磁盘支撑的 Blob（Web 下就是 File），size、type 可直接用。 */
+export interface ImageBlobResource extends ResourceInfo {
+  readonly kind: 'blob';
+  readonly blob: Blob;
+}
+/** 可直接显示的地址（远端或原生生成的小图 / 原图）：消费者不再读字节、不再本地缩小。revoke 只在 blob: URL 时有。w / h 为已知的像素尺寸。 */
+export interface ImageUrlResource extends ResourceInfo {
+  readonly kind: 'url';
+  readonly url: string;
+  readonly variant: ImageVariant;
+  readonly w?: number;
+  readonly h?: number;
+  revoke?(): void;
+}
+/** 'full'：正文显示用的原图；'thumb'：缩略图栏 / 全屏缩略图用的小图（Web 下仍返回原文件的 blob，由 ThumbWorker 缩小）。 */
+export type ImageVariant = 'full' | 'thumb';
+/**
+ * 旁挂文本（字幕、.pbf）：需要原始字节，因为编码要探测（core/subtitles.ts decodeSubs 与 marks/pbf.ts decodePbf 用 TextDecoder 试 UTF-8 / GBK / Shift_JIS …）。
+ * 所以这里不直接给 string：bytes() 读一次内容（调用方自己限时，现状 withTimeout(arrayBuffer(), 20000)），stamp / size / lastModified 不读内容即可比较（有变化才读）。
+ */
+export interface TextResource extends ResourceInfo {
+  bytes(): Promise<ArrayBuffer>;
+}
+/** 页上配对的旁挂文件：.pbf（PotPlayer 书签）或某个字幕文件名（page.subs[].file / subsOf(page)）。 */
+export type SidecarRef = { kind: 'pbf' } | { kind: 'sub'; file: string };
+export interface FileStat {
+  readonly size: number;
+  readonly lastModified: EpochMs;
+}
+export interface OpenOptions {
+  /** 中止（Web 的 FSA 读取不支持中止，忽略；远端 provider 用）。 */
+  signal?: AbortSignal;
+}
+export interface ImageOpenOptions extends OpenOptions {
+  /** 默认 'full'。 */
+  variant?: ImageVariant;
+}
+
+/**
+ * 读取的四个入口（ResourceResolver 与每个 SourceProvider 共用同一组签名）。
+ * - openMedia：视频 / 音频页 → MediaResource（对象 URL 流式播放）。
+ * - openImage：图片页 → ImageResource。
+ * - openText：旁挂文件 → TextResource；.pbf 没有配对时为 null（现状 pbfFile 返回 null），配上了却读不到则抛错；字幕读不到抛 NotFoundError。
+ * - stat：只取 size / lastModified（读取缺失的修改时间、恢复时核对大小）；不读内容。
+ * 抛错见 SourceErrorName。
+ */
+export interface ResourceReader {
+  openMedia(book: Book, page: Page, opts?: OpenOptions): Promise<MediaResource>;
+  openImage(book: Book, page: Page, opts?: ImageOpenOptions): Promise<ImageResource>;
+  openText(book: Book, page: Page, sidecar: SidecarRef, opts?: OpenOptions): Promise<TextResource | null>;
+  stat(book: Book, page: Page, opts?: OpenOptions): Promise<FileStat>;
+}
+
+/**
+ * 上层唯一的读取入口（core/sources.ts 的 source 的继任者，P2 C2）：
+ * 1. 虚拟页（page.ref）转到原书的原页（core/virtual.ts origin；原页找不到抛 NotFoundError），上层不自己解析 ref；
+ * 2. 本次会话持有的 File（core/live.ts：文件选择器回退、没有句柄）优先；
+ * 3. 其余按 source.locator?.provider ?? 'fsa' 交给对应的 SourceProvider。
+ */
+export interface ResourceResolver extends ResourceReader {
+  /**
+   * 过渡包装 = 现有 source(book, page)：返回 File（Web 下的磁盘支撑 File）。给尚未迁到 openMedia / openImage / openText 的上层使用
+   * （ctx.source、view.hooks.file、shelf/covercache、marks/snap、reader/frames 等，见接线图）。P3 各组迁完后删除。
+   */
+  file(book: Book, page: Page): Promise<File>;
+}
+
+// ---- 扫描与列目录 -------------------------------------------------------------------------------------------
+/** 导入时不能播放的媒体（按扩展名）的计数器；省略则不计（core/scan.ts skipped()）。 */
+export interface SkippedCounter {
+  n: number;
+  exts: Set<string>;
+}
+export interface ScanOptions {
+  odd?: SkippedCounter | null;
+}
+/** 导入时没配上同一批媒体的字幕（并入散图图集时再与图集里已有的媒体配对）。 */
+export interface ScanSub {
+  file: string;
+  handle?: FileRef;
+  /** 来自文件夹时的相对目录。 */
+  path?: string;
+}
+/**
+ * 扫描 / 拖入产出的一组文件（还不是书）：title 为 null 的是散图（归入散图图集）。
+ * 文件夹组的页只有 { name, pbf?, subs? }（不读盘取元数据）；文件选择器回退的页另带 lastModified，File 记在 core/live.ts。
+ */
+export interface ScanGroup {
+  title: string | null;
+  /** 文件夹句柄（回退时没有）。 */
+  dir?: DirRef;
+  /** 相对所选根目录的路径。 */
+  path?: string;
+  pages: Array<FolderPage | LoosePage>;
+  subs?: ScanSub[];
+}
+/**
+ * 刷新时列目录的结果：names 为内容文件名；pbf、subs 为同目录的 .pbf 与字幕文件名；'gone'：找不到 / 句柄卡住 / 没有内容；'denied'：没有权限。
+ * 现状（core/scan.ts listDir）把 pbf、subs 用 Object.defineProperty 挂在 names 数组上；目标是显式的对象（P2 C2 改，调用方 shelf/refresh.ts、relink.ts）。
+ */
+export type DirListing = { names: string[]; pbf: string[]; subs: string[] } | 'gone' | 'denied';
+
+/** 数据源：把「物理位置」变成书目逻辑要用的东西。Web 的实现是 platform/web/fsaProvider（FSA 句柄），回退的 file-input 由会话内 File 承担读取。 */
+export interface SourceProvider extends ResourceReader {
+  readonly kind: ProviderKind;
+  /** 递归扫描一个文件夹（现状 scan）：每个含内容的文件夹产出一组。 */
+  scanDir(dir: DirRef, opts?: ScanOptions): AsyncGenerator<ScanGroup>;
+  /** 拖入 / 选择的一批句柄（现状 handleGroups）：文件夹递归，零散文件合成一组散图。 */
+  scanEntries(entries: ReadonlyArray<DirRef | FileRef>, opts?: ScanOptions): AsyncGenerator<ScanGroup>;
+  /** 「添加到散图图集」：全部递归合成一组散图（现状 looseImages）。 */
+  scanLoose(entries: ReadonlyArray<DirRef | FileRef>, opts?: ScanOptions): Promise<ScanGroup[]>;
+  /** 只列一个文件夹（现状 listDir）；ask 为真时没有权限就请求授权。 */
+  listDir(dir: DirRef, ask: boolean): Promise<DirListing>;
+  /** 并行探测一批已保存的句柄是否失效（queryPermission，不读盘），把卡住的标出（现状 handles.probe）。files 是散图的文件句柄，先抽查。 */
+  probe(dirs: ReadonlyArray<DirRef>, files?: ReadonlyArray<FileRef>): Promise<void>;
+  /** 句柄已失效 / 暂时卡住（本次会话内按找不到处理）。 */
+  isDead(ref: DirRef | FileRef | undefined): boolean;
+  isStuck(ref: DirRef | FileRef | undefined): boolean;
+  /** 是否同一个文件夹 / 文件（只用句柄身份或元数据，不读内容；卡住按不同处理）。 */
+  sameEntry(a: DirRef | FileRef, b: DirRef | FileRef): Promise<boolean>;
+  /**
+   * 仅 'file-input'：文件选择器回退（<input webkitdirectory>、拖入的 File[]）没有句柄，页对象与 File 的对应记在 core/live.ts；
+   * 其余 provider 不实现。待确认：这两个方法是留在 SourceProvider 还是拆成单独的 FileInputProvider（P2 C2 定）。
+   */
+  scanFiles?(files: ReadonlyArray<File>, opts?: ScanOptions): ScanGroup[];
+  scanLooseFiles?(files: ReadonlyArray<File>, opts?: ScanOptions): ScanGroup[];
+}
+
+/** 页的来源信息（provider 内部定位用；上层不需要）：文件夹里的页经所属的源，散图靠页上的句柄 / locator。 */
+export interface PageLocation {
+  book: Book;
+  page: Page;
+  source?: Source;
+}
+/** 数据源种类 → provider 的注册表（装配时由 app.ts 注入）。 */
+export type ProviderRegistry = Partial<Record<ProviderKind, SourceProvider>>;
