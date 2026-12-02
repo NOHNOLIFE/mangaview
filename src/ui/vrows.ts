@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 固定行高的虚拟列表的挂载与回收（范围与滚动位置的规则在 core/rows.ts）：只为可视范围（前后各多 extra 行）建行，
 // 滚出范围的行摘下来放进备用（每种至多 SPARE 个），滚进来的行先用备用的再新建，快速滚动时不反复建节点。
 // 行按键认：同一个键的行在重画之间保持同一个元素（焦点、悬停详情框所在的元素不换），键变了的（滚出范围又滚回来）重新取行。
@@ -9,25 +8,51 @@
 //   paint(n, top, height)：n 行、可视区从 top 起 height 高；rowOf(key) 当前挂着的行（没有为 undefined）；clear() 全部摘下。
 import { span } from '../core/rows.ts';
 
+type TaggedRow<T extends string> = HTMLElement & { _vtype?: T };
+export interface VRowsOptions<K, T extends string = string, E extends HTMLElement = HTMLElement> {
+  host: HTMLElement;
+  row: number;
+  extra?: number;
+  key(k: number): K;
+  type?(k: number): T;
+  build(type: T): E;
+  fill(el: E, k: number): void;
+}
+export interface VRowsHandle<K, E extends HTMLElement = HTMLElement> {
+  paint(n: number, top: number, height: number): void;
+  rowOf(id: K): E | undefined;
+  clear(): void;
+}
+
 const SPARE = 40;
-export function vrows({ host, row, extra = 4, key, type = () => '', build, fill }) {
-  const live = new Map(), // 键 → 行元素
-    spare = new Map(); // 种类 → 备用的行元素
-  const keep = (el) => {
+export function vrows<K, T extends string = string, E extends HTMLElement = HTMLElement>({
+  host,
+  row,
+  extra = 4,
+  key,
+  type = () => '' as T,
+  build,
+  fill,
+}: VRowsOptions<K, T, E>): VRowsHandle<K, E> {
+  const live = new Map<K, E>(), // 键 → 行元素
+    spare = new Map<T, E[]>(); // 种类 → 备用的行元素
+  const keep = (el: E): void => {
     el.remove();
-    const list = spare.get(el._vtype) ?? spare.set(el._vtype, []).get(el._vtype);
+    const ty = (el as TaggedRow<T>)._vtype!;
+    let list = spare.get(ty);
+    if (!list) spare.set(ty, (list = []));
     if (list.length < SPARE) list.push(el);
   };
-  function paint(n, top, height) {
+  function paint(n: number, top: number, height: number): void {
     const [from, to] = span(n, row, top, height, extra),
-      used = new Set();
+      used = new Set<E>();
     for (let k = from; k < to; k++) {
       const id = key(k);
       let el = live.get(id);
       if (!el) {
         const ty = type(k);
         el = spare.get(ty)?.pop() ?? build(ty);
-        el._vtype = ty;
+        (el as TaggedRow<T>)._vtype = ty;
         live.set(id, el);
       }
       fill(el, k);

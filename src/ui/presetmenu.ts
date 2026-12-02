@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 预设菜单：搜索预设（presets.ts）与书架预设（shelfsets.ts）共用的一套菜单与按钮状态，行为见开发文档 guide/interaction.md「预设行为一致」：
 // 点选即应用并停留在该预设上（按钮高亮、提示写预设名，菜单里当前项打勾）；之后内容被改动时按钮加圆点、菜单里标出「已修改」，
 // 并提供「用当前内容更新」；另有保存为新预设（就地命名）、改名、删除；预设多于 6 个时菜单顶部有搜索框。
@@ -24,6 +23,55 @@
 import { norm } from '../core/match.ts';
 import { extend } from '../core/lang.ts';
 import { say } from './dom.ts';
+import type { CoreCtx } from '../core/types.ts';
+import type { UiCtx } from './types.ts';
+
+export interface PresetItem {
+  id: string;
+  name: string;
+}
+export interface PresetMenuOptions<P extends PresetItem> {
+  items(): readonly P[];
+  current(): string | null | undefined;
+  modified(p: P): boolean;
+  sub(p: P): string;
+  addLabel(): string;
+  addDisabled(): boolean;
+  defaultName(): string;
+  create(name: string): void;
+  apply?(p: P): void | Promise<void>;
+  tryApply?(p: P): boolean | Promise<boolean>;
+  gone?: string;
+  update(p: P): void;
+  rename(p: P, name: string): void;
+  remove(p: P): void;
+  leave(): void | Promise<void>;
+  leaveHint?: string;
+  leaveLabel?: string;
+  blank(): void | Promise<void>;
+  blankDisabled(): boolean;
+  blankHint?: string;
+  blankLabel?: string;
+  renameLabel?: string;
+  deleteLabel?: string;
+  icon: string;
+  changed(): void;
+  empty: string;
+  updateLabel: string;
+  idle: string;
+  now: string;
+  saved?: string | null;
+  nameHint?: string;
+  place?: (pop: HTMLElement, btn: HTMLElement) => void;
+  keys?: boolean;
+}
+export interface PresetMenuHandle {
+  draw(): void;
+  sync(): void;
+  editing(): string | null;
+  note(text: string): void;
+}
+type PresetMenuCtx = Pick<CoreCtx, 't' | 'fmt'> & Pick<UiCtx, 'make' | 'icon' | 'iconButton'>;
 
 extend({
   presetName: ['Preset name', '预设名称', 'プリセット名', '프리셋 이름'],
@@ -37,7 +85,7 @@ extend({
   presetBlank: ['Blank preset', '空白预设', '空のプリセット', '빈 프리셋'],
 });
 // 弹出层放在按钮下方（不超出窗口）；right 为真时与按钮右对齐。预设菜单与书架的「整理顺序」菜单（shelf/sort.ts）共用。
-export function anchor(popEl, btn, right = false) {
+export function anchor(popEl: HTMLElement, btn: HTMLElement, right = false): void {
   popEl.addEventListener('toggle', (e) => {
     if (e.newState !== 'open') return;
     const r = btn.getBoundingClientRect(),
@@ -47,19 +95,27 @@ export function anchor(popEl, btn, right = false) {
       Math.max(8, Math.min(right ? r.right - w : r.left, document.documentElement.clientWidth - w - 8)) + 'px';
   });
 }
-export function presetMenu(ctx, btn, pop, o) {
+export function presetMenu<P extends PresetItem>(
+  ctx: PresetMenuCtx,
+  btn: HTMLElement,
+  pop: HTMLElement,
+  o: PresetMenuOptions<P>,
+): PresetMenuHandle {
   const { t, fmt, make, icon, iconButton } = ctx;
   let query = '',
     note = '',
-    editing = null; // editing：正在命名的预设 id，'new' 表示新建
-  const isOpen = () => pop.matches(':popover-open');
-  const first = () => pop.querySelector('button:not(:disabled)');
-  const refocus = (sel) => o.keys && (pop.querySelector(sel) || first())?.focus();
-  function draw() {
-    const q = norm(query),
+    editing: string | null = null; // editing：正在命名的预设 id，'new' 表示新建
+  const isOpen = (): boolean => pop.matches(':popover-open');
+  const pick = <T extends HTMLElement = HTMLElement>(sel: string): T | null => pop.querySelector<T>(sel);
+  const first = (): HTMLButtonElement | null => pick<HTMLButtonElement>('button:not(:disabled)');
+  const refocus = (sel?: string): void => {
+    if (o.keys) ((sel ? pick(sel) : null) || first())?.focus();
+  };
+  function draw(): void {
+    const q: string = norm(query),
       all = o.items(),
       list = all.filter((p) => !q || norm(p.name).includes(q) || norm(o.sub(p)).includes(q)),
-      rows = [];
+      rows: HTMLElement[] = [];
     if (editing === 'new')
       rows.push(
         nameRow(o.defaultName(), (name) => {
@@ -80,16 +136,20 @@ export function presetMenu(ctx, btn, pop, o) {
       );
       add.disabled = o.addDisabled();
       // 「空白预设」与「退出预设」：之后菜单保持打开、重画，焦点留在头部这一行。
-      const after = () => {
+      const after = (): void => {
         o.changed();
         note = '';
         sync();
         draw();
-        (
-          pop.querySelector('.pp-top button:not(:disabled)') || pop.querySelector('button:not(:disabled),input')
-        )?.focus();
+        (pick('.pp-top button:not(:disabled)') || pick('button:not(:disabled),input'))?.focus();
       };
-      const side = (name, cls, label, hint, run) => {
+      const side = (
+        name: string,
+        cls: string,
+        label: string,
+        hint: string | undefined,
+        run: () => unknown,
+      ): HTMLButtonElement => {
         const b = iconButton(
           name,
           label,
@@ -124,7 +184,7 @@ export function presetMenu(ctx, btn, pop, o) {
       input.oninput = () => {
         query = input.value;
         draw();
-        const again = pop.querySelector('.pp-search input');
+        const again = pick<HTMLInputElement>('.pp-search input');
         again?.focus();
         again?.setSelectionRange(9999, 9999);
       };
@@ -153,13 +213,13 @@ export function presetMenu(ctx, btn, pop, o) {
       apply.onclick = async () => {
         if (o.tryApply) {
           if (!(await o.tryApply(p))) {
-            note = t(o.gone);
+            note = o.gone ? t(o.gone) : '';
             return draw();
           }
           pop.hidePopover();
         } else {
           pop.hidePopover();
-          await o.apply(p);
+          await o.apply?.(p);
         }
         sync();
       };
@@ -204,7 +264,7 @@ export function presetMenu(ctx, btn, pop, o) {
     pop.replaceChildren(...rows);
     if (o.place && isOpen()) o.place(pop, btn);
   }
-  function nameRow(value, done) {
+  function nameRow(value: string, done: (name: string) => void): HTMLFormElement {
     const f = make('form', 'pp-name'),
       input = make('input'),
       ok = iconButton('check', t('renameSave'), () => {}, 'primary');
@@ -222,7 +282,7 @@ export function presetMenu(ctx, btn, pop, o) {
       o.changed();
       sync();
       draw();
-      (pop.querySelector('.pp-row.on .pp-apply') || first())?.focus();
+      (pick('.pp-row.on .pp-apply') || first())?.focus();
     };
     input.onkeydown = (e) => {
       if (e.key === 'Escape') {
@@ -241,7 +301,7 @@ export function presetMenu(ctx, btn, pop, o) {
     return f;
   }
   // 按钮：正在使用预设时高亮，预设名写在提示里；内容被改动后加“已修改”圆点。打开着的菜单（没在命名时）一并重画。
-  function sync() {
+  function sync(): void {
     const p = o.items().find((x) => x.id === o.current()),
       mod = !!p && o.modified(p);
     btn.classList.toggle('on', !!p);
@@ -258,13 +318,14 @@ export function presetMenu(ctx, btn, pop, o) {
       draw();
     }
   });
-  if (o.place) pop.addEventListener('toggle', (e) => e.newState === 'open' && o.place(pop, btn));
+  const place = o.place;
+  if (place) pop.addEventListener('toggle', (e) => e.newState === 'open' && place(pop, btn));
   else anchor(pop, btn);
   if (o.keys)
     pop.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const list = [...pop.querySelectorAll('button:not(:disabled)')],
-          i = list.indexOf(document.activeElement),
+        const list = [...pop.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')],
+          i = list.indexOf(document.activeElement as HTMLButtonElement),
           n = list.length;
         if (n) list[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus();
         e.preventDefault();

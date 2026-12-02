@@ -16,7 +16,7 @@ export interface ConfirmOptions {
 export interface UiCtx {
   /** 阅读区容器 #main 与书架容器 #shelf（ui/dom.ts）。 */
   main: HTMLElement;
-  shelf: HTMLElement;
+  shelf: HTMLDialogElement;
   /** 提示条：只给 core/ 用，别的模块直接 import say / sayKey（现状约定，见 app.ts）。 */
   sayKey(key: string, ms?: number): void;
   make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string | null): HTMLElementTagNameMap[K];
