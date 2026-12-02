@@ -153,11 +153,11 @@
 - **槽位**：每个信息项在所有格子里只有一个槽位：TL 多选勾；TR 悬停功能按钮（静止时是异常标记）；BL 页码、书签数、评分、折叠数；BR 虚拟书图标、类型图标、时长或书签时间点；底部名称条；最底 3px 阅读进度；左缘 4px 前置标记。信息缺席时让位，不换位；状态与档位变化不移动槽位。
 - **档位**：按格子宽度分 S（< 100px）、M（100–149px）、L（≥ 150px），由 `tierOf` 在列表本来就要重算列宽的地方切一次列表根的 `data-tier`；不对每格读尺寸、不挂 ResizeObserver、不用 container query。降级只隐藏低优先级项，不改位置与含义。
 - **常显克制**：画面能自证身份（图片页、书封面）的格子不常显名称，hot / cur 时出现；不能自证（视频、音频占位、已改名的书签）的常显一条名称。静止态除画面外至多三样：BL 角标、BR 角标、名称条或异常标记。书签的默认名「书签N」不显示；媒体书签的名称条只放一个主名（已改名 → 书签名，未改名 → 文件名），时间点在 BR。
-- **状态只有四个通道**：hot（悬停 = 键盘焦点 = 菜单打开 = 改名中 = 按下）、cur（当前书、阅读位置页、最近书签、当前封面所用书签、保险区的当前书）、pick（多选）、bad / load（异常 / 加载）。hot = 白环 + 提亮；cur = 强调色内嵌环；pick = `--pick-soft` 罩层 + TL 的勾，不画环；bad = 画面灰化 + TR 警示；环与罩层画在格内的伪元素上。组合时环与面并存，任何组合不画两层环。
+- **状态只有四个通道**：hot（悬停 = 键盘焦点 = 菜单打开 = 改名中 = 按下）、cur（当前书、阅读位置页、最近书签、当前封面所用书签、保险区的当前书）、pick（多选）、bad / load（异常 / 加载）。hot = 白环 + 提亮；cur = 强调色内嵌环；pick = `--pick-soft` 罩层 + TL 的勾，不画环；bad = 画面灰化 + TR 警示；环与罩层画在格内的伪元素上（按需生成，经 kit 的状态函数）。组合时环与面并存，任何组合不画两层环。
 - **不缩放、不放大、不位移**：状态变化不改变格子及邻居的几何，`getBoundingClientRect` 在任何状态下不变。
 - **悬停按钮**：每格各一份，位置（TR）、尺寸、顺序、图标全列表统一，档位上限 2 / 3 / 5、超出收进「⋯」（`hoverpop`）；悬停只揭示、不触发动作。
 - **颜色**：白 = 悬停 / 聚焦；强调色 = 当前；`--pick` = 多选；`--virt` = 虚拟书与标记范围；`--warn` = 异常；叠在画面上的字与图标有深底，对比度 ≥ 4.5:1（按白页最坏算）。
-- **性能**：虚拟化路径原样保留；hot 经列表根上的事件委托（`pointerover` / `focusin`，不用 `pointermove`），每个列表一份监听；状态变化只改 1–2 个格子的类；滚动中不更新 hot、不播一次性动画；格子上不用 `backdrop-filter`，不对 `filter` 做过渡，虚拟容器上不用 `:has()`；动画只动 `transform / opacity / box-shadow`；每格常驻节点 lite ≤ 6、full ≤ 12，角标与悬停层按需创建；图片缓存、懒加载、缩略图 LRU、Worker 路径不因槽位而重建；手势进行中不给 `html` / `body` 加减类。
+- **性能**：虚拟化路径原样保留；hot 经列表根上的事件委托（`pointerover` / `focusin`，不用 `pointermove`），每个列表一份监听；状态变化只改 1–2 个格子的类；滚动中不更新 hot、不播一次性动画；格子上不用 `backdrop-filter`，不对 `filter` 做过渡，虚拟容器上不用 `:has()`，槽位样式不用通配兄弟选择器，`.t-bk` 不单独裁切（格子根裁切）；动画只动 `transform / opacity / box-shadow`；每格常驻节点 lite ≤ 6、full ≤ 12，角标与悬停层按需创建；图片缓存、懒加载、缩略图 LRU、Worker 路径不因槽位而重建；手势进行中不给 `html` / `body` 加减类。
 - **测试**：槽位、状态样式、位置稳定、节点预算由 `tests/tilecheck.mjs` 的通用断言一处检查，共用件在 `tests/tiles.browser.mjs`，各列表一份 `tests/tiles.<列表>.browser.mjs`；各列表的行为测试不再各自断言样式数值。改规则必须同时改 `docs/tile-ui.zh-CN.md`、`tilespec.mjs`、`tests/tiles*.browser.mjs`。
 
 ## 6. 文案
@@ -408,7 +408,7 @@
     - `sortmenu.css`：排序选项的样式（图标 + 短描述，按下为强调色）。
     - `sortmenu.mjs`：排序选项的共用组件（`sortItem`：阅读区的排序对话框、书架的「整理顺序」、播放器面板的两个整理按钮共用）与各排序种类的图标（↑A-Z / ↓A-Z、顺时针 / 逆时针的弯箭头）。
     - `tilekit.css`：图片化列表的格子样式：全部 token（尺寸、颜色、环宽、时长）、三档变量（s / m / l）、槽位几何、四个状态通道（hot / cur / picked / bad、load）、动画与 reduced-motion。规则与数值在 `core/tilespec.mjs`，二者一一对应。
-    - `tilekit.mjs`：图片化列表的 DOM 小件：`tileRoot`、`slot`、`chip`、`nameBar`、`tickCheck`、`warnMark`、`tileButton`、`progressBar`、状态 `setCur` / `setPicked` / `setBad` / `setLoad`、档位 `setTier`、悬停委托 `hotTracker`、节点计数 `countNodes`；只改格子自己的类，不读布局、不建每格的监听。
+    - `tilekit.mjs`：图片化列表的 DOM 小件：`tileRoot`、`slot`、`chip`、`nameBar`、`tickCheck`、`warnMark`、`tileButton`、`progressBar`、状态 `setHot` / `setCur` / `setPicked` / `setBad` / `setLoad`（状态类一律经它们切，不直接 `classList`）、档位 `setTier`、悬停委托 `hotTracker`、节点计数 `countNodes`；只改格子自己的类，不读布局、不建每格的监听。
     - `vgrid.mjs`：分组格子列表的虚拟挂载：按 `core/tilegrid.mjs` 的排布只为可见范围建分组与格子，按键复用、按顺序插入（三个书签列表共用）。
     - `viewmode.mjs`：列表的显示模式的切换按钮（`viewButton`：轮换按钮 `cycle.mjs`，提示「显示模式：当前模式」，不给按钮就自建；规则在 `core/viewmode.mjs`），全屏书签、全屏缩略图、书架共用。
     - `virtmark.css`：虚拟书标识的样式（图标 `.virt-mark`（格子里是 BR 槽的形态），以及保险区封面、书架书签栏分组、全屏书架书签小标题里的位置；播放器面板的播放列表里的位置样式在 `decklist.css`）。

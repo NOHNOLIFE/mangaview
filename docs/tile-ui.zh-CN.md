@@ -173,7 +173,7 @@
 
 ### 7.2 视觉定义与数值
 
-画在三层：格子根的 `::before`（罩层）、`::after`（环层）、按需创建的子元素（勾）。根的两个伪元素归 tilekit；列表原有的伪元素装饰放到子元素的伪元素上。内描边必须是覆盖在子元素之上的伪元素：根自己的 `inset box-shadow` 会被 `img` 盖住。环层常驻（opacity 0），改变量不换元素。
+画在三层：格子根的 `::before`（罩层）、`::after`（环层）、按需创建的子元素（勾）。根的两个伪元素归 tilekit；列表原有的伪元素装饰放到子元素的伪元素上。内描边必须是覆盖在子元素之上的伪元素：根自己的 `inset box-shadow` 会被 `img` 盖住。两层伪元素按需生成：格子第一次进入 hot / cur 或 pick 时由 `setHot` / `setCur` / `setPicked` 给根加常驻类（`t-rg`、`t-tn`），此后伪元素常驻（opacity 0），改变量不换元素、淡出动画不受影响；没进过任何状态的格子不带伪元素，滚动时新挂载的格子不用解析它们。直接用 `classList` 切 `is-hot` / `is-cur` / `is-picked` 的写法不允许，一律经 kit 的函数。
 
 | 层 / 变量 | 值 | 说明 |
 |---|---|---|
@@ -321,7 +321,7 @@ spec 有按 token 计算对比度的纯函数，下表写进 `tests/core/tilespe
 |---|---|---|
 | 规格（纯函数） | `tierOf`、槽位计划、名称条文本规则、token 与对比度计算 | `src/core/tilespec.mjs` |
 | 样式 | token 变量、槽位几何、状态层、动画、三档变量、reduced-motion | `src/ui/tilekit.css` |
-| DOM 小件 | `tileRoot`（给根加类与数据属性）、`slot`（懒建槽位容器）、`chip`、`nameBar`、`tickCheck`、`warnMark`、`progressBar`、`hotTracker(列表根, {tile 选择器, 钉住, 滚动抑制})`、`setCur(格, 开, {flash})`、`setPicked`、`setBad / setLoad`、`setTier(列表根, 宽度)` | `src/ui/tilekit.mjs` |
+| DOM 小件 | `tileRoot`（给根加类与数据属性）、`slot`（懒建槽位容器）、`chip`、`nameBar`、`tickCheck`、`warnMark`、`progressBar`、`hotTracker(列表根, {tile 选择器, 钉住, 滚动抑制})`、`setHot`、`setCur(格, 开, {flash})`、`setPicked`、`setBad / setLoad`、`setTier(列表根, 宽度)` | `src/ui/tilekit.mjs` |
 | 被多列表共用、已槽位化的件 | 类型角标、名称条、媒体格外观（`media/art.*`，`mediaTile`）；虚拟书标识 BR 形态（`ui/virtmark.*`，`bookName(…, {icon:false})`）；折叠块格子部分（`reader/fold.*` 的 `.fold-tile`） | 各自文件 |
 | 各列表 | 自己的构造与生命周期，调用上面的小件 | 第 10 节 |
 
@@ -365,11 +365,11 @@ spec 有按 token 计算对比度的纯函数，下表写进 `tests/core/tilespe
 | 2 | 状态变化只改 1–2 个格子的类，不遍历全部格子；hot 经列表根上的事件委托（`pointerover` / `focusin`，不用 `pointermove`，不读布局），每个列表一份监听，不给每格挂监听 | T0 hot 委托测试；监听数断言 |
 | 3 | 滚动 / 惯性中不更新 hot、不播一次性动画；停下后按最后的指针位置核对一次 | T0 滚动抑制测试 |
 | 4 | 格子上不用 `backdrop-filter`，不对 `filter` 做过渡，不在虚拟容器上用 `:has()`，不对每格用 ResizeObserver / container query | tilecheck 样式扫描；代码审查 |
-| 5 | 每格常驻节点有上限：lite ≤ 6、full ≤ 12（子元素，不含伪元素）；角标、悬停层按需创建；不在 `marks/listview.mjs` 的「内容签名 / 只改前后两格」路径上引入全量重建；删除、改名等单项操作只更新受影响的格子（已加载的图、滚动位置、焦点不动） | tilecheck 节点预算断言；`marklists` |
+| 5 | 每格常驻节点有上限：lite ≤ 6、full ≤ 12（子元素，不含伪元素）；角标、悬停层按需创建；`countNodes` 不计 svg 图标、`.t-bk` 及其内容、直接放在格子里的 img / canvas / video、`.t-tr`；不在 `marks/listview.mjs` 的「内容签名 / 只改前后两格」路径上引入全量重建；删除、改名等单项操作只更新受影响的格子（已加载的图、滚动位置、焦点不动） | tilecheck 节点预算断言；`marklists` |
 | 6 | 保留现有图片缓存、懒加载、`IntersectionObserver`（`shelf/card.mjs`、`marks/snap.mjs`）、`covercache`、缩略图 LRU、`ctx.frames` 队列、`thumbs.mjs` 的 Worker 路径；不因加伪元素或槽位让图片重新解码、重新创建 `img` | `thumbload`、`thumbkeep`、`coversweep`、`mediathumbs` |
 | 7 | 手势进行中不给 `html` / `body` 加减类；只给具体的格子或列表根加减类 | 代码审查 |
 | 8 | 动画只动 `transform / opacity / box-shadow`，只有受影响的格子动画；reduced-motion 下全部关闭 | 第 8 节的 T0 断言 |
-| 9 | 伪元素：根上两个常驻伪元素（opacity 0、不画内容、不用 `will-change`）；若压力对比显示样式重算 / 长任务明显变差，退路是按需伪元素（环层只在有状态时出现，退出即时） | 压力测试（库 5000 本、单本 5000 页）改动前后各跑一次 |
+| 9 | 样式重算成本：伪元素按需生成（见 4.2）；`.t-bk` 不自己 `overflow:hidden` / 圆角（由格子根裁切）；槽位规则不用通配兄弟选择器（`:not(...) ~ :not(...)`），长兄弟列表里一个节点变化会失效数倍元素，写成限定在槽位内的 `:is(.t-bl,.t-br) > .t-chip ~ .t-chip`；不用 `will-change` | 压力测试（库 5000 本、单本 5000 页）改动前后各跑一次：书架 / 书签栏 / 全屏书签的滚动、模式切换不得高于改前基线的 1.2 倍（已知例外：规格新增槽位节点带来的约 +12%；无头软件光栅下书签面板首次呼出的一次性约 120ms 圆角裁切成本） |
 
 ## 10. 各列表接入
 
@@ -424,13 +424,15 @@ spec 有按 token 计算对比度的纯函数，下表写进 `tests/core/tilespe
 5. 新增文件同步开发约定第 7 节的文件清单与 `sw.js` 的 `shell`（`node tests/sync-shell.mjs`）。
 6. 颜色含义（7.6）与对比度（7.7）变更时，同步开发约定「图片化列表」小节。
 
-## 13. 待核对
+## 13. 已知例外与后续
 
-本节在阶段 1 各列表落地后核对，完成后删去本节。
+规范之外、尚未迁移的现状；迁移后从本节删除。
 
-| 项 | 核对 |
-|---|---|
-| 各列表测试文件名 | `tiles.<列表>.browser.mjs`（拟 `overview`、`shelf`、`marks`、`strip`）与阶段 1 落地的一致，补进第 11 节 |
-| 列表根（`data-tier` 宿主） | 第 10.1 节与各列表实际写 `data-tier` 的元素一致 |
-| 旧外观类 | 旧类名（`.virt-corner`、`.mv-badge`、`.bm-type`、`.mv-strip` 等）阶段 1 后清除，清除后核对 10.1 |
-| 节点计数规则 | `countNodes` 不计 svg 图标、`.t-bk` 及其内容、直接放在格子里的 img / canvas / video、`.t-tr`；补进第 9 节 |
+| 项 | 现状 | 目标 |
+|---|---|---|
+| 书架书签栏分组的虚拟书标识 | `marks/dock.mjs` 仍用 `.virt-corner` 圆角标 | 与格子里的虚拟书标识一致（BR 图标），分组头另议 |
+| 书架卡片的旧钩子类 | JS 里仍切 `current` / `picked` / `expired` / `menu-open` / `active`（已无样式，`card.mjs`、`select.mjs`、`layout.mjs`），不少测试在用 | 测试改读 `.is-cur` / `.is-picked` / `.is-hot` 后删掉 |
+| 每格点击监听 | 书架卡片（`card.mjs` 的 `pick.onclick`）、书签格的改名 / 删除按钮、全屏书签的改名按钮各自挂监听 | 改成列表根的 click 委托 |
+| 全屏书签的悬停 | `overview-sheet.mjs` 在 body 上用 `pointermove` 调 `hooks.hover` | 迁到 `hotTracker`（`pointerover` / `focusin`） |
+| 缩略图栏的键盘导航 | 未核实是否存在；书架书签栏的格子不可聚焦、无方向键 | 补齐，使「悬停 = 键盘焦点」在所有列表成立 |
+| 播放列表 / 全屏缩略图折叠行里的 `badge()` | 行形态，未迁到格子槽位 | 行形态不画格子，保留；颜色语义已对齐 |
