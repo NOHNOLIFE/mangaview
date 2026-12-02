@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 轮换按钮：在两个以上「状态」之间轮换的按钮（不是开 / 关），如总控栏的滚动模式、循环（reader/controlbar.ts）；播放器同样可用。
 // - 栏上只有一个按钮，显示当前状态的图标，图标始终是强调色（样式 cycle.css，不用 aria-pressed 表示）；提示与 aria-label 为「功能：当前状态」。
 // - 点击按顺序轮换到下一个状态（末尾回到开头）；键盘聚焦时方向键左 / 右逐个切换（两端相接，不翻屏、不传到全局按键）。
@@ -13,18 +12,50 @@ import { step } from '../core/cycle.ts';
 import { hoverPop } from './hoverpop.ts';
 import { make, icon, setLabel } from './dom.ts';
 
-export function cycle({ id, states, get, set, label, cls = '', popCls = '', button = null }) {
+export interface CycleState<T extends string = string> {
+  value: T;
+  icon: string;
+}
+export interface CycleOptions<T extends string = string> {
+  id: string;
+  states: readonly CycleState<T>[];
+  get(): T;
+  set(value: T): void;
+  label(value: T): string;
+  cls?: string;
+  popCls?: string;
+  button?: HTMLButtonElement | null;
+}
+export interface CycleHandle {
+  button: HTMLButtonElement;
+  pop: HTMLDivElement;
+  sync(): void;
+  hide(): void;
+}
+
+export function cycle<T extends string>({
+  id,
+  states,
+  get,
+  set,
+  label,
+  cls = '',
+  popCls = '',
+  button = null,
+}: CycleOptions<T>): CycleHandle {
   const values = states.map((s) => s.value),
-    iconOf = new Map(states.map((s) => [s.value, s.icon]));
+    iconOf = new Map<T, string>(states.map((s) => [s.value, s.icon]));
   const pop = make('div', ('cycle-pop ' + popCls).trim());
+  let btn: HTMLButtonElement;
   if (button) {
     button.classList.add('cycle-btn', ...cls.split(' ').filter(Boolean));
     button.replaceChildren();
-  } else button = make('button', ('cycle-btn ' + cls).trim());
-  button.dataset.id = id;
-  button.setAttribute('aria-haspopup', 'true');
-  button.setAttribute('aria-expanded', 'false');
-  button.append(icon(states[0].icon));
+    btn = button;
+  } else btn = make('button', ('cycle-btn ' + cls).trim());
+  btn.dataset.id = id;
+  btn.setAttribute('aria-haspopup', 'true');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.append(icon(states[0].icon));
   pop.dataset.for = id;
   pop.setAttribute('role', 'group');
   const items = states.map((s) => {
@@ -40,39 +71,40 @@ export function cycle({ id, states, get, set, label, cls = '', popCls = '', butt
     return b;
   });
   // 弹出层紧挨着按钮（在指针进入、聚焦的处理之前，hoverPop 之后弹出时已就位）。
-  const place = () => {
-    if (button.isConnected && !pop.isConnected) button.after(pop);
+  const place = (): void => {
+    if (btn.isConnected && !pop.isConnected) btn.after(pop);
   };
-  button.addEventListener('pointerenter', place);
-  button.addEventListener('focus', place);
-  const h = hoverPop(button, pop, () => sync());
-  pop.addEventListener('toggle', (e) => button.setAttribute('aria-expanded', String(e.newState === 'open')));
-  button.addEventListener('click', () => {
+  btn.addEventListener('pointerenter', place);
+  btn.addEventListener('focus', place);
+  const h = hoverPop(btn, pop, () => sync());
+  pop.addEventListener('toggle', (e) => btn.setAttribute('aria-expanded', String(e.newState === 'open')));
+  btn.addEventListener('click', () => {
     set(step(values, get(), 1));
     sync();
   });
-  button.addEventListener('keydown', (e) => {
-    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  btn.addEventListener('keydown', (e) => {
+    const d = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number | undefined>)[e.key];
     if (d == null) return;
     e.preventDefault();
     e.stopPropagation(); // 不翻屏、不触发全局按键
     set(step(values, get(), d));
     sync();
   });
-  function sync() {
+  function sync(): void {
     const v = get(),
       text = label(v);
-    const use = button.querySelector('use'),
+    const use = btn.querySelector('use'),
       href = '#i-' + (iconOf.get(v) ?? states[0].icon);
-    if (use.getAttribute('href') !== href) use.setAttribute('href', href);
-    setLabel(button, text);
-    button.dataset.value = v;
+    if (use && use.getAttribute('href') !== href) use.setAttribute('href', href);
+    setLabel(btn, text);
+    btn.dataset.value = v;
     for (const b of items) {
-      setLabel(b, label(b.dataset.value));
-      b.setAttribute('aria-pressed', String(b.dataset.value === v));
+      const val = b.dataset.value as T;
+      setLabel(b, label(val));
+      b.setAttribute('aria-pressed', String(val === v));
     }
-    if (button.disabled) h.hide();
+    if (btn.disabled) h.hide();
   }
   sync();
-  return { button, pop, sync, hide: h.hide };
+  return { button: btn, pop, sync, hide: h.hide };
 }

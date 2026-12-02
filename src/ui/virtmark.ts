@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 虚拟书的标识：一个图标（book-virtual）加一个配色（--virt），各处用这一个共用件，不各画一套。
 // virtMark(cls?) → <i class="virt-mark …"><svg 图标></i>：放在书名前、封面角上、分组小标题里。样式在 ui/virtmark.css：
 // .virt-mark（图标，--virt 色）；加类 virt-corner 即实底圆角标（旧形态，现只有书架书签栏的虚拟书分组在用，见 marks/dock.ts）。
@@ -10,16 +9,25 @@
 // 自己另放标识的地方（顶部工具栏、播放列表与缩略图的小标题）只加 .virt-name。
 import { make, icon } from './dom.ts';
 
-export function bookName(el, text, virtual, { icon: withIcon = true } = {}) {
+export interface BookNameOptions {
+  icon?: boolean;
+}
+
+export function bookName(
+  el: Element,
+  text: string,
+  virtual?: boolean,
+  { icon: withIcon = true }: BookNameOptions = {},
+): void {
   el.classList.toggle('virt-name', !!virtual);
   if (!virtual || !withIcon) return void (el.textContent = text);
   const wrap = make('span', 'virt-wrap');
   wrap.append(virtMark('virt-inline'), text);
   el.replaceChildren(wrap);
 }
-export function virtMark(cls = '') {
+export function virtMark(cls = ''): HTMLElement {
   const el = make('i', 'virt-mark' + (cls ? ' ' + cls : ''));
   el.append(icon('book-virtual'));
   return el;
 }
-export const virtChip = () => virtMark('t-chip t-ico t-tone-virt');
+export const virtChip = (): HTMLElement => virtMark('t-chip t-ico t-tone-virt');

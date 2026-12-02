@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 图标：全应用的 24×24 线条图标登记在这一张表里（按 id 字母序，一行一个），启动时由 app.ts 调用 installIcons 一次性放进页面的 sprite；
 // 其余（logo、渐变）留在 index.html。新图标加到这里；用法是 `icon(id)` / `setIcon`（ui/dom.ts）或 <use href="#i-id">。
 // 一个图标一个含义：同一界面里不同的功能不共用图标（tests/core/icons.test.mjs 检查用到的都已登记、登记的都有人用）。
@@ -152,7 +151,7 @@ export const ICONS = {
 };
 
 // 把整张表放进 sprite（已有同名的不重复添加）。
-export function installIcons(doc = document) {
+export function installIcons(doc: Document = document): void {
   const sprite = doc.querySelector('svg.sprite');
   if (!sprite) return;
   let html = '';

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 悬停 / 聚焦弹出的浮层：总控栏的速率、音量小面板与「⋯」，轮换按钮（ui/cycle.ts）的选项，文件栏与音频卡片的「⋯」，
 // 播放器与全屏界面的「筛选」、书架卡片的「⋯」共用。
 // - 指针悬停或键盘聚焦按钮时在按钮正上方弹出（水平居中、夹在窗口内，placeAbove；上方放不下时（如窗口顶部标题行里的按钮）改在正下方，
@@ -18,10 +17,36 @@
 //   按钮也可以是容器（如文件行的时间：聚焦它里面的按钮等同聚焦它）。
 // Esc 的监听只挂一个（模块级，不随实例增加），收起全部打开着的浮层；
 // 实例只在打开期间登记在 open 里，收起后不再被任何长期存在的对象引用（随卡片等宿主一起回收）。
+type PopTrigger = HTMLElement & { disabled?: boolean };
+interface OpenPop {
+  readonly btn: HTMLElement | null;
+  readonly pop: HTMLElement;
+  hide(refocus?: boolean): void;
+  check(): void;
+}
+export interface HoverPopHandle {
+  show(): void;
+  hide(): void;
+  open(): boolean;
+}
+export interface SharedPopOptions<T extends HTMLElement = HTMLElement> {
+  fill?: (btn: T) => void;
+  after?: (btn: T) => void;
+  hold?: () => boolean;
+}
+export interface SharedPopHandle<T extends HTMLElement = HTMLElement> {
+  attach(btn: T): void;
+  show(btn?: T | null): void;
+  hide(refocus?: boolean): void;
+  check(): void;
+  open(): boolean;
+  owner(): T | null;
+}
+
 const CLOSE = 220; // 指针离开后多久收起（毫秒）
-const open = []; // 打开着的浮层（外层在前）：{btn, pop, hide, check}
+const open: OpenPop[] = []; // 打开着的浮层（外层在前）：{btn, pop, hide, check}
 let escOn = false;
-function listenEsc() {
+function listenEsc(): void {
   if (escOn) return;
   escOn = true;
   addEventListener('keydown', (e) => {
@@ -30,8 +55,11 @@ function listenEsc() {
   });
 }
 
+const closestButton = (t: EventTarget | null): HTMLButtonElement | null =>
+  t instanceof Element ? t.closest('button') : null;
+
 // 定位：按钮正上方 8px，水平居中，夹在窗口内（浮层已显示，尺寸可读）；上方放不下而下方放得下时改在正下方 8px（.below）。
-export function placeAbove(btn, pop) {
+export function placeAbove(btn: HTMLElement, pop: HTMLElement): void {
   const { innerWidth, innerHeight } = window,
     r = btn.getBoundingClientRect(),
     w = pop.offsetWidth,
@@ -43,26 +71,34 @@ export function placeAbove(btn, pop) {
 }
 
 // 浮层的状态与收起规则；me.btn 是当前的按钮（共用浮层时随弹出换）。
-function popCore(pop, { fill, after, hold } = {}) {
+function popCore<T extends HTMLElement = HTMLElement>(
+  pop: HTMLElement,
+  { fill, after, hold }: SharedPopOptions<T> = {},
+) {
   pop.popover = 'manual';
   pop.classList.add('hover-pop');
   let timer = 0,
-    muted = null; // hide(true) 还焦点的那个按钮：这次聚焦不弹出
-  const isOpen = () => pop.matches(':popover-open'),
-    active = () => document.activeElement;
-  const me = { btn: null, pop, hide, check };
+    muted: T | null = null; // hide(true) 还焦点的那个按钮：这次聚焦不弹出
+  const isOpen = (): boolean => pop.matches(':popover-open'),
+    active = (): Element | null => document.activeElement;
+  const me: { btn: T | null; pop: HTMLElement; hide: (refocus?: boolean) => void; check: () => void } = {
+    btn: null,
+    pop,
+    hide,
+    check,
+  };
   // 里层：按钮在这个浮层里的、打开着的浮层。
-  const inner = () => open.filter((o) => o !== me && pop.contains(o.btn));
-  const hovered = (o) => !!o.btn?.matches(':hover') || o.pop.matches(':hover');
-  const within = () => {
+  const inner = (): OpenPop[] => open.filter((o) => o !== me && pop.contains(o.btn));
+  const hovered = (o: OpenPop): boolean => !!o.btn?.matches(':hover') || o.pop.matches(':hover');
+  const within = (): boolean => {
     const a = active();
     return (!!me.btn && !!a && me.btn.contains(a) && a.matches(':focus-visible')) || pop.contains(a);
   };
-  const busy = () =>
+  const busy = (): boolean =>
     hovered(me) || within() || !!hold?.() || inner().some((o) => hovered(o) || o.pop.contains(active()));
-  function show(btn = me.btn) {
+  function show(btn: T | null = me.btn): void {
     clearTimeout(timer);
-    if (!btn || btn.disabled || !btn.isConnected) return;
+    if (!btn || (btn as PopTrigger).disabled || !btn.isConnected) return;
     if (isOpen()) {
       if (btn === me.btn) return;
       hide();
@@ -75,7 +111,7 @@ function popCore(pop, { fill, after, hold } = {}) {
     placeAbove(btn, pop);
     after?.(btn);
   }
-  function hide(refocus = false) {
+  function hide(refocus = false): void {
     clearTimeout(timer);
     for (const o of inner().reverse()) o.hide();
     const i = open.indexOf(me);
@@ -89,10 +125,10 @@ function popCore(pop, { fill, after, hold } = {}) {
     }
   }
   // 里层收起后：外层按指针与焦点的位置决定是否也收起。
-  function check() {
+  function check(): void {
     if (isOpen() && !busy()) hide();
   }
-  function leaveSoon() {
+  function leaveSoon(): void {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (busy()) return;
@@ -102,18 +138,19 @@ function popCore(pop, { fill, after, hold } = {}) {
     }, CLOSE);
   }
   // 指针离开当前按钮或浮层时稍等收起；别的（共用浮层的）按钮的离开不算。
-  const leave = (el) => (e) => {
+  const leave = (el: HTMLElement) => (e: PointerEvent): void => {
     if (e.pointerType === 'mouse' && (el === pop || el === me.btn)) leaveSoon();
   };
-  const blur = (el) => () => queueMicrotask(() => (el === pop || el === me.btn) && !within() && leaveSoon());
-  function bind(btn) {
+  const blur = (el: HTMLElement) => (): void =>
+    queueMicrotask(() => (el === pop || el === me.btn) && !within() && leaveSoon());
+  function bind(btn: T): void {
     btn.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'mouse') show(btn);
     });
     btn.addEventListener('pointerleave', leave(btn));
     btn.addEventListener('focusout', blur(btn));
     btn.addEventListener('focusin', (e) => {
-      if (muted !== btn && e.target.matches(':focus-visible')) show(btn);
+      if (muted !== btn && e.target instanceof Element && e.target.matches(':focus-visible')) show(btn);
     });
   }
   pop.addEventListener('pointerenter', (e) => {
@@ -133,14 +170,14 @@ function popCore(pop, { fill, after, hold } = {}) {
   return { me, show, hide, bind, open: isOpen };
 }
 
-export function hoverPop(btn, pop, onShow) {
+export function hoverPop(btn: HTMLElement, pop: HTMLElement, onShow?: () => void): HoverPopHandle {
   const c = popCore(pop, { after: onShow && (() => onShow()) });
   c.me.btn = btn;
   c.bind(btn);
   return { show: () => c.show(btn), hide: () => c.hide(), open: c.open };
 }
 
-export function morePop(btn, pop) {
+export function morePop(btn: HTMLButtonElement, pop: HTMLElement): HoverPopHandle {
   btn.popoverTargetElement = pop; // 浮层与按钮的关联（读屏、键盘）；点击只弹出、不收起
   btn.popoverTargetAction = 'show';
   btn.setAttribute('aria-haspopup', 'true');
@@ -149,16 +186,19 @@ export function morePop(btn, pop) {
   const h = hoverPop(btn, pop);
   btn.addEventListener('click', () => h.show());
   pop.addEventListener('click', (e) => {
-    const hit = e.target.closest('button');
+    const hit = closestButton(e.target);
     if (hit?.parentElement === pop && !hit.matches('.keep-pop')) h.hide();
   });
   return h;
 }
 
-export function sharedPop(pop, opts) {
-  const c = popCore(pop, opts);
+export function sharedPop<T extends HTMLElement = HTMLElement>(
+  pop: HTMLElement,
+  opts?: SharedPopOptions<T>,
+): SharedPopHandle<T> {
+  const c = popCore<T>(pop, opts);
   pop.addEventListener('click', (e) => {
-    const hit = e.target.closest('button');
+    const hit = closestButton(e.target);
     if (hit?.parentElement === pop && !hit.matches('.keep-pop')) c.hide();
   });
   return {
@@ -176,13 +216,15 @@ export function sharedPop(pop, opts) {
   };
 }
 // 菜单的键盘导航：↑ ↓ 循环切换、Home / End 到首 / 尾；项由 selector 选出（如 '[role=menuitem]'）。
-export function menuKeys(menu, selector) {
+export function menuKeys(menu: HTMLElement, selector: string): void {
   menu.addEventListener('keydown', (e) => {
-    const items = [...menu.querySelectorAll(selector)],
-      i = items.indexOf(document.activeElement),
+    const items = [...menu.querySelectorAll<HTMLElement>(selector)],
+      i = items.indexOf(document.activeElement as HTMLElement),
       n = items.length;
     if (!n) return;
-    const j = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    const j = (
+      { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 } as Record<string, number | undefined>
+    )[e.key];
     if (j == null) return;
     e.preventDefault();
     e.stopPropagation();

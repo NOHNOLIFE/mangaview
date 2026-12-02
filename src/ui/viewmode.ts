@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 列表的显示模式（全屏书签、全屏缩略图、书架共用，各界面各存各的偏好键）：
 // 全图显示 fit（整张图都看得到，比例不同时留边）/ 填充 fill（等比放大铺满格子，超出的裁掉）/ 瀑布流 masonry（按图的比例排）。
 // 纯规则 MODES、modeOf(存的值, 默认)（不认识的值取默认）、LOOK（各模式的图标与文案 key）在 core/viewmode.ts（node 里可测），这里重新导出。
@@ -8,6 +7,18 @@
 import { extend } from '../core/lang.ts';
 import { cycle } from './cycle.ts';
 import { MODES, modeOf, LOOK } from '../core/viewmode.ts';
+import type { TileMode } from '../types/prefs.ts';
+import type { CoreCtx } from '../core/types.ts';
+
+export interface ViewButtonOptions {
+  mode(): unknown;
+  change(next: TileMode): void;
+  cls?: string;
+}
+export interface ViewButtonHandle {
+  button: HTMLButtonElement;
+  sync(): void;
+}
 
 extend({
   viewFit: ['Whole image', '全图显示', '全体表示', '전체 표시'],
@@ -16,24 +27,28 @@ extend({
   viewSwitch: ['Display: {now}', '显示模式：{now}', '表示モード：{now}', '표시 모드: {now}'],
 });
 export { MODES, modeOf, LOOK };
-export function viewButton(ctx, btn, { mode, change, cls = '' }) {
+export function viewButton(
+  ctx: Pick<CoreCtx, 't' | 'fmt'>,
+  btn: HTMLButtonElement | null,
+  { mode, change, cls = '' }: ViewButtonOptions,
+): ViewButtonHandle {
   const c = cycle({
     id: 'view',
     states: MODES.map((m) => ({ value: m, icon: LOOK[m].icon })),
     get: () => modeOf(mode()),
     set: (m) => {
       change(m);
-      btn.dataset.mode = m;
+      button.dataset.mode = m;
     },
     label: (m) => ctx.fmt('viewSwitch', { now: ctx.t(LOOK[m].label) }),
     cls,
     button: btn,
   });
-  btn = c.button;
-  function sync() {
+  const button = c.button;
+  function sync(): void {
     c.sync();
-    btn.dataset.mode = modeOf(mode());
+    button.dataset.mode = modeOf(mode());
   }
   sync();
-  return { button: btn, sync };
+  return { button, sync };
 }

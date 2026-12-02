@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 悬停浮出的状态机（播放器面板的功能栏与播放列表，media/deckview.ts、media/decklist.ts）：根元素 root 上的一个类 cls 表示「已浮出」。
 // 显示前有短暂停留（防误触，与阅读界面的侧栏一致），收起时稍等再淡出，快速划过不弹出。
 // peeker(root, cls, busy, changed) → {shown(), want(是否显示, 延迟?), check()}：
@@ -8,16 +7,27 @@
 export const DWELL = 150, // 浮出前的停留（毫秒）
   LEAVE = 400; // 指针离开后多久淡出
 
-export function peeker(root, cls, busy, changed = () => {}) {
+export interface PeekerHandle {
+  shown(): boolean;
+  want(v: boolean, ms?: number): void;
+  check(): void;
+}
+
+export function peeker(
+  root: Element,
+  cls: string,
+  busy: () => boolean,
+  changed: (shown: boolean) => void = () => {},
+): PeekerHandle {
   let target = false,
     timer = 0;
-  const shown = () => root.classList.contains(cls);
-  const set = (v) => {
+  const shown = (): boolean => root.classList.contains(cls);
+  const set = (v: boolean): void => {
     if (shown() === v) return;
     root.classList.toggle(cls, v);
     changed(v);
   };
-  const apply = () => {
+  const apply = (): void => {
     timer = 0;
     if (!target && busy()) return;
     set(target);
