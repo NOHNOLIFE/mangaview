@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 书架的批量操作菜单（「批量操作」按钮，在显示模式按钮右侧；悬停、键盘聚焦或点击即展开，移开稍等收起，经 ui/hoverpop.ts 的 morePop）：
 // 顶部一行说明对象与数量——多选时（select.ts）是已选的书，这一行右端另有「退出多选」（纯图标按钮）；否则是当前列表里筛选出的全部书。各项作用于这个对象：复制书名 N、移动到顶部 N（保持它们之间的先后，sort.ts 的 S.toTop）、
 // 移入书架 / 书库（数量为实际会移动的，移过去的排在最前）、
@@ -6,6 +5,9 @@
 // 「删除已选的书 N」（先确认（ctx.confirm，危险操作），只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选的书 N」），
 // 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。
 // 批量删除、清空的确认框同样补上引用它们的虚拟书数（remove.ts 的 refsNote）。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book } from '../types/model.ts';
+import type { ShelfCounts, ShelfState, ShelfViewTab } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { $, say, copy } from '../ui/dom.ts';
 import { morePop } from '../ui/hoverpop.ts';
@@ -51,11 +53,12 @@ extend({
   ],
   clearedN: ['{n} deleted', '已删除 {n} 本', '{n} 冊を削除しました', '{n}권 삭제됨'],
 });
-export function install(ctx, S) {
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
+export function install(ctx: Ctx, S: ShelfState): void {
   const { books, t, fmt, make, icon, safe } = ctx;
-  const inView = (...a) => S.inView(...a);
-  const restoreBatch = (...a) => S.restoreBatch(...a);
-  async function clearPlace(place) {
+  const inView = (b: Book, v?: Parameters<ShelfState['inView']>[1]) => S.inView(b, v);
+  const restoreBatch = () => S.restoreBatch();
+  async function clearPlace(place: ShelfViewTab): Promise<void> {
     const list = [...books.values()].filter((b) => inView(b, place));
     if (
       !list.length ||
@@ -72,7 +75,7 @@ export function install(ctx, S) {
     say(fmt('clearedN', { n: list.length }));
     S.changed();
   }
-  async function removeAll(list) {
+  async function removeAll(list: Book[]): Promise<void> {
     if (
       !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }) + refsNote(list), {
         ok: fmt('removeAll', { n: list.length }),
@@ -84,7 +87,7 @@ export function install(ctx, S) {
     S.changed();
   }
   // 删除已选的书：确认后只删除记录，之后退出多选。
-  async function removePicked(list) {
+  async function removePicked(list: Book[]): Promise<void> {
     if (
       !list.length ||
       !(await ctx.confirm(fmt('confirmRemoveN', { n: list.length }) + refsNote(list), {
@@ -98,14 +101,14 @@ export function install(ctx, S) {
     S.clearPicks();
     S.changed();
   }
-  let counts = { shelf: 0, library: 0, all: 0, expired: 0 };
+  let counts: ShelfCounts = { shelf: 0, library: 0, all: 0, expired: 0 };
   // counts：各页签的书数（shelf.ts 的 draw 传入）；只有选中变化时（select.ts）不传，沿用上次的。
-  function drawBulk(c = counts) {
+  function drawBulk(c: ShelfCounts = counts): void {
     counts = c;
-    const acts = $('bulkActions'),
+    const acts = byId('bulkActions'),
       picking = S.picking(),
       list = picking ? S.pickedBooks() : S.shown,
-      bb = $('bulkBtn');
+      bb = byId<HTMLButtonElement>('bulkBtn');
     const head = make('div', 'bulk-head' + (picking ? ' picking' : ''));
     head.append(make('p', '', fmt(picking ? 'bulkPicked' : 'bulkAll', { n: list.length })));
     if (picking) {
@@ -114,7 +117,7 @@ export function install(ctx, S) {
         'exit',
         t('bulkExit'),
         () => {
-          $('bulkPop').hidePopover();
+          byId('bulkPop').hidePopover();
           S.clearPicks();
           bb.focus();
         },
@@ -124,12 +127,12 @@ export function install(ctx, S) {
     }
     acts.replaceChildren(head);
     let n = 0;
-    const btn = (name, label, fn, cls = '') => {
+    const btn = (name: string, label: string, fn: () => unknown, cls = ''): void => {
       const el = make('button', cls);
       el.type = 'button';
       el.append(icon(name), make('span', '', label));
       el.onclick = safe(async () => {
-        if ($('bulkPop').matches(':popover-open')) $('bulkPop').hidePopover();
+        if (byId('bulkPop').matches(':popover-open')) byId('bulkPop').hidePopover();
         await fn();
       });
       acts.append(el);
@@ -165,17 +168,17 @@ export function install(ctx, S) {
     bb.disabled = !n;
     bb.title = t('bulk') + ' · ' + t('bulkHint');
     bb.setAttribute('aria-label', bb.title + (picking ? ' · ' + fmt('bulkPicked', { n: list.length }) : ''));
-    $('bulkBadge').textContent = picking ? list.length : '';
+    byId('bulkBadge').textContent = picking ? String(list.length) : '';
   }
   // 悬停 / 聚焦 / 点击即展开。菜单刚收起（Esc、点了菜单项、退出多选）时焦点回到按钮不再把它弹出来。
-  const bb = $('bulkBtn');
+  const bb = byId<HTMLButtonElement>('bulkBtn');
   let quiet = false;
-  $('bulkPop').addEventListener('beforetoggle', (e) => {
+  byId('bulkPop').addEventListener('beforetoggle', (e) => {
     if (e.newState !== 'closed') return;
     quiet = true;
     setTimeout(() => (quiet = false));
   });
   bb.addEventListener('focusin', (e) => quiet && e.stopImmediatePropagation());
-  morePop(bb, $('bulkPop'));
+  morePop(bb, byId('bulkPop'));
   S.drawBulk = drawBulk;
 }

@@ -1,7 +1,9 @@
-// @ts-nocheck
 // 封面缓存（后台）：为每本书生成默认封面的压缩小图和识别用的指纹（封面摘要、合并作品各卷的摘要）；
 // 串行读盘，多个窗口时只由持有后台磁盘任务的窗口进行。卡片上的显示见 card.ts。
 // 逐本检查的扫描（sweep / sweepFrames）按时间片、由 sweep.ts 统一调度；媒体文件大小的后台记录在 pairing.ts。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, Page, Source } from '../types/model.ts';
+import type { ShelfState } from './types.ts';
 import { fileOf, nameOrder, pageKind } from '../core/model.ts';
 import { keyOf, dirOf, down } from '../core/sources.ts';
 import { expired } from '../core/status.ts';
@@ -9,17 +11,27 @@ import { digest } from '../core/match.ts';
 import { defaultKey } from './bookcover.ts';
 import { slicer, queue, onSweep, wake } from './sweep.ts';
 
-export function install(ctx, S) {
+interface CoverThumb {
+  blob: Blob;
+  w: number;
+  h: number;
+  src?: string;
+}
+
+export function install(ctx: Ctx, S: ShelfState): void {
   const { books } = ctx;
   // ---- 封面缓存：只存压缩 WebP，过期书也能显示；读盘串行（sweep.ts 的 queue），不与阅读抢硬盘。
   // 封面页取「文件名」正序（按路径，与当前排序无关）的第一张：单文件夹书即文件名自然顺序的第一张（与 match.ts coverName 一致），
   // 合并作品即第一个可见卷的第一张。结果按页表缓存，后台检查数千本书时不必每次重新比较全部文件名。
-  const firstPage = (b, pages) => {
+  const firstPage = (b: Book, pages: readonly Page[]): Page | null => {
     const order = nameOrder(dirOf(b));
-    return pages.reduce((a, p) => (!a || order(p, a) < 0 ? p : a), null);
+    return pages.reduce<Page | null>((a, p) => (!a || order(p, a) < 0 ? p : a), null);
   };
-  const coverNames = new WeakMap();
-  const coverPage = (b) => {
+  const coverNames = new WeakMap<
+    Book,
+    { pages: readonly Page[]; n: number; src: readonly Source[]; name: string | undefined }
+  >();
+  const coverPage = (b: Book): Page | undefined => {
     const pages = b.pages || [];
     let c = coverNames.get(b);
     if (!c || c.pages !== pages || c.n !== pages.length || c.src !== b.sources) {
@@ -29,30 +41,34 @@ export function install(ctx, S) {
     return pages.find((p) => p.name === c.name);
   };
   // 合并作品的每一卷另记一份封面摘要（只读各卷首张图的前 64KB，每卷一次），恢复时按卷匹配。
-  const bySource = (b) => {
-    const m = new Map();
+  const bySource = (b: Book): Map<string, Page[]> => {
+    const m = new Map<string, Page[]>();
     for (const p of b.pages) {
       const k = keyOf(p);
-      if (!m.has(k)) m.set(k, []);
-      m.get(k).push(p);
+      let list = m.get(k);
+      if (!list) m.set(k, (list = []));
+      list.push(p);
     }
     return m;
   };
-  const staleFp = (b) => {
+  const staleFp = (b: Book): Array<[Source, Page]> => {
     if (!(b.sources?.length > 1)) return [];
     const m = bySource(b);
     return b.sources
-      .map((s) => [s, m.get(s.key) && firstPage(b, m.get(s.key))])
-      .filter(([s, p]) => p && s.fp?.name !== fileOf(p) && !down(b, s));
+      .map((s): [Source, Page | null] => {
+        const ps = m.get(s.key);
+        return [s, ps ? firstPage(b, ps) : null];
+      })
+      .filter((pair): pair is [Source, Page] => !!pair[1] && pair[0].fp?.name !== fileOf(pair[1]) && !down(b, pair[0]));
   };
-  const needsFp = (b) => staleFp(b).length > 0;
+  const needsFp = (b: Book): boolean => staleFp(b).length > 0;
   // 识别用的指纹（book.fp.cover）：首个文件（不论类型）的文件名、精确大小、头部 64KB 摘要。
   // 默认封面的画面与它分开（fp.pic 记画面取自哪一页）：按「文件名」顺序第一个有画面的页，图片用图片本身，
   // 视频用它的缩略图（ctx.frames：优先最早的书签画面，否则片长约 10% 处；fp.src 记来源，变了就重做）；播不了的视频（page.vfail / page.bad）跳过。
   // 全书只有音频（没有任何画面）时 fp.text：卡片用作品名生成文字封面，不存图。视频截帧代价高：可见的卡片随时生成（ctx.frames 的「可见」档，
   // 正在播放时也做、两张之间留间隔），常规的后台检查（sweep）只补指纹和图片封面；看不见的含视频的书由 sweepFrames 在安静时补上（「后台」档，见下）。
-  const sorted = new WeakMap();
-  const byFileName = (b) => {
+  const sorted = new WeakMap<Book, { pages: readonly Page[]; n: number; src: readonly Source[]; list: Page[] }>();
+  const byFileName = (b: Book): Page[] => {
     const pages = b.pages || [];
     let c = sorted.get(b);
     if (!c || c.pages !== pages || c.n !== pages.length || c.src !== b.sources) {
@@ -62,7 +78,7 @@ export function install(ctx, S) {
     return c.list;
   };
   // 常见情形：按文件名第一页（coverPage，已缓存）就是图片，即是它，不必把整本排序。
-  const picPage = (b) => {
+  const picPage = (b: Book): Page | null => {
     const first = coverPage(b);
     if (first && pageKind(first) === 'image') return first;
     return (
@@ -72,24 +88,24 @@ export function install(ctx, S) {
       }) ?? null
     );
   };
-  const fpFresh = (b) => {
+  const fpFresh = (b: Book): boolean => {
     const p = coverPage(b);
     return !p || (b.fp?.cover?.name === p.name && !!b.fp.cover.hash);
   };
-  const picFresh = (b) => {
+  const picFresh = (b: Book): boolean => {
     const q = picPage(b);
     if (!q) return !coverPage(b) || !!b.fp?.text;
     return !!b.fp?.thumb && b.fp.pic === q.name && (pageKind(q) !== 'video' || b.fp.src === ctx.frames.src(b, q));
   };
-  const needs = (b, visible) =>
-    !fpFresh(b) || needsFp(b) || (!picFresh(b) && (visible || pageKind(picPage(b) ?? { name: '' }) !== 'video'));
+  const needs = (b: Book, visible?: boolean): boolean =>
+    !fpFresh(b) || needsFp(b) || (!picFresh(b) && (!!visible || pageKind(picPage(b) ?? { name: '' }) !== 'video'));
   // visible：true 卡片可见（视频按「可见」档截帧），'back' 后台补全（「后台」档：轮到时不安静就返回 'busy'，什么也不改），false 不为视频截帧。
-  async function ensureCover(b, visible = false) {
+  async function ensureCover(b: Book, visible: boolean | 'back' = false): Promise<'busy' | void> {
     if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
     await ctx.disk.turn(); // 多个窗口时只由一个窗口生成，其他窗口等书目同步过来后直接显示
     if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
     const page = coverPage(b);
-    let file = null;
+    let file: File | null = null;
     if (page && !fpFresh(b)) {
       file = await ctx.source(b, page);
       const hash = await digest(file);
@@ -106,15 +122,16 @@ export function install(ctx, S) {
         break;
       }
       if (kind === 'video' && !visible) break;
-      const th =
+      const raw: unknown =
         kind === 'image'
           ? await ctx.makeThumb(q === page && file ? file : await ctx.source(b, q), { width: 320 })
           : await ctx.frames.get(b, q, { tier: visible === 'back' ? 'back' : 'show' });
       if (!books.has(b.id)) return; // 生成期间这本书已被删除
-      if (th === ctx.frames.BUSY) {
+      if (raw === ctx.frames.BUSY) {
         if (file) await ctx.persist(b); // 指纹已更新
         return 'busy';
       }
+      const th = raw as CoverThumb | null;
       if (!th) continue; // 播不了的视频已记下（page.vfail），换下一个有画面的页
       await ctx.saveThumb(defaultKey(b.id), th);
       ctx.coverChanged(b.id);
@@ -127,8 +144,8 @@ export function install(ctx, S) {
         continue;
       }
       try {
-        const file = await ctx.source(b, p);
-        s.fp = { name: fileOf(p), size: file.size, hash: await digest(file) };
+        const f = await ctx.source(b, p);
+        s.fp = { name: fileOf(p), size: f.size, hash: await digest(f) };
       } catch {} // 读不到的卷下次再试
     }
     if (books.has(b.id)) await ctx.persist(b);
@@ -136,7 +153,7 @@ export function install(ctx, S) {
   // 运行中又有新书加入时，跑完这一轮再从头检查一遍（否则这一轮开始后才加入的书要等下一次变化才生成封面）。
   let sweeping = false,
     again = false;
-  async function sweep() {
+  async function sweep(): Promise<void> {
     if (sweeping) {
       again = true;
       return;
@@ -168,12 +185,12 @@ export function install(ctx, S) {
   // 只在安静时（ctx.frames.quiet：空闲、没有媒体在播放、正文没在读图），由持有后台磁盘任务的窗口做，按时间片。
   // 等安静放在封面队列（queue）之外，不挡住可见卡片的封面；排上队后又不安静了（ensureCover 返回 'busy'）就再等再试。
   // 截帧的结果（小图、播不了的标记）按文件的大小 + 修改时间复用（ctx.frames），不重复读盘。自定义封面的书不做（默认封面看不到）。
-  const framed = new Set();
-  const frameSig = (b) => {
+  const framed = new Set<string>();
+  const frameSig = (b: Book): string => {
     const q = picPage(b);
     return b.id + '|' + (q?.name ?? '') + '|' + (q ? ctx.frames.src(b, q) : '');
   };
-  const wantsFrame = (b) =>
+  const wantsFrame = (b: Book): boolean =>
     !!ctx.frames.quiet &&
     !expired(b) &&
     !b.customCover &&
@@ -182,7 +199,7 @@ export function install(ctx, S) {
     !framed.has(frameSig(b));
   let filming = false,
     refilm = false;
-  async function sweepFrames() {
+  async function sweepFrames(): Promise<void> {
     if (filming) {
       refilm = true;
       return;
@@ -199,7 +216,7 @@ export function install(ctx, S) {
           await ctx.disk.turn();
           if (!books.has(b.id) || !wantsFrame(b)) break;
           const sig = frameSig(b),
-            r = await queue(() => ensureCover(b, 'back'));
+            r = await S.queue(() => ensureCover(b, 'back'));
           slice.rest();
           if (r !== 'busy') {
             framed.add(sig);

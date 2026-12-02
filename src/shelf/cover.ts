@@ -1,4 +1,7 @@
-// @ts-nocheck
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, Page } from '../types/model.ts';
+import type { Todo } from '../types/runtime.ts';
+import type { MarkItem } from '../marks/types.ts';
 import { extend } from '../core/lang.ts';
 import { forget } from '../reader/thumbs.ts';
 import { grabFrame, frameOf } from '../reader/grab.ts';
@@ -35,13 +38,37 @@ extend({
     '기본 표지로 되돌렸습니다',
   ],
 });
+interface CropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+interface ThumbData {
+  blob: Blob;
+  w: number;
+  h: number;
+}
+interface VideoPlayer {
+  book: Book;
+  page: Page;
+  kind: string;
+  state?: string;
+  el?: HTMLVideoElement | null;
+}
+interface CoverTarget {
+  b: Book;
+  page: Page;
+  f?: number;
+  player: VideoPlayer | null;
+}
 // 封面按卡片的默认比例（高:宽 = COVER_RATIO，bookcover.ts）从书签所在的图上截取：整宽，以书签的页内位置为中心；图比这更矮就取整张。尺寸未知时取整张。
-function cropFor(page, f) {
+function cropFor(page: Page | null | undefined, f: number): CropRect | null {
   if (!page?.w || !page?.h) return null;
   const h = Math.min(page.h, Math.round(page.w * COVER_RATIO));
   return { x: 0, y: Math.round(Math.min(page.h - h, Math.max(0, f * page.h - h / 2))), w: page.w, h };
 }
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const { t, make } = ctx;
   bookCover(ctx);
   const dialog = make('dialog', 'cover-pick'),
@@ -51,18 +78,22 @@ export function install(ctx) {
     foot = make('div', 'cp-foot'),
     resetBtn = make('button');
   dialog.setAttribute('aria-labelledby', 'coverTitle');
-  const { head, title, sync } = dialogHeader({ id: 'coverTitle', onClose: () => dialog.close() }),
+  const { head, title, sync } = dialogHeader({ id: 'coverTitle', onClose: () => dialog.close() }) as {
+      head: HTMLElement;
+      title: HTMLHeadingElement;
+      sync: (text: string) => void;
+    },
     heading = make('div', 'cp-title');
   heading.append(title, name);
   head.prepend(heading);
   foot.append(resetBtn);
   dialog.append(head, hint, grid, foot);
   document.body.append(dialog);
-  hotTracker(grid, { tile: '.cp-item' });
+  hotTracker(grid, { tile: '.cp-item' } as { pin?: () => false }); // TODO(type): ui/tilekit.ts（nocheck）推断的选项类型漏了 tile
   // 格子宽度：与 cover.css 的 .cp-grid（auto-fill、最小 96px、间距 8px、左右内边距 18px）同一算法，只在打开与窗口缩放时算一次。
   const tier = () => setTier(grid, columns(Math.max(0, grid.clientWidth - 36), { min: 96, gap: 8 }).w);
-  let book = null;
-  function open(b) {
+  let book: Book | null = null;
+  function open(b: Book | null | undefined): void {
     if (!b || dialog.open) return;
     book = b;
     sync(t('coverSet'));
@@ -71,9 +102,9 @@ export function install(ctx) {
     resetBtn.textContent = t('coverReset');
     resetBtn.disabled = !b.customCover;
     // 音频书签没有画面，不列出；视频书签用书签时间点的画面。
-    const items = ctx.marks
-      .list(b)
-      .filter((x) => !(ctx.marks.isMedia(x.bm) && x.i >= 0 && pageKind(b.pages[x.i]) === 'audio'));
+    const items = (ctx.marks.list(b) as MarkItem[]).filter(
+      (x) => !(ctx.marks.isMedia(x.bm) && x.i >= 0 && pageKind(b.pages[x.i]) === 'audio'),
+    );
     // 有书签时不需要说明（点选即可）；没有书签时提示先添加。
     hint.textContent = items.length ? '' : t('coverNone');
     hint.hidden = !!items.length;
@@ -97,54 +128,60 @@ export function install(ctx) {
     dialog.showModal();
     tier();
     window.addEventListener('resize', tier);
-    (grid.querySelector('.is-cur') || grid.firstChild || head.querySelector('.icon-btn')).focus();
+    (
+      (grid.querySelector('.is-cur') || grid.firstChild || head.querySelector('.icon-btn')) as HTMLElement | null
+    )?.focus();
   }
   // 保存为这本书的自定义封面（bm：所用书签的 id，直接取当前画面时为 null）；书架卡片、音频的图随 'cover' 事件更新。
-  async function apply(b, th, bm) {
+  async function apply(b: Book, th: ThumbData, bm: string | null): Promise<void> {
     if (!ctx.books.has(b.id)) return; // 期间这本书已被删除
     await ctx.saveThumb(customKey(b.id), th);
     b.customCover = { bm, r: th.h / th.w, at: Date.now() };
     await ctx.persist(b);
     ctx.coverChanged(b.id);
     ctx.refreshCard(b);
-    sayKey('coverDone');
+    sayKey('coverDone', undefined);
   }
   // 源文件可读时按封面尺寸从书签位置重新截取，读不到（过期、句柄失效、图片已不存在）时用现有的书签缩略图。
-  async function choose(b, x) {
-    let th = null;
+  async function choose(b: Book, x: MarkItem): Promise<void> {
+    let th: ThumbData | null = null;
     const page = x.i >= 0 ? b.pages[x.i] : null;
     if (page && !expired(b))
       try {
         const file = await ctx.source(b, page);
         th = ctx.marks.isMedia(x.bm)
-          ? await grabFrame(file, x.bm.t, { width: 320 })
-          : await ctx.makeThumb(file, { width: 320, crop: cropFor(page, x.bm.f) });
+          ? await grabFrame(file, x.bm.t ?? 0, { width: 320 })
+          : await ctx.makeThumb(file, { width: 320, crop: cropFor(page, x.bm.f ?? 0) as unknown as Todo }); // TODO(type): reader/types.ts 的 makeThumb 把 crop 标成 Todo（函数类型），实为 CropRect | null
       } catch {}
     if (!th) {
       const rec = await ctx.thumbs('get', ctx.marks.thumbKey(b, x.bm));
       if (rec?.blob) th = { blob: rec.blob, w: rec.w, h: rec.h };
     }
     if (!th) {
-      sayKey('failed');
+      sayKey('failed', undefined);
       return;
     }
     await apply(b, th, x.bm.id);
   }
   // 「设置为封面」的对象：给了播放器（之后的文件栏可传入选中的媒体）就是它，否则是视窗中心所在的页；f 为视窗中心在该页内的位置。
   // 单文件模式下取该页的阅读位置（view.anchor()）。音频没有画面，返回 null。
-  function here(player) {
+  function here(player?: unknown): CoverTarget | null {
     const b = ctx.current,
       view = ctx.view;
     if (!b?.pages.length) return null;
-    if (player) return player.book === b && player.kind === 'video' ? { b, page: player.page, player } : null;
-    const s = view.panes[0].starts;
+    if (player) {
+      const p = player as VideoPlayer;
+      return p.book === b && p.kind === 'video' ? { b, page: p.page, player: p } : null;
+    }
+    const panes = view.panes as unknown as Array<{ starts: number[] }>;
+    const s = panes[0].starts;
     if (s.length !== b.pages.length + 1) return null;
-    let i, f;
+    let i: number, f: number;
     if (view.single) {
-      const a = view.anchor();
+      const a = view.anchor() as { name: string; f: number } | null;
       i = a ? b.pages.findIndex((p) => p.name === a.name) : -1;
       f = a?.f ?? 0.5;
-    } else ({ i, f } = at(s, view.top + ctx.main.clientHeight / 2));
+    } else ({ i, f } = at(s, (view.top as unknown as number) + ctx.main.clientHeight / 2));
     const page = b.pages[i],
       kind = page && pageKind(page);
     if (!page || kind === 'audio') return null;
@@ -152,30 +189,42 @@ export function install(ctx) {
       b,
       page,
       f,
-      player: kind === 'video' ? ctx.player.list().find((p) => p.book === b && p.page === page) : null,
+      player:
+        kind === 'video'
+          ? ((ctx.player.list() as VideoPlayer[]).find((p) => p.book === b && p.page === page) ?? null)
+          : null,
     };
   }
   // 以当前画面作封面：图片按封面比例、以视窗中心为准截取（与用书签设封面同一套截取，cropFor）；视频取当前帧（播放器还没画面时按它的播放位置从文件截取）。
-  async function setCover(player) {
+  async function setCover(player?: unknown): Promise<void> {
     const h = here(player);
     if (!h) return;
     const { b, page } = h;
-    let th = null;
+    let th: ThumbData | null = null;
     try {
       if (pageKind(page) === 'video') {
         const p = h.player,
           v = p?.el;
         if (v && p.state === 'ready' && v.readyState >= 2 && !v.seeking) th = await frameOf(v, { width: 320 });
-        else th = await grabFrame(await ctx.source(b, page), (p && ctx.player.api.time(p)) || 0, { width: 320 });
-      } else th = await ctx.makeThumb(await ctx.source(b, page), { width: 320, crop: cropFor(page, h.f) });
+        else
+          th = await grabFrame(
+            await ctx.source(b, page),
+            (p && (ctx.player.api as unknown as { time(p: VideoPlayer): number }).time(p)) || 0,
+            { width: 320 },
+          );
+      } else
+        th = await ctx.makeThumb(await ctx.source(b, page), {
+          width: 320,
+          crop: cropFor(page, h.f ?? 0.5) as unknown as Todo,
+        });
     } catch {}
     if (!th) {
-      sayKey('failed');
+      sayKey('failed', undefined);
       return;
     }
     await apply(b, th, null);
   }
-  async function reset(b) {
+  async function reset(b: Book): Promise<void> {
     if (!b.customCover) return;
     delete b.customCover;
     await ctx.persist(b);
@@ -183,7 +232,7 @@ export function install(ctx) {
     await ctx.thumbs('delete', customKey(b.id));
     ctx.coverChanged(b.id);
     ctx.refreshCard(b);
-    sayKey('coverResetDone');
+    sayKey('coverResetDone', undefined);
   }
   resetBtn.onclick = () => {
     const b = book;
