@@ -10,8 +10,10 @@
 // 用法（一个列表）：
 //   setTier(列表根, 格子宽度)                       // 在本来就要重算列宽的地方调用，档位变了才写 data-tier；返回当前档
 //   const hot = hotTracker(列表根, { tile: '.cell' }) // 每个列表一份委托监听：pointerover / pointerleave / focusin / focusout + 滚动容器的 scroll
-// 公开：tileRoot、slot、chip、nameBar、tickCheck、warnMark、tileButton、progressBar / setProgress、hotTracker、setCur、setPicked、setBad、setLoad、setTier、countNodes。
+// 公开：tileRoot、slot、chip、nameBar、tickCheck、warnMark、tileButton、progressBar / setProgress、hotTracker、setHot、setCur、setPicked、setBad、setLoad、setTier、countNodes。
 // 约定与不做的事：
+// - 环层 / 罩层是按需生成的伪元素（tilekit.css）：格子第一次进入 hot / cur / pick 时由 armLayer 加 .t-rg / .t-tn，之后常驻（保证退出的淡出能播完）；
+//   从没进入过状态的格子没有伪元素，创建成本小得多（书库 5000 本滚动时样式计算的大头）。直接给格子加 .is-hot 等类也看得到环（只是没有淡入），列表仍应走本文件的函数；
 // - 状态变化只改一两个格子的类，不遍历格子；悬停经列表根上的事件委托，不给每格挂监听，不用 pointermove，不读布局（只有滚动停下后核对一次时读一次指针所在元素）；
 // - 滚动 / 惯性中不更新悬停、不播一次性提示，停下后（静止 SETTLE_MS）按最后的指针位置核对一次；
 // - 不在 html / body 上加减类，只给具体的格子或列表根；
@@ -161,11 +163,23 @@ const has = (el, cls) => el.classList.contains(cls);
 export function setCur(tile, on, { flash = false, aria = 'true' } = {}) {
   on = !!on;
   if (has(tile, STATE.cur) !== on) {
+    if (on) armLayer(tile, 't-rg');
     tile.classList.toggle(STATE.cur, on);
     if (on) tile.setAttribute('aria-current', aria);
     else tile.removeAttribute('aria-current');
   }
   if (on && flash) playFlash(tile);
+}
+// 启用状态层的伪元素（见 tilekit.css 的「按需生成」）：第一次启用时加类；格子已在文档里时刷新一次样式，让它以「透明」先存在一帧，随后加的状态类才有淡入。
+function armLayer(tile, cls) {
+  if (tile.classList.contains(cls)) return;
+  tile.classList.add(cls);
+  if (tile.isConnected) tile.getAnimations(); // 只为让浏览器先算一次样式（getAnimations 会刷新这一格的样式），读返回值无意义
+}
+// 悬停：加 / 去 is-hot（hotTracker 内部用；列表自己决定悬停格的——如全屏的选中项——也走这里，不要直接 classList.toggle('is-hot')）。
+export function setHot(tile, on) {
+  if (on) armLayer(tile, 't-rg');
+  tile.classList.toggle(STATE.hot, !!on);
 }
 const states = new WeakMap(); // 列表根 → {busy, later}（hotTracker 登记）
 function playFlash(tile) {
@@ -183,7 +197,10 @@ function playFlash(tile) {
 export function setPicked(tile, on) {
   on = !!on;
   if (on) slot(tile, 'tl');
-  if (has(tile, STATE.picked) !== on) tile.classList.toggle(STATE.picked, on);
+  if (has(tile, STATE.picked) !== on) {
+    if (on) armLayer(tile, 't-tn');
+    tile.classList.toggle(STATE.picked, on);
+  }
 }
 // 异常：画面灰化 + TR 异常标记（mark = false 不建标记；label 为提示文字）。
 export function setBad(tile, on, { mark = true, label } = {}) {
@@ -235,8 +252,8 @@ export function hotTracker(root, { tile, pin = () => false, scroller = root, scr
     if (next === hot || pinned()) return;
     const prev = hot;
     hot = next;
-    prev?.classList.remove(STATE.hot);
-    next?.classList.add(STATE.hot);
+    if (prev) setHot(prev, false);
+    if (next) setHot(next, true);
     onHot?.(next, prev);
   }
   const busy = () => st.busy || !!scrolling?.();
