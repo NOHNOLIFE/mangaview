@@ -692,7 +692,7 @@ try {
   await wait(mClosed);
   assert.equal(await js('reader.scrollTop'), top0, 'Closing does not jump');
   t.pass(
-    'full-width block buttons in mirrored sidebar heads open full-screen thumbnails / shelf bookmarks (floating, docked, focus mode), corner gestures removed, wider edge zone, regular grid, long strips capped, grid keyboard navigation, hover selection shared with keyboard, shrinking selection, display mode (whole image / fill / masonry, each view remembered on its own, old shared layout carried over), click on blank space closes, thumbnail cache across reopen and book switches, revalidation after focus, C / V / [ / ] keys, equal minimum widths',
+    'full-width block buttons in mirrored sidebar heads open full-screen thumbnails / shelf bookmarks (floating, docked, focus mode), corner gestures removed, wider edge zone, regular grid, long strips capped, grid keyboard navigation, hover selection shared with keyboard, display mode (whole image / fill / masonry, each view remembered on its own, old shared layout carried over), click on blank space closes, thumbnail cache across reopen and book switches, revalidation after focus, C / V / [ / ] keys, equal minimum widths',
   );
 } finally {
   await t.close();

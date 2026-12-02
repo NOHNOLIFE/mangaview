@@ -101,7 +101,7 @@
 .mv-tile .mid-name {
   max-width: 100%;
 }
-/* 音频：与音频书签同一种样子（art.mjs / art.css，名称条 .mv-strip / .mv-fname 在 art.css，类型角标 .bm-type 在 bookmarks.css）：
+/* 音频：与音频书签同一种样子（art.mjs / art.css；时长胶囊与名称条是格子的槽位，见 ui/tilekit.css）：
    整块是封面或占位图，不压暗；音乐图标 + 时长在右下、文件名在下沿的名称条上，右上留给书签角标。 */
 .mv-tile.audio {
   display: block;
@@ -109,31 +109,6 @@
 }
 .mv-tile.audio > .mv-note {
   top: 40%;
-}
-/* 全屏书签（未格子化的旧样式，G3 迁完后删）里的页码（overview.css .ov-n）移到名称条上方的左侧，不盖住文件名和类型角标。 */
-.ov-item:where(:not(.tile)):has(> .ov-img > .mv-tile.audio) > .ov-n {
-  left: 3px;
-  right: auto;
-  bottom: 24px;
-}
-.mv-badge {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.78);
-  color: #fff;
-  font-size: 10px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.mv-badge .i {
-  width: 11px;
-  height: 11px;
 }
 
 /* 提示浮层（hud.mjs）：调音量、快进 / 快退、跳字幕。阅读界面里在阅读区中部；播放器面板里的是同一个组件、同一套样式，只按内容区缩小字号

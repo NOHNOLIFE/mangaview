@@ -104,15 +104,6 @@
 .ov-item.tile {
   position: absolute;
 }
-/* 还没迁到格子样式的（全屏书签，reader/overview-marks.mjs）：旧的缩小 + 描边选中样式，迁完后清掉。 */
-.ov-item:where(:not(.tile, .fold)) {
-  overflow: hidden;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.045);
-  transition:
-    transform 0.14s var(--ease),
-    box-shadow 0.14s var(--ease);
-}
 /* 画面（.t-bk）：图片、视频画面与占位小块。object-fit 要盖过 tilekit.css 对 .t-bk 里图片的 cover。 */
 .ov-img,
 .ov-img > canvas,
@@ -157,52 +148,6 @@
   background: var(--accent);
   color: var(--accent-ink);
 }
-/* 全屏书签（还没迁到格子样式）的序号与选中样式：选中（鼠标悬停与键盘共用，同一时间只有一格）略微缩小并加强调色描边，不遮挡相邻格子。 */
-.ov-item:where(:not(.tile)) > .ov-n {
-  position: absolute;
-  z-index: 1;
-  right: 3px;
-  bottom: 3px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.66);
-  font-size: 11px;
-  line-height: 17px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.ov-item:where(:not(.tile)).sel > .ov-n,
-.ov-item:where(:not(.tile)).here > .ov-n {
-  opacity: 1;
-}
-.ov-item:where(:not(.tile)).here > .ov-n {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.ov-item:where(:not(.tile)).here {
-  z-index: 1;
-  box-shadow:
-    0 0 0 3px var(--accent),
-    0 8px 22px rgba(0, 0, 0, 0.55);
-}
-.ov-item:where(:not(.tile)).sel {
-  z-index: 1;
-  transform: scale(0.93);
-  box-shadow:
-    0 0 0 3px var(--accent),
-    0 8px 22px rgba(0, 0, 0, 0.55);
-  scroll-margin: 12px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ov-item:where(:not(.tile)) {
-    transition: none;
-  }
-}
-/* 折叠块（reader/fold.css 的 .fold-tile 铺满格子）：格子本身不衬底。 */
-.ov-item.fold {
-  background: none;
-}
 /* 全屏书架书签：按书分组，组头下方 10px 起是格子（不窄于 150px、间距 4px，同 auto-fill；瀑布流同样的列宽），组的下边距 10px。
    overview-marks.mjs 按这些数值排布（core/tilegrid.mjs），只为可见范围建分组和格子，都绝对定位。 */
 .ov-marks {
@@ -239,14 +184,8 @@
 .ov-sec.ov-folds > .ov-sec-head {
   display: none;
 }
-/* 全屏书签的格子（图片化列表的格子，根 .ov-item.ov-mark / .ov-fold 同时是 .tile，槽位与状态环见 ui/tilekit.css，格子内容见 marks/tile.mjs）：
-   选中项（.sel，鼠标悬停与键盘共用）就是 hot（is-hot 白环），不再缩小、不加描边与投影；最近书签是 cur（is-cur 强调色环）。 */
-.ov-marks .ov-item.sel {
-  z-index: auto;
-  transform: none;
-  box-shadow: none;
-}
-/* 书签图：全图显示时完整显示（与书签列表、缩略图一致，bookmarks.css 的 .bm-thumb），填充时等比放大裁剪；音频的封面同样。 */
+/* 全屏书签的格子（根 .ov-item.ov-mark / .ov-fold 同时是 .tile，槽位与状态环见 ui/tilekit.css，格子内容见 marks/tile.mjs；选中项 .sel 就是 hot，不缩放）。
+   书签图：全图显示时完整显示（与书签列表、缩略图一致，bookmarks.css 的 .bm-thumb），填充时等比放大裁剪；音频的封面同样。 */
 .overview[data-view='fill'] .ov-mark .bm-thumb > img {
   object-fit: cover;
 }

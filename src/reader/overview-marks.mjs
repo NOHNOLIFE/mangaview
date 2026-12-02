@@ -21,7 +21,7 @@ import { slot, chip, setCur, setTier, tileButton } from '../ui/tilekit.mjs';
 const MIN = 150,
   GAP = 4,
   SEC = 10, // 与 overview.css 一致：格子的最小宽度与间距；组头与格子之间、组的下边距
-  MARGIN = 12; // 键盘选中项滚入视窗时离边缘的距离（.ov-item.sel 的 scroll-margin）
+  MARGIN = 12; // 键盘选中项滚入视窗时离边缘的距离（reveal）
 export function install(ctx, { sheet, sheets }) {
   const { t, fmt, make } = ctx;
   // ---- 全屏书架书签 ----

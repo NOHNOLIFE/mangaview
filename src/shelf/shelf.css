@@ -676,29 +676,6 @@ button.tag[aria-pressed='true'] {
 .book .t-tr .rate[aria-expanded='true'] {
   background: rgba(10, 10, 12, 0.96);
 }
-/* 多选勾的旧圆标 .pick-mark：全屏缩略图（reader/overview-pick.mjs、overview.css）还在用，它们迁到 tilekit 的勾后删。 */
-.pick-mark {
-  position: absolute;
-  z-index: 2;
-  right: 8px;
-  bottom: 12px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--pick);
-  color: var(--pick-ink);
-  box-shadow:
-    0 0 0 2px #fff,
-    0 2px 8px rgba(0, 0, 0, 0.55);
-  pointer-events: none;
-}
-.pick-mark .i {
-  width: 16px;
-  height: 16px;
-  stroke-width: 3;
-}
 .shelf-empty {
   display: grid;
   place-items: center;

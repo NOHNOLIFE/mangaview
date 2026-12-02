@@ -295,7 +295,7 @@ await browserTest(
         ),
       'the virtual book is on the shelf',
     );
-    await tap('#books .book:has(.virt-mark) .cover, #books .book:has(.virt-corner) .cover');
+    await tap('#books .book:has(.virt-mark) .cover');
     await wait(() => js('bookTitle.textContent==="Mix"&&!shelf.open'), 'the virtual book opens');
     await js('reader.focus()');
     const names = await mixNames();
