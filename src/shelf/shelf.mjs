@@ -251,14 +251,21 @@ export function install(ctx) {
       shelf.close();
       return;
     }
-    S.view = tab.dataset.view;
+    setView(tab.dataset.view);
+  };
+  // 切到某个页签（点页签、导航历史的恢复共用）。
+  function setView(view) {
+    if (view === S.view) return;
+    S.view = view;
     S.clearPicks();
     if (S.view !== 'expired') {
       lastList = S.view;
       put('shelfView', S.view);
     }
     draw('view');
-  };
+    ctx.emit('shelfview');
+  }
+  ctx.shelfGo = setView;
   $('views').onkeydown = (e) => {
     if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const tabs = [...$('views').querySelectorAll('[data-view]:not([hidden])')],

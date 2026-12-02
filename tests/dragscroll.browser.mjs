@@ -101,7 +101,7 @@ try {
   const gliding = (await pos('reader'))[1];
   assert.ok(gliding > held + 20, 'Keeps moving after release: ' + [held, gliding]);
   const rest = (await still('reader'))[1];
-  assert.ok(rest > gliding + 50 && rest < held + 2000, 'Glides on and stops: ' + [held, gliding, rest]);
+  assert.ok(rest > gliding + 20 && rest < held + 2000, 'Glides on and stops: ' + [held, gliding, rest]);
   assert.deepEqual(await clicks(), [], 'No click after a drag (no screen turn)');
   // 松手前停住：不带惯性。
   await drag(mx, my, 0, -200, { pause: 150 });
@@ -293,7 +293,11 @@ try {
       `(()=>{const s=${ov}.getBoundingClientRect();return [...${ov}.querySelectorAll('[role=option]')].some(n=>{const r=n.getBoundingClientRect();return r.top>=s.top&&r.bottom<=s.bottom&&n.querySelector('canvas,img');});})()`,
     ),
   );
-  await click(ox, oy);
+  // 点最后一个完整可见的缩略图（惯性滑多远取决于速度，不能指望指定的位置恰好不是第一页）。
+  const [cx, cy] = await js(
+    `(()=>{const s=${ov}.getBoundingClientRect(),n=[...${ov}.querySelectorAll('[role=option]')].filter(n=>{const r=n.getBoundingClientRect();return r.top>=s.top&&r.bottom<=s.bottom;}).at(-1),r=n.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`,
+  );
+  await click(cx, cy);
   await wait(() => js('!overview.open'));
   assert.notEqual((await still('reader'))[1], topBefore, 'A click on a thumbnail still jumps');
   await clicks();

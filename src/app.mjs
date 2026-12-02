@@ -59,6 +59,7 @@ import { install as mediaPlayer } from './media/media.mjs';
 import { install as fileBar } from './reader/filebar.mjs';
 import { install as playerMode } from './media/deck.mjs';
 import { install as pbfImport } from './marks/pbf.mjs';
+import { install as navHistory } from './reader/navhistory.mjs';
 
 localize();
 installIcons();
@@ -131,6 +132,7 @@ const ctx = {
 // - bookmarks.mjs：marks、shelfmarks；overview.mjs：overview；frames.mjs：frames；pbf.mjs：pbf
 // - transport.mjs：transport（总控的状态与驱动器）；single.mjs：single（单文件模式）；controlbar.mjs：controlBar
 // - media.mjs：media、player、mediaTile、pageHold；filecard.mjs：fileCard（文件详情框）；shelf/bookpeek.mjs：bookPeek（书详情框）；deck.mjs：deck（播放器模式）
+// - reader/navhistory.mjs：nav（后退 / 前进）；shelf.mjs：shelfGo（切到书架页签）
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx);
 readerShell(ctx);
@@ -178,6 +180,7 @@ fileBar(ctx);
 playerMode(ctx);
 installFrames(ctx);
 pbfImport(ctx);
+navHistory(ctx);
 if (globalThis.__mvTest) globalThis.mvCtx = ctx; // 测试钩子：测试页先设 __mvTest（tests/media-fixtures.mjs 的 CTX_HOOK），装配完成后把 ctx 交给它
 
 await probeAll([...books.values()]);

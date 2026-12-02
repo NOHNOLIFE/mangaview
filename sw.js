@@ -2,7 +2,7 @@
 // 用户在「新版本已就绪」的提示里点「立即刷新」（src/reader/update.mjs 发来 'skipWaiting'）才提前接管，随后各窗口重新载入。
 // 本地运行（local_run.bat 启动的地址）例外：程序文件以磁盘为准，改动后重新载入即生效，不靠版本号（见 fromDisk）。
 const prefix = 'mangaview-shell:' + self.registration.scope + ':',
-  cacheName = prefix + '2.2.22';
+  cacheName = prefix + '2.2.23';
 const shell = [
     'app.webmanifest',
     'icons/192.png',
@@ -32,6 +32,7 @@ const shell = [
     'src/core/merge.mjs',
     'src/core/mergerules.mjs',
     'src/core/model.mjs',
+    'src/core/navstack.mjs',
     'src/core/normalize.mjs',
     'src/core/overflow.mjs',
     'src/core/playlist.mjs',
@@ -151,6 +152,7 @@ const shell = [
     'src/reader/limits.mjs',
     'src/reader/motion.mjs',
     'src/reader/nav.mjs',
+    'src/reader/navhistory.mjs',
     'src/reader/overview-marks.mjs',
     'src/reader/overview-pages.mjs',
     'src/reader/overview-pick.mjs',

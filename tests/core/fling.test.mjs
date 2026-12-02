@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { velocity, glide, stack, TAU, KNEE, REST, SPAN, START, MAX, resample, LAG_MAX } from '../../src/core/fling.mjs';
+import {
+  velocity,
+  glide,
+  stack,
+  TAU,
+  KNEE,
+  FRICTION,
+  REST,
+  SPAN,
+  START,
+  MAX,
+  resample,
+  LAG_MAX,
+} from '../../src/core/fling.mjs';
 
 test('velocity uses only the last moments before release', () => {
   // 先慢后快：只按最后 SPAN 毫秒算。
@@ -45,10 +58,23 @@ test('very short windows reach back one sample, speed is capped', () => {
   );
 });
 
-test('glide decays exponentially and does not depend on the frame rate', () => {
-  const one = glide(2, 100);
-  assert.ok(Math.abs(one.v - 2 * Math.exp(-100 / TAU)) < 1e-12);
+// 一直滑到停：返回 { 时间, 距离 }（按 1 ms 一步走，直到速度为 0）。
+const slide = (v0) => {
+  let v = v0,
+    d = 0,
+    t = 0;
+  while (v > 0 && t < 1e5) {
+    const g = glide(v, 1);
+    d += g.d;
+    v = g.v;
+    t++;
+  }
+  return { t, d };
+};
+
+test('glide does not depend on the frame rate, stops for good, and the sign follows the direction', () => {
   // 每帧 16ms 走 100ms，与一次走 100ms 的距离、剩余速度相同。
+  const one = glide(2, 100);
   let v = 2,
     d = 0;
   for (let i = 0; i < 6; i++) {
@@ -57,20 +83,42 @@ test('glide decays exponentially and does not depend on the frame rate', () => {
     v = g.v;
   }
   assert.ok(Math.abs(d - one.d) < 1e-9 && Math.abs(v - one.v) < 1e-12);
-  // 总距离约为 起步速度 × TAU。
-  assert.ok(Math.abs(glide(2, 1e6).d - 2 * TAU) < 1e-6);
   assert.deepEqual(glide(-1, 0), { d: -0, v: -1 });
+  // 速度减到 0 就停：再久也不动，没有慢速的尾巴；方向对称。
+  const end = glide(1, 1e7);
+  assert.equal(end.v, 0);
+  assert.deepEqual(glide(-1, 1e7), { d: -end.d, v: -0 });
+  assert.equal(glide(0.5, 1e9).d, glide(0.5, 1e5).d);
 });
 
-test('fast flings decay slower: the cap is 20 px/ms and the fastest one glides about 12000px', () => {
-  assert.equal(MAX, 20);
+test('light swipes stop fast, harder ones glide longer: the stop time follows the speed (log), distances stay in step', () => {
+  const c = FRICTION * TAU,
+    stopAt = (v) => TAU * Math.log(1 + v / c),
+    far = (v) => TAU * (v - c * Math.log(1 + v / c));
+  for (const v of [START, 0.3, 1, 3, KNEE]) {
+    const s = slide(v);
+    assert.ok(Math.abs(s.t - stopAt(v)) < 2, 'stop time at ' + v + ': ' + s.t);
+    assert.ok(Math.abs(s.d - far(v)) < far(v) * 0.01 + 0.5, 'distance at ' + v + ': ' + s.d);
+  }
+  // 轻轻一滑（起步速度刚过 START、0.3 px/ms）很快停下，不再有近一秒的慢尾巴；中速也比纯指数衰减（到 0.02 约 1.3 s）短得多。
+  assert.ok(slide(START).t < 200, String(slide(START).t));
+  assert.ok(slide(0.3).t < 250 && slide(0.3).d < 40, JSON.stringify(slide(0.3)));
+  assert.ok(slide(1).t < 500, String(slide(1).t));
+  // 速度越大停得越晚、滑得越远。
+  let prev = { t: 0, d: 0 };
+  for (const v of [0.2, 0.5, 1, 2, 4, KNEE, 10, 20, MAX]) {
+    const s = slide(v);
+    assert.ok(s.t > prev.t && s.d > prev.d, v + ': ' + JSON.stringify([prev, s]));
+    prev = s;
+  }
+});
+
+test('fast flings decay slower: the cap is 32 px/ms and the fastest one glides about 27000px', () => {
+  assert.equal(MAX, 32);
   const far = glide(MAX, 1e7).d;
-  assert.ok(far > 11000 && far < 13000, String(far));
-  // 低速段与原来相同（纯指数衰减）；8 px/ms 与原来的上限滑行距离相近（原来约 2600px）。
-  assert.ok(Math.abs(glide(KNEE, 1e7).d - KNEE * TAU) < 1e-6);
-  assert.ok(Math.abs(glide(8, 1e7).d - 2600) < 200);
-  // 高速时相对衰减更慢：同样 100ms，20 px/ms 剩下的比例高于 2 px/ms。
-  assert.ok(glide(20, 100).v / 20 > glide(2, 100).v / 2);
+  assert.ok(far > 24000 && far < 28000, String(far));
+  // 高速时相对衰减更慢：同样 100ms，MAX 剩下的比例高于 2 px/ms。
+  assert.ok(glide(MAX, 100).v / MAX > glide(2, 100).v / 2);
   // 减速度在 KNEE 处连续：刚过 KNEE 与刚低于 KNEE 的 1ms 速度损失几乎相同。
   const above = KNEE + 1e-6 - glide(KNEE + 1e-6, 1).v,
     below = KNEE - 1e-6 - glide(KNEE - 1e-6, 1).v;
@@ -91,8 +139,8 @@ test('fast flings decay slower: the cap is 20 px/ms and the fastest one glides a
 test('flinging again in the same direction while still gliding adds up, capped', () => {
   assert.equal(stack(3, 4), 7);
   assert.equal(stack(-3, -4), -7);
-  assert.equal(stack(15, 10), MAX);
-  assert.equal(stack(-15, -10), -MAX);
+  assert.equal(stack(25, 10), MAX);
+  assert.equal(stack(-25, -10), -MAX);
   // 反方向、没有滑行、新的一甩太慢（不滑行）：只按新速度
   assert.equal(stack(3, -4), -4);
   assert.equal(stack(0, 4), 4);

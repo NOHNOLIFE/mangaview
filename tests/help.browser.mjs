@@ -406,7 +406,7 @@ try {
       w + 'x' + h + ' dialog inside the window',
     );
     if (w >= 800) assert.equal(f.y, 0, w + 'x' + h + ' needs no scrolling');
-    if (w === 500) assert.ok(f.y <= 130, '500x900 scrolls a little at most: ' + f.y); // 补充按键多了一行（长按数字键评分）
+    if (w === 500) assert.ok(f.y <= 170, '500x900 scrolls a little at most: ' + f.y); // 补充按键多了两行（长按数字键评分、后退 / 前进）
     await allTips('zh ' + w + 'x' + h);
     await shotTip('zh-tip-' + w + 'x' + h, 'F');
     await js('help.close()');

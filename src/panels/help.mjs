@@ -166,6 +166,12 @@ extend({
     '本棚：本を選ぶ、Enter で読む、Delete で記録を削除',
     '책장: 책 선택, Enter: 읽기, Delete: 기록 삭제',
   ],
+  hkMoreNav: [
+    'Back / forward (mouse side buttons too)',
+    '后退 / 前进（鼠标侧键同）',
+    '戻る / 進む（マウスのサイドボタンも同じ）',
+    '뒤로 / 앞으로 (마우스 측면 버튼도 동일)',
+  ],
   hkMoreCopy: ['Copy the listed titles', '复制书架列出的书名', '本棚の書名をコピー', '책장 제목 복사'],
   hkMoreRate: [
     '*Hold*: rate the book 1–10 (0 is 10)',
@@ -298,6 +304,7 @@ export const MORE = [
   [['/', 'Ctrl+F'], 'hkMoreSearch'],
   [['↑ ↓ ← →'], 'hkMoreShelf'],
   [['Ctrl+C'], 'hkMoreCopy'],
+  [['Alt+←', 'Alt+→'], 'hkMoreNav'],
   [['1 … 9 0'], 'hkMoreRate'], // shelf/rating.mjs：阅读时作用于当前书，书架里作用于选中的卡片
 ];
 // 说明文字拆成片段：*…* 是长按（.em-hold），“Shift”是修饰键（.em-shift），其余是普通文字。plain 为去掉标记的纯文本。

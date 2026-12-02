@@ -59,7 +59,7 @@ export function install(ctx) {
         say(ctx.fold.text('none'));
         return false;
       }
-      ctx.select(to);
+      ctx.select(to, { auto: true });
     }
     active = name;
     const ok = d.start() !== false;

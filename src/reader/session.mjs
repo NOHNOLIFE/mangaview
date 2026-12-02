@@ -105,10 +105,12 @@ export function readRatio(book) {
   const i = book.pages.findIndex((p) => p.name === pos.name);
   return i < 0 ? 0 : Math.min(1, (i + pos.f) / n);
 }
-export function select(book) {
+// opts.auto：不是用户的操作（跨书运行、删除后接着读、导航历史的恢复）；'select' 事件的第二个参数，导航历史据此只改写栈顶、不新增。
+export function select(book, opts) {
   flush();
   current = book || null;
-  queueMicrotask(() => emit('select', current));
+  const auto = !!opts?.auto;
+  queueMicrotask(() => emit('select', current, auto));
   put('last', current?.id ?? null);
   $('access').hidden = true;
   view.show(current, current ? get('pos:' + current.id) : null);
@@ -157,7 +159,7 @@ export const successorOf = (book, gone) => successor(readingList(), book, ctx.or
 // 当前书已从 books 移除：切到 next；没有（阅读列表空了）时回到书架页，一本书都没有时显示欢迎页。
 export function leave(next) {
   setCurrent(null);
-  select(next ?? null);
+  select(next ?? null, { auto: true });
   if (!next && books.size && !shelf.open) ctx.actions.shelf();
 }
 

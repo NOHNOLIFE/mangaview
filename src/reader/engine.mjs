@@ -146,7 +146,7 @@ export function install(ctx) {
     own = to;
     skip.clear();
     walk.reset();
-    ctx.select(to);
+    ctx.select(to, { auto: true });
     // 在 'select' 事件（清掉待接手的播放请求）之后；跨书不做动画
     queueMicrotask(() => {
       if (ctx.current !== to || !mode) return;
