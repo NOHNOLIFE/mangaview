@@ -3,7 +3,7 @@
 //   1. 巨型书：OPFS 里现场生成 pages 个小图（竖页、横页、方页与少量超长条），经真实的添加入口（工具栏「添加」→ 添加对话框「添加为多个作品」，
 //      showDirectoryPicker 桩成返回该 OPFS 目录）导入，量生成、扫描 + 导入用时；重新载入打开这本书到第一页显示的耗时、启动时的自动检查（列目录）、JS 堆与 DOM 节点数；
 //      关掉自动检查再载入一次作对照；正文长条按页算出的高度与浏览器实际的 scrollHeight（超出浏览器的布局高度上限时后面的页滚不到）。
-//   2. 阅读窗口（reader/view.mjs）：两种速度的连续滚动、拖到书中、End 到书尾的帧间隔与长任务；图片解码后重算各页位置（view.layout，
+//   2. 阅读窗口（reader/view.ts）：两种速度的连续滚动、拖到书中、End 到书尾的帧间隔与长任务；图片解码后重算各页位置（view.layout，
 //      在页面里包一层计时，含其中同步派发的 'layout' 事件如缩略图栏的书签标记）的次数与单次耗时；滚完一大段后的节点数、堆、正文槽位数。
 //   3. 右侧缩略图栏：打开（工具栏「固定缩略图栏」）、滚动的帧间隔与节点数；全屏缩略图（V）：打开耗时、节点数、从头滚到尾的帧间隔、
 //      按文件名搜索每输入一个字的耗时、三种显示模式的切换与滚动；逐屏翻过整本（每屏等可见项显示）后 pageCacheSize（应被 64 MB 封住）、堆、进程内存。
@@ -349,11 +349,11 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     }
     if (TRAVERSE) {
       // ---- 4. 逐屏翻过整本：每屏等可见的小图都显示了再翻下一屏，期间采样会话缓存。先派发一次 wheel：用户滚动过之后全屏缩略图不再把视图拉回选中项
-      //      （搜索时的选中会让它跟随，overview-pages.mjs follow），程序设置 scrollTop 不算用户滚动。
+      //      （搜索时的选中会让它跟随，overview-pages.ts follow），程序设置 scrollTop 不算用户滚动。
       phase('全屏缩略图逐屏翻过整本');
       const before = await mem(O, '逐屏翻页前');
       const tr =
-        await js(`(async()=>{const {pageCacheSize}=await import('./src/reader/thumbs.mjs');const sc=overview.querySelector('.ov-scroll');sc.dispatchEvent(new WheelEvent('wheel',{bubbles:true}));sc.scrollTop=0;
+        await js(`(async()=>{const {pageCacheSize}=await import('./src/reader/thumbs.ts');const sc=overview.querySelector('.ov-scroll');sc.dispatchEvent(new WheelEvent('wheel',{bubbles:true}));sc.scrollTop=0;
         const t0=performance.now();let screens=0,stuck=0,max=0;
         for(;;){await mvB.frame();await mvB.frame();await mvB.waitFor(()=>mvB.ovReady(),5000).catch(()=>stuck++);screens++;max=Math.max(max,pageCacheSize().bytes);
           if(sc.scrollTop>=sc.scrollHeight-sc.clientHeight-1)break;sc.scrollTop+=sc.clientHeight;}
@@ -376,7 +376,7 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     // ---- 5. 书签：直接写库（带缩略图），并去掉后一半页的尺寸（之前读过的页已记下尺寸，去掉后滚到那里才会边读边重排），重新载入。
     phase('书签 ' + MARKS);
     const M = '书签 ' + MARKS + ' / ' + S;
-    await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const b=(await library('getAll')).find(x=>x.title==='Huge');
+    await js(`(async()=>{const {library}=await import('./src/core/store.ts');const b=(await library('getAll')).find(x=>x.title==='Huge');
       const blob=await mvStress.picture(240,336,3),marks=[],th=[],n=b.pages.length,step=Math.max(1,Math.floor(n/${MARKS}));
       for(let k=0;k<${MARKS};k++){const id='bm'+k,i=(k*step)%n,m={id,page:b.pages[i].name,f:0.2+(k%4)*0.2,created:k+1};
         marks.push(m);th.push({key:b.id+':bm:'+id,value:{blob,w:240,h:336}});}
@@ -640,7 +640,7 @@ await stress('book', async ({ js, cdp, key, delay, until, startup, heap, procMem
     await delay(1500);
     const m00 = await mem(B, '载入（未打开书）');
     const ready =
-      await js(`(async()=>{const {select}=await import('./src/reader/session.mjs');const b=[...mvCtx.books.values()].find(b=>b.title==='Big');const t=performance.now();select(b);
+      await js(`(async()=>{const {select}=await import('./src/reader/session.ts');const b=[...mvCtx.books.values()].find(b=>b.title==='Big');const t=performance.now();select(b);
       return Math.round(await mvB.waitFor(()=>mvCtx.player.list().some(p=>p.state==='ready'),60000)-t);})()`);
     row(B, '打开到读到元数据', ready, 'ms', 'session.select 起算');
     await delay(1000);

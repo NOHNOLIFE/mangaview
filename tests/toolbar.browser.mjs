@@ -284,7 +284,7 @@ try {
 
   // 底缘总控栏：贴近底缘稍停弹出；左区为 上一本 / 到顶部 / 到底部 / 下一本（图标按钮，名称在 aria-label 与悬停提示；上一本 / 下一本不设 title，悬停弹出书详情框），到首尾时不变成切书按钮；离开后收起。
   const [prev, toTop, toEnd, next, barName] = await js(
-    `import('./src/core/lang.mjs').then(m=>['prev','toTop','toEnd','next','controlBar'].map(k=>m.translate(k,document.documentElement.lang)))`,
+    `import('./src/core/lang.ts').then(m=>['prev','toTop','toEnd','next','controlBar'].map(k=>m.translate(k,document.documentElement.lang)))`,
   );
   const labels = () =>
     js(
@@ -478,7 +478,7 @@ try {
   await move(400, 300);
   await wait(() => js('controlbar.hidden'));
 
-  // 边缘触发区（reader/edge.mjs 的 atEdge）：顶、左、右三边 48px（距边缘 47px 内触发，48px 外不触发），底缘 72px。
+  // 边缘触发区（reader/edge.ts 的 atEdge）：顶、左、右三边 48px（距边缘 47px 内触发，48px 外不触发），底缘 72px。
   await key('Escape', 'Escape');
   await wait(() => js('bar.hidden&&controlbar.hidden'));
   const zone = async (x, y, shown, yes) => {
@@ -596,7 +596,7 @@ try {
   await up('f');
   await wait(() =>
     js(
-      `import('./src/core/lang.mjs').then(m=>notice.textContent===m.translate('bmNone',document.documentElement.lang))`,
+      `import('./src/core/lang.ts').then(m=>notice.textContent===m.translate('bmNone',document.documentElement.lang))`,
     ),
   );
   assert.equal(await js('reader.scrollTop'), 2000, 'F no longer turns the page');

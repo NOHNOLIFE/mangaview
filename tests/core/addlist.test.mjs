@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { limits } from '../../src/core/handles.mjs';
+import { limits } from '../../src/core/handles.ts';
 import {
   ACCEPT,
   PICK_TYPES,
@@ -14,7 +14,7 @@ import {
   hasFiles,
   dragCounter,
   itemsOfDrop,
-} from '../../src/shelf/addlist.mjs';
+} from '../../src/shelf/addlist.ts';
 
 // 模拟的句柄：isSameEntry 按 id 比较，并记下调用次数。
 let asked = 0;

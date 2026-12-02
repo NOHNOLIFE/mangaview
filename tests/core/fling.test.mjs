@@ -13,7 +13,7 @@ import {
   MAX,
   resample,
   LAG_MAX,
-} from '../../src/core/fling.mjs';
+} from '../../src/core/fling.ts';
 
 test('velocity uses only the last moments before release', () => {
   // 先慢后快：只按最后 SPAN 毫秒算。

@@ -1,4 +1,4 @@
-// 自绘确认框（src/ui/confirm.mjs 的 ctx.confirm）：模态、盖在别的对话框之上、文字保留换行且长了在框内滚动、
+// 自绘确认框（src/ui/confirm.ts 的 ctx.confirm）：模态、盖在别的对话框之上、文字保留换行且长了在框内滚动、
 // Enter 确认 / Esc / 点遮罩 / 「取消」取消、危险操作的样式与默认焦点、关闭后焦点回到原处、打开时全局快捷键让路。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';

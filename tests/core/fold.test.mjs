@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOLD_H, foldOn, folded, runsOf, fits, runAt, unfolded, collapse } from '../../src/core/fold.mjs';
+import { FOLD_H, foldOn, folded, runsOf, fits, runAt, unfolded, collapse } from '../../src/core/fold.ts';
 
 const K = { i: 'image', v: 'video', a: 'audio' },
   kinds = (s) => [...s].map((c) => K[c]),

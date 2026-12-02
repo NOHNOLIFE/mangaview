@@ -1,4 +1,4 @@
-// 版本更新提示（reader/update.mjs）：新版本在后台下载完成后主动弹出常驻提示；「稍后」收起且本窗口继续用旧版本，
+// 版本更新提示（reader/update.ts）：新版本在后台下载完成后主动弹出常驻提示；「稍后」收起且本窗口继续用旧版本，
 // 重新载入后（新版本仍在等待）再次提示；「立即刷新」让新版本接管并重新载入到新版本。首次安装不提示。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';

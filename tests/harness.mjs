@@ -21,7 +21,7 @@
 // 选项：name（临时目录前缀）；size（窗口 '宽,高'，默认 800,900）；autoplay（关掉浏览器的自动播放拦截，媒体测试用）；
 //   media（注入 tests/media-fixtures.mjs 的 mvMedia）；lang（navigator.languages，默认 zh-CN）；
 //   open（是否自动打开应用首页，默认 true）；serve(path, data) → data（改写服务器返回的文件，如模拟新版本；文件不存在时 data 为 null，返回内容就造出一个页面，如不运行应用的同源空白页）。lang 也可以是数组（多个首选语言）。
-//   页面里总有 window.mvCtx（应用的 ctx，见 src/app.mjs 末尾的测试钩子）与 mvClearQueue()。
+//   页面里总有 window.mvCtx（应用的 ctx，见 src/app.ts 末尾的测试钩子）与 mvClearQueue()。
 // 工具：origin、port（浏览器的远程调试端口，要连播放器面板等别的页面目标时用）、cdp(method, params)、js(表达式)（awaitPromise，返回值）、wait(check, 说明, 时限毫秒 = 10000)（轮询到真值）、
 //   delay(ms)、shot(name)（设了环境变量 MV_SHOTS=目录 时截图存进去）、click(x, y)、tap(选择器)（真实鼠标点击元素中心）、
 //   move(x, y)、key(键, {code, shift})、errors（页面抛出的异常，结束时必须为空）、
@@ -49,7 +49,7 @@ const MIME = {
 };
 const fixtures = new URL('./.last/fixtures/', import.meta.url);
 
-// 自动回答自绘确认框（src/ui/confirm.mjs 的 ctx.confirm）：在页面里执行它返回的代码（js(answerConfirm(true))），之后弹出的确认框
+// 自动回答自绘确认框（src/ui/confirm.ts 的 ctx.confirm）：在页面里执行它返回的代码（js(answerConfirm(true))），之后弹出的确认框
 // 立即按 answer 确认 / 取消；不给 answer 时用页面里的 window.answer（可以随时改）。问过的文字依次记在 window.asked（每次调用清空）。
 // 也可放进 Page.addScriptToEvaluateOnNewDocument，在页面脚本之前装好。
 export const answerConfirm = (answer) =>

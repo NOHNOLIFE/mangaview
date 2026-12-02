@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { columns, layout, groupOf, cell, range, near } from '../../src/core/tilegrid.mjs';
+import { columns, layout, groupOf, cell, range, near } from '../../src/core/tilegrid.ts';
 
 test('列数与列宽同 CSS 的 repeat(auto-fill, minmax(min, 1fr))，或固定列数', () => {
   assert.deepEqual(columns(228, { min: 68, gap: 6 }), { n: 3, w: 72 });

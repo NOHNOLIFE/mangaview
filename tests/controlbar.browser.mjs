@@ -80,7 +80,7 @@ try {
     );
   const playing = () =>
     js(`[...reader.querySelectorAll('video,audio')].filter(m=>!m.paused).map(m=>m.closest('.page').dataset.name)`);
-  // 居中，或已到书首 / 书尾无法再居中（影音模式下图片被折叠，内容变短，见 reader/fold.mjs）。
+  // 居中，或已到书首 / 书尾无法再居中（影音模式下图片被折叠，内容变短，见 reader/fold.ts）。
   const centred = (name) =>
     js(
       `(()=>{const n=node(${JSON.stringify(name)});if(!n)return false;const d=n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2;return Math.abs(d)<2||(d<0&&reader.scrollTop<1)||(d>0&&reader.scrollTop>=reader.scrollHeight-reader.clientHeight-1);})()`,
@@ -91,7 +91,7 @@ try {
   // 左边是 [上一本 书首 书尾 下一本]（靠左）与 [滚动速率 滚动模式]（紧贴主按钮），右边是 [单文件模式 循环 自动播放]（紧贴主按钮）与 [固定]（靠右）；没有分隔线。
   // 总控栏下面不再有状态文字行（书名与进度在顶部名称区，当前媒体的文件名与时间在文件行）。
   await js(
-    `window.cbEvents=[];import('./src/core/events.mjs').then(m=>{(m.listeners.controlbar??=[]).push(v=>cbEvents.push(v));return true;})`,
+    `window.cbEvents=[];import('./src/core/events.ts').then(m=>{(m.listeners.controlbar??=[]).push(v=>cbEvents.push(v));return true;})`,
   );
   assert.ok(await js(`toPage('03 b.wav')`));
   await wait(() => js(`el('03 b.wav')?.readyState>=1&&el('02 a.wav')?.readyState>=1`), 'audio loaded');
@@ -183,7 +183,7 @@ try {
   assert.equal(await js('controlbar.contains(filebar)'), true, 'The file bar row hides with the control bar');
   await openBar();
 
-  // ---- 滚动模式：轮换按钮（ui/cycle.mjs）。栏上一个按钮显示当前模式的图标，图标始终是强调色、不用 aria-pressed，提示「滚动模式：混合」；
+  // ---- 滚动模式：轮换按钮（ui/cycle.ts）。栏上一个按钮显示当前模式的图标，图标始终是强调色、不用 aria-pressed，提示「滚动模式：混合」；
   // 点击按图片 → 混合 → 影音轮换；悬停在正上方弹出三个并列的图标（当前的按下），点一个直接切换、不收起；方向键左右逐个切换
   // （两端相接，键盘焦点留在按钮上，不滚动正文、不传到全局按键）。
   {
@@ -472,7 +472,7 @@ try {
   // ---- 偏好：全部是运行时类偏好（各窗口独立，「还原默认设置」重置），持久化在同一个键里。
   assert.equal(
     await js(
-      `import('./src/core/prefs.mjs').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','autoplay'].every(k=>m.runtime.has(k)))`,
+      `import('./src/core/prefs.ts').then(m=>['playMode','scrollRate','playRate','singleFile','loopMode','autoplay'].every(k=>m.runtime.has(k)))`,
     ),
     true,
   );
@@ -875,7 +875,7 @@ try {
   await js('reader.focus()');
   await key(' ', 'Space', 32);
   await delay(300);
-  // 影音模式下这本书不符合（reader/fold.mjs）：开始自动滚动先切到之后第一本有视频、音频的书（transport.mjs start）。
+  // 影音模式下这本书不符合（reader/fold.ts）：开始自动滚动先切到之后第一本有视频、音频的书（transport.ts start）。
   await wait(
     async () => (await js('bookTitle.textContent')) !== 'Pics',
     'Media mode: Space moves to a book with media',
@@ -906,7 +906,7 @@ try {
   assert.equal(await label('play'), 'Auto-scroll');
   await js('reader.focus()');
   await key(' ', 'Space', 32, { modifiers: 8 });
-  // 图片模式下这本书不符合（reader/fold.mjs）：先切到之后第一本有图片的书再开始（transport.mjs start）。
+  // 图片模式下这本书不符合（reader/fold.ts）：先切到之后第一本有图片的书再开始（transport.ts start）。
   await wait(async () => (await js('bookTitle.textContent')) !== 'Tunes', 'Shift+Space moves to a book with images');
   assert.equal(await js('mvCtx.fold.fits(mvCtx.current)'), true);
   if ((await running()) === 'true') await key(' ', 'Space', 32, { modifiers: 8 });
@@ -942,7 +942,7 @@ try {
     js(`(()=>{const c=document.querySelector('.bp');if(!c?.matches(':popover-open'))return null;const n=c.querySelector('.bp-note'),r=c.getBoundingClientRect();
       return {name:c.querySelector('.bp-name').textContent,note:n.hidden?'':n.textContent,bottom:r.bottom};})()`);
   const near = (d) =>
-    js(`import('./src/reader/session.mjs').then(m=>{const b=m.neighbor(${d});return b?mvCtx.title(b):null})`);
+    js(`import('./src/reader/session.ts').then(m=>{const b=m.neighbor(${d});return b?mvCtx.title(b):null})`);
   assert.deepEqual(
     await js(`[${B('prevBook')},${B('nextBook')}].map(b=>[b.hasAttribute('title'),!!b.getAttribute('aria-label')])`),
     [

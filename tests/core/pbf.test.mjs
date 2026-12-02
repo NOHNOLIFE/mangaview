@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isContent, isPbf, pairPbf } from '../../src/core/model.mjs';
-import { skipped, handleGroups, fileGroups, scan, listDir, looseImages } from '../../src/core/scan.mjs';
-import { applyNames } from '../../src/core/rebind.mjs';
-import { addLoose } from '../../src/core/loose.mjs';
-import { pairFrom, pbfFile, hasPbf } from '../../src/core/sidecars.mjs';
-import { parsePbf, decodePbf, mergePbf, pbfId } from '../../src/marks/pbf.mjs';
+import { isContent, isPbf, pairPbf } from '../../src/core/model.ts';
+import { skipped, handleGroups, fileGroups, scan, listDir, looseImages } from '../../src/core/scan.ts';
+import { applyNames } from '../../src/core/rebind.ts';
+import { addLoose } from '../../src/core/loose.ts';
+import { pairFrom, pbfFile, hasPbf } from '../../src/core/sidecars.ts';
+import { parsePbf, decodePbf, mergePbf, pbfId } from '../../src/marks/pbf.ts';
 
 // ---- PotPlayer 书签（.pbf）：测试用的 .pbf 现场构造，不读任何真实文件。
 const BOM = String.fromCharCode(0xfeff),
@@ -254,7 +254,7 @@ test('.pbf 的配对随扫描、刷新、散图一同得出，读取只取配对
   assert.equal(hasPbf(book.pages[3]), true);
   applyNames(book, s, ['a.mp4', 'b.flac', 'c.png', 'c.mp3']);
   assert.equal(book.pages[1].pbf.file, 'b.flac.pbf', 'Without a listing of .pbf files the pairing is untouched');
-  // 重新关联文件夹（shelf/relink.mjs relink）：按扫描结果配对。
+  // 重新关联文件夹（shelf/relink.ts relink）：按扫描结果配对。
   pairFrom(book, s, [{ name: 'a.mp4', pbf: { file: 'a.pbf' } }, { name: 'b.flac' }]);
   assert.deepEqual(
     book.pages.map((p) => p.pbf?.file ?? null),

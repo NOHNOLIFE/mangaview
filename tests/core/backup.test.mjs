@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeMarks, unionById, BY_ID, parse, merge, replace, strip, BackupError } from '../../src/core/backup.mjs';
+import { mergeMarks, unionById, BY_ID, parse, merge, replace, strip, BackupError } from '../../src/core/backup.ts';
 
 test('合并备份：书签按 id 取并集，本机的保留', () => {
   const mine = [

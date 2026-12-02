@@ -7,7 +7,7 @@
 // - await mvMedia.write(dir,name,blob)：写进 OPFS 目录（测试里的书都放在 OPFS）。
 //   同样参数的 webm 存进素材缓存（服务器的 /__fixture/，tests/harness.mjs）：只在第一次运行时录制，之后直接取；同一页面里第 n 次用同样的参数
 //   取的是第 n 份（各份内容不同，不会被当成同一个文件）。
-// CTX_HOOK（注入 Page.addScriptToEvaluateOnNewDocument）：设 window.__mvTest，应用装配完成时据此把 ctx 记为 window.mvCtx（src/app.mjs，只在测试页里）；
+// CTX_HOOK（注入 Page.addScriptToEvaluateOnNewDocument）：设 window.__mvTest，应用装配完成时据此把 ctx 记为 window.mvCtx（src/app.ts，只在测试页里）；
 // window.mvClearQueue() 移除播放列表的全部项（当前曲目不在列表里时先把它所在的书追加进来）：最后移除当前曲目时没有可接续项，停止播放并取消当前曲目。
 export const CTX_HOOK = `window.__mvTest=true;
 window.mvClearQueue=()=>{const q=window.mvCtx.media.queue,tr=q.track();if(tr)q.addBook(tr.book);for(const x of q.items().filter(x=>!x.current))q.remove(x);for(const x of q.items())q.remove(x);};`;

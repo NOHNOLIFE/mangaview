@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shelfIds, plan, sameShelf, sameOrder, savedAs, cleanSets } from '../../src/shelf/setlogic.mjs';
+import { shelfIds, plan, sameShelf, sameOrder, savedAs, cleanSets } from '../../src/shelf/setlogic.ts';
 
 test('书架预设：应用时把预设里的书放进书架、其余移到书库，过期书不动，已不存在的忽略', () => {
   const list = [

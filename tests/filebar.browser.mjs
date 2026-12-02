@@ -240,7 +240,7 @@ try {
   await js('frame().then(frame)');
   assert.equal(await js(`fb().name`), STEM, 'Selected media stays the current file');
   assert.equal(
-    await js(`import('./src/reader/session.mjs').then(s=>s.view.position().i)`),
+    await js(`import('./src/reader/session.ts').then(s=>s.view.position().i)`),
     2,
     'Centre page is the audio below',
   );
@@ -248,7 +248,7 @@ try {
   await tap('.mp [data-slot="bookmark"]');
   await wait(() => js(`fb().marks===1`), 'bookmark mark on the file bar progress');
   assert.deepEqual(
-    await js(`import('./src/reader/session.mjs').then(s=>s.current.bookmarks.map(b=>[b.page,typeof b.t]))`),
+    await js(`import('./src/reader/session.ts').then(s=>s.current.bookmarks.map(b=>[b.page,typeof b.t]))`),
     [[LONG, 'number']],
     'Bookmark added to the selected video',
   );
@@ -370,7 +370,7 @@ try {
     'flex',
     'Equaliser while playing',
   );
-  // 没有字幕的音频：选中且播放中，字幕区显示横向铺满的音柱（跳动，wave.mjs）；暂停时静止；减少动态效果时静止。
+  // 没有字幕的音频：选中且播放中，字幕区显示横向铺满的音柱（跳动，wave.ts）；暂停时静止；减少动态效果时静止。
   const bars = () =>
     js(
       `(()=>{const b=node('03 song.wav').querySelector('.mv-bars'),s=node('03 song.wav').querySelector('.mv-subs').getBoundingClientRect(),r=b.getBoundingClientRect();return {shown:getComputedStyle(b).display,inside:r.top>=s.top-.5&&r.bottom<=s.bottom+.5&&r.height>30,wide:b.children.length===Math.floor((r.width+3)/9)};})()`,
@@ -470,7 +470,7 @@ try {
   await wait(() => js(`fb().name==='05'`));
   await tap('#filebar .fb-head [data-slot="cover"]');
   await wait(
-    () => js(`import('./src/reader/session.mjs').then(s=>!!s.current.customCover)`),
+    () => js(`import('./src/reader/session.ts').then(s=>!!s.current.customCover)`),
     'cover set from the file bar',
   );
 

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 import * as tc from './tilecheck.mjs';
-import { BUDGET, tierOf } from '../src/core/tilespec.mjs';
+import { BUDGET, tierOf } from '../src/core/tilespec.ts';
 
 await browserTest({ name: 'tilesstrip', media: true, lang: 'en-US', size: '1100,900' }, async (t) => {
   const { js, wait, delay, shot, cdp, move, settled } = t;
@@ -39,7 +39,7 @@ await browserTest({ name: 'tilesstrip', media: true, lang: 'en-US', size: '1100,
   );
   await wait(() => js("bookTitle.textContent==='Mix'&&mvCtx.current?.pages.length===13"), 'the book Mix');
   // 书签：一个、两个（同一页的两个位置）、一个音频书签。
-  await js(`import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Mix');b.bookmarks=[
+  await js(`import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Mix');b.bookmarks=[
     {id:'i1',page:'03.svg',f:0.25,created:1},{id:'i2',page:'05.svg',f:0.5,created:2},{id:'i3',page:'05.svg',f:0.8,created:3},
     {id:'m1',page:'b song.wav',t:1,created:4,name:'Bookmark1'}];await library('put',b);})`);
   await cdp('Page.reload');

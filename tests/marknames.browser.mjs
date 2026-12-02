@@ -25,7 +25,7 @@ try {
     await mvMedia.write(dir,'clip.webm',await mvMedia.webm({seconds:2.5,width:320,height:180}));
     window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`document.querySelector('#reader [data-name="00.svg"] img')?.naturalHeight===1120`));
-  const store = `import('./src/core/store.mjs')`;
+  const store = `import('./src/core/store.ts')`;
   const record = (title = 'Names') =>
     js(`${store}.then(async({library})=>(await library('getAll')).find(b=>b.title===${JSON.stringify(title)}))`);
   // 在页面里改存储中的记录（句柄等不能经 JSON 往返）。
@@ -89,7 +89,7 @@ try {
     ],
   });
   // 图片书签的缩略图（正常添加时截取，这里直接按测试图生成）。
-  await js(`(async()=>{const {thumbs}=await import('./src/core/store.mjs'),{makeThumb}=await import('./src/reader/thumbs.mjs');
+  await js(`(async()=>{const {thumbs}=await import('./src/core/store.ts'),{makeThumb}=await import('./src/reader/thumbs.ts');
     const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Names');
     for(const m of ${JSON.stringify(imgMarks)}){const th=await makeThumb(await (await dir.getFileHandle(m.page)).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(rec.id)}+':bm:'+m.id);
 }})()`);
@@ -449,7 +449,7 @@ try {
   await wait(async () => (await stripCover()) !== before && (await stripCover())?.includes('blob:'));
   assert.ok(
     await js(
-      `import('./src/reader/thumbs.mjs').then(async({getThumb})=>(await getThumb(${JSON.stringify(rec.id + ':custom')})).url)`,
+      `import('./src/reader/thumbs.ts').then(async({getThumb})=>(await getThumb(${JSON.stringify(rec.id + ':custom')})).url)`,
     ).then(async (u) => (await stripCover()).includes(u)),
     'The custom cover is used',
   );

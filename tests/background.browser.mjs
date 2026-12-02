@@ -1,4 +1,4 @@
-// 后台播放（media/track.mjs、queue.mjs、driver.mjs）：当前曲目离开视窗、切书继续播放，播完按播放列表接续且正文不滚动、不跳转，
+// 后台播放（media/track.ts、queue.ts、driver.ts）：当前曲目离开视窗、切书继续播放，播完按播放列表接续且正文不滚动、不跳转，
 // 回到视窗时画面无缝回到页里；同一时间只有一个媒体在播放；文件栏的「定位」；移除到没有可接续项时停止；播放列表的模型（跨书的项、追加、过滤、两端跨书、收藏列表）；画面交给外部容器与收回（ctx.media.stage）；
 // 播放列表的类型、移除、循环范围（单文件、跨书）；点击媒体不启动自动滚动、空格的智能规则；自动播放的视频离开视窗即暂停并取消。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
@@ -52,7 +52,7 @@ try {
     window.bookOf=t=>[...mvCtx.books.values()].find(b=>b.title===t);
     window.names=()=>mvCtx.media.queue.items().map(x=>x.book.title+':'+x.page.name);
     window.mvClearQueue=()=>{const q=mvCtx.media.queue,tr=q.track();if(tr)q.addBook(tr.book);for(const x of q.items().filter(x=>!x.current))q.remove(x);for(const x of q.items())q.remove(x);};
-    window.open=async t=>{const s=await import('./src/reader/session.mjs'),{books}=await import('./src/core/books.mjs');s.select([...books.values()].find(b=>b.title===t));};
+    window.open=async t=>{const s=await import('./src/reader/session.ts'),{books}=await import('./src/core/books.ts');s.select([...books.values()].find(b=>b.title===t));};
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
@@ -298,7 +298,7 @@ try {
   await js(`mvCtx.media.queue.toggle()`);
   await wait(() => js(`elOf('04 clip.webm').paused`), 'clip paused');
   assert.equal(await js(`names().length`), 4, 'Playing a file already in the list keeps the list');
-  // 过滤：上一个 / 下一个跳过被过滤的项；列表范围在两端首尾相接；保持暂停。先看向别处：曲目不在眼前，切换不带走正文（follow.mjs）。
+  // 过滤：上一个 / 下一个跳过被过滤的项；列表范围在两端首尾相接；保持暂停。先看向别处：曲目不在眼前，切换不带走正文（follow.ts）。
   assert.ok(await js(`toPage('03.svg')`));
   await js(`mvCtx.media.queue.setTypes(['audio'])`);
   const steps = async (...ds) => {
@@ -345,7 +345,7 @@ try {
     'Bookmarked only: no bookmarks yet',
   );
   await js(
-    `(async()=>{const b=bookOf('Alpha');window.oldMarks=b.bookmarks;b.bookmarks=[{id:'qm1',page:'05 b.wav',t:0.5,created:1,name:'x'},{id:'qm3',page:'05 b.wav',t:1.5,created:4,name:'v'},{id:'qm2',page:'02 song.wav',t:0.2,created:2,name:'y',end:{page:'02 song.wav',t:1,created:3,name:'z'}}];qev=[];(await import('./src/core/events.mjs')).emit('marks',b);})()`,
+    `(async()=>{const b=bookOf('Alpha');window.oldMarks=b.bookmarks;b.bookmarks=[{id:'qm1',page:'05 b.wav',t:0.5,created:1,name:'x'},{id:'qm3',page:'05 b.wav',t:1.5,created:4,name:'v'},{id:'qm2',page:'02 song.wav',t:0.2,created:2,name:'y',end:{page:'02 song.wav',t:1,created:3,name:'z'}}];qev=[];(await import('./src/core/events.ts')).emit('marks',b);})()`,
   );
   assert.deepEqual(
     await js(`[mvCtx.media.queue.items().map(x=>x.page.name+':'+x.marks+':'+x.filtered),qev.includes('list')]`),
@@ -408,7 +408,7 @@ try {
   await wait(() => js(`track()===null&&on().length===0`), 'removing the track with nothing to go on stops');
   assert.deepEqual(await js(`names()`), ['Alpha:02 song.wav', 'Alpha:05 b.wav']);
   await js(
-    `(async()=>{const b=bookOf('Alpha');b.bookmarks=oldMarks;(await import('./src/core/events.mjs')).emit('marks',b);mvCtx.media.queue.setTypes([]);localStorage.removeItem('mv2:playlists');})()`,
+    `(async()=>{const b=bookOf('Alpha');b.bookmarks=oldMarks;(await import('./src/core/events.ts')).emit('marks',b);mvCtx.media.queue.setTypes([]);localStorage.removeItem('mv2:playlists');})()`,
   );
 
   // ---- 自动滚动与后台播放：后台曲目在图片模式的自动滚动中照常播放；运行中空格只停止自动滚动；

@@ -1,4 +1,4 @@
-// 缩略图的加载时机与占位（reader/imagequeue.mjs、reader/thumbworker.mjs）：解码在 Worker 里；高速滚动时不读新的缩略图，慢下来再读；
+// 缩略图的加载时机与占位（reader/imagequeue.ts、reader/thumbworker.ts）：解码在 Worker 里；高速滚动时不读新的缩略图，慢下来再读；
 // 拖动、滑行中加载完成的缩略图不改变占位尺寸（不重排），停下后才补齐尺寸。独立临时配置 + 测试生成的 JPEG，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -23,7 +23,7 @@ try {
     window.reads=[];window.hold=null;const gf=FileSystemFileHandle.prototype.getFile;FileSystemFileHandle.prototype.getFile=async function(){reads.push(this.name);if(hold)await hold.p;return gf.call(this)};
     window.slots=()=>[...preview.querySelectorAll('.page')].map(n=>[n.dataset.name,n.style.top,n.style.height,!!n.querySelector('canvas,img')]);`);
   // 0. 正文读图时顺手生成的小图：在 Worker 里做（主线程不缩小、不回读画布），同一个文件只读一次。
-  const cached = () => js(`import('./src/reader/thumbs.mjs').then(m=>m.pageCacheSize().count)`);
+  const cached = () => js(`import('./src/reader/thumbs.ts').then(m=>m.pageCacheSize().count)`);
   await wait(async () => (await cached()) > 0, 'thumbnails of the first pages');
   const pre = await cached();
   await js(
@@ -41,10 +41,10 @@ try {
   await wait(() => js(`document.body.classList.contains('docked')&&!!preview.querySelector('.page canvas,.page img')`));
   // 1. 缩略图在 Worker 里解码：Worker 脚本已载入。
   assert.ok(
-    await js(`performance.getEntriesByType('resource').some(e=>e.name.endsWith('/src/reader/thumbworker.mjs'))`),
+    await js(`performance.getEntriesByType('resource').some(e=>e.name.endsWith('/src/reader/thumbworker.ts'))`),
     'Decoded in a worker',
   );
-  const { FAST, SETTLE } = await js(`import('./src/reader/imagequeue.mjs').then(m=>({FAST:m.FAST,SETTLE:m.SETTLE}))`);
+  const { FAST, SETTLE } = await js(`import('./src/reader/imagequeue.ts').then(m=>({FAST:m.FAST,SETTLE:m.SETTLE}))`);
   assert.ok(FAST > 0 && SETTLE > 0);
   // 2. 高速滚动（远快于 FAST）时不发起新的缩略图读取；停下 SETTLE 毫秒后再读，可见的缩略图随之出现。
   await delay(600);

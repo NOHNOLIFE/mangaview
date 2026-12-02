@@ -1,4 +1,4 @@
-// 后台封面扫描（shelf/covercache.mjs 的 sweep）按时间片让出主线程：数千本书（封面都已是最新）启动后的那一轮检查不产生长任务，
+// 后台封面扫描（shelf/covercache.ts 的 sweep）按时间片让出主线程：数千本书（封面都已是最新）启动后的那一轮检查不产生长任务，
 // 排在最后、还没有封面的书照样生成封面。独立临时配置 + OPFS 里现场生成的测试图 + 直接写进 IndexedDB 的合成记录，不读取用户数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -12,7 +12,7 @@ await browserTest({ name: 'coversweep', media: true, lang: 'en-US' }, async ({ j
     for(const n of ['p0001.svg','p0002.svg'])await mvMedia.write(root,n,new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420"><rect width="100%" height="100%" fill="#469"/></svg>'],{type:'image/svg+xml'}));
     window.showDirectoryPicker=async()=>root;document.querySelector('[data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const store = `import('./src/core/store.mjs')`;
+  const store = `import('./src/core/store.ts')`;
   await wait(
     () => js(`${store}.then(async({library})=>(await library('getAll')).some(b=>b.fp?.thumb&&b.fp.cover?.hash))`),
     'the template book has its cover',

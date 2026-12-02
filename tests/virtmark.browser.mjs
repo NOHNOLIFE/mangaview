@@ -1,4 +1,4 @@
-// 虚拟书的标识（ui/virtmark.mjs，样式 ui/virtmark.css）：书架卡片的角标、阅读区首尾保险区的封面、书详情框、顶部工具栏书名前、
+// 虚拟书的标识（ui/virtmark.ts，样式 ui/virtmark.css）：书架卡片的角标、阅读区首尾保险区的封面、书详情框、顶部工具栏书名前、
 // 书架书签栏与全屏书架书签的分组、播放器播放列表（书名小标题与项左侧的细线）；普通的书都没有。另有：批量删除原书时虚拟书里的引用页一并移除。
 // 独立临时配置 + OPFS 里现场生成的测试图与极短音频，不读取任何真实数据。
 import assert from 'node:assert/strict';
@@ -30,7 +30,7 @@ await browserTest(
     await add('Plain', '#bar [data-act="folder"]');
     // 在页面里执行 code（可用 books、select、emit、ctx、byTitle）。
     const vm = (code) =>
-      js(`(async()=>{const {books}=await import('./src/core/books.mjs');const {select}=await import('./src/reader/session.mjs');const {emit}=await import('./src/core/events.mjs');const ctx=window.mvCtx;
+      js(`(async()=>{const {books}=await import('./src/core/books.ts');const {select}=await import('./src/reader/session.ts');const {emit}=await import('./src/core/events.ts');const ctx=window.mvCtx;
         const byTitle=(s)=>[...books.values()].find(b=>b.title===s);${code}})()`);
     const open = async (title) => {
       await vm(`select(byTitle(${JSON.stringify(title)}));return 1`);
@@ -96,7 +96,7 @@ await browserTest(
     // 书详情框（接口直接弹）：虚拟书多一行「虚拟书 · 来自 N 本书」，普通的书没有。
     const peek = (title) =>
       js(
-        `(async()=>{const {books}=await import('./src/core/books.mjs');const b=[...books.values()].find(x=>x.title===${JSON.stringify(title)});mvCtx.bookPeek.show(document.querySelector('#books .book'),{book:b});
+        `(async()=>{const {books}=await import('./src/core/books.ts');const b=[...books.values()].find(x=>x.title===${JSON.stringify(title)});mvCtx.bookPeek.show(document.querySelector('#books .book'),{book:b});
           const v=document.querySelector('.bp .bp-virt');return [v.hidden,v.textContent,getComputedStyle(v).color];})()`,
       );
     assert.deepEqual(
@@ -124,7 +124,7 @@ await browserTest(
     await open('Plain');
     const plainBar = await bar();
     assert.deepEqual([plainBar.hidden, plainBar.shown], [true, false], 'An ordinary book does not');
-    await js(`import('./src/reader/toolbar.mjs').then((m)=>m.showBar(false))`);
+    await js(`import('./src/reader/toolbar.ts').then((m)=>m.showBar(false))`);
     await wait(() => js('bar.hidden'), 'the toolbar closes');
 
     // ---- 阅读区首尾的保险区：邻书里的虚拟书封面右下角（BR 槽）带标识；当前书是虚拟书时它的封面也带。
@@ -258,7 +258,7 @@ await browserTest(
       );
     const stored = (title) =>
       js(
-        `import('./src/core/store.mjs').then(async({library})=>{const v=(await library('getAll')).find(b=>b.title===${JSON.stringify(title)});return v?{n:v.pages.length,marks:(v.bookmarks||[]).map(b=>b.id)}:null})`,
+        `import('./src/core/store.ts').then(async({library})=>{const v=(await library('getAll')).find(b=>b.title===${JSON.stringify(title)});return v?{n:v.pages.length,marks:(v.bookmarks||[]).map(b=>b.id)}:null})`,
       );
     // 取消：什么都不变。
     await js('window.asked=[];window.answer=false');

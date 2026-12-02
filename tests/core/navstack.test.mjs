@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { create, note, go, same, LIMIT } from '../../src/core/navstack.mjs';
+import { create, note, go, same, LIMIT } from '../../src/core/navstack.ts';
 
 const st = (book, view = null, deck = false) => ({ book, view, deck });
 

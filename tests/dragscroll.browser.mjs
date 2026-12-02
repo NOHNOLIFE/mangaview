@@ -1,4 +1,4 @@
-// 拖动滚动与惯性（src/ui/dragscroll.mjs）：各类可滚动区域的拖动、惯性、打断、不误触点击，控件与可选文字不参与。独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
+// 拖动滚动与惯性（src/ui/dragscroll.ts）：各类可滚动区域的拖动、惯性、打断、不误触点击，控件与可选文字不参与。独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
 const t = await openBrowser({ name: 'dragscroll', size: '900,640', lang: 'en-US', open: false });
@@ -14,9 +14,9 @@ try {
     for(let i=1;i<=40;i++){const d=await root.getDirectoryHandle('B'+String(i).padStart(2,'0'),{create:true});
       for(let j=0;j<(i===1?40:1+i%3);j++){const w=await (await d.getFileHandle(String(j).padStart(2,'0')+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="hsl('+(i*37+j*11)+',50%,40%)"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
   await wait(async () => (await records()).length === 40);
-  await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll');
+  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll');
     for(const b of all){b.bookmarks=(b.title==='B01'?[...Array(24).keys()]:[0,0]).map((k,n)=>({id:'m'+b.title+n,page:b.pages[Math.min(k,b.pages.length-1)].name,f:n?.8:.3,created:Date.now()}));await library('put',b);}
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='B01').id));})()`);
   await cdp('Page.reload');
@@ -67,7 +67,7 @@ try {
       same = p === last ? same + 1 : 0;
       last = p;
       // 位置不动不等于惯性结束（尾巴上每帧不到一像素）：滑行还没停时按下，这一下会被当作「用来停住惯性」而吞掉点击。
-      if (same >= 4 && (await js(`import('./src/ui/dragscroll.mjs').then(m=>!m.dragging())`))) return JSON.parse(p);
+      if (same >= 4 && (await js(`import('./src/ui/dragscroll.ts').then(m=>!m.dragging())`))) return JSON.parse(p);
     }
     throw Error('Never settled: ' + sel);
   }
@@ -147,7 +147,7 @@ try {
   assert.equal(b, a, 'Pressing stops the glide');
   assert.deepEqual(await clicks(), [], 'The press that stops a fast glide does not turn the screen');
   // 程序性跳转（书签、媒体、缩略图栏）：停在跳转目标上，不被惯性带走（补齐尺寸的重排会改 scrollTop，按页内位置比较）。
-  await stopsOn('jump', () => js(`import('./src/reader/session.mjs').then(({view})=>view.jump({i:30,f:.5}))`));
+  await stopsOn('jump', () => js(`import('./src/reader/session.ts').then(({view})=>view.jump({i:30,f:.5}))`));
   await still('reader');
   assert.ok(
     await js(

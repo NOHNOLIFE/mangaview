@@ -1,4 +1,4 @@
-// 播放器面板（media/deckview.mjs 及其装配的 decklist / deckfav / deckmerge / deckkeys）：把面板装进主文档里的普通容器，
+// 播放器面板（media/deckview.ts 及其装配的 decklist / deckfav / deckmerge / deckkeys）：把面板装进主文档里的普通容器，
 // 把当前曲目的画面经 stage.take 搬进去，直接测面板本身（进入 / 退出播放器模式见 deckmode.browser.mjs）；窗口里的按键用合成事件派发到容器。
 // 框架同 tests/background.browser.mjs；独立临时配置 + OPFS 测试数据，音频、视频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -52,7 +52,7 @@ try {
     window.P=name=>mvCtx.player.list().find(p=>p.page.name===name)??null;
     window.elOf=name=>P(name)?.el??null;
     window.track=()=>mvCtx.media.queue.track()?.page.name??null;
-    window.openBook=async t=>{const s=await import('./src/reader/session.mjs'),{books}=await import('./src/core/books.mjs');s.select([...books.values()].find(b=>b.title===t));};
+    window.openBook=async t=>{const s=await import('./src/reader/session.ts'),{books}=await import('./src/core/books.ts');s.select([...books.values()].find(b=>b.title===t));};
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
@@ -93,7 +93,7 @@ try {
     [top0, null, vol0],
     "Shift+E / Shift+' / Shift+; without a track do nothing",
   );
-  // 退出播放器模式由 media/deck.mjs 提供（ctx.deck.exit）：这里用替身记录调用。
+  // 退出播放器模式由 media/deck.ts 提供（ctx.deck.exit）：这里用替身记录调用。
   await js(
     `window.__exits=0;mvCtx.deck.exit=()=>{__exits++;};window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:540px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box);`,
   );
@@ -454,9 +454,9 @@ try {
 
   // ---- 列表项：书签标记位（缩略图的书签角标同一画法：书签图标，没有数量；没有书签是类型图标）、跨多本书时的书名小标题（也占一行）、被过滤的项弱化、当前曲目高亮。
   await js(
-    `(async()=>{const {books}=await import('./src/core/books.mjs');const b=[...books.values()].find(b=>b.title==='Alpha');window.oldMarks=b.bookmarks;
+    `(async()=>{const {books}=await import('./src/core/books.ts');const b=[...books.values()].find(b=>b.title==='Alpha');window.oldMarks=b.bookmarks;
       b.bookmarks=[{id:'pm1',page:'05 b.wav',t:0.5,created:1,name:'x'},{id:'pm3',page:'05 b.wav',t:1.5,created:4,name:'w'},{id:'pm2',page:'02 song.wav',t:0.2,created:2,name:'y',end:{page:'02 song.wav',t:1,created:3,name:'z'}}];
-      (await import('./src/core/events.mjs')).emit('marks',b);})()`,
+      (await import('./src/core/events.ts')).emit('marks',b);})()`,
   );
   await wait(() => js(`rowOf('05 b.wav')?.querySelector('.deck-mk').dataset.marks==='mark'`), 'bookmark marks');
   const mk = () =>
@@ -515,7 +515,7 @@ try {
   const pos = (sel) => `Math.round(new (W().DOMMatrix)(W().getComputedStyle(${sel}).transform).m42/32)`;
   assert.equal(
     await js(
-      `(async()=>{const {books}=await import('./src/core/books.mjs');return mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Beta'));})()`,
+      `(async()=>{const {books}=await import('./src/core/books.ts');return mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Beta'));})()`,
     ),
     1,
   );
@@ -649,7 +649,7 @@ try {
   );
   assert.equal(await js(`JSON.stringify(mvCtx.media.queue.favorites.list().map(f=>[f.name,f.count]))`), '[["Mix",3]]');
   await js(
-    `(async()=>{const {books}=await import('./src/core/books.mjs');mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Alpha'));})()`,
+    `(async()=>{const {books}=await import('./src/core/books.ts');mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Alpha'));})()`,
   );
   await wait(() => js(`rows().length===4&&${favBtn}.classList.contains('modified')`), 'adding a book modifies it');
   // 「退出收藏列表」（「保存当前列表」右侧）：有当前收藏时可用；点击后脱离（按钮不再高亮、菜单里没有打勾项），
@@ -683,7 +683,7 @@ try {
   await wait(() => js(`${favBtn}.classList.contains('on')&&!(${menuOpen})`), 'loaded again, menu closed');
   // 列表被整体替换（播放不在列表里的别的书）：脱离当前收藏。
   await js(
-    `(async()=>{const {books}=await import('./src/core/books.mjs');const b=[...books.values()].find(b=>b.title==='Many');mvCtx.media.queue.play({book:b,page:b.pages[0]});})()`,
+    `(async()=>{const {books}=await import('./src/core/books.ts');const b=[...books.values()].find(b=>b.title==='Many');mvCtx.media.queue.play({book:b,page:b.pages[0]});})()`,
   );
   await wait(
     () => js(`mvCtx.media.queue.items().length===300&&!${favBtn}.classList.contains('on')`),
@@ -972,7 +972,7 @@ try {
   await js(`mvCtx.media.queue.toggle()`);
 
   // ---- 不溢出：各种尺寸（固定 / 不固定的列表）；很窄时固定的列表也不停靠，很矮时依次收起按钮行、标题行。
-  // 弹出层（popover，在 top layer、按窗口夹住位置，ui/hoverpop.mjs）不算在内。
+  // 弹出层（popover，在 top layer、按窗口夹住位置，ui/hoverpop.ts）不算在内。
   const fit = (w, h) =>
     js(`(async()=>{box.style.width='${w}px';box.style.height='${h}px';await frame();await frame();const b=box.getBoundingClientRect(),out=[];
       for(const el of box.querySelectorAll('*')){const r=el.getBoundingClientRect();if(!r.width&&!r.height)continue;if(el.closest('.deck-rows')&&!el.closest('.deck-list'))continue;if(el.closest('[popover]'))continue;
@@ -1080,7 +1080,7 @@ try {
     'Unmounting brings the picture back',
   );
 
-  // ---- 应用窗口里（mount 的 resize 选项为真）切换「固定」：在点击里调用 window.resizeBy 使画面大小不变（core/deck.mjs pinResize：功能栏固定 / 浮出时高度加减功能栏高），
+  // ---- 应用窗口里（mount 的 resize 选项为真）切换「固定」：在点击里调用 window.resizeBy 使画面大小不变（core/deck.ts pinResize：功能栏固定 / 浮出时高度加减功能栏高），
   // 等窗口的 resize（或超时）再切换布局；被拒绝时照常切换、不报错。无头标签页里窗口大小不受控，这里用替身只断言调用与退回路径。现在处于「全部隐藏」。
   await js(
     `window.__rz=[];window.resizeBy=(dw,dh)=>{__rz.push([dw,dh,pq('.deck-bar').offsetHeight]);setTimeout(()=>window.dispatchEvent(new Event('resize')),0);};window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:480px;height:480px;z-index:50';document.body.append(box);window.view=mvCtx.deck.mount(box, {resize:true});`,

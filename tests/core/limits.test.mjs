@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { BAR_H, BAR_GAP } from '../../src/reader/limits.mjs';
+import { BAR_H, BAR_GAP } from '../../src/reader/limits.ts';
 
-test('栏的高度与边距：limits.mjs 的常量与 style.css 的变量是同一组数', async () => {
+test('栏的高度与边距：limits.ts 的常量与 style.css 的变量是同一组数', async () => {
   const css = await readFile(new URL('../../src/style.css', import.meta.url), 'utf8'),
     px = (name) => Number(new RegExp('--' + name + ':\\s*(\\d+)px').exec(css)?.[1]);
   assert.equal(px('bar-h'), BAR_H);

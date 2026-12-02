@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutBar, GAP_MIN } from '../../src/core/barmarks.mjs';
-import { whole } from '../../src/core/timeline.mjs';
+import { layoutBar, GAP_MIN } from '../../src/core/barmarks.ts';
+import { whole } from '../../src/core/timeline.ts';
 
 const B = { id: 'b' },
   p1 = { name: '1.webm' },

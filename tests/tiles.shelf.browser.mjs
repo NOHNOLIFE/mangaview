@@ -1,11 +1,11 @@
-// 书架格子（shelf/card.mjs、actions.mjs、select.mjs、layout.mjs）与图片化列表规格的一致性测试：槽位象限、状态样式与组合（与共用件的参照格逐项比对）、
+// 书架格子（shelf/card.ts、actions.ts、select.ts、layout.ts）与图片化列表规格的一致性测试：槽位象限、状态样式与组合（与共用件的参照格逐项比对）、
 // 几何不变、节点预算、三档下的悬停按钮个数与「⋯」菜单、过期 / 缺卷的异常格、多选勾、悬停委托与滚动抑制、书详情框的接入、减少动态效果。
-// 通用断言在 tests/tilecheck.mjs，数值在 core/tilespec.mjs；独立临时配置 + OPFS 里现场生成的「花哨」测试图，不读取任何真实数据。
+// 通用断言在 tests/tilecheck.mjs，数值在 core/tilespec.ts；独立临时配置 + OPFS 里现场生成的「花哨」测试图，不读取任何真实数据。
 // 观感自查：MV_SHOTS=<目录> 时存各状态的截图（tiles-shelf-*.png）。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 import * as tc from './tilecheck.mjs';
-import { GEOM, ACTIONS_MAX, BUDGET } from '../src/core/tilespec.mjs';
+import { GEOM, ACTIONS_MAX, BUDGET } from '../src/core/tilespec.ts';
 
 const PHOTO = 'Photo with a rather long title that keeps going and going';
 const ICONS = ['#i-to-top', '#i-tag', '#i-archive', '#i-star', '#i-more'];
@@ -27,20 +27,20 @@ await browserTest({ name: 'tiles-shelf', media: true, lang: 'en-US', size: '1100
     for(let i=1;i<=14;i++)await make('Fill '+String(i).padStart(2,'0'),rect('hsl('+i*47+',45%,40%)'),1);
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
   await wait(async () => {
     const r = await records();
     return r.length === 21 && r.every((b) => b.fp?.thumb);
   }, '21 books with covers');
   const vm = (code) =>
-    js(`(async()=>{const {books}=await import('./src/core/books.mjs');const {select}=await import('./src/reader/session.mjs');const ctx=window.mvCtx;
+    js(`(async()=>{const {books}=await import('./src/core/books.ts');const {select}=await import('./src/reader/session.ts');const ctx=window.mvCtx;
       const byTitle=s=>[...books.values()].find(b=>b.title===s);${code}})()`);
   // 数据：书签、评分、标签、读到的位置、虚拟书、过期（源都找不到）、缺卷（多一个找不到的源）。
   await vm(`const S=byTitle('Stripes'),P=byTitle(${JSON.stringify(PHOTO)}),W=byTitle('White'),G=byTitle('Gone'),L=byTitle('Lost');
     const bm=(id,p)=>({id,page:p.name,y:0.2,t:null,created:Date.now()});
     S.bookmarks=[bm('s1',S.pages[0]),bm('s2',S.pages[1])];S.rating=8.5;S.tags=['alpha','beta'];
     W.rating=3;W.bookmarks=[bm('w1',W.pages[0])];
-    const {put}=await import('./src/core/prefs.mjs');put('pos:'+S.id,{name:S.pages[1].name,f:0});
+    const {put}=await import('./src/core/prefs.ts');put('pos:'+S.id,{name:S.pages[1].name,f:0});
     const mix=ctx.virtual.create({title:'Mix',items:[{book:S,page:S.pages[0]},{book:P,page:P.pages[0]}]});mix.rating=7;mix.bookmarks=[bm('m1',mix.pages[0])];
     for(const s of G.sources)s.missing=true;
     L.sources=[...L.sources,{key:'ghost',missing:true}];
@@ -190,7 +190,7 @@ await browserTest({ name: 'tiles-shelf', media: true, lang: 'en-US', size: '1100
 
   assert.equal(await js('shelf.open'), true, 'shelf still open after step 2');
   // 3. 状态样式与参照格一致：同一套 token 的格子（共用件造的）与书架卡片在 hot / cur / picked 及组合、bad、load 下的环、提亮与罩层完全相同。
-  await js(`(async()=>{const tk=await import('/src/ui/tilekit.mjs');const r=document.createElement('div');r.style.cssText='position:fixed;left:-3000px;top:0;width:200px';
+  await js(`(async()=>{const tk=await import('/src/ui/tilekit.ts');const r=document.createElement('div');r.style.cssText='position:fixed;left:-3000px;top:0;width:200px';
     r.dataset.tier=document.querySelector('#books .book').closest('[data-tier]').dataset.tier;document.body.append(r);
     const el=tk.tileRoot(document.createElement('article'),{kind:'book',profile:'full'});el.id='refTile';el.style.cssText='position:relative;width:150px;height:210px';r.append(el);})()`);
   await move(4, 4);

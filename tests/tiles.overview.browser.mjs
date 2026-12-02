@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { browserTest, answerConfirm } from './harness.mjs';
 import * as tc from './tilecheck.mjs';
-import { BUDGET } from '../src/core/tilespec.mjs';
+import { BUDGET } from '../src/core/tilespec.ts';
 
 await browserTest({ name: 'tiles-overview', media: true, lang: 'en-US', size: '1280,900' }, async (t) => {
   const { js, wait, delay, cdp, key, shot, settled } = t;
@@ -35,7 +35,7 @@ await browserTest({ name: 'tiles-overview', media: true, lang: 'en-US', size: '1
   );
   await wait(() => js("bookTitle.textContent==='Long'&&mvCtx.current.pages.length===120"), 'the book Long');
   const vm = (code) =>
-    js(String.raw`(async()=>{const {books}=await import('./src/core/books.mjs');const {select}=await import('./src/reader/session.mjs');const ctx=window.mvCtx;
+    js(String.raw`(async()=>{const {books}=await import('./src/core/books.ts');const {select}=await import('./src/reader/session.ts');const ctx=window.mvCtx;
       const byTitle=(s)=>[...books.values()].find(b=>b.title===s);${code}})()`);
   // Src A 的 i2 上有一个书签；虚拟书 Mix：来自 Src A 的 i0、s.wav、t.webm、i3。
   await vm(String.raw`const A=byTitle('Src A'),pg=n=>A.pages.find(p=>p.name===n);

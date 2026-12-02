@@ -1,7 +1,7 @@
-// 横向拖动快进 / 快退的纯逻辑（src/core/scrub.mjs）：方向判定、拖过全宽对应的秒数、起步的 2 秒与距离阈值、整秒偏移与回差、目标时间。
+// 横向拖动快进 / 快退的纯逻辑（src/core/scrub.ts）：方向判定、拖过全宽对应的秒数、起步的 2 秒与距离阈值、整秒偏移与回差、目标时间。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DECIDE, RATIO, FIRST, HOLD, SPAN_MIN, SPAN_MAX, direction, span, offset } from '../../src/core/scrub.mjs';
+import { DECIDE, RATIO, FIRST, HOLD, SPAN_MIN, SPAN_MAX, direction, span, offset } from '../../src/core/scrub.ts';
 
 test('方向：没超过阈值不判定；明显横向才是定位，斜向、竖向是滚动', () => {
   assert.equal(RATIO, 2);

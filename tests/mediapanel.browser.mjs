@@ -1,4 +1,4 @@
-// 媒体功能面板（src/media/mediapanel.mjs、src/core/mediapanel.mjs）：悬停或聚焦文件行的播放键 / 时间时在其上方弹出；位置（播放键触发左缘对齐总控栏、时间触发右缘对齐）、三段结构、
+// 媒体功能面板（src/media/mediapanel.ts、src/core/mediapanel.ts）：悬停或聚焦文件行的播放键 / 时间时在其上方弹出；位置（播放键触发左缘对齐总控栏、时间触发右缘对齐）、三段结构、
 // 各控件的动作与状态（上一个 / 下一个媒体、音量与静音、播放速率按钮与它的小面板、书签 / 标记范围 / 封面、循环范围、合并进度条、字幕、播放器模式、全屏、文件名按钮开关跟随）、嵌套弹层不收起面板、
 // 只在开着时更新、总控栏收起时面板随之收起、窄窗口。文件行本身见 filebar.browser.mjs。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
@@ -335,12 +335,12 @@ try {
   await tap('.mp [data-slot="bookmark"]');
   await wait(() => js(`fb().marks===1`), 'the bookmark appears on the progress bar');
   assert.deepEqual(
-    await js(`import('./src/reader/session.mjs').then(s=>s.current.bookmarks.map(b=>[b.page,typeof b.t]))`),
+    await js(`import('./src/reader/session.ts').then(s=>s.current.bookmarks.map(b=>[b.page,typeof b.t]))`),
     [[LONG, 'number']],
   );
   await tap('.mp [data-slot="cover"]');
   await wait(
-    () => js(`import('./src/reader/session.mjs').then(s=>!!s.current.customCover)`),
+    () => js(`import('./src/reader/session.ts').then(s=>!!s.current.customCover)`),
     'cover set from the panel',
   );
   await closePanel();

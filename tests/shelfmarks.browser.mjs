@@ -1,7 +1,7 @@
 // 书架书签与单列工具栏端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser, answerConfirm, dwell } from './harness.mjs';
-import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.ts';
 
 const t = await openBrowser({ name: 'shelfmarks', lang: 'en-US' });
 const { cdp, js, wait, delay, shot, origin } = t;
@@ -30,7 +30,7 @@ try {
   }
   const ph = () => js('reader.clientWidth*1.4'),
     H = () => js('reader.clientHeight');
-  const Z = BAR_H + 2 * BAR_GAP; // 首页之前、末页之后的保险区（reader/view.mjs 的 ZONE_H）
+  const Z = BAR_H + 2 * BAR_GAP; // 首页之前、末页之后的保险区（reader/view.ts 的 ZONE_H）
   const goto = async (n, f) => js(`reader.scrollTop=${Z + (n + f) * (await ph()) - (await H()) / 2}`);
   // 正文变宽 / 变窄后，ResizeObserver 才按新宽度重排（保持屏幕中央的页）；在那之前按新宽度换算的滚动位置会落到旧布局的别的页上。
   // 等 n 页正文的总高度与当前宽度一致，再按像素滚动。
@@ -85,7 +85,7 @@ try {
   const count = () =>
     js('JSON.parse(localStorage.getItem("mv2:last"))').then((id) =>
       js(
-        `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).reduce((n,b)=>n+b.bookmarks.length,0))`,
+        `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).reduce((n,b)=>n+b.bookmarks.length,0))`,
       ),
     );
   const mouse = (type, x, y, button = 'none') =>
@@ -194,7 +194,7 @@ try {
       ),
     );
     const n =
-      await js(`import('./src/core/tilegrid.mjs').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
+      await js(`import('./src/core/tilegrid.ts').then(m=>{const d=document.getElementById('shelfmarks'),l=d.querySelector('.sm-list'),
       a=[...d.querySelectorAll('.sm-book:nth-child(1) .bm-item')].map(e=>e.getBoundingClientRect()),g=d.querySelector('.sm-grip').getBoundingClientRect();
       return {min:m.SIDE_MIN,w:d.offsetWidth,cols:new Set(a.map(r=>Math.round(r.left))).size,tile:a[0].width,fits:a.every(r=>r.right<=g.left+g.width/2+.5&&r.left>=0),
         room:l.clientWidth-parseFloat(getComputedStyle(l).paddingRight)};})`);
@@ -423,9 +423,9 @@ try {
   // 列表定位：书签多到列表需要滚动时，切书后列表滚到当前书里离阅读位置最近的书签（强调色环 .is-cur）；阅读滚动时标记跟随（节流），但不滚动列表；
   // 鼠标在列表上时不抢滚动位置；切到没有书签的书时列表不动。
   const original = await js(
-    `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).map(b=>[b.id,b.bookmarks]))`,
+    `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).map(b=>[b.id,b.bookmarks]))`,
   );
-  await js(`(async()=>{const {library}=await import('./src/core/store.mjs');for(const b of await library('getAll')){
+  await js(`(async()=>{const {library}=await import('./src/core/store.ts');for(const b of await library('getAll')){
     b.bookmarks=[...b.bookmarks,...Array.from({length:20},(_,k)=>({id:b.title+k,page:(k>>1)+'.svg',f:k%2?.75:.25,created:k+10}))];await library('put',b);}})()`);
   await cdp('Page.reload');
   await wait(() =>
@@ -485,7 +485,7 @@ try {
   await nav('next');
   await wait(() => js(`bookTitle.textContent==='Gamma'`));
   await wait(async () => (await marked()) === 'Beta · Page 10', 'The last bookmark of the book before');
-  await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll'),keep=new Map(${JSON.stringify(original)});
+  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll'),keep=new Map(${JSON.stringify(original)});
     for(const b of all){if(b.title==='Gamma')await library('delete',b.id);else{b.bookmarks=keep.get(b.id);await library('put',b);}}
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='Alpha').id));})()`);
   await cdp('Page.reload');
@@ -515,7 +515,7 @@ try {
   assert.equal(await js('shelfOverview.open'), false);
   await filterBy('');
   await wait(() => js(`document.querySelectorAll('#shelfmarks .bm-item').length===2`));
-  const total = () => js('import("./src/core/store.mjs").then(async({library})=>(await library("getAll")).length)');
+  const total = () => js('import("./src/core/store.ts").then(async({library})=>(await library("getAll")).length)');
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   await js(`document.querySelector('#views [data-view="shelf"][aria-selected="false"]')?.click()`); // 再点已激活的页签会关闭书架
@@ -570,7 +570,7 @@ try {
     drag('dragenter',10,10);const z=dropLoose.getBoundingClientRect();drag('drop',z.left+z.width/2,z.top+z.height/2);})()`);
   await wait(() =>
     js(
-      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>!b.title)?.pages.map(p=>p.name).join()==='P/0.svg,P/0.svg (2),P/1.svg,P/1.svg (2),P/2.svg,P/2.svg (2)')`,
+      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>!b.title)?.pages.map(p=>p.name).join()==='P/0.svg,P/0.svg (2),P/1.svg,P/1.svg (2),P/2.svg,P/2.svg (2)')`,
     ),
   );
   await wait(() =>
@@ -590,7 +590,7 @@ try {
   await wait(async () => (await count()) === 2);
   assert.deepEqual(
     await js(
-      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>!b.title).bookmarks.map(m=>[m.page,Math.round(m.f*100)/100]))`,
+      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>!b.title).bookmarks.map(m=>[m.page,Math.round(m.f*100)/100]))`,
     ),
     [
       ['P/0.svg (2)', 0.5],

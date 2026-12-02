@@ -1,18 +1,18 @@
-// 正文首尾的保险区（reader/view.mjs 的 ZONE_H = BAR_H + 2 × BAR_GAP，内容在 reader/zones.mjs）：首页之前、末页之后各一段，随正文滚动；
+// 正文首尾的保险区（reader/view.ts 的 ZONE_H = BAR_H + 2 × BAR_GAP，内容在 reader/zones.ts）：首页之前、末页之后各一段，随正文滚动；
 // 里面是一整行书的封面，当前书在正中，两侧是往前 / 往后的书（点击切书；悬停 / 键盘聚焦弹书详情框 ctx.bookPeek）；
 // 「书首」露出顶部保险区、「书尾」露出底部保险区（当前书的封面上沿有「已看完」，不被底部居中的页码浮标盖住），进度到末页即 100%；单文件模式没有保险区；窗口化的长书在书尾同样有。
 // 独立临时配置 + OPFS 里现场生成的测试图（同 fold.browser.mjs），不碰任何真实数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
-import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
-import { COVER_RATIO } from '../src/shelf/bookcover.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.ts';
+import { COVER_RATIO } from '../src/shelf/bookcover.ts';
 
 const Z = BAR_H + 2 * BAR_GAP; // 保险区的高度，等于总控栏 / 顶部工具栏的高度加上下各一份边距
 const COVER_W = Math.round(BAR_H / COVER_RATIO);
 
 const LIMIT = 20000;
 const serve = (path, data) =>
-  path === 'src/reader/limits.mjs' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
+  path === 'src/reader/limits.ts' ? String(data).replace('strip: 6000000', 'strip: ' + LIMIT) : null;
 
 await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, click, delay, shot, cdp, move, key }) => {
   await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
@@ -114,7 +114,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   };
   assert.deepEqual(await js('mvCtx.readingList().map(b=>b.title)'), ['Five', 'Four', 'Tri', 'Duo', 'Solo']);
   const wide = await js(
-    `import('./src/reader/zones.mjs').then(m=>m.sideCount(reader.querySelector('.edge-zone.top').clientWidth))`,
+    `import('./src/reader/zones.ts').then(m=>m.sideCount(reader.querySelector('.edge-zone.top').clientWidth))`,
   );
   assert.ok(wide >= 2, 'The window has room for two books on each side: ' + wide);
   let z = await pick('Tri');
@@ -125,7 +125,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   await js(`mvCtx.select([...mvCtx.books.values()].find(b=>b.title==='Tri'))`);
   await wait(() => js(`bookTitle.textContent==='Tri'`), 'Tri');
   // 书尾：露出底部保险区「已看完」；进度到末页即 100%，与保险区无关。
-  await js("import('./src/reader/nav.mjs').then((m) => m.toEnd())");
+  await js("import('./src/reader/nav.ts').then((m) => m.toEnd())");
   await wait(() => js(`!mvCtx.motion.sliding&&Math.abs(${V}.top-${V}.max)<1`), 'at the end');
   const H = await js('reader.clientHeight');
   const end = await zone('end');
@@ -153,7 +153,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   await js(`${V}.top=${V}.panes[0].starts[0]`);
   assert.equal(await js(`${V}.position().ratio`), 0, 'The first page at the top is 0%');
   // 书首：回到最顶（露出顶部保险区）。
-  await js("import('./src/reader/nav.mjs').then((m) => m.toStart())");
+  await js("import('./src/reader/nav.ts').then((m) => m.toStart())");
   await wait(() => js(`!mvCtx.motion.sliding&&${V}.top===0`), 'back at the very top');
   // 阅读位置仍按页：跳到第 2 页再重排，位置不变。
   await js(`${V}.jump({i:1,f:0.25})`);
@@ -211,7 +211,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
     'the media book',
   );
   const side =
-    await js(`import('./src/core/tilegrid.mjs').then(m=>({min:m.SIDE_MIN,panel:document.getElementById('panel').offsetWidth,
+    await js(`import('./src/core/tilegrid.ts').then(m=>({min:m.SIDE_MIN,panel:document.getElementById('panel').offsetWidth,
     cell:preview.querySelector('.page').getBoundingClientRect().width,
     names:[...preview.querySelectorAll('.page .mv-tile')].map(t=>[t.querySelector('.mid-name').textContent,t.getAttribute('aria-label').endsWith(t.closest('.page').dataset.name)])}))`);
   assert.equal(side.panel, side.min, 'A saved width below the minimum is clamped: ' + JSON.stringify(side));
@@ -228,7 +228,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
     'Media names without extensions in the thumbnail bar',
   );
   // 悬停某本书的封面：稍等片刻弹出书详情框（没有 title）；封面图不会因悬停变成纯色块；移开、Esc、滚动收起；键盘聚焦立即弹。
-  await js("import('./src/reader/nav.mjs').then((m) => m.toStart())");
+  await js("import('./src/reader/nav.ts').then((m) => m.toStart())");
   await wait(() => js(`!mvCtx.motion.sliding&&${V}.top===0`), 'top again');
   await wait(
     () => js("!!reader.querySelector('.edge-zone.top .zone-book:not(.cur) .zone-cover.has-cover')"),
@@ -299,7 +299,7 @@ await browserTest({ name: 'zones', media: true, serve }, async ({ js, wait, clic
   assert.equal((await count()) % 2, 1, 'An odd number of slots, the current book in the middle');
   assert.equal(
     await js(
-      "import('./src/reader/zones.mjs').then(m=>1+2*m.sideCount(reader.querySelector('.edge-zone.top').clientWidth))",
+      "import('./src/reader/zones.ts').then(m=>1+2*m.sideCount(reader.querySelector('.edge-zone.top').clientWidth))",
     ),
     await count(),
   );

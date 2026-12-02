@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanList, presetStore } from '../../src/shelf/presetstore.mjs';
+import { cleanList, presetStore } from '../../src/shelf/presetstore.ts';
 
 test('预设列表读入：坏数据跳过，名称修整并截到 60 字，缺 id 的补上，各类预设的字段由 extra 给出', () => {
   assert.deepEqual(cleanList(null), []);

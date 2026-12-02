@@ -1,4 +1,4 @@
-// 悬停弹层（ui/hoverpop.mjs）的 Esc 与回收：Esc 的监听只有一个（建多少个弹层、滚过多少张音频卡片都不增加），
+// 悬停弹层（ui/hoverpop.ts）的 Esc 与回收：Esc 的监听只有一个（建多少个弹层、滚过多少张音频卡片都不增加），
 // Esc 收起全部打开着的弹层；移出文档的按钮与浮层能被回收。
 // 只用页面里现场建的元素，不读任何用户数据。
 import assert from 'node:assert/strict';
@@ -26,7 +26,7 @@ await browserTest({ name: 'hoverpop' }, async ({ js, cdp, wait }) => {
     return r.result.value;
   };
   await wait(() => js('document.querySelector("#empty")?.hidden===false'), 'the app has started');
-  await js(`(async()=>{window.HP=await import('./src/ui/hoverpop.mjs');
+  await js(`(async()=>{window.HP=await import('./src/ui/hoverpop.ts');
     window.mk=(doc,n)=>{const b=doc.createElement('button'),p=doc.createElement('div');b.className='hp-probe';b.textContent=n;p.textContent='pop '+n;
       doc.body.append(b,p);return {b,p,h:HP.morePop(b,p)};};})()`);
   const before = await winKeys();

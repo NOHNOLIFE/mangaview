@@ -1,4 +1,4 @@
-// 图片化列表共用件（core/tilespec.mjs、ui/tilekit.mjs、ui/tilekit.css）的测试：在应用页里合成一个带全部槽位 / 状态的临时页面（图片全部现场生成），
+// 图片化列表共用件（core/tilespec.ts、ui/tilekit.ts、ui/tilekit.css）的测试：在应用页里合成一个带全部槽位 / 状态的临时页面（图片全部现场生成），
 // 验证 token 与规格一致、槽位象限、状态样式与组合、几何不变、节点预算、三档、动画与减少动态效果、悬停委托与滚动抑制、性能红线。
 // 各列表自己的一致性测试（tests/tiles.<列表>.browser.mjs）调 tests/tilecheck.mjs，不再在这里重复。
 // 观感自查：MV_SHOTS=<目录> 时在高频条纹、白底、黑底、纯色等图上截各状态的图（tiles-*.png）。
@@ -6,11 +6,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { browserTest } from './harness.mjs';
 import * as tc from './tilecheck.mjs';
-import { GEOM, RING, COLORS, BUDGET, ACTIONS_MAX, parseColor } from '../src/core/tilespec.mjs';
+import { GEOM, RING, COLORS, BUDGET, ACTIONS_MAX, parseColor } from '../src/core/tilespec.ts';
 
 // 页面里的夹具：几种「花哨」的图（高频条纹、白底、黑底、纯色、噪点、棋盘、渐变），三个档位的列表根，各种格子的构造。
 const FIXTURE = String.raw`(async()=>{
-const tk=await import('/src/ui/tilekit.mjs'),ts=await import('/src/core/tilespec.mjs');
+const tk=await import('/src/ui/tilekit.ts'),ts=await import('/src/core/tilespec.ts');
 window.tk=tk;window.ts=ts;
 const draw=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);return c.toDataURL()};
 const PICS={
@@ -103,7 +103,7 @@ await browserTest({ name: 'tiles', size: '1500,1300' }, async (t) => {
   for (const m of css.matchAll(/transition(?:-property)?\s*:\s*([^;]+);/g))
     for (const p of m[1].split(',').map((x) => x.trim().split(/\s+/)[0]))
       assert.ok(['opacity', 'transform', 'box-shadow', 'visibility', 'none'].includes(p), 'Transition property: ' + p);
-  const kit = await readFile(new URL('../src/ui/tilekit.mjs', import.meta.url), 'utf8').then((s) =>
+  const kit = await readFile(new URL('../src/ui/tilekit.ts', import.meta.url), 'utf8').then((s) =>
     s.replace(/\/\/.*$/gm, ''),
   );
   assert.ok(

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stitch, groups, cuts, finder, slice, lengthOf, mergeOf, MINUTES } from '../../src/core/stitch.mjs';
+import { stitch, groups, cuts, finder, slice, lengthOf, mergeOf, MINUTES } from '../../src/core/stitch.ts';
 
 const W = (d) => [{ a: 0, b: d }];
 const shape = (segs) => segs.map((s) => s.spans.map((x) => x.index));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowOf, buttonsOf, timeFits, IMAGE_BUTTONS, DIRECT, BAR_MIN, PLAY_W, GAP } from '../../src/core/filebar.mjs';
+import { rowOf, buttonsOf, timeFits, IMAGE_BUTTONS, DIRECT, BAR_MIN, PLAY_W, GAP } from '../../src/core/filebar.ts';
 
 test('文件行显示什么：图片是文件名 + 按钮，视频、音频是播放键 + 进度条 + 时间，没有文件时留空', () => {
   assert.equal(rowOf('image'), 'name');

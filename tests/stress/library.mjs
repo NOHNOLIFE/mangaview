@@ -3,7 +3,7 @@
 // 只用测试自己生成的临时数据（开发文档 guide/principles.md 的红线）：harness 的临时浏览器配置 + OPFS 里现场生成的文件夹 + 直接写进 IndexedDB 的合成记录。
 // 造数据：OPFS 里建 dirs 个文件夹（L0…，各 pages 张 600×900 的 WebP，同一个 Blob），经真实界面（桩掉 showDirectoryPicker）导入 L0，
 //   等封面与指纹生成后以它为模板克隆出 books 本书写进库：书名各不相同（中文词 + 英文词 + 序号），第 i 本的源指向 L(i % dirs)，
-//   页表与文件夹里的文件名一致（自动检查不会改写页表），fp 与封面缩略图（`${id}:cover`，64 张不同的小图轮流用）照 covercache.mjs / card.mjs 的读法构造；
+//   页表与文件夹里的文件名一致（自动检查不会改写页表），fp 与封面缩略图（`${id}:cover`，64 张不同的小图轮流用）照 covercache.ts / card.ts 的读法构造；
 //   每 3 本一本在书架、其余在书库，每 4 本一本带 1–3 个标签，每 3 本一本有阅读位置；marked 本均匀分布的书各有 marks 个书签（带缩略图）。
 // 量的项（每项一行，结束时打印成 markdown 表）：
 //   1. 造数据各阶段用时、IndexedDB 占用（navigator.storage.estimate）；
@@ -11,7 +11,7 @@
 //      autoCheck 开时全部检查跑完的用时与期间的帧间隔（另量列一个文件夹的原生耗时与 listDir 的耗时，区分浏览器与应用的开销）；
 //   3. 启动后的 JS 堆、DOM 节点数、进程内存；
 //   4. 书架：打开（B 键）到卡片出现、可见封面加载完；页签切换；整个列表从头滚到尾；三种显示模式；搜索框逐字输入；DOM 节点数；
-//   5. 滚完整个书架后堆与进程内存的增量、经 ctx.getThumb 取过的不同键数与 reader/thumbs.mjs 会话缓存的实际条目数、字节数（按字节封顶），
+//   5. 滚完整个书架后堆与进程内存的增量、经 ctx.getThumb 取过的不同键数与 reader/thumbs.ts 会话缓存的实际条目数、字节数（按字节封顶），
 //      以及清掉这个缓存（forget('')，释放对象 URL）之后的进程内存，看增量是不是被缓存钉住；
 //   6. 书架书签栏（#shelfmarks）的构建、滚动、节点数；全屏书架书签（C 键）的打开、滚动、逐字搜索；
 //   7. 日常操作：上一本 / 下一本（Shift+S / Shift+W，书签栏关 / 开）、添加书签（右键面板的按钮，书签栏关 / 开）、ctx.persist 一本书、
@@ -139,7 +139,7 @@ async function importFirst() {
   document.querySelector('#bar [data-act="folder"]').click();
   await H.until(() => addDialog.open, 20000);
   addMany.click();
-  const { library } = await import('./src/core/store.mjs');
+  const { library } = await import('./src/core/store.ts');
   return H.until(async () => {
     const z = (await library('getAll')).find((b) => b.title === 'L0');
     return z?.fp?.thumb && z.fp.cover?.hash && z.pages.length ? z.pages.length : 0;
@@ -147,7 +147,7 @@ async function importFirst() {
 }
 
 async function generate(o) {
-  const { library } = await import('./src/core/store.mjs'),
+  const { library } = await import('./src/core/store.ts'),
     root = await navigator.storage.getDirectory(),
     dirs = [];
   for (let d = 0; d < o.dirs; d++) dirs.push(await root.getDirectoryHandle('L' + d));
@@ -250,9 +250,9 @@ async function generate(o) {
 }
 
 async function loadCosts() {
-  const { library } = await import('./src/core/store.mjs'),
-    { probeAll } = await import('./src/core/status.mjs'),
-    { readingList } = await import('./src/reader/session.mjs'),
+  const { library } = await import('./src/core/store.ts'),
+    { probeAll } = await import('./src/core/status.ts'),
+    { readingList } = await import('./src/reader/session.ts'),
     med = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
   const getAll = [],
     probe = [],
@@ -275,7 +275,7 @@ async function loadCosts() {
 // 列一个文件夹（P 项）：原生 for await 与应用的 listDir（每一项都经 timed 限时），区分浏览器与应用的开销。
 async function listCost() {
   const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('L1'),
-    { listDir } = await import('./src/core/scan.mjs');
+    { listDir } = await import('./src/core/scan.ts');
   let t = performance.now(),
     n = 0;
   for await (const e of d.values()) if (e) n++;
@@ -340,7 +340,7 @@ async function scrollShelf(max) {
 }
 
 async function dropCoverCache() {
-  const { forget } = await import('./src/reader/thumbs.mjs');
+  const { forget } = await import('./src/reader/thumbs.ts');
   forget('');
   await H.sleep(2000);
   return true;
@@ -436,7 +436,7 @@ async function stepBooks(n) {
 
 // 添加书签：滚到两个书签之间，右键打开书签面板，点「添加书签」，到记录写进库（含保存）。
 async function addMark(at) {
-  const { library } = await import('./src/core/store.mjs'),
+  const { library } = await import('./src/core/store.ts'),
     b = mvCtx.current,
     n = b.bookmarks.length,
     main = document.getElementById('reader');
@@ -479,7 +479,7 @@ async function persistCost(n) {
 
 // 阅读区 Delete 删除当前书（确认框桩为同意）：到切到下一本、记录与缩略图删完。
 async function deleteCurrent() {
-  const { library, thumbs } = await import('./src/core/store.mjs'),
+  const { library, thumbs } = await import('./src/core/store.ts'),
     b = mvCtx.current,
     size = mvCtx.books.size;
   window.confirm = () => true;
@@ -495,7 +495,7 @@ async function deleteCurrent() {
 }
 // 书架里选中的卡片上按 Delete：到卡片移除、列表重画完。
 async function deleteCard() {
-  const { library } = await import('./src/core/store.mjs');
+  const { library } = await import('./src/core/store.ts');
   window.confirm = () => true;
   const el = document.querySelector('#books .book.active') || H.visibleCards()[0],
     id = el.dataset.id;
@@ -686,7 +686,7 @@ await stress('library', async ({ js, cdp, startup, heap, procMem, row }) => {
     '个',
     '调用 ' + sc.thumbs.calls + ' 次',
   );
-  const tcs = await js("import('./src/reader/thumbs.mjs').then((m) => m.thumbCacheSize?.() ?? null)");
+  const tcs = await js("import('./src/reader/thumbs.ts').then((m) => m.thumbCacheSize?.() ?? null)");
   if (tcs)
     row(
       '书架',

@@ -36,7 +36,7 @@ try {
   await add('Src B');
   // 在页面里执行 code（可用 books、select、ctx、byTitle）。
   const vm = (code) =>
-    js(`(async()=>{const {books}=await import('./src/core/books.mjs');const {select}=await import('./src/reader/session.mjs');const ctx=window.mvCtx;
+    js(`(async()=>{const {books}=await import('./src/core/books.ts');const {select}=await import('./src/reader/session.ts');const ctx=window.mvCtx;
       const byTitle=(s)=>[...books.values()].find(b=>b.title===s);${code}})()`);
   const refs = (title) => vm(`return byTitle(${JSON.stringify(title)}).pages.map(p=>p.ref?.page)`);
   const kcodes = {

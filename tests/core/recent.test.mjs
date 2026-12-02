@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { line, before, recent } from '../../src/core/recent.mjs';
+import { line, before, recent } from '../../src/core/recent.ts';
 
 // list(book) 的结果（按位置排序）：i 所在页。
 const item = (id, i, pos) => ({ bm: { id, ...pos }, i });

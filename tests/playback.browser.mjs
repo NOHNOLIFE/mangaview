@@ -1,4 +1,4 @@
-// 阅读界面的播放（media/shell.mjs、track.mjs、driver.mjs）：视频全屏跟随当前曲目（含别的书里的视频），当前文件不随滚动、切书改变
+// 阅读界面的播放（media/shell.ts、track.ts、driver.ts）：视频全屏跟随当前曲目（含别的书里的视频），当前文件不随滚动、切书改变
 // （暂停的当前曲目仍是文件栏、长按 D 作用的对象，阅读焦点是图片时也是空格的对象；空格播放阅读焦点所在的视频、音频；没有当前曲目时跟随视窗中心），字幕字号。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -44,8 +44,8 @@ try {
     window.elOf=name=>P(name)?.el??null;
     window.on=()=>[...document.querySelectorAll('video,audio')].filter(m=>!m.paused);
     window.track=()=>mvCtx.media.queue.track()?.page.name??null;
-    window.bookOf=async t=>{const {books}=await import('./src/core/books.mjs');return [...books.values()].find(b=>b.title===t);};
-    window.open=async t=>{const s=await import('./src/reader/session.mjs');s.select(await bookOf(t));};
+    window.bookOf=async t=>{const {books}=await import('./src/core/books.ts');return [...books.values()].find(b=>b.title===t);};
+    window.open=async t=>{const s=await import('./src/reader/session.ts');s.select(await bookOf(t));};
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
@@ -110,7 +110,7 @@ try {
   );
   await wait(() => js(`!document.fullscreenElement`), 'page fullscreen left');
   await wait(() => js(`Math.abs(reader.scrollTop-${top0})<2`), 'back at the reading position');
-  // 进入全屏时视频正在眼前：期间换了曲目，退出后正文落到当前曲目所在的页（follow.mjs）。
+  // 进入全屏时视频正在眼前：期间换了曲目，退出后正文落到当前曲目所在的页（follow.ts）。
   assert.ok(await js(`toPage('02 clip.webm')`));
   await js(`mvCtx.media.queue.play({book:mvCtx.current,page:mvCtx.current.pages[1]})`);
   await playing('02 clip.webm');

@@ -1,5 +1,5 @@
 // 分层（开发文档 guide/code.md）：
-// - src/core/ 只引用 src/core/：不碰界面与功能模块，对外的联系只经事件（events.mjs）和 app.mjs 装配时注入的 ctx；
+// - src/core/ 只引用 src/core/：不碰界面与功能模块，对外的联系只经事件（events.ts）和 app.ts 装配时注入的 ctx；
 // - src/ui/ 是不带业务的界面件，只引用 src/ui/ 与 src/core/；
 // - src/reader/ 不引用 src/shelf/：书架的动作由 shelf 的模块登记到 ctx.actions。
 import test from 'node:test';
@@ -25,7 +25,7 @@ test('src/core/ 下的文件只 import src/core/', async () => {
   assert.deepEqual(
     await outside('core', (p) => /^\.\/[\w-]+\.mjs$/.test(p)),
     [],
-    'core/ 引用了 core/ 之外的模块：改成事件，或由 app.mjs 装配时注入',
+    'core/ 引用了 core/ 之外的模块：改成事件，或由 app.ts 装配时注入',
   );
 });
 test('src/ui/ 下的文件只 import src/ui/ 与 src/core/', async () => {

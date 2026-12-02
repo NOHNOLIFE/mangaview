@@ -1,4 +1,4 @@
-// 当前曲目（选中媒体）与阅读焦点的规则（src/core/selection.mjs）：成为当前曲目、保持、取消，阅读焦点、空格，以及当前文件与书签作用的对象；全屏缩略图的点选。
+// 当前曲目（选中媒体）与阅读焦点的规则（src/core/selection.ts）：成为当前曲目、保持、取消，阅读焦点、空格，以及当前文件与书签作用的对象；全屏缩略图的点选。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -12,7 +12,7 @@ import {
   pickAt,
   keepPicked,
   pickedIn,
-} from '../../src/core/selection.mjs';
+} from '../../src/core/selection.ts';
 
 const a = { id: 'a' },
   b = { id: 'b' };

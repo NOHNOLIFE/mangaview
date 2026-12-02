@@ -73,7 +73,7 @@ try {
   await sortBy('folderNew', 'Book B,Book A,Book C');
   assert.ok(
     await js(
-      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).every(b=>Number.isFinite(b.folderTime)))`,
+      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).every(b=>Number.isFinite(b.folderTime)))`,
     ),
     'Folder times are stored',
   );
@@ -105,7 +105,7 @@ try {
   await wait(() => js('!renameBook.open'));
   await wait(async () => (await order()) === 'Zeta,Book B,Book C');
   const rec = await js(
-    `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.name==='Zeta'))`,
+    `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.name==='Zeta'))`,
   );
   assert.equal(rec.title, 'Book A');
   await js(`query.value='book a';query.dispatchEvent(new Event('input',{bubbles:true}))`);
@@ -124,7 +124,7 @@ try {
   await wait(async () => (await order()) === 'Book A,Book B,Book C');
   assert.equal(
     await js(
-      `import('./src/core/store.mjs').then(async({library})=>'name' in (await library('getAll')).find(b=>b.title==='Book A'))`,
+      `import('./src/core/store.ts').then(async({library})=>'name' in (await library('getAll')).find(b=>b.title==='Book A'))`,
     ),
     false,
   );

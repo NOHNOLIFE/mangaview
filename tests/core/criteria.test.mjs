@@ -19,7 +19,7 @@ import {
   filtering,
   compileFilter,
   normTag,
-} from '../../src/shelf/criteria.mjs';
+} from '../../src/shelf/criteria.ts';
 
 test('筛选条件：旧数据或损坏的数据归一化，页数取非负整数，标签去重去空，类型只留已知的', () => {
   assert.deepEqual(clean(null), EMPTY);

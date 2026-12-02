@@ -24,7 +24,7 @@ import {
   lastState,
   usableRect,
   restoreRect,
-} from '../../src/core/deck.mjs';
+} from '../../src/core/deck.ts';
 
 test('入口：已在播放器模式再按即退出；否则视频、音频成为当前曲目并进入，图片或没有文件只进入', () => {
   assert.equal(entry({ on: false, kind: 'video' }), 'play');

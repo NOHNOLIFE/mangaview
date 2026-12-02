@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { artHue, artLook } from '../../src/media/art.mjs';
+import { artHue, artLook } from '../../src/media/art.ts';
 
 // 两个色相在色环上的距离（0–180）。
 const gap = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));

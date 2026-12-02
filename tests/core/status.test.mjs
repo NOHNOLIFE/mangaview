@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { expired, lostSources, looseLost, handlesOf } from '../../src/core/status.mjs';
+import { expired, lostSources, looseLost, handlesOf } from '../../src/core/status.ts';
 
 test('全部源都找不到才算过期，合并作品只统计暂时找不到的卷', () => {
   const dir = { kind: 'directory' };

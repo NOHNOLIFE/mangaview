@@ -1,4 +1,4 @@
-// 总控栏的纯逻辑（src/core/control.mjs）：模式归一化、速率的范围 / 档位 / 显示、循环的三态、各模式下的禁用规则（含自动播放在图片模式下不可用）、控制行的排布与窄窗口时的收起方案（两半边各自收起）。
+// 总控栏的纯逻辑（src/core/control.ts）：模式归一化、速率的范围 / 档位 / 显示、循环的三态、各模式下的禁用规则（含自动播放在图片模式下不可用）、控制行的排布与窄窗口时的收起方案（两半边各自收起）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -19,7 +19,7 @@ import {
   sideOf,
   LOOPS,
   loopOf,
-} from '../../src/core/control.mjs';
+} from '../../src/core/control.ts';
 
 test('模式：三种，默认（及读到坏值时）为混合', () => {
   assert.deepEqual(MODES, ['comic', 'mixed', 'media']);

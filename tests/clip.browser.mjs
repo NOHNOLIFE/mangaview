@@ -1,4 +1,4 @@
-// 媒体页的时间范围（页记录上的 a / b，media/sections.mjs、seekbar.mjs、position.mjs、player.mjs、core/timeline.mjs clipOf）：
+// 媒体页的时间范围（页记录上的 a / b，media/sections.ts、seekbar.ts、position.ts、player.ts、core/timeline.ts clipOf）：
 // 带范围的页，它自己的时间轴就是这一段，始终生效：进度条的时间是「范围内已播 / 范围总长」，定位落在范围外时取到范围内，
 // 起播（和从范围外的位置恢复）从范围起点开始，播到范围的终点即算播完；只有 a（没有 b）播到文件末尾；范围就是整个文件的等于没有范围。
 // 独立临时配置 + OPFS 里现场生成的音频，不读用户的书库或浏览器配置。

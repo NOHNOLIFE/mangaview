@@ -1,4 +1,4 @@
-// 后退 / 前进（reader/navhistory.mjs，规则在 core/navstack.mjs）：书、书架页签、播放器模式的状态栈；鼠标侧键、Alt+← / →、浏览器自带的后退 / 前进（History API 哨兵）三种入口；
+// 后退 / 前进（reader/navhistory.ts，规则在 core/navstack.ts）：书、书架页签、播放器模式的状态栈；鼠标侧键、Alt+← / →、浏览器自带的后退 / 前进（History API 哨兵）三种入口；
 // 阅读位置不记录；自动切书只改写栈顶；对话框开着时不响应；连按不丢步。独立临时配置 + OPFS 测试图，不碰任何真实数据。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
@@ -14,9 +14,9 @@ try {
       for(let j=0;j<2;j++){const w=await (await d.getFileHandle(j+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="hsl('+(n.charCodeAt(0)*37+j*40)+',50%,40%)"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(
-    async () => (await js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`)).length === 4,
+    async () => (await js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`)).length === 4,
   );
-  await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll');
+  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll');
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='A').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='A'&&mvCtx.started`));

@@ -1,7 +1,7 @@
 // 书签的端到端测试（缩略图栏上的标记、全屏界面搜索、全屏书架书签、「标记范围」入口、自定义封面、备份）：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
-import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.ts';
 
 const t = await openBrowser({ name: 'marksoverview', lang: 'en-US', open: false });
 const { cdp, js, wait, delay, shot, origin } = t;
@@ -30,13 +30,13 @@ try {
   const H = await js('reader.clientHeight'),
     W = await js('reader.clientWidth'),
     ph = W * 1.4;
-  const Z = BAR_H + 2 * BAR_GAP; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）
+  const Z = BAR_H + 2 * BAR_GAP; // 首页之前的保险区（reader/view.ts 的 ZONE_H）
   const goto = (n, f) => js(`reader.scrollTop=${Z + n * ph + f * ph - H / 2}`);
   const center = () =>
     js(
       `(()=>{const c=(reader.scrollTop-${Z}+reader.clientHeight/2)/${ph};return [Math.floor(c),+(c-Math.floor(c)).toFixed(2)];})()`,
     );
-  const store = `import('./src/core/store.mjs')`;
+  const store = `import('./src/core/store.ts')`;
   const record = (title = 'Sections') =>
     js(`${store}.then(async({library})=>(await library('getAll')).find(b=>b.title===${JSON.stringify(title)}))`);
   const thumbKeys = () => js(`${store}.then(({thumbs})=>thumbs('getAllKeys'))`);

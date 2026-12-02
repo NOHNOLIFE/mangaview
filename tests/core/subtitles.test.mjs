@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isContent, isSub, pairSubs, defaultSub } from '../../src/core/model.mjs';
+import { isContent, isSub, pairSubs, defaultSub } from '../../src/core/model.ts';
 import {
   parseSubs,
   decodeSubs,
@@ -11,12 +11,12 @@ import {
   cueStep,
   cueDir,
   findCues,
-} from '../../src/core/subtitles.mjs';
-import { skipped, scan, listDir, handleGroups, looseImages, fileGroups } from '../../src/core/scan.mjs';
-import { applyNames, reconnect } from '../../src/core/rebind.mjs';
-import { pairFrom, subsOf, subFile } from '../../src/core/sidecars.mjs';
-import { addLoose, addLooseSubs } from '../../src/core/loose.mjs';
-import { strip } from '../../src/core/backup.mjs';
+} from '../../src/core/subtitles.ts';
+import { skipped, scan, listDir, handleGroups, looseImages, fileGroups } from '../../src/core/scan.ts';
+import { applyNames, reconnect } from '../../src/core/rebind.ts';
+import { pairFrom, subsOf, subFile } from '../../src/core/sidecars.ts';
+import { addLoose, addLooseSubs } from '../../src/core/loose.ts';
+import { strip } from '../../src/core/backup.ts';
 
 const cues = (text, name) => parseSubs(text, name).map((c) => [c.start, c.end, c.text]);
 

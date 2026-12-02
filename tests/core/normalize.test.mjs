@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newBook, folderSource, normalize } from '../../src/core/normalize.mjs';
+import { newBook, folderSource, normalize } from '../../src/core/normalize.ts';
 
 test('newBook：建书记录的默认值只在这里，传入的字段覆盖默认', () => {
   const a = newBook(),

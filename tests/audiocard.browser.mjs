@@ -36,10 +36,10 @@ try {
         play:getComputedStyle(k.querySelector('.mv-play')).backgroundColor,fill:getComputedStyle(k.querySelector('.mv-fill')).backgroundColor};};
     window.parts=name=>{const k=card(name);return {node:box(node(name)),card:box(k),art:box(art(name)),head:box(k.querySelector('.mv-head')),
       subs:box(k.querySelector('.mv-subs')),shell:box(k.querySelector('.mv-shell')),border:parseFloat(getComputedStyle(k).borderTopWidth)};};
-    window.coverPixel=async id=>{const {getThumb}=await import('./src/reader/thumbs.mjs'),th=await getThumb(id+':custom'),bmp=await createImageBitmap(await (await fetch(th.url)).blob());
+    window.coverPixel=async id=>{const {getThumb}=await import('./src/reader/thumbs.ts'),th=await getThumb(id+':custom'),bmp=await createImageBitmap(await (await fetch(th.url)).blob());
       const c=new OffscreenCanvas(1,1),g=c.getContext('2d');g.drawImage(bmp,bmp.width/2,bmp.height/2,1,1,0,0,1,1);return [...g.getImageData(0,0,1,1).data.slice(0,3)];};`;
   await js(helpers);
-  const store = `import('./src/core/store.mjs')`;
+  const store = `import('./src/core/store.ts')`;
   const record = (title) =>
     js(`${store}.then(async({library})=>(await library('getAll')).find(b=>b.title===${JSON.stringify(title)}))`);
   const songs = ['02 a.wav', '03 b.wav', '04 c.wav'];
@@ -127,7 +127,7 @@ try {
   // 书签：第五张图（供「设置封面」选用，缩略图按测试图生成），以及 03 b.wav 里 2 秒处的音频书签。
   await js(`${store}.then(async({library,thumbs})=>{const b=(await library('getAll')).find(b=>b.title==='Album');
     b.bookmarks=[{id:'m1',page:'05.svg',f:.5,created:1},{id:'m2',page:'03 b.wav',t:2,created:2,name:'03 b-Bookmark1'}];await library('put',b);
-    const {makeThumb}=await import('./src/reader/thumbs.mjs'),dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Album');
+    const {makeThumb}=await import('./src/reader/thumbs.ts'),dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('Album');
     const th=await makeThumb(await (await dir.getFileHandle('05.svg')).getFile(),{width:240});await thumbs('put',{blob:th.blob,w:th.w,h:th.h},${JSON.stringify(album.id)}+':bm:m1');})`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Album'&&!!document.querySelector('#reader .page')`), 'reloaded');
@@ -238,7 +238,7 @@ try {
   await wait(async () => !!(await record('Album')).customCover, 'custom cover saved');
   const customUrl = () =>
     js(
-      `import('./src/reader/thumbs.mjs').then(async({getThumb})=>(await getThumb(${JSON.stringify(album.id + ':custom')})).url)`,
+      `import('./src/reader/thumbs.ts').then(async({getThumb})=>(await getThumb(${JSON.stringify(album.id + ':custom')})).url)`,
     );
   const custom = await customUrl();
   await wait(

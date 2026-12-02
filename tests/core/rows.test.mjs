@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { span, centerTop, revealTop } from '../../src/core/rows.mjs';
+import { span, centerTop, revealTop } from '../../src/core/rows.ts';
 
 test('固定行高的虚拟列表只渲染可视范围（前后多几项），打开时当前项居中，键盘移动时只在需要时滚动', () => {
   assert.deepEqual(span(0, 32, 0, 300), [0, 0]);

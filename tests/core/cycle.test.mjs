@@ -1,8 +1,8 @@
-// 轮换按钮的纯规则（src/core/cycle.mjs 的 step）：按状态的顺序逐个切换，两端相接，反向也相接；不认识的当前值从第一个算起。
+// 轮换按钮的纯规则（src/core/cycle.ts 的 step）：按状态的顺序逐个切换，两端相接，反向也相接；不认识的当前值从第一个算起。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { step } from '../../src/core/cycle.mjs';
-import { MODES, LOOPS } from '../../src/core/control.mjs';
+import { step } from '../../src/core/cycle.ts';
+import { MODES, LOOPS } from '../../src/core/control.ts';
 
 test('轮换：下一个、上一个，两端相接', () => {
   assert.equal(step(MODES, 'comic'), 'mixed');

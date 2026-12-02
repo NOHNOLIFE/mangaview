@@ -35,8 +35,8 @@ try {
     window.folder=()=>navigator.storage.getDirectory().then(r=>r.getDirectoryHandle('Pbf',{create:true}));`;
   await js(helpers);
   const record = () =>
-    js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Pbf'))`);
-  const thumbKeys = () => js(`import('./src/core/store.mjs').then(({thumbs})=>thumbs('getAllKeys'))`);
+    js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.title==='Pbf'))`);
+  const thumbKeys = () => js(`import('./src/core/store.ts').then(({thumbs})=>thumbs('getAllKeys'))`);
   const marks = async () =>
     (await record()).bookmarks.map((b) => [b.page, b.t, b.name ?? null, b.pbfName ?? null, b.from ?? null]);
   const HEX = '89504E470D0A1A0A0000000D4948445200000010'.repeat(8);

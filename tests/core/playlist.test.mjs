@@ -30,7 +30,7 @@ import {
   sortWithin,
   reorderShown,
   timeOrder,
-} from '../../src/core/playlist.mjs';
+} from '../../src/core/playlist.ts';
 
 test('播放列表的偏好：循环范围（默认列表，不认识的值读作列表）、过滤（类型全不选即不限、只含书签）', () => {
   assert.equal(scopeOf('file'), 'file');

@@ -54,7 +54,7 @@ try {
     await mouse('mouseReleased', x, y + dy, { button: 'left', buttons: 0, clickCount: 1 });
   }
   const B = (id) => `document.querySelector('#controlbar [data-id="${id}"]')`;
-  const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
   const record = async (title) => (await records()).find((b) => b.title === title);
 
   const size = (width, height) =>
@@ -245,7 +245,7 @@ try {
   // ---- 引擎接口 ctx.single：index / go / next / prev（next / prev 返回是否翻了页）。
   assert.deepEqual(
     await js(
-      `import('./src/reader/single.mjs').then(async m=>{const out=[m.index()];out.push(m.flip(1));out.push(m.go(3),m.index());await frame();out.push(probe().name,m.flip(-1),m.index());return out;})`,
+      `import('./src/reader/single.ts').then(async m=>{const out=[m.index()];out.push(m.flip(1));out.push(m.go(3),m.index());await frame();out.push(probe().name,m.flip(-1),m.index());return out;})`,
     ),
     [11, false, true, 3, '03 small.svg', true, 2],
   );
@@ -304,7 +304,7 @@ try {
   assert.equal(await aligned(), '05 song.wav', 'Docking the panel keeps the page');
   // 缩略图栏只为可见范围建格子：先滚到 08.svg 那一格（格子按 106px 宽排，一屏只放得下三四格）。
   await js(
-    `import('./src/reader/session.mjs').then(s=>{preview.dispatchEvent(new WheelEvent('wheel'));preview.scrollTop=s.view.panes[1].starts[s.current.pages.findIndex(p=>p.name==='08.svg')];})`,
+    `import('./src/reader/session.ts').then(s=>{preview.dispatchEvent(new WheelEvent('wheel'));preview.scrollTop=s.view.panes[1].starts[s.current.pages.findIndex(p=>p.name==='08.svg')];})`,
   );
   await wait(() => js(`!!document.querySelector('#preview .page[title="08.svg"]')`));
   {
@@ -421,7 +421,7 @@ try {
   }
   await js(`${B('single')}.click()`);
   assert.equal(await aligned(), '08.svg');
-  await js(`import('./src/reader/single.mjs').then(m=>m.go(2))`);
+  await js(`import('./src/reader/single.ts').then(m=>m.go(2))`);
   assert.equal(await aligned(), '02 wide.svg');
   await js(`${B('single')}.click()`);
   await wait(() => js(`!reader.classList.contains('single-file')`));
@@ -435,7 +435,7 @@ try {
   }
   await js(`${B('single')}.click()`);
   assert.equal(await aligned(), '02 wide.svg');
-  await js(`import('./src/reader/single.mjs').then(m=>m.go(1))`);
+  await js(`import('./src/reader/single.ts').then(m=>m.go(1))`);
   assert.equal(await aligned(), '01 tall.svg');
   await js(`${B('single')}.click()`);
   await wait(() => js(`!reader.classList.contains('single-file')`));

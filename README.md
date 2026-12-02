@@ -403,7 +403,7 @@ Opening `index.html` straight from disk does not work, because installing, offli
 | `src/media/` | Video and audio: the player, current track and background play, the play list, player mode, subtitles, seek bars and the merged progress bar |
 | `src/panels/` | Dialog-style panels: settings, backup (export / import), the keyboard and mouse picture |
 | `src/ui/` | UI parts shared by the other directories: dialogs, pop-overs, the icon table, virtual lists, drag and gesture helpers; no feature of its own |
-| `index.html`, `src/app.mjs`, `src/style.css` | Page structure and static labels; start-up (builds the shared context and installs the modules in order); global styles |
+| `index.html`, `src/app.ts`, `src/style.css` | Page structure and static labels; start-up (builds the shared context and installs the modules in order); global styles |
 | `sw.js` | Offline cache (must sit in the root) |
 | `dist/` | Migration bridge for v1 users |
 | `tests/` | Core tests in `tests/core/`, browser end-to-end tests in `tests/*.browser.mjs`, the single entry point `tests/run.mjs` |

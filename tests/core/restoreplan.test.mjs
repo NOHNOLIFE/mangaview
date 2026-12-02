@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planRestore } from '../../src/shelf/restoreplan.mjs';
+import { planRestore } from '../../src/shelf/restoreplan.ts';
 
 const dir = { name: 'root' };
 const book = (title = 'Book') => ({ id: 'b', title, pages: [{ name: '1.jpg' }] });

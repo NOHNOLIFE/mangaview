@@ -1,4 +1,4 @@
-// 全屏缩略图的多选与编辑（reader/overview-pick.mjs、overview-pages.mjs、overview-sheet.mjs）：右键点选（Shift 选一段、折叠块点不中）、批量操作菜单、
+// 全屏缩略图的多选与编辑（reader/overview-pick.ts、overview-pages.ts、overview-sheet.ts）：右键点选（Shift 选一段、折叠块点不中）、批量操作菜单、
 // Esc 先取消点选、关闭即退出多选、搜索把页滤掉即取消点选；虚拟书格子上的「在原书中显示」、移到开头 / 末尾、移除（确认、书签随页）、
 // 编辑后按页名对应格子并留在原来的页上、拖动排序（插入位置、自动滚动、Esc 取消、有搜索时不可用）、失效的页（标题行说明与移除）、前置标记。
 // 独立临时配置 + OPFS 里生成的测试图与音频，不读取用户的任何数据。
@@ -30,7 +30,7 @@ await browserTest(
     }
     // 在页面里执行 code（可用 books、select、ctx、byTitle）。
     const vm = (code) =>
-      js(`(async()=>{const {books}=await import('./src/core/books.mjs');const {select}=await import('./src/reader/session.mjs');const ctx=window.mvCtx;
+      js(`(async()=>{const {books}=await import('./src/core/books.ts');const {select}=await import('./src/reader/session.ts');const ctx=window.mvCtx;
       const byTitle=(s)=>[...books.values()].find(b=>b.title===s);${code}})()`);
     const open = async () => {
       await js('mvCtx.overview.thumbs.open()');

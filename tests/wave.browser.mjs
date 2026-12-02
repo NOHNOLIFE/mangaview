@@ -1,4 +1,4 @@
-// 音柱的初始化（wave.mjs）：第一次播放时共用的 AudioContext 不在动画帧里同步创建，而是排到空闲时（每轮播放只排一次），
+// 音柱的初始化（wave.ts）：第一次播放时共用的 AudioContext 不在动画帧里同步创建，而是排到空闲时（每轮播放只排一次），
 // 在那之前音柱用随机波形照常跳动，创建之后接上真实音频；AudioContext 不接输出设备；再次播放不再排队、不再创建。
 // 独立临时配置 + OPFS 测试数据；音频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ await browserTest({ name: 'wave', media: true, autoplay: true, lang: 'en-US' }, 
     await mvMedia.write(dir,${N},mvMedia.wav({seconds:30,freq:330}));
     window.showDirectoryPicker=async()=>dir;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Wave'`), 'book opened');
-  // 记下：AudioContext 何时创建（在动画帧里 / 空闲回调里、当时音柱的方式、构造参数），wave.mjs 排了几次空闲回调；
+  // 记下：AudioContext 何时创建（在动画帧里 / 空闲回调里、当时音柱的方式、构造参数），wave.ts 排了几次空闲回调；
   // 它的空闲回调先压住 hold 毫秒，好看清创建之前的样子。
   await js(`(()=>{window.el=()=>reader.querySelector('.page[data-name=' + JSON.stringify(${N}) + '] audio');
     window.bars=()=>mvCtx.player.list().find(p=>p.page.name===${N})?.subs.querySelector('.mv-bars');

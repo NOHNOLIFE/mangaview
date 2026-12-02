@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepIn } from '../../src/core/sections.mjs';
+import { stepIn } from '../../src/core/sections.ts';
 
 test('没有当前曲目时的上一个 / 下一个媒体：按页序，两端相接；不在列表里时取页序上的前后', () => {
   const list = [1, 2, 4, 5];

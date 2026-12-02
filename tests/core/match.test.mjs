@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { grade, assign, coverName, hue, norm, mediaOverlap } from '../../src/core/match.mjs';
+import { grade, assign, coverName, hue, norm, mediaOverlap } from '../../src/core/match.ts';
 
 test('过期书匹配：同名同封面自动恢复，改名或换封面需确认，一个文件夹只配一本书', () => {
   const book = (title, hash, names = ['1.jpg', '2.jpg']) => ({

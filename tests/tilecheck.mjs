@@ -1,5 +1,5 @@
 // 图片化列表（格子）的通用断言：各列表的一致性测试（tests/tiles.<列表>.browser.mjs）与共用件自己的测试（tests/tiles.browser.mjs）都调它，
-// 数值与规则只写在这里与 core/tilespec.mjs，不在各列表的测试里再写一遍。
+// 数值与规则只写在这里与 core/tilespec.ts，不在各列表的测试里再写一遍。
 // 用法：const tc = await import('./tilecheck.mjs'); await tc.install(t);（t 是 tests/harness.mjs 的 openBrowser / browserTest 给的对象），
 //   然后 await tc.quadrants(t, '.cell', {...}) 等；tileSel 是格子根的 CSS 选择器（取第一个匹配的格子，或第 index 个）。
 // 断言一律读 getComputedStyle / getBoundingClientRect；只在测试页里读，不影响应用。

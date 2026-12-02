@@ -1,4 +1,4 @@
-// 视频的小图与封面（reader/thumbs.mjs 的 ctx.frames、shelf/covercache.mjs 的 sweepFrames）：
+// 视频的小图与封面（reader/thumbs.ts 的 ctx.frames、shelf/covercache.ts 的 sweepFrames）：
 // - 截帧分三档：播放器面板列表的详情框（指向的）正在播放也立即生成、作废的请求不做；缩略图栏（可见的）正在播放也生成、两张之间留间隔；
 //   看不见的含视频的书的封面（后台）只在没有媒体播放时生成；
 // - 当前曲目是视频时暂停、切换曲目时把当前画面存为该文件的小图（接近纯黑的不存、30 秒内不重复写），缩略图栏与详情框随之换上，书的封面不变；
@@ -18,7 +18,7 @@ await browserTest(
     await cdp('Page.reload');
     await wait(() => js('document.querySelector("#empty")?.hidden===false&&!!window.mvCtx'), 'the empty state');
     await js(`localStorage.setItem('mv2:deckPin',JSON.stringify('all'))`);
-    await js(`window.store=()=>import('./src/core/store.mjs');
+    await js(`window.store=()=>import('./src/core/store.ts');
       window.rec=k=>store().then(({thumbs})=>thumbs('get',k));
       window.book=t=>[...mvCtx.books.values()].find(b=>b.title===t);
       window.pg=(t,n)=>book(t).pages.find(p=>p.name===n);
@@ -30,8 +30,8 @@ await browserTest(
       window.cardImg=()=>document.querySelector('.fc:popover-open .fc-thumb > img.fc-frame');
       window.stripFrame=n=>document.querySelector('#preview .page[data-name="'+CSS.escape(n)+'"] .mv-tile>img.mv-frame');
       window.el=n=>mvCtx.player.list().find(p=>p.page.name===n)?.el??null;
-      window.openBook=async t=>{const s=await import('./src/reader/session.mjs');s.select(book(t));};
-      window.thumbUrl=k=>import('./src/reader/thumbs.mjs').then(m=>m.getThumb(k)).then(t=>t?.url??null);
+      window.openBook=async t=>{const s=await import('./src/reader/session.ts');s.select(book(t));};
+      window.thumbUrl=k=>import('./src/reader/thumbs.ts').then(m=>m.getThumb(k)).then(t=>t?.url??null);
       window.blackWebm=async seconds=>{const c=document.createElement('canvas');c.width=320;c.height=180;const g=c.getContext('2d'),stream=c.captureStream(24);
         const r=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'}),chunks=[];r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
         const draw=()=>{g.fillStyle='#000';g.fillRect(0,0,320,180);};draw();const timer=setInterval(draw,1000/24);r.start(100);await new Promise(x=>setTimeout(x,seconds*1000));

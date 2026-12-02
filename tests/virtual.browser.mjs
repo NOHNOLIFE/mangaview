@@ -27,7 +27,7 @@ try {
   await add('Src B');
   // 在页面里执行 code（可用 books、select、ctx、byTitle）。
   const vm = (code) =>
-    js(`(async()=>{const {books}=await import('./src/core/books.mjs');const {select}=await import('./src/reader/session.mjs');const ctx=window.mvCtx;
+    js(`(async()=>{const {books}=await import('./src/core/books.ts');const {select}=await import('./src/reader/session.ts');const ctx=window.mvCtx;
       const byTitle=(s)=>[...books.values()].find(b=>b.title===s);${code}})()`);
   const refs = (title) => vm(`return byTitle(${JSON.stringify(title)}).pages.map(p=>p.ref?.page)`);
 
@@ -66,7 +66,7 @@ try {
   // 缩略图的键与原页相同（同一张图只做一份小图）。
   assert.equal(
     await vm(
-      `const {pageKey}=await import('./src/reader/thumbs.mjs');const A=byTitle('Src A'),v=byTitle('Mix');return pageKey(v,v.pages[0])===pageKey(A,A.pages.find(p=>p.name==='p1.svg'))`,
+      `const {pageKey}=await import('./src/reader/thumbs.ts');const A=byTitle('Src A'),v=byTitle('Mix');return pageKey(v,v.pages[0])===pageKey(A,A.pages.find(p=>p.name==='p1.svg'))`,
     ),
     true,
     'A virtual page shares the original page thumbnail key',
@@ -91,14 +91,14 @@ try {
   await wait(
     async () =>
       (await js(
-        `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Mix').pages.map(p=>p.ref.page).join())`,
+        `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.title==='Mix').pages.map(p=>p.ref.page).join())`,
       )) === 'p9.wav,p1.svg,p0.svg',
     'The order is saved',
   );
 
   // ---- 删除原书（Src B）：确认框说明虚拟书里来自这本书的内容会一并移除；确认后引用页移除。
   await js(
-    `window.asked=[];window.mvDel=import('./src/core/books.mjs').then(({books})=>mvCtx.actions.remove([...books.values()].find(b=>b.title==='Src B')))`,
+    `window.asked=[];window.mvDel=import('./src/core/books.ts').then(({books})=>mvCtx.actions.remove([...books.values()].find(b=>b.title==='Src B')))`,
   );
   await wait(() => js('window.asked.length>0'));
   const asked = await js('window.asked[0]');
@@ -219,7 +219,7 @@ try {
     'the second window boots',
   );
   const count = () =>
-    js2(`import('./src/core/books.mjs').then(({books})=>[...books.values()].find(b=>b.title==='Empty')?.pages.length)`);
+    js2(`import('./src/core/books.ts').then(({books})=>[...books.values()].find(b=>b.title==='Empty')?.pages.length)`);
   assert.equal(await count(), 1);
   await vm(`const e=byTitle('Empty'),A=byTitle('Src A');ctx.virtual.append(e,[{book:A,page:A.pages[2]}]);return 1`);
   await wait(async () => (await count()) === 2, 'the other window sees the new page');

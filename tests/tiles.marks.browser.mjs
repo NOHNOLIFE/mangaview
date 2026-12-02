@@ -1,11 +1,11 @@
 // 书签格（图片化列表的格子，{HiBako_H}/pwa/docs/guide/tile-ui.md）在各书签列表里的一致性（端到端，独立临时配置 + OPFS 里现场生成的测试图、音频、视频，不读用户的书库或浏览器配置）：
 // 书架书签栏、书签面板（3 列）、全屏书架书签、设置封面、折叠块：槽位象限与不相交、节点预算、档位、名称条的主名规则（默认名不显示）、
 // hot / cur 环（同样式、不缩放、几何不变）、全屏书签的 cur（最近书签）、改名 / 删除按钮在 TR（图标悬停时才画）、异常（页不存在）、用户跳转时的闪一次、减少动态效果。
-// 数值与规则只写在 core/tilespec.mjs 与 tests/tilecheck.mjs，这里不再重复。
+// 数值与规则只写在 core/tilespec.ts 与 tests/tilecheck.mjs，这里不再重复。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 import * as tc from './tilecheck.mjs';
-import { BUDGET, tierOf } from '../src/core/tilespec.mjs';
+import { BUDGET, tierOf } from '../src/core/tilespec.ts';
 
 await browserTest({ name: 'tiles.marks', media: true, lang: 'en-US', size: '1100,900' }, async (t) => {
   const { js, wait, delay, shot, cdp, key } = t;
@@ -51,7 +51,7 @@ await browserTest({ name: 'tiles.marks', media: true, lang: 'en-US', size: '1100
     'the book',
   );
   // 书签：音频（没改名 / 改过名）、视频、图片（没改名 / 改过名）、页已不存在的一个（gone）；自定义封面用 i1。
-  await js(`import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='TilesMarks');b.bookmarks=[
+  await js(`import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='TilesMarks');b.bookmarks=[
     {id:'s1',page:${JSON.stringify(SONG)},t:2,created:2,name:'Bookmark1'},
     {id:'s2',page:${JSON.stringify(SONG)},t:5,created:2,name:'A rather long bookmark name here',named:true},
     {id:'c1',page:'clip.webm',t:1,created:2,name:'Bookmark1'},

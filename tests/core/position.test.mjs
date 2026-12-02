@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { upsertByPage } from '../../src/media/position.mjs';
+import { upsertByPage } from '../../src/media/position.ts';
 
 const names = new Set(['a', 'b', 'c']);
 

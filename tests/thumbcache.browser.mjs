@@ -1,5 +1,5 @@
-// 封面 / 书签缩略图的会话缓存（reader/thumbs.mjs 的 getThumb）：按字节 LRU 封顶，命中移到最近使用的一端，淘汰的对象 URL 延后释放；
-// 淘汰后回到早先的书，书架封面、音频的图（shelf/bookcover.mjs，地址不另缓存）、书签图照常显示（不会用到已释放的地址）。
+// 封面 / 书签缩略图的会话缓存（reader/thumbs.ts 的 getThumb）：按字节 LRU 封顶，命中移到最近使用的一端，淘汰的对象 URL 延后释放；
+// 淘汰后回到早先的书，书架封面、音频的图（shelf/bookcover.ts，地址不另缓存）、书签图照常显示（不会用到已释放的地址）。
 // 独立临时配置 + OPFS 里现场生成的测试图与音频，不读取用户数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -16,7 +16,7 @@ await browserTest({ name: 'thumbcache', media: true, lang: 'en-US' }, async ({ j
     () => js(`[...mvCtx.books.values()].filter(b=>b.fp?.thumb).length===3`),
     'three books with default covers',
   );
-  await js(`(async()=>{window.T=await import('./src/reader/thumbs.mjs');window.S=await import('./src/core/store.mjs');
+  await js(`(async()=>{window.T=await import('./src/reader/thumbs.ts');window.S=await import('./src/core/store.ts');
     const by=t=>[...mvCtx.books.values()].find(b=>b.title===t);window.A=by('A');window.B=by('B');window.D=by('D');
     window.ok=u=>fetch(u).then(r=>r.ok,()=>false);})()`);
   // 1. LRU：上限比三张封面的字节数少一点；命中的移到最近一端，再取第三张时淘汰最久没用的那张，总字节数不超过上限。

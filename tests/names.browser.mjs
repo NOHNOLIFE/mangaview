@@ -127,7 +127,7 @@ try {
   await js(
     `(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('M '+${JSON.stringify(LONG)});window.showDirectoryPicker=async()=>d;document.querySelector('#shelf [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addOne.click();})()`,
   );
-  const { clipEnd } = await import('../src/core/model.mjs');
+  const { clipEnd } = await import('../src/core/model.ts');
   await wait(() => js(`notice.textContent.includes(${JSON.stringify(clipEnd('M ' + LONG))})`));
   assert.ok(
     await js(

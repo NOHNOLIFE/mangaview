@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listOf, inList, stepBook, stepWhere, successor, around } from '../../src/core/reading.mjs';
+import { listOf, inList, stepBook, stepWhere, successor, around } from '../../src/core/reading.ts';
 
 const book = (n, place = 'shelf') => ({ n, place });
 const byN = (l) => l.sort((a, b) => a.n - b.n);

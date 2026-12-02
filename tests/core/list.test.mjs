@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isMedia, key, list, cached, pageMarks, sig, folds, crossFolds } from '../../src/marks/list.mjs';
+import { isMedia, key, list, cached, pageMarks, sig, folds, crossFolds } from '../../src/marks/list.ts';
 
 const pages = ['a', 'b', 'c', 'v'].map((name) => ({ name }));
 const book = (bookmarks) => ({ id: 'B', pages, bookmarks });

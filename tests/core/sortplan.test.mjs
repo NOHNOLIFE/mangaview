@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortPlan, applySort, missingTimes } from '../../src/core/sortplan.mjs';
-import { needsSort } from '../../src/core/model.mjs';
+import { sortPlan, applySort, missingTimes } from '../../src/core/sortplan.ts';
+import { needsSort } from '../../src/core/model.ts';
 
 const page = (name, lastModified) => ({ name, lastModified });
 const book = (extra = {}) => ({ pages: [page('b.jpg', 2), page('a.jpg', 1), page('c.jpg', 3)], ...extra });

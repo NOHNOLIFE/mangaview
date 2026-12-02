@@ -1,4 +1,4 @@
-// 书的评分（shelf/rating.mjs、criteria.mjs）与评分筛选：卡片上的「评分」按钮弹出一串五角星（半星、悬停预览、点击保存、键盘、清除、Esc），
+// 书的评分（shelf/rating.ts、criteria.ts）与评分筛选：卡片上的「评分」按钮弹出一串五角星（半星、悬停预览、点击保存、键盘、清除、Esc），
 // 评分保存进书目、封面上的评分角标（左下角，紧挨在书签数角标右侧、没有书签时在它的位置，不与其他角标重叠，按分数配色），筛选面板的评分条件（摘要、计数、持久化），
 // 数字输入框前的图标与说明、宽度，窄窗口不溢出；数字键长按评分（书架里的选中卡片、阅读时的当前书）；过期且没有封面图的书显示文字封面。
 // 独立临时配置 + OPFS 测试数据，不读取用户的书库或浏览器配置。
@@ -18,7 +18,7 @@ await browserTest(
     await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('zz');
     window.showDirectoryPicker=async()=>d;document.querySelector('[data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-    const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
+    const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
     const rec = async (n) => (await records()).find((b) => b.title === n);
     await wait(async () => (await records()).length === 4, '4 books');
     await wait(() => js(`bookTitle.textContent!=='MangaView'`), 'a current book');
@@ -85,9 +85,9 @@ await browserTest(
     await wait(async () => !(await open()), 'closed after a click');
     await wait(async () => (await rec('A'))?.rating === 7.5, 'saved 7.5');
     await wait(async () => (await flag('A')) === '7.5', 'flag 7.5');
-    // 角标里的星按分数配色（与 criteria.mjs 的 rateColor 同一个颜色）。
+    // 角标里的星按分数配色（与 criteria.ts 的 rateColor 同一个颜色）。
     assert.equal(
-      await js(`import('./src/shelf/criteria.mjs').then(({rateColor})=>{const s=document.createElement('span');s.style.color=rateColor(7.5);document.body.append(s);
+      await js(`import('./src/shelf/criteria.ts').then(({rateColor})=>{const s=document.createElement('span');s.style.color=rateColor(7.5);document.body.append(s);
       const c=getComputedStyle(s).color;s.remove();return c===getComputedStyle(${card('A')}.querySelector('.t-bl>.t-min-l .i')).color;})`),
       true,
     );
@@ -311,7 +311,7 @@ await browserTest(
     // 7. 过期且没有封面图的书：文字封面（作品名），不留空白。
     const xid = (await rec('X')).id;
     await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('zz');await d.removeEntry('X',{recursive:true});
-    const {thumbs}=await import('./src/core/store.mjs');await thumbs('delete','${xid}:cover');})()`);
+    const {thumbs}=await import('./src/core/store.ts');await thumbs('delete','${xid}:cover');})()`);
     await cdp('Page.reload');
     await wait(
       () => js('document.readyState==="complete"&&!!window.mvCtx&&bookTitle.textContent!=="MangaView"'),

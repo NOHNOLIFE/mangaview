@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linksOf, joinName, nextSpan, cutBack, UP, DOWN } from '../../src/core/mergerules.mjs';
+import { linksOf, joinName, nextSpan, cutBack, UP, DOWN } from '../../src/core/mergerules.ts';
 
 const seg = (...s) => ({ spans: s.map(([index, a, b]) => ({ index, a, b })) });
 

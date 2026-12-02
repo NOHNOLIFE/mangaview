@@ -44,7 +44,7 @@ try {
     window.dirOf=async path=>{let d=await navigator.storage.getDirectory();for(const part of path.split('/'))d=await d.getDirectoryHandle(part);return d;};
     window.fh=async path=>{const parts=path.split('/'),name=parts.pop();return (await dirOf(parts.join('/'))).getFileHandle(name);};
     window.rm=async path=>{const parts=path.split('/'),name=parts.pop();const d=parts.length?await dirOf(parts.join('/')):await navigator.storage.getDirectory();await d.removeEntry(name,{recursive:true});};
-    window.records=()=>import('./src/core/store.mjs').then(({library})=>library('getAll'));
+    window.records=()=>import('./src/core/store.ts').then(({library})=>library('getAll'));
     window.byTitle=async t=>(await records()).find(b=>b.title===t);
     window.loose=async()=>(await records()).find(b=>!b.sources?.length);
     window.opened=()=>new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});
@@ -374,7 +374,7 @@ try {
   await click(`${card('A')}.querySelector('.more')`);
   await wait(() => js(`cardMenu.matches(':popover-open')`));
   await js(`${card('A')}.querySelector('.more').__keep=1;cardMenu.firstChild.__keep=1`);
-  await js(`import('./src/core/books.mjs').then(({books})=>{[...books.values()].find(b=>b.title==='A').rating=7.5;})`);
+  await js(`import('./src/core/books.ts').then(({books})=>{[...books.values()].find(b=>b.title==='A').rating=7.5;})`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 880, height: 900, deviceScaleFactor: 1, mobile: false });
   await wait(() => js(`!!${card('A')}.querySelector('.t-bl .t-chip')`)); // 评分角标出现：卡片内容更新了
   assert.equal(

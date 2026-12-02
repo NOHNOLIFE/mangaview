@@ -36,8 +36,8 @@ try {
   await js(helpers);
 
   const record = () =>
-    js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Media'))`);
-  const thumbKeys = () => js(`import('./src/core/store.mjs').then(({thumbs})=>thumbs('getAllKeys'))`);
+    js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.title==='Media'))`);
+  const thumbKeys = () => js(`import('./src/core/store.ts').then(({thumbs})=>thumbs('getAllKeys'))`);
   const text = () => js(`document.getElementById('notice').textContent`);
   const said = async (msg) => {
     let seen = '';
@@ -102,7 +102,7 @@ try {
   const anyPlaying = () => js(`[...reader.querySelectorAll('video,audio')].some(e=>!e.paused)`);
   const centred = (name) =>
     js(
-      // 居中，或已到书首 / 书尾无法再居中（影音模式下图片被折叠，内容变短，见 reader/fold.mjs）。
+      // 居中，或已到书首 / 书尾无法再居中（影音模式下图片被折叠，内容变短，见 reader/fold.ts）。
       `(()=>{const n=node(${JSON.stringify(name)}),d=n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2;return Math.abs(d)<2||(d<0&&reader.scrollTop<1)||(d>0&&reader.scrollTop>=reader.scrollHeight-reader.clientHeight-1);})()`,
     );
   const SETTER = { playMode: 'setMode', loopMode: 'setLoop' };
@@ -161,7 +161,7 @@ try {
   assert.ok(pos >= 7 && pos < 8, 'Saved on pause: ' + pos);
   // 另放一个没有缩略图的视频书签（测试懒生成），重新载入。
   await js(
-    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Media');b.bookmarks.push({id:'lazy',page:'04 clip.webm',t:.8,created:1,name:'Bookmark1'});await library('put',b);})`,
+    `import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Media');b.bookmarks.push({id:'lazy',page:'04 clip.webm',t:.8,created:1,name:'Bookmark1'});await library('put',b);})`,
   );
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='Media'`), 'reloaded');
@@ -218,7 +218,7 @@ try {
   const th = await wait(
     () =>
       js(
-        `import('./src/core/store.mjs').then(({thumbs})=>thumbs('get','${rec.id}:bm:${vid.id}')).then(r=>r&&[r.w,r.h,r.blob.type])`,
+        `import('./src/core/store.ts').then(({thumbs})=>thumbs('get','${rec.id}:bm:${vid.id}')).then(r=>r&&[r.w,r.h,r.blob.type])`,
       ),
     'video bookmark thumbnail',
   );
@@ -398,9 +398,9 @@ try {
     window.showDirectoryPicker=async()=>dir;document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Broken'`), 'Broken imported');
   const broken = () =>
-    js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Broken'))`);
+    js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.title==='Broken'))`);
   await js(
-    `import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Broken');b.bookmarks=[{id:'bad',page:'02 bad.mp4',t:.5,created:1}];await library('put',b);})`,
+    `import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Broken');b.bookmarks=[{id:'bad',page:'02 bad.mp4',t:.5,created:1}];await library('put',b);})`,
   );
   const grabs = () => js('srcLog.filter(x=>x==null).length'); // 正文以外给视频挂源（截帧）的次数；该视频不在视窗里，正文的播放器不碰它
   const panelOpen = async () => {

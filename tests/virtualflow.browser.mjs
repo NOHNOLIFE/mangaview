@@ -32,7 +32,7 @@ await browserTest(
     }
     // 在页面里执行 code（可用 books、select、ctx、byTitle、byId）。
     const vm = (code) =>
-      js(`(async()=>{const {books}=await import('./src/core/books.mjs');const {select}=await import('./src/reader/session.mjs');const ctx=window.mvCtx;
+      js(`(async()=>{const {books}=await import('./src/core/books.ts');const {select}=await import('./src/reader/session.ts');const ctx=window.mvCtx;
       const byTitle=(s)=>[...books.values()].find(b=>b.title===s),byId=(id)=>books.get(id);${code}})()`);
     const goBook = async (title) => {
       await vm(`select(byTitle(${JSON.stringify(title)}));return 1`);
@@ -354,7 +354,7 @@ await browserTest(
     );
     await showBar();
     await tap('#filebar .fb-play');
-    // 播完后正文跟到下一项（原曲目在眼前，follow.mjs），这一页随即滚出视窗、「播完」标记被清掉：经记下的播放器 dP 看它停下、曲目换走。
+    // 播完后正文跟到下一项（原曲目在眼前，follow.ts），这一页随即滚出视窗、「播完」标记被清掉：经记下的播放器 dP 看它停下、曲目换走。
     await wait(
       () => js(`dP.el.paused&&mvCtx.media.queue.track()?.page.name!==${JSON.stringify(z1)}`),
       'played to the end of the range and moved on',

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { translate } from '../../src/core/lang.mjs';
-import { KEYS, ZONES, ROWS, MOUSE, MORE, CATS, twins, pieces, plain } from '../../src/panels/help.mjs';
+import { translate } from '../../src/core/lang.ts';
+import { KEYS, ZONES, ROWS, MOUSE, MORE, CATS, twins, pieces, plain } from '../../src/panels/help.ts';
 
 test('键鼠操作图示：功能键都在显示的键盘局部内，文案四语齐全；长按 / Shift 的标记与说明一致；Delete 是删除这本书的记录（不删原文件）', () => {
   const shown = new Set();

@@ -58,7 +58,7 @@ try {
   await wait(() => js("bookTitle.textContent==='Cards'"), 'book opened');
   // 书签直接写进记录后重新载入：03 song.wav 上两个书签（2 秒、5 秒），01.svg 上一个书签，03 上次播到 4 秒。
   await js(
-    "import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Cards');" +
+    "import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Cards');" +
       "b.bookmarks=[{id:'i3',page:'01.svg',f:.5,created:1},{id:'a1',page:'03 song.wav',t:2,created:2,name:'song-A'},{id:'b2',page:'03 song.wav',t:5,created:3,name:'song-B'}];" +
       "b.mediaPos=[{page:'03 song.wav',t:4}];await library('put',b);})",
   );
@@ -137,7 +137,7 @@ try {
   assert.equal(await js("!!preview.querySelector('.viewport-marker')"), false, 'No viewport area in the strip');
   // 缩略图栏只为可见范围建格子：逐个滚到那一格再量（格子按 106px 宽排，一屏只放得下三四格）。
   const ratios = await js(
-    "(async()=>{const [m,s]=await Promise.all([import('./src/core/model.mjs'),import('./src/reader/session.mjs')]);const r=m.cellRatio(s.current.pages),media=[];" +
+    "(async()=>{const [m,s]=await Promise.all([import('./src/core/model.ts'),import('./src/reader/session.ts')]);const r=m.cellRatio(s.current.pages),media=[];" +
       "for(const n of ['02 clip.webm','03 song.wav','05 tail.wav']){preview.dispatchEvent(new WheelEvent('wheel'));preview.scrollTop=s.view.panes[1].starts[s.current.pages.findIndex(p=>p.name===n)];" +
       'for(let k=0;k<30&&!rail(n);k++)await new Promise(f=>requestAnimationFrame(f));const e=rail(n);media.push(!!e&&Math.abs(e.offsetHeight-e.offsetWidth*r)<1.5);}' +
       "preview.scrollTop=0;for(let k=0;k<60&&!(rail('01.svg')&&rail('03 song.wav'));k++)await new Promise(f=>requestAnimationFrame(f));return {r,media};})()",
@@ -230,7 +230,7 @@ try {
   await wait(() => js('!card()'), 'gone when the pointer leaves');
   // 05 tail.wav 在缩略图栏的下方（格子按 106px 宽排）：先把缩略图栏滚到它的下沿贴着栏底。
   await js(
-    "import('./src/reader/session.mjs').then(s=>{preview.dispatchEvent(new WheelEvent('wheel'));const st=s.view.panes[1].starts,i=s.current.pages.findIndex(p=>p.name==='05 tail.wav');preview.scrollTop=st[i+1]-preview.clientHeight;})",
+    "import('./src/reader/session.ts').then(s=>{preview.dispatchEvent(new WheelEvent('wheel'));const st=s.view.panes[1].starts,i=s.current.pages.findIndex(p=>p.name==='05 tail.wav');preview.scrollTop=st[i+1]-preview.clientHeight;})",
   );
   await wait(() => js("!!rail('05 tail.wav')"), 'the tail tile');
   await delay(200);

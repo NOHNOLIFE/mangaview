@@ -1,4 +1,4 @@
-// 跟随（src/media/follow.mjs、src/ui/names.mjs locateName）：播放列表换曲目时，原曲目正在眼前（阅读焦点或中线在视窗内、没有被折叠）且正文没有在滚动，
+// 跟随（src/media/follow.ts、src/ui/names.ts locateName）：播放列表换曲目时，原曲目正在眼前（阅读焦点或中线在视窗内、没有被折叠）且正文没有在滚动，
 // 正文就滑到新曲目并居中、落焦（必要时切书）；正在滚动的不跟、也不补跟，没有停稳的等待；连续切换一路跟着（跟随自己的滑动不算动）；自动滚动运行中不跟随；
 // 播放器模式里不动正文，进入时在眼前的、退出时落到当前曲目，否则回到进入前的位置；文件名按钮与播放列表项的「定位」定位一次（播放器模式里先退出）。
 // 没有开关、没有偏好。
@@ -35,7 +35,7 @@ try {
     window.node=name=>reader.querySelector('.page[data-name="'+CSS.escape(name)+'"]');
     window.track=()=>mvCtx.media.queue.track()?.page.name??null;
     window.itemOf=(title,name)=>mvCtx.media.queue.items().find(x=>x.book.title===title&&x.page.name===name);
-    window.open=async t=>{const s=await import('./src/reader/session.mjs'),{books}=await import('./src/core/books.mjs');s.select([...books.values()].find(b=>b.title===t));};
+    window.open=async t=>{const s=await import('./src/reader/session.ts'),{books}=await import('./src/core/books.ts');s.select([...books.values()].find(b=>b.title===t));};
     window.toPage=async name=>{let from=0;for(let i=0;i<300;i++){const n=node(name);if(!n){reader.scrollTop=from;from+=300;await frame();continue;}
       const want=n.offsetTop+n.offsetHeight/2-reader.clientHeight/2;if(Math.abs(reader.scrollTop-Math.max(0,Math.min(want,reader.scrollHeight-reader.clientHeight)))<1&&i>2){await frame();if(Math.abs(n.offsetTop+n.offsetHeight/2-reader.clientHeight/2-want)<1)return true;}
       reader.scrollTop=want;await frame();}return false;};
@@ -52,7 +52,7 @@ try {
   // ---- 没有开关、没有偏好。
   assert.deepEqual(
     await js(
-      `import('./src/core/prefs.mjs').then(m=>[m.runtime.has('follow'),Object.keys(mvCtx.media.follow).sort().join()])`,
+      `import('./src/core/prefs.ts').then(m=>[m.runtime.has('follow'),Object.keys(mvCtx.media.follow).sort().join()])`,
     ),
     [false, 'bind,locate'],
     'No switch and no setting',
@@ -177,7 +177,7 @@ try {
   assert.ok(await js(`toPage('04 clip.webm')`));
   await still();
   await js(
-    `import('./src/core/books.mjs').then(({books})=>mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Beta')))`,
+    `import('./src/core/books.ts').then(({books})=>mvCtx.media.queue.addBook([...books.values()].find(b=>b.title==='Beta')))`,
   );
   await wait(() => js(`!!itemOf('Beta','02 tune.wav')`), 'Beta is in the list');
   await js(`mvCtx.media.queue.play(itemOf('Beta','02 tune.wav'))`);
@@ -224,7 +224,7 @@ try {
   await wait(() => centred('04 clip.webm'), 'and locates the track');
   await js(`mvCtx.deck.enter()`);
   await wait(() => js('mvCtx.deck.on'), 'player mode once more');
-  await js(`mvCtx.media.follow.locate(itemOf('Alpha','05 b.wav'))`); // 列表项的「定位」调用的就是它（decklist.mjs）
+  await js(`mvCtx.media.follow.locate(itemOf('Alpha','05 b.wav'))`); // 列表项的「定位」调用的就是它（decklist.ts）
   await wait(() => js('!mvCtx.deck.on'), 'locating an item leaves player mode');
   await wait(() => centred('05 b.wav'), 'and locates that item');
   assert.equal(await js('track()'), '04 clip.webm', 'Locating does not change the track');

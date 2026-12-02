@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withTimeout, idle } from '../../src/core/async.mjs';
+import { withTimeout, idle } from '../../src/core/async.ts';
 
 test('withTimeout 在时限内返回结果，超时以 TimeoutError 拒绝，原操作的失败原样抛出', async () => {
   assert.equal(await withTimeout(Promise.resolve(7), 50), 7);

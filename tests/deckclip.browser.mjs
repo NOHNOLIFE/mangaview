@@ -1,4 +1,4 @@
-// 播放列表里媒体页的时间范围（页记录上的 a / b，media/queue.mjs、media/sections.mjs、core/playlist.mjs rangeText、media/decklist.mjs）：
+// 播放列表里媒体页的时间范围（页记录上的 a / b，media/queue.ts、media/sections.ts、core/playlist.ts rangeText、media/decklist.ts）：
 // 带范围的项在文件名后显示范围（「0:10–0:12」）；播放列表没有折叠行；新成为当前曲目的从范围起点开始（不读范围外的播放位置记忆），
 // 播到范围的终点即播完并接续（单文件循环则从范围起点重来），上一个 / 下一个照常按列表顺序。
 // 独立临时配置 + OPFS 里现场生成的音频，不读用户的书库或浏览器配置。

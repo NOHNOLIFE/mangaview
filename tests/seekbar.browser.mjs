@@ -1,4 +1,4 @@
-// 进度条组件（media/trackbar.mjs）与悬停预览（media/peek.mjs）：文件栏与播放器的标题行 + 播放行是同一个组件（两个书签按钮开头），
+// 进度条组件（media/trackbar.ts）与悬停预览（media/peek.ts）：文件栏与播放器的标题行 + 播放行是同一个组件（两个书签按钮开头），
 // 悬停预览（视频的画面 + 时间，指向书签标记时让位给标记的提示，离开即释放隐藏的 <video>；音频的图 + 字幕 + 时间），
 // 合并进度条的时间轴（用一个替身 ctx.media.merge：时间为轴上的位置 / 轴总长，不同文件之间的分隔，标记按轴上的位置，
 // 点到别的文件交给 merge.seek，同一文件里照常定位，播放器同样）。
@@ -20,7 +20,7 @@ await browserTest(
     await wait(() => js(`!!document.querySelector('#reader .page[data-name="01 one.webm"]')`), 'book opened');
     await js(`window.P=n=>mvCtx.player.list().find(p=>p.page.name===n);
       window.node=n=>reader.querySelector('.page[data-name="'+CSS.escape(n)+'"]');
-      window.peek=()=>import('./src/media/peek.mjs').then(m=>m.peekState());
+      window.peek=()=>import('./src/media/peek.ts').then(m=>m.peekState());
       window.pop=()=>{const e=document.querySelector('.mv-peek');return e&&e.matches(':popover-open')?{time:e.querySelector('.mv-peek-time').textContent,pic:!e.querySelector('.mv-peek-pic').hidden,art:!e.querySelector('.mv-peek-art').hidden&&!!e.querySelector('.mv-peek-art .mv-art'),sub:e.querySelector('.mv-peek-sub').hidden?null:e.querySelector('.mv-peek-sub').textContent,kind:e.dataset.kind}:null;};
       window.at=(sel,f)=>{const r=document.querySelector(sel).getBoundingClientRect();return [r.left+r.width*f,r.top+r.height/2];};`);
     // 当前曲目：01 one（暂停），总控栏用 T 打开（不随指针收起）。

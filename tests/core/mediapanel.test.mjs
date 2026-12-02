@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { panelBox, headIcon, disabledOf, RATE_PRESETS, PANEL_W, PANEL_H, MIN_W } from '../../src/core/mediapanel.mjs';
+import { panelBox, headIcon, disabledOf, RATE_PRESETS, PANEL_W, PANEL_H, MIN_W } from '../../src/core/mediapanel.ts';
 
 test('面板的尺寸：320 × 124，紧凑', () => {
   assert.equal(PANEL_W, 320);

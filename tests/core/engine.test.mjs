@@ -31,7 +31,7 @@ import {
   pageInterval,
   pagePlan,
   pageAfter,
-} from '../../src/core/engine.mjs';
+} from '../../src/core/engine.ts';
 
 test('scroll speed: 1.0× scrolls 10% of the view per second, by real frame time', () => {
   assert.equal(BASE, 0.1);

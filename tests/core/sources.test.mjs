@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortedPages, fileOf, shownName } from '../../src/core/model.mjs';
-import { skipped, handleGroups, fileGroups, scan, listDir, looseImages, looseFiles } from '../../src/core/scan.mjs';
-import { reconnect, applyNames } from '../../src/core/rebind.mjs';
+import { sortedPages, fileOf, shownName } from '../../src/core/model.ts';
+import { skipped, handleGroups, fileGroups, scan, listDir, looseImages, looseFiles } from '../../src/core/scan.ts';
+import { reconnect, applyNames } from '../../src/core/rebind.ts';
 import {
   source,
   readMissingTimes,
@@ -13,8 +13,8 @@ import {
   allPages,
   dirOf,
   isLive,
-} from '../../src/core/sources.mjs';
-import { addLoose, mediaSizes } from '../../src/core/loose.mjs';
+} from '../../src/core/sources.ts';
+import { addLoose, mediaSizes } from '../../src/core/loose.ts';
 
 test('时间元数据按需读取并复用，失败的文件不丢失，过期请求不写回', async () => {
   let reads = 0;
@@ -444,9 +444,9 @@ test('导入只看扩展名：视频、音频与图片一样成书，只有媒�
 });
 
 test('虚拟书的页取文件时转到原书的原页，引用失效找不到文件', async () => {
-  const { bind } = await import('../../src/core/virtual.mjs');
-  const { isLoose } = await import('../../src/core/sources.mjs');
-  const { live } = await import('../../src/core/live.mjs');
+  const { bind } = await import('../../src/core/virtual.ts');
+  const { isLoose } = await import('../../src/core/sources.ts');
+  const { live } = await import('../../src/core/live.ts');
   const [orig] = fileGroups([new File(['abc'], '1.png', { lastModified: 5 })]);
   const books = new Map([[orig.id ?? 'A', orig]]);
   orig.id = 'A';

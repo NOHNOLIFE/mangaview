@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { volumeKey } from '../../src/core/mediakeys.mjs';
+import { volumeKey } from '../../src/core/mediakeys.ts';
 
 test("音量 / 切换键：Q、; 为 -1，E、' 为 +1，带 Shift 时按 code 认（; 变成 :，' 变成 \"），别的键为 0", () => {
   assert.equal(volumeKey({ key: 'q', code: 'KeyQ' }), -1);

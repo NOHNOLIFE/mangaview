@@ -40,7 +40,7 @@ await browserTest(
       'the book',
     );
     // 书签：两个音频书签（一个名称很长）、一个视频书签、一个没改名和一个改过名的图片书签。
-    await js(`import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Tiles');b.bookmarks=[
+    await js(`import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Tiles');b.bookmarks=[
       {id:'s1',page:${JSON.stringify(SONG)},t:2,created:2,name:'Bookmark1'},
       {id:'s2',page:${JSON.stringify(SONG)},t:5,created:2,name:'A rather long bookmark name here',named:true},
       {id:'c1',page:'clip.webm',t:1,created:2,name:'Bookmark1'},
@@ -246,7 +246,7 @@ await browserTest(
     await wait(() => js('!document.querySelector("#overview").open'), 'closed');
     // 比例的规则：没有封面时是占位图的正方形；有封面时是封面图的比例（限制在 0.4 ~ 2.5）。
     assert.deepEqual(
-      await js(`import('./src/media/art.mjs').then(async m=>{const u=(w,h)=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"/>');
+      await js(`import('./src/media/art.ts').then(async m=>{const u=(w,h)=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"/>');
         return [m.ART_RATIO,await m.artRatio({bookCover:async()=>null},{id:'none'}),m.knownRatio({id:'none'}),await m.artRatio({bookCover:async()=>u(400,100)},{id:'wide'}),
           await m.artRatio({bookCover:async()=>u(100,300)},{id:'tall'}),await m.artRatio({},{id:'bare'})];})`),
       [1, 1, 1, 0.4, 2.5, 1],

@@ -1,4 +1,4 @@
-// 专注模式：常驻的书架书签栏没有悬停、没有键盘焦点时隐藏内容；键盘焦点进入栏内时显示（focus.mjs 标的 .kb），焦点离开后再隐藏。
+// 专注模式：常驻的书架书签栏没有悬停、没有键盘焦点时隐藏内容；键盘焦点进入栏内时显示（focus.ts 标的 .kb），焦点离开后再隐藏。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 

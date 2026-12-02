@@ -1,0 +1,206 @@
+// @ts-nocheck
+// 启动装配：建立 ctx（各模块共用的上下文），按顺序安装各模块，载入书目并打开上次读的书。
+// 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
+import { natural } from './core/model.ts';
+import { thumbs } from './core/store.ts';
+import { source } from './core/sources.ts';
+import { t, fmt, title, lang } from './core/locale.ts';
+import { listeners, emit } from './core/events.ts';
+import { expired, probeAll } from './core/status.ts';
+import { prefs, prefix, get, put } from './core/prefs.ts';
+import { books, persist, load } from './core/books.ts';
+import { main, shelf, make, icon, iconButton, safe, sayKey, fade, showing, settled, holdRing } from './ui/dom.ts';
+import { confirm } from './ui/confirm.ts';
+import { installIcons } from './ui/icons.ts';
+import { getThumb, saveThumb, makeThumb } from './reader/thumbs.ts';
+import { installFrames } from './reader/frames.ts';
+import { current, view, createView, select, step, readingList, flush } from './reader/session.ts';
+import { localize, accessState, markProbed } from './reader/shell.ts';
+import { actions } from './reader/actions.ts';
+import { bindBar } from './reader/toolbar.ts';
+import { refreshAll } from './shelf/refresh.ts';
+import { install as prefsSync } from './core/prefs.ts';
+import { install as bookStore } from './core/books.ts';
+import { install as session } from './reader/session.ts';
+import { install as bookEvents } from './reader/bookevents.ts';
+import { install as zones } from './reader/zones.ts';
+import { install as readerShell } from './reader/shell.ts';
+import { install as pageSort } from './reader/sort.ts';
+import { install as sidePanel } from './reader/panel.ts';
+import { install as importer } from './shelf/import.ts';
+import { install as filePick } from './shelf/pick.ts';
+import { install as dropImport } from './shelf/drop.ts';
+import { install as folderRefresh } from './shelf/refresh.ts';
+import { install as bookRemove } from './shelf/remove.ts';
+import { install as virtualBooks } from './shelf/virtual.ts';
+import { install as actionTable } from './reader/actions.ts';
+import { install as dragScroll } from './ui/dragscroll.ts';
+import { install as readerNav } from './reader/nav.ts';
+import { install as keyInput } from './reader/keys.ts';
+import { install as windows } from './core/windows.ts';
+import { install as shelfUI } from './shelf/shelf.ts';
+import { install as settingsPanel } from './panels/settings.ts';
+import { install as backup } from './panels/backup.ts';
+import { install as fileCard } from './media/filecard.ts';
+import { install as bookPeek } from './shelf/bookpeek.ts';
+import { install as bookmarks } from './marks/bookmarks.ts';
+import { install as markRange } from './marks/range.ts';
+import { install as addTo } from './marks/addto.ts';
+import { install as focusMode } from './reader/focus.ts';
+import { install as overview } from './reader/overview.ts';
+import { install as helpPanel } from './panels/help.ts';
+import { install as coverPicker } from './shelf/cover.ts';
+import { install as toolPanel } from './reader/toolbar.ts';
+import { install as transport } from './reader/transport.ts';
+import { install as appUpdate } from './reader/update.ts';
+import { install as runEngine } from './reader/engine.ts';
+import { install as singleFile } from './reader/single.ts';
+import { install as controlBar } from './reader/controlbar.ts';
+import { install as mediaPlayer } from './media/media.ts';
+import { install as fileBar } from './reader/filebar.ts';
+import { install as playerMode } from './media/deck.ts';
+import { install as pbfImport } from './marks/pbf.ts';
+import { install as navHistory } from './reader/navhistory.ts';
+
+localize();
+installIcons();
+const ring = holdRing();
+createView();
+// 功能模块共用的上下文。成员按归属分组；名称和含义是模块间的约定，不随文件调整而改。
+const ctx = {
+  // ---- 书目与当前书（core/books.ts、reader/session.ts）
+  books,
+  get current() {
+    return current;
+  },
+  select,
+  step,
+  readingList,
+  persist,
+  flush,
+  // ---- 正文与阅读区外壳（reader/）
+  view,
+  main,
+  shelf,
+  source,
+  actions,
+  // ---- 书的状态（core/status.ts）
+  expired,
+  // ---- 文案与界面小工具（core/locale.ts、reader/shell.ts、ui/dom.ts）
+  get lang() {
+    return lang;
+  },
+  t,
+  fmt,
+  title,
+  sayKey, // 提示条（ui/dom.ts）：只给 core/ 用，别的模块直接 import say / sayKey
+  make,
+  icon,
+  iconButton,
+  safe,
+  confirm, // ui/confirm.ts：自绘确认框，不用浏览器原生的 confirm
+  ring,
+  fade,
+  showing,
+  settled,
+  // ---- 偏好（core/prefs.ts）
+  get,
+  put,
+  prefs,
+  // ---- 存储与缩略图（core/store.ts、reader/thumbs.ts、frames.ts）
+  thumbs,
+  getThumb,
+  saveThumb,
+  makeThumb,
+  // ---- 登记点。keys：{down(e)→true 表示已处理, up(e), blur()}；settings：设置面板条目，见下方 settings 描述；on / emit：模块间的事件
+  keys: [],
+  settings: [],
+  on(type, fn) {
+    (listeners[type] ??= []).push(fn);
+  },
+  emit,
+  // ---- 由后装的模块提供：这里先放默认值，安装后被覆盖
+  orderBooks: (list) => list.sort((a, b) => natural(title(a), title(b))), // 书架页（shelf/sort.ts）：按书的位次排成显示顺序
+  matchFilter: () => true, // 书架页（shelf/）：是否符合书架页的筛选条件
+  drawShelf() {}, // 书架页（shelf/）：重绘书架页
+  redrawShelf() {
+    ctx.drawShelf(); // 书架没打开时 draw 什么也不做
+  },
+};
+// 其余成员由各模块安装时添加：
+// - windows.ts：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
+// - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.ts：pickCover；shelf/virtual.ts：virtual（虚拟书）
+// - bookmarks.ts：marks、shelfmarks；overview.ts：overview；frames.ts：frames；pbf.ts：pbf
+// - transport.ts：transport（总控的状态与驱动器）；single.ts：single（单文件模式）；controlbar.ts：controlBar
+// - media.ts：media、player、mediaTile、pageHold；filecard.ts：fileCard（文件详情框）；shelf/bookpeek.ts：bookPeek（书详情框）；deck.ts：deck（播放器模式）
+// - reader/navhistory.ts：nav（后退 / 前进）；shelf.ts：shelfGo（切到书架页签）
+// - 本文件启动流程：started（启动完成）
+prefsSync(ctx);
+readerShell(ctx);
+pageSort();
+bookStore(ctx);
+session(ctx);
+bookEvents(ctx); // 须在其余模块之前：书目事件先到阅读区
+zones(ctx);
+sidePanel(ctx);
+importer(ctx);
+filePick();
+dropImport();
+folderRefresh(ctx);
+bookRemove(ctx);
+virtualBooks(ctx);
+actionTable(ctx);
+bindBar();
+dragScroll();
+readerNav(ctx);
+keyInput(ctx);
+// 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}，各模块在 install 里登记到 ctx.settings；
+// 开关用 panels/settings.ts 的 toggle 登记（偏好与条目一处完成）。
+await load();
+// 功能模块：各自导出 install(ctx)，按依赖顺序安装。
+windows(ctx);
+shelfUI(ctx);
+settingsPanel(ctx);
+backup(ctx);
+fileCard(ctx);
+bookPeek(ctx);
+bookmarks(ctx);
+markRange(ctx);
+addTo(ctx);
+focusMode(ctx);
+overview(ctx);
+helpPanel(ctx);
+coverPicker(ctx);
+toolPanel(ctx);
+transport(ctx);
+runEngine(ctx);
+singleFile(ctx);
+controlBar(ctx);
+mediaPlayer(ctx);
+fileBar(ctx);
+playerMode(ctx);
+installFrames(ctx);
+pbfImport(ctx);
+navHistory(ctx);
+if (globalThis.__mvTest) globalThis.mvCtx = ctx; // 测试钩子：测试页先设 __mvTest（tests/media-fixtures.mjs 的 CTX_HOOK），装配完成后把 ctx 交给它
+
+await probeAll([...books.values()]);
+markProbed();
+ctx.virtual.settle(); // 引用失效的页（原书过期、找不到）移出页表，须在句柄探测之后、打开书之前
+select(books.get(get('last')) || books.values().next().value);
+accessState(true);
+(listeners.books ??= []).push(() => accessState(false));
+ctx.started = true;
+if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
+// 从旧版 v1（dist/）迁移过来时提示安装新版。
+try {
+  if (sessionStorage.getItem(prefix + 'reset')) {
+    sessionStorage.removeItem(prefix + 'reset');
+    sayKey('resetDone');
+  }
+} catch {} // 还原默认设置后的重新载入
+if (new URLSearchParams(location.search).get('from') === 'v1') {
+  history.replaceState(null, '', location.pathname);
+  sayKey('upgraded', 10000);
+}
+appUpdate(ctx);

@@ -1,8 +1,8 @@
-// 图标登记：src/ui/icons.mjs 是唯一的表；用到的图标都已登记，登记的图标都有人用（index.html、src/ 里的字符串字面量）。
+// 图标登记：src/ui/icons.ts 是唯一的表；用到的图标都已登记，登记的图标都有人用（index.html、src/ 里的字符串字面量）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { ICONS } from '../../src/ui/icons.mjs';
+import { ICONS } from '../../src/ui/icons.ts';
 
 const root = new URL('../../', import.meta.url);
 async function walk(dir) {
@@ -13,7 +13,7 @@ async function walk(dir) {
   }
   return out;
 }
-const files = [...(await walk('src/'))].filter((f) => f !== 'src/ui/icons.mjs');
+const files = [...(await walk('src/'))].filter((f) => f !== 'src/ui/icons.ts');
 const texts = await Promise.all(
   [...files, 'index.html'].map(async (f) => [f, await readFile(new URL(f, root), 'utf8')]),
 );
@@ -33,7 +33,7 @@ test('every icon the code names is registered', () => {
   for (const [f, text] of texts)
     for (const re of calls)
       for (const m of text.matchAll(re)) if (!(m[1] in ICONS) && !OUTSIDE.has(m[1])) missing.push(f + ': ' + m[1]);
-  assert.deepEqual([...new Set(missing)], [], '用到了没有登记的图标：加到 src/ui/icons.mjs');
+  assert.deepEqual([...new Set(missing)], [], '用到了没有登记的图标：加到 src/ui/icons.ts');
 });
 
 // 经「种类 → 图标」的表、按名字取图标的函数间接引用的（名字出现在表项或实参里，所在行没有 icon 字样）。

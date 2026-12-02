@@ -10,7 +10,7 @@ const serve = (path, data) => {
   if (!build) return data;
   if (path === 'index.html')
     return data.toString().replace('</head>', '<meta name="test-build" content="' + build + '"></head>');
-  if (path === 'src/app.mjs') return data.toString() + '\nwindow.testBuild = ' + JSON.stringify(build) + ';\n';
+  if (path === 'src/app.ts') return data.toString() + '\nwindow.testBuild = ' + JSON.stringify(build) + ';\n';
   return data;
 };
 await browserTest({ name: 'localsw', serve, open: false }, async ({ origin, cdp, js, wait, stopServer }) => {

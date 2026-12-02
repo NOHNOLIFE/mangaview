@@ -1,5 +1,5 @@
-// 混合模式的相邻媒体（core/engine.mjs 的 chained、reader/engine.mjs）：播完的媒体后面紧挨着也是媒体时直接定位到它居中播放，不匀速滚动；
-// 图片与媒体之间照常滚动，中线到达媒体页的上沿即跳到它居中处（core/engine.mjs 的 entering）。独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
+// 混合模式的相邻媒体（core/engine.ts 的 chained、reader/engine.ts）：播完的媒体后面紧挨着也是媒体时直接定位到它居中播放，不匀速滚动；
+// 图片与媒体之间照常滚动，中线到达媒体页的上沿即跳到它居中处（core/engine.ts 的 entering）。独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
 const t = await openBrowser({ name: 'adjacent', autoplay: true, media: true, lang: 'en-US', open: false });
@@ -61,7 +61,7 @@ try {
     clamp = (x) => Math.min(hi, Math.max(lo, x));
   // 音频 → 紧挨着的视频：不匀速滚过去、也不瞬移，滑过去（先快后慢，几十帧之内到位）。
   const between = (p, q) => centres.filter((x) => x > clamp(p) + 2 && x < clamp(q) - 2);
-  // 从 p 滑到 q：中间有连续的几帧、一直向前、很快到位；曲线起步平缓（core/engine.mjs：先加速、再减速停在目标上，从匀速滚动转入时
+  // 从 p 滑到 q：中间有连续的几帧、一直向前、很快到位；曲线起步平缓（core/engine.ts：先加速、再减速停在目标上，从匀速滚动转入时
   // 带着原来的速度接着加速），所以最快的一段在中途，开头与末尾都比它慢（匀速滚动速度不变）。按每帧的时间算速度：偶尔一帧来得晚（主线程卡了一下）时那一步大，速度并不大。
   const slid = (p, q, what) => {
     const k0 = centres.findLastIndex((x, k) => x <= p + 2 && centres.slice(k + 1).some((y) => y >= q - 2)),

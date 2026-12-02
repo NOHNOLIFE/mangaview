@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { snap, merge, changes, adopt, refresh, print } from '../../src/core/merge.mjs';
+import { snap, merge, changes, adopt, refresh, print } from '../../src/core/merge.ts';
 
 test('多窗口保存：以存储中的最新记录为基础，只写本窗口改过的字段；书签按 id、标签按集合合并，不认识的字段原样保留', () => {
   const stored = {

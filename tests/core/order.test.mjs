@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SORTS, rankOf, byRank, arrange, lift, topRank, sorter } from '../../src/shelf/order.mjs';
+import { SORTS, rankOf, byRank, arrange, lift, topRank, sorter } from '../../src/shelf/order.ts';
 
 const apply = (pairs) => {
   for (const [b, r] of pairs) b.rank = r;

@@ -56,7 +56,7 @@ try {
   );
   assert.match(note, /^2 media files in unsupported formats were not imported \(\.avi \.wma\)$/, note);
   const record = () =>
-    js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.title==='Mixed'))`);
+    js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.title==='Mixed'))`);
   assert.deepEqual(
     (await record()).pages.map((p) => p.name),
     ['01.svg', '02 clip.webm', '03 tall.webm', '04 song.wav', '05 broken.mp4', '06.svg'],
@@ -370,7 +370,7 @@ try {
     'A media paused by the user is not restarted while it stays in view',
   );
   await js(
-    `import('./src/reader/session.mjs').then(async s=>{const {books}=await import('./src/core/books.mjs');s.select([...books.values()].find(b=>b.title==='Mixed'));})`,
+    `import('./src/reader/session.ts').then(async s=>{const {books}=await import('./src/core/books.ts');s.select([...books.values()].find(b=>b.title==='Mixed'));})`,
   );
   await wait(() => js(`bookTitle.textContent==='Mixed'`), 'back to Mixed');
   // 一个窗口同时只有一个媒体在播放；关掉「自动播放」后滚动不再自动开始。

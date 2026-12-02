@@ -26,8 +26,8 @@ import {
   seekStep,
   nudge,
   cellRatio,
-} from '../../src/core/model.mjs';
-import { dirOf } from '../../src/core/sources.mjs';
+} from '../../src/core/model.ts';
+import { dirOf } from '../../src/core/sources.ts';
 
 test('混合宽度和超长图按同一张图的相对高度定位，而不是按整本比例', () => {
   const pages = [

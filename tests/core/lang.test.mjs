@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { detect, translate } from '../../src/core/lang.mjs';
+import { detect, translate } from '../../src/core/lang.ts';
 
 test('语言按偏好顺序匹配地区变体，否则显示英文', () => {
   for (const [list, want] of [
@@ -37,7 +37,7 @@ async function sources() {
   out['index.html'] = (await readFile(new URL('index.html', root), 'utf8')).replaceAll('\r\n', '\n');
   return out;
 }
-// 登记处：lang.mjs 的 strings 与各模块顶层的 extend({…})，整块都是字面量，直接求值。
+// 登记处：lang.ts 的 strings 与各模块顶层的 extend({…})，整块都是字面量，直接求值。
 function definitions(files) {
   const defs = {};
   for (const [file, text] of Object.entries(files)) {
@@ -71,7 +71,7 @@ test('文案 key：不重复定义，四种语言都有且占位符一致', asyn
 test('文案 key：用到的都有定义，定义了的都有人用', async () => {
   const files = await sources();
   const defs = definitions(files);
-  const code = Object.entries(files).filter(([f]) => f !== 'src/core/lang.mjs');
+  const code = Object.entries(files).filter(([f]) => f !== 'src/core/lang.ts');
   // 直接取文案的写法：t('key') / fmt('key') / sayKey('key') / setKey(el, 'key') / notice('key') / data-t|label|aria|placeholder="key"
   const call =
     /\b(?:t|fmt|sayKey|translate|notice)\(\s*['"`]([A-Za-z]\w*)['"`]|data-(?:t|label|aria|placeholder)="(\w+)"/g;

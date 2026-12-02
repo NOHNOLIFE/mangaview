@@ -22,7 +22,7 @@ import {
   within,
   stepBy,
   atEdge,
-} from '../../src/core/timeline.mjs';
+} from '../../src/core/timeline.ts';
 
 const B = { id: 'b' },
   C = { id: 'c' },

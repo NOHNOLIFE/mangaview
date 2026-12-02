@@ -32,8 +32,8 @@ try {
     // 记录每一帧的 scrollTop（rec.on 为真时）。
     window.record=()=>{window.rec=[];window.recOn=true;const f=()=>{rec.push(reader.scrollTop);if(recOn)requestAnimationFrame(f);};requestAnimationFrame(f);};
     window.sample=ms=>new Promise(r=>{const out=[],t0=performance.now();const f=t=>{out.push([t,reader.scrollTop]);t-t0<ms?requestAnimationFrame(f):r(out);};requestAnimationFrame(f);});
-    window.session=()=>import('./src/reader/session.mjs');
-    window.openBook=async title=>{const s=await session(),{books}=await import('./src/core/books.mjs');s.select([...books.values()].find(b=>b.title===title));};
+    window.session=()=>import('./src/reader/session.ts');
+    window.openBook=async title=>{const s=await session(),{books}=await import('./src/core/books.ts');s.select([...books.values()].find(b=>b.title===title));};
     window.listTitles=async()=>{const s=await session();return s.readingList(s.current).map(b=>b.title);};`;
   await js(helpers);
   // 书：Strip（8 张矮图）、Tail（3 张矮图）、Mix（图、音频、高图、视频、高图）、Next（一段音频）。
@@ -230,7 +230,7 @@ try {
   await space();
   await wait(async () => (await running()) && (await top()) > 5, 'mixed mode scrolls a book of images');
   await stopped();
-  // 影音模式下没有媒体的书：先切到之后第一本有视频、音频的书再开始（reader/fold.mjs 的 fits / next）。
+  // 影音模式下没有媒体的书：先切到之后第一本有视频、音频的书再开始（reader/fold.ts 的 fits / next）。
   await mode('media');
   await space();
   await wait(
@@ -241,7 +241,7 @@ try {
   await stopped();
   await mode('mixed');
 
-  // ---- 图片模式只匀速滚动：不停靠、不播放媒体，也不在图片段之间跳段（视频、音频由折叠收起，reader/fold.mjs）；到书末按本书循环回到书首。
+  // ---- 图片模式只匀速滚动：不停靠、不播放媒体，也不在图片段之间跳段（视频、音频由折叠收起，reader/fold.ts）；到书末按本书循环回到书首。
   await open('Mix');
   await mode('comic');
   await storage('scrollRate', 4);
@@ -331,7 +331,7 @@ try {
   await wait(async () => (await playing()).join() === '04 v.webm', 'then plays the video');
   await stopped();
   // 单个媒体自己的播放键：后台播放（成为当前曲目，不在视窗中央的也是），不启动自动滚动；播完按播放列表接着播下一个，
-  // 它在眼前、刚点过（不必等正文停稳），正文跟到下一个（follow.mjs）。
+  // 它在眼前、刚点过（不必等正文停稳），正文跟到下一个（follow.ts）。
   assert.ok(await js(`toPage('02 a.wav')`));
   await wait(() => js(`el('02 a.wav')?.readyState>=1`));
   await js('reader.scrollTop-=120'); // 不在视窗中央的也是

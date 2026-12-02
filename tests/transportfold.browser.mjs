@@ -32,8 +32,8 @@ try {
     // 记录每一帧的 scrollTop（rec.on 为真时）。
     window.record=()=>{window.rec=[];window.recOn=true;const f=()=>{rec.push(reader.scrollTop);if(recOn)requestAnimationFrame(f);};requestAnimationFrame(f);};
     window.sample=ms=>new Promise(r=>{const out=[],t0=performance.now();const f=t=>{out.push([t,reader.scrollTop]);t-t0<ms?requestAnimationFrame(f):r(out);};requestAnimationFrame(f);});
-    window.session=()=>import('./src/reader/session.mjs');
-    window.openBook=async title=>{const s=await session(),{books}=await import('./src/core/books.mjs');s.select([...books.values()].find(b=>b.title===title));};
+    window.session=()=>import('./src/reader/session.ts');
+    window.openBook=async title=>{const s=await session(),{books}=await import('./src/core/books.ts');s.select([...books.values()].find(b=>b.title===title));};
     window.listTitles=async()=>{const s=await session();return s.readingList(s.current).map(b=>b.title);};`;
   await js(helpers);
   // 书：Strip（8 张矮图）、Tail（3 张矮图）、Mix（图、音频、高图、视频、高图）、Next（一段音频）。
@@ -96,7 +96,7 @@ try {
   await open('Mix');
   await mode('mixed');
 
-  // ---- 图片 / 影音模式的折叠（reader/fold.mjs、core/fold.mjs）：只由滚动模式决定。Mix：01.svg、02 a.wav、03.svg、04 v.webm、05.svg。
+  // ---- 图片 / 影音模式的折叠（reader/fold.ts、core/fold.ts）：只由滚动模式决定。Mix：01.svg、02 a.wav、03.svg、04 v.webm、05.svg。
   const hidden = () => js('mvCtx.current.pages.map((_,i)=>mvCtx.fold.hidden(i)?1:0).join("")');
   // 图片模式：视频、音频折成一行；图片连续滚动，滚过折叠行不跳段、不停留。
   await mode('comic');
@@ -221,7 +221,7 @@ try {
   await wheel(4);
   await wait(async () => (await playing()).join() === '04 v.webm', 'video autoplays');
   await js(`el('04 v.webm').pause()`);
-  // 图片模式：视频、音频被折叠（reader/fold.mjs），没有播放器，不会自动播放，翻屏也就没有视频可对齐。
+  // 图片模式：视频、音频被折叠（reader/fold.ts），没有播放器，不会自动播放，翻屏也就没有视频可对齐。
   await mode('comic');
   await js('reader.scrollTop=0');
   await delay(300);
@@ -264,7 +264,7 @@ try {
   // ---- 单文件模式 × 运行：不连续滚动，按页推进。图片模式按间隔换页（1.0× = 5 秒，间隔 = 5 秒 ÷ 滚动速率；4× 为 1.25 秒），
   // 混合模式图片按间隔、媒体播完再换页，影音模式只在媒体之间切换；手动翻页、暂停后都从当前页重新计时；
   // 运行中切换单文件模式不停止。
-  await js(`import('./src/reader/single.mjs').then(m=>{window.S1=m;})`);
+  await js(`import('./src/reader/single.ts').then(m=>{window.S1=m;})`);
   await js(
     `window.trackPages=()=>{window.seenPages=[];window.trackOn=true;const f=()=>{const i=S1.index();if(seenPages.at(-1)!==i)seenPages.push(i);if(trackOn)requestAnimationFrame(f);};f();}`,
   );

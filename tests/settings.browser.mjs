@@ -17,7 +17,7 @@ try {
     await cdp('Page.navigate', { url });
     await wait(() => js(`location.href===${JSON.stringify(url)}&&document.readyState==='complete'&&${ready}`));
   };
-  const store = `import('./src/core/store.mjs')`;
+  const store = `import('./src/core/store.ts')`;
   // 设置面板由工具栏的 data-act="settings" 按钮打开；这里临时放一个同样的按钮。
   const openSettings = async () => {
     await js(

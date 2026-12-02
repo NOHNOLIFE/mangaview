@@ -1,4 +1,4 @@
-// 书的顺序（shelf/order.mjs、sort.mjs）：整理顺序是一次性的、之后不随数据重排，按文件夹时间整理后列表不再变动；移动到顶部（卡片菜单、批量操作）；
+// 书的顺序（shelf/order.ts、sort.ts）：整理顺序是一次性的、之后不随数据重排，按文件夹时间整理后列表不再变动；移动到顶部（卡片菜单、批量操作）；
 // 移入书架 / 书库、重复添加的书排在最前；书架预设保存并恢复顺序。
 // 独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
     js(`(async()=>{let d=await navigator.storage.getDirectory();for(const p of ${JSON.stringify(path)})d=await d.getDirectoryHandle(p);
       window.showDirectoryPicker=async()=>d;document.querySelector('[data-act="folder"]').click();
       await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
   await pickAndAdd(['zz']);
   await wait(async () => (await records()).length === 4, '4 books');
   await wait(() => js(`bookTitle.textContent!=='MangaView'`), 'a current book');

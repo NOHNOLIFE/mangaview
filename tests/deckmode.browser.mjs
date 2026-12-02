@@ -1,4 +1,4 @@
-// 播放器模式（src/media/deck.mjs）：进入（面板在 #deckLayer 里、画面进面板、阅读区被盖住且 inert）、退出（画面回页内、阅读位置不变、层收起）、
+// 播放器模式（src/media/deck.ts）：进入（面板在 #deckLayer 里、画面进面板、阅读区被盖住且 inert）、退出（画面回页内、阅读位置不变、层收起）、
 // Z 键与视频 / 音频上的中键进入、替身 frame 收到的外框（进入、退出时中心不动，只记播放器窗口的大小），切换时的过渡层。
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
@@ -68,7 +68,7 @@ try {
   );
   await wait(() => js(`Math.abs(reader.scrollTop-${top})<2`), 'same scroll position');
 
-  // ---- Z：进入（按当前文件），视频成为当前曲目并播放；在播放器模式里全局快捷键让路（reader/keys.mjs），退出用入口。
+  // ---- Z：进入（按当前文件），视频成为当前曲目并播放；在播放器模式里全局快捷键让路（reader/keys.ts），退出用入口。
   await js(`playFile('${CLIP}')`);
   await wait(() => js(`track()==='${CLIP}'&&!!elOf('${CLIP}')&&!elOf('${CLIP}').paused`), 'clip plays');
   await cdp('Input.dispatchKeyEvent', {

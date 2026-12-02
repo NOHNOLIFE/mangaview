@@ -1,4 +1,4 @@
-// 阅读列表与删除当前书（reader/session.mjs、core/reading.mjs）：上一本 / 下一本、书架书签按书架页当前页签 + 筛选 + 排序；删除当前书（本窗口、批量、别的窗口）后切到列表里的下一本 / 上一本，列表空了回到书架页；
+// 阅读列表与删除当前书（reader/session.ts、core/reading.ts）：上一本 / 下一本、书架书签按书架页当前页签 + 筛选 + 排序；删除当前书（本窗口、批量、别的窗口）后切到列表里的下一本 / 上一本，列表空了回到书架页；
 // 藏书很多（2000 本、300 本有书签）时书架书签列表与全屏书架书签的耗时。独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser, answerConfirm } from './harness.mjs';
@@ -16,22 +16,22 @@ try {
     for(const n of 'ABCDEF'){const d=await root.getDirectoryHandle(n,{create:true});
       for(let j=0;j<2;j++){const w=await (await d.getFileHandle(j+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="hsl('+(n.charCodeAt(0)*37+j*40)+',50%,40%)"/></svg>');await w.close();}}
     window.showDirectoryPicker=async()=>root;document.querySelector('#empty [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
-  const records = () => js(`import('./src/core/store.mjs').then(({library})=>library('getAll'))`);
+  const records = () => js(`import('./src/core/store.ts').then(({library})=>library('getAll'))`);
   await wait(async () => (await records()).length === 6);
-  await js(`(async()=>{const {library}=await import('./src/core/store.mjs');const all=await library('getAll');
+  await js(`(async()=>{const {library}=await import('./src/core/store.ts');const all=await library('getAll');
     for(const b of all){if('DE'.includes(b.title))b.place='library';if('AD'.includes(b.title))b.bookmarks=[{id:'m'+b.title,page:'0.svg',f:.5,created:1}];await library('put',b);}
     await library('put',{id:'x-expired',title:'X',place:'shelf',added:1,pages:[{name:'0.svg'}],sources:[{key:'',title:'X'}],tags:[],bookmarks:[]});
     localStorage.setItem('mv2:last',JSON.stringify(all.find(b=>b.title==='A').id));})()`);
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='A'&&!!document.querySelector('#shelfmarks .sm-list .bm-item')`));
   await js(
-    `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));window.S=()=>import('./src/reader/session.mjs');`,
+    `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));window.S=()=>import('./src/reader/session.ts');`,
   );
   const current = () => js('bookTitle.textContent');
   const list = () => js('S().then(s=>s.readingList().map(b=>b.title).join(""))');
   const dock = () =>
     js(
-      `import('./src/core/books.mjs').then(m=>[...document.querySelectorAll('#shelfmarks .sm-book')].map(s=>m.books.get(s.dataset.book).title).join(''))`,
+      `import('./src/core/books.ts').then(m=>[...document.querySelectorAll('#shelfmarks .sm-book')].map(s=>m.books.get(s.dataset.book).title).join(''))`,
     );
   const next = async (d = 1) => {
     await js(`document.querySelector('#controlbar [data-act="${d > 0 ? 'next' : 'prev'}"]').click()`);
@@ -121,10 +121,10 @@ try {
   await js(`document.querySelector('#views [data-view="shelf"]').click()`);
   await js('shelf.close()');
   await wait(() => js('!shelf.open'));
-  // 6. 别的窗口删除了当前书（core/books.mjs 的 vanish）：同样切到列表里的下一本 / 上一本；列表空了回到书架页。
+  // 6. 别的窗口删除了当前书（core/books.ts 的 vanish）：同样切到列表里的下一本 / 上一本；列表空了回到书架页。
   const vanish = (t) =>
-    js(`(async()=>{const {library}=await import('./src/core/store.mjs');const id=(await library('getAll')).find(b=>b.title==='${t}').id;
-      await library('delete',id);await (await import('./src/core/books.mjs')).pull([id]);})()`);
+    js(`(async()=>{const {library}=await import('./src/core/store.ts');const id=(await library('getAll')).find(b=>b.title==='${t}').id;
+      await library('delete',id);await (await import('./src/core/books.ts')).pull([id]);})()`);
   await next();
   assert.equal(await current(), 'A');
   await vanish('A');
@@ -141,7 +141,7 @@ try {
     for(let j=0;j<3;j++){const w=await (await d.getFileHandle(j+'.svg',{create:true})).createWritable();await w.write('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="teal"/></svg>');await w.close();}
     window.showDirectoryPicker=async()=>d;document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(async () => (await current()) === 'Z');
-  await js(`(async()=>{const {library,thumbs}=await import('./src/core/store.mjs');const z=(await library('getAll')).find(b=>b.title==='Z');
+  await js(`(async()=>{const {library,thumbs}=await import('./src/core/store.ts');const z=(await library('getAll')).find(b=>b.title==='Z');
     const c=new OffscreenCanvas(240,340),g=c.getContext('2d');g.fillStyle='#596';g.fillRect(0,0,240,340);const blob=await c.convertToBlob({type:'image/webp'});
     const recs=[];for(let i=0;i<2000;i++){const id='bulk'+String(i).padStart(4,'0'),name='N'+String(i).padStart(4,'0');
       const b={...structuredClone(z),id,title:name,name:null,added:i,place:i%2?'library':'shelf',sources:z.sources.map(s=>({...s,title:name})),bookmarks:[]};
@@ -151,7 +151,7 @@ try {
   await cdp('Page.reload');
   await wait(() => js(`bookTitle.textContent==='N1000'&&document.querySelectorAll('#shelfmarks .sm-book').length>0`));
   await js(
-    `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));window.S=()=>import('./src/reader/session.mjs');`,
+    `window.frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));window.S=()=>import('./src/reader/session.ts');`,
   );
   await delay(800);
   assert.equal(await js('S().then(s=>s.readingList().length)'), 2001); // 加上 Z 本身

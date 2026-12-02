@@ -133,7 +133,7 @@ try {
   await wait(() => js('panel.hidden'));
   const record = () =>
     js(
-      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last')))).then(b=>({id:b.id,own:b.sort,mode:b.ordered,pages:b.pages.map(p=>[p.name,p.lastModified])}))`,
+      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last')))).then(b=>({id:b.id,own:b.sort,mode:b.ordered,pages:b.pages.map(p=>[p.name,p.lastModified])}))`,
     );
   const order = async () => (await record()).pages.map((p) => p[0]);
   async function setSort(mode, scope = 'folder') {
@@ -162,7 +162,7 @@ try {
     ['파일명 · 오름차순', '파일명 · 내림차순', '수정일 · 오름차순', '수정일 · 내림차순'],
   );
   assert.equal(await js('defaultSortName.textContent'), '파일명 · 오름차순');
-  // 选项与书架、播放列表的整理顺序同一组件（ui/sortmenu.mjs）：图标 + 短描述；文件名 ↑A-Z / ↓A-Z，修改时间顺时针 / 逆时针的弯箭头。
+  // 选项与书架、播放列表的整理顺序同一组件（ui/sortmenu.ts）：图标 + 短描述；文件名 ↑A-Z / ↓A-Z，修改时间顺时针 / 逆时针的弯箭头。
   assert.deepEqual(
     await js(
       `['default','nameAsc','nameDesc','timeAsc','timeDesc','shuffle'].map(m=>sortOptions.querySelector('[data-mode="'+m+'"].sort-item svg.i use').getAttribute('href'))`,
@@ -265,7 +265,7 @@ try {
   await js(`document.querySelector('#bar [data-act="refresh"]').click()`);
   await wait(() => js(`!document.querySelector('#bar [data-act="refresh"]').disabled`));
   assert.equal(
-    await js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).length)`),
+    await js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).length)`),
     2,
     'Missing folders keep their records',
   );
@@ -274,7 +274,7 @@ try {
   await js(`document.querySelector('[data-view="expired"]').click()`);
   await wait(() => js(`document.querySelectorAll('#books .book.expired').length===1`));
   await js(`[...document.querySelectorAll('#bulkActions button')].at(-1).click()`);
-  await wait(() => js(`import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).length===1)`));
+  await wait(() => js(`import('./src/core/store.ts').then(async({library})=>(await library('getAll')).length===1)`));
   await js('shelf.close()');
   t.pass(
     'locale, import, virtual strip, floating toolbar geometry, long-image navigation, shelf, offline cold start, shuffle persistence, non-disruptive update, folder refresh',

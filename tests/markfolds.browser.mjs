@@ -22,7 +22,7 @@ await browserTest(
       'the book',
     );
     // 图片书签 a d f（00、04、06），音频书签 b c e（02、03、05）。
-    await js(`import('./src/core/store.mjs').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Folds');
+    await js(`import('./src/core/store.ts').then(async({library})=>{const b=(await library('getAll')).find(b=>b.title==='Folds');
     b.bookmarks=[{id:'a',page:'00.svg',f:.5,created:1},{id:'b',page:'02.wav',t:1,created:2},{id:'c',page:'03.wav',t:1,created:3},
       {id:'d',page:'04.svg',f:.5,created:4},{id:'e',page:'05.wav',t:1,created:5},{id:'f',page:'06.svg',f:.5,created:6}];
     await library('put',b);localStorage.setItem('mv2:last',JSON.stringify(b.id));localStorage.setItem('mv2:shelfmarks','true');})`);

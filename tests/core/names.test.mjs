@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nameOf, pathStem, fileStem, numberOf, nextNumber, autoName, defaultName } from '../../src/marks/names.mjs';
+import { nameOf, pathStem, fileStem, numberOf, nextNumber, autoName, defaultName } from '../../src/marks/names.ts';
 
 test('书签名称：「书签N」，序号为该文件内已有序号的最大值加一（任一语言的「书签」都算）；<文件名> 不含路径和扩展名', () => {
   assert.equal(pathStem('a/b/01 Song.final.flac'), '01 Song.final');

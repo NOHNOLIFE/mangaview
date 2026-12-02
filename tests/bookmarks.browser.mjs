@@ -1,7 +1,7 @@
 // 书签端到端测试：独立临时配置 + OPFS 测试图，不读取用户的书库或浏览器配置。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
-import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.ts';
 const t = await openBrowser({ name: 'bookmarks', lang: 'en-US', open: false });
 const { cdp, js, wait, delay, shot } = t;
 try {
@@ -19,7 +19,7 @@ try {
   await js('reader.focus()');
   const H = await js('reader.clientHeight'),
     ph = await js('reader.clientWidth*1.4');
-  const Z = BAR_H + 2 * BAR_GAP; // 首页之前的保险区（reader/view.mjs 的 ZONE_H）：页的位置都从它之后算
+  const Z = BAR_H + 2 * BAR_GAP; // 首页之前的保险区（reader/view.ts 的 ZONE_H）：页的位置都从它之后算
   const goto = (n, f) => js(`reader.scrollTop=${Z + n * ph + f * ph - H / 2}`);
   const center = async () => {
     await js(
@@ -31,7 +31,7 @@ try {
   };
   const record = () =>
     js(
-      `import('./src/core/store.mjs').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last'))))`,
+      `import('./src/core/store.ts').then(async({library})=>(await library('getAll')).find(b=>b.id===JSON.parse(localStorage.getItem('mv2:last'))))`,
     );
   const marks = async () => (await record()).bookmarks.map((b) => [b.page, +b.f.toFixed(3)]);
   const text = () => js(`document.getElementById('notice').textContent`);
@@ -89,7 +89,7 @@ try {
     thumbKey = book.id + ':bm:' + book.bookmarks[0].id;
   const thumb = await wait(() =>
     js(
-      `import('./src/core/store.mjs').then(async({thumbs})=>{const t=await thumbs('get','${thumbKey}');return t&&[t.blob.type,t.w,t.h];})`,
+      `import('./src/core/store.ts').then(async({thumbs})=>{const t=await thumbs('get','${thumbKey}');return t&&[t.blob.type,t.w,t.h];})`,
     ),
   );
   const W = await js('reader.clientWidth');
@@ -117,7 +117,7 @@ try {
   await wait(async () => (await marks()).length === 3);
   await wait(
     async () =>
-      (await js(`import('./src/core/store.mjs').then(({thumbs})=>thumbs('getAllKeys'))`)).filter((k) =>
+      (await js(`import('./src/core/store.ts').then(({thumbs})=>thumbs('getAllKeys'))`)).filter((k) =>
         k.includes(':bm:'),
       ).length === 3,
   );
@@ -263,7 +263,7 @@ try {
     ['10.svg', 0.25],
     ['20.svg', 0.75],
   ]);
-  assert.equal(await js(`import('./src/core/store.mjs').then(({thumbs})=>thumbs('get','${thumbKey}'))`), undefined);
+  assert.equal(await js(`import('./src/core/store.ts').then(({thumbs})=>thumbs('get','${thumbKey}'))`), undefined);
   assert.equal(await js('document.querySelectorAll(".bm-item").length'), 2);
   assert.equal(await js('document.querySelector(".bm-panel").hidden'), false);
   await key('Escape', 'keyDown');

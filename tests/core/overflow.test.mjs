@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overflow } from '../../src/core/overflow.mjs';
+import { overflow } from '../../src/core/overflow.ts';
 
 const W = [40, 40, 40, 40, 40];
 test('放得下时不收起，「⋯」不占位', () => {

@@ -1,7 +1,7 @@
-// 合并进度条（media/merge.mjs、core/stitch.mjs、media/durations.mjs、media/deckmerge.mjs、decklist.mjs 的细线）：
+// 合并进度条（media/merge.ts、core/stitch.ts、media/durations.ts、media/deckmerge.ts、decklist.ts 的细线）：
 // 时长只在合并与播放器面板都开着时读取（进度显示在按钮上），读到后重算；按生效的列表拼段（不强制切分 / 强制切分）；timelineOf 与 seek；
 // 段内接续预备下一项（量出间隔）；长按快进 / 快退走合并进度条（跨文件连续、到两端即停、切开的段不带到下一段）；循环范围为单文件时循环当前合并段（强制切分时在切点回到段首）；偏好保存与关闭。
-// 「分钟」在测试里调成 0.5 秒（merge.mjs 的 unit），用几秒的音频验证。独立临时配置 + OPFS 里现场生成的音频。
+// 「分钟」在测试里调成 0.5 秒（merge.ts 的 unit），用几秒的音频验证。独立临时配置 + OPFS 里现场生成的音频。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 
@@ -30,7 +30,7 @@ await browserTest(
       window.timeOf=n=>{const p=mvCtx.player.list().find(p=>p.page.name===n);return p?mvCtx.player.api.time(p):null;};
       window.tl=(n,t)=>{const x=G().timelineOf({book,page:pg(n)},t);return x&&{i:x.index,n:x.count,s:x.spans.map(s=>s.page.name+':'+s.a+'-'+s.b)};};
       window.merges=0;mvCtx.on('media',k=>k==='merge'&&merges++);
-      (await import('./src/media/merge.mjs')).unit.minute=0.5;
+      (await import('./src/media/merge.ts')).unit.minute=0.5;
 })()`);
     await js(`Q().play({book,page:pg('c1.wav')});Q().toggle()`);
     await wait(() => js(`track()==='c1.wav'&&!Q().playing()&&Q().items().length===6`), 'c1 is the paused track');
@@ -45,7 +45,7 @@ await browserTest(
       'only the played c1 is known',
     );
     await js(`G().set({on:false})`);
-    // 播放器面板（装进普通容器）：按钮行里「循环范围」旁就是合并按钮（deckmerge.mjs）。
+    // 播放器面板（装进普通容器）：按钮行里「循环范围」旁就是合并按钮（deckmerge.ts）。
     await js(`(async()=>{window.box=document.createElement('div');box.style.cssText='position:fixed;left:8px;top:8px;width:560px;height:480px;z-index:50';
       document.body.append(box);window.view=mvCtx.deck.mount(box);await view.ready;
       const b=box.querySelector('.deck-tools [data-id="merge"]'),p=box.querySelector('.deck-merge-pop');

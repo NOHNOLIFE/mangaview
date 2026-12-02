@@ -85,7 +85,7 @@ const raw = (p, body) =>
   (async()=>{${body}})().then(v=>{out=v;},no);tx.oncomplete=()=>{db.close();ok(out);};tx.onabort=()=>no(tx.error);};r.onerror=()=>no(r.error);})`);
 const records = (p) =>
   p.js(
-    `import('./src/core/store.mjs').then(({library})=>library('getAll')).then(l=>l.map(b=>({id:b.id,title:b.title,name:b.name??null,place:b.place,tags:b.tags,marks:(b.bookmarks||[]).length,future:b.future??null})))`,
+    `import('./src/core/store.ts').then(({library})=>library('getAll')).then(l=>l.map(b=>({id:b.id,title:b.title,name:b.name??null,place:b.place,tags:b.tags,marks:(b.bookmarks||[]).length,future:b.future??null})))`,
   );
 const record = async (p, title) => (await records(p)).find((b) => b.title === title);
 // 在 OPFS 里生成一个文件夹（与默认尺寸 800×1120 相同的图），并让文件夹选择器返回它。
@@ -273,7 +273,7 @@ try {
   assert.equal(await notice(B), 'This book was removed in another window');
   await B.js('shelf.close()');
   await B.js(
-    `Promise.all([import('./src/core/books.mjs'),import('./src/reader/session.mjs')]).then(([m,s])=>s.select(m.books.get('${alphaId}')))`,
+    `Promise.all([import('./src/core/books.ts'),import('./src/reader/session.ts')]).then(([m,s])=>s.select(m.books.get('${alphaId}')))`,
   );
   await wait(async () => (await title(B)) === 'Alpha renamed');
   await delay(500);
@@ -308,8 +308,8 @@ try {
   await B.js('shelf.close()');
 
   // ---- 播放设置（运行时类偏好）各窗口独立：新开的窗口读到最后写入的整套，之后互不影响。
-  const play = (p, expr) => p.js(`import('./src/core/prefs.mjs').then(m=>{${expr}})`);
-  const rates = (p) => p.js(`import('./src/core/prefs.mjs').then(m=>[m.get('scrollRate'),m.get('loopMode')])`);
+  const play = (p, expr) => p.js(`import('./src/core/prefs.ts').then(m=>{${expr}})`);
+  const rates = (p) => p.js(`import('./src/core/prefs.ts').then(m=>[m.get('scrollRate'),m.get('loopMode')])`);
   await play(B, "m.put('scrollRate',2)");
   C = await open('C');
   await booted(C);

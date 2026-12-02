@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rangeItems, summarize, freshTitle, cut, SNAP } from '../../src/core/range.mjs';
+import { rangeItems, summarize, freshTitle, cut, SNAP } from '../../src/core/range.ts';
 
 const img = (n) => ({ name: n + '.jpg', file: n + '.jpg' });
 const vid = (n, d, extra = {}) => ({ name: n + '.mp4', file: n + '.mp4', d, ...extra });

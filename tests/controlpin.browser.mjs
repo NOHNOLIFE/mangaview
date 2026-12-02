@@ -88,7 +88,7 @@ await browserTest(
     assert.equal(await js(`${pinBtn}.getAttribute('aria-pressed')`), 'true');
     assert.equal(await js(`localStorage.getItem('mv2:cbPin')`), 'true');
     assert.equal(
-      await js(`import('./src/core/prefs.mjs').then(m=>m.prefs.has('cbPin'))`),
+      await js(`import('./src/core/prefs.ts').then(m=>m.prefs.has('cbPin'))`),
       true,
       'A layout preference (reset with the defaults)',
     );
@@ -121,7 +121,7 @@ await browserTest(
       const g = await geo();
       assert.ok(g.h === h0 && g.readerBottom === h0, name + ': same height ' + JSON.stringify(g));
     }
-    // 视频全屏时不停靠（照常由底缘弹出），退出后恢复。按 media/shell.mjs 的做法标记全屏（body 的 .mv-fullvideo 与 'media' 'full' 事件），
+    // 视频全屏时不停靠（照常由底缘弹出），退出后恢复。按 media/shell.ts 的做法标记全屏（body 的 .mv-fullvideo 与 'media' 'full' 事件），
     // 不依赖生成的视频在负载下能否播放。
     await js(`document.body.classList.add('mv-fullvideo');mvCtx.emit('media','full')`);
     await wait(async () => !(await geo()).docked && !(await geo()).shown, 'not docked in full screen');

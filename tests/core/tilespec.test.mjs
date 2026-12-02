@@ -17,7 +17,7 @@ import {
   contrast,
   parseColor,
   over,
-} from '../../src/core/tilespec.mjs';
+} from '../../src/core/tilespec.ts';
 
 test('tierOf：按宽度分 s / m / l，阈值 100 与 150', () => {
   assert.deepEqual(

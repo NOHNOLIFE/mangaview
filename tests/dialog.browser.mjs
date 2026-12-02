@@ -1,5 +1,5 @@
-// 对话框的共用部分（src/ui/dialog.mjs）：关闭收尾不在「关了又立刻重开」时执行、点背景关闭（按下与松开都在框外才算）、标题栏；
-// 设置面板（src/panels/settings.mjs）：声明式的开关登记 toggle（偏好登记 + 条目 + apply，跨窗口同步）、切换开关只更新控件自己（不重建整个面板）、点背景关闭。
+// 对话框的共用部分（src/ui/dialog.ts）：关闭收尾不在「关了又立刻重开」时执行、点背景关闭（按下与松开都在框外才算）、标题栏；
+// 设置面板（src/panels/settings.ts）：声明式的开关登记 toggle（偏好登记 + 条目 + apply，跨窗口同步）、切换开关只更新控件自己（不重建整个面板）、点背景关闭。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 
@@ -21,7 +21,7 @@ await browserTest({ name: 'dialog', media: true, lang: 'en-US' }, async ({ js, w
 
   // 1. 共用助手：造一个对话框。
   await js(`(async()=>{
-    const m=await import('./src/ui/dialog.mjs');
+    const m=await import('./src/ui/dialog.ts');
     const d=document.createElement('dialog');d.id='probe';d.style.cssText='width:240px;height:160px';
     const h=m.dialogHeader({id:'probeTitle',onClose:()=>d.close()});
     d.setAttribute('aria-labelledby','probeTitle');
@@ -65,7 +65,7 @@ await browserTest({ name: 'dialog', media: true, lang: 'en-US' }, async ({ js, w
 
   // 2. 设置面板：用 toggle 登记一个开关（偏好键 zzTest，默认关）。
   await js(`(async()=>{
-    const m=await import('./src/panels/settings.mjs');
+    const m=await import('./src/panels/settings.ts');
     window.applied=[];
     m.toggle(mvCtx,{id:'zzTest',group:'reading',label:'autoCheck',hint:'resetPrefsHint',def:false,apply:(v)=>applied.push(v)});
   })()`);

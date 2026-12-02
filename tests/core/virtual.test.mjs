@@ -20,7 +20,7 @@ import {
   dropSlot,
   movesPages,
   stayAt,
-} from '../../src/core/virtual.mjs';
+} from '../../src/core/virtual.ts';
 
 const src = (id, names) => ({ id, pages: names.map((name) => ({ name, w: 800, h: 1120 })), sources: [{ key: '' }] });
 const books = new Map();

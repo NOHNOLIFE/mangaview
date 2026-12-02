@@ -6,7 +6,7 @@
 // 独立临时配置 + OPFS 测试数据；视频、音频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { openBrowser } from './harness.mjs';
-import { BAR_H, BAR_GAP } from '../src/reader/limits.mjs';
+import { BAR_H, BAR_GAP } from '../src/reader/limits.ts';
 
 const t = await openBrowser({
   name: 'bars',
@@ -159,7 +159,7 @@ try {
 
   // ---- 书尾：总控栏与底部保险区上下对齐；书首：工具栏面板与顶部保险区上下对齐（没有标题栏覆盖区时）。
   await size(1400);
-  const nav = (to) => js("import('./src/reader/nav.mjs').then((m) => m." + to + '())');
+  const nav = (to) => js("import('./src/reader/nav.ts').then((m) => m." + to + '())');
   const settle = (cond) => wait(() => js('!mvCtx.motion.sliding&&' + cond), 'scrolled');
   await hideBars();
   await nav('toEnd');
