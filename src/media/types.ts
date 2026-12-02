@@ -3,6 +3,7 @@
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
 import type { Book, MediaKind, Page, PageKind, PageName, Seconds } from '../types/model.ts';
 import type { PlayMerge, PlayScope, WindowRect } from '../types/prefs.ts';
+import type { MediaResource } from '../types/provider.ts';
 
 // ---- 基础形状（与 core/timeline.ts、core/subtitles.ts 结构等价，避免目录切片跨层 import） ----
 export interface MediaFileRef {
@@ -129,7 +130,10 @@ export interface MediaPlayer {
   kind: MediaKind;
   el: HTMLVideoElement | HTMLAudioElement;
   state: PlayerState;
+  /** 挂在元素上的地址（= res.url()）；没挂源为 null。 */
   url: string | null;
+  /** 取到的媒体资源（ctx.resolver.openMedia）：卸载时 release()。 */
+  res: MediaResource | null;
   stamp: string | null;
   timer: number;
   wantPlay: boolean;

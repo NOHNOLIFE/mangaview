@@ -3,7 +3,7 @@
 //   按开发文档 guide/performance.md，要打开文件才知道的结果记入页记录，随书目保存（也就随备份导出，与帧尺寸等同样处理），不另建存储；
 //   文件变了由播放器下次挂源时读到的新时长覆盖（不为检查变化另读文件）。
 // - 读取只在合并进度条开着、且播放器面板开着时进行（merge.ts 决定，need / stop）：逐个串行（同一时间只打开一个文件），
-//   取文件（ctx.source，限时 limits.read）后用一个不在文档里的静音媒体元素（preload=metadata）只读元数据，读完即释放源与对象 URL；
+//   取媒体资源（ctx.resolver.openMedia，限时 limits.read）后用一个不在文档里的静音媒体元素（preload=metadata）只读元数据，读完即释放源与对象 URL；
 //   两个文件之间稍停（GAP），不与正文读图、播放抢硬盘。顺序从当前曲目附近开始向两边扩展（need 的 center）。
 // - 读不出时长的（打不开、超时、时长不是有限数）本次会话记为未知，不反复重试；播不了的（playable：页上记着播不了的、本次会话打不开的）不读。
 // - 读到的时长去抖后保存（当前书经 ctx.view.hooks.measured，别的书经 ctx.persist）。
@@ -13,6 +13,7 @@
 import type { Book, Page, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaFileRef } from './types.ts';
+import type { MediaResource } from '../types/provider.ts';
 import { withTimeout } from '../core/async.ts';
 import { openMedia } from '../ui/openmedia.ts';
 import { pageKind } from '../core/model.ts';
@@ -38,8 +39,8 @@ const knownLength = (page: Page | null | undefined): Seconds | null =>
   typeof page?.d === 'number' && Number.isFinite(page.d) && page.d > 0 ? page.d : null;
 
 // 只读元数据：读完即释放（openmedia.ts）。
-async function probe(file: File, kind: string): Promise<Seconds | null> {
-  const h = await openMedia(file, kind, { ms: META });
+async function probe(res: MediaResource, kind: string): Promise<Seconds | null> {
+  const h = await openMedia(res, kind, { ms: META });
   h.close();
   return h.duration;
 }
@@ -79,11 +80,11 @@ export function durations(
     if (have != null || failed.has(page) || !playable(page)) return have;
     let d: Seconds | null = null;
     try {
-      const file = await withTimeout(
-        Promise.resolve().then(() => ctx.source(book, page)),
+      const res = await withTimeout(
+        Promise.resolve().then(() => ctx.resolver.openMedia(book, page)),
         limits.read,
       );
-      d = await probe(file, pageKind(page));
+      d = await probe(res, pageKind(page));
     } catch {
       d = null;
     }

@@ -1,10 +1,11 @@
-import { thumbs } from '../core/store.ts';
+import { storage } from '../core/store.ts';
 import { withTimeout, idle } from '../core/async.ts';
-import { getThumb, forget, fileStamp } from './thumbs.ts';
+import { getThumb, forget } from './thumbs.ts';
 import { FRAME_MS, frameOf, grabFrame, posterFrame } from './grab.ts';
 import { origin } from '../core/virtual.ts';
 import type { Book, MediaBookmark, Page } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
+import type { MediaResource } from '../types/provider.ts';
 import type { FrameBlob, FramePlayerLike, FrameTier, ThumbView } from './types.ts';
 
 type FrameSlotEl = Element & { _vf?: FrameSlotState };
@@ -213,41 +214,43 @@ export function installFrames(ctx: Ctx): void {
       m = firstMark(book, page),
       key = frameKey(book, page),
       pk = posKey(book, page);
-    let file: File | null = null;
-    const read = async (): Promise<File> => {
-      if (!file) file = await withTimeout(Promise.resolve().then(() => ctx.source(book, page)), FRAME_MS);
-      return file as File; // TODO(type): TS 把闭包里的 file 收窄成 null（赋值后仍如此），运行时 file 此处必为 File
+    // 只取资源（stamp 等元数据，不读内容、不建对象 URL）；截取时 grabFrame 才 url()，关闭时 release()。
+    const opened: MediaResource[] = []; // 数组而非 let：闭包里的赋值 TS 不会收窄；最多一个
+    const read = async (): Promise<MediaResource> => {
+      if (!opened.length)
+        opened.push(await withTimeout(Promise.resolve().then(() => ctx.resolver.openMedia(book, page)), FRAME_MS));
+      return opened[0];
     };
     if (pos) {
-      const rec = await thumbs('get', pk);
+      const rec = await storage().thumbs.get(pk);
       if (rec?.blob) {
         if (checked.has(pk)) return pk;
-        let f: File;
+        let f: MediaResource;
         try {
           f = await read();
         } catch {
           return pk; // 读不到（如过期）：用已有的
         }
-        if (rec.stamp === fileStamp(f)) {
+        if (rec.stamp === f.stamp) {
           checked.add(pk);
           return pk;
         }
-        await thumbs('delete', pk); // 文件变了：播放位置的画面作废
+        await storage().thumbs.delete(pk); // 文件变了：播放位置的画面作废
         forget(pk);
       }
     }
-    if (m && (await thumbs('get', markKey(book, m)))) return markKey(book, m);
+    if (m && (await storage().thumbs.get(markKey(book, m)))) return markKey(book, m);
     if (missed.has(key + '|' + src)) return null;
     if (page.vfail && checked.has(key)) return null; // 本次会话已确认过播不了
-    let f: File;
+    let f: MediaResource;
     try {
       f = await read();
     } catch {
       missed.add(key + '|' + src);
       return null;
     }
-    const stamp = fileStamp(f),
-      rec = await thumbs('get', key);
+    const stamp = f.stamp,
+      rec = await storage().thumbs.get(key);
     checked.add(key);
     if (rec?.blob && rec.src === src && rec.stamp === stamp) return key;
     if (page.vfail === stamp || page.bad === stamp) {
@@ -262,7 +265,7 @@ export function installFrames(ctx: Ctx): void {
       tier,
       async () => {
         if (!ctx.books.has(book.id)) return null;
-        const done = await thumbs('get', key); // 排队期间别的请求已经截好
+        const done = await storage().thumbs.get(key); // 排队期间别的请求已经截好
         if (done?.blob && done.src === src && done.stamp === stamp) return key;
         try {
           const shot = m
@@ -270,7 +273,7 @@ export function installFrames(ctx: Ctx): void {
             : Number.isFinite(page.a)
               ? await grabFrame(f, page.a!)
               : await posterFrame(f);
-          await thumbs('put', { blob: shot.blob, w: shot.w, h: shot.h, stamp, src }, key);
+          await storage().thumbs.put(key, { blob: shot.blob, w: shot.w, h: shot.h, stamp, src });
           forget(key);
           if (page.vfail) {
             delete page.vfail;
@@ -309,7 +312,7 @@ export function installFrames(ctx: Ctx): void {
     const key = await produce(book, page, { tier });
     if (key === BUSY) return BUSY;
     if (!key) return null;
-    const rec = await thumbs('get', key);
+    const rec = await storage().thumbs.get(key);
     return rec?.blob ? { blob: rec.blob, w: rec.w, h: rec.h, src: frameSrc(book, page) } : null;
   }
   // 指向的（详情框）：{url,w,h}，没有画面为 null；signal 作废时没开始的请求丢掉（AbortError）。
@@ -336,13 +339,13 @@ export function installFrames(ctx: Ctx): void {
     frameOf(el as HTMLVideoElement)
       .then(async (shot) => {
         if (shot.dark) return; // 接近纯黑：保留原图
-        const rec = await thumbs('get', pk);
+        const rec = await storage().thumbs.get(pk);
         if (rec?.blob && rec.stamp === stamp && soon(rec, at, t)) {
           posAt.set(pk, { at: rec.at, t: rec.t });
           return;
         }
         if (!ctx.books.has(book.id)) return;
-        await thumbs('put', { blob: shot.blob, w: shot.w, h: shot.h, stamp, t, at }, pk);
+        await storage().thumbs.put(pk, { blob: shot.blob, w: shot.w, h: shot.h, stamp, t, at });
         posAt.set(pk, { at, t });
         forget(pk);
         checked.add(pk);
@@ -423,7 +426,7 @@ export function installFrames(ctx: Ctx): void {
         pk = posKey(book, page);
       let th: ThumbView | null = null,
         fresh = false;
-      if ((await thumbs('get', pk))?.blob) {
+      if ((await storage().thumbs.get(pk))?.blob) {
         th = await getThumb(pk);
         fresh = !!th && checked.has(pk);
       }
@@ -432,7 +435,7 @@ export function installFrames(ctx: Ctx): void {
         fresh = !!th;
       }
       if (!th) {
-        const rec = await thumbs('get', key);
+        const rec = await storage().thumbs.get(key);
         if (rec?.blob && rec.src === src) {
           th = await getThumb(key);
           fresh = checked.has(key);

@@ -2,6 +2,7 @@
 // 浏览器无法枚举关键帧，按时间点取帧，不保证恰好是关键帧。读取元数据、定位都有上限（FRAME_MS），超时按失败处理。
 // 截到的画面一律是 {blob,w,h,iw,ih,dark}（定位截取的另有 at：实际时间点），可直接 saveThumb。
 import { until, openMedia } from '../ui/openmedia.ts';
+import type { MediaResource } from '../types/provider.ts';
 export const FRAME_MS = 20000;
 const DARK = 16; // 画面的平均亮度（0–255）低于它算「接近纯黑」
 export interface FrameShot {
@@ -23,8 +24,10 @@ interface OpenedVideo {
   duration: number | null;
   close(): void;
 }
+// 来源：MediaResource（ctx.resolver.openMedia：url() 才创建对象 URL，close 时 release()），或一个 Blob（测试、手头已有文件时）。
+export type GrabSource = Blob | MediaResource;
 // 只读元数据和定位处附近的数据（对象 URL，浏览器按需读取，不整体读进内存）；没有画面的（纯音频）按播不了处理。
-async function openVideo(file: Blob): Promise<OpenedVideo> {
+async function openVideo(file: GrabSource): Promise<OpenedVideo> {
   const v = (await openMedia(file, 'video', { preload: 'auto', ms: FRAME_MS })) as OpenedVideo;
   if (v.el.videoWidth && v.el.videoHeight) return v;
   v.close();
@@ -66,7 +69,7 @@ async function grab(v: OpenedVideo, seconds: number, width: number): Promise<Tim
 }
 // 取 seconds 秒处的一帧：{blob,w,h,iw,ih,at,dark}。打不开、截不到都抛出（超时为 TimeoutError）。
 export async function grabFrame(
-  file: Blob,
+  file: GrabSource,
   seconds: number,
   { width = 320 }: FrameOptions = {},
 ): Promise<TimedFrameShot> {
@@ -79,7 +82,7 @@ export async function grabFrame(
 }
 // 同一个文件的多个时间点一次打开截完：返回与 list 等长的数组，某个时间点截不到为 null；文件打不开、超时时抛出。
 export async function grabFrames(
-  file: Blob,
+  file: GrabSource,
   list: readonly number[],
   { width = 320 }: FrameOptions = {},
 ): Promise<Array<TimedFrameShot | null>> {
@@ -105,7 +108,7 @@ export async function grabFrames(
 }
 // 没有书签时的默认画面：片长约 10% 处，接近纯黑再试 30%、50%，至多三次；都接近纯黑时用第一张。时长未知时取开头。
 const POSTER = [0.1, 0.3, 0.5];
-export async function posterFrame(file: Blob, { width = 320 }: FrameOptions = {}): Promise<TimedFrameShot> {
+export async function posterFrame(file: GrabSource, { width = 320 }: FrameOptions = {}): Promise<TimedFrameShot> {
   const v = await openVideo(file);
   try {
     let first: TimedFrameShot | null = null;

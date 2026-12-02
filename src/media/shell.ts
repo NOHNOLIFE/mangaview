@@ -66,6 +66,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       el,
       state: 'idle',
       url: null,
+      res: null,
       stamp: null,
       timer: 0,
       wantPlay: false,

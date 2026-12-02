@@ -1,17 +1,17 @@
 // 播放器的状态：挂上 / 卸载源、读到元数据、播不了时的占位与重试、播放 / 暂停 / 定位；原生媒体元素的事件在这里处理
 // （监听挂在媒体元素自己身上：元素停放或在外部容器里时照样收到），并经 S.notify(播放器, 事件名) 转给 driver.ts。
-// 读文件经 ctx.source(书, 页)（限时 limits.read），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
+// 读文件经 ctx.resolver.openMedia(书, 页)（限时 limits.read；只取资源与元数据，对象 URL 在确认没有已知播放失败记号后才由 url() 创建，卸载时 release()），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
 // 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.ts 调用）。
 // 所有「设置当前时间」都经 moveTo（含时间范围的吸附，sections.ts）。壳的 DOM 与状态显示在 shell.ts；播完之后做什么在 driver.ts（finished）。
 import type { Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState } from './types.ts';
+import type { MediaResource } from '../types/provider.ts';
 import { withTimeout } from '../core/async.ts';
 import { extend } from '../core/lang.ts';
 import { shownName } from '../core/model.ts';
 import { EDGE_PAD } from '../core/timeline.ts';
-import { fileStamp } from '../reader/thumbs.ts';
 import { midName } from '../ui/names.ts';
 import { limits } from '../reader/limits.ts';
 import { POS_EVERY } from './position.ts';
@@ -152,10 +152,10 @@ export function install(ctx: Ctx, S: MediaState): void {
     p.state = 'loading';
     p.fail!.hidden = true;
     p.node.classList.remove('mv-failed');
-    let file: File;
+    let res: MediaResource;
     try {
-      file = await withTimeout(
-        Promise.resolve().then(() => ctx.source(p.book, p.page)),
+      res = await withTimeout(
+        Promise.resolve().then(() => ctx.resolver.openMedia(p.book, p.page)),
         limits.read,
       );
     } catch (e) {
@@ -165,12 +165,13 @@ export function install(ctx: Ctx, S: MediaState): void {
       return;
     }
     if (p.state !== 'loading') return; // 等待期间已离开视窗或被释放
-    p.stamp = fileStamp(file);
+    p.stamp = res.stamp;
     if (p.page.bad === p.stamp) {
       fail(p, 'known');
       return;
     }
-    p.url = URL.createObjectURL(file);
+    p.res = res;
+    p.url = res.url();
     p.el.src = p.url;
     p.timer = setTimeout(() => {
       if (p.state === 'loading') fail(p, 'timeout');
@@ -190,10 +191,11 @@ export function install(ctx: Ctx, S: MediaState): void {
     }
     p.el.removeAttribute('src');
     p.el.load();
-    if (p.url) {
-      URL.revokeObjectURL(p.url);
-      p.url = null;
+    if (p.res) {
+      p.res.release();
+      p.res = null;
     }
+    p.url = null;
     if (p.state !== 'failed') p.state = 'idle';
     p.wantPlay = false;
     S.render(p);
