@@ -5,6 +5,7 @@
 开发文档在私有仓库里，路径记作 `{HiBako_H}`：本仓库主工作目录下的 `HiBako_H/`（已被 .gitignore 排除）。在 git worktree 里自己目录下没有它，主工作目录是 `git rev-parse --path-format=absolute --git-common-dir` 的上一级。改动前先读 `{HiBako_H}/pwa/docs/README.md`，再按其中「按任务读什么」读相关文档；新需求未说明之处按正式文档（`guide/`）执行，`proposals/`、`tracking/` 里的内容不是约定。文档里本项目一律称 HiBako。
 搜索开发文档：主工作目录里 rg / Grep 会一并搜到（`.ignore` 放行了它）；在 worktree 里或拿不准时，显式把 `{HiBako_H}/pwa/docs` 作为搜索路径。
 产品行为说明见 README.zh-CN.md。
+构建：TypeScript + Vite（新 worktree 先 `npm install`）。`npm run dev`（开发服务器 4173）、`npm run build`（产物在 build/）、`npm run check`（类型检查 + 核心测试 + lint）、`npm run progress`（迁移进度：仍带 `// @ts-nocheck` 的文件）。TypeScript 重构正在进行：开发计划、分工与进度见 `{HiBako_H}/pwa/docs/tracking/ts-refactor.md`，动手前先读。
 改任何图片化列表（书架封面、书签格、全屏缩略图、缩略图栏等带缩略图的格子）前先读 `{HiBako_H}/pwa/docs/guide/tile-ui.md`：格子的槽位、状态、动画与性能规范。
 
 查 claude / agy 的 5h 与周额度及重置倒计时：在 herdr 窗口内运行 `node tools/quota.mjs`，固定输出两行；不要用 `herdr pane read` 整屏读取。仅读同工作区窗口状态栏，依赖当前状态栏格式。
