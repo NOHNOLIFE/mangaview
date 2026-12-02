@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 播放器面板里的播放列表（deckview.ts 装配；数据与操作都是 ctx.media.queue 的同一份）：面板右侧的一栏。
 // - 显示：不固定时收起，鼠标靠近面板右缘（reader/edge.ts 的 EDGE，按面板的矩形算）停留片刻即浮在内容上淡入（占满面板的高度），移开稍等淡出；
 //   键盘聚焦列表或按 ↑ ↓ 时也浮出。指针在功能栏所在的高度范围内（面板下部，不论功能栏是否已浮出）时靠近右缘不触发（保证功能栏最右的按钮点得到）；
@@ -32,14 +31,19 @@
 import { extend } from '../core/lang.ts';
 import { shownName, stem } from '../core/model.ts';
 import { listRows, sideWidth, docks, sideRoom, SIDE } from '../core/deck.ts';
+import type { DeckListRow } from '../core/deck.ts';
 import { centerTop, revealTop } from '../core/rows.ts';
 import { runsOf, rangeText } from '../core/playlist.ts';
+import type { ItemRun } from '../core/playlist.ts';
 import { keepFocus } from '../ui/dom.ts';
 import { peeker } from '../ui/peeker.ts';
 import { vrows } from '../ui/vrows.ts';
 import { midName } from '../ui/names.ts';
 import { virtMark } from '../ui/virtmark.ts';
-import { atEdge } from '../reader/edge.ts';
+import { atEdge as edgeHit } from '../reader/edge.ts';
+import type { Book, Page } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { FileCardAttachHandle, QueueItemView } from './types.ts';
 
 extend({
   deckRemove: ['Remove from the list', '从列表移除', 'リストから外す', '목록에서 제거'],
@@ -51,13 +55,57 @@ extend({
 });
 const SIDE_KEY = 'deckSide';
 // 装配（deckview.ts 的 install 调用）：登记列表宽度的布局类偏好。
-export const install = (ctx) => ctx.prefs.add(SIDE_KEY, SIDE);
+export const install = (ctx: Ctx) => ctx.prefs.add(SIDE_KEY, SIDE);
 const ROW = 32, // 行高（与 decklist.css 一致）
   FOLLOW = 3000, // 手动滚动列表后这么久之内，当前曲目变了也不把列表滚过去
   SHOWN = 260, // 浮出后最晚这么久算作已完全显示（淡入的 transitionend 没来时的兜底，比 decklist.css 的淡入长）
   KEY_STEP = 16; // 调宽手柄聚焦时 ← → 每次调整的宽度
 
-export function playlist(ctx, { root, busy = () => false }) {
+interface ItemRowEl extends HTMLDivElement {
+  item?: QueueItemView;
+  _top: HTMLButtonElement;
+  _bottom: HTMLButtonElement;
+  _mk: HTMLSpanElement;
+  _rng: HTMLSpanElement;
+  _page?: Page;
+}
+interface HeadRowEl extends HTMLDivElement {
+  item?: QueueItemView;
+  _virt: HTMLElement;
+  _name: HTMLSpanElement;
+  _top: HTMLButtonElement;
+  _bottom: HTMLButtonElement;
+}
+type DeckRowEl = ItemRowEl | HeadRowEl;
+
+const asEl = <T extends Element>(el: Element): T => el as T;
+const createVRows = vrows;
+
+export interface PlaylistOptions {
+  root: HTMLElement;
+  busy?(): boolean;
+}
+export interface PlaylistHandle {
+  side: HTMLDivElement;
+  foot: HTMLDivElement;
+  relist(): void;
+  info(): { n: number; books: number };
+  over(e: PointerEvent): boolean;
+  check(): void;
+  paint(): void;
+  reveal(center: boolean): void;
+  track(): void;
+  move(d: -1 | 1): void;
+  enter(): void;
+  hover(e: PointerEvent, band: boolean, box: DOMRect): void;
+  hide(): void;
+  pin(): void;
+  width(): number;
+  lang(): void;
+  destroy(): void;
+}
+
+export function playlist(ctx: Ctx, { root, busy = () => false }: PlaylistOptions): PlaylistHandle {
   const { t, make, icon } = ctx;
   const Q = () => ctx.media.queue;
   const side = make('div', 'deck-side'),
@@ -77,7 +125,7 @@ export function playlist(ctx, { root, busy = () => false }) {
   // ---- 停靠 / 浮出
   let width = sideWidth(ctx.get(SIDE_KEY)),
     resizing = false;
-  const docked = () => root.classList.contains('side-docked');
+  const docked = (): boolean => root.classList.contains('side-docked');
   const peek = peeker(
     root,
     'list-peek',
@@ -85,7 +133,7 @@ export function playlist(ctx, { root, busy = () => false }) {
     settle,
   );
   // 是否停靠：固定、且面板放得下（内容区留出 STAGE_MIN）。在 ResizeObserver 里调用时同一帧内重排，不闪。
-  function dock() {
+  function dock(): void {
     const on = root.classList.contains('list-pinned') && docks(root.clientWidth, width);
     if (on === docked()) return;
     root.classList.toggle('side-docked', on);
@@ -93,7 +141,7 @@ export function playlist(ctx, { root, busy = () => false }) {
     settle();
     requestAnimationFrame(() => paintRows());
   }
-  function setWidth(w) {
+  function setWidth(w: number): void {
     width = sideWidth(w);
     root.style.setProperty('--side', width + 'px');
     dock();
@@ -118,7 +166,7 @@ export function playlist(ctx, { root, busy = () => false }) {
   });
   // 键盘调宽：按住时只改宽度，松开按键或失去焦点时保存一次（不高频写入）。
   let unsaved = false;
-  const saveWidth = () => {
+  const saveWidth = (): void => {
     if (!unsaved) return;
     unsaved = false;
     ctx.put(SIDE_KEY, width);
@@ -138,10 +186,10 @@ export function playlist(ctx, { root, busy = () => false }) {
   // 「已完全显示」（.revealed）：停靠时立即成立；浮出时等淡入结束，收起时立即去掉。文件详情框只在它成立时弹出（fileCard.attach 的 ready）：
   // 成立的那一刻补弹指针所在的项（cardHook.recheck）或键盘刚选中的项（keyCard）。
   let shownTimer = 0,
-    cardHook = null,
-    keyCard = null; // 键盘选中、等列表完全显示后再弹详情框的那一项（页对象）
-  const isRevealed = () => side.classList.contains('revealed');
-  function settle() {
+    cardHook: FileCardAttachHandle | null = null,
+    keyCard: Page | null = null; // 键盘选中、等列表完全显示后再弹详情框的那一项（页对象）
+  const isRevealed = (): boolean => side.classList.contains('revealed');
+  function settle(): void {
     clearTimeout(shownTimer);
     shownTimer = 0;
     if (docked()) return ready();
@@ -149,25 +197,25 @@ export function playlist(ctx, { root, busy = () => false }) {
     if (peek.shown()) shownTimer = setTimeout(revealed, SHOWN);
     else keyCard = null;
   }
-  function revealed() {
+  function revealed(): void {
     clearTimeout(shownTimer);
     shownTimer = 0;
     if (peek.shown() || docked()) ready();
   }
-  function ready() {
+  function ready(): void {
     if (isRevealed()) return;
     side.classList.add('revealed');
     const it = keyCard && items.find((x) => x.page === keyCard),
       r = it && vr.rowOf(it.page);
     keyCard = null;
-    if (r) card.show(r, { book: it.book, page: it.page });
+    if (it && r) card.show(r, { book: it.book, page: it.page });
     else cardHook?.recheck();
   }
   side.addEventListener('transitionend', (e) => {
     if (e.target === side && e.propertyName === 'opacity' && peek.shown()) revealed();
   });
   // 「固定」切换之后（deckview.ts）：收起浮出的状态，按新的布局重画。
-  function pin() {
+  function pin(): void {
     unbox();
     peek.want(false, 0);
     dock();
@@ -175,58 +223,61 @@ export function playlist(ctx, { root, busy = () => false }) {
     requestAnimationFrame(() => paintRows());
   }
   // 列表的矩形（指针移动时用）：尺寸或布局变了才重取，平时不读布局。
-  let sideBox = null;
-  const unbox = () => (sideBox = null);
+  let sideBox: DOMRect | null = null;
+  const unbox = (): void => {
+    sideBox = null;
+  };
   const sideSize = new ResizeObserver(unbox);
   sideSize.observe(side);
   // 指针移动（deckview.ts 在面板上转发）：靠近右缘或停在浮出的列表上时浮出，否则收起；band（指针在功能栏的高度范围内）时右缘不触发。
   // over(e)：列表已浮出（或停靠）且指针在它上面。
-  function over(e) {
+  function over(e: PointerEvent): boolean {
     if (!docked() && !peek.shown()) return false;
     const s = (sideBox ??= side.getBoundingClientRect());
     return e.clientX >= s.left && e.clientX <= s.right && e.clientY >= s.top && e.clientY <= s.bottom;
   }
-  function hover(e, band, box) {
+  function hover(e: PointerEvent, band: boolean, box: DOMRect): void {
     if (docked() || resizing) return;
-    peek.want(over(e) || (!band && atEdge('right', e, 0, box)));
+    peek.want(over(e) || (!band && edgeHit('right', e, 0, box)));
   }
   side.addEventListener('focusin', () => docked() || peek.want(true, 0));
   side.addEventListener('focusout', () => queueMicrotask(() => peek.check()));
 
   // ---- 行
-  let items = [],
-    flat = [], // 行：{head: 书} | {item, i}
-    at = [], // 第 i 项所在的行号
+  let items: QueueItemView[] = [],
+    flat: DeckListRow<QueueItemView>[] = [], // 行：{head: 书} | {item, i}
+    at: number[] = [], // 第 i 项所在的行号
     sel = -1, // 选中项（悬停与键盘共用）
     hovering = false,
     scrolled = 0; // 用户上次滚动列表的时间
   const card = ctx.fileCard.thumbed();
   // 行元素（空的，内容由 paintRows 的 fill 写入；vrows 会把滚出范围的行留作备用）。
-  function itemRow() {
-    const r = make('div', 'deck-item'),
+  function itemRow(): ItemRowEl {
+    const r = asEl<ItemRowEl>(make('div', 'deck-item')),
       mk = make('span', 'deck-mk'),
+      rng = make('span', 'deck-range'),
       acts = make('span', 'deck-acts');
     r.setAttribute('role', 'option');
     mk.setAttribute('aria-hidden', 'true');
-    r.append(mk, make('span'), make('span', 'deck-range'));
-    const top = rowButton('to-top', 'top', 'deckToTop', () => Q().toEdge(r.item, 'top')),
-      bottom = rowButton('to-end', 'bottom', 'deckToBottom', () => Q().toEdge(r.item, 'bottom')),
-      locate = rowButton('locate', 'locate', 'locateFile', () => ctx.media.follow.locate(r.item)),
-      remove = rowButton('close', 'remove', 'deckRemove', () => Q().remove(r.item));
+    r.append(mk, make('span'), rng);
+    const top = rowButton('to-top', 'top', 'deckToTop', () => r.item && Q().toEdge(r.item, 'top')),
+      bottom = rowButton('to-end', 'bottom', 'deckToBottom', () => r.item && Q().toEdge(r.item, 'bottom')),
+      locate = rowButton('locate', 'locate', 'locateFile', () => r.item && ctx.media.follow.locate(r.item)),
+      remove = rowButton('close', 'remove', 'deckRemove', () => r.item && Q().remove(r.item));
     acts.append(top, bottom, locate, remove);
     r.append(acts);
     r._top = top;
     r._bottom = bottom;
     r.addEventListener('click', (e) => {
-      if (e.target.closest('button')) return;
-      Q().play(r.item);
+      if (e.target instanceof Element && e.target.closest('button')) return;
+      if (r.item) Q().play(r.item);
     });
     r._mk = mk;
-    r._rng = r.children[2];
+    r._rng = rng;
     return r;
   }
   // 标记位：有书签时是缩略图的书签角标（ctx.marks.badge，只有图标、不带数量），没有时是类型图标；情况变了才重建。
-  function marks(slot, it) {
+  function marks(slot: HTMLElement, it: QueueItemView): void {
     const mark = it.marks !== 'none',
       k = mark ? it.marks : it.kind;
     if (slot.dataset.marks === k) return;
@@ -235,29 +286,29 @@ export function playlist(ctx, { root, busy = () => false }) {
     slot.replaceChildren(mark ? ctx.marks.badge({ n: 1 }) : icon(it.kind === 'audio' ? 'music' : 'film'));
   }
   // 行上的按钮（叠在行的右端）：鼠标点击不夺焦点；文字随 deckview.ts 的 labels()（data-label）更新。
-  function rowButton(name, id, label, action) {
-    const b = keepFocus(ctx.iconButton(name, t(label), action, 'deck-ib'));
+  function rowButton(name: string, id: string, label: string, action: () => void): HTMLButtonElement {
+    const b: HTMLButtonElement = keepFocus(ctx.iconButton(name, t(label), action, 'deck-ib'));
     b.dataset.id = id;
     b.dataset.label = label;
     return b;
   }
   // 书名小标题（列表跨多本书时）：行尾的「整本书置顶」「整本书置底」作用于这一段（r.item 为这一段的第一项）。
-  function headRow() {
-    const r = make('div', 'deck-group'),
-      mark = virtMark('deck-virt'),
+  function headRow(): HeadRowEl {
+    const r = asEl<HeadRowEl>(make('div', 'deck-group')),
+      mark: HTMLElement = virtMark('deck-virt'),
       s = make('span'),
       acts = make('span', 'deck-acts');
     r.setAttribute('role', 'presentation');
     r._virt = mark;
     r._name = s;
-    r._top = rowButton('to-top', 'top', 'deckBookTop', () => Q().bookToEdge(r.item, 'top'));
-    r._bottom = rowButton('to-end', 'bottom', 'deckBookBottom', () => Q().bookToEdge(r.item, 'bottom'));
+    r._top = rowButton('to-top', 'top', 'deckBookTop', () => r.item && Q().bookToEdge(r.item, 'top'));
+    r._bottom = rowButton('to-end', 'bottom', 'deckBookBottom', () => r.item && Q().bookToEdge(r.item, 'bottom'));
     acts.append(r._top, r._bottom);
     r.append(mark, s, acts);
     return r;
   }
   // 小标题与项的名称随它指的书、页换（备用的行带着上一次的内容）。
-  function headText(r, book) {
+  function headText(r: HeadRowEl, book: Book): void {
     const title = ctx.title(book),
       s = r._name;
     if (s.textContent !== title) s.textContent = title;
@@ -266,28 +317,28 @@ export function playlist(ctx, { root, busy = () => false }) {
     r._virt.hidden = !virtual;
     s.classList.toggle('virt-name', virtual);
   }
-  function itemName(r, page) {
+  function itemName(r: ItemRowEl, page: Page): void {
     if (r._page === page) return;
     r._page = page;
     const full = shownName(page);
     r.children[1].replaceWith(midName(stem(full.slice(full.lastIndexOf('/') + 1))));
   }
   // 带时间范围的项在文件名后显示范围（core/playlist.ts rangeText），没有范围的不占位。
-  function itemRange(r, page) {
+  function itemRange(r: ItemRowEl, page: Page): void {
     const text = rangeText(page);
     if (r._rng.textContent !== text) r._rng.textContent = text;
     r.classList.toggle('ranged', !!text);
   }
   // 已在一端的置灰（占位）：first / last 为这一项（或这一段）已在最前 / 最后。
-  function edges(r, first, last) {
+  function edges(r: DeckRowEl, first: boolean, last: boolean): void {
     if (r._top.disabled !== first) r._top.disabled = first;
     if (r._bottom.disabled !== last) r._bottom.disabled = last;
   }
   // 每项所在的一段（连续的同一本书的项）[from, to)：置顶 / 置底只在段内，小标题的按钮作用于整段。
-  let runAt = [],
+  let runAt: ItemRun[] = [],
     books = 0;
-  const headKey = (it) => 'h:' + it.book.id + '\n' + it.page.name; // 小标题按它那一段的第一项指称（重排后同一段的小标题保留）
-  function relist() {
+  const headKey = (it: QueueItemView): string => 'h:' + it.book.id + '\n' + it.page.name; // 小标题按它那一段的第一项指称（重排后同一段的小标题保留）
+  function relist(): void {
     items = Q().items();
     ({ rows: flat, at } = listRows(items));
     runAt = [];
@@ -298,12 +349,12 @@ export function playlist(ctx, { root, busy = () => false }) {
     paintRows();
   }
   // 行的键：小标题按它那一段的第一项指称，项按页对象。
-  const vr = vrows({
+  const vr = createVRows<string | Page, 'head' | 'item', DeckRowEl>({
     host: rows,
     row: ROW,
     key(k) {
       const row = flat[k];
-      return row.head ? headKey(items[flat[k + 1].i]) : row.item.page;
+      return row.head ? headKey(items[flat[k + 1].i!]) : row.item.page;
     },
     type: (k) => (flat[k].head ? 'head' : 'item'),
     build(type) {
@@ -313,36 +364,39 @@ export function playlist(ctx, { root, busy = () => false }) {
     fill(r, k) {
       const row = flat[k];
       if (row.head) {
-        const first = items[flat[k + 1].i], // 下一行的第一项（项）
-          run = runAt[flat[k + 1].i];
-        headText(r, row.head);
-        r.item = first;
-        edges(r, run[0] === 0, run[1] === items.length);
+        const hr = asEl<HeadRowEl>(r),
+          nextI = flat[k + 1].i!,
+          first = items[nextI], // 下一行的第一项（项）
+          run = runAt[nextI];
+        headText(hr, row.head);
+        hr.item = first;
+        edges(hr, run[0] === 0, run[1] === items.length);
       } else {
-        const it = row.item;
-        itemName(r, it.page);
-        itemRange(r, it.page);
-        r.item = it;
-        r.dataset.i = String(row.i);
-        marks(r._mk, it);
-        r.classList.toggle('virt', ctx.virtual.is(it.book));
-        r.classList.toggle('current', it.current);
-        r.classList.toggle('filtered', it.filtered);
-        r.classList.toggle('join-up', it.join === 'up' || it.join === 'both');
-        r.classList.toggle('join-down', it.join === 'down' || it.join === 'both');
-        r.classList.toggle('sel', row.i === sel);
-        r.setAttribute('aria-selected', String(it.current));
+        const ir = asEl<ItemRowEl>(r),
+          it = row.item;
+        itemName(ir, it.page);
+        itemRange(ir, it.page);
+        ir.item = it;
+        ir.dataset.i = String(row.i);
+        marks(ir._mk, it);
+        ir.classList.toggle('virt', ctx.virtual.is(it.book));
+        ir.classList.toggle('current', it.current);
+        ir.classList.toggle('filtered', it.filtered);
+        ir.classList.toggle('join-up', it.join === 'up' || it.join === 'both');
+        ir.classList.toggle('join-down', it.join === 'down' || it.join === 'both');
+        ir.classList.toggle('sel', row.i === sel);
+        ir.setAttribute('aria-selected', String(it.current));
         const run = runAt[row.i];
-        edges(r, row.i === run[0], row.i === run[1] - 1);
+        edges(ir, row.i === run[0], row.i === run[1] - 1);
       }
     },
   });
-  function paintRows() {
+  function paintRows(): void {
     vr.paint(flat.length, list.scrollTop, list.clientHeight);
     rows.classList.toggle('playing', Q().playing());
   }
-  const currentIndex = () => items.findIndex((it) => it.current);
-  function reveal(center) {
+  const currentIndex = (): number => items.findIndex((it) => it.current);
+  function reveal(center: boolean): void {
     const i = currentIndex();
     if (i < 0) return;
     const k = at[i];
@@ -351,7 +405,7 @@ export function playlist(ctx, { root, busy = () => false }) {
       : revealTop(k, ROW, list.scrollTop, list.clientHeight);
     paintRows();
   }
-  function select(i, byKey) {
+  function select(i: number, byKey: boolean): void {
     if (!items.length) return;
     sel = Math.max(0, Math.min(items.length - 1, i));
     if (byKey) {
@@ -368,17 +422,19 @@ export function playlist(ctx, { root, busy = () => false }) {
     }
   }
   // 键盘（deckview.ts 的按键）：↑ ↓ 移动选中项（收起时先弹出列表，一会儿没有操作再收起），Enter 播放它。
-  function move(d) {
+  function move(d: -1 | 1): void {
     if (!docked()) {
       peek.want(true, 0);
       peek.want(false, 2500);
     }
     const base = sel >= 0 ? sel : currentIndex();
-    let i = base < 0 ? (d > 0 ? 0 : items.length - 1) : base + d;
+    const i = base < 0 ? (d > 0 ? 0 : items.length - 1) : base + d;
     if (!items[i]) return;
     select(i, true);
   }
-  const enter = () => items[sel] && Q().play(items[sel]);
+  const enter = (): void => {
+    if (items[sel]) Q().play(items[sel]);
+  };
   let scrollFrame = 0;
   list.addEventListener('scroll', () => {
     if (!scrollFrame)
@@ -387,18 +443,18 @@ export function playlist(ctx, { root, busy = () => false }) {
         paintRows();
       });
   });
-  for (const type of ['wheel', 'pointerdown'])
+  for (const type of ['wheel', 'pointerdown'] as const)
     list.addEventListener(type, () => (scrolled = Date.now()), { passive: true });
   list.addEventListener('pointerover', (e) => {
     hovering = true;
-    const r = e.target.closest?.('.deck-item');
-    if (r && sel !== +r.dataset.i) select(+r.dataset.i, false);
+    const r = e.target instanceof Element ? e.target.closest<ItemRowEl>('.deck-item') : null;
+    if (r && sel !== +r.dataset.i!) select(+r.dataset.i!, false);
   });
   list.addEventListener('pointerleave', () => (hovering = false));
   cardHook = card.attach(
     list,
     (el) => {
-      const r = el.closest('.deck-item');
+      const r = el.closest<ItemRowEl>('.deck-item');
       return r?.item && list.contains(r) ? { el: r, book: r.item.book, page: r.item.page } : null;
     },
     { ready: isRevealed },
@@ -410,8 +466,8 @@ export function playlist(ctx, { root, busy = () => false }) {
   sizes.observe(list);
 
   // 当前曲目变了：列表跟过去（用户没在列表上悬停、刚滚动过时）。
-  let lastTrack = Q().track()?.page ?? null;
-  function track() {
+  let lastTrack: Page | null = Q().track()?.page ?? null;
+  function track(): void {
     const now = Q().track()?.page ?? null;
     relist();
     if (now === lastTrack) return;
@@ -419,7 +475,7 @@ export function playlist(ctx, { root, busy = () => false }) {
     if (!hovering && Date.now() - scrolled > FOLLOW) requestAnimationFrame(() => reveal(false));
   }
   // 行上按钮的文字随 deckview.ts 的 labels()（data-label）更新。
-  const lang = () => {
+  const lang = (): void => {
     list.setAttribute('aria-label', t('deckList'));
     grip.setAttribute('aria-label', t('deckListWidth'));
     grip.title = t('deckListWidth');

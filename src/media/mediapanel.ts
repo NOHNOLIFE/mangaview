@@ -59,20 +59,6 @@ extend({
 const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLElementTagNameMap[K] =>
   make(tag, cls, undefined) as HTMLElementTagNameMap[K];
 
-// trackbar.ts（未类型化）markKit 的返回值里本面板用到的部分。
-interface MarkKit {
-  buttons: Record<'bookmark' | 'section' | 'origin', HTMLButtonElement>;
-  states(): void;
-}
-type MarkKitFn = (
-  ctx: Ctx,
-  o: {
-    button: (id: string, name: string, label: string, action: (e: MouseEvent) => unknown) => HTMLButtonElement;
-    file: () => ReadFocus | null;
-    after: () => void;
-  },
-) => MarkKit;
-
 export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPanel {
   const { t } = ctx;
   const M = () => ctx.media,
@@ -150,7 +136,7 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
   const foot = mk('div', 'mp-foot'),
     marks = mk('div', 'mp-group mp-marks'),
     modes = mk('div', 'mp-group mp-modes');
-  const kit = (markKit as unknown as MarkKitFn)(ctx, {
+  const kit = markKit(ctx, {
     button: (id: string, name: string, label: string, action: (e: MouseEvent) => unknown) =>
       btn(id, name, label, action),
     file,

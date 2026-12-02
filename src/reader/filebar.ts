@@ -16,48 +16,12 @@
 // 收起后不做任何工作（面板自己只在开着时更新）。
 // ctx.fileBar = { panel }：媒体功能面板（open() 是否开着、show(触发处元素)、hide()），测试与别的模块用。
 import type { Ctx } from '../types/ctx.ts';
-import type { Book, Page, PageKind } from '../types/model.ts';
+import type { Book } from '../types/model.ts';
 import { extend } from '../core/lang.ts';
 import { rowOf, buttonsOf, timeFits } from '../core/filebar.ts';
 import { make, icon, setIcon, setLabel } from '../ui/dom.ts';
-import { trackBar as rawTrackBar } from '../media/trackbar.ts';
+import { trackBar } from '../media/trackbar.ts';
 import { mediaPanel } from '../media/mediapanel.ts';
-
-interface FileTarget {
-  book: Book;
-  page: Page;
-  kind: PageKind;
-  player: { state?: string } | null;
-}
-interface TrackBarOptions {
-  names: { head: string; name: string; tools: string; line: string; play: string; time: string };
-  button(id: string, name: string, label: string, action: () => void): HTMLButtonElement;
-  target(): FileTarget | null;
-  live?: () => boolean;
-  press(f: FileTarget): unknown;
-  playable?: (f: FileTarget | null) => boolean;
-  hud?: unknown;
-  after?: (() => void) | null;
-}
-interface TrackBarHandle {
-  head: HTMLDivElement;
-  name: HTMLDivElement;
-  tools: HTMLDivElement;
-  line: HTMLDivElement;
-  play: HTMLButtonElement;
-  time: { box: HTMLElement };
-  setTools(nodes: HTMLElement[], opts?: { origin?: 'mark' | 'end' }): void;
-  refresh(): boolean;
-  states(): void;
-  progress(): boolean;
-  marks(book?: Book | null): void;
-  lang(): void;
-  file(): FileTarget | null;
-}
-type MediaWithPress = Ctx['media'] & {
-  press(player: unknown, source: string): void;
-};
-const trackBar = rawTrackBar as unknown as (ctx: Ctx, opts: TrackBarOptions) => TrackBarHandle;
 
 extend({
   fbBar: ['File bar', '文件栏', 'ファイルバー', '파일 바'],
@@ -67,7 +31,7 @@ export function install(ctx: Ctx): void {
   const row = ctx.controlBar.fileRow;
   if (!row) return;
   const { t } = ctx;
-  const M = () => ctx.media as MediaWithPress | undefined;
+  const M = () => ctx.media as Ctx['media'] | undefined;
   const showing = () => ctx.controlBar.showing();
 
   // ---- DOM
@@ -88,7 +52,7 @@ export function install(ctx: Ctx): void {
       time: 'fb-time',
     },
     button: (id, name, _label, action) => btn(id === 'play' ? 'cb-round media' : 'fb-x', name, action),
-    target: () => (M()?.target() as FileTarget | null) ?? null,
+    target: () => M()?.target() ?? null,
     live: showing,
     press: (f) => f.player && M()?.press(f.player, 'bar'),
     after: () => later(),

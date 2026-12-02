@@ -45,10 +45,10 @@ export interface PresetMenuOptions<P extends PresetItem> {
   update(p: P): void;
   rename(p: P, name: string): void;
   remove(p: P): void;
-  leave(): void | Promise<void>;
+  leave(): unknown;
   leaveHint?: string;
   leaveLabel?: string;
-  blank(): void | Promise<void>;
+  blank(): unknown;
   blankDisabled(): boolean;
   blankHint?: string;
   blankLabel?: string;

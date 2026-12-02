@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 标题行 + 播放行：文件栏（reader/filebar.ts）与播放器功能栏（media/deckview.ts）共用的同一个组件。
 // - 标题行（.tb-head）：文件名在行的正中（只显示最末一段、不带扩展名，过长省略中间、放不下时向左让出，完整路径在提示里；
 //   视频、音频的文件名是定位按钮（ui/names.ts locateName：点击 / Enter 把正文定位到它，即 ctx.media.follow.locate，媒体功能面板的头部是同一个按钮），
@@ -31,8 +30,12 @@ import { isAv } from '../core/model.ts';
 import { setIcon, setLabel, say } from '../ui/dom.ts';
 import { fileName, locateName } from '../ui/names.ts';
 import { length, sig, has } from '../core/timeline.ts';
+import type { Timeline } from '../core/timeline.ts';
 import { extend } from '../core/lang.ts';
 import { lit, rangePop } from '../marks/rangepop.ts';
+import type { Book, Page, PageKind } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaHud, MediaPlayer, PlayerControl, PlayerControlState, SeekBarParts, TimeBox } from './types.ts';
 
 extend({
   tbOtherBook: [
@@ -43,31 +46,88 @@ extend({
   ],
 });
 
+export interface TrackFile {
+  book: Book;
+  page: Page;
+  kind: PageKind;
+  player: MediaPlayer | null;
+}
+export type TrackButtonFactory = (id: string, icon: string, label: string, action: () => void) => HTMLButtonElement;
+export interface MarkKitOptions {
+  button: TrackButtonFactory;
+  file(): TrackFile | null;
+  after?: (() => void) | null;
+}
+export interface MarkKitButtons {
+  bookmark: HTMLButtonElement;
+  section: HTMLButtonElement;
+  origin: HTMLButtonElement;
+}
+export interface MarkKitHandle {
+  buttons: MarkKitButtons;
+  states(): void;
+  originStates(tg: TrackFile | null): void;
+}
+export interface TrackBarNames {
+  head: string;
+  name: string;
+  tools: string;
+  line: string;
+  play: string;
+  time: string;
+}
+export interface TrackBarOptions {
+  names: TrackBarNames;
+  button: TrackButtonFactory;
+  target(): TrackFile | null | undefined;
+  live?(): boolean;
+  press(file: TrackFile): void;
+  playable?(file: TrackFile | null): boolean;
+  hud?: MediaHud;
+  after?: (() => void) | null;
+}
+export interface TrackBarHandle {
+  head: HTMLDivElement;
+  name: HTMLDivElement;
+  tools: HTMLDivElement;
+  line: HTMLDivElement;
+  play: HTMLButtonElement;
+  seek: SeekBarParts;
+  time: TimeBox;
+  buttons: MarkKitButtons;
+  setTools(nodes: Element[], opts?: { origin?: 'end' | 'mark' }): void;
+  refresh(): boolean;
+  states(): void;
+  progress(): boolean;
+  marks(book?: Book | null): void;
+  lang(): void;
+  file(): TrackFile | null;
+}
+
 // 两个书签按钮的默认图标与文案（登记里有图标时用登记的）。
 const LOOK = {
   bookmark: { icon: 'bookmark', label: 'bmAdd' },
   section: { icon: 'bm-section', label: 'rangeMark' },
   origin: { icon: 'book-origin', label: 'originShowAny' },
-};
-const MARKS = ['bookmark', 'section'];
+} as const;
+const MARKS = ['bookmark', 'section'] as const;
 
 // 标记按钮（添加书签、标记范围，加上虚拟书的页上的「在原书中显示」）：button(id, 图标, 文案 key, 动作) 建按钮，file() 为作用的文件 {book, page, kind, player} 或 null，
 // after() 在点击之后调用。按钮带 .tb-mark（在原书中显示是 .tb-origin）与 data-slot（id）；states() 按文件重画图标、提示与可用状态。
 // 暂时不能用的不用原生 disabled（它吞掉悬停与点击）：aria-disabled + 原因（data-why），点击只弹出这句原因：文件不在当前书里（tbOtherBook）；
 // 在原书中显示：原书不可用（originGone）。
-export function markKit(ctx, { button, file, after = null }) {
+export function markKit(ctx: Ctx, { button, file, after = null }: MarkKitOptions): MarkKitHandle {
   const { t } = ctx;
   const P = () => ctx.player;
-  const setKey = (b, key) => {
+  const setKey = (b: HTMLElement, key: string): void => {
     if (b.dataset.label != null) b.dataset.label = key;
     setLabel(b, t(key));
   };
-  const control = (id) =>
+  const control = (id: string): PlayerControl | undefined =>
     P()
       ?.controls()
       .find((c) => c.id === id);
-  const buttons = {};
-  for (const id of MARKS) {
+  const makeMark = (id: (typeof MARKS)[number]): HTMLButtonElement => {
     const b = button(id, LOOK[id].icon, LOOK[id].label, () => {
       if (b.dataset.why) return say(b.dataset.why); // 暂时不能用：只说明原因
       control(id)?.click?.(file()?.player ?? undefined, P().api, b);
@@ -75,9 +135,11 @@ export function markKit(ctx, { button, file, after = null }) {
     });
     b.classList.add('tb-mark');
     b.dataset.slot = id;
-    buttons[id] = b;
-  }
-  function states() {
+    return b;
+  };
+  const bookmark = makeMark('bookmark'),
+    section = makeMark('section');
+  function states(): void {
     const tg = file(),
       p = tg?.player ?? null,
       failed = p?.state === 'failed';
@@ -86,7 +148,7 @@ export function markKit(ctx, { button, file, after = null }) {
     for (const id of MARKS) {
       const b = buttons[id],
         c = control(id),
-        s = (p && c?.state?.(p, P().api, b)) || {};
+        s: PlayerControlState = (p && c?.state?.(p, P().api, b)) || {};
       const off = !tg || failed || !c;
       // 暂时不能用的原因（空串为可用）：不在当前书里。
       const why = !off && tg.book && ctx.current && tg.book !== ctx.current ? t('tbOtherBook') : '';
@@ -106,7 +168,7 @@ export function markKit(ctx, { button, file, after = null }) {
       }
     }
   }
-  rangePop(ctx, buttons.section);
+  rangePop(ctx, section);
   // 在原书中显示：不是 .tb-mark（只有虚拟书的页上才出现，hidden）；提示带原书的书名（不登记 data-label，换语言时由 states 重写）。
   const origin = button('origin', LOOK.origin.icon, LOOK.origin.label, () => {
     if (origin.dataset.why) return say(origin.dataset.why);
@@ -118,9 +180,11 @@ export function markKit(ctx, { button, file, after = null }) {
   origin.classList.add('tb-origin');
   origin.dataset.slot = 'origin';
   origin.hidden = true;
-  buttons.origin = origin;
-  function originStates(tg) {
-    const look = tg ? ctx.marks.originLook(tg.book, tg.page) : { shown: false, why: '', label: t(LOOK.origin.label) };
+  const buttons: MarkKitButtons = { bookmark, section, origin };
+  function originStates(tg: TrackFile | null): void {
+    const look: { shown: boolean; why: string; label: string } = tg
+      ? ctx.marks.originLook(tg.book, tg.page)
+      : { shown: false, why: '', label: t(LOOK.origin.label) };
     origin.hidden = !look.shown;
     if (look.why) {
       origin.dataset.why = look.why;
@@ -135,19 +199,28 @@ export function markKit(ctx, { button, file, after = null }) {
 }
 
 export function trackBar(
-  ctx,
-  { names, button, target, live = () => true, press, playable = (f) => !!f?.player, hud, after = null },
-) {
+  ctx: Ctx,
+  {
+    names,
+    button,
+    target,
+    live = () => true,
+    press,
+    playable = (f) => !!f?.player,
+    hud,
+    after = null,
+  }: TrackBarOptions,
+): TrackBarHandle {
   const { t, make } = ctx;
   const P = () => ctx.player,
     M = () => ctx.media;
   // 按文案 key 换提示（带 data-label 的按钮同时记下 key，换语言时重画）。
-  const setKey = (b, key) => {
+  const setKey = (b: HTMLElement, key: string): void => {
     if (b.dataset.label != null) b.dataset.label = key;
     setLabel(b, t(key));
   };
-  let tg = null; // 显示的文件 {book, page, kind, player}
-  const player = () => tg?.player ?? null;
+  let tg: TrackFile | null = null; // 显示的文件 {book, page, kind, player}
+  const player = (): MediaPlayer | null => tg?.player ?? null;
 
   // ---- DOM
   const head = make('div', 'tb-head ' + names.head),
@@ -167,17 +240,17 @@ export function trackBar(
   const kit = markKit(ctx, { button, file: () => tg, after });
   const buttons = kit.buttons;
   // 按钮区：两个书签按钮、宿主放入的按钮，「在原书中显示」只在它出现（虚拟书的页上）时才在区里（排法见文件开头），变了才重排。
-  let extra = [],
-    originAt = 'end';
-  function layoutTools() {
+  let extra: Element[] = [],
+    originAt: 'end' | 'mark' = 'end';
+  function layoutTools(): void {
     const o = buttons.origin,
-      nodes = [buttons.bookmark, buttons.section];
+      nodes: Element[] = [buttons.bookmark, buttons.section];
     if (o.hidden) nodes.push(...extra);
     else nodes.push(...(originAt === 'mark' ? [o, ...extra] : [...extra, o]));
     if (nodes.length !== tools.children.length || nodes.some((n, i) => n !== tools.children[i]))
       tools.replaceChildren(...nodes);
   }
-  function setTools(nodes, { origin = 'end' } = {}) {
+  function setTools(nodes: Element[], { origin = 'end' }: { origin?: 'end' | 'mark' } = {}): void {
     extra = nodes;
     originAt = origin;
     layoutTools();
@@ -185,23 +258,23 @@ export function trackBar(
   setTools([]);
 
   // ---- 时间轴：合并进度条（只对当前曲目），否则 null（进度条用播放器自己的）。
-  function merged(p) {
+  function merged(p: MediaPlayer | null): Timeline | null {
     if (!p || M()?.track?.() !== p) return null;
     const tl = M()?.merge?.timelineOf?.(p);
     return tl?.spans?.length && has(tl, p.book, p.page) ? tl : null;
   }
 
   // ---- 状态
-  let shownPage = null,
-    shownKind = undefined,
-    drawn = { p: null, tl: null, key: '' };
-  function refresh() {
+  let shownPage: Page | null = null,
+    shownKind: PageKind | undefined = undefined,
+    drawn: { p: MediaPlayer | null; tl: Timeline | null; key: string } = { p: null, tl: null, key: '' };
+  function refresh(): boolean {
     tg = target() ?? null;
     let changed = false;
     if (tg?.page !== shownPage) {
       changed = true;
       shownPage = tg?.page ?? null;
-      if (shownPage) {
+      if (tg && shownPage) {
         const f = tg;
         name.replaceChildren(isAv(f.kind) ? locateName(f, M()?.follow) : fileName(f.page));
       } else name.replaceChildren();
@@ -214,7 +287,7 @@ export function trackBar(
     progress();
     return changed;
   }
-  function states() {
+  function states(): void {
     const p = player(),
       failed = p?.state === 'failed',
       on = !!p && p.state === 'ready' && !p.el.paused;
@@ -228,7 +301,7 @@ export function trackBar(
     layoutTools();
   }
   // 进度与时间；时间轴变了（读到时长、时间范围变化、合并段变化）时按轴长重设时间的宽度、重画书签标记。返回时间轴是否变了。
-  function progress() {
+  function progress(): boolean {
     const p = player(),
       text = P().paintBar(seek, p);
     time.text.textContent = p ? text : '';
@@ -245,17 +318,17 @@ export function trackBar(
     return true;
   }
   // 书签标记：book 给出时只在轴上有这本书的文件时重画（书签增删）。
-  function marks(book = null) {
+  function marks(book: Book | null = null): void {
     const p = player();
     if (book && tg?.book !== book && !seek.axis?.spans?.some((s) => s.book === book)) return;
-    P().drawMarks(seek.bar, p, merged(p), (s, f) => {
+    P().drawMarks!(seek.bar, p, merged(p), (s, f) => {
       if (!p) return;
       if (!f || (f.page === p.page && f.book === p.book)) return P().api.seek(p, s);
       const span = seek.axis?.spans?.find((x) => x.page === f.page && x.book === f.book && s >= x.a && s <= x.b);
       if (span) M()?.merge?.seek?.(span, s);
     });
   }
-  function lang() {
+  function lang(): void {
     seek.bar.setAttribute('aria-label', t('mvSeek'));
     time.labels();
     states();

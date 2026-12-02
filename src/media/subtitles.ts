@@ -301,7 +301,7 @@ export function install(ctx: Ctx): void {
     label: 'mvSubs',
     order: 20,
     card: false,
-    click(p, _api, b) {
+    click(p: MediaPlayer, _api, b) {
       const list = subsOf(p.page);
       if (!list.length || !b) return;
       if (list.length === 1) return setOn(!on);

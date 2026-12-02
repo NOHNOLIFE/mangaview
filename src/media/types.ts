@@ -2,8 +2,7 @@
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
 import type { Book, MediaKind, Page, PageKind, PageName, Seconds } from '../types/model.ts';
-import type { PlayMerge, PlayScope } from '../types/prefs.ts';
-import type { Todo } from '../types/runtime.ts';
+import type { PlayMerge, PlayScope, WindowRect } from '../types/prefs.ts';
 
 // ---- 基础形状（与 core/timeline.ts、core/subtitles.ts 结构等价，避免目录切片跨层 import） ----
 export interface MediaFileRef {
@@ -100,7 +99,7 @@ export interface PlayerControl {
   secondary?: boolean;
   card?: boolean;
   kinds?: readonly MediaKind[];
-  click?(p: MediaPlayer, api: PlayerApiCore, btn: HTMLButtonElement): void;
+  click?(p: MediaPlayer | undefined, api: PlayerApiCore, btn: HTMLButtonElement): void;
   state?(p: MediaPlayer, api: PlayerApiCore, btn: HTMLButtonElement): PlayerControlState | void;
 }
 export type PlayerDecorator = (p: MediaPlayer) => void;
@@ -512,17 +511,37 @@ export interface DeckLook {
   pressed: boolean;
   label: string;
 }
+export interface DeckFile {
+  book: Book;
+  page: Page;
+  kind?: PageKind | null;
+}
+export interface DeckMountOptions {
+  keys?: Window | HTMLElement;
+  resize?: boolean;
+}
+export interface DeckViewHandle {
+  root: HTMLDivElement;
+  screen: HTMLDivElement;
+  ready: Promise<void>;
+  destroy(): void;
+}
+export interface DeckFrame {
+  can(): boolean;
+  rect(): WindowRect;
+  apply(r: WindowRect): void;
+}
 /** ctx.deck（media/deck.ts）：播放器模式。 */
 export interface DeckApi {
   readonly on: boolean;
-  enter: Todo;
+  enter(file?: DeckFile | null, resume?: boolean, at?: WindowRect | null): void;
   exit(): void;
-  entry(file?: { book: Book; page: Page; kind?: PageKind | null } | null): void;
-  look(file?: unknown): DeckLook;
-  play: Todo;
-  mount: Todo;
+  entry(file?: DeckFile | null): void;
+  look(file?: DeckFile | null): DeckLook;
+  play(file?: MediaFileRef | null): void;
+  mount(box: HTMLElement, opts?: DeckMountOptions): DeckViewHandle;
   /** 应用窗口的外框操作（现状 realFrame；P2 C1 并入 PlatformHost.windows.frame）。 */
-  frame: Todo;
+  frame: DeckFrame;
 }
 
 export interface FileCardInfo {
@@ -574,5 +593,4 @@ export interface MediaCtx {
   deck: DeckApi;
   fileCard: FileCardApi;
 }
-// 待 P3（media2 组）填充：DeckApi（enter/play/mount/frame）的签名。
 // 媒体读取走 ../types/provider.ts 的 MediaResource（只有 url，不读字节）。
