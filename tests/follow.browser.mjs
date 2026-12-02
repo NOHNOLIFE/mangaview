@@ -1,5 +1,5 @@
-// 跟随（src/media/follow.mjs、src/ui/names.mjs locateName）：播放列表换曲目时，原曲目正在眼前（阅读焦点或中线在视窗内、没有被折叠）且正文已停稳 1 秒，
-// 正文就滑到新曲目并居中、落焦（必要时切书）；刚滚动过的等停稳再跟（期间又滚动就不跟），对着曲目明确操作过的立即跟；连续切换一路跟着（跟随自己的滑动不算动）；自动滚动运行中不跟随；
+// 跟随（src/media/follow.mjs、src/ui/names.mjs locateName）：播放列表换曲目时，原曲目正在眼前（阅读焦点或中线在视窗内、没有被折叠）且正文没有在滚动，
+// 正文就滑到新曲目并居中、落焦（必要时切书）；正在滚动的不跟、也不补跟，没有停稳的等待；连续切换一路跟着（跟随自己的滑动不算动）；自动滚动运行中不跟随；
 // 播放器模式里不动正文，进入时在眼前的、退出时落到当前曲目，否则回到进入前的位置；文件名按钮与播放列表项的「定位」定位一次（播放器模式里先退出）。
 // 没有开关、没有偏好。
 // 独立临时配置 + OPFS 测试数据；音频、视频由 tests/media-fixtures.mjs 在测试页里现场生成，不使用任何真实文件。
@@ -45,8 +45,8 @@ try {
       `(()=>{const n=node(${JSON.stringify(name)});return !!n&&!mvCtx.motion.sliding&&Math.abs(n.offsetTop+n.offsetHeight/2-reader.scrollTop-reader.clientHeight/2)<2;})()`,
     );
   const playing = () => js('mvCtx.media.queue.playing()');
-  // 正文已停稳（跟随的门槛：除定位自己的滑动之外 1 秒没动过）。
-  const still = () => wait(() => js(`mvCtx.motion.calm('locate')>=1000`), 'the reader has been still for a second');
+  // 正文没有在滚动（跟随的条件：除定位自己的滑动之外，位置 150 毫秒内没动过）。
+  const still = () => wait(() => js(`mvCtx.motion.calm('locate')>=300`), 'the reader is not scrolling');
   const top = () => js('reader.scrollTop');
 
   // ---- 没有开关、没有偏好。
@@ -76,7 +76,7 @@ try {
   await settled();
   assert.deepEqual(await js('[locates,reader.scrollTop]'), [0, away], 'Looking elsewhere: the reader does not move');
 
-  // ---- 在眼前、已停稳：跟到新曲目并居中、落焦；只定位，不改变播放状态。
+  // ---- 在眼前、没有在滚动：跟到新曲目并居中、落焦；只定位，不改变播放状态。
   assert.ok(await js(`toPage('04 clip.webm')`));
   await still();
   await js(`mvCtx.media.queue.next()`);
@@ -91,50 +91,39 @@ try {
   await wait(() => js(`track()==='04 clip.webm'`), 'two steps on');
   await wait(() => centred('04 clip.webm'), 'a second switch during the slide keeps following');
 
-  // ---- 刚滚动过（还没停稳 1 秒）：自己换的曲目（这里是点列表项，播完接续同一条路）先不跟，等正文停稳满 1 秒再跟。
+  // ---- 正在滚动（位置刚动过）：换的曲目不跟，也不补跟；滚动停下之后换的曲目立即跟，没有停稳的等待。
   await still();
   assert.equal(
     await js(
       `(async()=>{reader.scrollTop+=3;await frame();locates=0;mvCtx.media.queue.play(itemOf('Alpha','05 b.wav'));return locates;})()`,
     ),
     0,
-    'Scrolled within the last second: not yet',
+    'Scrolling right now: no following',
   );
-  await wait(() => centred('05 b.wav'), 'follows once the reader has been still for a second');
-  await wait(() => playing(), 'the next one plays');
-  await js(`mvCtx.media.queue.toggle()`);
-  await wait(async () => !(await playing()), 'paused');
-  // 等的这段时间里又滚动了：用户在翻别处，不跟。
-  await still();
-  await js(
-    `(async()=>{reader.scrollTop+=3;await frame();locates=0;mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'));await frame();reader.scrollTop+=3;})()`,
-  );
-  await wait(() => js(`track()==='04 clip.webm'&&mvCtx.media.queue.playing()`), 'another track right after scrolling');
-  await js(`mvCtx.media.queue.toggle()`);
+  await wait(() => js(`track()==='05 b.wav'&&mvCtx.media.queue.playing()`), 'the switched track plays');
   await still();
   await settled();
   assert.deepEqual(
-    [await js('locates'), await centred('04 clip.webm')],
+    [await js('locates'), await centred('05 b.wav')],
     [0, false],
-    'Scrolled again while waiting: no following',
+    'No catching up after the scrolling stops',
   );
-  // 刚滚动过，但随后对着它明确操作过：不用等，立即跟。上一个 / 下一个本身就是这样的操作；
-  assert.ok(await js(`toPage('04 clip.webm')`));
-  await js(`(async()=>{reader.scrollTop+=3;await frame();mvCtx.media.queue.next();})()`);
-  await wait(() => centred('05 b.wav'), 'previous / next right after scrolling follows at once');
-  // 点它播放 / 暂停之后换的曲目也一样（很短的曲目刚点开就播完的情形）；
-  await js(
-    `(async()=>{reader.scrollTop+=3;await frame();mvCtx.media.press(mvCtx.media.target().player);mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'));})()`,
-  );
-  await wait(() => centred('04 clip.webm'), 'a switch right after pressing the track follows at once');
+  await js(`mvCtx.media.queue.toggle()`);
+  await wait(async () => !(await playing()), 'paused');
+  // 滚动停下后马上换（上一个 / 下一个、点列表项、合并进度条跨文件）：立即跟，保持暂停。
+  assert.ok(await js(`toPage('05 b.wav')`));
+  await js(`(async()=>{reader.scrollTop+=3;await frame();})()`);
+  await still();
+  await js(`mvCtx.media.queue.next()`);
+  await wait(() => centred('02 song.wav'), 'next right after the scrolling stopped follows at once');
+  await js(`mvCtx.media.queue.play(itemOf('Alpha','04 clip.webm'))`);
+  await wait(() => centred('04 clip.webm'), 'a list switch follows at once');
   await wait(() => playing(), 'the clip plays');
   await js(`mvCtx.media.queue.toggle()`);
   await wait(async () => !(await playing()), 'paused');
-  // 点进度条跨到另一个文件（合并进度条的跳转，ctx.media.merge.seek）同样立即跟，保持暂停。
-  await js(
-    `(async()=>{reader.scrollTop+=3;await frame();mvCtx.media.merge.seek({book:mvCtx.current,page:itemOf('Alpha','05 b.wav').page},1);})()`,
-  );
-  await wait(() => centred('05 b.wav'), 'seeking across files on the merged bar follows at once');
+  // 点进度条跨到另一个文件（合并进度条的跳转，ctx.media.merge.seek）同样跟。
+  await js(`mvCtx.media.merge.seek({book:mvCtx.current,page:itemOf('Alpha','05 b.wav').page},1)`);
+  await wait(() => centred('05 b.wav'), 'seeking across files on the merged bar follows');
   assert.deepEqual(await js('[track(),mvCtx.media.queue.playing()]'), ['05 b.wav', false], 'Still paused');
 
   // ---- 自动播放开始的视频（by 为 'auto'）播完：与手动开始的一样按播放列表接续，正文跟到下一个（音频、视频的跟随没有区别）。
@@ -273,7 +262,7 @@ try {
   assert.deepEqual(await js('[track(),mvCtx.media.queue.playing()]'), ['04 clip.webm', false], 'Only locates');
 
   t.pass(
-    'follow: no switch and no setting; a list switch follows to the new track when the old one is in front of the reader and the reader has been still for a second (only locating, also across books and through quick switches), not when looking elsewhere, while auto-scroll runs or for a folded track; right after scrolling it waits for the reader to be still (and gives up if it scrolls again), unless the track was pressed, stepped or seeked since; a video started by autoplay moves on and is followed like any other; player mode leaves the reader alone and lands on the current track on leaving only if the track was in front on entering; the name buttons and the list locate once and leave player mode',
+    'follow: no switch and no setting; a list switch follows to the new track when the old one is in front of the reader and the reader is not scrolling, at once and with no settling wait (only locating, also across books and through quick switches), not while scrolling (and no catching up later), when looking elsewhere, while auto-scroll runs or for a folded track; a video started by autoplay moves on and is followed like any other; player mode leaves the reader alone and lands on the current track on leaving only if the track was in front on entering; the name buttons and the list locate once and leave player mode',
   );
 } finally {
   await t.close();

@@ -184,7 +184,7 @@ export function install(ctx, S) {
     p.hop = hop;
     p.done = false;
     S.select(p, 'switch', { stay: true });
-    if (S.track === p && from !== p) S.trail(from); // 换了曲目：原曲目正在眼前、正文停稳时，正文跟到新曲目（follow.mjs）
+    if (S.track === p && from !== p) S.trail(from); // 换了曲目：原曲目正在眼前、正文没有在滚动时，正文跟到新曲目（follow.mjs）
     if (play) start(p);
     else if (S.track === p && p.state === 'ready' && !p.el.paused) S.pause(p);
     return p;
@@ -256,7 +256,6 @@ export function install(ctx, S) {
     const p = S.track,
       r = plan(d);
     if (!p || !r) return;
-    S.touch(p); // 明确的切换：原曲目在眼前就跟过去，不等正文停稳（follow.mjs）
     const play = on(p);
     if (r.items !== Q.items) setItems(r.items, true);
     if (r.type === 'item') go(r.i, play);

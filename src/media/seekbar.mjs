@@ -46,7 +46,6 @@ export function install(ctx, S) {
       if (r.span.page === p.page && r.span.book === p.book) {
         away = null;
         parts.hold = null;
-        S.touch(p); // 对着它明确操作（follow.mjs）
         return S.seek(p, r.t);
       }
       away = r;

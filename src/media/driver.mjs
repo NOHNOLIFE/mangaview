@@ -87,7 +87,6 @@ export function install(ctx, S) {
 
   // ---- 后台播放：单个媒体自己的播放键、点击画面、文件栏的播放键、空格。from：'page' 在阅读区点击，'bar' 文件栏的播放键、空格。
   function press(p, from = 'bar') {
-    S.touch(p); // 对着它明确操作：跟随的「停稳」不必再等（follow.mjs）
     if (from === 'page' && p.book === ctx.current && S.hosted(p)) {
       const i = p.book.pages.indexOf(p.page);
       if (i >= 0) S.land(i);
