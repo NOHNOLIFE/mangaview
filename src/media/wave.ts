@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 音频卡片字幕区里的音柱（.mv-bars，容器由 shell.ts 建在字幕区里）：没有字幕可显示（.mv-nosubs）的音频选中时显示（shell.css），横向铺满字幕区。
 // - 柱子：每根 BAR 像素宽、间距 GAP（与 shell.css 一致），根数随字幕区的宽度；高度按整格（CELL：4px 色块 + 2px 空隙）变化，
 //   经 --h（顶部裁掉的像素）设置，只在格数变了时写。
@@ -12,29 +11,51 @@
 //   取数据、逐帧绘制；停下即断开旁路。暂停时停在最后一帧（从没画过时是静止的形状），系统设了减少动态效果时是静止的形状。
 // - 当前的方式写在 .mv-bars 的 data-wave：'live' 真实音频、'random' 随机波形、'still' 静止。
 // wave(播放器, .mv-bars) → {kick()}：状态可能变了时调用（shell.ts render；页节点的类变化、可见性、尺寸变化自己监听）。
+interface CaptureMediaElement extends HTMLMediaElement {
+  captureStream?(): MediaStream;
+  mozCaptureStream?(): MediaStream;
+}
+export interface WavePlayer {
+  el: CaptureMediaElement;
+  node: HTMLElement;
+  card: HTMLElement | null;
+}
+interface AudioTap {
+  read(out: number[]): boolean;
+  close(): void;
+}
+export interface WaveController {
+  kick(): void;
+  seen(v: boolean): void;
+  resized(): void;
+}
+type AudioContextSinkOptions = AudioContextOptions & { sinkId?: { type: 'none' } };
+const asHtml = (el: Element): HTMLElement => el as HTMLElement;
+
 const BAR = 6,
   GAP = 3,
   CELL = 6,
   QUIET = 1500;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-const shown = new Set(); // 正在显示的（随减少动态效果、窗口可见性的变化重新判断）
-const owner = new WeakMap(); // .mv-bars → 控制器
-let audio = null; // 共用的 AudioContext（第一次要取真实音频时在空闲时创建，create）
+const shown = new Set<WaveController>(); // 正在显示的（随减少动态效果、窗口可见性的变化重新判断）
+const owner = new WeakMap<Element, WaveController>(); // .mv-bars → 控制器
+let audio: AudioContext | null = null; // 共用的 AudioContext（第一次要取真实音频时在空闲时创建，create）
 const io = new IntersectionObserver((es) => {
   for (const e of es) owner.get(e.target)?.seen(e.isIntersecting);
 });
 const ro = new ResizeObserver((es) => {
   for (const e of es) owner.get(e.target)?.resized();
 });
-const again = () => {
+const again = (): void => {
   for (const w of [...shown]) w.kick();
 };
 reduce.addEventListener?.('change', again);
 document.addEventListener('visibilitychange', again);
 
 // 创建共用的 AudioContext（只做分析，不接输出设备）；失败时 audio 仍为 null，下一轮播放再试。
-function create() {
-  for (const o of [{ sinkId: { type: 'none' } }, undefined])
+function create(): AudioContext | null {
+  const opts: readonly (AudioContextSinkOptions | undefined)[] = [{ sinkId: { type: 'none' } }, undefined];
+  for (const o of opts)
     try {
       return (audio ??= new AudioContext(o));
     } catch {}
@@ -42,36 +63,39 @@ function create() {
 }
 
 // 真实音频的旁路（audio 已创建）：返回 {read(out) → 是否读到声音, close()}，取不到为 null。
-function tap(el) {
-  let stream = null;
+function tap(el: CaptureMediaElement): AudioTap | null {
+  const ctx = audio;
+  if (!ctx) return null;
+  let stream: MediaStream | null = null;
   try {
     stream = (el.captureStream ?? el.mozCaptureStream)?.call(el) ?? null;
     if (!stream) return null;
-    if (audio.state === 'suspended') audio.resume().catch(() => {});
-    const an = audio.createAnalyser();
+    const s = stream;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const an = ctx.createAnalyser();
     an.fftSize = 2048;
     an.smoothingTimeConstant = 0.6;
     an.minDecibels = -90;
     an.maxDecibels = -20;
     const data = new Uint8Array(an.frequencyBinCount),
-      bin = audio.sampleRate / an.fftSize;
-    let node = null;
-    const attach = () => {
-      if (node || !stream.getAudioTracks().length) return;
+      bin = ctx.sampleRate / an.fftSize;
+    let node: MediaStreamAudioSourceNode | null = null;
+    const attach = (): void => {
+      if (node || !s.getAudioTracks().length) return;
       try {
-        node = audio.createMediaStreamSource(stream);
+        node = ctx.createMediaStreamSource(s);
         node.connect(an);
       } catch {
         node = null;
       }
     };
     attach();
-    stream.addEventListener('addtrack', attach);
-    let edges = null;
+    s.addEventListener('addtrack', attach);
+    let edges: number[] | null = null;
     return {
       // out：各柱 0–1；频率按对数分到各柱（60 Hz – 14 kHz）。
-      read(out) {
-        if (!node || audio.state !== 'running') return false;
+      read(out: number[]): boolean {
+        if (!node || ctx.state !== 'running') return false;
         an.getByteFrequencyData(data);
         const n = out.length;
         if (edges?.length !== n + 1) {
@@ -88,12 +112,12 @@ function tap(el) {
         }
         return loud > 8;
       },
-      close() {
-        stream.removeEventListener('addtrack', attach);
+      close(): void {
+        s.removeEventListener('addtrack', attach);
         try {
           node?.disconnect();
         } catch {}
-        for (const t of stream.getTracks()) t.stop();
+        for (const t of s.getTracks()) t.stop();
       },
     };
   } catch {
@@ -103,15 +127,15 @@ function tap(el) {
 }
 
 // 随机波形：整体的起伏（env）随机变化、偶尔突起，各柱在随机的时刻取随机的目标，频谱轮廓（tilt）缓慢随机漂移。
-function noise() {
+function noise(): (out: number[], now: number, dt: number) => void {
   let env = 0.5,
     envTo = 0.6,
     envAt = 0,
-    tilt = [],
-    tiltTo = [],
+    tilt: number[] = [],
+    tiltTo: number[] = [],
     tiltAt = 0,
-    to = [],
-    at = [];
+    to: number[] = [],
+    at: number[] = [];
   return (out, now, dt) => {
     const n = out.length;
     if (tilt.length !== n) {
@@ -147,38 +171,38 @@ function noise() {
   };
 }
 
-export function wave(p, bars) {
+export function wave(p: WavePlayer, bars: HTMLElement): WaveController {
   let on = false, // 显示中
     visible = false, // 在视窗内
     frame = 0,
-    source = undefined, // 真实音频的旁路（undefined 为还没试过这一轮，null 为取不到）
-    random = null,
-    levels = [], // 各柱 0–1
-    cells = [], // 已写入的格数
+    source: AudioTap | null | undefined = undefined, // 真实音频的旁路（undefined 为还没试过这一轮，null 为取不到）
+    random: ((out: number[], now: number, dt: number) => void) | null = null,
+    levels: number[] = [], // 各柱 0–1
+    cells: number[] = [], // 已写入的格数
     rows = 0, // 柱子最多的格数
     height = 0,
     drawn = false,
     loudAt = -Infinity,
     last = 0,
-    pending = null, // 排队中的创建 AudioContext 的回调（取消函数）
-    watched = null;
+    pending: (() => void) | null = null, // 排队中的创建 AudioContext 的回调（取消函数）
+    watched: HTMLElement | null = null;
   const mo = new MutationObserver(() => kick());
-  const setMode = (m) => {
+  const setMode = (m: 'live' | 'random' | 'still'): void => {
     if (bars.dataset.wave !== m) bars.dataset.wave = m;
   };
   // 根数与格数随字幕区的大小；变了才重建柱子。
-  function layout() {
+  function layout(): boolean {
     const w = bars.clientWidth;
     if (!w) return false;
     const n = Math.max(1, Math.floor((w + GAP) / (BAR + GAP)));
     if (bars.children.length !== n) {
-      const list = [];
+      const list: Element[] = [];
       for (let i = 0; i < n; i++) list.push(bars.children[i] ?? document.createElement('i'));
       bars.replaceChildren(...list);
       levels = Array.from({ length: n }, (_, i) => levels[i] ?? 0);
       cells = Array(n).fill(-1);
     }
-    const h = bars.firstElementChild.clientHeight;
+    const h = bars.firstElementChild!.clientHeight;
     if (h !== height) {
       height = h;
       rows = Math.max(1, Math.floor((h + CELL - 4) / CELL)); // 最上面一格只要放得下 4px 的色块
@@ -186,23 +210,23 @@ export function wave(p, bars) {
     }
     return true;
   }
-  function paint() {
+  function paint(): void {
     const list = bars.children;
     for (let i = 0; i < list.length; i++) {
       const k = Math.max(1, Math.min(rows, Math.round(levels[i] * rows)));
       if (cells[i] === k) continue;
       cells[i] = k;
-      list[i].style.setProperty('--h', Math.max(0, height - k * CELL) + 'px');
+      asHtml(list[i]).style.setProperty('--h', Math.max(0, height - k * CELL) + 'px');
     }
     drawn = true;
   }
   // 静止的形状：起伏平缓、左低右高的一组台阶，不随时间变化。
-  function still() {
+  function still(): void {
     for (let i = 0; i < levels.length; i++)
       levels[i] = 0.2 + 0.35 * (0.5 + 0.5 * Math.sin(i * 0.55)) * (0.6 + (0.4 * i) / Math.max(1, levels.length - 1));
     paint();
   }
-  function tick(now) {
+  function tick(now: number): void {
     frame = requestAnimationFrame(tick);
     const dt = Math.min(100, last ? now - last : 16);
     last = now;
@@ -230,22 +254,22 @@ export function wave(p, bars) {
     paint();
   }
   // 排到空闲时（带超时；没有 requestIdleCallback 时 setTimeout），返回取消函数。
-  function later(fn) {
-    if (window.requestIdleCallback) {
+  function later(fn: () => void): () => void {
+    if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(fn, { timeout: 500 });
       return () => window.cancelIdleCallback(id);
     }
     const id = setTimeout(fn, 50);
     return () => clearTimeout(id);
   }
-  function start() {
+  function start(): void {
     if (frame) return;
     source = undefined;
     loudAt = -Infinity;
     last = 0;
     frame = requestAnimationFrame(tick);
   }
-  function stop() {
+  function stop(): void {
     if (!frame) return;
     cancelAnimationFrame(frame);
     frame = 0;
@@ -254,7 +278,7 @@ export function wave(p, bars) {
     source?.close();
     source = undefined;
   }
-  function kick() {
+  function kick(): void {
     if (p.node !== watched) {
       mo.disconnect();
       watched = p.node;
@@ -287,9 +311,9 @@ export function wave(p, bars) {
     setMode('still');
     if (on && height && (reduce.matches || !drawn)) still();
   }
-  const api = {
+  const api: WaveController = {
     kick,
-    seen(v) {
+    seen(v: boolean) {
       visible = v;
       kick();
     },

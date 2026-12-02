@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 播放器面板按钮行的「合并进度条」按钮与选项（只导出构造函数，由 deckview.ts 装配进按钮行；数据与规则是 ctx.media.merge，见 merge.ts）。
 // - 按钮（纯图标）：关着时点击 = 打开合并并弹出选项；开着时为强调色（aria-pressed），点击 = 关闭。悬停 / 键盘聚焦时弹出选项（ui/hoverpop.ts，
 //   弹出层放在面板根元素里）。提示与 aria-label 写明当前状态（「合并进度条：30 分钟」「…（强制切分）」）。
@@ -11,8 +10,10 @@
 // cls 是按钮另带的类名（默认 icon-btn 的，宿主给自己的）；open() 弹出层是否开着（功能栏据此不收起）。
 import { extend } from '../core/lang.ts';
 import { MINUTES } from '../core/stitch.ts';
+import type { MergeMinutes } from '../core/stitch.ts';
 import { setLabel, keepFocus } from '../ui/dom.ts';
 import { hoverPop } from '../ui/hoverpop.ts';
+import type { Ctx } from '../types/ctx.ts';
 
 extend({
   deckMerge: ['Merged progress bar', '合并进度条', '連結シークバー', '진행 바 합치기'],
@@ -38,10 +39,25 @@ extend({
     '길이 읽는 중 {k} / {n}',
   ],
 });
-export function mergeButton(ctx, { root, watch = true, cls = '' }) {
+
+export interface MergeButtonOptions {
+  root: HTMLElement;
+  watch?: boolean;
+  cls?: string;
+}
+export interface MergeButtonHandle {
+  button: HTMLButtonElement;
+  pop: HTMLDivElement;
+  refresh(lang?: boolean): void;
+  open(): boolean;
+  hide(): void;
+  destroy(): void;
+}
+
+export function mergeButton(ctx: Ctx, { root, watch = true, cls = '' }: MergeButtonOptions): MergeButtonHandle {
   const { t, fmt, make, icon } = ctx;
   const M = () => ctx.media.merge;
-  const toggle = () => {
+  const toggle = (): void => {
     const m = M();
     if (m.on) {
       m.set({ on: false });
@@ -58,14 +74,17 @@ export function mergeButton(ctx, { root, watch = true, cls = '' }) {
     head = make('div', 'deck-merge-head'),
     mins = make('div', 'deck-merge-mins'),
     force = make('button', 'deck-merge-force'),
+    forceLabel = make('span'),
     note = make('div', 'deck-merge-note');
+  const minBtns: Array<{ b: HTMLButtonElement; n: MergeMinutes }> = [];
   for (const n of MINUTES) {
     const b = make('button', 'deck-merge-min', String(n));
     b.dataset.min = String(n);
     b.addEventListener('click', () => M().set({ minutes: n }));
     mins.append(keepFocus(b));
+    minBtns.push({ b, n });
   }
-  force.append(icon('cut'), make('span'));
+  force.append(icon('cut'), forceLabel);
   force.addEventListener('click', () => M().set({ force: !M().force }));
   keepFocus(force);
   note.hidden = true;
@@ -74,7 +93,7 @@ export function mergeButton(ctx, { root, watch = true, cls = '' }) {
   const h = hoverPop(button, pop, () => refresh());
   const unwatch = watch ? M().watch() : () => {};
 
-  function refresh(lang = false) {
+  function refresh(lang = false): void {
     const m = M(),
       on = m.on,
       p = on ? m.pending : null;
@@ -89,12 +108,12 @@ export function mergeButton(ctx, { root, watch = true, cls = '' }) {
       else delete button.dataset.pending;
     }
     if (lang || !head.textContent) head.textContent = t('deckMergeLength');
-    for (const b of mins.children) {
-      b.setAttribute('aria-pressed', String(+b.dataset.min === m.minutes));
-      setLabel(b, fmt('deckMergeMin', { n: b.dataset.min }));
+    for (const { b, n } of minBtns) {
+      b.setAttribute('aria-pressed', String(n === m.minutes));
+      setLabel(b, fmt('deckMergeMin', { n }));
     }
     force.setAttribute('aria-pressed', String(m.force));
-    force.lastChild.textContent = t('deckMergeForce');
+    forceLabel.textContent = t('deckMergeForce');
     setLabel(force, t('deckMergeForceTip'));
     note.hidden = !p;
     if (p) note.textContent = fmt('deckMergeReading', { k: p.known, n: p.total });
@@ -104,8 +123,8 @@ export function mergeButton(ctx, { root, watch = true, cls = '' }) {
     button,
     pop,
     refresh,
-    open: () => h.open(),
-    hide: () => h.hide(),
+    open: (): boolean => h.open(),
+    hide: (): void => h.hide(),
     destroy() {
       unwatch();
       h.hide();

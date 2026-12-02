@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 播放器面板按钮行最右的「收藏列表」按钮与菜单（deckview.ts 装配；数据是 ctx.media.queue.favorites，见 queue.ts 与 queuefav.ts）。
 // 菜单与书架的预设是同一份实现（ui/presetmenu.ts，开发文档 guide/interaction.md「预设行为一致」）：头部三个纯图标按钮「保存当前列表」「空白列表」「退出收藏列表」、
 // 已收藏的列表（点击即载入并播放，当前的打勾、列表被改动后标出「已修改」并可「用当前列表更新」，可改名、删除）、多于 6 个时的搜索框。
@@ -12,6 +11,8 @@
 // onClose 在菜单收起时调用（功能栏据此决定是否淡出）。
 import { extend } from '../core/lang.ts';
 import { presetMenu } from '../ui/presetmenu.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { QueueFavoriteSummary } from './types.ts';
 
 extend({
   deckFavSave: ['Save the current list', '保存当前列表', '現在のリストを保存', '현재 목록 저장'],
@@ -36,9 +37,23 @@ extend({
 });
 const GAP = 6,
   EDGE = 6;
+const toggleOpen = (e: Event): boolean => (e as ToggleEvent).newState === 'open';
+
+export interface FavoritesOptions {
+  root: HTMLElement;
+  button: HTMLButtonElement;
+  size(): number;
+  onClose?(): void;
+}
+export interface FavoritesHandle {
+  menu: HTMLDivElement;
+  open(): boolean;
+  close(): void;
+  refresh(): void;
+}
 
 // 贴着按钮：上方放得下放上方，否则放在空间大的一侧（限高、菜单里滚动）；右沿与按钮对齐，夹在窗口内。
-function place(menu, button) {
+function place(menu: HTMLElement, button: HTMLElement): void {
   const r = button.getBoundingClientRect(),
     W = innerWidth,
     H = innerHeight,
@@ -55,7 +70,7 @@ function place(menu, button) {
   menu.style.top = Math.round(up ? r.top - GAP - hh : r.bottom + GAP) + 'px';
 }
 
-export function favorites(ctx, { root, button, size, onClose = () => {} }) {
+export function favorites(ctx: Ctx, { root, button, size, onClose = () => {} }: FavoritesOptions): FavoritesHandle {
   const { t, fmt, make } = ctx;
   const favs = () => ctx.media.queue.favorites;
   const menu = make('div', 'deck-menu');
@@ -68,21 +83,23 @@ export function favorites(ctx, { root, button, size, onClose = () => {} }) {
   button.setAttribute('aria-expanded', 'false');
   // 按钮的文字由菜单的 sync 维护（不随面板的 data-label）。
   delete button.dataset.label;
-  const isOpen = () => menu.matches(':popover-open');
-  const close = () => isOpen() && menu.hidePopover();
+  const isOpen = (): boolean => menu.matches(':popover-open');
+  const close = (): void => {
+    if (isOpen()) menu.hidePopover();
+  };
   const pm = presetMenu(ctx, button, menu, {
     items: () => favs().list(),
     current: () => favs().current()?.id,
     modified: () => !!favs().current()?.modified,
-    sub: (f) => fmt('deckFavCount', { n: f.count }),
+    sub: (f: QueueFavoriteSummary) => fmt('deckFavCount', { n: f.count }),
     addLabel: () => t('deckFavSave'),
     addDisabled: () => !favs().defaultName(),
     defaultName: () => favs().defaultName(),
-    create: (name) => favs().save(name),
-    tryApply: (f) => favs().load(f.id),
-    update: (f) => favs().update(f.id),
-    rename: (f, name) => favs().rename(f.id, name),
-    remove: (f) => favs().remove(f.id),
+    create: (name: string) => favs().save(name),
+    tryApply: (f: QueueFavoriteSummary) => favs().load(f.id),
+    update: (f: QueueFavoriteSummary) => favs().update(f.id),
+    rename: (f: QueueFavoriteSummary, name: string) => favs().rename(f.id, name),
+    remove: (f: QueueFavoriteSummary) => favs().remove(f.id),
     leave: () => favs().leave(),
     blank: () => ctx.media.queue.clear(),
     blankDisabled: () => !size(),
@@ -103,10 +120,10 @@ export function favorites(ctx, { root, button, size, onClose = () => {} }) {
     place,
   });
   menu.addEventListener('toggle', (e) => {
-    const open = e.newState === 'open';
+    const open = toggleOpen(e);
     button.setAttribute('aria-expanded', String(open));
     if (open) {
-      if (button.matches(':focus-visible')) menu.querySelector('button:not(:disabled)')?.focus();
+      if (button.matches(':focus-visible')) menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     } else onClose();
   });
   pm.sync();

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 播放器面板（播放器模式，media/deck.ts 把它装进盖满窗口的 #deckLayer）：只装在主文档里，可装进任意容器（mount，自动化测试也把它装进普通容器）。
 // 它不是另一套播放：曲目、进度、播放列表都是 ctx.media.queue 的同一份，这里只是显示和操作。样式表在 index.html 静态链接（deckview.css 等）。
 // - 自上而下：主体（.deck-body：内容区，当前曲目的画面经 ctx.media.stage.take 搬进来：视频按画面比例完整显示，音频是它的图（art.ts），
@@ -56,6 +55,19 @@ import { playlist, install as installList } from './decklist.ts';
 import { favorites } from './deckfav.ts';
 import { mergeButton } from './deckmerge.ts';
 import { deckKeys } from './deckkeys.ts';
+import type { Book, Page } from '../types/model.ts';
+import type { DeckPin, PlayScope } from '../types/prefs.ts';
+import type { MediaEventKey, QueueEventKey } from '../types/events.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type {
+  DeckMountOptions,
+  DeckViewHandle,
+  MediaHud,
+  MediaPlayer,
+  PlayerControlState,
+  QueueBookSort,
+  QueueFileSort,
+} from './types.ts';
 
 extend({
   deckEmpty: [
@@ -85,15 +97,55 @@ extend({
   deckShelfOrder: ['Shelf order', '书架顺序', '本棚の順序', '책장 순서'],
   deckPageOrder: ['Order in the book', '书内顺序', '本の中の順序', '책 안의 순서'],
 });
+
+export interface DialHandle {
+  button: HTMLButtonElement;
+  pop: HTMLDivElement;
+  sync(): void;
+  hide(): void;
+}
+interface VolumeDialHandle extends DialHandle {
+  nudge(d: -1 | 1): void;
+}
+interface CycleHandle {
+  button: HTMLButtonElement;
+  pop: HTMLDivElement;
+  sync(): void;
+  hide(): void;
+}
+interface DeckViewInternal {
+  media(key: MediaEventKey): void;
+  queue(key: QueueEventKey): void;
+  states(): void;
+  range(): void;
+  marks(book: Book): void;
+  lang(): void;
+}
+
+const makeVolumeDial = volumeDial as unknown as (
+  ctx: Ctx,
+  opts?: { cls?: string; hud?: MediaHud | null },
+) => VolumeDialHandle;
+const makeCycle = cycle as unknown as <T extends string>(opts: {
+  id: string;
+  states: readonly { value: T; icon: string }[];
+  get(): T;
+  set(v: T): void;
+  label(v: T): string;
+  cls?: string;
+  popCls?: string;
+  button?: HTMLButtonElement | null;
+}) => CycleHandle;
+
 // 整理顺序的二级按钮（一次性，queue.ts arrangeBooks / arrangeFiles）：[种类, 文案]。时间：书按文件夹时间、文件按修改时间（与书架、阅读区的排序同名）。
-const SORT_BOOKS = [
+const SORT_BOOKS: readonly (readonly [QueueBookSort, string])[] = [
     ['nameAsc', 'bsNameAsc'],
     ['nameDesc', 'bsNameDesc'],
     ['timeAsc', 'bsFolderOld'],
     ['timeDesc', 'bsFolderNew'],
     ['shelf', 'deckShelfOrder'],
   ],
-  SORT_FILES = [
+  SORT_FILES: readonly (readonly [QueueFileSort, string])[] = [
     ['nameAsc', 'nameAsc'],
     ['nameDesc', 'nameDesc'],
     ['timeAsc', 'timeAsc'],
@@ -101,34 +153,34 @@ const SORT_BOOKS = [
     ['pages', 'deckPageOrder'],
   ];
 // 循环范围（三态）的图标与文案 key：媒体功能面板（mediapanel.ts）共用。
-export const SCOPE_ICON = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
-  SCOPE_LABEL = { file: 'cbLoopFile', list: 'deckLoopList', books: 'cbLoopBooks' };
-const PIN_ICON = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
-  PIN_LABEL = { bar: 'deckPinBar', all: 'deckPinAll', none: 'deckPinNone' };
+export const SCOPE_ICON: Record<PlayScope, string> = { file: 'loop-file', list: 'loop-book', books: 'loop-books' },
+  SCOPE_LABEL: Record<PlayScope, string> = { file: 'cbLoopFile', list: 'deckLoopList', books: 'cbLoopBooks' };
+const PIN_ICON: Record<DeckPin, string> = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
+  PIN_LABEL: Record<DeckPin, string> = { bar: 'deckPinBar', all: 'deckPinAll', none: 'deckPinNone' };
 // 播放速率：显示当前倍数的按钮与小面板，与总控栏的滚动速率按钮是同一个组件（controlbar-dial.ts dial）；本面板与媒体功能面板（mediapanel.ts）共用。
 // 小面板（返回的 pop）由调用方放进自己的根元素。
-export function rateDial(ctx, { id, cls }) {
+export function rateDial(ctx: Ctx, { id, cls }: { id: string; cls: string }): DialHandle {
   const { t } = ctx,
     T = () => ctx.transport;
   const d = dial({
     id,
     cls,
     label: () => t('mpRate') + ' ' + rateLabel(T().playRate),
-    face: (b) => {
+    face: (b: HTMLButtonElement) => {
       b.textContent = rateText(T().playRate);
     },
     click: () => T().setPlayRate(1),
-    nudge: (v) => T().setPlayRate(stepRate(T().playRate, v, 'play')),
+    nudge: (v: number) => T().setPlayRate(stepRate(T().playRate, v, 'play')),
     slider: {
       min: RATES.play.min,
       max: RATES.play.max,
       step: RATE_STEP,
       get: () => T().playRate,
-      set: (v) => T().setPlayRate(rateOf(v, 'play')),
+      set: (v: number) => T().setPlayRate(rateOf(v, 'play')),
       text: rateLabel,
     },
     presets: RATE_PRESETS.map((v) => ({ value: v, text: rateLabel(v) })),
-  });
+  }) as DialHandle;
   keepFocus(d.button);
   d.sync(); // 还没画过时按钮也有数字、名称与提示
   return d;
@@ -136,14 +188,14 @@ export function rateDial(ctx, { id, cls }) {
 const PIN = 'deckPin',
   RESIZED = 300; // 调整窗口大小后最多等这么久的 'resize'，之后照常切换布局
 
-export function install(ctx) {
+export function install(ctx: Ctx): (box: HTMLElement, opts?: DeckMountOptions) => DeckViewHandle {
   const { t, make } = ctx;
   const Q = () => ctx.media.queue,
     M = () => ctx.media;
   ctx.prefs.add(PIN);
   installList(ctx);
-  const views = new Set();
-  const each = (fn) => {
+  const views = new Set<DeckViewInternal>();
+  const each = (fn: (v: DeckViewInternal) => void): void => {
     for (const v of views) fn(v);
   };
   ctx.on('media', (key) => each((v) => v.media(key)));
@@ -157,25 +209,25 @@ export function install(ctx) {
   // 播放速率（总控栏、媒体功能面板里改了也一样）。
   ctx.on('transport', () => each((v) => v.states()));
 
-  return function mount(box, { keys = box, resize = false } = {}) {
+  return function mount(box: HTMLElement, { keys = box, resize = false }: DeckMountOptions = {}): DeckViewHandle {
     const ready = Promise.resolve();
     // 播放器：当前曲目的（与阅读界面的当前文件无关），没有为 null。
-    const tp = () => M().track() ?? null;
+    const tp = (): MediaPlayer | null => M().track() ?? null;
 
     // ---- DOM
     // 按钮：鼠标点击不夺焦点（之后按空格仍是播放 / 暂停，不会再点一次它）；键盘仍可 Tab 聚焦。
-    function btn(id, name, label, action, cls = '') {
-      const b = keepFocus(ctx.iconButton(name, t(label), action, cls));
+    function btn(id: string, name: string, label: string, action: () => void, cls = ''): HTMLButtonElement {
+      const b: HTMLButtonElement = keepFocus(ctx.iconButton(name, t(label), action, cls));
       b.dataset.id = id;
       b.dataset.label = label;
       return b;
     }
     // 按文案 key 设提示与读屏名称，并记下 key（labels() 在语言变了时据此刷新）。
-    const setKey = (b, key) => {
+    const setKey = (b: HTMLElement, key: string): void => {
       b.dataset.label = key;
       setLabel(b, t(key));
     };
-    const press = (b, on) => b.setAttribute('aria-pressed', String(!!on));
+    const press = (b: Element, on: boolean | undefined): void => b.setAttribute('aria-pressed', String(!!on));
     const root = make('div', 'deck'),
       body = make('div', 'deck-body'),
       stage = make('div', 'deck-stage'),
@@ -210,9 +262,9 @@ export function install(ctx) {
       after: () => later(),
     });
     const { head, line } = bar;
-    let mode = pinMode(ctx.get(PIN));
+    let mode: DeckPin = pinMode(ctx.get(PIN));
     // 「固定」：三段的轮换按钮（PINS 的顺序），在按钮行右端。
-    const pinCycle = cycle({
+    const pinCycle = makeCycle({
       id: 'pin',
       states: PINS.map((m) => ({ value: m, icon: PIN_ICON[m] })),
       get: () => mode,
@@ -223,13 +275,13 @@ export function install(ctx) {
     const pinBtn = pinCycle.button;
     keepFocus(pinBtn); // 轮换按钮（ui/cycle.ts）：鼠标点击不夺焦点（同 btn）
     // 音量：总控栏的同一个组件（见文件开头），弹出层与按钮在同一个文档里；在按钮行里紧挨「合并进度条」。
-    const vol = volumeDial(ctx, { cls: 'deck-vol', hud });
+    const vol = makeVolumeDial(ctx, { cls: 'deck-vol', hud });
     keepFocus(vol.button);
     // 退出播放器模式：按钮行最右，「固定」之后。
     const exitBtn = btn('exit', 'exit', 'deckExit', () => ctx.deck.exit(), 'deck-hb');
     bar.setTools([pinBtn, exitBtn], { origin: 'mark' });
     // 循环范围：三段的轮换按钮（SCOPES 的顺序）。
-    const scopeCycle = cycle({
+    const scopeCycle = makeCycle({
       id: 'scope',
       states: SCOPES.map((s) => ({ value: s, icon: SCOPE_ICON[s] })),
       get: () => Q().scope,
@@ -274,10 +326,10 @@ export function install(ctx) {
     // 可多选的开关：按下时图标右上角带小勾（开发文档 guide/visual.md「可多选的图标按钮」）。
     pop.append(...Object.values(filterBtn).map(pickCheck));
     // 整理顺序的二级按钮：图标 + 短描述（ui/sortmenu.ts，与书架、阅读区的排序同一组件），点了即整理一次。
-    function sortPop(list, run) {
+    function sortPop<K extends string>(list: readonly (readonly [K, string])[], run: (kind: K) => unknown): HTMLDivElement {
       const p = make('div', 'deck-pop deck-sort');
       for (const [kind, label] of list) {
-        const b = sortItem(kind, label);
+        const b: HTMLButtonElement = sortItem(kind, label);
         b.addEventListener('click', () => run(kind));
         p.append(keepFocus(b));
       }
@@ -294,16 +346,16 @@ export function install(ctx) {
       sortPops = [morePop(B.books, booksPop), morePop(B.files, filesPop)];
 
     // ---- 浮出：功能栏（不固定时）与播放列表（不固定或太窄时），状态机见 ui/peeker.ts。
-    const dockPinned = () => pinParts(mode).dock;
+    const dockPinned = (): boolean => pinParts(mode).dock;
     // 列表组（过滤、两个整理按钮、收藏列表）在哪里：「全部隐藏」时在播放列表这一栏的底部一行（随列表浮出），其余两段在标题行右端。
-    const endInSide = () => mode === 'none';
-    const volOpen = () => vol.pop.matches(':popover-open') || rate.pop.matches(':popover-open');
+    const endInSide = (): boolean => mode === 'none';
+    const volOpen = (): boolean => vol.pop.matches(':popover-open') || rate.pop.matches(':popover-open');
     // 列表组的弹出层开着：它所在的那一栏（功能栏或列表）不收起。
-    const endBusy = () => filterPop.open() || sortPops.some((p) => p.open()) || fav.open();
-    const dockBusy = () =>
+    const endBusy = (): boolean => filterPop.open() || sortPops.some((p) => p.open()) || fav.open();
+    const dockBusy = (): boolean =>
       dock.matches(':hover') || dock.matches(':focus-within') || (!endInSide() && endBusy()) || volOpen() || mg.open();
     const dockPeek = peeker(root, 'dock-peek', dockBusy);
-    const checkAll = () => {
+    const checkAll = (): void => {
       dockPeek.check();
       L.check();
     };
@@ -315,7 +367,7 @@ export function install(ctx) {
     const L = playlist(ctx, { root, busy: () => endInSide() && endBusy() });
     body.append(L.side);
     // 把列表组放到当前段该在的地方；切换时先收起它的弹出层（按钮换了位置，弹出层按新的位置再弹）。
-    function placeEnd() {
+    function placeEnd(): void {
       const host = endInSide() ? L.foot : head;
       root.classList.toggle('end-in-side', endInSide());
       if (listTools.parentNode === host) return;
@@ -325,8 +377,8 @@ export function install(ctx) {
       host.append(listTools);
     }
     // 「固定」：按段切换功能栏（.pinned）与列表（.list-pinned）的布局；按钮的图标与提示写当前段。
-    const paintPin = () => pinCycle.sync();
-    function layout(m) {
+    const paintPin = (): void => pinCycle.sync();
+    function layout(m: DeckPin): void {
       const p = pinParts(m);
       root.classList.toggle('pinned', p.dock);
       root.classList.toggle('list-pinned', p.list);
@@ -335,8 +387,8 @@ export function install(ctx) {
       dockPeek.want(!p.dock, 0);
       L.pin();
     }
-    let resizing = null; // 等待窗口 'resize' 的 {mode, done}
-    function pin(next) {
+    let resizing: { mode: DeckPin; done(apply?: boolean): void } | null = null; // 等待窗口 'resize' 的 {mode, done}
+    function pin(next: DeckPin): void {
       const from = mode;
       mode = next;
       ctx.put(PIN, next);
@@ -354,14 +406,14 @@ export function install(ctx) {
       });
       if (!r.dw && !r.dh) return layout(next);
       let timer = 0;
-      const done = (apply = true) => {
+      const done = (apply = true): void => {
         if (resizing?.done !== done) return;
         resizing = null;
         clearTimeout(timer);
         window.removeEventListener('resize', onResize);
         if (apply) layout(next);
       };
-      const onResize = () => done();
+      const onResize = (): void => done();
       resizing = { mode: next, done };
       window.addEventListener('resize', onResize);
       timer = setTimeout(done, RESIZED);
@@ -377,8 +429,10 @@ export function install(ctx) {
     paintPin();
     // 指针在面板上移动：下部（功能栏所在的高度）浮出功能栏；右缘浮出播放列表（decklist.ts），功能栏的高度范围内右缘不触发。
     // 指针移动的几何（面板的矩形、功能栏的高）：缓存，面板或功能栏的尺寸变了、指针进入时才重取，移动时不读布局。
-    let geo = null;
-    const unmeasure = () => (geo = null);
+    let geo: { box: DOMRect; dockH: number } | null = null;
+    const unmeasure = (): void => {
+      geo = null;
+    };
     root.addEventListener('pointerenter', unmeasure);
     const rootSize = new ResizeObserver(unmeasure);
     rootSize.observe(root);
@@ -402,9 +456,9 @@ export function install(ctx) {
     dockSize.observe(dock);
 
     // ---- 内容区与状态
-    let artPage = null,
+    let artPage: Page | null = null,
       idleLang = '';
-    function paintStage() {
+    function paintStage(): void {
       const tr = Q().track();
       stage.dataset.kind = tr?.kind ?? '';
       // 音频：书的封面或按文件名配色的占位图。
@@ -424,7 +478,7 @@ export function install(ctx) {
         idle.replaceChildren(make('p', '', t('deckEmpty')));
       }
     }
-    function states() {
+    function states(): void {
       const on = Q().playing(),
         q = Q();
       bar.states();
@@ -448,20 +502,20 @@ export function install(ctx) {
       B.files.disabled = n.n < 2;
     }
     // 字幕：与媒体功能面板同一个控件的状态（没有字幕、没有曲目时变暗）。
-    function subsState() {
+    function subsState(): void {
       const p = tp(),
         ctl = subsControl(),
-        st = p && ctl?.state ? (ctl.state(p, ctx.player.api, subs) ?? {}) : { disabled: true };
+        st: PlayerControlState = p && ctl?.state ? (ctl.state(p, ctx.player.api, subs) ?? {}) : { disabled: true };
       if (!p) subs.removeAttribute('aria-haspopup');
       subs.disabled = !!st.disabled || p?.state === 'failed';
       press(subs, !st.disabled && st.pressed);
       setLabel(subs, t(st.label ?? 'mvSubs'));
     }
     // 进度与时间（组件）；时间轴或曲目变了时内容区跟着重画。
-    function progress() {
+    function progress(): void {
       if (bar.progress()) paintStage();
     }
-    function refresh(list = true) {
+    function refresh(list = true): void {
       paintStage();
       bar.refresh();
       states();
@@ -471,7 +525,7 @@ export function install(ctx) {
     // ---- 内容区的交互（media/surface.ts）：单击播放 / 暂停当前曲目，横向拖动定位，提示在这个面板里。
     const unsurface = M().surface(stage, {
       player: () => tp(),
-      seek: (e) => !e.target.closest('button'),
+      seek: (e) => !(e.target instanceof Element && e.target.closest('button')),
       play: (t) => !t.closest('button'),
       press: () => Q().toggle(),
       hud: () => hud,
@@ -481,7 +535,7 @@ export function install(ctx) {
     stage.addEventListener(
       'wheel',
       (e) => {
-        if (!e.deltaY || e.ctrlKey || e.target.closest?.('[popover],dialog')) return;
+        if (!e.deltaY || e.ctrlKey || (e.target instanceof Element && e.target.closest('[popover],dialog'))) return;
         e.preventDefault();
         vol.nudge(e.deltaY < 0 ? 1 : -1);
       },
@@ -489,7 +543,7 @@ export function install(ctx) {
     );
     // 屏蔽系统右键菜单（输入框除外）。
     root.addEventListener('contextmenu', (e) => {
-      if (!e.target.closest?.('input,textarea,[contenteditable="true"]')) e.preventDefault();
+      if (!(e.target instanceof Element && e.target.closest('input,textarea,[contenteditable="true"]'))) e.preventDefault();
     });
 
     // ---- 按键（deckkeys.ts）
@@ -498,7 +552,7 @@ export function install(ctx) {
     // ---- 更新（动画帧）
     let frame = 0,
       listDirty = false;
-    function later(list = true) {
+    function later(list = true): void {
       listDirty ||= list;
       if (!frame)
         frame = window.requestAnimationFrame(() => {
@@ -507,8 +561,9 @@ export function install(ctx) {
           listDirty = false;
         });
     }
-    function labels() {
-      for (const b of root.querySelectorAll('button[data-label]')) setKey(b, b.dataset.label);
+    function labels(): void {
+      for (const b of root.querySelectorAll<HTMLButtonElement>('button[data-label]'))
+        if (b.dataset.label) setKey(b, b.dataset.label);
       relabel(root);
       pinCycle.sync();
       scopeCycle.sync();
@@ -517,7 +572,7 @@ export function install(ctx) {
       bar.lang();
       L.lang();
     }
-    const view = {
+    const view: DeckViewInternal = {
       // 'media' 事件只响应面板用得上的键（白名单）：别的（'current'、'focus'：阅读焦点，'full'）与面板无关，面板只显示当前曲目。
       media(key) {
         if (key === 'time') return progress();

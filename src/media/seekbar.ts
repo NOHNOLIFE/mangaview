@@ -1,12 +1,15 @@
-// @ts-nocheck
 // 进度条与时间显示（音频卡片、文件栏、文件详情框、播放器面板、悬停预览共用的组件）：makeBar（按时间轴画、可点击 / 拖动 / 方向键定位，带悬停预览 peek.ts）、
 // paintBar / paintLine（画进度、返回时间文字）、makeTime（时间：悬停 / 聚焦时原位换成快退 / 快进）。对外是 ctx.player.seekBar / timeBox / paintBar / paintLine（media.ts）。
 // 进度条上的书签标记在 marks.ts（ctx.player.drawMarks）。
 import { extend } from '../core/lang.ts';
 import { clock } from '../core/model.ts';
 import { EMPTY, ownLine, length, toAxis, fromAxis, within } from '../core/timeline.ts';
+import type { AxisPoint, Timeline } from '../core/timeline.ts';
 import { setLabel } from '../ui/dom.ts';
 import { peek } from './peek.ts';
+import type { Book, Page, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { MediaHud, MediaPlayer, PlayerCommandApi, SeekBarParts, TimeBox } from './types.ts';
 
 extend({
   mvSeek: ['Playback position', '播放进度', '再生位置', '재생 위치'],
@@ -14,7 +17,28 @@ extend({
   mvFwd: ['Fast-forward', '快进', '早送り', '빨리 감기'],
 });
 
-export function install(ctx, S) {
+export interface SeekbarShared {
+  api: PlayerCommandApi;
+  seek(p: MediaPlayer, t: Seconds): void;
+  hud: MediaHud;
+  button(name: string, label: string, action: (e: MouseEvent) => unknown, cls?: string): HTMLButtonElement;
+  hold: {
+    start(p: MediaPlayer, d: -1 | 1, hud?: MediaHud): boolean;
+    stop(): void;
+  };
+  makeBar?: (get: () => MediaPlayer | null) => SeekBarParts;
+  makeTime?: (get: () => MediaPlayer | null, cls: string, hud?: MediaHud) => TimeBox;
+  paintBar?: (parts: SeekBarParts, p: MediaPlayer | null, at?: Seconds) => string;
+  paintLine?: (
+    parts: SeekBarParts,
+    tl: Timeline,
+    book: Book | null | undefined,
+    page: Page | null | undefined,
+    t: Seconds,
+  ) => string;
+}
+
+export function install(ctx: Ctx, S: SeekbarShared): void {
   const { t, make } = ctx,
     { api } = S;
   // 进度条（音频卡片、文件栏、文件详情框、播放器面板共用）：可点击、拖动、方向键定位；get() 为它当前作用的播放器（没有时为 null，不响应）。
@@ -23,7 +47,7 @@ export function install(ctx, S) {
   // 点击与拖动只落在范围内，时间显示为「范围内已播 / 范围总长」）；宿主可以给 parts.line(播放器) 换成别的时间轴（trackbar.ts：合并进度条），
   // 目标落在别的文件上时交给 parts.jump(span, t)（没有时为 ctx.media.merge.seek）：拖动中只移动滑块，松开才切过去。
   // 返回 parts {bar, fill, knob, line, jump, hold, axis}；hold 为拖动中滑块所在的轴上位置（null 为跟随播放），axis 为上次画的时间轴。
-  function makeBar(get) {
+  function makeBar(get: () => MediaPlayer | null): SeekBarParts {
     const bar = make('div', 'mv-bar'),
       track = make('div', 'mv-track'),
       fill = make('i', 'mv-fill'),
@@ -35,11 +59,11 @@ export function install(ctx, S) {
     bar.setAttribute('aria-valuemin', '0');
     track.append(fill);
     bar.append(track, make('div', 'mv-marks'), knob);
-    const parts = { bar, fill, knob, line: null, jump: null, hold: null };
+    const parts: SeekBarParts = { bar, fill, knob, line: null, jump: null, hold: null };
     let scrub = false,
-      away = null; // 拖到别的文件上：松开时切过去的 {span, t}
+      away: AxisPoint | null = null; // 拖到别的文件上：松开时切过去的 {span, t}
     // 定位到轴上的位置 u：在这个播放器的文件里照旧定位；在别的文件里拖动中只移动滑块，commit 时切过去。
-    function aim(p, u, commit) {
+    function aim(p: MediaPlayer, u: Seconds, commit: boolean): void {
       const tl = lineFor(parts, p),
         // 合并进度条：拖到最右端停在这一段之内（正好落在末尾会跳到下一段，core/timeline.ts within）。
         r = fromAxis(tl, parts.line?.(p) ? within(u, length(tl)) : u);
@@ -47,22 +71,24 @@ export function install(ctx, S) {
       if (r.span.page === p.page && r.span.book === p.book) {
         away = null;
         parts.hold = null;
-        return S.seek(p, r.t);
+        S.seek(p, r.t);
+        return;
       }
       away = r;
       if (!commit) {
         parts.hold = u;
-        return paintBar(parts, p);
+        paintBar(parts, p);
+        return;
       }
       away = null;
       parts.hold = null;
       (parts.jump ?? ctx.media.merge.seek)(r.span, r.t);
     }
-    const to = (e, commit = false) => {
+    const to = (e: PointerEvent, commit = false): void => {
       const p = get(),
         r = bar.getBoundingClientRect(),
         L = p ? length(lineFor(parts, p)) : 0;
-      if (!L || !r.width) return;
+      if (!p || !L || !r.width) return;
       aim(p, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * L, commit);
     };
     bar.addEventListener('pointerdown', (e) => {
@@ -87,7 +113,7 @@ export function install(ctx, S) {
       const p = get(),
         tl = p && lineFor(parts, p),
         L = tl ? length(tl) : 0;
-      if (!L) return;
+      if (!p || !tl || !L) return;
       const now = toAxis(tl, p.book, p.page, api.time(p)) ?? 0;
       const k = e.key,
         next =
@@ -112,7 +138,7 @@ export function install(ctx, S) {
     return parts;
   }
   // 播放器自己的时间轴（见 makeBar）：按时长与页上的时间范围记在播放器上，没变就是同一个对象。
-  function lineOf(p) {
+  function lineOf(p: MediaPlayer): Timeline {
     const d = api.duration(p),
       { a, b } = p.page,
       c = p._line;
@@ -121,14 +147,20 @@ export function install(ctx, S) {
     p._line = { d, a, b, tl };
     return tl;
   }
-  const lineFor = (parts, p) => parts.line?.(p) ?? lineOf(p);
+  const lineFor = (parts: SeekBarParts, p: MediaPlayer): Timeline => parts.line?.(p) ?? lineOf(p);
   // 画进度：parts 为 makeBar 的结果（播放器自己的就是 p），p 为作用的播放器（null 为空），at 为指定的时间（拖动、定位时）。
   // 位置与时间都是时间轴上的（见 makeBar）。
-  function paintBar(parts, p, at) {
+  function paintBar(parts: SeekBarParts, p: MediaPlayer | null, at?: Seconds): string {
     return paintLine(parts, p ? lineFor(parts, p) : EMPTY, p?.book, p?.page, p ? (at ?? api.time(p)) : 0);
   }
   // 按时间轴 tl 画进度：位置是 page 这个文件里的时间 t（page 为空画在开头）；文件详情框这类没有播放器的地方直接用它。
-  function paintLine(parts, tl, book, page, t) {
+  function paintLine(
+    parts: SeekBarParts,
+    tl: Timeline,
+    book: Book | null | undefined,
+    page: Page | null | undefined,
+    t: Seconds,
+  ): string {
     const total = length(tl),
       now = parts.hold ?? (page ? (toAxis(tl, book, page, t) ?? 0) : 0),
       f = total ? Math.min(1, Math.max(0, now / total)) : 0,
@@ -142,20 +174,20 @@ export function install(ctx, S) {
     return text;
   }
   // 时间显示的宽度（ch）：按总时长的位数预留，播放中数字变化不推动其他控件。
-  const timeWidth = (d) => (clock(d || 0) + ' / ' + clock(d || 0)).length;
+  const timeWidth = (d: Seconds | null | undefined): number => (clock(d || 0) + ' / ' + clock(d || 0)).length;
   // 时间（音频卡片、文件栏共用）：当前 / 总时长；悬停或键盘聚焦时原位换成「快退」「快进」两个按钮（宽度不变，shell.css .mv-tbox）：
   // 点按一次 2 秒，长按与长按 A / D 的递增步长一致（同一份逻辑 S.hold，keys.ts），显示同样的提示浮层；键盘按一次 2 秒。
   // get() 为它作用的播放器（没有时为 null，不响应）；hud 为提示显示在哪个浮层（hud.ts，省略为阅读界面的；播放器面板传入自己的）。返回 {box, text（时间文字）, sync(播放器)（按钮可用与否）,
   // size(时长)（按位数设宽度，变了返回 true）, labels()（换语言）}。
-  function makeTime(get, cls, hud = S.hud) {
+  function makeTime(get: () => MediaPlayer | null, cls: string, hud: MediaHud = S.hud): TimeBox {
     const box = make('span', 'mv-tbox ' + cls),
       text = make('span', 'mv-clock'),
       steps = make('span', 'mv-steps');
-    function step(name, label, d) {
+    function step(name: string, label: string, d: -1 | 1): HTMLButtonElement {
       const b = S.button(name, t(label), () => {}, 'mv-step');
-      b.dataset.d = d;
+      b.dataset.d = String(d);
       let held = false;
-      const end = () => {
+      const end = (): void => {
         if (!held) return;
         held = false;
         S.hold.stop();
@@ -166,7 +198,7 @@ export function install(ctx, S) {
         b.setPointerCapture?.(e.pointerId);
         held = S.hold.start(p, d, hud);
       });
-      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(type, end);
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(type, end);
       // 指针的点按已在按下 / 松开时处理；键盘（Enter / 空格）每按一次 2 秒。
       b.addEventListener('click', (e) => {
         const p = get();
