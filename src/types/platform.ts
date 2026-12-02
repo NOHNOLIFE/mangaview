@@ -28,6 +28,8 @@ export interface SaveTarget {
 export interface FileHost {
   /** 能返回可持久化句柄的选择器是否可用（showDirectoryPicker）；否则回退到 <input webkitdirectory>，只有会话内的 File。 */
   readonly canPickHandles: boolean;
+  /** 补全：能返回可持久化文件句柄的选择器是否可用（showOpenFilePicker）；与 canPickHandles 分开，因为两个选择器可以各自缺失（shelf/pick.ts 按种类选回退）。 */
+  readonly canPickFiles: boolean;
   /** 选文件夹。用户取消为 null。 */
   pickFolder(opts?: PickOptions): Promise<Picked | null>;
   /** 选零散文件（现状 types: 媒体与旁挂文件）。 */

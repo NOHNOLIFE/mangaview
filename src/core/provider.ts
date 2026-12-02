@@ -15,7 +15,7 @@ import type {
   TextResource,
 } from '../types/provider.ts';
 import { handleGroups, listDir, looseImages, scan } from './scan.ts';
-import { isDead, isStuck, probe, sameEntry, useFs } from './handles.ts';
+import { fileIn, fileNames, isDead, isStuck, probe, queryAccess, requestAccess, sameEntry, useFs } from './handles.ts';
 import { source, sourceOf } from './sources.ts';
 import { pbfFile, subFile } from './sidecars.ts';
 import { live } from './live.ts';
@@ -43,6 +43,10 @@ export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSour
     isDead,
     isStuck,
     sameEntry: (a, b) => sameEntry(a, b, io),
+    queryAccess: (ref) => queryAccess(ref, io),
+    requestAccess: (ref) => requestAccess(ref, io),
+    fileIn: (dir, name) => fileIn(dir, name, io),
+    fileNames: (dir) => fileNames(dir, io),
     async openMedia(book, page) {
       return mediaResource(await file(book, page));
     },

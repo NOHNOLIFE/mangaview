@@ -2,6 +2,7 @@
 // 项：{ kind: 'directory' | 'file', name, handle }；没有 File System Access API 时（回退的 <input>）为
 // { kind, name, files: File[] }：一次文件夹选择是一个文件夹项（webkitRelativePath 的第一段是它的名称），选中的每个文件各是一项。
 import type { DirRef, FileRef, PageKind } from '../types/model.ts';
+import type { FileHost } from '../types/platform.ts';
 import { sameEntry } from '../core/handles.ts';
 import { kindOf, isPbf } from '../core/model.ts';
 
@@ -24,9 +25,6 @@ export interface DragCounter {
   enter(): number;
   leave(): boolean;
   reset(): number;
-}
-interface DroppedItem extends DataTransferItem {
-  getAsFileSystemHandle?(): Promise<AddHandle | null>;
 }
 
 // 文件选择框接受的类型：图片、视频、音频，PotPlayer 书签，以及外挂字幕（字幕按原样交给导入流程）。
@@ -122,14 +120,11 @@ export function dragCounter(): DragCounter {
     reset: () => (n = 0),
   };
 }
-// 拖放事件里的内容 → 待添加项。必须在 drop 事件里同步调用：句柄要在这时取出，之后 dataTransfer 就不可用了；没有 getAsFileSystemHandle 时退回 File。
-export function itemsOfDrop(e: DragEvent): Promise<AddItem[]> {
+// 拖放事件里的内容 → 待添加项。必须在 drop 事件里同步调用：句柄要在这时取出，之后 dataTransfer 就不可用了；没有 getAsFileSystemHandle 时退回 File（都在 FileHost.entriesOf 里）。
+export function itemsOfDrop(e: DragEvent, host: Pick<FileHost, 'entriesOf'>): Promise<AddItem[]> {
   const dt = e.dataTransfer;
   if (!dt) return Promise.resolve([]);
-  const entries = [...dt.items].filter((x) => x.kind === 'file') as DroppedItem[];
-  if (entries.length && entries[0].getAsFileSystemHandle)
-    return Promise.all(entries.map((x) => x.getAsFileSystemHandle?.() ?? null)).then((l) =>
-      l.filter((h): h is AddHandle => !!h).map(fromHandle),
-    );
-  return Promise.resolve(fromFiles([...dt.files]));
+  return host
+    .entriesOf(dt)
+    .then((picked) => ('handles' in picked ? picked.handles.map(fromHandle) : fromFiles(picked.files)));
 }

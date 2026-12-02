@@ -1,8 +1,10 @@
 // 文件 / 文件夹选择入口：系统选择框（showDirectoryPicker / showOpenFilePicker）与不支持时回退的 <input>。
 // choose 给添加对话框（add.ts）选文件夹或文件，只返回待添加项（句柄或本次会话的 File），不扫描；
 // pick 给单本书重新指定文件夹，relocate 给散图图集定位原文件。
-import type { Book, DirRef, FileRef } from '../types/model.ts';
+import type { Book, DirRef } from '../types/model.ts';
+import type { FileHost } from '../types/platform.ts';
 import { skipped, fileGroups, looseImages, looseFiles } from '../core/scan.ts';
+import { fileNames } from '../core/handles.ts';
 import { reconnect } from '../core/rebind.ts';
 import { settle, isMerged, isLoose } from '../core/sources.ts';
 import { mediaSizes } from '../core/loose.ts';
@@ -18,17 +20,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
 
 export type PickKind = 'folder' | 'file';
 type PendingTarget = Book | ((files: File[]) => void);
-interface FsaDir extends DirRef {
-  values(): AsyncIterableIterator<DirRef | FileRef>;
-}
-interface FsaWindow {
-  showDirectoryPicker?(opts?: { mode?: 'read' }): Promise<FsaDir>;
-  showOpenFilePicker?(opts?: {
-    multiple?: boolean;
-    types?: Array<{ description: string; accept: Record<string, string[]> }>;
-  }): Promise<FileRef[]>;
-}
-const fsa = () => window as unknown as FsaWindow;
+// 系统选择框经 PlatformHost.files（install 时记下）；它不可用时回退到页面里的 <input>。
+let files: FileHost;
 
 extend({
   imageTypes: ['Images, videos and audio', '图片、视频和音频', '画像・動画・音声', '이미지, 동영상, 오디오'],
@@ -42,7 +35,8 @@ function input(kind: PickKind, target: PendingTarget): void {
   el.value = '';
   el.click();
 }
-export function install(): void {
+export function install(host: FileHost): void {
+  files = host;
   $<HTMLInputElement>('fileInput').accept = ACCEPT;
   for (const kind of ['folder', 'file'] as const) {
     const el = $<HTMLInputElement>(kind + 'Input');
@@ -91,29 +85,25 @@ export async function relocate(book: Book, dir: DirRef, quiet?: boolean): Promis
 }
 // 给已有的书重新指定文件夹（重新授权、定位原文件）。
 export async function pick(kind: PickKind, book: Book): Promise<void> {
-  const w = fsa();
-  if (kind === 'folder' && w.showDirectoryPicker) {
-    const dir = await w.showDirectoryPicker({ mode: 'read' });
+  if (kind === 'folder' && files.canPickHandles) {
+    const picked = await files.pickFolder();
+    const dir = picked && 'handles' in picked ? (picked.handles[0] as DirRef | undefined) : undefined;
+    if (!dir) return; // 取消
     if (isLoose(book)) await relocate(book, dir);
     else {
-      const pages: Array<{ name: string }> = [];
-      for await (const h of dir.values()) if (h.kind === 'file') pages.push({ name: h.name });
+      const pages = (await fileNames(dir)).map((name) => ({ name }));
       await rebound(book, reconnect(book, { dir, pages }));
     }
   } else input(kind, book);
 }
 // 添加对话框的选择：kind 为 'folder'（一个文件夹）或 'file'（可多选）。返回待添加项（addlist.ts），取消时为空数组。
 export async function choose(kind: PickKind): Promise<AddItem[]> {
-  try {
-    const w = fsa();
-    if (kind === 'folder' && w.showDirectoryPicker) return [fromHandle(await w.showDirectoryPicker({ mode: 'read' }))];
-    if (kind === 'file' && w.showOpenFilePicker)
-      return (
-        await w.showOpenFilePicker({ multiple: true, types: [{ description: t('imageTypes'), accept: PICK_TYPES }] })
-      ).map(fromHandle);
-  } catch (e) {
-    if ((e as { name?: string } | null)?.name === 'AbortError') return [];
-    throw e;
+  if (kind === 'folder' ? files.canPickHandles : files.canPickFiles) {
+    const picked =
+      kind === 'folder'
+        ? await files.pickFolder()
+        : await files.pickFiles({ multiple: true, types: [{ description: t('imageTypes'), accept: PICK_TYPES }] });
+    return picked && 'handles' in picked ? picked.handles.map(fromHandle) : []; // 取消为空
   }
   return fromFiles(await new Promise<File[]>((r) => input(kind, r)));
 }

@@ -34,20 +34,12 @@
 import { extend } from '../core/lang.ts';
 import { pageKind } from '../core/model.ts';
 import { prefix } from '../core/prefs.ts';
-import {
-  entry as decide,
-  screenArea,
-  deckRect,
-  backRect,
-  maximized,
-  lastState,
-  usableRect,
-  restoreRect,
-} from '../core/deck.ts';
+import { entry as decide, screenArea, deckRect, backRect, lastState, usableRect, restoreRect } from '../core/deck.ts';
 import type { DeckLastState } from '../core/deck.ts';
-import { isFrozen } from '../core/store.ts';
+import { isFrozen, storage } from '../core/store.ts';
 import { install as viewer } from './deckview.ts';
 import type { Ctx } from '../types/ctx.ts';
+import type { LockHost, WindowHost } from '../types/platform.ts';
 import type { WindowRect, WindowSize } from '../types/prefs.ts';
 import type { DeckFile, DeckFrame, DeckLook, DeckViewHandle, MediaFileRef } from './types.ts';
 
@@ -65,54 +57,36 @@ interface ModeRecord {
   before: WindowRect | null;
 }
 
-const rect = (): WindowRect => ({
-  x: window.screenX,
-  y: window.screenY,
-  width: window.outerWidth,
-  height: window.outerHeight,
-});
 const area = (): WindowRect | null => screenArea(globalThis.screen);
-// 真正动窗口的几行（应用窗口里 resizeTo / moveTo 不需要用户手势；浏览器标签页里无效，can() 为假）。
-const realFrame = (): DeckFrame => ({
-  can: () =>
-    !matchMedia('(display-mode: browser)').matches && !document.fullscreenElement && !maximized(rect(), area()),
-  rect,
-  apply(r: WindowRect) {
-    try {
-      window.resizeTo(r.width, r.height);
-      window.moveTo(r.x, r.y);
-    } catch {
-      // 窗口不允许改（标签页）：保持原样
-    }
-  },
-});
+// 真正动窗口的几行在 PlatformHost.windows.frame（Web 实现 platform/web/webHost.ts：应用窗口里 resizeTo / moveTo 不需要用户手势；浏览器标签页里无效，can() 为假）。
+// 这里只取 DeckFrame 的三个成员（自动化测试用替身整个换掉 ctx.deck.frame）。
+const realFrame = ({ can, rect, apply }: WindowHost['frame']): DeckFrame => ({ can, rect, apply });
 function recorded(): ModeRecord | null {
   try {
-    return JSON.parse(sessionStorage.getItem(MODE) ?? 'null') as ModeRecord | null;
+    return JSON.parse(storage().session.get(MODE) ?? 'null') as ModeRecord | null;
   } catch {
     return null;
   }
 }
 function record(v: ModeRecord | null): void {
   try {
-    if (v) sessionStorage.setItem(MODE, JSON.stringify(v));
-    else sessionStorage.removeItem(MODE);
+    if (v) storage().session.set(MODE, JSON.stringify(v));
+    else storage().session.remove(MODE);
   } catch {}
 }
 function remembered(): DeckLastState | null {
   try {
-    return lastState(JSON.parse(localStorage.getItem(LAST) ?? 'null'));
+    return lastState(JSON.parse(storage().kv.get(LAST) ?? 'null'));
   } catch {
     return null;
   }
 }
 // 应用此前没有别的窗口开着；顺带登记本窗口（锁一直持有到窗口关闭或重新载入）。没有 Web Locks 时当作只有本窗口。
-async function firstWindow(): Promise<boolean> {
-  const locks = navigator.locks;
+async function firstWindow(locks: LockHost | null): Promise<boolean> {
   if (!locks) return true;
-  const { held } = await locks.query();
-  locks.request(WINDOW_LOCK, { mode: 'shared' }, () => new Promise<never>(() => {}));
-  return !(held ?? []).some((l) => l.name === WINDOW_LOCK);
+  const held = await locks.holders(WINDOW_LOCK);
+  void locks.request(WINDOW_LOCK, { mode: 'shared' }); // 不释放：持有到窗口关闭或重新载入
+  return !held;
 }
 // 这次载入是刷新（或前进 / 后退）：只有这时才回到播放器模式，新开的窗口从阅读界面开始。
 const reloaded = (): boolean => {
@@ -154,7 +128,7 @@ export function install(ctx: Ctx): void {
     look,
     play,
     mount,
-    frame: realFrame(),
+    frame: realFrame(ctx.host.windows.frame),
   };
 
   // 入口按钮的状态：再按即退出时按下、提示写「退出播放器模式」。
@@ -268,14 +242,14 @@ export function install(ctx: Ctx): void {
     if (isFrozen()) return;
     try {
       if (!P.view) {
-        localStorage.removeItem(LAST);
+        storage().kv.remove(LAST);
         return;
       }
       if (frame().can()) {
         const now = frame().rect();
         if (usableRect(now)) P.frame = now;
       }
-      localStorage.setItem(LAST, JSON.stringify({ before: P.before, frame: P.frame }));
+      storage().kv.set(LAST, JSON.stringify({ before: P.before, frame: P.frame }));
     } catch {}
   }
 
@@ -283,7 +257,7 @@ export function install(ctx: Ctx): void {
   function transition(): void {
     for (const a of veil.getAnimations()) a.cancel();
     veil.remove();
-    if (reduced.matches || document.hidden) return;
+    if (reduced.matches || ctx.host.windows.isHidden()) return;
     document.body.append(veil);
     const fade = veil.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], {
       duration: VEIL_MS,
@@ -305,7 +279,7 @@ export function install(ctx: Ctx): void {
   function keepSize({ width, height }: WindowSize): void {
     ctx.put(FRAME_KEY, { width, height });
   }
-  window.addEventListener('pagehide', () => (P.saving ? save() : keepLast()));
+  ctx.host.windows.onPageHide(() => (P.saving ? save() : keepLast()));
 
   function changed(): void {
     ctx.emit('media', 'deck');
@@ -316,7 +290,7 @@ export function install(ctx: Ctx): void {
   });
 
   // 刷新、重新打开后回到播放器模式（应用启动完成之后）。
-  const first = firstWindow(),
+  const first = firstWindow(ctx.host.windows.locks),
     refreshed = reloaded() ? recorded() : null;
   if (!refreshed) record(null);
   (async () => {

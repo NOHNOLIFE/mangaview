@@ -180,6 +180,14 @@ export interface SourceProvider extends ResourceReader {
   isStuck(ref: DirRef | FileRef | undefined): boolean;
   /** 是否同一个文件夹 / 文件（只用句柄身份或元数据，不读内容；卡住按不同处理）。 */
   sameEntry(a: DirRef | FileRef, b: DirRef | FileRef): Promise<boolean>;
+  /** （补全）查权限（不碰磁盘；限时，查不出来或卡住为 null）：刷新时判断要不要先请求授权（shelf/refresh.ts）。 */
+  queryAccess(ref: DirRef | FileRef): Promise<RefPermission | null>;
+  /** （补全）请求授权（需要用户手势）；失败按 'denied'（shelf/restore.ts「重新授权」）。 */
+  requestAccess(ref: DirRef | FileRef): Promise<RefPermission>;
+  /** （补全）文件夹里按名称取一个文件（磁盘支撑的 File，只有元数据，不读内容；不限时：恢复时比对封面、读媒体大小，shelf/pairing.ts）；找不到抛 NotFoundError。 */
+  fileIn(dir: DirRef, name: string): Promise<File>;
+  /** （补全）文件夹里直接的文件名（所有文件，不分类型；重新指定文件夹时用，shelf/pick.ts）。 */
+  fileNames(dir: DirRef): Promise<string[]>;
   /**
    * 仅 'file-input'：文件选择器回退（<input webkitdirectory>、拖入的 File[]）没有句柄，页对象与 File 的对应记在 core/live.ts；
    * 其余 provider 不实现。待确认：这两个方法是留在 SourceProvider 还是拆成单独的 FileInputProvider（P2 C2 定）。

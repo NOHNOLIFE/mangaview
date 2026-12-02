@@ -1,7 +1,7 @@
 // 已保存的文件夹 / 文件引用（句柄）的限时访问（timed）、失效探测（probe）与卡住判定（isStuck / isDead）。不依赖书目记录。
 // 对引用的底层读写经 FsDriver（types/provider.ts）；当前驱动由 app.ts 装配时 useFs 注入（Web：platform/web/fsaProvider.ts），也可逐次传入 io（provider、测试）。
 import type { DirRef, FileRef } from '../types/model.ts';
-import type { FsDriver } from '../types/provider.ts';
+import type { FsDriver, RefPermission } from '../types/provider.ts';
 import { withTimeout } from './async.ts';
 
 type Ref = DirRef | FileRef;
@@ -12,7 +12,8 @@ export function useFs(driver: FsDriver | null): void {
 }
 export function fsOf(io?: FsDriver): FsDriver {
   const d = io ?? active;
-  if (!d) throw new Error('FsDriver not installed: call useFs() at startup (platform/web/fsaProvider.ts createFsaDriver)');
+  if (!d)
+    throw new Error('FsDriver not installed: call useFs() at startup (platform/web/fsaProvider.ts createFsaDriver)');
   return d;
 }
 // 错误的 name（DOMException / Error）；调用方按它分支。
@@ -63,6 +64,24 @@ export async function probe(
     sample = files.filter((_, i) => i % step === 0).slice(0, 8);
   await ask([...hs, ...sample]);
   if (sample.length && sample.every(isDead)) await ask(files);
+}
+// 权限：查询不碰磁盘、限时，查不出来（卡住、出错）为 null；请求需要用户手势，失败按 'denied'。
+export const queryAccess = (ref: Ref, io?: FsDriver): Promise<RefPermission | null> =>
+  timed(ref, () => fsOf(io).queryPermission(ref)).catch(() => null);
+export const requestAccess = (ref: Ref, io?: FsDriver): Promise<RefPermission> =>
+  fsOf(io)
+    .requestPermission(ref)
+    .catch((): RefPermission => 'denied');
+// 文件夹里按名称取文件（File 只有元数据，内容由消费者按需读）；不限时，同旧代码里恢复时的直接取用。
+export const fileIn = async (dir: DirRef, name: string, io?: FsDriver): Promise<File> => {
+  const d = fsOf(io);
+  return d.getFile(await d.child(dir, name));
+};
+// 文件夹里直接的文件名（惰性遍历，每步访问一次磁盘）。
+export async function fileNames(dir: DirRef, io?: FsDriver): Promise<string[]> {
+  const names: string[] = [];
+  for await (const h of fsOf(io).values(dir)) if (h.kind === 'file') names.push(h.name);
+  return names;
 }
 // 是否同一个文件夹 / 文件：驱动的 isSameEntry（经 timed 限时，卡住按不同处理）。
 export const sameEntry = async (a: Ref, b: Ref, io?: FsDriver): Promise<boolean> =>

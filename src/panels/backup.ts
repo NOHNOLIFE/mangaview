@@ -6,20 +6,9 @@ import { dialogHeader, onClosed } from '../ui/dialog.ts';
 import { say, sayKey } from '../ui/dom.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { SessionSchema } from '../types/prefs.ts';
+import type { FileTypeFilter, QuotaInfo } from '../types/platform.ts';
 import type { BackupData, BackupEnv } from '../core/backup.ts';
 
-interface PickerType {
-  description: string;
-  accept: Record<string, string[]>;
-}
-// 没有登记在 lib.dom 里的文件选择器（File System Access API）。
-interface FsaFilePicker {
-  showSaveFilePicker?(opts: { suggestedName: string; types: PickerType[] }): Promise<{
-    createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
-  }>;
-  showOpenFilePicker?(opts: { types: PickerType[] }): Promise<Array<{ getFile(): Promise<File> }>>;
-}
-const fsa = () => window as unknown as Window & FsaFilePicker;
 extend({
   bakNote: [
     'Backups include book records, tags, bookmarks, reading positions, settings and thumbnails, but not the original files or folder access. After importing on another computer or browser, reconnect each folder.',
@@ -145,7 +134,7 @@ extend({
   ],
 });
 const DONE = 'mv-backup-result' satisfies keyof SessionSchema,
-  types: PickerType[] = [{ description: 'MangaView backup', accept: { 'application/json': ['.json'] } }];
+  types: FileTypeFilter[] = [{ description: 'MangaView backup', accept: { 'application/json': ['.json'] } }];
 const size = (n: number | undefined): string =>
   typeof n !== 'number' || !Number.isFinite(n)
     ? '?'
@@ -161,24 +150,12 @@ const env = (ctx: Ctx): BackupEnv => ({ flush: ctx.flush, books: ctx.books, sele
 async function exportData(ctx: Ctx): Promise<void> {
   const d = new Date(),
     name = `mangaview-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
-  // 先弹保存框：生成文件可能较慢，之后再调用会失去用户手势。
-  const picker = fsa();
-  const handle = picker.showSaveFilePicker ? await picker.showSaveFilePicker({ suggestedName: name, types }) : null;
+  // 先弹保存框：生成文件可能较慢，之后再调用会失去用户手势（没有保存框的浏览器，目标的 write 触发下载）。
+  const target = await ctx.host.files.beginSave(name, types);
+  if (!target) return;
   sayKey('bakExporting', 120000);
   const out = await build(env(ctx));
-  if (handle) {
-    const w = await handle.createWritable();
-    await w.write(out.blob);
-    await w.close();
-  } else {
-    const a = ctx.make('a');
-    a.href = URL.createObjectURL(out.blob);
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  }
+  await target.write(out.blob);
   say(ctx.fmt('bakExported', { books: out.books, thumbs: out.thumbs }));
 }
 
@@ -251,20 +228,8 @@ function ask(ctx: Ctx, data: BackupData): Promise<ImportMode | null> {
     d.showModal();
   });
 }
-function chooseFile(): Promise<File | null> {
-  const picker = fsa();
-  if (picker.showOpenFilePicker) return picker.showOpenFilePicker({ types }).then(([h]) => h.getFile());
-  return new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,application/json';
-    input.onchange = () => resolve(input.files?.[0] || null);
-    input.oncancel = () => resolve(null);
-    input.click();
-  });
-}
 async function importData(ctx: Ctx): Promise<void> {
-  const file = await chooseFile();
+  const file = await ctx.host.files.openFile(types);
   if (!file) return;
   let data: BackupData;
   try {
@@ -294,23 +259,23 @@ async function importData(ctx: Ctx): Promise<void> {
     ctx.reloadOthers?.(mode);
   }
   // 重新载入页面，让书架、当前书和各模块状态都从存储重新读取；结果提示在载入后按导入后的语言显示。
-  sessionStorage.setItem(DONE, JSON.stringify(result));
-  location.reload();
+  storage().session.set(DONE, JSON.stringify(result));
+  ctx.host.windows.reload();
 }
 
 // 存储占用（缩略图张数、配额估算）读一次缓存 1 分钟：设置面板反复打开、面板里任一项改动后重画都不重读。
 const USAGE_TTL = 60000;
 interface UsageCache {
   at: number;
-  read: Promise<[number, StorageEstimate | undefined]>;
+  read: Promise<[number, QuotaInfo | null]>;
 }
 let usageCache: UsageCache | null = null;
-const readUsage = (ctx: Ctx): Promise<[number, StorageEstimate | undefined]> =>
+const readUsage = (ctx: Ctx): Promise<[number, QuotaInfo | null]> =>
   usageCache && Date.now() - usageCache.at < USAGE_TTL
     ? usageCache.read
     : (usageCache = {
         at: Date.now(),
-        read: Promise.all([ctx.thumbs('count'), navigator.storage?.estimate?.()]).catch((e) => {
+        read: Promise.all([ctx.thumbs('count'), ctx.host.system.quota()]).catch((e) => {
           usageCache = null;
           throw e;
         }),
@@ -340,8 +305,8 @@ function usage(ctx: Ctx): DocumentFragment {
   return out;
 }
 export function install(ctx: Ctx): void {
-  const done = sessionStorage.getItem(DONE);
-  sessionStorage.removeItem(DONE);
+  const done = storage().session.get(DONE);
+  storage().session.remove(DONE);
   if (done)
     try {
       const [key, vars, relink] = JSON.parse(done);

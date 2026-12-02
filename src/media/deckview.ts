@@ -396,7 +396,7 @@ export function install(ctx: Ctx): (box: HTMLElement, opts?: DeckMountOptions) =
       window.addEventListener('resize', onResize);
       timer = setTimeout(done, RESIZED);
       try {
-        window.resizeBy(r.dw, r.dh);
+        ctx.host.windows.frame.resizeBy(r.dw, r.dh);
       } catch {
         done();
       }
