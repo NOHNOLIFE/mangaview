@@ -175,13 +175,15 @@ try {
   await act(A, 'shelf');
   await wait(() => A.js('shelf.open&&document.querySelectorAll("#books .book").length===3'));
   await A.js(
-    `document.querySelector('#books .book[data-id="${alphaId}"] .more').click();cardMenu.querySelector('use[href="#i-pencil"]').closest('button').click()`,
+    `__hover(document.querySelector('#books .book[data-id="${alphaId}"]')).querySelector('.more').click();cardMenu.querySelector('use[href="#i-pencil"]').closest('button').click()`,
   );
   await wait(() => A.js('renameBook.open'));
   await A.js(`renameInput.value='Alpha renamed';renameForm.requestSubmit()`);
   let t0 = Date.now();
   await wait(() =>
-    B.js(`document.querySelector('#books .book[data-id="${alphaId}"] .name')?.textContent==='Alpha renamed'`),
+    B.js(
+      `document.querySelector('#books .book[data-id="${alphaId}"] .pick')?.getAttribute('aria-label')==='Alpha renamed'`,
+    ),
   );
   assert.ok(Date.now() - t0 < 1000, 'Rename shows in the other window within a second: ' + (Date.now() - t0) + 'ms');
   assert.equal(
@@ -202,7 +204,7 @@ try {
   // 整理顺序（位次按字段批量保存，persistFields）：另一个窗口的书架随之更新顺序。
   const order = (p) =>
     p.js(
-      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.name').textContent]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(',')`,
+      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.pick').getAttribute('aria-label')]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(',')`,
     );
   for (const [v, want] of [
     ['nameDesc', 'Omega,Beta'],

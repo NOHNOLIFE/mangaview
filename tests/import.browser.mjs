@@ -91,7 +91,9 @@ try {
   );
   // 搜索也匹配合并作品各卷的文件夹名（刚加入的一卷同样可搜到，搜索文本缓存随源变化失效）。
   await js(`query.value='vol 3';query.dispatchEvent(new Event('input',{bubbles:true}))`);
-  await wait(() => js(`[...document.querySelectorAll('#books .book .name')].map(n=>n.textContent).join()==='s'`));
+  await wait(() =>
+    js(`[...document.querySelectorAll('#books .book .pick')].map(n=>n.getAttribute('aria-label')).join()==='s'`),
+  );
   await js(`filters.reset()`);
   await wait(() => js(`document.querySelectorAll('#books .book').length===2`));
   // 4. 刷新以源为单位：共用的一卷新增图片后，两本书都更新。
@@ -113,12 +115,12 @@ try {
     return b.pages.length === 7 && b.parked?.length === 2;
   });
   assert.equal(await count('expired'), '');
-  await wait(() => js(`!!document.querySelector('#books .book .part')`));
-  assert.match(await js(`document.querySelector('#books .book .part').title`), /有 1 个文件夹暂时找不到/);
+  await wait(() => js(`!!document.querySelector('#books .book .t-warn')`));
+  assert.match(await js(`document.querySelector('#books .book .t-warn').title`), /有 1 个文件夹暂时找不到/);
   // 卡片上的「恢复」：选到搬走的那一卷即接回，不新建书。
   await js(`mk('moved','Vol 10',2,'green')`);
   await js(
-    `(async()=>{const d=await dirOf('moved');window.showDirectoryPicker=async()=>d;[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.part')).querySelector('[aria-label="恢复"]').click();})()`,
+    `(async()=>{const d=await dirOf('moved');window.showDirectoryPicker=async()=>d;[...document.querySelectorAll('#books .book')].find(x=>x.querySelector('.t-warn')).querySelector('[aria-label="恢复"]').click();})()`,
   );
   await wait(async () => {
     const b = await js('merged()');
@@ -402,7 +404,7 @@ try {
   // 11. 部分卷缺失时「恢复」选了对不上的文件夹：只缺一卷时可强制接到这一卷，其他卷不动；缺多卷时提示没有匹配，不重建整本书。
   await open();
   await js(`mk('junk','J',1,'black')`);
-  await wait(() => js(`!!${card('r')}?.closest('.book').querySelector('.part')`));
+  await wait(() => js(`!!${card('r')}?.closest('.book').querySelector('.t-warn')`));
   await restoreCard('r', 'junk');
   await wait(() => js('restore.open'));
   assert.equal(await js('restoreGo.textContent'), '强制接到这一卷');
@@ -555,7 +557,7 @@ try {
   await wait(() => js(`!!${card('nm')}&&document.querySelectorAll('#books .book').length===1`));
   await js(`query.value='';query.dispatchEvent(new Event('input',{bubbles:true}))`);
   await js(
-    `${card('nm')}.closest('.book').querySelector('.more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='编辑书名').click()`,
+    `__hover(${card('nm')}.closest('.book')).querySelector('.more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='编辑书名').click()`,
   );
   await wait(() => js('renameBook.open'));
   assert.equal(await js('renameHint.textContent'), '原名：Leaf。留空即恢复原名。');

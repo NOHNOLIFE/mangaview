@@ -214,7 +214,11 @@ export async function openBrowser({
       if (Number(process.env.MV_THROTTLE) > 1)
         await cdp('Emulation.setCPUThrottlingRate', { rate: Number(process.env.MV_THROTTLE) });
       await cdp('Page.addScriptToEvaluateOnNewDocument', {
-        source: `Object.defineProperty(navigator,'languages',{value:${JSON.stringify([].concat(lang))}});` + CTX_HOOK,
+        source:
+          `Object.defineProperty(navigator,'languages',{value:${JSON.stringify([].concat(lang))}});` +
+          // __hover(卡片)：测试里让书架卡片进入悬停（按钮层按需建，没悬停过的卡片没有按钮）；返回这张卡片。
+          `window.__hover=c=>{c.scrollIntoView({block:'nearest'});const p=c.querySelector('.pick')||c,r=c.getBoundingClientRect();p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',screenX:Math.random()*1e4,screenY:Math.random()*1e4,clientX:r.left+6,clientY:r.bottom-30}));return c};` +
+          CTX_HOOK,
       });
       if (media) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_FIXTURES });
     };

@@ -1,11 +1,27 @@
-// 书卡片：卡片的内容（书名、进度、标签、书签数、类型角标、评分角标、多选的选中样式）、按内容摘要增量更新，以及封面的显示
-// （进入视窗时加载；取不到缩略图时一律退回作品名文字封面，如过期且没有封面图的书）。
+// 书卡片（图片化列表的格子，规则见 docs/tile-ui.zh-CN.md）：卡片根 .book 同时是 .tile（data-kind="book"，full 轮廓），按槽位放内容：
+//   bk 封面（.cover.t-bk，加载中 .is-load）、BL 书签数 + 评分（评分只在 L 档）、BR 虚拟书图标 + 类型图标、pg 阅读进度、
+//   nm 名称条（L 档悬停 / 当前时出现：书名 + 第二行「N 页 · 进度」，当前书前缀「在读」，异常时第二行是异常说明；文字封面不建）、
+//   TR 操作按钮（actions.mjs）与异常标记（过期、缺卷：.is-bad）、TL 多选勾（select.mjs）；当前书 .is-cur，悬停 / 键盘选中 .is-hot（layout.mjs）。
+//   标签与评分明细不在卡片上，经 ctx.bookPeek 弹出（S.peek）。按钮 .pick（铺满卡片的透明按钮，读屏名称 = 书名）是点击与键盘焦点所在。
+// 卡片内容按内容摘要增量更新，以及封面的显示（进入视窗时加载；取不到缩略图时一律退回作品名文字封面，如过期且没有封面图的书）。
 // 卡片的位置与挂载见 layout.mjs，卡片上的操作按钮与「更多」菜单见 actions.mjs，封面的后台生成见 covercache.mjs。
-// 点过期的虚拟书说明原因（virtualGone），不走恢复。虚拟书的封面左上角带 --virt 色的实底角标（ui/virtmark.mjs）。
+// 点过期的虚拟书说明原因（virtualGone），不走恢复。
 import { extend } from '../core/lang.mjs';
-import { KIND_LABEL, tagsOf, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
+import { KIND_LABEL, marksOf, pagesOf, kindsOf, ratingOf, rateText, rateColor } from './criteria.mjs';
 import { $, say } from '../ui/dom.mjs';
-import { virtMark, bookName } from '../ui/virtmark.mjs';
+import { virtChip, bookName } from '../ui/virtmark.mjs';
+import {
+  tileRoot,
+  slot,
+  chip as tchip,
+  nameBar,
+  progressBar,
+  setProgress,
+  setCur,
+  setBad,
+  setLoad,
+} from '../ui/tilekit.mjs';
+import { nameOf } from '../core/tilespec.mjs';
 import { lostSources } from '../core/status.mjs';
 import { kindIcon } from '../core/model.mjs';
 import { COVER_RATIO, coverKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.mjs';
@@ -15,6 +31,7 @@ extend({
   bmCount: ['{n} bookmarks', '{n} 个书签', 'しおり {n} 件', '책갈피 {n}개'],
   nowReading: ['Reading', '在读', '閲覧中', '읽는 중'],
   unread: ['New', '未读', '未読', '새 책'],
+  lostN: ['{n} folders missing', '缺 {n} 个文件夹', '{n} 個のフォルダーが不足', '폴더 {n}개 없음'],
   partN: [
     "{n} folders can't be found for now; their contents are hidden until they're back",
     '有 {n} 个文件夹暂时找不到，其中的内容暂不显示，找回后自动恢复',
@@ -32,7 +49,6 @@ export function install(ctx, S) {
   const picFresh = (...a) => S.picFresh(...a);
   const relayoutSoon = (...a) => S.relayoutSoon(...a);
   const mark = (...a) => S.mark(...a);
-  const chip = (...a) => S.chip(...a);
   const restoreOne = (...a) => S.restoreOne(...a);
   const cardActions = (...a) => S.cardActions(...a);
   // 阅读进度（读 localStorage）按重画缓存：每次重画（shelf.mjs 的 draw）清空，同一次里每本书只读一次。
@@ -68,14 +84,25 @@ export function install(ctx, S) {
     { root: holder, rootMargin: '400px 0px' },
   );
   // 文字封面：作品名（长名称换行，超出行数末尾省略），不存图。
+  // 封面加载完（图或文字封面）：去掉加载中的扫光（.is-load 在卡片根上，封面槽是它的子元素）。
+  function loaded(slot) {
+    slot.classList.add('ready');
+    if (slot.parentNode) setLoad(slot.parentNode, false);
+  }
   function textCover(slot, b) {
     if (slot.querySelector('.text-cover')) return;
     const s = make('span', 'text-cover');
     const text = make('span');
-    bookName(text, ctx.title(b), ctx.virtual.is(b));
+    bookName(text, ctx.title(b), ctx.virtual.is(b), { icon: false }); // 虚拟书的标识在 BR，书名只着 --virt 色
     s.append(text);
     slot.append(s);
-    slot.classList.add('ready');
+    loaded(slot);
+    // 文字封面自己写着书名：不再有悬停名称条（回退到文字封面的也一样）。
+    const el = slot.parentNode;
+    if (el && !el._text) {
+      el._text = true;
+      nameBar(el, null);
+    }
   }
   async function showCover(slot, b) {
     if (!b.customCover && !ctx.expired(b) && needs(b, true)) await queue(() => ensureCover(b, true));
@@ -88,7 +115,7 @@ export function install(ctx, S) {
     img.decoding = 'async';
     img.src = th.url;
     slot.append(img);
-    slot.classList.add('ready');
+    loaded(slot);
     if (Math.abs(ratioOf(b) - th.h / th.w) > 0.01) {
       if (b.customCover) b.customCover.r = th.h / th.w;
       else b.coverRatio = th.h / th.w;
@@ -101,6 +128,8 @@ export function install(ctx, S) {
     if (el) fill(el, b);
     if (S.viewMode === 'masonry' && shelf.open && S.shown.includes(b)) relayoutSoon();
   };
+  // 当前档位（列表根的 data-tier，layout.mjs 的 place 设）：L 档才有悬停名称条与评分，档位进内容摘要，变了重填一次。
+  const tierNow = () => S.grid.dataset.tier || 'l';
   // 卡片显示的内容摘要：变了才重建卡片内容（封面节点保留，不重新加载）。
   const sig = (b) =>
     [
@@ -108,23 +137,22 @@ export function install(ctx, S) {
       pagesOf(b),
       [...kindsOf(b)].join(),
       ctx.expired(b) ? 'x' : Math.round(readRatio(b) * 100) + '/' + lostSources(b),
-      tagsOf(b).join('\x01'),
       b.place,
       b === ctx.current,
       marksOf(b),
       ratingOf(b),
       coverSig(b),
+      ctx.virtual.is(b),
       ctx.lang,
+      tierNow(),
     ].join('|');
   function card(b) {
-    const el = make('article', 'book'),
-      pick = make('button', 'pick'),
-      cover = make('span', 'cover');
+    const el = tileRoot(make('article', 'book'), { kind: 'book', profile: 'full' }),
+      pick = make('button', 'pick');
     el.dataset.id = b.id;
     el.setAttribute('role', 'listitem');
     pick.type = 'button';
     pick.tabIndex = -1;
-    pick.append(cover);
     el.append(pick);
     pick.onclick = safe(() => {
       const x = books.get(el.dataset.id);
@@ -138,119 +166,156 @@ export function install(ctx, S) {
     fill(el, b);
     return el;
   }
+  // 角标槽（bl / br）：有内容就写，没有就拆掉槽。
+  function put(el, name, kids) {
+    if (kids.length) slot(el, name).replaceChildren(...kids);
+    else el.querySelector(':scope > .t-' + name)?.remove();
+  }
   function fill(el, b) {
     const ex = ctx.expired(b),
-      pick = el._pick,
-      hash = coverSig(b);
-    el._sig = sig(b);
-    el.className =
-      'book' +
-      (b === ctx.current ? ' current' : '') +
-      (ex ? ' expired' : '') +
-      (S.menuFor() === b.id ? ' menu-open' : '');
-    // 封面换了（例如文件夹内容变化）才重新加载，否则保留已显示的图。
-    if (!el._cover || el._hash !== hash) {
-      const cover = make('span', 'cover');
-      if (el._cover) el._cover.replaceWith(cover);
-      else pick.firstChild.replaceWith(cover);
-      el._cover = cover;
-      el._hash = hash;
-      coverOf.set(cover, b.id);
-      io.observe(cover);
-    }
-    while (pick.lastChild !== el._cover) pick.lastChild.remove();
-    pick.setAttribute('aria-label', ctx.title(b));
-    const veil = make('span', 'veil'),
+      hash = coverSig(b),
+      cur = b === ctx.current,
+      virtual = ctx.virtual.is(b),
+      tier = tierNow(),
+      lost = ex ? 0 : lostSources(b),
       ratio = ex ? 0 : readRatio(b),
       pct = Math.round(ratio * 100),
-      meta = make('span', 'meta'),
-      marks = marksOf(b);
-    const info = make('span', 'info');
-    info.append(make('span', '', pagesOf(b) + ' ' + t('pages')));
+      marks = marksOf(b),
+      r = ratingOf(b),
+      media = ['video', 'audio'].filter((k) => kindsOf(b).has(k));
+    el._sig = sig(b);
+    // 只改本卡片自己的几个类：根上还有 tilekit 的 .tile / is-hot / is-cur / is-picked / is-bad / is-load，不能整体覆盖；
+    // current / expired / menu-open 是旧类名，留作测试与样式的钩子。
+    el.classList.toggle('current', cur);
+    el.classList.toggle('expired', ex);
+    el.classList.toggle('menu-open', S.menuFor() === b.id);
+    setCur(el, cur);
+    // 封面换了（例如文件夹内容变化）才重新加载，否则保留已显示的图。
+    if (!el._cover || el._hash !== hash) {
+      const cover = make('span', 'cover t-bk');
+      if (el._cover) el._cover.replaceWith(cover);
+      else el.prepend(cover);
+      el._cover = cover;
+      el._hash = hash;
+      el._text = false;
+      coverOf.set(cover, b.id);
+      io.observe(cover);
+      setLoad(el, true);
+    }
+    el._pick.setAttribute('aria-label', ctx.title(b));
+    // 异常（过期、缺卷）：画面灰化 + TR 异常标记；原因写在标记的提示与读屏名称里，L 档悬停条第二行也有。
+    const why = ex ? t('viewExpired') : lost ? fmt('partN', { n: lost }) : '';
+    setBad(el, !!why, { label: why });
+    const warn = el.querySelector(':scope > .t-warn');
+    if (warn) {
+      warn.title = why;
+      warn.setAttribute('role', 'img');
+      warn.setAttribute('aria-label', why);
+    }
+    // BL：书签数，评分（只在 L 档）。
+    const bl = [];
     if (marks) {
-      const m = make('span', 'marks');
+      const m = tchip('bookmark', String(marks), { tone: 'accent', fill: true, keep: 'text' });
       m.title = fmt('bmCount', { n: marks });
-      m.append(icon('bookmark'), String(marks));
-      info.append(m);
+      m.setAttribute('aria-label', m.title);
+      bl.push(m);
     }
-    meta.append(
-      info,
-      make('span', ex ? 'lost' : pct ? '' : 'fresh', ex ? t('viewExpired') : pct ? pct + '%' : t('unread')),
-    );
-    const name = make('strong', 'name');
-    bookName(name, ctx.title(b), ctx.virtual.is(b));
-    name.title = ctx.title(b); // 书名最多两行，末尾省略，完整书名在提示里
-    veil.append(name, meta);
-    if (tagsOf(b).length) {
-      const tags = make('span', 'tags');
-      for (const x of tagsOf(b)) tags.append(chip(x));
-      veil.append(tags);
+    if (r != null) {
+      const f = tchip('star', rateText(r), { fill: true, min: 'l' });
+      f.title = fmt('rateSet', { n: rateText(r) });
+      f.setAttribute('aria-label', f.title);
+      f.firstChild.style.color = rateColor(r); // 星的颜色按分数
+      bl.push(f);
     }
-    pick.append(veil);
-    // 虚拟书：封面左上角的实底角标（在「正在阅读」「缺卷」之前，那两个让到它右边）。
-    if (ctx.virtual.is(b)) {
-      const v = virtMark('virt-corner');
+    put(el, 'bl', bl);
+    // BR：虚拟书图标在前，类型图标（含视频 / 音频的书；两种都有时同一个胶囊里两个图标）在后；S 档每角只留第一项。
+    const br = [];
+    if (virtual) {
+      const v = virtChip();
       v.title = t('virtualName');
       v.setAttribute('role', 'img');
       v.setAttribute('aria-label', v.title);
-      pick.append(v);
+      br.push(v);
     }
-    if (ratio > 0) {
-      const bar = make('span', 'progress');
-      bar.style.setProperty('--p', ratio);
-      pick.append(bar);
-    }
-    if (b === ctx.current) pick.append(make('span', 'badge', t('nowReading')));
-    const lost = ex ? 0 : lostSources(b);
-    if (lost) {
-      const w = make('span', 'part');
-      w.title = fmt('partN', { n: lost });
-      w.setAttribute('aria-label', w.title);
-      w.append(icon('alert'));
-      pick.append(w);
-    }
-    // 封面左下角一行角标（.flags）：书签数（有书签时，实心书签图标），紧挨着它右侧是评分（评过分时；没有书签时评分在最左）。
-    const flags = make('span', 'flags');
-    if (marks) {
-      const m = make('span', 'bm-flag');
-      m.title = fmt('bmCount', { n: marks });
-      m.setAttribute('aria-label', m.title);
-      m.append(icon('bookmark'), make('span', '', String(marks)));
-      flags.append(m);
-    }
-    // 类型角标：含视频 / 音频的书在封面右上角常显对应图标（只有图片的书不显示）。
-    const media = ['video', 'audio'].filter((k) => kindsOf(b).has(k));
     if (media.length) {
-      const k = make('span', 'kind-flag');
+      const k = tchip(kindIcon(media[0]), null);
+      for (const x of media.slice(1)) k.append(icon(kindIcon(x)));
+      if (media.length > 1) k.classList.remove('t-ico');
       k.title = media.map((x) => t(KIND_LABEL[x])).join(' · ');
       k.setAttribute('aria-label', k.title);
-      for (const x of media) k.append(icon(kindIcon(x)));
-      pick.append(k);
+      br.push(k);
     }
-    // 评分角标：五角星与分数（未评分不显示），星的颜色按分数（criteria.mjs 的 rateColor）；在左下角那一行里书签数的右侧。
-    const r = ratingOf(b);
-    if (r != null) {
-      const f = make('span', 'rate-flag'),
-        star = icon('star');
-      f.title = fmt('rateSet', { n: rateText(r) });
-      f.setAttribute('aria-label', f.title);
-      star.style.color = rateColor(r);
-      f.append(star, make('span', '', rateText(r)));
-      flags.append(f);
+    put(el, 'br', br);
+    // nm：L 档悬停 / 当前时出现的名称条（书名 + 第二行「N 页 · 进度」；当前书前缀「在读」；异常时第二行是异常说明）；文字封面不建。
+    const nm = nameBar(
+      el,
+      nameOf(
+        {
+          kind: 'book',
+          title: ctx.title(b),
+          pages: (cur ? t('nowReading') + ' · ' : '') + pagesOf(b) + ' ' + t('pages'),
+          progress: ex ? '' : pct ? pct + '%' : t('unread'),
+          warn: ex ? t('viewExpired') : lost ? fmt('lostN', { n: lost }) : '',
+          textCover: el._text || (!!b.fp?.text && !b.customCover),
+        },
+        tier,
+      ),
+    );
+    if (nm) {
+      const two = nm.classList.contains('t-rows2');
+      nm.classList.toggle('virt-name', virtual && !two); // 虚拟书的书名只着 --virt 色，不带图标（图标在 BR）
+      nm.firstElementChild?.classList.toggle('virt-name', virtual && two);
     }
-    if (flags.firstChild) pick.append(flags);
-    // 操作按钮只在状态（过期、缺卷、书架 / 书库、语言）变化时重建，其余更新不动按钮和打开着的「更多」菜单（actions.mjs）。
-    const act = S.actionKey(b, ex, lost);
-    if (el._act !== act) {
-      const tools = cardActions(b, ex, lost),
-        old = el.querySelector(':scope>.actions');
-      if (old) old.replaceWith(tools);
-      else el.append(tools);
-      el._act = act;
-    }
+    // pg：阅读进度，贴最底边，叠在名称条之上（同层里在它之后）。
+    let pg = el.querySelector(':scope > .t-pg');
+    if (ratio > 0) {
+      if (pg) setProgress(pg, ratio);
+      else el.append((pg = progressBar(ratio)));
+    } else pg?.remove();
+    if (pg && nm && pg.compareDocumentPosition(nm) & 4 /* nm 在 pg 之后 */) el.append(pg);
+    if (el._act != null) S.tools(el); // 按钮层建过的卡片：状态变了才重建（没悬停过的卡片没有按钮层）
     mark(el, el.dataset.id === S.activeId);
     S.paintPick(el); // 多选的选中样式（select.mjs）
   }
+  // 操作按钮层（TR）按需建：卡片第一次悬停 / 键盘选中（setActive、onHot）时才建，之后只在状态（过期、缺卷、书架 / 书库、语言、档位）变化时重建，
+  // 其余更新不动按钮和打开着的「更多」菜单（actions.mjs）；没悬停过的卡片没有按钮、没有它们的监听器。
+  S.tools = (el) => {
+    const b = books.get(el.dataset.id);
+    if (!b) return;
+    const ex = ctx.expired(b),
+      lost = ex ? 0 : lostSources(b),
+      act = S.actionKey(b, ex, lost);
+    if (el._act === act) return;
+    const tools = cardActions(b, ex, lost),
+      old = el.querySelector(':scope > .t-tr');
+    if (old) old.replaceWith(tools);
+    else el.append(tools);
+    el._act = act;
+  };
+  // 书详情框（ctx.bookPeek）：悬停停留片刻 / 键盘聚焦时弹出标签、评分明细等卡片上不放的信息。按钮、打开着的菜单与评分弹层上不弹。
+  // bookPeek 在书架之后安装，所以第一次画书架时才接上。
+  let peeked = false;
+  S.attachPeek = () => {
+    if (peeked || !ctx.bookPeek) return;
+    peeked = true;
+    // 弹层（菜单、评分、排序……）开合的同步过程里会还焦点、触发 focusin；此时再弹书详情框会撞上「正在弹出另一个 popover」，所以那一刻不弹。
+    let busy = false;
+    document.addEventListener(
+      'beforetoggle',
+      (e) => {
+        if (e.target.classList?.contains('bp')) return; // 书详情框自己的开合不算
+        busy = true;
+        setTimeout(() => (busy = false));
+      },
+      true,
+    );
+    ctx.bookPeek.attach(S.grid, (target) => {
+      if (busy || target.closest('.t-tr') || S.menuFor() || S.rating?.()) return null;
+      const el = target.closest('.book'),
+        b = el && books.get(el.dataset.id);
+      return b ? { el, book: b } : null;
+    });
+  };
   // 别的窗口换了封面缩略图（缓存已由 windows.mjs 清掉）：重新加载这张卡片的封面。
   ctx.on('thumbs', (keys) => {
     for (const k of keys) {

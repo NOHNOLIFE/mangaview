@@ -55,15 +55,15 @@ try {
   const press = (k) => key(...K[k]);
   const active = () =>
     js(
-      `(()=>{const c=document.activeElement?.closest('#books .book');return c&&{name:c.querySelector('.name').textContent,id:c.dataset.id,x:c.style.translate.split(' ')[0],y:parseFloat(c.style.translate.split(' ')[1]),on:c.classList.contains('active')};})()`,
+      `(()=>{const c=document.activeElement?.closest('#books .book');return c&&{name:c.querySelector('.pick').getAttribute('aria-label'),id:c.dataset.id,x:c.style.translate.split(' ')[0],y:parseFloat(c.style.translate.split(' ')[1]),on:c.classList.contains('active')};})()`,
     );
   const visible = (name) =>
     js(
-      `(()=>{const c=[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='${name}');if(!c)return false;const r=c.getBoundingClientRect(),h=books.getBoundingClientRect();return r.top>=h.top&&r.bottom<=h.bottom;})()`,
+      `(()=>{const c=[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${name}');if(!c)return false;const r=c.getBoundingClientRect(),h=books.getBoundingClientRect();return r.top>=h.top&&r.bottom<=h.bottom;})()`,
     );
   const names = () =>
     js(
-      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.name').textContent]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])`,
+      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.pick').getAttribute('aria-label')]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])`,
     );
   // 1. 打开书架：焦点落在当前书 B30 的卡片上并滚入视野；只挂载可见范围附近的卡片。
   await js('reader.focus()');
@@ -95,7 +95,7 @@ try {
   await press('right');
   assert.equal((await active()).name, a.name, 'ArrowRight moves back');
   const r = await js(
-    `(()=>{const c=[...document.querySelectorAll('#books .book')].find(x=>{const r=x.getBoundingClientRect(),h=books.getBoundingClientRect(),c=r.top+r.height/2;return !x.classList.contains('active')&&c>h.top+40&&c<h.bottom-40;});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,name:c.querySelector('.name').textContent};})()`,
+    `(()=>{const c=[...document.querySelectorAll('#books .book')].find(x=>{const r=x.getBoundingClientRect(),h=books.getBoundingClientRect(),c=r.top+r.height/2;return !x.classList.contains('active')&&c>h.top+40&&c<h.bottom-40;});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,name:c.querySelector('.pick').getAttribute('aria-label')};})()`,
   );
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
   await wait(async () => (await active())?.name === r.name);
@@ -169,8 +169,10 @@ try {
     assert.ok(parseFloat((await active()).x) < parseFloat(m1.x));
   }
   const r2 = await js(
-    `(()=>{const c=[...document.querySelectorAll('#books .book')].find(x=>{const r=x.getBoundingClientRect(),h=books.getBoundingClientRect(),c=r.top+r.height/2;return !x.classList.contains('active')&&c>h.top+40&&c<h.bottom-40;});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,name:c.querySelector('.name').textContent};})()`,
+    `(()=>{const c=[...document.querySelectorAll('#books .book')].find(x=>{const r=x.getBoundingClientRect(),h=books.getBoundingClientRect(),c=r.top+r.height/2;return !x.classList.contains('active')&&c>h.top+40&&c<h.bottom-40;});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,name:c.querySelector('.pick').getAttribute('aria-label')};})()`,
   );
+  // 鼠标真的从别处移进来（悬停靠 pointerover，不监听 pointermove；原地微动不算换卡片）。
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 });
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r2.x + 3, y: r2.y + 3 });
   await wait(async () => (await active())?.name === r2.name);
   await js(`for(const n of document.querySelectorAll('#books .book'))n.__keep=2`);
@@ -215,10 +217,10 @@ try {
   // 4. 书签数显示在卡片上；“包含书签”筛选；筛选摘要与计数。
   await js(`query.value='B35';query.dispatchEvent(new Event('input',{bubbles:true}))`);
   await wait(async () => JSON.stringify(await names()) === '["B35"]');
-  assert.equal(await js(`document.querySelector('#books .book .bm-flag').textContent`), '2');
+  assert.equal(await js(`document.querySelector('#books .book .t-bl .t-chip').textContent`), '2');
   await js(`query.value='B30';query.dispatchEvent(new Event('input',{bubbles:true}))`);
   await wait(async () => JSON.stringify(await names()) === '["B30"]');
-  assert.equal(await js(`document.querySelector('#books .book .bm-flag')`), null, 'No badge without bookmarks');
+  assert.equal(await js(`document.querySelector('#books .book .t-bl .t-chip')`), null, 'No badge without bookmarks');
   await js(`filters.reset()`);
   await wait(async () => (await names()).length > 5);
   // 工具条：只有图标、宽度固定；有无筛选条件、角标、预设时，各元素的位置和宽度完全不变。

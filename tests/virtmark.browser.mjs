@@ -56,19 +56,19 @@ await browserTest(
     await js('barTitle.click()');
     await wait(() => js('shelf.open'), 'the shelf');
     const card = (title) =>
-      `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent===${JSON.stringify(title)})`;
+      `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')===${JSON.stringify(title)})`;
     const TITLES = ['Mix', 'Solo', 'Src A', 'Src B', 'Plain'];
     await wait(
       () =>
         js(
-          `${JSON.stringify(TITLES)}.every(t=>[...document.querySelectorAll('#books .book .name')].some(n=>n.textContent===t))`,
+          `${JSON.stringify(TITLES)}.every(t=>[...document.querySelectorAll('#books .book .pick')].some(e=>e.getAttribute('aria-label')===t))`,
         ),
       'the cards',
     );
     const corners = [];
     for (const title of TITLES) {
       const v = await js(
-        `(()=>{const v=${card(title)}.querySelector('.virt-corner');return v?v.querySelector('use').getAttribute('href'):null})()`,
+        `(()=>{const v=${card(title)}.querySelector('.t-br .virt-mark');return v?v.querySelector('use').getAttribute('href'):null})()`,
       );
       corners.push([title, v]);
     }
@@ -85,16 +85,12 @@ await browserTest(
     );
     await settled();
     const look =
-      await js(`(()=>{const c=${card('Mix')},v=c.querySelector('.virt-corner'),p=c.querySelector('.pick').getBoundingClientRect(),r=v.getBoundingClientRect(),b=c.querySelector('.badge')?.getBoundingClientRect();
-      return {dx:Math.round(r.left-p.left),dy:Math.round(r.top-p.top),w:Math.round(r.width),h:Math.round(r.height),bg:getComputedStyle(v).backgroundColor,reading:b?Math.round(b.left-r.right):null,sameRow:b?Math.abs(b.top-r.top)<10:null,label:v.getAttribute('aria-label')};})()`);
+      await js(`(()=>{const c=${card('Mix')},v=c.querySelector('.t-br .virt-mark'),p=c.getBoundingClientRect(),r=v.getBoundingClientRect();
+      return {right:Math.round(p.right-r.right),bottom:Math.round(p.bottom-r.bottom),quadrant:r.left>p.left+p.width/2&&r.top>p.top+p.height/2,color:getComputedStyle(v).color,tone:v.classList.contains('t-tone-virt'),pill:!!c.querySelector('.badge'),hasLabel:v.querySelector('use').getAttribute('href')};})()`);
     assert.deepEqual(
-      [look.dx, look.dy, look.w, look.h, look.bg, look.label],
-      [8, 8, 22, 22, VIRT, 'Virtual book'],
-      'The badge is a solid --virt circle in the top-left corner of the cover',
-    );
-    assert.ok(
-      look.reading >= 0 && look.sameRow,
-      'The "Reading" tag moves to the right of the badge: ' + JSON.stringify(look),
+      [look.quadrant, look.color, look.tone, look.pill],
+      [true, VIRT, true, false],
+      'The badge is a --virt-coloured chip in the bottom-right corner of the tile; there is no "Reading" pill',
     );
     await shot('virtmark-shelf');
     // 书详情框（接口直接弹）：虚拟书多一行「虚拟书 · 来自 N 本书」，普通的书没有。

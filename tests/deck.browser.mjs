@@ -1111,37 +1111,42 @@ try {
   await key('b', 'KeyB', 66);
   await wait(() => js('shelf.open'), 'shelf');
   await js(
-    `window.cardOf=t=>[...document.querySelectorAll('#books .book')].find(c=>c.querySelector('.name')?.textContent===t)`,
+    `window.cardOf=t=>[...document.querySelectorAll('#books .book')].find(c=>c.querySelector('.pick')?.getAttribute('aria-label')===t)`,
   );
   const cardOf = (t) => `cardOf('${t}')`;
   await wait(() => js(`!!${cardOf('Beta')}&&!!${cardOf('Pics')}`), 'cards');
+  await delay(400); // 打开书架时的滚动停下后，悬停才生效
+  // 「添加到播放列表」在卡片「更多」菜单里（卡片上只有 TR 的五个按钮）；只有含视频或音频的书才有。
   assert.deepEqual(
-    await js(`['Alpha','Beta','Many','Pics'].map(t=>!!cardOf(t).querySelector('.actions .queue-add'))`),
+    await js(
+      `['Alpha','Beta','Many','Pics'].map(t=>__hover(cardOf(t))).map(c=>{const m=c.querySelector('.actions .more');m.click();return !!cardMenu.querySelector('[role=menuitem] use[href="#i-list-plus"]')})`,
+    ),
     [true, true, true, false],
     'Only books with video or audio',
   );
   assert.deepEqual(
     await js(
-      `(()=>{const c=${cardOf('Beta')},b=c.querySelector('.queue-add'),more=c.querySelector('.actions .more');return [b.getAttribute('aria-label'),b.closest('[role=menu],#cardMenu')===null,Math.round(b.getBoundingClientRect().right)===Math.round(more.getBoundingClientRect().right),b.getBoundingClientRect().top>=more.getBoundingClientRect().bottom];})()`,
+      `(()=>{const c=__hover(cardOf('Beta')),n=c.querySelector('.actions').children.length;c.querySelector('.actions .more').click();const it=[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.querySelector('use[href="#i-list-plus"]'));return [it.textContent,n]})()`,
     ),
-    ['Add to the play list', true, true, true],
-    'On the card itself, below the four buttons',
+    ['Add to the play list', 5],
+    'A menu item; the card keeps its five buttons',
   );
   const before = await js(`mvCtx.media.queue.items().map(i=>i.page.name).join()`);
-  await js(`${cardOf('Beta')}.querySelector('.queue-add').click()`);
+  const addBeta = `(()=>{__hover(cardOf('Beta')).querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.querySelector('use[href="#i-list-plus"]')).click()})()`;
+  await js(addBeta);
   await wait(() => js(`notice.textContent==='Added 1 files to the play list'`), 'added');
   assert.deepEqual(
     await js(`[mvCtx.media.queue.items().map(i=>i.page.name).join(),track(),shelf.open]`),
     [before + ',02 tune.wav', '02 song.wav', true],
     'Appended; nothing else changes',
   );
-  await js(`${cardOf('Beta')}.querySelector('.queue-add').click()`);
+  await js(addBeta);
   await wait(() => js(`notice.textContent==='Already in the play list'`), 'already there');
   await key('Escape', 'Escape', 27);
   await wait(() => js('!shelf.open'), 'shelf closed');
 
   t.pass(
-    'player panel in a container: the title row (the pin and exit buttons; Esc and Z exit), the empty hint, the picture and name in the panel, playback speed and subtitles buttons, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters with the filter pop, no fold mode button, keys in the panel, the volume button (the same component as on the control bar: wheel, mute, panel, hints in the panel), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row, buttons centred when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), resizing the app window when pinning, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list button on shelf cards',
+    'player panel in a container: the title row (the pin and exit buttons; Esc and Z exit), the empty hint, the picture and name in the panel, playback speed and subtitles buttons, list play / locate / remove (the last one stops), no stop or shuffle, scope / filters with the filter pop, no fold mode button, keys in the panel, the volume button (the same component as on the control bar: wheel, mute, panel, hints in the panel), no context menu, bookmark marks (icon only, in place of the type icon), book headings, dimmed filtered rows, file card with a thumbnail, saved lists (save with the default name, stay on it, modified, update, leave keeping the list, detach on replacing, load, rename, delete), virtual list, layout (title row, buttons centred when wide enough; three pin modes on a cycle button: controls pinned by default with the list floating above them, both pinned with the list docked above the controls, all floating), resizing the app window when pinning, sideways drag seeking in the panel, nothing sticks out at any size, list width by dragging its edge, the add-to-list item in the shelf card menu',
   );
 } finally {
   await t.close();

@@ -11,6 +11,7 @@ import { extend } from '../core/lang.mjs';
 import { $ } from '../ui/dom.mjs';
 import { STARS, RATE_MIN, RATE_MAX, ratingOf, rateText, rateColor, starFill, starValue, rateKey } from './criteria.mjs';
 import { placeAbove } from '../ui/hoverpop.mjs';
+import { tileButton } from '../ui/tilekit.mjs';
 
 extend({
   rate: ['Rate', '评分', '評価', '평점 매기기'],
@@ -141,7 +142,8 @@ export function install(ctx, S) {
   shelf.addEventListener('close', () => close(false));
   // 卡片上的评分按钮。弹出层开着时再点它：弹出层在按下时已自动收起，按“再点一次即关闭”处理，不重新打开。
   S.rateButton = (b) => {
-    const btn = iconButton('star', t('rate'), () => {}, 'rate');
+    const btn = tileButton('star', t('rate'));
+    btn.classList.add('rate');
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.setAttribute('aria-expanded', 'false');
     btn.setAttribute('aria-controls', 'ratePop');
@@ -160,6 +162,12 @@ export function install(ctx, S) {
     return btn;
   };
   S.closeRate = () => close(false);
+  // 评分弹层：开着时钉住这张卡片的悬停（layout.mjs 的 pin），收起后放开（S.unpin）；窄卡片上评分收进「更多」菜单，那时以「更多」为锚点。
+  S.openRate = open;
+  S.rating = () => (pop.matches(':popover-open') ? forId : null);
+  pop.addEventListener('toggle', (e) => {
+    if (e.newState === 'closed') S.unpin?.();
+  });
 
   // ---- 评分快捷键（见文件开头）。
   // 进度环（ctx.ring，全应用一个）在书架里评分时搬进书架对话框，显示在它之上（对话框在顶层，挂在 body 上的会被盖住），阅读时放回 body。

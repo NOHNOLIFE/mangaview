@@ -29,7 +29,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   // 卡片可能按瀑布流绝对定位，DOM 顺序不等于列表顺序；用卡片上的序号还原顺序。
   const order = () =>
     js(
-      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.name').textContent]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('')`,
+      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.pick').getAttribute('aria-label')]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('')`,
     );
   const said = (text) => wait(() => js(`notice.textContent===${JSON.stringify(text)}`), text);
   const arrange = async (v) => {
@@ -39,7 +39,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   };
   const tab = (v) => js(`document.querySelector('#views [data-view="${v}"]').click()`);
   const card = (n) =>
-    `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='${n}')`;
+    `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${n}')`;
 
   // 1. 「整理顺序」菜单：按钮只说明功能，没有“当前排序”；顶部写明对象，底部说明只整理一次。
   assert.equal(await js('sortBtn.title'), 'Arrange books');
@@ -133,10 +133,11 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
 
   // 4. 移动到顶部：卡片上最左的「置顶」按钮（「更多」菜单里不再有这一项）。
   // 重新载入后书架打开时会滚到当前书，滚动会收起菜单：点到它开着为止。
-  await wait(
-    () => js(`(${card('C')}.querySelector('.actions .more').click(),cardMenu.matches(':popover-open'))`),
-    'card menu',
-  );
+  await wait(async () => {
+    await js(`__hover(${card('C')})`);
+    await delay(250); // 滚动刚停时悬停会被忽略，等一下再点
+    return js(`(${card('C')}.querySelector('.actions .more')?.click(),cardMenu.matches(':popover-open'))`);
+  }, 'card menu');
   assert.deepEqual(
     await js(
       `[...cardMenu.querySelectorAll('[role=menuitem]')].map(x=>x.textContent+' '+x.querySelector('use').getAttribute('href'))`,
@@ -151,7 +152,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
     [true, 'Move to top'],
   );
   await shot('shelf-card-top');
-  await js(`${card('C')}.querySelector('.actions .to-top').click()`);
+  await js(`__hover(${card('C')}).querySelector('.actions .to-top').click()`);
   await wait(async () => (await order()) === 'CABD', 'C first');
   await said('1 moved to the top');
   // 上一本 / 下一本按同一顺序。
@@ -214,13 +215,13 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   await wait(async () => (await order()) === 'DBCA', 'unfiltered');
 
   // 6. 移入书库 / 书架的书排在那个列表的最前。
-  await js(`${card('C')}.querySelector('[aria-label="Move to library"]').click()`);
+  await js(`__hover(${card('C')}).querySelector('[aria-label="Move to library"]').click()`);
   await wait(async () => (await order()) === 'DBA', 'C left the shelf');
-  await js(`${card('A')}.querySelector('[aria-label="Move to library"]').click()`);
+  await js(`__hover(${card('A')}).querySelector('[aria-label="Move to library"]').click()`);
   await wait(async () => (await order()) === 'DB', 'A left the shelf');
   await tab('library');
   await wait(async () => (await order()) === 'AC', 'the book moved last is first in the library');
-  await js(`${card('C')}.querySelector('[aria-label="Move to shelf"]').click()`);
+  await js(`__hover(${card('C')}).querySelector('[aria-label="Move to shelf"]').click()`);
   await wait(async () => (await order()) === 'A', 'C left the library');
   await tab('shelf');
   await wait(async () => (await order()) === 'CDB', 'C is first on the shelf');
@@ -286,9 +287,9 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
   assert.equal(await setState(), 'Shelf preset: Four|false');
   await js('setPop.hidePopover()');
   // 另存一个只有 D、B（这个先后）的预设。
-  await js(`${card('A')}.querySelector('[aria-label="Move to library"]').click()`);
+  await js(`__hover(${card('A')}).querySelector('[aria-label="Move to library"]').click()`);
   await wait(async () => (await order()) === 'BCD', 'A moved');
-  await js(`${card('C')}.querySelector('[aria-label="Move to library"]').click()`);
+  await js(`__hover(${card('C')}).querySelector('[aria-label="Move to library"]').click()`);
   await wait(async () => (await order()) === 'BD', 'C moved');
   await arrange('nameDesc');
   await wait(async () => (await order()) === 'DB', 'two books, descending');

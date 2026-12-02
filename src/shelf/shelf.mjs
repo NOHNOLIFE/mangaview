@@ -141,7 +141,10 @@ export function install(ctx) {
       if (reason === 'update') reason = soonReason;
     }
     if (!shelf.open) return;
-    if (reason === 'open') safe(checkStorage)();
+    if (reason === 'open') {
+      safe(checkStorage)();
+      S.attachPeek(); // 书详情框（标签、评分明细）：bookPeek 在书架之后安装，第一次打开时才接上
+    }
     S.freshProgress(); // 阅读进度每次重画读一次
     const counts = { shelf: 0, library: 0, all: 0, expired: 0 },
       gone = new Set(); // 这一次重画里已判过的过期书，筛选、统计不重复判

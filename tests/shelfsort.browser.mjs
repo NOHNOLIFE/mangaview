@@ -37,7 +37,10 @@ try {
   await press('b');
   await wait(() => js('shelf.open'));
   // 打开时焦点落在当前书（最后添加的 Book C）的卡片上，而不是搜索框；/ 聚焦搜索框。
-  assert.equal(await js(`document.activeElement.closest('.book')?.querySelector('.name').textContent`), 'Book C');
+  assert.equal(
+    await js(`document.activeElement.closest('.book')?.querySelector('.pick').getAttribute('aria-label')`),
+    'Book C',
+  );
   await cdp('Input.dispatchKeyEvent', {
     type: 'keyDown',
     key: '/',
@@ -55,7 +58,7 @@ try {
   // 卡片按瀑布流绝对定位，DOM 顺序不等于列表顺序；用卡片上的序号还原顺序。
   const order = () =>
     js(
-      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.name').textContent]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join()`,
+      `[...document.querySelectorAll('#books .book')].map(b=>[+b.dataset.i,b.querySelector('.pick').getAttribute('aria-label')]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join()`,
     );
   // 整理顺序：点一次整理一次（读完需要的数据后一次排好），等列表变成期望的顺序。
   const sortBy = async (v, want) => {
@@ -91,9 +94,9 @@ try {
   // 编辑书名：显示名改变并参与搜索，文件夹名不变，顺序不随之重排；留空恢复。
   await sortBy('nameAsc', 'Book A,Book B,Book C');
   const card = (n) =>
-    `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.name').textContent==='${n}')`;
+    `[...document.querySelectorAll('#books .book')].find(b=>b.querySelector('.pick').getAttribute('aria-label')==='${n}')`;
   await js(
-    `${card('Book A')}.querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Edit title').click()`,
+    `__hover(${card('Book A')}).querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Edit title').click()`,
   );
   await wait(() => js('renameBook.open'));
   assert.equal(await js('renameInput.value'), 'Book A');
@@ -114,7 +117,7 @@ try {
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   await js(
-    `${card('Zeta')}.querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Edit title').click()`,
+    `__hover(${card('Zeta')}).querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Edit title').click()`,
   );
   await wait(() => js('renameBook.open'));
   await js(`renameInput.value='';renameForm.requestSubmit()`);

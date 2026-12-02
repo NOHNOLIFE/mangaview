@@ -113,9 +113,9 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 800, height: 600, deviceScaleFactor: 1, mobile: false });
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
-  await wait(() => js(`!!document.querySelector('#books .book .actions .more')`));
+  await wait(() => js(`!!document.querySelector('#books .book')`));
   await js(
-    `document.querySelector('#books .book .actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
+    `__hover(document.querySelector('#books .book')).querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
   );
   await wait(() =>
     js(
@@ -441,7 +441,7 @@ try {
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   await js(
-    `document.querySelector('#books .book .actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
+    `__hover(document.querySelector('#books .book')).querySelector('.actions .more').click();[...cardMenu.querySelectorAll('[role=menuitem]')].find(x=>x.textContent==='Set cover').click()`,
   );
   await wait(() => js(`document.querySelector('.cover-pick')?.open`));
   await js(`document.querySelector('.cover-pick .cp-item:nth-child(9)').click()`);

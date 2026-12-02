@@ -289,7 +289,10 @@ await browserTest(
     await js('barTitle.click()');
     await wait(() => js('shelf.open&&document.querySelectorAll("#books .book").length>=3'), 'the shelf');
     await wait(
-      () => js(`[...document.querySelectorAll('#books .book')].some(b=>b.querySelector('.name').textContent==='Mix')`),
+      () =>
+        js(
+          `[...document.querySelectorAll('#books .book')].some(b=>b.querySelector('.pick').getAttribute('aria-label')==='Mix')`,
+        ),
       'the virtual book is on the shelf',
     );
     await tap('#books .book:has(.virt-mark) .cover, #books .book:has(.virt-corner) .cover');

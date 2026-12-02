@@ -288,7 +288,7 @@ try {
   );
   assert.deepEqual(tc, { inside: true, clamped: true }, 'Long titles wrap and are cut inside the text cover');
   const flags = await js(
-    `['Pics','Mix','Clips',${JSON.stringify(songs)}].map(t=>[...card(t).querySelectorAll('.kind-flag use')].map(u=>u.getAttribute('href')).join()+'|'+(card(t).querySelector('.kind-flag')?.getAttribute('aria-label')??''))`,
+    `['Pics','Mix','Clips',${JSON.stringify(songs)}].map(t=>[...card(t).querySelectorAll('.t-br>.t-chip:not(.virt-mark) use')].map(u=>u.getAttribute('href')).join()+'|'+(card(t).querySelector('.t-br>.t-chip:not(.virt-mark)')?.getAttribute('aria-label')??''))`,
   );
   assert.deepEqual(flags, ['|', '#i-film,#i-music|Video · Audio', '#i-film|Video', '#i-music|Audio']);
   await shot('mthumbs-shelf');
