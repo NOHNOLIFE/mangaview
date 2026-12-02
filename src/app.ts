@@ -3,7 +3,8 @@
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
 import { natural } from './core/model.ts';
 import { initStorage, thumbs } from './core/store.ts';
-import { createWebPlatform } from './platform/web/index.ts';
+import { createWebPlatform, createFsaProvider } from './platform/web/index.ts';
+import { installSources } from './core/provider.ts';
 import { source } from './core/sources.ts';
 import { t, fmt, title, lang } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
@@ -66,6 +67,7 @@ import { install as navHistory } from './reader/navhistory.ts';
 // 装配：存储与宿主能力的 Web 实现（platform/web/）在这里创建、注入 core/（连接不再在模块加载时打开）。须先于下面任何偏好 / 书目的读写。
 const platform = createWebPlatform();
 initStorage(platform.storage);
+const resolver = installSources({ fsa: createFsaProvider() }); // 数据源与读取：FSA provider 的驱动注入 core（句柄不再被 core 直接调用）
 localize();
 installIcons();
 const ring = holdRing();
@@ -87,6 +89,7 @@ const ctx = {
   main,
   shelf,
   source,
+  resolver,
   actions,
   // ---- 书的状态（core/status.ts）
   expired,

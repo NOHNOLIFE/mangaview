@@ -10,6 +10,7 @@ import { createWebHost } from './webHost.ts';
 export { createIdbStore } from './idbStore.ts';
 export { createLocalKv, createSessionKv } from './localKv.ts';
 export { createWebHost } from './webHost.ts';
+export { createFsaDriver, createFsaProvider } from './fsaProvider.ts';
 
 // 连接在这里创建（旧 core/store.ts 在模块加载时 indexedDB.open）。冻结只影响书目与缩略图的写入，kv 不拦（同旧代码：由调用方经 isFrozen 判断）。
 export function createWebStorage(): StorageAdapter {

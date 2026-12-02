@@ -152,9 +152,15 @@ export interface ScanGroup {
 }
 /**
  * 刷新时列目录的结果：names 为内容文件名；pbf、subs 为同目录的 .pbf 与字幕文件名；'gone'：找不到 / 句柄卡住 / 没有内容；'denied'：没有权限。
- * 现状（core/scan.ts listDir）把 pbf、subs 用 Object.defineProperty 挂在 names 数组上；目标是显式的对象（P2 C2 改，调用方 shelf/refresh.ts、relink.ts）。
+ * 原先（core/scan.ts listDir）把 pbf、subs 用 Object.defineProperty 挂在 names 数组上；P2 C2 已改为显式对象（core/rebind.ts applyNames 接收它）。
  */
-export type DirListing = { names: string[]; pbf: string[]; subs: string[] } | 'gone' | 'denied';
+export type DirListing = DirContent | 'gone' | 'denied';
+/** （补全）列目录得到的内容：names 为内容文件名，pbf、subs 为同目录的 .pbf 与字幕文件名（已是显式字段，不再挂在数组上）。 */
+export interface DirContent {
+  names: string[];
+  pbf: string[];
+  subs: string[];
+}
 
 /** 数据源：把「物理位置」变成书目逻辑要用的东西。Web 的实现是 platform/web/fsaProvider（FSA 句柄），回退的 file-input 由会话内 File 承担读取。 */
 export interface SourceProvider extends ResourceReader {
@@ -180,6 +186,32 @@ export interface SourceProvider extends ResourceReader {
    */
   scanFiles?(files: ReadonlyArray<File>, opts?: ScanOptions): ScanGroup[];
   scanLooseFiles?(files: ReadonlyArray<File>, opts?: ScanOptions): ScanGroup[];
+}
+
+// ---- 底层目录驱动（补全：P2 C2）----------------------------------------------------------------------------
+/** 权限状态（同 File System Access 的 PermissionState）。 */
+export type RefPermission = 'granted' | 'denied' | 'prompt';
+/**
+ * 对已保存的目录 / 文件引用（DirRef / FileRef）做底层读写的驱动：core 的扫描、读取与限时逻辑（scan / sources / sidecars / loose / handles）
+ * 只通过它碰到真实的存储，所以换一个驱动（Web 的 FSA 句柄，或测试里的内存目录树）就能脱离 File System Access 运行。
+ * 每个方法对应现状一次具体的句柄调用，调用方负责限时（core/handles.ts timed）与错误分支；驱动不重试、不缓存、不额外打开文件。
+ * 现状实现：platform/web/fsaProvider.ts（createFsaDriver）。
+ */
+export interface FsDriver {
+  /** 列文件夹的直接子项（现状 dir.values()）：惰性，每次 next() 才访问一次磁盘；子项本身就是以后可再用的引用。 */
+  values(dir: DirRef): AsyncIterableIterator<DirRef | FileRef>;
+  /** 按文件名取文件夹里的文件引用（现状 dir.getFileHandle(name)）；不读内容，找不到抛 NotFoundError。 */
+  child(dir: DirRef, name: string): Promise<FileRef>;
+  /** 取磁盘支撑的 File（现状 handle.getFile()）：只有元数据，内容由消费者按需读取。 */
+  getFile(ref: FileRef): Promise<File>;
+  /** 查权限（现状 queryPermission({mode:'read'})）：不碰磁盘，正常时立即返回；没有这个概念的引用恒为 'granted'。 */
+  queryPermission(ref: DirRef | FileRef): Promise<RefPermission>;
+  /** 请求权限（现状 requestPermission）：需要用户手势。 */
+  requestPermission(ref: DirRef | FileRef): Promise<RefPermission>;
+  /** 是否同一个文件夹 / 文件（现状 isSameEntry）；不支持时为 false。 */
+  isSameEntry(a: DirRef | FileRef, b: DirRef | FileRef): Promise<boolean>;
+  /** 引用是否还能读取（现状 handle.getFile 是函数）：备份导入、结构化克隆丢了方法的引用为 false。 */
+  readable(ref: DirRef | FileRef): boolean;
 }
 
 /** 页的来源信息（provider 内部定位用；上层不需要）：文件夹里的页经所属的源，散图靠页上的句柄 / locator。 */

@@ -6,6 +6,9 @@ import { applyNames } from '../../src/core/rebind.ts';
 import { addLoose } from '../../src/core/loose.ts';
 import { pairFrom, pbfFile, hasPbf } from '../../src/core/sidecars.ts';
 import { parsePbf, decodePbf, mergePbf, pbfId } from '../../src/marks/pbf.ts';
+import { useFs } from '../../src/core/handles.ts';
+import { createFsaDriver } from '../../src/platform/web/fsaProvider.ts';
+useFs(createFsaDriver()); // core 的读盘经 FsDriver：这里的句柄是 FSA 句柄的替身，装上 Web 的驱动
 
 // ---- PotPlayer 书签（.pbf）：测试用的 .pbf 现场构造，不读任何真实文件。
 const BOM = String.fromCharCode(0xfeff),
@@ -231,9 +234,9 @@ test('.pbf 的配对随扫描、刷新、散图一同得出，读取只取配对
     '.pbf files are not pages; images are not paired',
   );
   assert.equal(odd.n, 0, 'A .pbf is not reported as unsupported');
-  const names = await listDir(root);
-  assert.deepEqual(names, ['a.mp4', 'b.flac', 'c.png']);
-  assert.deepEqual(names.pbf, ['a.pbf', 'b.flac.pbf', 'c.pbf', 'lone.pbf']);
+  const listing = await listDir(root);
+  assert.deepEqual(listing.names, ['a.mp4', 'b.flac', 'c.png']);
+  assert.deepEqual(listing.pbf, ['a.pbf', 'b.flac.pbf', 'c.pbf', 'lone.pbf']);
   const s = { key: '', title: 'Root', dir: root },
     book = { id: 'x', sources: [s], pages: g.pages, bookmarks: [] };
   book.pages[0].pbf.done = [1000];

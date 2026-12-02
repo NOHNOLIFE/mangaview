@@ -15,6 +15,9 @@ import {
   isLive,
 } from '../../src/core/sources.ts';
 import { addLoose, mediaSizes } from '../../src/core/loose.ts';
+import { useFs } from '../../src/core/handles.ts';
+import { createFsaDriver } from '../../src/platform/web/fsaProvider.ts';
+useFs(createFsaDriver()); // core 的读盘经 FsDriver：这里的句柄是 FSA 句柄的替身，装上 Web 的驱动
 
 test('时间元数据按需读取并复用，失败的文件不丢失，过期请求不写回', async () => {
   let reads = 0;
@@ -352,7 +355,7 @@ test('刷新只列目录：找不到为 gone，没有权限为 denied，不读�
       throw Error('unexpected read');
     },
   });
-  assert.deepEqual(await listDir(dir([pic('1.jpg'), pic('a.txt')])), ['1.jpg']);
+  assert.deepEqual(await listDir(dir([pic('1.jpg'), pic('a.txt')])), { names: ['1.jpg'], pbf: [], subs: [] });
   assert.equal(await listDir(dir([pic('a.txt')])), 'gone');
   assert.equal(await listDir(dir([], 'prompt')), 'denied');
   assert.equal(
@@ -439,7 +442,11 @@ test('导入只看扩展名：视频、音频与图片一样成书，只有媒�
       yield* entries;
     },
   });
-  assert.deepEqual(await listDir(d([file('1.mp3'), file('2.avi'), file('3.webm')])), ['1.mp3', '3.webm']);
+  assert.deepEqual(await listDir(d([file('1.mp3'), file('2.avi'), file('3.webm')])), {
+    names: ['1.mp3', '3.webm'],
+    pbf: [],
+    subs: [],
+  });
   assert.equal(await listDir(d([file('2.avi')])), 'gone');
 });
 

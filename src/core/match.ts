@@ -1,16 +1,17 @@
-// @ts-nocheck
 // 过期书与候选文件夹的匹配（含封面摘要 digest）。浏览器拿不到磁盘绝对路径，文件夹又常以 001.jpg 这类通用文件名编号，
 // 所以以“文件夹名 + 封面（首张图）内容摘要”为主要依据，文件名重合度只在缺少封面摘要时辅助判断。
+import type { BookFingerprint } from '../types/model.ts';
 import { natural, kindOf } from './model.ts';
-export const norm = (s) => (s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+export const norm = (s: string | null | undefined): string => (s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 // 封面固定取文件名自然顺序的第一张，与当前排序（包括乱序）无关，保证换机后仍能对上。
 // 封面摘要：首张图前 64KB 的 SHA-256 加文件大小，只读一小段，不读整张大图。
-export async function digest(file) {
+export async function digest(file: Blob): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', await file.slice(0, 65536).arrayBuffer());
   return [...new Uint8Array(buf).slice(0, 12)].map((x) => x.toString(16).padStart(2, '0')).join('') + ':' + file.size;
 }
-export const coverName = (names) => names.reduce((a, b) => (a == null || natural(b, a) < 0 ? b : a), null);
-export function overlap(a, b) {
+export const coverName = (names: readonly string[]): string | null =>
+  names.reduce<string | null>((a, b) => (a == null || natural(b, a) < 0 ? b : a), null);
+export function overlap<T>(a: Iterable<T>, b: Iterable<T>): number {
   const A = new Set(a);
   let n = 0;
   for (const x of new Set(b)) if (A.has(x)) n++;
@@ -18,11 +19,15 @@ export function overlap(a, b) {
 }
 // 媒体文件（视频、音频）不做全文件哈希，按「文件名 + 精确大小」比较：pages 为记录里的页（{name,size}，大小由后台读取元数据记下），
 // sizes 为候选文件夹里媒体文件的 Map(文件名 → 大小)。只比较记录里已知大小的媒体文件，同名不同大小不算重合；没有可比较的为 null。
-export const isMedia = (name) => {
+export const isMedia = (name: string): boolean => {
   const k = kindOf(name);
   return k === 'video' || k === 'audio';
 };
-export function mediaOverlap(pages, sizes) {
+export interface SizedPage {
+  name: string;
+  size?: number;
+}
+export function mediaOverlap(pages: readonly SizedPage[] | null | undefined, sizes: ReadonlyMap<string, number> | null | undefined): number | null {
   if (!sizes?.size) return null;
   const mine = (pages || []).filter((p) => Number.isFinite(p?.size) && isMedia(p.name));
   if (!mine.length) return null;
@@ -33,10 +38,29 @@ export function mediaOverlap(pages, sizes) {
 // level 2：可自动恢复；1：需要用户确认；0：不匹配。cand：{title,names,hash?,sizes?}
 // 含媒体的书：文件夹改名或首个文件对不上时，媒体的「文件名 + 大小」重合度较高（≥ 0.6，首个文件本身可能就是变了的那个）也列出来由用户确认；
 // 名称相同、没有封面摘要可比时，文件名重合之外还要求媒体的大小对得上（同名不同大小不自动匹配）。
-export function grade(book, cand) {
+export interface GradeBook {
+  title: string | null;
+  fp?: BookFingerprint;
+  pages: readonly SizedPage[];
+}
+export interface GradeCand {
+  title: string | null;
+  names: readonly string[];
+  hash?: string;
+  sizes?: ReadonlyMap<string, number>;
+}
+export interface Grade {
+  level: 0 | 1 | 2;
+  same: boolean;
+  cover: boolean | null;
+  files: number;
+  media: number | null;
+  score: number;
+}
+export function grade(book: GradeBook, cand: GradeCand): Grade {
   const same = norm(book.title) === norm(cand.title),
     mine = book.fp?.cover?.hash;
-  const cover = mine && cand.hash ? mine === cand.hash : null;
+  const cover: boolean | null = mine && cand.hash ? mine === cand.hash : null;
   const files =
     same && cover === null
       ? overlap(
@@ -45,7 +69,7 @@ export function grade(book, cand) {
         )
       : 0;
   const media = mediaOverlap(book.pages, cand.sizes);
-  const level = same && (cover || (files >= 0.9 && (media ?? 1) >= 0.9)) ? 2 : cover || same || media >= 0.6 ? 1 : 0;
+  const level = same && (cover || (files >= 0.9 && (media ?? 1) >= 0.9)) ? 2 : cover || same || (media ?? 0) >= 0.6 ? 1 : 0;
   return {
     level,
     same,
@@ -57,11 +81,21 @@ export function grade(book, cand) {
 }
 // 分配：按匹配强度从高到低，每个待恢复的源（p.source，旧调用为整本书）最多用一次。
 // 一个文件夹只能作为一本单文件夹书的源，但可以同时是任意多本合并作品（p.merged）中的一卷，每本最多一卷。
-export function assign(pairs) {
-  const slots = new Set(),
-    singles = new Set(),
-    used = new Map(),
-    out = [];
+export interface AssignPair {
+  level: number;
+  score: number;
+  /** 待恢复的源；旧调用为整本书（省略时用 book）。 */
+  source?: unknown;
+  book: unknown;
+  cand: unknown;
+  /** 合并作品的一卷。 */
+  merged?: boolean;
+}
+export function assign<T extends AssignPair>(pairs: Iterable<T>): T[] {
+  const slots = new Set<unknown>(),
+    singles = new Set<unknown>(),
+    used = new Map<unknown, Set<unknown>>(),
+    out: T[] = [];
   for (const p of [...pairs].sort((x, y) => y.score - x.score)) {
     const slot = p.source ?? p.book;
     if (!p.level || slots.has(slot)) continue;
@@ -79,8 +113,8 @@ export function assign(pairs) {
   return out;
 }
 // 标签配色：按名称散列出固定色相，同名标签在任何地方颜色一致。
-export function hue(tag) {
+export function hue(tag: string): number {
   let h = 0;
-  for (const ch of norm(tag)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  for (const ch of norm(tag)) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
   return h % 360;
 }

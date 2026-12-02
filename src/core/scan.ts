@@ -1,36 +1,44 @@
-// @ts-nocheck
 // 导入时的扫描：文件夹（scan）、拖入的句柄（handleGroups、looseImages）、文件选择器回退的 File（fileGroups、looseFiles）整理成 group，
 // 刷新时只列目录（listDir）。group：{title, dir?, path?, pages, subs?}，title 为 null 的是散图（归入散图图集，见 loose.ts）。
+// 读盘（列目录、权限）经 FsDriver（io 省略时用 handles.ts useFs 装配的驱动）；fileGroups / looseFiles 只处理会话内的 File（file-input 回退），没有句柄依赖，留在 core 作纯函数，不进 provider。
+import type { DirRef, FileRef, FolderPage, LoosePage, Page } from '../types/model.ts';
+import type { DirListing, FsDriver, RefPermission, ScanGroup, ScanSub, SkippedCounter } from '../types/provider.ts';
 import { isContent, unplayable, extOf, nameOrder, isPbf, isSub } from './model.ts';
-import { timed } from './handles.ts';
+import { timed, errName, fsOf } from './handles.ts';
 import { live, pbfLive } from './live.ts';
 import { attachPbf, attachSubs, setSubs, addSubs, liveSubs, subOf, bindPbf } from './sidecars.ts';
 
-function pageFor(file) {
-  const p = { name: file.name, lastModified: file.lastModified };
+// 遍历文件夹等读盘经 FsDriver：io 省略时用 app.ts 装配的当前驱动（core/handles.ts useFs）。
+function pageFor(file: File): FolderPage {
+  const p: FolderPage = { name: file.name, lastModified: file.lastModified };
   live.set(p, file);
   return p;
 }
-const ordered = (pages) => pages.sort(nameOrder());
-const loosePage = (path, file, extra) =>
+const ordered = <P extends Page>(pages: P[]): P[] => pages.sort(nameOrder());
+const loosePage = (path: string, file: string, extra?: Partial<LoosePage>): LoosePage =>
   path ? { name: path + '/' + file, path, file, ...extra } : { name: file, ...extra };
 // 导入时浏览器播不了的媒体文件（按扩展名）不建记录，只计数，导入结果里提示：odd 为 skipped() 返回的计数器，省略则不计。
 // 只看文件名：非内容文件和不支持的文件除了列目录本身不产生任何读盘。
-export const skipped = () => ({ n: 0, exts: new Set() });
-const skip = (odd, name) => {
+export const skipped = (): SkippedCounter => ({ n: 0, exts: new Set<string>() });
+const skip = (odd: SkippedCounter | null | undefined, name: string): void => {
   if (odd && unplayable(name)) {
     odd.n++;
     odd.exts.add(extOf(name));
   }
 };
 // path：从所选根目录起的相对路径，用于区分同名文件夹和恢复过期书（浏览器拿不到磁盘绝对路径）。
-export async function* scan(dir, base = '', odd = null) {
+export async function* scan(
+  dir: DirRef,
+  base = '',
+  odd: SkippedCounter | null = null,
+  io?: FsDriver,
+): AsyncGenerator<ScanGroup> {
   const path = base ? base + '/' + dir.name : dir.name;
-  const pages = [],
-    children = [],
-    pbfs = [],
-    subs = [];
-  for await (const h of dir.values()) {
+  const pages: FolderPage[] = [],
+    children: DirRef[] = [],
+    pbfs: string[] = [],
+    subs: string[] = [];
+  for await (const h of fsOf(io).values(dir)) {
     if (h.kind === 'directory') children.push(h);
     else if (isContent(h.name)) pages.push({ name: h.name });
     else if (isPbf(h.name)) pbfs.push(h.name);
@@ -42,18 +50,19 @@ export async function* scan(dir, base = '', odd = null) {
   });
   attachSubs(pages, subs, setSubs);
   if (pages.length) yield { title: dir.name, dir, path, pages: ordered(pages) };
-  for (const child of children) yield* scan(child, path, odd);
+  for (const child of children) yield* scan(child, path, odd, io);
 }
-// 刷新用：只列目录，返回内容文件名（另带 .pbf 文件名 names.pbf、字幕文件名 names.subs，见 applyNames）；找不到、句柄卡住或没有内容时为 'gone'，没有权限为 'denied'。不支持的文件不提示、不读取。
-export async function listDir(dir, ask) {
+// 刷新用：只列目录，返回内容文件名 names，另带 .pbf 文件名 pbf、字幕文件名 subs（显式字段，见 applyNames）；找不到、句柄卡住或没有内容时为 'gone'，没有权限为 'denied'。不支持的文件不提示、不读取。
+export async function listDir(dir: DirRef, ask: boolean, io?: FsDriver): Promise<DirListing> {
   try {
-    let state = dir.queryPermission ? await timed(dir, () => dir.queryPermission({ mode: 'read' })) : 'granted';
-    if (state === 'prompt' && ask) state = await dir.requestPermission({ mode: 'read' }).catch(() => 'prompt');
+    const d = fsOf(io);
+    let state: RefPermission = await timed(dir, () => d.queryPermission(dir));
+    if (state === 'prompt' && ask) state = await d.requestPermission(dir).catch((): RefPermission => 'prompt');
     if (state !== 'granted') return 'denied';
-    const names = [],
-      pbf = [],
-      subs = [],
-      it = dir.values();
+    const names: string[] = [],
+      pbf: string[] = [],
+      subs: string[] = [],
+      it = d.values(dir);
     for (;;) {
       const r = await timed(dir, () => it.next());
       if (r.done) break;
@@ -63,28 +72,28 @@ export async function listDir(dir, ask) {
         else if (isSub(r.value.name)) subs.push(r.value.name);
       }
     }
-    Object.defineProperty(names, 'pbf', { value: pbf });
-    Object.defineProperty(names, 'subs', { value: subs });
-    return names.length ? names : 'gone';
+    return names.length ? { names, pbf, subs } : 'gone';
   } catch (e) {
-    if (['NotFoundError', 'TimeoutError'].includes(e.name)) return 'gone';
-    if (['NotAllowedError', 'SecurityError'].includes(e.name)) return 'denied';
+    const name = errName(e) ?? '';
+    if (['NotFoundError', 'TimeoutError'].includes(name)) return 'gone';
+    if (['NotAllowedError', 'SecurityError'].includes(name)) return 'denied';
     throw e;
   }
 }
 // 扩展名认不出的图片（type 为 image/*）照旧收下；媒体只认扩展名（不支持的格式也有 video/* 之类的 type）。
-const accepted = (f) => isContent(f.name) || (!unplayable(f.name) && f.type.startsWith('image/'));
-export function fileGroups(files, odd = null) {
-  const groups = new Map(),
-    pbfs = new Map(),
-    subs = new Map(),
-    dirOfFile = (f) => f.webkitRelativePath?.split('/').slice(0, -1).join('/') || '';
+const accepted = (f: File): boolean => isContent(f.name) || (!unplayable(f.name) && f.type.startsWith('image/'));
+export function fileGroups(files: Iterable<File>, odd: SkippedCounter | null = null): ScanGroup[] {
+  const groups = new Map<string, FolderPage[]>(),
+    pbfs = new Map<string, File[]>(),
+    subs = new Map<string, File[]>(),
+    dirOfFile = (f: File): string => f.webkitRelativePath?.split('/').slice(0, -1).join('/') || '';
   for (const f of files) {
     const side = isPbf(f.name) ? pbfs : isSub(f.name) ? subs : null;
     if (side) {
       const path = dirOfFile(f);
-      if (!side.has(path)) side.set(path, []);
-      side.get(path).push(f);
+      let list = side.get(path);
+      if (!list) side.set(path, (list = []));
+      list.push(f);
       continue;
     }
     if (!accepted(f)) {
@@ -92,8 +101,9 @@ export function fileGroups(files, odd = null) {
       continue;
     }
     const path = dirOfFile(f);
-    if (!groups.has(path)) groups.set(path, []);
-    groups.get(path).push(pageFor(f));
+    let list = groups.get(path);
+    if (!list) groups.set(path, (list = []));
+    list.push(pageFor(f));
   }
   for (const [path, list] of groups) {
     attachPbf(list, pbfs.get(path) ?? [], (p, f) => pbfLive.set(p, f));
@@ -101,16 +111,20 @@ export function fileGroups(files, odd = null) {
   }
   return Array.from(groups, ([path, pages]) => ({
     title: path.split('/').pop() || null,
-    ...(path && { path }),
+    ...(path ? { path } : {}),
     pages: ordered(pages),
   }));
 }
-export async function* handleGroups(handles, odd = null) {
-  const loose = [],
-    pbfs = handles.filter((h) => h.kind !== 'directory' && isPbf(h.name)),
-    subs = handles.filter((h) => h.kind !== 'directory' && isSub(h.name));
+export async function* handleGroups(
+  handles: ReadonlyArray<DirRef | FileRef>,
+  odd: SkippedCounter | null = null,
+  io?: FsDriver,
+): AsyncGenerator<ScanGroup> {
+  const loose: LoosePage[] = [],
+    pbfs = handles.filter((h): h is FileRef => h.kind !== 'directory' && isPbf(h.name)),
+    subs = handles.filter((h): h is FileRef => h.kind !== 'directory' && isSub(h.name));
   for (const h of handles) {
-    if (h.kind === 'directory') yield* scan(h, '', odd);
+    if (h.kind === 'directory') yield* scan(h, '', odd, io);
     else if (isContent(h.name)) loose.push({ name: h.name, handle: h });
     else if (!isPbf(h.name) && !isSub(h.name)) skip(odd, h.name);
   }
@@ -118,24 +132,28 @@ export async function* handleGroups(handles, odd = null) {
   // 没配上同一批媒体的字幕（group.subs）：并入散图图集时与图集里已有的媒体配对（addLooseSubs）。
   const rest = attachSubs(loose, subs, (p, hs) => addSubs(p, hs.map(subOf)));
   if (loose.length || rest.length)
-    yield { title: null, pages: ordered(loose), ...(rest.length && { subs: rest.map(subOf) }) };
+    yield { title: null, pages: ordered(loose), ...(rest.length ? { subs: rest.map(subOf) } : {}) };
 }
 // 拖到「添加到散图图集」：所有图片、视频、音频（包括文件夹里的，递归）合成一组散图（title 为 null，归入散图图集）。
 // 来自文件夹的图记下相对目录（如“卷1”），页名为“卷1/001.jpg”，按名称排序时按文件夹聚在一起。
-export async function looseImages(handles, odd = null) {
-  const pages = [],
-    orphans = [];
-  const pair = (list, pbfs, subs, path) => {
+export async function looseImages(
+  handles: ReadonlyArray<DirRef | FileRef>,
+  odd: SkippedCounter | null = null,
+  io?: FsDriver,
+): Promise<ScanGroup[]> {
+  const pages: LoosePage[] = [],
+    orphans: ScanSub[] = [];
+  const pair = (list: LoosePage[], pbfs: FileRef[], subs: FileRef[], path: string): void => {
     attachPbf(list, pbfs, (p, h) => bindPbf(p, 'handle', h));
     for (const h of attachSubs(list, subs, (p, hs) => addSubs(p, hs.map(subOf))))
-      orphans.push({ ...subOf(h), ...(path && { path }) });
+      orphans.push({ ...subOf(h), ...(path ? { path } : {}) });
     pages.push(...list);
   };
-  async function walk(dir, base) {
-    const list = [],
-      pbfs = [],
-      subs = [];
-    for await (const h of dir.values()) {
+  async function walk(dir: DirRef, base: string): Promise<void> {
+    const list: LoosePage[] = [],
+      pbfs: FileRef[] = [],
+      subs: FileRef[] = [];
+    for await (const h of fsOf(io).values(dir)) {
       if (h.kind === 'directory') await walk(h, base + '/' + h.name);
       else if (isContent(h.name)) list.push(loosePage(base, h.name, { handle: h }));
       else if (isPbf(h.name)) pbfs.push(h);
@@ -144,9 +162,9 @@ export async function looseImages(handles, odd = null) {
     }
     pair(list, pbfs, subs, base);
   }
-  const top = [],
-    pbfs = [],
-    subs = [];
+  const top: LoosePage[] = [],
+    pbfs: FileRef[] = [],
+    subs: FileRef[] = [];
   for (const h of handles) {
     if (h.kind === 'directory') await walk(h, h.name);
     else if (isContent(h.name)) top.push({ name: h.name, handle: h });
@@ -157,15 +175,16 @@ export async function looseImages(handles, odd = null) {
   pair(top, pbfs, subs, '');
   // 没配上同一批媒体的字幕（group.subs，带相对目录）：并入时与图集里已有的媒体配对（addLooseSubs）。
   return pages.length || orphans.length
-    ? [{ title: null, pages: ordered(pages), ...(orphans.length && { subs: orphans }) }]
+    ? [{ title: null, pages: ordered(pages), ...(orphans.length ? { subs: orphans } : {}) }]
     : [];
 }
 // 同上，用于不支持文件句柄的浏览器（只有本次会话的 File）。记下大小，供去重时比较。
-export function looseFiles(files, odd = null) {
+export function looseFiles(files: Iterable<File>, odd: SkippedCounter | null = null): ScanGroup[] {
   const pages = fileGroups(files, odd).flatMap((g) =>
     g.pages.map((p) => {
       if (g.path) Object.assign(p, loosePage(g.path, p.name));
-      p.size = live.get(p).size;
+      const f = live.get(p);
+      if (f) p.size = f.size;
       return p;
     }),
   );

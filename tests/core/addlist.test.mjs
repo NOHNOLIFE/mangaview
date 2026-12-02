@@ -15,6 +15,9 @@ import {
   dragCounter,
   itemsOfDrop,
 } from '../../src/shelf/addlist.ts';
+import { useFs } from '../../src/core/handles.ts';
+import { createFsaDriver } from '../../src/platform/web/fsaProvider.ts';
+useFs(createFsaDriver()); // core 的读盘经 FsDriver：这里的句柄是 FSA 句柄的替身，装上 Web 的驱动
 
 // 模拟的句柄：isSameEntry 按 id 比较，并记下调用次数。
 let asked = 0;

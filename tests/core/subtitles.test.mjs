@@ -17,6 +17,9 @@ import { applyNames, reconnect } from '../../src/core/rebind.ts';
 import { pairFrom, subsOf, subFile } from '../../src/core/sidecars.ts';
 import { addLoose, addLooseSubs } from '../../src/core/loose.ts';
 import { strip } from '../../src/core/backup.ts';
+import { useFs } from '../../src/core/handles.ts';
+import { createFsaDriver } from '../../src/platform/web/fsaProvider.ts';
+useFs(createFsaDriver()); // core 的读盘经 FsDriver：这里的句柄是 FSA 句柄的替身，装上 Web 的驱动
 
 const cues = (text, name) => parseSubs(text, name).map((c) => [c.start, c.end, c.text]);
 
@@ -181,21 +184,21 @@ test('字幕随扫描、刷新记下文件名（不算页、不计数、不读�
     ],
   );
   assert.deepEqual([odd.n, [...odd.exts]], [1, ['avi']], 'Subtitles are not reported as skipped');
-  const names = await listDir(root);
-  assert.deepEqual(names, ['a.mp4', 'b.png']);
-  assert.deepEqual(names.subs, ['a.srt', 'a.zh.ass', 'b.srt']);
+  const listing = await listDir(root);
+  assert.deepEqual(listing.names, ['a.mp4', 'b.png']);
+  assert.deepEqual(listing.subs, ['a.srt', 'a.zh.ass', 'b.srt']);
   const s = { key: '', title: 'Root', dir: root },
     book = { id: 'x', sources: [s], pages: g.pages };
   assert.deepEqual(subsOf(book.pages[0]), ['a.srt', 'a.zh.ass']);
   assert.equal(await (await subFile(book, book.pages[0], 'a.srt')).text(), 'AAA');
   await assert.rejects(subFile(book, book.pages[0], 'nope.srt'), { name: 'NotFoundError' });
   // 刷新：a.zh.ass 删掉、新增 a.en.srt 和 c.mp3 + c.lrc；只有字幕变化时页表不变，subs 为 true。
-  let d = applyNames(book, s, Object.assign(['a.mp4', 'b.png'], { subs: ['a.srt', 'a.en.srt'] }));
+  let d = applyNames(book, s, { names: ['a.mp4', 'b.png'], pbf: [], subs: ['a.srt', 'a.en.srt'] });
   assert.deepEqual(d, { added: 0, removed: 0, subs: true });
   assert.deepEqual(subsOf(book.pages[0]), ['a.en.srt', 'a.srt']);
-  d = applyNames(book, s, Object.assign(['a.mp4', 'b.png'], { subs: ['a.srt', 'a.en.srt'] }));
+  d = applyNames(book, s, { names: ['a.mp4', 'b.png'], pbf: [], subs: ['a.srt', 'a.en.srt'] });
   assert.equal(d.subs, false, 'Unchanged');
-  d = applyNames(book, s, Object.assign(['a.mp4', 'b.png', 'c.mp3'], { subs: ['c.lrc'] }));
+  d = applyNames(book, s, { names: ['a.mp4', 'b.png', 'c.mp3'], pbf: [], subs: ['c.lrc'] });
   assert.deepEqual(d, { added: 1, removed: 0, subs: true });
   assert.deepEqual(
     book.pages.map((p) => [p.name, subsOf(p)]),

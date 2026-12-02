@@ -5,6 +5,7 @@ import type { Book, BookId, Page } from '../types/model.ts';
 import type { EventBus } from '../types/events.ts';
 import type { Lang, PrefAccess, PrefRegistry } from '../types/prefs.ts';
 import type { LegacyThumbsFn } from '../types/storage.ts';
+import type { ResourceResolver } from '../types/provider.ts';
 
 /** 多窗口的后台读盘轮次（core/windows.ts）：读盘类后台任务每一项开始前 await turn()。 */
 export interface DiskTurn {
@@ -25,6 +26,8 @@ export interface CoreCtx {
   persist(book: Book): Promise<void>;
   /** 取页对应的 File（现状 core/sources.ts；P2 C2 并入 ResourceResolver.file，之后随 openMedia / openImage 取代）。 */
   source(book: Book, page: Page): Promise<File>;
+  /** 读取的统一入口（P2 C2 补全）：openMedia / openImage / openText / stat（P3 各组从 ctx.source 迁过来），file 即 source。装配见 core/provider.ts installSources。 */
+  resolver: ResourceResolver;
   /** 书是否过期（句柄失效 / 找不到源），core/status.ts。 */
   expired(book: Book): boolean;
   // ---- 文案
