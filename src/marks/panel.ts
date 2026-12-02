@@ -1,10 +1,23 @@
-// @ts-nocheck
+import type { Book } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { FoldedEntry, MarkItem } from './types.ts';
+import type { MarksShared } from './bookmarks.ts';
 import { list } from './list.ts';
 import { markGrid, isNear, withFolds } from './listview.ts';
 import { layout, cell } from '../core/tilegrid.ts';
 import { setLabel } from '../ui/dom.ts';
-import { addToolButton } from '../reader/toolbar.ts';
+import { addToolButton as _addToolButton } from '../reader/toolbar.ts';
 import { lit, rangePop } from './rangepop.ts';
+
+const addToolButton = _addToolButton as (opts: {
+  act: string;
+  icon: string;
+  label: string;
+  before?: string;
+  after?: string;
+  pressed?: boolean;
+}) => HTMLButtonElement;
+
 // 书签面板（右键或快捷键呼出）：顶部是「添加书签」「标记范围」两个图标按钮（有前置标记时「标记范围」的图标左半边亮起，悬停弹出「跳到前置标记」「取消标记」，rangepop.ts）和小的「设置为封面」按钮，下面是当前书的书签列表，点击跳转。
 // 列表每行 COLS 格，只为可见范围建格子（ui/vgrid.ts，排布 core/tilegrid.ts；书签再多节点数也有上限），关闭时释放。
 // 最近书签（当前标记）随阅读位置更新（节流与触发见 dock.ts），打开时与它变化后不在可见范围时列表滚到它居中（用户正在浏览列表时不抢）。
@@ -12,7 +25,7 @@ import { lit, rangePop } from './rangepop.ts';
 // 「标记范围」（内部 id 仍是 section）调用 S.markRange（actions.ts）。
 const COLS = 3,
   GAP = 6; // 与 bookmarks.css 的 .bm-grid 一致（3 列：格子约 106px，落在 M 档，放得下名称条与时长）
-export function install(ctx, S) {
+export function install(ctx: Ctx, S: MarksShared): void {
   const { main, t, make, icon } = ctx;
   // 面板：右键呼出，“添加书签”按钮正好在鼠标下；点击缩略图才跳转并关闭，点面板外或 Esc 关闭（位置不变）。
   // 顶部按钮只有图标（标记范围按钮用 --virt 配色），名称和长按的快捷键在悬停提示里，读屏名称为功能名。
@@ -38,16 +51,16 @@ export function install(ctx, S) {
   S.cards(grid);
   // 列表的数据：book 为面板显示的书，ents 为其中的项（list.ts 的 list，折叠生效时连续被折叠的合成折叠块 {fold}）；
   // 最近书签那一项的序号（在折叠块里时是折叠块的序号；没有为 -1）在 grid.near。
-  let book = null,
-    ents = [];
+  let book: Book | null = null,
+    ents: FoldedEntry<MarkItem>[] = [];
   const lv = markGrid(S, { scroller: grid, space: cells, flat: true, at: (k) => ({ book, e: ents[k] }) }),
     vg = lv.vg;
-  function label(b, name, keys) {
+  function label(b: HTMLButtonElement, name: string, keys?: string): void {
     setLabel(b, name);
     if (keys) b.title = name + ' (' + keys + ')';
   }
   // now=false（打开时）：格子等随后的列表定位滚到位再建。
-  function render(now = true) {
+  function render(now = true): void {
     const b = ctx.current;
     if (!b) return;
     if (S.editing(grid)) return S.later(render); // 正在就地改名：改完再重画
@@ -56,9 +69,12 @@ export function install(ctx, S) {
     label(secBtn, t('rangeMark'), t('hkHold') + ' Shift+F / Shift+Enter');
     lit(ctx, secBtn);
     label(coverBtn, t('coverHere'));
-    coverBtn.disabled = !ctx.canSetCover(); // 视窗中心是音频时没有画面可取
+    coverBtn.disabled = !ctx.canSetCover(undefined); // 视窗中心是音频时没有画面可取
     const items = list(b);
-    head.replaceChildren(make('span', '', t('bookmarks')), make('span', 'count', items.length || ''));
+    head.replaceChildren(
+      make('span', '', t('bookmarks')),
+      make('span', 'count', items.length ? String(items.length) : ''),
+    );
     if (b !== book) vg.clear();
     book = b;
     ents = withFolds(items, S.hides(b));
@@ -78,23 +94,23 @@ export function install(ctx, S) {
         ratio: ar,
       }),
     );
-    lv.tier(vg.layout.w);
+    if (vg.layout) lv.tier(vg.layout.w);
     markPanel(now);
   }
   // 面板里的最近书签（只看本书，core/recent.ts；与书架书签列表的 .active 相同，只高亮最近的那一项）。
-  const nearOf = () => {
+  const nearOf = (): number => {
     const r = S.nearest();
     return r ? ents.findIndex(isNear(r)) : -1;
   };
   // now=false：格子在下一帧建出，随后的列表定位（打开时的 reveal）先滚到位就只建那里的格子。
-  function markPanel(now = true) {
+  function markPanel(now = true): void {
     if (panel.hidden || !ents.length) return;
     lv.near = nearOf();
     if (now) vg.paint();
     else vg.soon();
   }
   // 面板开着时随阅读位置更新（dock.ts 节流后调用）：没变就什么都不做，变了只改前后两个格子，新的一项不完整可见时滚过去。
-  function followPanel() {
+  function followPanel(): void {
     if (panel.hidden || !ents.length || !vg.layout) return;
     if (lv.mark(nearOf())) reveal();
   }
@@ -104,7 +120,7 @@ export function install(ctx, S) {
   let pointed = false;
   grid.addEventListener('pointermove', () => (pointed = true), { passive: true });
   grid.addEventListener('pointerleave', () => (pointed = false));
-  function reveal(force = false) {
+  function reveal(force = false): void {
     if (panel.hidden || !vg.layout) return;
     if (lv.near >= 0 && (force || (!(pointed && grid.matches(':hover')) && !lv.browsing()))) {
       const { top, h } = cell(vg.layout, lv.near);
@@ -113,10 +129,10 @@ export function install(ctx, S) {
     vg.paint();
   }
   S.panelThumbs = (keys) => {
-    if (!panel.hidden) vg.refresh((el) => keys.has(el._tk));
+    if (!panel.hidden) vg.refresh((el) => !!el._tk && keys.has(el._tk));
   };
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  function open(x, y) {
+  const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+  function open(x: number | null, y: number | null): void {
     if (!ctx.current) return;
     panel.style.setProperty('--bm-ar', S.ratio());
     panel.style.left = panel.style.top = '0px';
@@ -125,8 +141,8 @@ export function install(ctx, S) {
     // 用布局尺寸而非 getBoundingClientRect：弹出动画的缩放会让后者偏几像素。
     const w = panel.offsetWidth,
       h = panel.offsetHeight;
-    let left, top;
-    if (x == null) {
+    let left: number, top: number;
+    if (x == null || y == null) {
       const m = main.getBoundingClientRect();
       left = m.left + (m.width - w) / 2;
       top = m.top + Math.max(0, (m.height - h) / 2.6);
@@ -140,7 +156,7 @@ export function install(ctx, S) {
     pointed = false;
     reveal(true);
   }
-  function close() {
+  function close(): void {
     if (panel.hidden) return;
     panel.hidden = true;
     if (document.activeElement && panel.contains(document.activeElement)) main.focus();
@@ -157,26 +173,27 @@ export function install(ctx, S) {
   });
   panel.addEventListener('contextmenu', (e) => e.preventDefault());
   panel.addEventListener('click', (e) => {
-    if (e.target.closest('.bm-del,.bm-ren,.bm-edit')) return;
-    if (e.target.closest('.bm-cover')) {
+    const target = e.target as Element | null;
+    if (target?.closest('.bm-del,.bm-ren,.bm-edit')) return;
+    if (target?.closest('.bm-cover')) {
       close();
       ctx.safe(ctx.actions.setCover)();
       main.focus();
       return;
     }
-    if (e.target.closest('.bm-range')) {
+    if (target?.closest('.bm-range')) {
       ctx.safe(S.markRange)();
       main.focus();
       return;
     }
-    if (e.target.closest('.bm-add')) {
+    if (target?.closest('.bm-add')) {
       ctx.safe(S.add)();
       main.focus();
       return;
     }
     // 点哪项跳到哪里；折叠块跳到这一串的第一个书签。
-    const it = S.itemOf(e.target);
-    if (!it || it.gone) return;
+    const it = S.itemOf(target);
+    if (!it || it.gone || !it.id) return;
     S.jumpTo(it.id);
     close();
     main.focus();
@@ -185,9 +202,10 @@ export function install(ctx, S) {
   document.addEventListener(
     'pointerdown',
     (e) => {
-      if (panel.hidden || panel.contains(e.target)) return;
+      const target = e.target as Node | null;
+      if (panel.hidden || panel.contains(target)) return;
       close();
-      if (main.contains(e.target)) e.stopPropagation();
+      if (main.contains(target)) e.stopPropagation();
     },
     true,
   );
@@ -210,5 +228,5 @@ export function install(ctx, S) {
     if (!panel.hidden) close();
     else open(null, null);
   };
-  Object.assign(S, { panel, render, followPanel, close });
+  Object.assign(S, { panel, render, followPanel, close } satisfies Partial<MarksShared>);
 }

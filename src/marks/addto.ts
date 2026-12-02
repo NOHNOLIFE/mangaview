@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 「添加到虚拟书」对话框：标记范围与全屏缩略图的多选共用。
 // ctx.addTo.open(items, {title?}) → Promise<书 | null>：items 是 [{book, page, a?, b?}]（书与页的对象，同 ctx.virtual.append）；
 // title 是「新建虚拟书」的默认书名（默认取当前书的书名，已有同名的虚拟书时加序号）。确认后经 ctx.virtual.create / append 添加（一次添加是一个片段）并提示「已添加到《书名》」，
@@ -6,12 +5,36 @@
 // 对话框：顶部一行摘要（图片页数、媒体个数、媒体总时长，时长未知的不计并注明，core/range.ts 的 summarize）；列表第一项「新建虚拟书」（选中时显示书名输入框），
 // 其下是已有的虚拟书（封面、书名、页数），默认选中上次添加到的那本（本窗口本次会话内），没有则选中「新建」；位置「末尾」（默认）/「开头」。
 // 方向键或点击改选（悬停只高亮、不改选），回车或「添加」确认（双击一项直接确认），Esc 或「取消」取消。
+import type { Book, BookId } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { AddToItem, AddToOptions } from './types.ts';
 import { extend } from '../core/lang.ts';
 import { summarize, freshTitle } from '../core/range.ts';
 import { clock } from '../core/model.ts';
-import { modal, onClosed, backdropClose } from '../ui/dialog.ts';
+import { modal as _modal, onClosed, backdropClose } from '../ui/dialog.ts';
 import { virtMark, bookName } from '../ui/virtmark.ts';
-import { say, icon, make, setLabel } from '../ui/dom.ts';
+import { say, icon, make as _make, setLabel } from '../ui/dom.ts';
+
+const $ = <T extends Element>(sel: string, root: ParentNode = document): T => root.querySelector(sel) as T;
+const modal = _modal as (opts: {
+  id: string;
+  titleId: string;
+  titleKey?: string | null;
+  className?: string;
+  html?: string;
+}) => HTMLDialogElement;
+const make = _make as Ctx['make'];
+
+type AddToWhere = 'end' | 'start';
+interface AddToState {
+  items: AddToItem[];
+  title: string;
+  where: AddToWhere;
+  sel: number;
+  ids: string[];
+  input: HTMLInputElement | null;
+  done: ((book: Book | null) => void) | null;
+}
 
 extend({
   addToTitle: ['Add to virtual book', '添加到虚拟书', '仮想ブックに追加', '가상 책에 추가'],
@@ -32,9 +55,9 @@ extend({
   ],
   addToPages: ['{n} pages', '{n} 页', '{n} ページ', '{n}쪽'],
 });
-let last = null; // 上次添加到的虚拟书的 id（本窗口、本次会话）
+let last: BookId | null = null; // 上次添加到的虚拟书的 id（本窗口、本次会话）
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const { t, fmt } = ctx;
   const dialog = modal({
     id: 'addTo',
@@ -43,17 +66,17 @@ export function install(ctx) {
     className: 'addto',
     html: '<p class="at-sum" id="addToSum"></p><div class="at-list" id="addToList" role="listbox" tabindex="0"></div><div class="at-where" role="radiogroup"><span id="addToWhereLabel"></span><button type="button" role="radio" data-where="end"></button><button type="button" role="radio" data-where="start"></button></div><div class="at-actions"><button type="button" id="addToCancel"></button><button type="button" id="addToOk" class="primary"></button></div>',
   });
-  const sum = dialog.querySelector('#addToSum'),
-    listEl = dialog.querySelector('#addToList'),
-    whereBtns = [...dialog.querySelectorAll('[data-where]')],
-    ok = dialog.querySelector('#addToOk'),
-    cancel = dialog.querySelector('#addToCancel');
-  let st = null; // {items, ids: ['new', 书 id…], sel, where, input, done}
-  const books = () => ctx.orderBooks(ctx.virtual.list());
+  const sum = $<HTMLParagraphElement>('#addToSum', dialog),
+    listEl = $<HTMLDivElement>('#addToList', dialog),
+    whereBtns = [...dialog.querySelectorAll<HTMLButtonElement>('[data-where]')],
+    ok = $<HTMLButtonElement>('#addToOk', dialog),
+    cancel = $<HTMLButtonElement>('#addToCancel', dialog);
+  let st: AddToState | null = null; // {items, ids: ['new', 书 id…], sel, where, input, done}
+  const books = (): Book[] => ctx.orderBooks(ctx.virtual.list() as Book[]);
   // 摘要：图片页数 · 媒体个数 · 共时长（时长未知的不计并注明）。
-  function summary(items) {
+  function summary(items: readonly AddToItem[]): string {
     const s = summarize(items),
-      parts = [];
+      parts: string[] = [];
     if (s.images) parts.push(fmt('addToImages', { n: s.images }));
     if (s.media) {
       let m = fmt('addToMedia', { n: s.media });
@@ -63,7 +86,11 @@ export function install(ctx) {
     }
     return parts.join(' · ');
   }
-  function row(id, label, { cover, count, virtual = false } = {}) {
+  function row(
+    id: string,
+    label: string,
+    { cover, count, virtual = false }: { cover?: Node; count?: string | null; virtual?: boolean } = {},
+  ): HTMLDivElement {
     const el = make('div', 'at-item'),
       face = make('span', 'at-cover'),
       name = make('span', 'at-name');
@@ -76,8 +103,9 @@ export function install(ctx) {
     if (count != null) el.append(make('span', 'at-count', count));
     return el;
   }
-  function build() {
-    const rows = [];
+  function build(): void {
+    if (!st) return;
+    const rows: HTMLDivElement[] = [];
     // 新建
     const fresh = row('new', t('addToNew'), { cover: icon('plus') }),
       input = make('input', 'at-input');
@@ -86,53 +114,57 @@ export function install(ctx) {
     input.value = st.title;
     input.dataset.id = 'addto-name';
     input.setAttribute('aria-label', t('addToName'));
-    fresh.querySelector('.at-name').after(input);
+    $<HTMLElement>('.at-name', fresh).after(input);
     rows.push(fresh);
     st.input = input;
     for (const v of books()) {
       const r = row(v.id, ctx.title(v), { count: fmt('addToPages', { n: v.pages.length }), virtual: true });
-      ctx
-        .bookCover(v)
+      (ctx.bookCover(v) as Promise<string | null>)
         .then((url) => {
           if (!url || !r.isConnected) return;
           const img = make('img');
           img.alt = '';
           img.src = url;
-          r.querySelector('.at-cover').replaceChildren(img);
+          $<HTMLElement>('.at-cover', r).replaceChildren(img);
         })
         .catch(() => {});
       rows.push(r);
     }
-    st.ids = rows.map((r) => r.dataset.id);
+    st.ids = rows.map((r) => r.dataset.id ?? '');
     listEl.replaceChildren(...rows);
   }
-  function paint() {
-    for (const r of listEl.children) {
+  function paint(): void {
+    if (!st) return;
+    for (const r of listEl.children as HTMLCollectionOf<HTMLElement>) {
       const on = r.dataset.id === st.ids[st.sel];
       r.setAttribute('aria-selected', String(on));
       if (on) listEl.setAttribute('aria-activedescendant', r.id);
     }
-    st.input.hidden = st.ids[st.sel] !== 'new';
+    if (st.input) st.input.hidden = st.ids[st.sel] !== 'new';
     for (const b of whereBtns) b.setAttribute('aria-checked', String(b.dataset.where === st.where));
     listEl.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
   }
-  function finish(v) {
+  function finish(v: Book | null): void {
     const done = st?.done;
-    if (!done) return;
+    if (!done || !st) return;
     st.done = null;
     if (dialog.open) dialog.close();
     done(v);
   }
-  function confirm() {
+  function confirm(): void {
     if (!st?.done) return;
     const { items, where } = st,
       id = st.ids[st.sel];
-    let book;
+    let book: Book | undefined;
     if (id === 'new') {
-      const taken = ctx.virtual.list().map((v) => ctx.title(v));
-      book = ctx.virtual.create({ title: st.input.value.trim() || freshTitle(st.title, taken), items, where });
+      const taken = (ctx.virtual.list() as Book[]).map((v) => ctx.title(v));
+      book = ctx.virtual.create({
+        title: st.input?.value.trim() || freshTitle(st.title, taken),
+        items,
+        where,
+      }) as Book;
     } else {
-      book = ctx.virtual.list().find((v) => v.id === id);
+      book = (ctx.virtual.list() as Book[]).find((v) => v.id === id);
       if (!book) return finish(null);
       ctx.virtual.append(book, items, where);
     }
@@ -140,34 +172,39 @@ export function install(ctx) {
     say(fmt('addToDone', { title: ctx.title(book) }));
     finish(book);
   }
-  const pick = (k) => {
+  const pick = (k: number): void => {
+    if (!st) return;
     st.sel = Math.max(0, Math.min(st.ids.length - 1, k));
     paint();
   };
   listEl.addEventListener('click', (e) => {
-    const r = e.target.closest('.at-item');
+    const target = e.target as Element | null,
+      r = target?.closest<HTMLElement>('.at-item');
     if (!r || !st) return;
-    pick(st.ids.indexOf(r.dataset.id));
-    if (r.dataset.id === 'new' && e.target !== st.input) st.input.focus();
+    pick(st.ids.indexOf(r.dataset.id ?? ''));
+    if (r.dataset.id === 'new' && target !== st.input) st.input?.focus();
   });
   listEl.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.at-item') && e.target !== st?.input) confirm();
+    const target = e.target as Element | null;
+    if (target?.closest('.at-item') && target !== st?.input) confirm();
   });
   for (const b of whereBtns)
     b.addEventListener('click', () => {
-      st.where = b.dataset.where;
+      if (!st) return;
+      st.where = b.dataset.where === 'start' ? 'start' : 'end';
       paint();
     });
   ok.addEventListener('click', confirm);
   cancel.addEventListener('click', () => finish(null));
-  dialog.querySelector('[data-close]').addEventListener('click', () => finish(null));
+  $<HTMLElement>('[data-close]', dialog).addEventListener('click', () => finish(null));
   dialog.addEventListener('keydown', (e) => {
     e.stopPropagation(); // 全局快捷键让路
     if (!st || e.isComposing) return;
+    const target = e.target as Element | null;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       pick(st.sel + (e.key === 'ArrowDown' ? 1 : -1));
-    } else if (e.key === 'Enter' && !e.repeat && !(e.target.tagName === 'BUTTON' && e.target !== ok)) {
+    } else if (e.key === 'Enter' && !e.repeat && !(target?.tagName === 'BUTTON' && target !== ok)) {
       e.preventDefault();
       confirm();
     }
@@ -178,21 +215,21 @@ export function install(ctx) {
   });
   onClosed(dialog, () => finish(null));
   backdropClose(dialog, () => finish(null));
-  const labels = () => {
-    dialog.querySelector('#addToWhereLabel').textContent = t('addToWhere');
+  const labels = (): void => {
+    $<HTMLElement>('#addToWhereLabel', dialog).textContent = t('addToWhere');
     for (const b of whereBtns) b.textContent = t(b.dataset.where === 'end' ? 'addToEnd' : 'addToStart');
     cancel.textContent = t('cancel');
     ok.textContent = t('add');
     listEl.setAttribute('aria-label', t('addToTitle'));
-    dialog.querySelector('.at-where').setAttribute('aria-label', t('addToWhere'));
-    setLabel(dialog.querySelector('[data-close]'), t('close'));
+    $<HTMLElement>('.at-where', dialog).setAttribute('aria-label', t('addToWhere'));
+    setLabel($<HTMLElement>('[data-close]', dialog), t('close'));
   };
   ctx.on('lang', labels);
-  function open(items, { title } = {}) {
+  function open(items: AddToItem[], { title }: AddToOptions = {}): Promise<Book | null> {
     if (!items?.length) return Promise.resolve(null);
     finish(null);
-    const taken = ctx.virtual.list().map((v) => ctx.title(v));
-    st = {
+    const taken = (ctx.virtual.list() as Book[]).map((v) => ctx.title(v));
+    const cur: AddToState = (st = {
       items,
       title: freshTitle(title ?? (ctx.current ? ctx.title(ctx.current) : t('virtualName')), taken),
       where: 'end',
@@ -200,14 +237,14 @@ export function install(ctx) {
       ids: [],
       input: null,
       done: null,
-    };
+    });
     labels();
     sum.textContent = summary(items);
     build();
-    st.sel = Math.max(0, st.ids.indexOf(last));
+    cur.sel = Math.max(0, last ? cur.ids.indexOf(last) : -1);
     paint();
-    return new Promise((resolve) => {
-      st.done = resolve;
+    return new Promise<Book | null>((resolve) => {
+      cur.done = resolve;
       dialog.showModal();
       listEl.focus();
     });

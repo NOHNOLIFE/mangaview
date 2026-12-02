@@ -1,8 +1,20 @@
-// @ts-nocheck
+import type { Book, Bookmark, EpochMs, MediaBookmark, Page, PageName } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
 import { pbfFile, hasPbf } from '../core/sidecars.ts';
 import { withTimeout, idle } from '../core/async.ts';
 import { nameOf, autoName, nextNumber } from './names.ts';
+
+export interface PbfEntry {
+  ms: number;
+  name: string;
+}
+export interface MergePbfResult {
+  added: MediaBookmark[];
+  renamed: MediaBookmark[];
+  done: number[];
+}
+
 // PotPlayer 书签（.pbf）导入。
 // - 配对只看文件名（model.ts pairPbf），在导入、刷新列目录时顺带完成（sources.ts），记在页上（page.pbf）；.pbf 本身不是页。
 // - 内容在后台空闲时串行读取：随现有的文件夹检查进行（ctx.pbf.check，shelf/import.ts 的导入与 shelf/refresh.ts 的检查），不新增检查时机；当前书优先，
@@ -24,9 +36,9 @@ const NEAR = 1,
   READ = 20000; // NEAR：与已有书签相差不到这么多秒的视为同一个；READ：读取一个 .pbf 的时限（毫秒）
 
 // 文本解码：PotPlayer 写的是带 BOM 的 UTF-16LE；也认 UTF-8 / UTF-16BE 的 BOM，没有 BOM 时按字节特征猜。
-export function decodePbf(buf) {
+export function decodePbf(buf: ArrayBuffer | Uint8Array): string {
   const a = buf instanceof Uint8Array ? buf : new Uint8Array(buf),
-    dec = (enc, from) => new TextDecoder(enc).decode(a.subarray(from));
+    dec = (enc: string, from: number): string => new TextDecoder(enc).decode(a.subarray(from));
   if (a[0] === 0xff && a[1] === 0xfe) return dec('utf-16le', 2);
   if (a[0] === 0xfe && a[1] === 0xff) return dec('utf-16be', 2);
   if (a[0] === 0xef && a[1] === 0xbb && a[2] === 0xbf) return dec('utf-8', 3);
@@ -37,9 +49,10 @@ export function decodePbf(buf) {
 }
 // [Bookmark] 小节下每行一条：「序号=毫秒*名称*内嵌图片的十六进制」，图片段可为空。第一个 * 之前是时间，最后一个 * 之后是图片，中间是名称（可含 *）。
 // 只取时间和名称：[{ms,name}]。格式不符的行跳过，整个文件无法解析时为空列表，不报错。
-export function parsePbf(text) {
-  const out = [];
-  if (typeof text !== 'string') return out;
+export function parsePbf(input: unknown): PbfEntry[] {
+  const out: PbfEntry[] = [];
+  if (typeof input !== 'string') return out;
+  let text: string = input;
   let inside = false;
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   for (const raw of text.split(/\r\n|\r|\n/)) {
@@ -62,7 +75,7 @@ export function parsePbf(text) {
   return out;
 }
 // 书签 id 由页名和毫秒决定：同一个条目在哪个窗口导入都是同一个 id，多窗口合并（merge.ts 按 id）不会重复。
-export function pbfId(page, ms) {
+export function pbfId(page: PageName, ms: number): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < page.length; i++) h = Math.imul(h ^ page.charCodeAt(i), 16777619);
   return 'pbf-' + (h >>> 0).toString(36) + '-' + ms;
@@ -74,16 +87,25 @@ export function pbfId(page, ms) {
 // 对上的书签来自 .pbf 时跟随 .pbf 改名（比较 pbfName），用户手动改过名称的（named）只更新 pbfName；
 // 应用内添加、还没有 .pbf 名称的书签补上名称。没对上、但以前处理过的条目是在应用内删掉的，不再加回。
 // 返回 {added 新书签, renamed 改了名称的书签, done}。
-export function mergePbf(marks, page, entries, done = [], now = Date.now(), { word = 'Bookmark' } = {}) {
+export function mergePbf(
+  marks: readonly (Bookmark | null | undefined)[],
+  page: PageName,
+  entries: readonly PbfEntry[],
+  done: readonly number[] = [],
+  now: EpochMs = Date.now(),
+  { word = 'Bookmark' }: { word?: string } = {},
+): MergePbfResult {
   const was = new Set(done),
     seen = new Set(done),
-    added = [],
-    renamed = new Set(),
-    claimed = new Set(),
-    mine = marks.filter((m) => m && m.page === page && Number.isFinite(m.t));
+    added: MediaBookmark[] = [],
+    renamed = new Set<MediaBookmark>(),
+    claimed = new Set<MediaBookmark>(),
+    mine = marks.filter((m): m is MediaBookmark => !!m && m.page === page && Number.isFinite(m.t));
   const ids = new Set(mine.map((m) => m.id)),
-    list = [...entries].sort((x, y) => ids.has(pbfId(page, y.ms)) - ids.has(pbfId(page, x.ms)) || x.ms - y.ms);
-  const nameFor = (pbfName, self) =>
+    list = [...entries].sort(
+      (x, y) => Number(ids.has(pbfId(page, y.ms))) - Number(ids.has(pbfId(page, x.ms))) || x.ms - y.ms,
+    );
+  const nameFor = (pbfName: string, self?: MediaBookmark): string =>
     pbfName ||
     autoName(
       word,
@@ -118,28 +140,29 @@ export function mergePbf(marks, page, entries, done = [], now = Date.now(), { wo
       continue;
     }
     if (was.has(e.ms)) continue;
-    const m = { id, page, t, created: now, name: nameFor(pbfName), pbfName, from: 'pbf' };
+    const m: MediaBookmark = { id, page, t, created: now, name: nameFor(pbfName), pbfName, from: 'pbf' };
     added.push(m);
     claimed.add(m);
   }
   return { added, renamed: [...renamed], done: [...seen] };
 }
 
-export function install(ctx) {
-  const todo = new Map();
+export function install(ctx: Ctx): void {
+  const todo = new Map<Book, boolean>();
   let running = false,
-    wake = () => {};
-  const sorted = (book, list) => ctx.marks.list({ pages: book.pages, bookmarks: list }).map((x) => x.bm);
+    wake = (): void => {};
+  const sorted = (book: Book, list: Bookmark[]): Bookmark[] =>
+    ctx.marks.list({ pages: book.pages, bookmarks: list }).map((x) => x.bm);
   // 一本书：逐个比较 .pbf 的大小和修改时间，有变化才读内容并合并；fresh：只读从未读过的。
-  async function one(book, fresh) {
+  async function one(book: Book, fresh: boolean): Promise<void> {
     let added = 0,
       changed = false,
       dirty = false;
     for (const page of book.pages.filter((p) => hasPbf(p) && !(fresh && p.pbf?.size != null))) {
       if (book !== ctx.current) await ctx.disk.turn();
       await idle(2000);
-      if (!ctx.books.has(book.id) || !book.pages.includes(page) || !hasPbf(page) || ctx.expired(book)) continue;
-      let file, entries;
+      if (!ctx.books.has(book.id) || !(book.pages as Page[]).includes(page) || !hasPbf(page) || ctx.expired(book)) continue;
+      let file: File | null, entries: PbfEntry[];
       try {
         file = await pbfFile(book, page);
         if (!file) continue;
@@ -147,7 +170,7 @@ export function install(ctx) {
         if (was.size === file.size && was.mtime === file.lastModified) continue;
         entries = parsePbf(decodePbf(await withTimeout(file.arrayBuffer(), READ)));
       } catch (e) {
-        if (e?.name === 'TimeoutError') break;
+        if ((e as { name?: string } | null)?.name === 'TimeoutError') break;
         continue;
       } // 读不到（被占用、已删除）下次检查再试；卡住的文件夹整本跳过
       if (!ctx.books.has(book.id)) return;
@@ -167,25 +190,25 @@ export function install(ctx) {
         import('../ui/dom.ts').then(({ say }) => say(ctx.fmt('pbfAdded', { n: added }))); // 用到才加载：tests/core/pbf.test.mjs 在 Node 里加载本文件的纯函数，没有 document
     }
   }
-  async function pump() {
+  async function pump(): Promise<void> {
     if (running) return;
     running = true;
     try {
       while (todo.size) {
         const cur = ctx.current,
-          book = todo.has(cur) ? cur : todo.keys().next().value;
+          book = cur && todo.has(cur) ? cur : todo.keys().next().value!;
         // 其余的书等轮到本窗口读盘；期间当前书有了待读的就先读它。
         if (
           book !== cur &&
           (await Promise.race([
             ctx.disk.turn().then(() => false),
-            new Promise((r) => {
+            new Promise<boolean>((r) => {
               wake = () => r(true);
             }),
           ]))
         )
           continue;
-        const fresh = todo.get(book);
+        const fresh = todo.get(book) ?? false;
         todo.delete(book);
         try {
           await one(book, fresh);
@@ -198,15 +221,15 @@ export function install(ctx) {
     }
   }
   // 检查这些书的 .pbf（文件夹检查、导入之后）；fresh：只读从未读过的。
-  function check(list, fresh = false) {
+  function check(list: readonly (Book | null | undefined)[] | null | undefined, fresh = false): void {
     let any = false;
     for (const b of list ?? [])
-      if (b?.pages?.some(hasPbf)) {
+      if (b?.pages?.some((p) => hasPbf(p))) {
         todo.set(b, (todo.get(b) ?? true) && fresh);
         any = true;
       }
     if (!any) return;
-    if (todo.has(ctx.current)) wake();
+    if (ctx.current && todo.has(ctx.current)) wake();
     pump();
   }
   ctx.pbf = { check };
