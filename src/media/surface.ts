@@ -94,7 +94,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       ...o,
     };
     areas.set(root, opts);
-    const untap = o.tap ? (tap(root, (_e: MouseEvent, down: PointerEvent) => click(down.target)) as () => void) : null;
+    const untap = o.tap ? (tap(root as HTMLElement, (_e: MouseEvent, down: PointerEvent) => click(down.target))) : null;
     return () => {
       if (areas.get(root) === opts) areas.delete(root);
       untap?.();

@@ -118,7 +118,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     holder.classList.add('bm-media');
     img.hidden = true;
     img.after(ph);
-    if (kind === 'audio') {
+    if (page && kind === 'audio') {
       audioArt(ctx, ph, book, page);
       return;
     }
