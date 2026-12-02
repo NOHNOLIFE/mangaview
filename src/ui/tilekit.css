@@ -126,11 +126,10 @@
 button.tile:not(:disabled):active {
   transform: none;
 }
+/* 画面不自己裁切（不写 overflow:hidden / border-radius）：格子根已经带圆角裁切，每格再多一层滚动容器是创建成本的大头（书库 5000 本滚动实测约占样式计算的四成）。 */
 .t-bk {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
   background: var(--page-bg, #1e1f24);
 }
 .t-bk > img,
@@ -143,8 +142,12 @@ button.tile:not(:disabled):active {
   pointer-events: none;
 }
 
-/* ---- 两个状态层（格子根的伪元素） ---- */
-.tile::before {
+/* ---- 两个状态层（格子根的伪元素，按需生成） ----
+   每格常驻两个伪元素的样式解析是格子创建成本的大头（书库 5000 本滚动实测占首次样式计算的约四成），所以伪元素只在格子「用得上」时才有：
+   状态类在时（.is-hot / .is-cur 要环，.is-picked 要罩）或已「启用」时（tilekit 在格子第一次进入 hot / cur / pick 时加 .t-rg / .t-tn，之后常驻，
+   保证退出的淡出动画能播完）。从没进入过状态的格子没有伪元素，也不参与伪元素规则的匹配（规则的选择器以这几个类结尾）。 */
+.t-tn::before,
+.is-picked::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -155,11 +158,13 @@ button.tile:not(:disabled):active {
   pointer-events: none;
   transition: opacity var(--t-pick-out) linear;
 }
-.tile.is-picked::before {
+.is-picked::before {
   opacity: 1;
   transition-duration: var(--t-pick-in);
 }
-.tile::after {
+.t-rg::after,
+.is-hot::after,
+.is-cur::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -173,7 +178,7 @@ button.tile:not(:disabled):active {
     opacity var(--t-out) linear,
     transform var(--t-out) var(--ease);
 }
-.tile.is-hot::after {
+.is-hot::after {
   background: var(--t-lift);
   opacity: 1;
   transform: none;
@@ -181,19 +186,16 @@ button.tile:not(:disabled):active {
     opacity var(--t-in) var(--ease),
     transform var(--t-in) var(--ease);
 }
-.tile.is-hot:active::after {
+.is-hot:active::after {
   background: var(--t-press);
 }
-.tile.is-cur::after {
+.is-cur::after {
   box-shadow: var(--t-cur);
   opacity: 1;
   transform: none;
   transition: opacity var(--t-slow) var(--ease);
 }
-.tile.is-cur:not(.is-hot)::after {
-  transition: opacity var(--t-slow) var(--ease);
-}
-.tile.is-cur.is-hot::after {
+.is-cur.is-hot::after {
   box-shadow: var(--t-cur-hot);
 }
 
@@ -326,7 +328,7 @@ button.tile:not(:disabled):active {
 }
 /* 档位：s 档每个角的槽位只留最靠前的一项；带图标与文字的角标 s 档只留一样（t-k-icon 留图标，t-k-text 留文字）；
    只在 l 档显示的项（t-min-l）、m 档起显示的项（t-min-m）。降级只隐藏，不换位置。 */
-[data-tier='s'] :is(.t-bl, .t-br) > :not(.t-min-m, .t-min-l) ~ :not(.t-min-m, .t-min-l),
+[data-tier='s'] :is(.t-bl, .t-br) > .t-chip:not(.t-min-m, .t-min-l) ~ .t-chip:not(.t-min-m, .t-min-l),
 [data-tier='s'] .t-min-m,
 [data-tier='s'] .t-nm {
   display: none;
@@ -549,7 +551,7 @@ button.tile:not(:disabled):active {
 
 /* ---- 当前的一次性提示：主动跳转时环的内光闪一次（ui/tilekit.mjs 的 setCur 用 Web Animations 播放同一组关键帧；
    这里的类给不用脚本的场合） ---- */
-.tile.is-flash::after {
+.is-flash::after {
   animation: t-flash var(--t-flash) var(--ease) 1;
 }
 @keyframes t-flash {
@@ -560,8 +562,11 @@ button.tile:not(:disabled):active {
 
 /* 减少动态效果：全局规则（style.css）已关闭所有过渡与动画；这里再写一遍本文件的，单独使用时同样成立。环、罩层、勾、名称条都是静态可读的最终状态。 */
 @media (prefers-reduced-motion: reduce) {
-  .tile::before,
-  .tile::after,
+  .t-tn::before,
+  .is-picked::before,
+  .t-rg::after,
+  .is-hot::after,
+  .is-cur::after,
   .t-bl,
   .t-br,
   .t-nm,

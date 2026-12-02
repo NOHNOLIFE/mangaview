@@ -224,7 +224,7 @@ try {
   const tile = `document.querySelector('#shelfmarks .sm-book:nth-child(1) .bm-item:nth-child(2)')`,
     look = () =>
       js(
-        `(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height,getComputedStyle(e,'::after').boxShadow,getComputedStyle(e,'::after').opacity];})(${tile})`,
+        `(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height,getComputedStyle(e,'::after').boxShadow,getComputedStyle(e,'::after').content==='none'?'0':getComputedStyle(e,'::after').opacity];})(${tile})`,
       );
   await mouse('mouseMoved', 700, 500); // 先移开：rest 是没有悬停时的样子
   await delay(200);

@@ -14,7 +14,7 @@ const shown=e=>{let o=1;for(let x=e;x&&x!==document.body;x=x.parentElement){cons
 const nth=(sel,i=0)=>{const e=document.querySelectorAll(sel)[i];if(!e)throw Error('No tile: '+sel+' #'+i);return e};
 // 与 tilespec 的 countNodes 同一规则
 const count=t=>{let n=0;const w=e=>{for(const c of e.children){if(c.localName==='svg'||c.classList.contains('t-tr')||c.classList.contains('t-bk')||/^(?:img|canvas|video)$/.test(c.localName))continue;n++;w(c)}};w(t);return n};
-const ring=t=>{const a=getComputedStyle(t,'::after'),b=getComputedStyle(t,'::before');return {ring:a.boxShadow,lift:a.backgroundColor,opacity:a.opacity,transform:a.transform,tint:b.backgroundColor,tintOpacity:b.opacity,tf:getComputedStyle(t).transform}};
+const ring=t=>{const a=getComputedStyle(t,'::after'),b=getComputedStyle(t,'::before');return {ring:a.boxShadow,lift:a.backgroundColor,opacity:a.content==='none'?'0':a.opacity,transform:a.transform,tint:b.backgroundColor,tintOpacity:b.content==='none'?'0':b.opacity,tf:getComputedStyle(t).transform}};
 window.__tc={r,shown,nth,count,ring};
 })()`;
 export async function install(t) {

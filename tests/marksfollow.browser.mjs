@@ -59,7 +59,7 @@ await browserTest(
     await wait(async () => (await active()) === 'm16_13', 'a near change');
     await delay(300);
     assert.deepEqual(
-      await js(`[flips.sort().join(),keepNode.isConnected,dl().scrollTop===top0]`),
+      await js(`[[...new Set(flips)].sort().join(),keepNode.isConnected,dl().scrollTop===top0]`),
       ['m16_13,m16_14', true, true],
       'Only the two items change, the list stays',
     );

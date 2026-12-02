@@ -7,7 +7,7 @@ import { crossFolds } from '../marks/list.mjs';
 import { ikey } from '../marks/listview.mjs';
 import { say } from '../ui/dom.mjs';
 import { virtMark, bookName } from '../ui/virtmark.mjs';
-import { slot, chip, setCur, setTier, tileButton } from '../ui/tilekit.mjs';
+import { slot, chip, setCur, setHot, setTier, tileButton } from '../ui/tilekit.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
@@ -256,7 +256,7 @@ export function install(ctx, { sheet, sheets }) {
       if (node._on !== on) {
         node._on = on;
         node.classList.toggle('sel', on);
-        node.classList.toggle('is-hot', on); // 选中项就是 hot：鼠标悬停与键盘共用（tilekit 的 hot 通道）
+        setHot(node, on); // 选中项就是 hot：鼠标悬停与键盘共用（tilekit 的 hot 通道）
         node.setAttribute('aria-selected', String(on));
       }
       const cur = k === curK;
