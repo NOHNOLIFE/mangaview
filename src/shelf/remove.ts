@@ -3,7 +3,7 @@
 // 删除确认框里补一句引用这些书的虚拟书数（refsNote），确认后 dropOrigins 移除引用它们的页（shelf/virtual.ts）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
-import { library, thumbs } from '../core/store.ts';
+import { storage } from '../core/store.ts';
 import { t, fmt, title } from '../core/locale.ts';
 import { dropKey } from '../core/prefs.ts';
 import { books } from '../core/books.ts';
@@ -63,7 +63,7 @@ export async function discard(book: Book, next?: Book | null): Promise<void> {
   books.delete(book.id);
   dropOrigins(book.id); // 虚拟书里来自这本书的页一并移除
   if (was) leaveTo(next);
-  await library('delete', book.id);
+  await storage().books.delete(book.id);
   await dropThumbs(book.id);
   dropKey('pos:' + book.id);
 }
@@ -95,8 +95,8 @@ export async function clearAll() {
     books.clear();
     setCurrent(null);
     selectBook(null);
-    await library('clear');
-    await thumbs('clear');
+    await storage().books.clear();
+    await storage().thumbs.clear();
     for (const id of ids) dropKey('pos:' + id);
     ctx.redrawShelf();
   } finally {

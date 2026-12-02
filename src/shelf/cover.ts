@@ -6,6 +6,7 @@ import { forget } from '../reader/thumbs.ts';
 import { grabFrame, frameOf } from '../reader/grab.ts';
 import { pageKind, at } from '../core/model.ts';
 import { expired } from '../core/status.ts';
+import { storage } from '../core/store.ts';
 import { install as bookCover, COVER_RATIO, customKey } from './bookcover.ts';
 import { dialogHeader, onClosed } from '../ui/dialog.ts';
 import { sayKey } from '../ui/dom.ts';
@@ -147,13 +148,15 @@ export function install(ctx: Ctx): void {
     const page = x.i >= 0 ? b.pages[x.i] : null;
     if (page && !expired(b))
       try {
-        const file = await ctx.source(b, page);
         th = ctx.marks.isMedia(x.bm)
-          ? await grabFrame(file, x.bm.t ?? 0, { width: 320 })
-          : await ctx.makeThumb(file, { width: 320, crop: cropFor(page, x.bm.f ?? 0) });
+          ? await grabFrame(await ctx.resolver.openMedia(b, page), x.bm.t ?? 0, { width: 320 })
+          : await ctx.makeThumb(await ctx.resolver.openImage(b, page), {
+              width: 320,
+              crop: cropFor(page, x.bm.f ?? 0),
+            });
       } catch {}
     if (!th) {
-      const rec = await ctx.thumbs('get', ctx.marks.thumbKey(b, x.bm));
+      const rec = await storage().thumbs.get(ctx.marks.thumbKey(b, x.bm));
       if (rec?.blob) th = { blob: rec.blob, w: rec.w, h: rec.h };
     }
     if (!th) {
@@ -207,12 +210,12 @@ export function install(ctx: Ctx): void {
         if (v && p.state === 'ready' && v.readyState >= 2 && !v.seeking) th = await frameOf(v, { width: 320 });
         else
           th = await grabFrame(
-            await ctx.source(b, page),
+            await ctx.resolver.openMedia(b, page),
             (p && (ctx.player.api as unknown as { time(p: VideoPlayer): number }).time(p)) || 0,
             { width: 320 },
           );
       } else
-        th = await ctx.makeThumb(await ctx.source(b, page), {
+        th = await ctx.makeThumb(await ctx.resolver.openImage(b, page), {
           width: 320,
           crop: cropFor(page, h.f ?? 0.5),
         });
@@ -228,7 +231,7 @@ export function install(ctx: Ctx): void {
     delete b.customCover;
     await ctx.persist(b);
     forget(customKey(b.id));
-    await ctx.thumbs('delete', customKey(b.id));
+    await storage().thumbs.delete(customKey(b.id));
     ctx.coverChanged(b.id);
     ctx.refreshCard(b);
     sayKey('coverResetDone', undefined);

@@ -3,11 +3,12 @@ import type { Ctx } from '../types/ctx.ts';
 import type { HerePos, MarkItem } from './types.ts';
 import type { MarksShared, MediaPlayer, ThumbView } from './bookmarks.ts';
 import { pageKind } from '../core/model.ts';
-import { forget, fileStamp } from '../reader/thumbs.ts';
+import { forget } from '../reader/thumbs.ts';
 import { grabFrames, frameOf } from '../reader/grab.ts';
 import { withTimeout, idle } from '../core/async.ts';
 import { isMedia, key } from './list.ts';
 import { audioArt } from '../media/art.ts';
+import { storage } from '../core/store.ts';
 
 interface CropRect {
   x: number;
@@ -53,7 +54,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
         h: Math.round(h),
       };
     }
-    const thumb = await makeThumb(await ctx.source(book, page), { width: THUMB_W, crop });
+    const thumb = await makeThumb(await ctx.resolver.openImage(book, page), { width: THUMB_W, crop });
     if (!book.bookmarks.includes(bm)) return;
     const k = key(book, bm);
     await ctx.saveThumb(k, thumb);
@@ -62,7 +63,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
   // 删除一张书签缩略图（内存缓存与存储）。
   async function dropThumb(k: string): Promise<void> {
     forget(k);
-    await ctx.thumbs('delete', k);
+    await storage().thumbs.delete(k);
   }
   // 媒体书签的缩略图：视频在播放器里正停在书签时间时直接截当前画面；截不到就删掉旧图，等它在列表里可见时再截。音频没有画面。
   async function shoot(book: Book, bm: MediaBookmark, player: MediaPlayer): Promise<void> {
@@ -190,15 +191,15 @@ export function install(ctx: Ctx, S: MarksShared): void {
         let out: Array<{ blob: Blob; w: number; h: number } | null> | null = null;
         try {
           if (!page || ctx.expired(book)) throw 0;
-          const file = await withTimeout(
-              Promise.resolve().then(() => ctx.source(book, page)),
+          const res = await withTimeout(
+              Promise.resolve().then(() => ctx.resolver.openMedia(book, page)),
               READ,
             ),
-            stamp = fileStamp(file);
+            stamp = res.stamp;
           if (page.vfail !== stamp && page.bad !== stamp)
             try {
               out = await grabFrames(
-                file,
+                res,
                 todo.map((j) => j.t),
                 { width: THUMB_W },
               );
