@@ -70,6 +70,27 @@ export interface TransportApi {
   report(name: string, on: boolean): void;
 }
 
+/** 总控栏（reader/controlbar.ts）。 */
+export interface ControlBarApi {
+  show(on?: boolean): void;
+  fileRow: HTMLDivElement;
+  showing(): boolean;
+  pinned(): boolean;
+  pin(on: boolean): void;
+}
+/** 文件栏的媒体功能面板（media/mediapanel.ts，经 reader/filebar.ts 挂在 ctx.fileBar.panel）。 */
+export interface FileBarPanel {
+  pop: HTMLDivElement;
+  attach(el: HTMLElement, trigger: 'play' | 'time'): void;
+  show(el?: HTMLElement): void;
+  hide(): void;
+  open(): boolean;
+  sync(force?: boolean): void;
+}
+export interface FileBarApi {
+  panel: FileBarPanel;
+}
+
 export interface ReaderCtx {
   // ---- reader/session.ts
   readonly current: Book | null;
@@ -94,9 +115,9 @@ export interface ReaderCtx {
   /** 单文件模式（reader/single.ts）。 */
   single: { readonly active: boolean; index: Todo; go: Todo; next(): boolean; prev(): boolean };
   /** 总控栏（reader/controlbar.ts）。 */
-  controlBar: { show(on?: boolean): void; fileRow: Todo; showing: Todo; pinned(): boolean; pin: Todo };
+  controlBar: ControlBarApi;
   /** 媒体功能面板（reader/filebar.ts）。 */
-  fileBar: { panel: Todo };
+  fileBar: FileBarApi;
   /** 折叠规则（reader/fold.ts）。 */
   fold: { readonly on: boolean; hidden(i: number, book?: Book): boolean; fits: Todo; next: Todo; tile: Todo; text: Todo; exit(): void };
   /** 取帧显示（reader/frames.ts）。 */

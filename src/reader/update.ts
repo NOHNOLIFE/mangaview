@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 版本更新（以及存储结构在别的窗口升级的提示 #dbUpgraded，同一种提示条 ui/banner.ts）：注册 Service Worker（离线缓存，sw.js）、检查新版本；新版本下载完成后主动弹出常驻提示「新版本已就绪」。
 // - 检查：启动时一次；窗口从后台回到前台时再查，至多每小时一次（长时间不关的窗口也能发现更新）。离线或下载失败时什么也不发生。
 // - 新版本就绪（新的 Service Worker 进入等待：本次启动之前就已下载好的也算）时，每个打开着的窗口各自弹出提示（popover，放在顶层；
@@ -6,8 +5,36 @@
 // - 「稍后」：收起提示，本窗口不再提示；所有窗口继续使用完整的旧版本，全部关闭后重新打开即是新版（sw.js 不自行 skipWaiting）。开发服务器（npm run dev）下不注册 Service Worker，改动重新载入即生效。
 // - 「立即刷新」：让等待中的新版本接管（给它发 'skipWaiting'）；它接管时（controllerchange）每个打开着的窗口都重新载入到新版本，
 //   不会出现新旧版本的窗口并存。
+import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
-import { banner } from '../ui/banner.ts';
+import { banner as rawBanner } from '../ui/banner.ts';
+
+interface BannerAction {
+  key: string;
+  tip?: string;
+  icon?: string;
+  iconOnly?: boolean;
+  primary?: boolean;
+  act?: string;
+  run?: (btn: HTMLButtonElement) => void;
+}
+interface BannerOptions {
+  id: string;
+  icon: string;
+  text: string;
+  tone?: string;
+  popover?: boolean;
+  hidden?: boolean;
+  role?: string | null;
+  actions?: BannerAction[];
+}
+interface BannerHandle {
+  el: HTMLDivElement;
+  text: HTMLSpanElement;
+  buttons: Record<string, HTMLButtonElement>;
+  show(): void;
+}
+const banner = rawBanner as unknown as (opts: BannerOptions) => BannerHandle;
 
 extend({
   updateReady: [
@@ -32,7 +59,7 @@ extend({
 });
 const CHECK = 3600e3; // 回到前台时再次检查的最短间隔
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   // 存储结构已在别的窗口升级（core/windows.ts）：本窗口不能再保存，常驻提示重新载入。
   ctx.on('dbUpgraded', () =>
     banner({
@@ -47,8 +74,8 @@ export function install(ctx) {
   const sw = navigator.serviceWorker;
   if (!sw || import.meta.env.DEV) return; // 开发服务器下不注册 Service Worker（vite.config.ts 的插件还会注销旧的注册）
   const controlled = !!sw.controller; // 载入时已被旧版本接管：之后换了接管者就是换了版本
-  let reg = null,
-    bar = null,
+  let reg: ServiceWorkerRegistration | null = null,
+    bar: BannerHandle | null = null,
     later = false,
     reloading = false,
     checked = performance.now();
@@ -84,7 +111,7 @@ export function install(ctx) {
           iconOnly: true,
           run() {
             later = true;
-            bar.el.remove();
+            bar?.el.remove();
             bar = null;
           },
         },
@@ -96,7 +123,7 @@ export function install(ctx) {
     if (controlled) reload();
   });
   // 跟踪一个正在安装的新版本：装好（进入等待）即提示。
-  const track = (w) =>
+  const track = (w: ServiceWorker | null) =>
     w?.addEventListener('statechange', () => {
       if (w.state === 'installed') show();
     });
@@ -114,7 +141,8 @@ export function install(ctx) {
     })
     .catch(() => {});
   sw.ready.then(() => {
-    document.getElementById('offline').hidden = false;
+    const el = document.getElementById('offline');
+    if (el) el.hidden = false;
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && performance.now() - checked >= CHECK) check();

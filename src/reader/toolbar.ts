@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 顶部工具栏：鼠标贴近顶缘稍作停留即弹出、移开后收起（showBar），平时不可见的菜单按钮供键盘打开。
 // 面板 #bar 是一块与底部总控栏（controlbar.ts）同高（BAR_H）、同宽、同样式的两行面板，工具按钮与名称区一起弹出 / 收起：
 // - 上行（.bar-tools，靠窗口边缘）：工具按钮，居中、不换行；放不下时按 COLLAPSE 的顺序（core/overflow.ts）依次把次要按钮收进行尾的「⋯」（悬停 / 聚焦弹出，
@@ -8,16 +7,74 @@
 //   阅读进度是面板底边内侧的一条细线（.bar-progress）。
 // 当前书是虚拟书时「刷新」按钮隐藏（它没有文件夹，select 事件），书名前显示虚拟书的标识（ui/virtmark.ts，--virt 色；不是虚拟书时隐藏）。
 // 底部总控栏见 controlbar.ts；T 同时开关两者（keys.ts）。
+import type { Ctx } from '../types/ctx.ts';
+import type { SyncPrefKey } from '../types/prefs.ts';
 import { extend } from '../core/lang.ts';
-import { toggle } from '../panels/settings.ts';
+import { toggle as rawToggle } from '../panels/settings.ts';
 import { t } from '../core/locale.ts';
-import { $, make, icon, fade, showing, openDialog } from '../ui/dom.ts';
+import { $, make as rawMake, icon, fade, showing, openDialog } from '../ui/dom.ts';
 import { morePop } from '../ui/hoverpop.ts';
 import { virtMark } from '../ui/virtmark.ts';
 import { overflow } from '../core/overflow.ts';
 import { isVirtual } from '../core/virtual.ts';
 import { updateProgress } from './shell.ts';
-import { edgeReveal, leaveWatch, cachedInset, atEdge } from './edge.ts';
+import {
+  edgeReveal as rawEdgeReveal,
+  leaveWatch as rawLeaveWatch,
+  cachedInset as rawCachedInset,
+  atEdge as rawAtEdge,
+} from './edge.ts';
+
+export interface ToolButtonOptions {
+  act: string;
+  icon: string;
+  label: string;
+  before?: string;
+  after?: string;
+  pressed?: boolean;
+}
+const make = rawMake as unknown as Ctx['make'];
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
+const q = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) =>
+  root.querySelector(sel) as T;
+const qa = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) =>
+  root.querySelectorAll<T>(sel);
+const toggle = rawToggle as unknown as (
+  ctx: Ctx,
+  opt: {
+    id: SyncPrefKey;
+    group: string;
+    label: string;
+    hint?: string;
+    def?: boolean;
+    apply?: (on: boolean) => void;
+  },
+) => void;
+const edgeReveal = rawEdgeReveal as unknown as (
+  ctx: Ctx,
+  opts: {
+    side: 'top' | 'bottom' | 'left' | 'right';
+    inset?: (() => number) | null;
+    dwell: number;
+    allow(): boolean;
+    near?: ((e: PointerEvent) => boolean) | null;
+    open(): void;
+  },
+) => { cancel(): void };
+const leaveWatch = rawLeaveWatch as unknown as (opts: {
+  leave: number;
+  inside(e: PointerEvent): boolean;
+  idle(): boolean;
+  close(): void;
+}) => { stay(): void; watch(e: PointerEvent): void };
+const cachedInset = rawCachedInset as unknown as (measure: () => number) => () => number;
+const atEdge = rawAtEdge as unknown as (
+  side: 'top' | 'bottom' | 'left' | 'right',
+  e: PointerEvent,
+  inset?: number,
+  box?: DOMRect | null,
+) => boolean;
+
 extend({
   tbEdgeTop: [
     'Show the toolbar at the top edge',
@@ -28,15 +85,15 @@ extend({
 });
 export const DWELL = 120,
   LEAVE = 450; // 边缘触发区的距离见 edge.ts 的 atEdge（顶、左、右三边相同，底缘宽一些）
-export const bar = $('bar'),
-  toolbar = $('toolbar'),
-  tab = $('tab'),
-  heading = $('barTitle');
-const row = bar.querySelector('.bar-tools');
+export const bar = byId('bar'),
+  toolbar = byId('toolbar'),
+  tab = byId('tab'),
+  heading = byId('barTitle');
+const row = q('.bar-tools', bar);
 // 按钮（含分隔线）在上行里的固有顺序：收进「⋯」的按钮离开上行，顺序仍以它为准。
-const flow = [...row.children];
-const isTool = (el) => el.classList.contains('tb');
-const keyOf = (el) => el.dataset.act ?? el.dataset.id;
+const flow: HTMLElement[] = [...row.children] as HTMLElement[];
+const isTool = (el: Node): el is HTMLElement => el instanceof HTMLElement && el.classList.contains('tb');
+const keyOf = (el: HTMLElement): string | undefined => el.dataset.act ?? el.dataset.id;
 // 窄窗口时收进「⋯」的先后（按钮的 data-act，GitHub 链接是 data-id）：GitHub、帮助、窗口副本、添加到散图图集、添加、适应宽度、排序、刷新；
 // 书架书签栏、缩略图栏、全屏留到最后；书签、设置（以及别的模块登记、不在此表里的按钮）从不收起。
 export const COLLAPSE = [
@@ -68,14 +125,21 @@ bar.append(morePanel);
 const moreH = morePop(moreBtn, morePanel);
 // 其他模块往工具栏里登记自己的按钮（与它的 ctx.actions 条目一起）：act 是 data-act，label 是文案 key（悬停提示与读屏名称取自它），
 // before / after 是紧邻的已有按钮的 data-act，pressed 为 true 时按钮带 aria-pressed（初始未按下）。
-export function addToolButton({ act, icon: name, label, before, after, pressed = false }) {
+export function addToolButton({
+  act,
+  icon: name,
+  label,
+  before,
+  after,
+  pressed = false,
+}: ToolButtonOptions): HTMLButtonElement {
   const b = make('button', 'tb'),
     text = make('span', '', t(label));
   b.dataset.act = act;
   if (pressed) b.setAttribute('aria-pressed', 'false');
   text.dataset.t = label;
   b.append(icon(name), text);
-  const ref = bar.querySelector(`[data-act="${before ?? after}"]`);
+  const ref = q(`[data-act="${before ?? after}"]`, bar);
   if (before) ref.before(b);
   else ref.after(b);
   flow.splice(flow.indexOf(ref) + (before ? 0 : 1), 0, b);
@@ -85,19 +149,19 @@ export function addToolButton({ act, icon: name, label, before, after, pressed =
 // 上行的排布：先按按钮宽度与可用宽度算出要收起的（overflow）：分隔线占的宽度取决于还剩哪些组，迭代到稳定；再按真实排版校验一次，
 // 仍然溢出就接着按顺序多收几个。只有面板显示时才排（隐藏时没有宽度）；没有变化时不动 DOM（焦点不丢）。
 let placed = '';
-function layout() {
+function layout(): void {
   if (bar.hidden || !row.clientWidth) return;
   const live = flow.filter((el) => isTool(el) && !el.hidden),
     order = COLLAPSE.map((k) => live.findIndex((el) => keyOf(el) === k)).filter((i) => i >= 0),
-    seps = flow.filter((el) => !isTool(el)),
-    groups = [[]]; // 被分隔线隔开的各组（显示着的按钮），groups[i + 1] 前面是 seps[i]
+    seps = flow.filter((el): boolean => !isTool(el)),
+    groups: HTMLElement[][] = [[]]; // 被分隔线隔开的各组（显示着的按钮），groups[i + 1] 前面是 seps[i]
   for (const el of flow) {
     if (!isTool(el)) groups.push([]);
-    else if (!el.hidden) groups.at(-1).push(el);
+    else if (!el.hidden) groups.at(-1)!.push(el);
   }
-  const kept = (out, x) => x.filter((el) => !out.has(live.indexOf(el))),
-    sepCount = (out) => Math.max(0, groups.filter((x) => kept(out, x).length).length - 1),
-    solve = (out) =>
+  const kept = (out: Set<number>, x: HTMLElement[]) => x.filter((el) => !out.has(live.indexOf(el))),
+    sepCount = (out: Set<number>) => Math.max(0, groups.filter((x) => kept(out, x).length).length - 1),
+    solve = (out: Set<number>) =>
       overflow({
         widths: live.map(() => TB_W),
         order,
@@ -105,7 +169,7 @@ function layout() {
         gap: GAP,
         more: TB_W,
       });
-  let out = new Set();
+  let out = new Set<number>();
   for (let n = 0; n < 5; n++) {
     const next = solve(out);
     if (next.size === out.size && [...next].every((i) => out.has(i))) break;
@@ -124,7 +188,10 @@ function layout() {
       if (i) seps[i - 1].hidden = !(any && has);
       any ||= has;
     });
-    const focus = bar.contains(document.activeElement) ? document.activeElement : null;
+    const focus =
+      bar.contains(document.activeElement) && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     row.replaceChildren(
       ...flow.filter((el) => !isTool(el) || !out.has(live.indexOf(el))),
       ...(out.size ? [moreBtn] : []),
@@ -143,8 +210,8 @@ function layout() {
     }
   }
 }
-let barTimer;
-export function showBar(open) {
+let barTimer: ReturnType<typeof setTimeout> | undefined;
+export function showBar(open: boolean): void {
   clearTimeout(barTimer);
   fade(bar, open);
   if (!open) moreH.hide();
@@ -152,12 +219,12 @@ export function showBar(open) {
   tab.setAttribute('aria-expanded', String(open));
   if (open) updateProgress();
 }
-export function bindBar() {
+export function bindBar(): void {
   // 菜单按钮平时不可见，只供键盘（Tab 聚焦后回车）打开，打开后焦点移到第一个按钮。
   tab.onclick = () => {
     const keyboard = document.activeElement === tab;
     showBar(true);
-    if (keyboard) bar.querySelector('.tb:not([hidden])')?.focus();
+    if (keyboard) bar.querySelector<HTMLElement>('.tb:not([hidden])')?.focus();
   };
   toolbar.onpointerenter = (e) => {
     clearTimeout(barTimer);
@@ -167,7 +234,8 @@ export function bindBar() {
     clearTimeout(barTimer);
     if (!toolbar.querySelector(':focus-visible')) barTimer = setTimeout(() => showBar(false), 450);
   };
-  toolbar.onfocusout = () =>
+  // TODO(type): onfocusout 不是 HTMLElement 的标准属性（浏览器里不会触发），保持原样赋值
+  (toolbar as HTMLElement & { onfocusout?: () => void }).onfocusout = () =>
     queueMicrotask(() => {
       if (!toolbar.contains(document.activeElement) && !toolbar.matches(':hover')) showBar(false);
     });
@@ -176,7 +244,7 @@ export function bindBar() {
 // （播放列表、播放器模式不复制）。应用窗口里（不是浏览器标签页）新窗口为 popup，宽高与当前窗口相同、位置向右下偏移 OFFSET；浏览器标签页里开新标签页。
 // 都带 noopener：新窗口不带打开者的 sessionStorage、不与它共用进程，两个窗口互不拖累。
 const OFFSET = 32;
-function cloneWindow(ctx) {
+function cloneWindow(ctx: Ctx): void {
   ctx.flush();
   ctx.prefs.save();
   const app = !matchMedia('(display-mode: browser)').matches;
@@ -188,11 +256,11 @@ function cloneWindow(ctx) {
       : 'noopener',
   );
 }
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   ctx.actions.clone = () => cloneWindow(ctx);
   // 按钮只显示图标（操作栏放不下时也只显示图标）：把（已本地化的）文字写进 title 作为悬停提示，切换语言时同步。
   const tips = () => {
-    for (const el of bar.querySelectorAll('.tb')) el.title = el.querySelector('span')?.textContent ?? '';
+    for (const el of qa('.tb', bar)) el.title = el.querySelector('span')?.textContent ?? '';
   };
   tips();
   // 窗口宽度变化、面板显示时重排；按钮显示 / 隐藏时也重排（收进「⋯」的按钮在弹层里，同样观察）。
@@ -204,7 +272,7 @@ export function install(ctx) {
   const topInset = cachedInset(() => tab.getBoundingClientRect().top - 8);
   // 正在显示的侧栏（常驻或浮动弹出）顶部是它们的头部行（含“打开全屏”按钮），这一段不算顶缘，避免在按钮上停留时误弹工具栏。
   const sides = [$('panel'), $('shelfmarks')];
-  const overSide = (x) =>
+  const overSide = (x: number): boolean =>
     sides.some((el) => {
       if (!el || el.hidden) return false;
       const r = el.getBoundingClientRect();
@@ -214,7 +282,7 @@ export function install(ctx) {
   // 指针移开后延时收起（只收由边缘呼出的）；在工具栏上就保持。
   const leaving = leaveWatch({
     leave: LEAVE,
-    inside: (e) => toolbar.contains(e.target),
+    inside: (e) => e.target instanceof Node && toolbar.contains(e.target),
     idle: () => !toolbar.matches(':hover') && !toolbar.querySelector(':focus-visible'),
     close: () => showBar(false),
   });
@@ -252,14 +320,14 @@ export function install(ctx) {
   });
   ctx.on('lang', tips);
   // 虚拟书没有文件夹可刷新：工具栏的「刷新」只在别的书上出现（书架里的「刷新」检查全部书，照常）。
-  const refresh = bar.querySelector('.tb[data-act="refresh"]');
-  const virt = virtMark('bar-virt');
+  const refresh = q('.tb[data-act="refresh"]', bar);
+  const virt: HTMLElement = virtMark('bar-virt');
   virt.hidden = true;
-  $('bookTitle').before(virt);
+  byId('bookTitle').before(virt);
   ctx.on('select', (book) => {
     refresh.hidden = isVirtual(book);
     virt.hidden = !isVirtual(book);
-    $('bookTitle').classList.toggle('virt-name', isVirtual(book));
+    byId('bookTitle').classList.toggle('virt-name', isVirtual(book));
   });
   toggle(ctx, { id: 'edgeTop', group: 'edge', label: 'tbEdgeTop' });
 }
