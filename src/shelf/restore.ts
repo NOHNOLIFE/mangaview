@@ -5,7 +5,7 @@ import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type { GradeCand } from '../core/match.ts';
 import type { ShelfState } from './state.ts';
 import { isLoose, mergeKeys, down, sourceOf } from '../core/sources.ts';
-import { isStuck } from '../core/handles.ts';
+import { isStuck, requestAccess } from '../core/handles.ts';
 import { grade, assign } from '../core/match.ts';
 import { t, fmt } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
@@ -25,11 +25,6 @@ import { extend } from '../core/lang.ts';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
 const curBook = () => current as Book | null;
 const unavailable = () => unavailablePage as Page | null;
-/** 带权限请求的文件 / 文件夹句柄（File System Access）。 */
-interface PermissionRef {
-  requestPermission(desc: { mode: 'read' }): Promise<string>;
-}
-const fsa = () => window as unknown as { showDirectoryPicker?(opts?: { mode?: 'read'; id?: string }): Promise<DirRef> };
 
 extend({
   reviewTitle: ['Confirm matches', '确认匹配结果', '一致の確認', '일치 항목 확인'],
@@ -84,13 +79,13 @@ export function install(ctx: Ctx, S: ShelfState): void {
   // 单文件夹书按整本书的名称和封面摘要匹配，合并作品按每一卷的名称和封面摘要匹配。用户选的文件夹作为源，可同时恢复所有引用它的书。
   // 先按文件夹名找，再比对封面摘要；改过名的文件夹用“页数相近 + 封面文件大小相同”筛出后再算摘要。
   async function pickRoot(): Promise<DirRef | null> {
-    const w = fsa();
-    if (!w.showDirectoryPicker) {
+    if (!ctx.host.files.canPickHandles) {
       sayKey('needFsa');
       return null;
     }
-    return w.showDirectoryPicker({ mode: 'read', id: 'mv-restore' });
-  } // id：选择框开在上次恢复时选的位置
+    const picked = await ctx.host.files.pickFolder({ id: 'mv-restore' });
+    return picked && 'handles' in picked ? ((picked.handles[0] as DirRef | undefined) ?? null) : null;
+  } // id：选择框开在上次恢复时选的位置；取消为 null
   function summary(done: number, pending: number, left: number): void {
     const parts: string[] = [];
     if (done) parts.push(fmt('restoredN', { n: done }));
@@ -253,17 +248,14 @@ export function install(ctx: Ctx, S: ShelfState): void {
       (page && sourceOf(b, page)?.dir) || b.sources.find((s: Source) => s.dir)?.dir || page?.handle;
     if (!h || isStuck(h)) return ctx.actions.locate();
     let ok = false; // 卡住的句柄授权也没用，直接重新指定文件夹 // 合并作品没有任何句柄时按卷匹配，不默认绑到第一卷
-    for (const x of [
-      ...((b as { roots?: DirRef[] }).roots || []).filter((r: DirRef) => !isStuck(r)),
-      h,
-    ] as unknown as PermissionRef[])
-      if ((await x.requestPermission({ mode: 'read' }).catch(() => 'denied')) === 'granted') ok = true;
+    for (const x of [...((b as { roots?: DirRef[] }).roots || []).filter((r: DirRef) => !isStuck(r)), h])
+      if ((await requestAccess(x)) === 'granted') ok = true;
     if (ok && curBook() === b) reloadView();
   };
   // 散图图集也选文件夹：按相对目录 + 文件名找回各页。
   ctx.actions.locate = () => {
     const cur = curBook();
-    return cur && (fsa().showDirectoryPicker ? restoreOne(cur) : pick('folder', cur));
+    return cur && (ctx.host.files.canPickHandles ? restoreOne(cur) : pick('folder', cur));
   };
   $('restoreAllBtn').onclick = safe(() => restoreBatch());
   S.restoreOne = restoreOne;

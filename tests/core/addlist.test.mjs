@@ -17,6 +17,7 @@ import {
 } from '../../src/shelf/addlist.ts';
 import { useFs } from '../../src/core/handles.ts';
 import { createFsaDriver } from '../../src/platform/web/fsaProvider.ts';
+import { createWebHost } from '../../src/platform/web/webHost.ts';
 useFs(createFsaDriver()); // core 的读盘经 FsDriver：这里的句柄是 FSA 句柄的替身，装上 Web 的驱动
 
 // 模拟的句柄：isSameEntry 按 id 比较，并记下调用次数。
@@ -137,6 +138,7 @@ test('拖放：只认带文件的拖动；计数回到 0 才算离开；drop 里
   c.reset();
   assert.equal(c.leave(), true);
 
+  const files = createWebHost().files; // 取句柄、退回 File 的逻辑在 FileHost.entriesOf
   const dir = handle('directory', 'A');
   const withHandle = {
     dataTransfer: {
@@ -147,14 +149,14 @@ test('拖放：只认带文件的拖动；计数回到 0 才算离开；drop 里
       ],
     },
   };
-  const got = await itemsOfDrop(withHandle);
+  const got = await itemsOfDrop(withHandle, files);
   assert.deepEqual(
     got.map((x) => [x.kind, x.name, x.handle]),
     [['directory', 'A', dir]],
     '取不到句柄的项跳过',
   );
   const noApi = { dataTransfer: { items: [{ kind: 'file' }], files: [file('B/1.jpg'), file('2.jpg')] } };
-  const fallback = await itemsOfDrop(noApi);
+  const fallback = await itemsOfDrop(noApi, files);
   assert.deepEqual(
     fallback.map((x) => [x.kind, x.name]),
     [

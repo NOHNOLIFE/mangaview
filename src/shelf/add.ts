@@ -5,6 +5,7 @@
 // 添加为多个作品：文件夹按现有规则各自成书，零散文件进散图图集；添加为单个作品：并成一本（import.ts addMerged）；
 // 添加到散图图集：文件夹里的文件（含子文件夹）也全部并入图集。拖放到窗口的三块区域不经过这里（drop.ts）。
 import type { Ctx } from '../types/ctx.ts';
+import type { FileHost } from '../types/platform.ts';
 import type { AddItem, AddItemType } from './addlist.ts';
 import type { ImportHow } from './import.ts';
 import { extend } from '../core/lang.ts';
@@ -15,6 +16,8 @@ import { onClosed, modal } from '../ui/dialog.ts';
 import { importAs, importPlace } from './import.ts';
 import { choose } from './pick.ts';
 import { append, typeOf, hasFolder, hasFiles, dragCounter, itemsOfDrop } from './addlist.ts';
+
+let files: FileHost; // 拖放取句柄（install 时记下 ctx.host.files）
 
 modal({
   id: 'addDialog',
@@ -167,7 +170,7 @@ function dropping(): void {
     dlg.classList.remove('over');
     if (!hasFiles(e)) return;
     e.preventDefault();
-    const got = itemsOfDrop(e);
+    const got = itemsOfDrop(e, files);
     safe(async () => take(await got))();
   });
 }
@@ -189,6 +192,7 @@ function setup(): void {
 }
 // 装配：「添加」「添加到散图图集」按钮（data-act）的动作。
 export function install(ctx: Ctx): void {
+  files = ctx.host.files;
   ctx.actions.folder = () => openAdd('add');
   ctx.actions.files = () => openAdd('loose');
 }

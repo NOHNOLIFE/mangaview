@@ -1,10 +1,13 @@
 // 拖放导入：拖入覆盖层（默认区域、「添加为单个作品」、「添加到散图图集」三块）与窗口的拖放事件。拖放不经过选择框。
+import type { FileHost } from '../types/platform.ts';
 import { skipped } from '../core/scan.ts';
 import { t } from '../core/locale.ts';
 import { $, safe } from '../ui/dom.ts';
 import { importAs, importPlace } from './import.ts';
 import { hasFiles, dragCounter, itemsOfDrop } from './addlist.ts';
 import { extend } from '../core/lang.ts';
+
+let files: FileHost; // 拖放取句柄（install 时记下）
 
 extend({
   dropLibrary: [
@@ -65,7 +68,8 @@ function overlay(show: boolean, dt?: DataTransfer | null): void {
       } catch {}
   }
 }
-export function install(): void {
+export function install(host: FileHost): void {
+  files = host;
   window.addEventListener('dragenter', (e) => {
     if (hasFiles(e)) {
       drag.enter();
@@ -91,7 +95,7 @@ export function install(): void {
     if (!hasFiles(e)) return;
     e.preventDefault();
     const odd = skipped(),
-      items = itemsOfDrop(e); // 句柄要在 drop 事件里同步取出
+      items = itemsOfDrop(e, files); // 句柄要在 drop 事件里同步取出
     safe(async () =>
       importAs(zone === 'merge' ? 'one' : zone === 'loose' ? 'loose' : 'many', await items, place, odd),
     )();

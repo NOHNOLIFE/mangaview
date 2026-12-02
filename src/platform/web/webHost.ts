@@ -80,6 +80,9 @@ function createFileHost(): FileHost {
     get canPickHandles() {
       return !!fsa().showDirectoryPicker;
     },
+    get canPickFiles() {
+      return !!fsa().showOpenFilePicker;
+    },
     async pickFolder(opts?: PickOptions): Promise<Picked | null> {
       const pick = fsa().showDirectoryPicker;
       if (pick) {

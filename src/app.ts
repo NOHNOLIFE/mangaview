@@ -5,7 +5,7 @@ import { initStorage, thumbs } from './core/store.ts';
 import { createWebPlatform, createFsaProvider } from './platform/web/index.ts';
 import { installSources } from './core/provider.ts';
 import { source } from './core/sources.ts';
-import { t, fmt, title, lang } from './core/locale.ts';
+import { t, fmt, title, lang, initLocale } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
 import type { Ctx } from './types/ctx.ts';
 import type { EventHandler, EventName } from './types/events.ts';
@@ -68,6 +68,7 @@ import { install as navHistory } from './reader/navhistory.ts';
 // 装配：存储与宿主能力的 Web 实现（platform/web/）在这里创建、注入 core/（连接不再在模块加载时打开）。须先于下面任何偏好 / 书目的读写。
 const platform = createWebPlatform();
 initStorage(platform.storage);
+initLocale(platform.storage.kv, platform.host.system.languages); // 界面语言：此前只按浏览器语言，这里读设置里固定的语言
 const resolver = installSources({ fsa: createFsaProvider() }); // 数据源与读取：FSA provider 的驱动注入 core（句柄不再被 core 直接调用）
 localize();
 installIcons();
@@ -133,6 +134,7 @@ const assembled: Omit<Ctx, Installed> = {
   shelf,
   source,
   resolver,
+  host: platform.host,
   actions,
   // ---- 书的状态（core/status.ts）
   expired,
@@ -196,8 +198,8 @@ bookEvents(ctx); // 须在其余模块之前：书目事件先到阅读区
 zones(ctx);
 sidePanel(ctx);
 importer(ctx);
-filePick();
-dropImport();
+filePick(platform.host.files);
+dropImport(platform.host.files);
 folderRefresh(ctx);
 bookRemove(ctx);
 virtualBooks(ctx);
@@ -248,8 +250,8 @@ ctx.started = true;
 if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
 // 从旧版 v1（dist/）迁移过来时提示安装新版。
 try {
-  if (sessionStorage.getItem(prefix + 'reset')) {
-    sessionStorage.removeItem(prefix + 'reset');
+  if (platform.storage.session.get(prefix + 'reset')) {
+    platform.storage.session.remove(prefix + 'reset');
     sayKey('resetDone');
   }
 } catch {} // 还原默认设置后的重新载入
