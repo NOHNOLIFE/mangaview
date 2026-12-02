@@ -260,7 +260,7 @@ try {
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 200 }); // 移开（不靠近四边，免得弹出侧栏）
   await wait(() => js(`!node('03 long.wav').querySelector('.mv-mk.hot')`), 'highlight cleared');
 
-  // 书签列表：媒体书签带类型角标和时间点；音频是占位小块；视频书签的缩略图在列表里可见时才截取。
+  // 书签列表：媒体书签带类型胶囊和时间点（没改名的名称条是文件名）；音频是占位小块；视频书签的缩略图在列表里可见时才截取。
   assert.ok(!(await thumbKeys()).includes((await record()).id + ':bm:lazy'), 'Not generated before it is shown');
   await js(`reader.scrollTop=0`);
   await delay(100);
@@ -269,13 +269,13 @@ try {
   await wait(() => js(`!document.querySelector('.bm-panel').hidden`), 'panel');
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.querySelector('.bm-thumb .bm-type')?.textContent??null,!!e.querySelector('.bm-thumb>.bm-ph.audio'),e.querySelector(':scope>.bm-thumb>.bm-row>.bm-name')?.textContent??null])`,
+      `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.querySelector('.t-type')?.textContent??null,!!e.querySelector('.bm-thumb>.bm-ph.audio'),e.querySelector(':scope>.t-nm')?.textContent??null])`,
     ),
     [
-      ['Page 2 · 02 clip · 0:01 · Bookmark1', '0:01', false, 'Bookmark1'],
-      ['Page 3 · 03 long · 0:05 · Bookmark1', '0:05', true, 'Bookmark1'],
-      ['Page 3 · 03 long · 0:12 · Bookmark2', '0:12', true, 'Bookmark2'],
-      ['Page 4 · 04 clip · 0:00 · Bookmark1', '0:00', false, 'Bookmark1'],
+      ['Page 2 · 02 clip · 0:01 · Bookmark1', '0:01', false, '02 clip'],
+      ['Page 3 · 03 long · 0:05 · Bookmark1', '0:05', true, '03 long'],
+      ['Page 3 · 03 long · 0:12 · Bookmark2', '0:12', true, '03 long'],
+      ['Page 4 · 04 clip · 0:00 · Bookmark1', '0:00', false, '04 clip'],
     ],
   );
   await wait(
@@ -296,7 +296,7 @@ try {
   await wait(() => js(`document.getElementById('shelfOverview').open`), 'full-screen bookmarks');
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('#shelfOverview .ov-mark')].map(e=>e.querySelector('.bm-type').textContent)`,
+      `[...document.querySelectorAll('#shelfOverview .ov-mark')].map(e=>e.querySelector('.t-type').textContent)`,
     ),
     ['0:01', '0:05', '0:12', '0:00'],
   );

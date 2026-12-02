@@ -54,8 +54,8 @@ export function install(ctx, S) {
   // ---- 书签缩略图（书签面板、书架书签、全屏书架书签、设置封面共用）：holder 为缩略图容器，img 为其中的 <img>。
   // 图片书签：保存的缩略图，没有时显示空白占位。视频书签：书签时间点的画面，还没有时先显示占位，进入可见范围后排队截取；
   // 音频书签：音频的图（media/art.mjs：书的当前封面，没有时按文件名配色的占位图；封面换了跟着变），不压暗、没有大图标。
-  // 名称和时间点另叠在格子上（tile.mjs）。
-  function paint(holder, img, book, x) {
+  // 名称和时间点另叠在格子上（tile.mjs）。settled(th)：图片书签的缩略图查过之后调用一次（没有为 null），格子据此清掉「加载中」。
+  function paint(holder, img, book, x, settled) {
     const m = x.bm,
       k = key(book, m),
       page = x.i >= 0 ? book.pages[x.i] : null;
@@ -64,10 +64,17 @@ export function install(ctx, S) {
         img.remove();
         holder.classList.add('empty');
       };
-      ctx.getThumb(k).then((th) => {
-        if (th) img.src = th.url;
-        else none();
-      }, none);
+      ctx.getThumb(k).then(
+        (th) => {
+          if (th) img.src = th.url;
+          else none();
+          settled?.(th);
+        },
+        () => {
+          none();
+          settled?.(null);
+        },
+      );
       return;
     }
     const kind = page ? pageKind(page) : 'video',

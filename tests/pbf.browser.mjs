@@ -119,13 +119,13 @@ try {
   await wait(() => js(`!document.querySelector('.bm-panel').hidden`), 'panel');
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.title,e.querySelector('.bm-name')?.textContent??null,!!e.querySelector('.bm-ph.audio')])`,
+      `[...document.querySelectorAll('.bm-panel .bm-item')].map(e=>[e.getAttribute('aria-label'),e.title,e.querySelector(':scope>.t-nm')?.textContent??null,!!e.querySelector('.bm-ph.audio')])`,
     ),
     [
       ['Page 1 · 01 clip · 0:00 · Intro', '', 'Intro', false],
       ['Page 1 · 01 clip · 0:01 · Mid * part', '', 'Mid * part', false],
       ['Page 2 · 02 song · 0:02 · Verse', '', 'Verse', true],
-      ['Page 2 · 02 song · 0:06 · Bookmark1', '', 'Bookmark1', true],
+      ['Page 2 · 02 song · 0:06 · Bookmark1', '', '02 song', true],
     ],
   );
   const ids = (await record()).bookmarks.map((b) => b.id),

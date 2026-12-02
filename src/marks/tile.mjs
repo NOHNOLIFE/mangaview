@@ -1,47 +1,63 @@
 import { isMedia, key } from './list.mjs';
-import { nameStrip, fileStrip } from '../media/art.mjs';
-import { midName } from '../ui/names.mjs';
-import { shownName, stem } from '../core/model.mjs';
+import { typeChip } from '../media/art.mjs';
+import { shownName, stem, pageKind } from '../core/model.mjs';
+import { nameOf as barText } from '../core/tilespec.mjs';
 import { setLabel } from '../ui/dom.mjs';
-// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：缩略图格子（画面、文件名条、书签名与类型角标）、
+import { tileRoot, slot, nameBar, setBad, setLoad, hotTracker } from '../ui/tilekit.mjs';
+// 书签列表项的绘制（书签面板与书架书签栏共用，全屏书架书签、设置封面用其中的格子内容）：图片化列表的格子（规则见 docs/tile-ui.zh-CN.md，样式 ui/tilekit.css、marks/bookmarks.css），
 // 显示比例，以及列表复用格子用的内容签名（tileSig）。列表只为可见范围建格子（ui/vgrid.mjs）。
+// 书签格（根 .bm-item / .ov-mark / .cp-item 同时是 .tile，data-kind="mark"，data-av = image | video | audio）：bk 槽 = 缩略图或媒体占位（.t-bk.bm-thumb）；
+// BR 槽 = 类型胶囊（视频 / 音频图标 + 书签时间点，仅媒体书签）；名称条 = 画面不能自证身份的才有，且只放一个主名（tilespec nameOf：已改名 → 书签名，带书签图标；
+// 未改名的媒体书签 → 文件名；未改名的图片书签没有名称条，默认名「书签N」不显示）；TR 槽 = 悬停按钮（改名 .bm-ren、删除 .bm-del，按钮常驻但图标在第一次悬停 / 聚焦时才画）；
+// 页已不存在的项 = bad（.gone，画面灰化 + 异常标记）；缩略图未到 = load。状态只有 is-hot / is-cur / is-bad / is-load 四个通道，由列表的 hotTracker 与 markGrid 加（本文件只建节点）。
 // 折叠块（三个书签列表共用）：所在页被折叠的书签（hides），连续的一串在列表里合成一项（list.mjs 的 folds；书架书签栏与全屏书架书签可跨书，crossFolds），
 // 占一格，画成 reader/fold.mjs 的 ctx.fold.tile（与缩略图列表里的同一个：一叠小图 + 数量角标；尺寸固定、不随格子放大，bookmarks.css），
-// 外面套一层列表自己的项（foldItem）；点击跳到这一串的第一个书签（正文落在对应的折叠行上）。
+// 外面套一层列表自己的项（foldItem，同样是格子根 data-kind="fold"，hot / cur 环画在这一层）；点击跳到这一串的第一个书签（正文落在对应的折叠行上）。
 export function install(ctx, S) {
   const { main, t, fmt, make, icon } = ctx;
-  // 格子里的内容（书签列表、全屏书架书签、设置封面共用）：画面或媒体占位、媒体的文件名条与书签名 / 类型角标一行。
-  // holder 为格子，img 为其中的 <img>。
-  function face(holder, img, book, x) {
-    S.paint(holder, img, book, x);
-    if (isMedia(x.bm)) fileLine(holder, book, x);
-    named(holder, book, x.bm);
-  }
-  // 视频、音频书签的文字布局与缩略图里的音频相同：最底下是文件名条（art.mjs fileStrip，与缩略图同一段代码与样式：不带扩展名，过长省略中间；
-  // 完整的文件名在读屏说明与文件详情框里），
-  // 其上一行左端是书签名（.bm-name，过长省略末尾），右端是类型角标（图标 + 时间点，位置与样式同缩略图的角标）。
-  // 文件已不存在的书签用书签记下的页名。读屏的文件名与名称在项的 aria-label 里（names.mjs where）。
-  function fileLine(holder, book, x) {
+  // 格子里的内容（书签列表、全屏书架书签、设置封面共用）：tile 为格子根（调用方建好的元素），img 为其中的 <img>，profile 'lite'（书签面板、书架书签栏）| 'full'（全屏书签、设置封面）。
+  // 画面进 bk 槽（.t-bk.bm-thumb），媒体书签再放 BR 的类型胶囊，名称条见 named。
+  function face(tile, img, book, x, profile = 'full') {
     const page = x.i >= 0 ? book.pages[x.i] : null,
-      row = make('span', 'bm-row');
-    fileStrip(ctx, holder, midName(stem(page ? shownName(page) : x.bm.page)));
-    row.setAttribute('aria-hidden', 'true');
-    row.append(make('span', 'bm-name'), S.mediaBadge(book, x));
-    holder.append(row);
+      media = isMedia(x.bm),
+      av = media ? (page && pageKind(page) === 'audio' ? 'audio' : 'video') : 'image',
+      bk = slot(tileRoot(tile, { kind: 'mark', av, profile }), 'bk');
+    bk.classList.add('bm-thumb');
+    bk.append(img);
+    if (!media) {
+      // 缩略图还没到：load（扫光）；到了或没有缩略图时清掉。视频、音频的占位本身就是画面，不扫光。
+      setLoad(tile, true);
+      const done = () => setLoad(tile, false);
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+      S.paint(bk, img, book, x, (th) => th || done());
+    } else {
+      S.paint(bk, img, book, x);
+      slot(tile, 'br').append(typeChip(av, x.bm.t));
+    }
+    named(tile, book, x.bm);
   }
-  // 书签名（读屏已在 aria-label 里）：媒体书签都有名称，在文件名条上方那一行的左端；图片书签只在改过名时显示，是下沿的名称条（nameStrip）。
-  // 改名后原地更新。
-  function named(holder, book, bm) {
-    const row = holder.querySelector(':scope>.bm-row');
-    if (row) row.firstChild.textContent = S.name(book, bm);
-    else nameStrip(ctx, holder, S.name(book, bm));
+  // 名称条（读屏已在 aria-label 里）：只放一个主名（见文件开头）；改名后原地更新。
+  function named(tile, book, bm) {
+    const media = isMedia(bm),
+      page = book.pages.find((p) => p.name === bm.page),
+      spec = barText(
+        {
+          kind: 'mark',
+          av: media ? (page && pageKind(page) === 'audio' ? 'audio' : 'video') : 'image',
+          named: !!bm.named || !!bm.pbfName, // 用户改过的名称，或 .pbf 里的原名；自动编号的默认名不算
+          name: S.name(book, bm),
+          file: stem(page ? shownName(page) : bm.page),
+        },
+        'm',
+      );
+    nameBar(tile, spec);
   }
-  // 一项一格，大小相同：缩略图、铅笔（重命名）与删除按钮。
+  // 一项一格，大小相同：缩略图、改名与删除按钮（TR）。
   // 页已不存在的项（.gone）不能跳转，仍可删除。媒体书签悬停 / 聚焦时显示文件详情框（filecard.mjs，由列表接上），不设 title；图片书签的提示是它的名称。
   function tile(book, x, withBook = false) {
     const gone = x.i < 0,
       item = make('div', 'bm-item' + (gone ? ' gone' : '')),
-      thumb = make('span', 'bm-thumb'),
       img = make('img');
     item.dataset.id = x.bm.id;
     item.setAttribute('aria-label', labelOf(book, x, withBook));
@@ -50,20 +66,19 @@ export function install(ctx, S) {
     if (name && !isMedia(x.bm)) item.title = name;
     img.alt = '';
     img.draggable = false;
-    thumb.append(img);
-    face(thumb, img, book, x);
-    item.append(
-      thumb,
+    face(item, img, book, x, 'lite');
+    if (gone) setBad(item, true, { label: t('bmGone') });
+    slot(item, 'tr').append(
       button('bm-ren', t('bmRename'), () => S.editItem(item)),
-      button('bm-del', t('bmDelete'), () => S.drop(book, x.bm)),
+      button('bm-del t-danger', t('bmDelete'), () => S.drop(book, x.bm)),
     );
     item._bare = true;
     return item;
   }
-  // 铅笔 / 删除按钮：按钮一开始就在（可聚焦、读屏名称齐全），图标等这一格第一次悬停或聚焦时才画（arm）——它们平时不显示，
+  // 改名 / 删除按钮：按钮一开始就在 TR 槽里（可聚焦、读屏名称齐全），图标等这一格第一次悬停或聚焦时才画（arm）——它们平时不显示，
   // 列表滚动时每格少建两个图标（svg use），快速滚动不掉帧。
   function button(cls, label, action) {
-    const b = make('button', 'icon-btn ' + cls);
+    const b = make('button', 't-btn ' + cls);
     setLabel(b, label);
     b.onclick = ctx.safe(action);
     return b;
@@ -71,7 +86,7 @@ export function install(ctx, S) {
   function arm(item) {
     if (!item?._bare) return;
     item._bare = false;
-    for (const b of item.querySelectorAll(':scope>.bm-ren,:scope>.bm-del'))
+    for (const b of item.querySelectorAll(':scope>.t-tr>button'))
       b.append(icon(b.classList.contains('bm-ren') ? 'pencil' : 'close'));
   }
   const labelOf = (book, x, withBook) => {
@@ -80,10 +95,16 @@ export function install(ctx, S) {
   };
   // 格子内容的签名：页序、读屏说明（含位置、名称、书名）、名称变了才重建这一格，否则列表重画时原样保留（已加载的图不闪）。
   const tileSig = (book, x, withBook = false) => JSON.stringify([x.i, labelOf(book, x, withBook), S.name(book, x.bm)]);
-  // 列表（书签面板、书架书签栏）里的格子悬停或聚焦时才画按钮的图标（arm）。box 为列表容器。
+  // 列表（书签面板、书架书签栏）里的格子：hot 经列表根上的委托（ui/tilekit.mjs hotTracker，每个列表一份监听）；悬停或聚焦时才画按钮的图标（arm），
+  // 改名中的格子钉住（不被别的格子抢走 hot，rename.mjs）。box 为列表容器（滚动容器），返回 hotTracker；它也挂在 box.mvHot 上，rename.mjs 据此钉住。
   function arms(box) {
-    box.addEventListener('pointerover', (e) => arm(e.target.closest('.bm-item')));
-    box.addEventListener('focusin', (e) => arm(e.target.closest('.bm-item')));
+    const hot = hotTracker(box, {
+      tile: '.bm-item,.bm-fold',
+      pin: (el) => el.classList.contains('editing'),
+      onHot: (el) => arm(el),
+    });
+    box.mvHot = hot;
+    return hot;
   }
   // 列表里的一项（元素 el 或它里面的元素）→ {item, book, bm, id, gone}：书架书签栏的项在各书的分组（.sm-book）里，书签面板的是当前书；
   // 折叠块自带书（data-book：它第一个书签所在的书，跨书折叠块不属于任何分组）；gone：所在页已不存在；不在项里为 null，书签已不存在时 bm 为空。
@@ -133,7 +154,7 @@ export function install(ctx, S) {
       home = first.book ?? book,
       n = run.length,
       text = foldText(n, foldBooks(book, run)),
-      el = make(cls.startsWith('ov-') ? 'div' : 'button', cls);
+      el = tileRoot(make(cls.startsWith('ov-') ? 'div' : 'button', cls), { kind: 'fold', profile: 'lite' });
     el.dataset.id = first.bm.id;
     el.dataset.book = home.id;
     el.dataset.fold = String(n);

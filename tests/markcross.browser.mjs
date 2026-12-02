@@ -98,11 +98,11 @@ await browserTest(
     await wait(
       () =>
         js(
-          `[...document.querySelectorAll('#shelfmarks .bm-fold.active')].map(e=>e.getAttribute('aria-label')).join()==='${crossD}'`,
+          `[...document.querySelectorAll('#shelfmarks .bm-fold.is-cur')].map(e=>e.getAttribute('aria-label')).join()==='${crossD}'`,
         ),
       'the cross-book fold block is the current mark',
     );
-    assert.equal(await js('document.querySelectorAll("#shelfmarks .active").length'), 1, 'Only one current mark');
+    assert.equal(await js('document.querySelectorAll("#shelfmarks .is-cur").length'), 1, 'Only one current mark');
     // 影音模式：图片被折叠，书架书签栏同样有折叠块（单书里的留在该书的分组里）。
     await js("mvCtx.transport.setMode('media')");
     await wait(

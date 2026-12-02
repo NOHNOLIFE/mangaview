@@ -205,15 +205,15 @@ try {
   await mouse('mouseMoved', p.x, p.y);
   await delay(300);
   assert.deepEqual(await center(), start, 'Hover does not jump');
-  // 离阅读视窗最近的书签（当前标记，书架书签列表共用 .bm-item.active 样式）与悬停的高亮区分开。
+  // 离阅读视窗最近的书签（当前标记，书架书签列表共用 .is-cur 环）与悬停的高亮（.is-hot 环）区分开。
   assert.equal(
-    await js(`[...document.querySelectorAll('.bm-panel .bm-item.active')].map(e=>e.getAttribute('aria-label')).join()`),
+    await js(`[...document.querySelectorAll('.bm-panel .bm-item.is-cur')].map(e=>e.getAttribute('aria-label')).join()`),
     'Page 4',
     'Nearest bookmark is marked',
   );
   assert.notEqual(
-    await js("getComputedStyle(document.querySelector('.bm-item:nth-child(1) .bm-thumb')).boxShadow"),
-    await js("getComputedStyle(document.querySelector('.bm-item:nth-child(3) .bm-thumb')).boxShadow"),
+    await js("getComputedStyle(document.querySelector('.bm-item.is-cur'),'::after').boxShadow"),
+    await js("getComputedStyle(document.querySelector('.bm-item.is-hot'),'::after').boxShadow"),
     'The nearest bookmark looks unlike the hovered one',
   );
   await shot('panel');
@@ -253,7 +253,7 @@ try {
   await menu(300, 400);
   p = await item(1);
   await mouse('mouseMoved', p.x, p.y);
-  await wait(() => js(`getComputedStyle(document.querySelector('.bm-item:nth-child(1) .bm-del')).opacity==='1'`));
+  await wait(() => js(`getComputedStyle(document.querySelector('.bm-item:nth-child(1) .t-tr')).opacity==='1'`));
   const del = await rect('.bm-item:nth-child(1) .bm-del');
   await mouse('mouseMoved', del.x, del.y);
   await mouse('mousePressed', del.x, del.y, 'left');

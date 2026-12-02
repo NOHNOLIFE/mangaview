@@ -31,6 +31,7 @@
   text-align: center;
 }
 .cp-grid {
+  --t-r: 8px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   grid-auto-rows: max-content; /* 书签多、对话框限高时行高不被压缩（格子 overflow:hidden 的最小高度为 0，行被压扁后会互相重叠） */
@@ -43,33 +44,17 @@
 .cp-grid:empty {
   display: none;
 }
+/* 格子（图片化列表，根 .cp-item 同时是 .tile）：槽位、状态环在 ui/tilekit.css；hot = 悬停 / 聚焦，cur = 当前封面所用的书签；画面完整显示（bookmarks.css 的 .bm-thumb）。
+   全局的按钮样式（高度、内边距、悬停底色）在这里还原，状态不改变格子的几何与底色。 */
 .cp-item {
   display: block;
   height: auto;
   padding: 0;
   aspect-ratio: var(--bm-ar, 0.75);
-  overflow: hidden;
   border: 0;
-  border-radius: 8px;
-  background: linear-gradient(160deg, #25272d, #16171b);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.cp-item img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain; /* 与书签列表一致：完整显示 */
-}
-.cp-item:not(:disabled):hover,
-.cp-item:focus-visible {
-  background: linear-gradient(160deg, #25272d, #16171b);
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 6px 16px rgba(0, 0, 0, 0.4);
-  outline: none;
-}
-.cp-item.current {
-  box-shadow: 0 0 0 2px var(--ok);
+.cp-item:not(:disabled):hover {
+  background: var(--t-bk);
 }
 .cp-foot {
   display: flex;

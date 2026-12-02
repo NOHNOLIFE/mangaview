@@ -206,6 +206,7 @@
 /* 全屏书架书签：按书分组，组头下方 10px 起是格子（不窄于 150px、间距 4px，同 auto-fill；瀑布流同样的列宽），组的下边距 10px。
    overview-marks.mjs 按这些数值排布（core/tilegrid.mjs），只为可见范围建分组和格子，都绝对定位。 */
 .ov-marks {
+  --t-r: 4px;
   position: relative;
   padding: 0 4px 16px;
 }
@@ -238,18 +239,29 @@
 .ov-sec.ov-folds > .ov-sec-head {
   display: none;
 }
-/* 书签图：全图显示时完整显示（与书签列表、缩略图一致），填充时等比放大裁剪；音频的封面同样（bookmarks.css 默认完整显示）。 */
-.ov-mark > img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+/* 全屏书签的格子（图片化列表的格子，根 .ov-item.ov-mark / .ov-fold 同时是 .tile，槽位与状态环见 ui/tilekit.css，格子内容见 marks/tile.mjs）：
+   选中项（.sel，鼠标悬停与键盘共用）就是 hot（is-hot 白环），不再缩小、不加描边与投影；最近书签是 cur（is-cur 强调色环）。 */
+.ov-marks .ov-item.sel {
+  z-index: auto;
+  transform: none;
+  box-shadow: none;
 }
-.overview[data-view='fill'] .ov-mark > img {
+/* 书签图：全图显示时完整显示（与书签列表、缩略图一致，bookmarks.css 的 .bm-thumb），填充时等比放大裁剪；音频的封面同样。 */
+.overview[data-view='fill'] .ov-mark .bm-thumb > img {
   object-fit: cover;
 }
-.overview[data-view='fill'] .ov-mark > .bm-ph.mv-art.has-cover {
+.overview[data-view='fill'] .ov-mark .bm-thumb > .bm-ph.mv-art.has-cover {
   background-size: cover;
+}
+/* BL 槽的页码：l 档（t-min-l），悬停 / 选中 / 当前时才出现（淡入淡出，只动 opacity）。 */
+.ov-mark > .t-bl > .t-idx {
+  opacity: 0;
+  transition: opacity var(--t-out) linear;
+}
+.ov-mark.is-hot > .t-bl > .t-idx,
+.ov-mark.is-cur > .t-bl > .t-idx {
+  opacity: 1;
+  transition: opacity var(--t-in) var(--ease);
 }
 .ov-layout,
 .ov-filter,

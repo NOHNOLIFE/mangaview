@@ -1,5 +1,5 @@
 import { list } from './list.mjs';
-import { markGrid, isNear, withFolds, NARROW } from './listview.mjs';
+import { markGrid, isNear, withFolds } from './listview.mjs';
 import { layout, cell } from '../core/tilegrid.mjs';
 import { setLabel } from '../ui/dom.mjs';
 import { addToolButton } from '../reader/toolbar.mjs';
@@ -9,8 +9,8 @@ import { lit, rangePop } from './rangepop.mjs';
 // 最近书签（当前标记）随阅读位置更新（节流与触发见 dock.mjs），打开时与它变化后不在可见范围时列表滚到它居中（用户正在浏览列表时不抢）。
 // 折叠生效时所在页被折叠的书签合成折叠块（占一格，tile.mjs 的 foldItem），随 'fold' 重排，点击跳到这一串的第一个书签。
 // 「标记范围」（内部 id 仍是 section）调用 S.markRange（actions.mjs）。
-const COLS = 4,
-  GAP = 6; // 与 bookmarks.css 的 .bm-grid 一致
+const COLS = 3,
+  GAP = 6; // 与 bookmarks.css 的 .bm-grid 一致（3 列：格子约 106px，落在 M 档，放得下名称条与时长）
 export function install(ctx, S) {
   const { main, t, make, icon } = ctx;
   // 面板：右键呼出，“添加书签”按钮正好在鼠标下；点击缩略图才跳转并关闭，点面板外或 Esc 关闭（位置不变）。
@@ -77,7 +77,7 @@ export function install(ctx, S) {
         ratio: ar,
       }),
     );
-    grid.classList.toggle('bm-narrow', vg.layout.w <= NARROW);
+    lv.tier(vg.layout.w);
     markPanel(now);
   }
   // 面板里的最近书签（只看本书，core/recent.mjs；与书架书签列表的 .active 相同，只高亮最近的那一项）。

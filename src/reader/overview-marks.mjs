@@ -7,6 +7,7 @@ import { crossFolds } from '../marks/list.mjs';
 import { ikey } from '../marks/listview.mjs';
 import { say } from '../ui/dom.mjs';
 import { virtMark, bookName } from '../ui/virtmark.mjs';
+import { slot, chip, setCur, setTier, tileButton } from '../ui/tilekit.mjs';
 // 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
 // 只为可见范围建分组与格子（ui/vgrid.mjs）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.mjs）计算，不对格子取矩形；
 // 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
@@ -14,6 +15,9 @@ import { virtMark, bookName } from '../ui/virtmark.mjs';
 // （list.mjs 的 crossFolds、ctx.marks.foldItem，与普通书签一样占一格），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，
 // 它没有铅笔按钮与文件详情框。一段只在一本书里的留在该书的分组里；跨了书的（含连续多本整本被折叠的书）独立成组、没有书名小标题，
 // 无论多少本只占一格，整本都在其中的书没有自己的分组。虚拟书的分组小标题里，书名前带它的标识（ui/virtmark.mjs）。
+// 格子（图片化列表，规则见 docs/tile-ui.zh-CN.md，full 轮廓）：根 .ov-item.ov-mark 同时是 .tile（格子内容见 marks/tile.mjs 的 face）；选中项（鼠标悬停与键盘共用，.sel）= hot（白环，不缩放）；
+// 打开时的最近书签（ctx.shelfmarks.nearest，与书架书签栏的当前标记相同）= cur（强调色环）；BL 槽 = 书签所在页的页码（l 档、hot / cur 时出现）；TR 槽 = 改名按钮。
+// 档位由列表根（.ov-marks）的 data-tier 决定，每次排布后按格子宽度切一次。
 const MIN = 150,
   GAP = 4,
   SEC = 10, // 与 overview.css 一致：格子的最小宽度与间距；组头与格子之间、组的下边距
@@ -35,6 +39,7 @@ export function install(ctx, { sheet, sheets }) {
     msel = 0,
     mframe = 0,
     mfollow = false,
+    curK = -1, // 打开时的最近书签那一项的序号（折叠块里的最近书签算折叠块；没有为 -1）
     headH = 0,
     prefer = null; // prefer：重建时保留的选中项 {book, id}
   const ratios = new Map(), // 书签图的比例（高 / 宽，瀑布流用）：项的键 → 比例，图加载后记下
@@ -170,11 +175,14 @@ export function install(ctx, { sheet, sheets }) {
         if (e.fold) marks.push({ book: g.book, fold: e.fold, n: num(g.book, e.fold[0]), key: ikey(g.book, e) });
         else marks.push({ book: g.book, x: e, n: num(g.book, e), key: ikey(g.book, e) });
     }
-    const is = (e, book) => e.bm.id === start?.id && (e.book ?? book) === start.book;
-    msel = Math.max(
-      0,
-      marks.findIndex((m) => !!start && (m.fold ? m.fold.some((e) => is(e, m.book)) : is(m.x, m.book))),
-    );
+    // 第一个包含书签 r（{book, id}）的项的序号（折叠块里的书签算折叠块），没有为 -1。
+    const find = (r) => {
+      const is = (e, book) => e.bm.id === r.id && (e.book ?? book) === r.book;
+      return marks.findIndex((m) => (m.fold ? m.fold.some((e) => is(e, m.book)) : is(m.x, m.book)));
+    };
+    msel = Math.max(0, start ? find(start) : -1);
+    const near = sm()?.nearest?.();
+    curK = near ? find(near) : -1;
     shelfSheet.none(!marks.length);
   }
   // 组头的高度（字号决定，各组相同）：打开时量一次。
@@ -212,6 +220,7 @@ export function install(ctx, { sheet, sheets }) {
         },
       ),
     );
+    if (vg.layout) setTier(body, vg.layout.w);
     if (paint) vg.paint();
   }
   const vg = vgrid({
@@ -247,7 +256,13 @@ export function install(ctx, { sheet, sheets }) {
       if (node._on !== on) {
         node._on = on;
         node.classList.toggle('sel', on);
+        node.classList.toggle('is-hot', on); // 选中项就是 hot：鼠标悬停与键盘共用（tilekit 的 hot 通道）
         node.setAttribute('aria-selected', String(on));
+      }
+      const cur = k === curK;
+      if (node._cur !== cur) {
+        node._cur = cur;
+        setCur(node, cur, { aria: 'location' });
       }
     },
     keep: () => [msel],
@@ -275,15 +290,23 @@ export function install(ctx, { sheet, sheets }) {
       ratios.set(m.key, r);
       if (masonry()) markSchedule();
     };
-    node.append(img, make('span', 'ov-n', i >= 0 ? String(i + 1) : ''));
     if (isAudio(m)) {
       node.classList.add('ov-audio');
       artFit(artFrom(m));
     }
-    // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型角标、名称（bookmarks.mjs）。
-    ctx.marks.face(node, img, book, x);
-    // 铅笔按钮：就地重命名（与 F2 相同）。
-    node.append(ctx.iconButton('pencil', t('bmRename'), () => rename(node), 'bm-ren'));
+    // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型胶囊、名称条（marks/tile.mjs 的 face）。
+    ctx.marks.face(node, img, book, x, 'full');
+    // BL：页码（l 档、hot / cur 时出现，bookmarks.css）。
+    if (i >= 0) {
+      const idx = chip(null, String(i + 1), { min: 'l' });
+      idx.classList.add('t-idx');
+      slot(node, 'bl').append(idx);
+    }
+    // TR：改名按钮（就地重命名，与 F2 相同）。
+    const ren = tileButton('pencil', t('bmRename'));
+    ren.classList.add('bm-ren');
+    ren.onclick = ctx.safe(() => rename(node));
+    slot(node, 'tr').append(ren);
     return node;
   }
   function label(node, book, x) {

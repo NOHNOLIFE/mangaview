@@ -1,5 +1,5 @@
 import { cached, crossFolds, key } from './list.mjs';
-import { markGrid, isNear, ikey, NARROW } from './listview.mjs';
+import { markGrid, isNear, ikey, jumped } from './listview.mjs';
 import { layout, cell, groupOf, CELL_MIN, SIDE_MIN } from '../core/tilegrid.mjs';
 import { openDialog, setLabel } from '../ui/dom.mjs';
 import { toggle } from '../panels/settings.mjs';
@@ -189,7 +189,7 @@ export function install(ctx, S) {
         },
       ),
     );
-    dockList.classList.toggle('bm-narrow', vg.layout?.w <= NARROW);
+    if (vg.layout) lv.tier(vg.layout.w);
     markNear(false);
   }
   // 列表显示、改变宽度时重排；变高只补齐可见范围。
@@ -201,6 +201,7 @@ export function install(ctx, S) {
   // 标出当前书的一组，以及最近书签（当前标记，.active；core/recent.mjs：阅读位置之前最近的一项，本书前面没有时是列表里前面某本书的最后一项；
   // 只高亮最近的那一项）。只改样式，不滚动列表；最近书签不在可见范围时也建出它那一格（列表定位、F2 用）。
   function markDock() {
+    jumped(); // 刚跳转（点书签、F / Enter）：最近书签的新格子播一次内光（listview.mjs）
     if (!dock.hidden) markNear(false);
   }
   function markNear(now = true) {
@@ -379,6 +380,8 @@ export function install(ctx, S) {
     thumbKey: key,
     ratio: S.ratio,
     emptyKey,
+    // 最近书签 {book, id}（全屏书架书签的 cur，与书架书签列表的当前标记相同），没有为 null。
+    nearest: () => S.nearest(shelfBooks),
     // 打开时选中最近书签 {book, id}（与书架书签列表的当前标记相同）；没有时选中当前书的第一个书签，当前书也没有为 null。
     start() {
       const book = ctx.current;
