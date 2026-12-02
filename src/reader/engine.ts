@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 自动滚动（总控栏的大按钮）的驱动器：图片、混合、影音三种模式都在这里（ctx.transport.drive），推进用步进机（reader/autoscroll.ts 的 walker，
 // 与 W / S 同一套，规则在 core/engine.ts 的 stride），位置经运动器（ctx.motion）写入；单文件模式下按页推进。
 // - 图片：只匀速向下滚动（ctx.transport.scrollRate，1.0× = 每秒视窗高度的 10%），不停靠、不播放媒体（视频、音频由折叠收起，reader/fold.ts）。
@@ -23,37 +22,47 @@
 //   pageInterval（1.0× = 5 秒，间隔 = 5 秒 ÷ 滚动速率）后换到下一页，跳过视频、音频页；混合模式图片按间隔，媒体页停下播放、播完再换页；
 //   影音模式只经过停靠媒体。手动翻页不打断运行，从新的一页重新计时；暂停后继续从当前页重新计时；
 //   停留时间按动画帧累计，窗口在后台时随之暂停。书末的循环与长条相同。运行中进入或退出单文件模式不停止，下一帧按新的方式接着走。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, Page } from '../types/model.ts';
+import type { PlayMode } from '../types/prefs.ts';
+import type { MediaRun, Walker } from './autoscroll.ts';
 import { scrollSpeed, MAX_DT, pageInterval, pagePlan, pageAfter, nextBook, WAIT } from '../core/engine.ts';
 import { pageKind } from '../core/model.ts';
 import { stop as stopFling } from '../ui/dragscroll.ts';
 import { walker, docks } from './autoscroll.ts';
 import { say } from '../ui/dom.ts';
 
-export function install(ctx) {
-  const M = () => ctx.media.run;
-  let mode = null, // 正在运行的驱动器名，未运行为 null
-    walk = null, // 长条里的步进（autoscroll.ts walker）
+interface SinglePlaying {
+  i: number;
+  page: Page;
+  since: number;
+}
+
+export function install(ctx: Ctx): void {
+  const M = (): MediaRun => ctx.media.run as unknown as MediaRun;
+  let mode: PlayMode | null = null, // 正在运行的驱动器名，未运行为 null
+    walk: Walker | null = null, // 长条里的步进（autoscroll.ts walker）
     frame = 0,
-    prev = null,
-    own = null, // 自己（跨书）切到的书：它的 'select' 不算用户切书
+    prev: number | null = null,
+    own: Book | null = null, // 自己（跨书）切到的书：它的 'select' 不算用户切书
     idle = 0, // 连续几次到了尽头却没有任何进展（回到开头、换书之后马上又到尽头），防止空转
-    lastY = null,
-    flat = null, // 上一帧是否在单文件模式（null：刚开始，下一帧重新判断）
-    cur = null, // 单文件模式下正在停留计时的页序号（null：下一帧把所在的页当作自己换到的页）
+    lastY: number | null = null,
+    flat: boolean | null = null, // 上一帧是否在单文件模式（null：刚开始，下一帧重新判断）
+    cur: number | null = null, // 单文件模式下正在停留计时的页序号（null：下一帧把所在的页当作自己换到的页）
     elapsed = 0, // 在这一页已停留的时间（毫秒）
-    playing = null; // 单文件模式下停下来播放的 {i, page, since}
-  const skip = new Set(); // 单文件模式：已播过的媒体页序号（回到书首、换书时不重播）
+    playing: SinglePlaying | null = null; // 单文件模式下停下来播放的 {i, page, since}
+  const skip = new Set<number>(); // 单文件模式：已播过的媒体页序号（回到书首、换书时不重播）
 
-  const isImage = (pg) => pageKind(pg) === 'image';
+  const isImage = (pg: Page): boolean => pageKind(pg) === 'image';
   // 这本书在当前模式下有没有可看的内容（开始、跨书循环、用户切书）：一律看折叠的 fits。
-  const fits = (book) => !!book?.pages.length && ctx.fold.fits(book);
+  const fits = (book: Book | null | undefined): boolean => !!book?.pages.length && ctx.fold.fits(book);
 
-  function tick(now) {
+  function tick(now: number): void {
     frame = requestAnimationFrame(tick);
     const dt = prev == null ? 0 : now - prev;
     prev = now;
     const book = ctx.current;
-    if (!book) return finish();
+    if (!book || !walk) return finish();
     const single = !!ctx.single.active;
     if (single !== flat) {
       // 进入 / 退出单文件模式（或刚开始）：从所在的位置按新的方式接着走
@@ -73,7 +82,7 @@ export function install(ctx) {
     walk.tick(now);
   }
   // ---- 单文件模式：按页推进。
-  function paged(dt, book) {
+  function paged(dt: number, book: Book): void {
     const i = ctx.single.index();
     if (i < 0) return; // 版面还没排好
     if (playing && i === playing.i) return watchPage(book);
@@ -84,15 +93,15 @@ export function install(ctx) {
   }
   // 停在第 i 页：应播的媒体开始播放，其余从零计时。auto：不是用户翻过来的（开始运行、回到书首、换书、切换显示方式），
   // 此时不经过的页直接换到下一个要经过的页，刚播过的媒体不再重播。
-  function arrive(book, i, auto) {
+  function arrive(book: Book, i: number, auto: boolean): void {
     cur = i;
     elapsed = 0;
     const kind = pagePlan({ n: book.pages.length, ...planOf(book) })[i];
     if (kind === 'play' && !(auto && skip.has(i))) return playPage(book, i);
     if (!kind && auto) advance(book);
   }
-  function advance(book) {
-    const r = pageAfter(pagePlan({ n: book.pages.length, ...planOf(book) }), cur);
+  function advance(book: Book): void {
+    const r = pageAfter(pagePlan({ n: book.pages.length, ...planOf(book) }), cur ?? -1);
     if (r.type === 'end') return ended(book);
     idle = 0;
     ctx.single.go(r.i);
@@ -101,22 +110,23 @@ export function install(ctx) {
     if (r.type === 'play') playPage(book, r.i);
   }
   // 单文件模式每页的处理：停靠媒体停下播放；图片模式不经过视频、音频，影音模式不经过图片。
-  function planOf(book) {
-    const ok = docks(ctx, book, mode),
-      stops = new Set(),
-      away = new Set();
+  function planOf(book: Book): { stops: Set<number>; away: Set<number> } {
+    const ok = docks(ctx, book, mode ?? undefined),
+      stops = new Set<number>(),
+      away = new Set<number>();
     book.pages.forEach((pg, i) => {
       if (ok(i)) stops.add(i);
       else if (mode === 'comic' ? !isImage(pg) : mode === 'media') away.add(i);
     });
     return { stops, away };
   }
-  function playPage(book, i) {
+  function playPage(book: Book, i: number): void {
     playing = { i, page: book.pages[i], since: performance.now() };
     M().play(playing.page, 'scroll', true);
   }
   // 停下播放时：播完或播不了就换到下一页；在这一页被别处暂停即停止运行（与长条相同）。
-  function watchPage(book) {
+  function watchPage(book: Book): void {
+    if (!playing) return;
     const s = M().state(playing.page) ?? 'away';
     if (s === 'playing' || (s === 'wait' && performance.now() - playing.since < WAIT)) return;
     if (s === 'paused') return finish();
@@ -131,7 +141,8 @@ export function install(ctx) {
   }
   // 到了尽头：本书、单文件循环回到书首，跨书循环进入下一本符合的书。回到开头、换书之后马上又到尽头（没有可走的内容）几次即停止，不空转。
   // 跨书时折叠生效而别的书都被整本折叠（只剩自己或一本都没有）：提示 foldNone 并停止，不从头开始、不静默结束。
-  function ended(book) {
+  function ended(book: Book | null): void {
+    if (!book || !walk) return finish();
     const tr = ctx.transport,
       cross = tr.loop === 'books';
     if (++idle > 2 + (cross ? ctx.readingList(book).length : 0)) return finish();
@@ -152,29 +163,31 @@ export function install(ctx) {
     queueMicrotask(() => {
       if (ctx.current !== to || !mode) return;
       if (ctx.single.active) firstPage();
-      else if (mode === 'media') walk.first(true);
+      else if (mode === 'media') walk?.first(true);
       else ctx.motion.to(0, { owner: 'auto', instant: true });
     });
   }
   // 单文件模式：换到本书第一个要经过的页（下一帧从它开始计时或播放）。
-  function firstPage() {
-    const book = ctx.current,
-      r = pageAfter(pagePlan({ n: book.pages.length, ...planOf(book) }), -1);
+  function firstPage(): void {
+    const book = ctx.current;
+    if (!book) return;
+    const r = pageAfter(pagePlan({ n: book.pages.length, ...planOf(book) }), -1);
     cur = null;
     ctx.single.go(r.type === 'end' ? 0 : r.i);
   }
   // 回到书首（循环）：滑过去；影音模式滑到第一个停靠媒体。
-  function restart() {
+  function restart(): void {
     skip.clear();
     stopFling();
     cur = null;
     if (ctx.single.active) return firstPage(); // 单文件模式：直接到第一个要经过的页
+    if (!walk) return;
     walk.reset();
     if (mode === 'media') walk.first();
     else walk.go(0);
   }
 
-  function begin(name) {
+  function begin(name: PlayMode): boolean {
     const book = ctx.current;
     if (!book?.pages.length) return false;
     const was = mode;
@@ -202,12 +215,12 @@ export function install(ctx) {
     });
     if (name !== 'comic' && !ctx.single.active) {
       const page = M().first();
-      if (page) walk.hold(book.pages.indexOf(page));
+      if (page) walk.hold((book.pages as Page[]).indexOf(page));
     }
     frame = requestAnimationFrame(tick);
     return true;
   }
-  function halt() {
+  function halt(): void {
     cancelAnimationFrame(frame);
     frame = 0;
     if (walk?.playing || playing) M().pause();
@@ -216,12 +229,13 @@ export function install(ctx) {
     playing = null;
   }
   // 自己停下（没有可走的内容、媒体被别处暂停等）：报告给总控，总控栏的「自动滚动」随之回到未运行。
-  function finish() {
+  function finish(): void {
     const m = mode;
     halt();
     if (m) ctx.transport.report(m, false);
   }
-  for (const name of ['comic', 'mixed', 'media']) ctx.transport.drive(name, { start: () => begin(name), stop: halt });
+  for (const name of ['comic', 'mixed', 'media'] as const)
+    ctx.transport.drive(name, { start: () => begin(name), stop: halt });
   // 媒体模块用（media/driver.ts）：ended(页) 自动滚动播放的媒体播完或播不了（窗口在后台时没有动画帧，由它接着走）；
   // goto(i) 运行中的上一个 / 下一个媒体：滑到本书第 i 页的媒体并播放，之后照常接着走。
   ctx.engine = {
@@ -231,7 +245,7 @@ export function install(ctx) {
     goto(i) {
       if (!mode) return;
       if (ctx.single.active) ctx.motion.to({ i, f: 0.5 }, { focus: i });
-      else walk.goto(i);
+      else walk?.goto(i);
     },
   };
 
@@ -246,8 +260,8 @@ export function install(ctx) {
     playing = null;
     cur = null;
     skip.clear();
-    walk.halt();
-    walk.reset();
+    walk?.halt();
+    walk?.reset();
     if (!fits(book)) finish();
   });
   // 回到前台：帧间隔从零算起。

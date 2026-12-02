@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 步进机：自动滚动（reader/engine.ts，自动滚动等于替用户按住 S）与 W / S、↑ / ↓（reader/keys.ts）共用同一套推进，规则是 core/engine.ts 的 stride，
 // 位置都经运动器（ctx.motion，reader/motion.ts）写入。差别只在参数：方向、速度（自动滚动按滚动速率，W / S 按 stepSpeed）、是否等媒体播完、
 // 书末的处理（自动滚动交给调用方循环、跨书，W / S 停住）、别人挪动后的短暂停顿（只有自动滚动）。
@@ -12,54 +11,119 @@
 //   滑动中松开也滑完、到位后照常播放。
 // - 别人挪动了位置（用户的滚动、别的跳转）：自动滚动停 QUIET 毫秒再从新位置接着走（不与滚轮的平滑滚动、拖动、惯性叠加）；
 //   正文重排的校正由运动器平移，不算挪动。
+import type { Ctx } from '../types/ctx.ts';
+import type { Book, Page } from '../types/model.ts';
+import type { PlayMode } from '../types/prefs.ts';
+import type { FullMediaStop, PageSpan } from '../core/engine.ts';
 import { avOf } from '../core/model.ts';
 import { travel, stopsOf, stride, chained, parked, leaving, DWELL, WAIT } from '../core/engine.ts';
+
+export type MediaRunState = 'wait' | 'playing' | 'done' | 'failed' | 'away' | 'paused';
+export interface MediaRun {
+  playable(page: Page): boolean;
+  first(): Page | null;
+  play(page: Page, by?: 'scroll' | 'walk', fresh?: boolean): void;
+  busy(): boolean;
+  state(page: Page): MediaRunState;
+  pause(): void;
+}
+export interface ScrollGeometry {
+  book: Book;
+  H: number;
+  lo: number;
+  hi: number;
+  mode: PlayMode;
+  stops: FullMediaStop[];
+}
+export interface WalkerOptions {
+  dir?: number;
+  auto?: boolean;
+  speed: (H: number) => number;
+  ended?: () => void;
+  stopped?: () => void;
+}
+export interface Walker {
+  tick(now: number): void;
+  press(): void;
+  ended(page: Page): void;
+  go(y: number): void;
+  first(instant?: boolean): void;
+  goto(i: number): void;
+  hold(i: number): void;
+  readonly playing: Page | null;
+  readonly arriving: number | null;
+  reset(): void;
+  halt(): void;
+}
+interface ParkedMedia {
+  book: Book;
+  i: number;
+  page: Page;
+  since: number;
+  until: number;
+  play: boolean;
+}
+
+const runOf = (ctx: Ctx): MediaRun => ctx.media.run as unknown as MediaRun;
 
 export const QUIET = 250;
 
 // 第 i 页（媒体）是不是停靠媒体（见文件开头）；mode 为图片模式时没有停靠媒体。fold：看不看折叠（只有当前书有折叠结果）。
-export function docks(ctx, book, mode = ctx.transport.mode, fold = book === ctx.current) {
+export function docks(
+  ctx: Ctx,
+  book: Book,
+  mode: PlayMode = ctx.transport.mode,
+  fold = book === ctx.current,
+): (i: number) => boolean {
   if (mode === 'comic') return () => false;
-  const run = ctx.media.run;
+  const run = runOf(ctx);
   return (i) => run.playable(book.pages[i]) && !(fold && ctx.fold.hidden(i));
 }
 // 这一帧的几何（书坐标的中线）：中线范围 lo..hi 与停靠媒体的停靠点；版面还没排好时为 null。
-export function geometry(ctx, book = ctx.current, mode = ctx.transport.mode) {
+export function geometry(
+  ctx: Ctx,
+  book: Book | null = ctx.current,
+  mode: PlayMode = ctx.transport.mode,
+): ScrollGeometry | null {
   const starts = ctx.view.panes[0].starts,
     H = ctx.main.clientHeight;
   if (!book || !H || starts.length !== book.pages.length + 1) return null;
   const lo = H / 2,
     hi = Math.max(lo, ctx.view.height - H / 2),
     ok = docks(ctx, book, mode),
-    pages = [];
+    pages: PageSpan[] = [];
   for (const i of avOf(book)) if (ok(i)) pages.push({ i, top: starts[i], bottom: starts[i + 1] });
   return { book, H, lo, hi, mode, stops: stopsOf(pages, lo, hi) };
 }
 
 // W / S 上次落到的 {book, i}（书首、书尾几个媒体夹在同一处时分辨停在哪一个；阅读焦点仍在它上面才算，视窗动过即不算，
 // 否则离开后再回到书首、书尾会被当作仍停在它上面而跳过它）与正在滑向的媒体 {book, i, dir}，跨越先后两次按键。
-let landed = null,
-  going = null;
+let landed: { book: Book; i: number } | null = null,
+  going: { book: Book; i: number; dir: number } | null = null;
 
 // 一个步进：dir 方向（1 向下）；auto 为自动滚动（否则 W / S）；speed() 每秒的像素；
 // ended()：自动滚动到了尽头（书末，影音模式没有下一个停靠媒体）；stopped()：自动滚动要停止运行（媒体在视窗里被别处暂停）。
 // 返回 {tick(now)（每帧调用）, ended(页)（媒体播完的事件）, playing（停下来播放的页，没有为 null）, reset()（从当前位置重新开始）, halt()}。
-export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, stopped = () => {} }) {
+export function walker(
+  ctx: Ctx,
+  { dir = 1, auto = false, speed, ended = () => {}, stopped = () => {} }: WalkerOptions,
+): Walker {
   const own = auto ? 'auto' : 'walk', // 运动器的 owner
-    by = auto ? 'scroll' : 'walk', // 播放器的 by
+    by: 'scroll' | 'walk' = auto ? 'scroll' : 'walk', // 播放器的 by
     motion = ctx.motion,
-    run = () => ctx.media.run;
-  let prev = null,
+    run = (): MediaRun => runOf(ctx);
+  let prev: number | null = null,
     quiet = 0,
-    moves = null,
-    leave = null,
-    on = null, // 停在媒体上 {book, i, page, since, until, play}（play：自动滚动在等它播完）
-    arriving = null, // 正在滑向的媒体页序号
+    moves: number | null = null,
+    leave: number | null = null,
+    on: ParkedMedia | null = null, // 停在媒体上 {book, i, page, since, until, play}（play：自动滚动在等它播完）
+    arriving: number | null = null, // 正在滑向的媒体页序号
     eager = false, // W / S 滑动中按下的：到位后不停留
     shifted = false; // W / S 停留中被别人挪过位置
-  const last = (geo) => (landed?.book === geo.book && ctx.media.focus()?.i === landed.i ? landed.i : null);
+  const last = (geo: ScrollGeometry): number | null =>
+    landed?.book === geo.book && ctx.media.focus()?.i === landed.i ? landed.i : null;
   // 落到第 r.i 页的媒体：先落焦再滑到它居中处（运动器；不需要滑时直接到位）。
-  function reach(geo, r, now = performance.now()) {
+  function reach(geo: ScrollGeometry, r: { i: number; to: number }, now = performance.now()): void {
     const book = geo.book,
       g = auto ? null : { book, i: r.i, dir };
     let live = true;
@@ -82,7 +146,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     }
   }
   // 滑到位：开始播放（自动滚动、W / S 在混合、影音模式），W / S 开始停留。
-  function settle(book, i) {
+  function settle(book: Book, i: number): void {
     const now = performance.now();
     arriving = null;
     if (!auto) {
@@ -99,7 +163,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     if (play) run().play(page, by, true); // 新落到的：有折叠规则时从头（带时间范围的从范围的起点）开始
   }
   // 从停着的第 i 页接着走：紧挨的停靠媒体（影音模式：方向上的下一个停靠媒体）就滑过去，否则从这里滚出去（离开它的页之前不吸回）。
-  function depart(geo, i, now) {
+  function depart(geo: ScrollGeometry, i: number, now: number): void {
     on = null;
     leave = i;
     const c = motion.here().y + geo.H / 2,
@@ -107,17 +171,19 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
         geo.mode === 'media'
           ? stride({ mode: 'media', c, dir, stops: geo.stops, leave: i })
           : chained(geo.stops, i, undefined, dir);
-    if (r && r.type !== 'end') return reach(geo, r, now); // chained 给出的是 {type:'play'}
+    if (r && r.type !== 'end' && r.type !== 'scroll') return reach(geo, r, now); // chained 给出的是 {type:'play'}
     if (r?.type === 'end' && auto) ended();
   }
   // 自动滚动停着的媒体：播完、播不了、被滚出视窗就接着走，在视窗里被别处暂停即停止运行，单文件循环重播。
-  function watch(now, book) {
+  function watch(now: number, book: Book): void {
+    if (!on) return;
     const s = run().state(on.page) ?? 'away';
     if (s === 'playing' || (s === 'wait' && now - on.since < WAIT)) return;
     if (s === 'paused') return stopped();
     after(s, now, book);
   }
-  function after(s, now, book) {
+  function after(s: MediaRunState, now: number, book: Book | null): void {
+    if (!on) return;
     if (s === 'done' && ctx.transport.loop === 'file') {
       on.since = now;
       return run().play(on.page, by);
@@ -128,7 +194,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     const geo = geometry(ctx, book);
     if (geo) depart(geo, i, now);
   }
-  function tick(now) {
+  function tick(now: number): void {
     const dt = prev == null ? 0 : now - prev;
     prev = now;
     const book = ctx.current;
@@ -173,7 +239,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     } else if (auto) ended();
   }
   // W / S 按下：滑动中再按（going 还在）当作已经到了正在滑向的媒体；按下时已停在媒体上则不停留、直接接着走。
-  function press() {
+  function press(): void {
     const geo = geometry(ctx);
     if (!geo) return;
     if (going?.book === geo.book && motion.sliding && motion.owner === 'walk') {
@@ -188,8 +254,8 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
                 leave: g.i,
               })
             : chained(geo.stops, g.i, undefined, dir);
-      if (r && r.type !== 'end') return reach(geo, r);
-      if (g.dir === dir) {
+      if (r && r.type !== 'end' && r.type !== 'scroll') return reach(geo, r);
+      if (g.dir === dir && motion.goal != null) {
         // 同方向：接过这次滑动（速度不断开），到位后不停留
         motion.to(motion.goal, {
           focus: g.i,
@@ -225,7 +291,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     // 滑到 y（书坐标的视窗顶部，循环回书首），滑动期间不推进。
     go(y) {
       let live = true;
-      const off = () => {
+      const off = (): void => {
         live = false;
         if (arriving === -1) arriving = null;
       };
@@ -263,6 +329,7 @@ export function walker(ctx, { dir = 1, auto = false, speed, ended = () => {}, st
     // 开始运行时先播这一页（已在视窗中央，阅读焦点）：停在它上面等播完。
     hold(i) {
       const book = ctx.current;
+      if (!book) return;
       on = { book, i, page: book.pages[i], since: performance.now(), until: 0, play: true };
       run().play(on.page, by);
     },

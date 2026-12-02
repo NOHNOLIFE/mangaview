@@ -1,54 +1,159 @@
 // reader/ 在 ctx 上的成员契约（切片）：当前书与切书、正文视图、总控栏 / 运行驱动、折叠、导航、全屏缩略图、缩略图缓存的读写。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 标「待 P3 填充」的成员目前只定了名字与归属（签名用 Todo 占位），由负责该目录的 P3 组按实际实现补全，并把用到的数据形状回写到 ../types/。
-import type { Book, Page, ThumbRecord } from '../types/model.ts';
+import type { Book, Page, ReadingAnchor, ThumbRecord } from '../types/model.ts';
 import type { KeyHandler, Todo } from '../types/runtime.ts';
 import type { LoopMode, PlayMode } from '../types/prefs.ts';
 
 /** select 的选项（reader/session.ts）：auto 表示不是用户的操作（跨书运行、删除后接着读、导航历史恢复）。 */
 export interface SelectOptions {
   auto?: boolean;
-  /** 待 P3 确认：其余字段（位置、是否记入导航历史等）见 reader/session.ts select。 */
-  [k: string]: unknown;
 }
 
-/** 正文视图（reader/view.ts 的 Reader 实例，经 createView 建出）。现状字段按 ctx.view.* 的使用列出，待 P3（reader 组）补全。 */
+/** 页内坐标：第 i 页的纵向比例 f（0..1）。 */
+export interface PagePos {
+  i: number;
+  f: number;
+}
+/** 跳页坐标：单文件模式下可只给页序号 i。 */
+export interface PageTarget {
+  i: number;
+  f?: number;
+}
+/** 一段连续被折叠的页 [start, end)。 */
+export type FoldRun = [start: number, end: number];
+/** 折叠计算结果（reader/fold.ts → reader/view.ts）。 */
+export interface FoldResult {
+  hide: Uint8Array;
+  runs: FoldRun[];
+  sig: string;
+  fits: boolean;
+}
+export type ZoneSide = 'top' | 'end';
+export interface PageNodeElement extends HTMLDivElement {
+  mvBk?: HTMLElement;
+}
+export interface FoldRowElement extends HTMLDivElement {
+  mvEnd?: number;
+  mvW?: number;
+  mvBook?: Book | null;
+}
+export interface EdgeZoneElement extends HTMLDivElement {
+  mvWhich: ZoneSide;
+  mvShown?: boolean;
+  mvStale?: boolean;
+  mvBook?: Book | null;
+  mvK?: number;
+  mvPeek?: boolean;
+}
+export interface ReaderPane {
+  el: HTMLElement;
+  strip: HTMLElement;
+  slots: Map<number, PageNodeElement>;
+  rows: Map<number, FoldRowElement>;
+  starts: number[];
+}
+export interface ViewPosition {
+  i: number;
+  n: number;
+  ratio: number;
+}
+
+/** 正文视图（reader/view.ts 的 Reader 实例，经 createView 建出）。 */
 export interface ViewHooks {
   /** 取页文件（现状 = ctx.source；P2 C2 后改为 ResourceResolver）。 */
-  file?: (book: Book, page: Page) => Promise<File>;
-  /** 媒体 / 图片量到尺寸或时长时回写页记录。 */
-  measured?: Todo;
-  media?: Todo;
-  error?: Todo;
+  file: (book: Book, page: Page) => Promise<File>;
+  /** 图片无法显示时的提示文字（reader/session.ts）。 */
+  invalid: () => string;
+  /** 读取失败（reader/session.ts）。 */
+  error: (e: unknown, page: Page) => void;
+  /** 正文滚动后的进度更新（reader/session.ts）。 */
+  progress: () => void;
+  /** 媒体 / 图片量到尺寸或时长时回写页记录（reader/session.ts）。 */
+  measured: () => void;
+  /** 重新排版完成（reader/session.ts）。 */
+  laid?: () => void;
+  /** 媒体页渲染（media/media.ts 安装）。 */
+  media?: (node: HTMLElement, book: Book, page: Page, kind: 'video' | 'audio', k: number, visible: boolean) => void;
   /** 取帧显示（reader/frames.ts 安装）。 */
-  frame?: Todo;
+  frame?: (slot: HTMLElement, book: Book, page: Page, visible: boolean) => void;
+  /** 缩略图栏页格装饰（marks/pagemarks.ts 安装）。 */
+  page?: (node: HTMLElement, i: number, page: Page) => void;
+  /** 折叠规则（reader/fold.ts 安装）。 */
+  fold?: (book: Book) => FoldResult | null;
+  /** 正文折叠行填充（reader/fold.ts 安装）。 */
+  row?: (row: FoldRowElement, book: Book, a: number, b: number, visible: boolean) => void;
+  /** 缩略图栏折叠块填充（reader/fold.ts 安装）。 */
+  tile?: (slot: FoldRowElement, book: Book, a: number, b: number, visible: boolean) => void;
+  /** 首尾保险区填充（reader/zones.ts 安装）。 */
+  zone?: (el: EdgeZoneElement, book: Book, which: ZoneSide) => void;
 }
 export interface ReaderView {
+  main: HTMLElement;
+  preview: HTMLElement;
+  hooks: ViewHooks;
+  fit: boolean;
   book: Book | null;
   single: boolean;
-  panes: Todo;
-  hooks: ViewHooks;
-  anchor: Todo;
-  base: Todo;
-  height: Todo;
-  top: Todo;
-  max: Todo;
-  jump: Todo;
-  position: Todo;
-  pause: Todo;
-  resume: Todo;
-  onScroll: Todo;
-  folded: Todo;
-  correctedTop: Todo;
-  busy: Todo;
-  sized: Todo;
-  go: Todo;
-  fromPreview: Todo;
+  panes: [ReaderPane, ReaderPane];
+  zones: EdgeZoneElement[];
+  folded: FoldResult | null;
+  base: number;
+  goal: number | null;
+  go: ((pos: PagePos, focus: number | null) => number | null) | null;
+  previousTop: number | undefined;
+  correctedTop: number;
+  top: number;
+  readonly height: number;
+  readonly max: number;
+  readonly pad: number;
+  scrollTo(y: number, smooth?: boolean): void;
+  total(): number;
+  zonesStale(): void;
+  edgeZones(top: number, H: number): void;
+  sized(page: Page, w: number, h: number): void;
+  pause(): void;
+  resume(): void;
+  refold(anchor?: ReadingAnchor | null, fix?: (() => void) | null): boolean;
+  busy(): boolean;
+  show(book: Book | null, anchor?: ReadingAnchor | null): void;
+  anchor(h?: number): ReadingAnchor | null;
+  setSingle(on: boolean): void;
+  layout(anchor?: ReadingAnchor | null, stick?: boolean): void;
+  relayout(): void;
+  position(): ViewPosition | null;
+  onRow(pos: PagePos): PagePos;
+  onRow(pos: PageTarget): PageTarget;
+  jump(pos: PageTarget): void;
+  place(pos: PageTarget): void;
+  fromPreview(y: number): void;
+  follow(): void;
+  schedule(): void;
+  onScroll(fn: () => void): () => void;
+  paint(): void;
 }
 
-/** reader/actions.ts：键盘与按钮共用的命令表（名字即命令名；现状对象，别的目录往里 push 自己的命令）。 */
-export type Actions = Record<string, Todo>;
+/** reader/actions.ts：键盘与按钮共用的命令表（名字即命令名；别的目录也往里添加自己的命令）。 */
+export type ActionFn = () => unknown;
+export interface ActionTable {
+  shelf: () => void;
+  help: () => void;
+  prev: () => Promise<void>;
+  next: () => Promise<void>;
+  sort: () => void;
+  fit: () => void;
+  full: () => Promise<void>;
+  preview: () => void;
+  [name: string]: ActionFn;
+}
+/** 设为封面由 shelf/cover.ts 装上（参数是当前媒体播放器，可省略）。 */
+export type Actions = ActionTable & { setCover?: (player?: unknown) => unknown };
 
+/** 总控驱动器（reader/engine.ts、media/driver.ts）。 */
+export interface TransportDriver {
+  start(): boolean | void;
+  stop(): void;
+}
 /** ctx.transport（reader/transport.ts）：总控状态与驱动器注册。 */
 export interface TransportApi {
   readonly mode: PlayMode;
@@ -62,12 +167,71 @@ export interface TransportApi {
   setPlayRate(x: number): void;
   setSingle(b: boolean): void;
   setLoop(v: LoopMode): void;
-  start: Todo;
-  stop: Todo;
+  start(): boolean;
+  stop(): void;
   toggle(): void;
   /** 登记一个模式的驱动器（reader/engine.ts、media/driver.ts）。 */
-  drive: Todo;
+  drive(mode: PlayMode, driver: TransportDriver): void;
   report(name: string, on: boolean): void;
+}
+
+/** ctx.single（reader/single.ts）：单文件模式。 */
+export interface SingleApi {
+  readonly active: boolean;
+  index(): number;
+  go(i: number): boolean;
+  next(): boolean;
+  prev(): boolean;
+}
+
+/** ctx.fold（reader/fold.ts）：折叠规则与折叠块。 */
+export type FoldTextKey = 'exit' | 'none' | 'others' | 'all';
+export type FoldTileEntry = number | { book: Book; i: number };
+export interface FoldTileOptions {
+  n?: number;
+  caption?: boolean;
+  label?: string;
+}
+export interface FoldTileElement extends HTMLDivElement {
+  release(): void;
+}
+export interface FoldApi {
+  readonly on: boolean;
+  hidden(i: number, book?: Book | null): boolean;
+  fits(book: Book | null | undefined): boolean;
+  next(d: number, book?: Book | null): Book | null;
+  tile(book: Book | null, pages: readonly FoldTileEntry[], opts?: FoldTileOptions): FoldTileElement;
+  text(key: FoldTextKey): string;
+  exit(): void;
+}
+
+/** ctx.motion（reader/motion.ts，reader/nav.ts 安装）：正文运动器。 */
+export type MotionCancelReason = 'user' | 'taken' | 'book' | 'stop';
+export interface MotionToOptions {
+  focus?: number | null;
+  far?: boolean;
+  instant?: boolean;
+  owner?: string;
+  done?: (() => void) | null;
+  cancel?: ((why: MotionCancelReason) => void) | null;
+  now?: number;
+}
+export interface MotionApi {
+  readonly goal: number | null;
+  readonly owner: string | null;
+  readonly sliding: boolean;
+  here(): { y: number; moves: number };
+  calm(owner: string, now?: number): number;
+  cruise(y: number, now?: number, owner?: string): void;
+  to(target: number | PagePos, opts?: MotionToOptions): number | null;
+  stop(owner?: string): void;
+}
+
+/** ctx.nav（reader/navhistory.ts）：导航历史。 */
+export interface NavApi {
+  back(): boolean;
+  forward(): boolean;
+  note(auto?: boolean): void;
 }
 
 export interface ReaderCtx {
@@ -76,7 +240,7 @@ export interface ReaderCtx {
   select(book: Book | null, opts?: SelectOptions): void;
   step(d: number): Promise<void>;
   /** 当前阅读范围里的书（书架筛选 / 页签决定）。 */
-  readingList(): Book[];
+  readingList(book?: Book | null): Book[];
   /** 立即写阅读位置与页尺寸。 */
   flush(): void;
   view: ReaderView;
@@ -92,21 +256,20 @@ export interface ReaderCtx {
   /** 运行驱动（reader/engine.ts）：连续阅读 / 自动滚动。 */
   engine: { ended(page: Page): void; goto(i: number): void };
   /** 单文件模式（reader/single.ts）。 */
-  single: { readonly active: boolean; index: Todo; go: Todo; next(): boolean; prev(): boolean };
+  single: SingleApi;
   /** 总控栏（reader/controlbar.ts）。 */
   controlBar: { show(on?: boolean): void; fileRow: Todo; showing: Todo; pinned(): boolean; pin: Todo };
   /** 媒体功能面板（reader/filebar.ts）。 */
   fileBar: { panel: Todo };
   /** 折叠规则（reader/fold.ts）。 */
-  fold: { readonly on: boolean; hidden(i: number, book?: Book): boolean; fits: Todo; next: Todo; tile: Todo; text: Todo; exit(): void };
+  fold: FoldApi;
   /** 取帧显示（reader/frames.ts）。 */
   frames: { show: Todo; want: Todo; get: Todo; cached: Todo; keep: Todo; quiet: Todo; touches: Todo; src: Todo; BUSY: Todo };
   /** 滚动运动（reader/nav.ts motion）：to(pos, opts)。 */
-  motion: { to: Todo; calm: Todo; goal: Todo };
+  motion: MotionApi;
   /** 导航历史（reader/navhistory.ts）。 */
-  nav: { back(): void; forward(): void; note: Todo };
+  nav: NavApi;
   /** 全屏缩略图 / 全屏书签界面（reader/overview.ts）。 */
   overview: { thumbs: Todo; shelfmarks: Todo };
 }
-// 待 P3（reader 组）填充：ReaderView 的字段签名（现状见 reader/view.ts 的 Reader 与 hooks 约定）、Actions 的具体命令名、
-// SelectOptions、各对象的方法签名（用 Todo 占位的成员）。transport 的 get / set 已按 reader/transport.ts 对齐。
+// 待 P3（reader2 组）填充：controlBar、fileBar、frames、overview、makeThumb 里的 Todo 占位签名。

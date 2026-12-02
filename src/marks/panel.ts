@@ -177,7 +177,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     if (target?.closest('.bm-del,.bm-ren,.bm-edit')) return;
     if (target?.closest('.bm-cover')) {
       close();
-      ctx.safe(ctx.actions.setCover)();
+      ctx.safe(ctx.actions.setCover!)();
       main.focus();
       return;
     }
