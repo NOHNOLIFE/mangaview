@@ -8,9 +8,9 @@
 //   否则阅读焦点所在的页的播放器）：书签快捷键、右键书签面板。
 // - 自动滚动开始时先播哪个、空格作用于哪个（pick：阅读焦点是能播放的视频、音频时是它的播放器，否则为 null）。
 import type { Ctx } from '../types/ctx.ts';
-import type { Page } from '../types/model.ts';
 import type { MediaPlayer, MediaSelectEvent, MediaState, ReadFocus } from './types.ts';
 import { selectAfter, fileTarget, markTarget } from '../core/selection.ts';
+import { pageList } from '../core/model.ts';
 
 export function install(ctx: Ctx, S: MediaState): void {
   const { main } = ctx;
@@ -58,7 +58,7 @@ export function install(ctx: Ctx, S: MediaState): void {
   function target(): ReadFocus | null {
     const tr = S.track,
       own: ReadFocus | null = tr
-        ? { book: tr.book, page: tr.page, i: (tr.book.pages as Page[]).indexOf(tr.page), kind: tr.kind, player: tr }
+        ? { book: tr.book, page: tr.page, i: pageList(tr.book).indexOf(tr.page), kind: tr.kind, player: tr }
         : null;
     return fileTarget(own, own || !ctx.current ? null : S.focusFile());
   }

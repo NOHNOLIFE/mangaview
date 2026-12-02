@@ -9,7 +9,7 @@ import type { Ctx } from '../types/ctx.ts';
 import type { MarkPos, OriginLook } from './types.ts';
 import type { MarksShared, MediaPlayer } from './bookmarks.ts';
 import { extend } from '../core/lang.ts';
-import { isAv, pageKind } from '../core/model.ts';
+import { isAv, pageKind, pageList } from '../core/model.ts';
 import { say } from '../ui/dom.ts';
 
 extend({
@@ -55,7 +55,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
       pos = { f: at?.page === page.name ? at.f : 0.5 };
     }
     if (o.book !== ctx.current) ctx.select(o.book);
-    const i = ctx.current === o.book ? (o.book.pages as Page[]).indexOf(o.page) : -1;
+    const i = ctx.current === o.book ? pageList(o.book).indexOf(o.page) : -1;
     if (i < 0 || !S.starts()) {
       say(t('originGone'));
       return false;

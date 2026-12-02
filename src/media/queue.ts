@@ -53,7 +53,7 @@ import type { Ctx } from '../types/ctx.ts';
 import type { QueueEventKey } from '../types/events.ts';
 import type { PlayScope } from '../types/prefs.ts';
 import type { MediaPlayer, MediaState, QueueEntry, MediaFileRef, QueueTrackInfo } from './types.ts';
-import { pageKind } from '../core/model.ts';
+import { pageKind, pageList } from '../core/model.ts';
 import {
   scopeOf,
   typesOf,
@@ -123,7 +123,7 @@ export function install(ctx: Ctx, S: MediaState): void {
   const slots = new WeakMap<Book, Slot>(); // 书 → {pages, n, at: Map(页名 → 页序号)}
   const index = (pages: Page[]): Slot => ({ pages, n: pages.length, at: new Map(pages.map((p, i) => [p.name, i])) });
   function indexOf(book: Book, name: PageName): number {
-    const pages = book.pages as Page[];
+    const pages = pageList(book);
     let s = slots.get(book);
     if (!s || s.pages !== pages || s.n !== pages.length) slots.set(book, (s = index(pages)));
     let i = s.at.get(name);
@@ -321,7 +321,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     if (away) ctx.select(book);
     if (ctx.current !== book) return;
     const jump = () => {
-      const i = (book.pages as Page[]).indexOf(page),
+      const i = pageList(book).indexOf(page),
         starts = ctx.view.panes[0].starts;
       if (ctx.current !== book || i < 0) return true;
       if (starts.length !== book.pages.length + 1) return false;

@@ -27,7 +27,7 @@ import type { Book, Page } from '../types/model.ts';
 import type { PlayMode } from '../types/prefs.ts';
 import type { MediaRun, Walker } from './autoscroll.ts';
 import { scrollSpeed, MAX_DT, pageInterval, pagePlan, pageAfter, nextBook, WAIT } from '../core/engine.ts';
-import { pageKind } from '../core/model.ts';
+import { pageKind, pageList } from '../core/model.ts';
 import { stop as stopFling } from '../ui/dragscroll.ts';
 import { walker, docks } from './autoscroll.ts';
 import { say } from '../ui/dom.ts';
@@ -215,7 +215,7 @@ export function install(ctx: Ctx): void {
     });
     if (name !== 'comic' && !ctx.single.active) {
       const page = M().first();
-      if (page) walk.hold((book.pages as Page[]).indexOf(page));
+      if (page) walk.hold(pageList(book).indexOf(page));
     }
     frame = requestAnimationFrame(tick);
     return true;

@@ -1,10 +1,11 @@
-import type { Book, Bookmark, EpochMs, MediaBookmark, Page, PageName } from '../types/model.ts';
+import type { Book, Bookmark, EpochMs, MediaBookmark, PageName } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { TextResource } from '../types/provider.ts';
 import { extend } from '../core/lang.ts';
 import { hasPbf } from '../core/sidecars.ts';
 import { withTimeout, idle } from '../core/async.ts';
 import { nameOf, autoName, nextNumber } from './names.ts';
+import { pageList } from '../core/model.ts';
 
 export interface PbfEntry {
   ms: number;
@@ -162,7 +163,7 @@ export function install(ctx: Ctx): void {
     for (const page of book.pages.filter((p) => hasPbf(p) && !(fresh && p.pbf?.size != null))) {
       if (book !== ctx.current) await ctx.disk.turn();
       await idle(2000);
-      if (!ctx.books.has(book.id) || !(book.pages as Page[]).includes(page) || !hasPbf(page) || ctx.expired(book)) continue;
+      if (!ctx.books.has(book.id) || !pageList(book).includes(page) || !hasPbf(page) || ctx.expired(book)) continue;
       let file: TextResource | null, entries: PbfEntry[];
       try {
         file = await ctx.resolver.openText(book, page, { kind: 'pbf' });

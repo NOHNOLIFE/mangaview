@@ -320,7 +320,8 @@ export interface VirtualBook extends BookBase {
 }
 /**
  * 判别：virtual: true → VirtualBook；散图与文件夹书靠 sources 是否为空区分（isLoose = !virtual && !sources.length），TS 无法按数组长度窄化对象，
- * 用 BookGuard 签名的守卫函数（core/sources.ts isLoose、core/virtual.ts isVirtual 实现）。待确认：是否在 2.3.0 加一个冗余的 kind 字段简化窄化（本阶段不加，避免两份真相）。
+ * 用 BookGuard 签名的守卫函数（core/sources.ts isLoose、core/virtual.ts isVirtual 实现）。三种书的 pages / parked 元素类型不同，联合后 indexOf / includes 的参数会收窄成 never：
+ * 不分书种地按 Page[] 取页用 core/model.ts 的 pageList(book)（allPages 含暂存的页）。待确认：是否在 2.3.0 加一个冗余的 kind 字段简化窄化（本阶段不加，避免两份真相）。
  */
 export type Book = FolderBook | LooseBook | VirtualBook;
 export type BookGuard<T extends Book> = (book: Book | null | undefined) => book is T;

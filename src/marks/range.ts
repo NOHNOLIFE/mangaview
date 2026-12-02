@@ -15,6 +15,7 @@ import { extend } from '../core/lang.ts';
 import { rangeItems } from '../core/range.ts';
 import { say, sayKey } from '../ui/dom.ts';
 import { closePops } from './rangepop.ts';
+import { pageList } from '../core/model.ts';
 
 extend({
   rangeFront: [
@@ -61,7 +62,7 @@ export function install(ctx: Ctx): void {
       return false;
     }
     const pos: MarkPos = at.player ? { t: at.t } : { f: at.f },
-      from = front && front.book === book ? (book.pages as Page[]).indexOf(front.page) : -1;
+      from = front && front.book === book ? pageList(book).indexOf(front.page) : -1;
     if (from < 0) {
       const moved = !!front && front.book !== book;
       set({ book, page: book.pages[at.i], ...pos });
@@ -93,12 +94,12 @@ export function install(ctx: Ctx): void {
       if (!front) return;
       const { book, page } = front;
       if (book !== ctx.current) ctx.select(book);
-      const i = ctx.current === book ? (book.pages as Page[]).indexOf(page) : -1;
+      const i = ctx.current === book ? pageList(book).indexOf(page) : -1;
       if (i >= 0 && ctx.marks.starts()) ctx.marks.seat(i, posOf(front));
     },
   };
   ctx.on('marks', (book) => {
-    if (front && front.book === book && !(book.pages as Page[]).includes(front.page)) set(null);
+    if (front && front.book === book && !pageList(book).includes(front.page)) set(null);
   });
   ctx.on('books', () => {
     if (front && !ctx.books.has(front.book.id)) set(null);

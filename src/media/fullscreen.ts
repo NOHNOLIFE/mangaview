@@ -5,10 +5,11 @@
 // 退出时：进入全屏时这个视频正在眼前、期间换过曲目的，正文落到当前曲目所在的页（follow.ts 的 S.leftFull），否则回到进入前的阅读位置。
 // 全屏跟随当前曲目（follow，track.ts 换曲目时调用）：全屏期间当前曲目换了（播完接续、上一个 / 下一个、列表点选），新曲目是视频时
 // 全屏画面换成它（不重新请求页面全屏，退出时仍回到最初进入前的位置），是音频（或没有曲目、播不了）时退出全屏。
-import type { Page, ReadingAnchor } from '../types/model.ts';
+import type { ReadingAnchor } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState } from './types.ts';
 import { extend } from '../core/lang.ts';
+import { pageList } from '../core/model.ts';
 
 extend({
   mvFull: ['Fullscreen', '全屏', '全画面', '전체 화면'],
@@ -45,7 +46,7 @@ export function install(ctx: Ctx, S: MediaState): void {
   // 不在正文里的（别的书里、还没画出来的）临时挂到阅读区里。
   function enter(p: MediaPlayer): void {
     S.full = p;
-    const i = p.book === ctx.current ? (p.book.pages as Page[]).indexOf(p.page) : -1;
+    const i = p.book === ctx.current ? pageList(p.book).indexOf(p.page) : -1;
     if (i >= 0) viewOf().jump({ i, f: 0.5 });
     if (!S.hosted(p)) S.lift(p);
     p.node.classList.add('mv-full');

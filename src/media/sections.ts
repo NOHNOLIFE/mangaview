@@ -5,17 +5,18 @@
 // - 起播、播放位置记忆、单文件循环都在范围内（clipStart：不在范围内从 a 起，player.ts start、position.ts resume）；
 //   播到 b 即算这个媒体播完（clipTick：暂停并照常接续；b 就是文件末尾时由 ended 事件接续），在范围之前的拉回 a。
 // 另：当前曲目所在的页被折叠（'fold'，reader/fold.ts）时，自动滚动、W / S、自动播放开始的媒体暂停并取消。
-import type { Page, Seconds } from '../types/model.ts';
+import type { Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState, MediaTimeRange } from './types.ts';
 import { clipOf, startIn, snap, ownLine, EPS } from '../core/timeline.ts';
+import { pageList } from '../core/model.ts';
 
 export function install(ctx: Ctx, S: MediaState): void {
   // 当前曲目所在的页被折叠：后台播放的（by 'user'）照常播放（与滚出视窗相同，页节点回收时它停放）；
   // 其余（自动滚动、W / S、自动播放开始的）暂停并取消。
   ctx.on('fold', () => {
     const p = S.track;
-    if (!p || p.by === 'user' || p.book !== ctx.current || !ctx.fold.hidden((p.book.pages as Page[]).indexOf(p.page)))
+    if (!p || p.by === 'user' || p.book !== ctx.current || !ctx.fold.hidden(pageList(p.book).indexOf(p.page)))
       return;
     if (p.state === 'ready' && !p.el.paused) p.el.pause();
     p.wantPlay = false;

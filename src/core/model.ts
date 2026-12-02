@@ -1,4 +1,4 @@
-import type { DefaultSort, Ordered, PageKind, PageName, SortMode } from '../types/model.ts';
+import type { BookBase, DefaultSort, Ordered, Page, PageKind, PageName, SortMode } from '../types/model.ts';
 // 本文件的函数只用到页 / 书的几个字段，参数按用到的字段声明（页、书的完整形状见 types/model.ts）。
 /** 页的名称相关字段：name 页名，file 散图 / 虚拟页的原文件名，src 合并作品里所属源的 key。 */
 export interface PageNames {
@@ -12,6 +12,11 @@ export interface PageSize extends PageNames {
   h?: number;
 }
 export type AvKind = 'video' | 'audio';
+/**
+ * 书的可见页，统一按 Page[] 取：文件夹书、散图图集、虚拟书的页表元素类型不同（FolderPage[] | LoosePage[] | VirtualPage[]），
+ * 在这种联合数组上 indexOf / includes 的参数会被收窄成 never；经本函数取就没有这个问题（不复制、不改动页表）。
+ */
+export const pageList = (book: Pick<BookBase, 'pages'>): Page[] => book.pages;
 export const isImage = (name: string): boolean => /\.(avif|bmp|gif|ico|jfif|jpe?g|png|svg|webp|apng)$/i.test(name);
 // 页的类型（图片、视频、音频）只按扩展名判断，导入、刷新都不打开文件。媒体只收浏览器原生能播的格式；
 // 浏览器播不了的常见媒体格式（unplayable）导入时提示、不建记录，刷新时不再提示。

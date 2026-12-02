@@ -60,7 +60,7 @@ export function reconnect(book: Book, group: ReconnectGroup, s: Source | undefin
   // 只重绑定同名条目，不用选错的目录覆盖原来的历史或随机顺序。
   const byName = new Map<PageName, Page>(group.pages.map((p): [PageName, Page] => [p.name, p]));
   const pairs: [Page, Page][] = s
-    ? (allPages(book) as Page[])
+    ? allPages(book)
         .filter((p) => keyOf(p) === s.key)
         .map((p): [Page, Page | undefined] => [p, byName.get(fileOf(p))])
         .filter((x): x is [Page, Page] => !!x[1])

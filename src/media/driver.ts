@@ -18,7 +18,7 @@
 import type { Book, Page, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaHud, MediaPlayer, MediaRunApi, MediaState, PlayOrigin, PressFrom } from './types.ts';
-import { avOf, pageKind } from '../core/model.ts';
+import { avOf, pageKind, pageList } from '../core/model.ts';
 import { turnTo } from '../core/engine.ts';
 import { stepIn } from '../core/sections.ts';
 import { clipOf } from '../core/timeline.ts';
@@ -101,7 +101,7 @@ export function install(ctx: Ctx, S: MediaState): void {
   // ---- 后台播放：单个媒体自己的播放键、点击画面、文件栏的播放键、空格。from：'page' 在阅读区点击，'bar' 文件栏的播放键、空格。
   function press(p: MediaPlayer, from: PressFrom = 'bar'): void {
     if (from === 'page' && p.book === ctx.current && S.hosted(p)) {
-      const i = (p.book.pages as Page[]).indexOf(p.page);
+      const i = pageList(p.book).indexOf(p.page);
       if (i >= 0) S.land(i);
     }
     if (p.state === 'failed') return;
@@ -245,7 +245,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       p = S.current(),
       cur =
         p && p.book === book
-          ? (book.pages as Page[]).indexOf(p.page)
+          ? pageList(book).indexOf(p.page)
           : (S.focusFile()?.i ?? viewOf().position()?.i ?? 0); // 滑动中是正在滑向的那一页
     return stepIn(list, cur, d);
   }

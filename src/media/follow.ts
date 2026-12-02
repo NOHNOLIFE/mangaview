@@ -12,10 +12,9 @@
 // - 文件名按钮（ui/names.ts locateName）经 bind(按钮) 登记提示（「定位」加完整路径），换语言时重画；登记只持弱引用，按钮随宿主回收。
 // 接口：ctx.media.follow = {locate(项?), bind(按钮)}；S.trail(原曲目)：queue.ts 的 playAt 换了曲目之后调用；S.inFront(曲目)、S.leftFull(进入全屏时在眼前的视频)：fullscreen.ts 用。
 import type { Ctx } from '../types/ctx.ts';
-import type { Page } from '../types/model.ts';
 import type { MediaFileRef, MediaState } from './types.ts';
 import { extend } from '../core/lang.ts';
-import { point } from '../core/model.ts';
+import { point, pageList } from '../core/model.ts';
 
 extend({
   locateFile: ['Locate', '定位', '場所へ移動', '위치로 이동'],
@@ -52,7 +51,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     const book = ctx.current,
       view = viewOf();
     if (!book || tr.book !== book) return false;
-    const i = (book.pages as Page[]).indexOf(tr.page);
+    const i = pageList(book).indexOf(tr.page);
     if (i < 0 || ctx.fold.hidden(i)) return false;
     if (ctx.media.focus()?.i === i) return true;
     const starts = view.panes?.[0]?.starts ?? [];

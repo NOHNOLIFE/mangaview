@@ -3,7 +3,7 @@ import type { Ctx } from '../types/ctx.ts';
 import type { Here } from '../core/recent.ts';
 import type { HerePos, MarkHideFn, MarkItem, MarkPos, MarkRef, MediaTargetPos } from './types.ts';
 import type { MarksShared, MediaPlayer } from './bookmarks.ts';
-import { at, point, pageKind, clipEnd } from '../core/model.ts';
+import { at, point, pageKind, clipEnd, pageList } from '../core/model.ts';
 import { recent } from '../core/recent.ts';
 import { isMedia, key, list, cached } from './list.ts';
 import { say, sayKey } from '../ui/dom.ts';
@@ -71,7 +71,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     const book = ctx.current;
     if (!book) return null;
     if (player && player.book === book) {
-      const i = (book.pages as Page[]).indexOf(player.page);
+      const i = pageList(book).indexOf(player.page);
       if (i >= 0)
         return { i, page: player.page.name, t: Math.round((playerApi().time(player) || 0) * 1000) / 1000, player };
     }
@@ -84,7 +84,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     const p = ctx.media.here() as MediaPlayer | null,
       b = ctx.current;
     if (!p || !b || p.book !== b) return null;
-    const i = (b.pages as Page[]).indexOf(p.page);
+    const i = pageList(b).indexOf(p.page);
     return i < 0 ? null : { i, t: playerApi().time(p) || 0 };
   }
   // 书签相对阅读位置的前后：返回比较函数，>0 在后，<0 在前，0 视为就在这里。当前媒体里的书签按播放时间比较，其余按画面位置（媒体页取其中线）。
