@@ -1,4 +1,17 @@
-// @ts-nocheck
+import type { Book, Bookmark, ImageBookmark, MediaBookmark, Page, PageName, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type {
+  FoldRunItem,
+  HerePos,
+  MarkHideFn,
+  MarkItem,
+  MarkPos,
+  MarkRef,
+  MarksApi,
+  OriginLook,
+  PageMarkSummary,
+  TargetPos,
+} from './types.ts';
 import { extend } from '../core/lang.ts';
 import { list, folds, isMedia, key, pageMarks, sig } from './list.ts';
 import { install as names } from './names.ts';
@@ -11,6 +24,107 @@ import { install as origin } from './origin.ts';
 import { install as dock } from './dock.ts';
 import { install as playerMarks } from '../media/marks.ts';
 import { install as pageMarkers } from './pagemarks.ts';
+
+export interface MediaPlayer {
+  book: Book;
+  page: Page;
+  kind: 'video' | 'audio';
+  state: string;
+  el: HTMLMediaElement;
+  marks?: { _sig: string | null };
+}
+export interface ThumbView {
+  url: string;
+  w: number;
+  h: number;
+}
+export interface HotTracker {
+  readonly hot: HTMLElement | null;
+  set(next: HTMLElement | null): void;
+  refresh(): void;
+  destroy(): void;
+}
+export type TileListEl = HTMLElement & { mvHot?: HotTracker };
+export type MarkTileEl = HTMLElement & { _cur?: boolean; _tk?: string; _bare?: boolean };
+export interface TileItemInfo {
+  item: MarkTileEl;
+  book: Book | undefined;
+  bm: Bookmark | undefined;
+  id: string | undefined;
+  gone: boolean;
+}
+export interface LastJump {
+  id: string;
+  top: number;
+  book: Book | null;
+  t: Seconds | null;
+}
+export interface MarksShared {
+  thumbed(keys: string[]): void;
+  where(book: Book, x: MarkItem): string;
+  name(book: Book | null | undefined, bm: Bookmark | null | undefined): string;
+  fresh(book: Book, pageName: PageName): string;
+  fallback(book: Book, bm: Bookmark): string;
+  rename(book: Book, bm: Bookmark, value: string | null | undefined): Promise<boolean>;
+  tile(book: Book, x: MarkItem, withBook?: boolean): MarkTileEl;
+  tileSig(book: Book, x: MarkItem, withBook?: boolean): string;
+  face(tile: HTMLElement, img: HTMLImageElement, book: Book, x: MarkItem, profile?: 'lite' | 'full'): void;
+  named(tile: HTMLElement, book: Book, bm: Bookmark): void;
+  cards(box: TileListEl, opts?: { ready?: () => boolean }): void;
+  itemOf(el: Element | null | undefined): TileItemInfo | null;
+  ratio(): string;
+  hides(book: Book | null | undefined): MarkHideFn | null;
+  foldItem(book: Book, run: readonly FoldRunItem[], cls: string): MarkTileEl;
+  foldSig(book: Book, run: readonly FoldRunItem[]): string;
+  edit(item: HTMLElement, book: Book | null | undefined, bm: Bookmark | null | undefined, after?: () => void): void;
+  editItem(item: HTMLElement): void;
+  editing(box?: Element | null): boolean;
+  later(fn: () => void): void;
+  snap(book: Book, bm: ImageBookmark, page: Page, p: HerePos, vw: number, vh: number): Promise<void>;
+  shoot(book: Book, bm: MediaBookmark, player: MediaPlayer): Promise<void>;
+  dropThumb(k: string): Promise<void>;
+  paint(
+    holder: HTMLElement,
+    img: HTMLImageElement,
+    book: Book,
+    x: MarkItem,
+    settled?: (th: ThumbView | null) => void,
+  ): void;
+  release(el: HTMLElement): void;
+  panel: HTMLDivElement;
+  render(now?: boolean): void;
+  followPanel(): void;
+  close(): void;
+  panelThumbs(keys: Set<string>): void;
+  last: LastJump | null;
+  goTo(book: Book, x: MarkItem): void;
+  add(player?: MediaPlayer): Promise<boolean>;
+  markRange(player?: MediaPlayer): Promise<boolean> | undefined;
+  target(player?: MediaPlayer): TargetPos | null;
+  here(): HerePos | null;
+  seat(i: number, m: MarkPos | Bookmark): number;
+  starts(): number[] | null;
+  drop(book: Book, bm: Bookmark): Promise<void>;
+  changed(book: Book): void;
+  jumpTo(id: string): void;
+  nearest(order?: () => Book[]): MarkRef | null;
+  cancel(): void;
+  originLook(book: Book | null | undefined, page: Page): OriginLook;
+  showOrigin(book: Book | null | undefined, page: Page, player?: MediaPlayer): boolean;
+  dock: HTMLElement;
+  renderDock(): void;
+  markDock(): void;
+  reveal(force?: boolean): void;
+  shelfBooks(): Book[];
+  emptyKey(): string;
+  pinned(): boolean;
+  dockThumbs(keys: Set<string>): void;
+  drawPlayer(p: MediaPlayer): void;
+  drawBar: MarksApi['drawBar'];
+  attachPlayer(player: unknown): void;
+  badge(m: Pick<PageMarkSummary, 'n'>): HTMLSpanElement;
+}
+
 // 书签：book.bookmarks=[{id,page,f,created,name?}]：page 是书签所在页的页名（引用 book.pages[].name，重新排序后仍有效），name 是书签的显示名，
 // created 是创建时间（毫秒时间戳）。缩略图存在 thumbs store 的 `${book.id}:bm:${id}`。
 // 媒体（视频、音频）书签记录时间点而不是页内位置：{id,page,t(秒，毫秒精度),created,name,named?,pbfName?,from?}。
@@ -107,8 +221,8 @@ extend({
   ],
   smWidth: ['Bookmark list width', '书签列表宽度', 'しおり一覧の幅', '책갈피 목록 너비'],
 });
-export function install(ctx) {
-  const S = {}; // 子模块之间共享的函数与状态，各子模块在安装时登记自己的成员（S.last：最近一次跳到的书签，见 actions.ts）
+export function install(ctx: Ctx): void {
+  const S = {} as MarksShared; // 子模块之间共享的函数与状态，各子模块在安装时登记自己的成员（S.last：最近一次跳到的书签，见 actions.ts）
   names(ctx, S);
   tiles(ctx, S);
   rename(ctx, S);
@@ -126,8 +240,8 @@ export function install(ctx) {
   ctx.on('lang', () => {
     if (!S.panel.hidden) S.render();
     S.renderDock();
-    for (const p of ctx.player.list()) {
-      p.marks._sig = null;
+    for (const p of ctx.player.list() as MediaPlayer[]) {
+      if (p.marks) p.marks._sig = null;
       S.drawPlayer(p);
     }
   });
@@ -173,13 +287,13 @@ export function install(ctx) {
     edit: S.edit,
     release: S.release,
     changed: S.changed,
-    markRange: (player) => S.markRange(player),
-    target: (player) => S.target(player),
+    markRange: (player) => S.markRange(player as MediaPlayer | undefined),
+    target: (player) => S.target(player as MediaPlayer | undefined),
     here: () => S.here(),
     seat: (i, pos) => S.seat(i, pos),
     starts: () => !!S.starts(),
     originLook: (book, page) => S.originLook(book, page),
-    showOrigin: (book, page, player) => S.showOrigin(book, page, player),
+    showOrigin: (book, page, player) => S.showOrigin(book, page, player as MediaPlayer | undefined),
     hides: S.hides,
     folds,
     foldItem: S.foldItem,

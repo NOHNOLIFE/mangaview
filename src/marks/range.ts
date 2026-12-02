@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 标记范围：两次触发定出一段范围，随即添加到某本虚拟书（对话框在 addto.ts，范围的规则在 core/range.ts）。
 // ctx.range：
 // - mark(播放器?)：触发一次（各入口经 ctx.marks.markRange 调到这里）：没有前置标记时放下前置标记；在另一本书里已有前置标记时改放到这本书的当前位置并提示；
@@ -8,10 +7,16 @@
 // - clear()：取消前置标记；jump()：跳到前置标记（在别的书里时先切书）。
 // 前置标记变化时派发 ctx.emit('range')（缩略图栏、全屏缩略图、进度条、各入口的图标据此重画）；它所在的页没了（虚拟书编辑）或书删除了即清除。
 // 入口按钮上的亮起与悬停浮层见 rangepop.ts，缩略图栏上的标记在 pagemarks.ts，进度条上的在 media/marks.ts。
+import type { Page, Seconds } from '../types/model.ts';
+import type { Ctx } from '../types/ctx.ts';
+import type { AddToItem, MarkPos, RangeFront } from './types.ts';
+import type { MediaPlayer } from './bookmarks.ts';
 import { extend } from '../core/lang.ts';
 import { rangeItems } from '../core/range.ts';
-import { say, sayKey } from '../ui/dom.ts';
+import { say, sayKey as _sayKey } from '../ui/dom.ts';
 import { closePops } from './rangepop.ts';
+
+const sayKey = _sayKey as (key: string, ms?: number) => void;
 
 extend({
   rangeFront: [
@@ -34,29 +39,31 @@ extend({
   ],
 });
 
-export function install(ctx) {
+export function install(ctx: Ctx): void {
   const { t } = ctx;
-  let front = null; // {book, page, f?, t?}
-  const set = (v) => {
+  const playerApi = (): { duration(p: MediaPlayer): Seconds | null | undefined } =>
+    ctx.player.api as unknown as { duration(p: MediaPlayer): Seconds | null | undefined };
+  let front: RangeFront | null = null; // {book, page, f?, t?}
+  const set = (v: RangeFront | null): void => {
     front = v;
     ctx.emit('range');
     if (!v) closePops();
   };
   // 媒体的时长：有播放器取它读到的，否则是页记录上的。
-  const durOf = (page) => {
-    const p = ctx.player?.list().find((x) => x.page === page);
-    return (p && ctx.player.api.duration(p)) || page.d;
+  const durOf = (page: Page): Seconds | undefined => {
+    const p = (ctx.player?.list() as MediaPlayer[] | undefined)?.find((x) => x.page === page);
+    return (p && playerApi().duration(p)) || page.d;
   };
-  const posOf = (x) => (x.t != null ? { t: x.t } : { f: x.f });
-  async function mark(player) {
+  const posOf = (x: RangeFront): MarkPos => (x.t != null ? { t: x.t } : { f: x.f ?? 0 });
+  async function mark(player?: unknown): Promise<boolean> {
     const book = ctx.current,
       at = ctx.marks.target(player);
     if (!book || !at) {
       sayKey('rangeNone');
       return false;
     }
-    const pos = at.player ? { t: at.t } : { f: at.f },
-      from = front && front.book === book ? book.pages.indexOf(front.page) : -1;
+    const pos: MarkPos = at.player ? { t: at.t } : { f: at.f },
+      from = front && front.book === book ? (book.pages as Page[]).indexOf(front.page) : -1;
     if (from < 0) {
       const moved = !!front && front.book !== book;
       set({ book, page: book.pages[at.i], ...pos });
@@ -65,10 +72,10 @@ export function install(ctx) {
     }
     const items = rangeItems(
       book.pages,
-      { i: from, ...posOf(front) },
+      { i: from, ...posOf(front!) },
       { i: at.i, ...pos },
       { hidden: (i) => ctx.fold.hidden(i), dur: durOf },
-    ).map(({ i, a, b }) => ({ book, page: book.pages[i], ...(a != null && { a }), ...(b != null && { b }) }));
+    ).map(({ i, a, b }): AddToItem => ({ book, page: book.pages[i], ...(a != null && { a }), ...(b != null && { b }) }));
     const done = await ctx.addTo.open(items, { title: ctx.title(book) });
     if (done && front) set(null);
     return !!done;
@@ -83,18 +90,20 @@ export function install(ctx) {
       if (!front) return;
       const { book, page } = front;
       if (book !== ctx.current) ctx.select(book);
-      const i = ctx.current === book ? book.pages.indexOf(page) : -1;
+      const i = ctx.current === book ? (book.pages as Page[]).indexOf(page) : -1;
       if (i >= 0 && ctx.marks.starts()) ctx.marks.seat(i, posOf(front));
     },
   };
   ctx.on('marks', (book) => {
-    if (front && front.book === book && !book.pages.includes(front.page)) set(null);
+    if (front && front.book === book && !(book.pages as Page[]).includes(front.page)) set(null);
   });
   ctx.on('books', () => {
     if (front && !ctx.books.has(front.book.id)) set(null);
   });
   // 入口按钮亮起的是「这本书里有前置标记」：换书时音频卡片上的按钮随之更新（别的入口自己监听 'select'）。
-  const cards = () => ctx.player?.refresh?.();
+  const cards = (): void => ctx.player?.refresh?.();
   ctx.on('range', cards);
-  ctx.on('select', () => front && cards());
+  ctx.on('select', () => {
+    if (front) cards();
+  });
 }
