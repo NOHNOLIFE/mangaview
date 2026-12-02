@@ -5,6 +5,7 @@ import type { Book, Page, ProviderKind } from '../types/model.ts';
 import type {
   FileStat,
   FsDriver,
+  HeadResource,
   ImageOpenOptions,
   ImageResource,
   MediaResource,
@@ -20,12 +21,11 @@ import { source, sourceOf } from './sources.ts';
 import { pbfFile, subFile } from './sidecars.ts';
 import { live } from './live.ts';
 import { origin } from './virtual.ts';
-import { imageResource, mediaResource, statOf, textResource } from './resource.ts';
+import { headResource, imageResource, mediaResource, statOf, textResource } from './resource.ts';
 
-/** core 里造出的 provider：除了契约的 SourceProvider，还带着它的驱动与「取文件」（ResourceResolver.file 的实现）。 */
+/** core 里造出的 provider：除了契约的 SourceProvider，还带着它的驱动（装配时 useFs 注入给省略 io 的模块级函数）。 */
 export interface CoreSourceProvider extends SourceProvider {
   readonly io: FsDriver;
-  file(book: Book, page: Page): Promise<File>;
 }
 export type CoreProviderRegistry = Partial<Record<ProviderKind, CoreSourceProvider>>;
 
@@ -34,7 +34,6 @@ export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSour
   return {
     kind,
     io,
-    file,
     scanDir: (dir, opts) => scan(dir, '', opts?.odd ?? null, io),
     scanEntries: (entries, opts) => handleGroups(entries, opts?.odd ?? null, io),
     scanLoose: (entries, opts) => looseImages(entries, opts?.odd ?? null, io),
@@ -60,6 +59,9 @@ export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSour
     async stat(book, page) {
       return statOf(await file(book, page));
     },
+    async openHead(book, page, bytes) {
+      return headResource(await file(book, page), bytes);
+    },
   };
 }
 
@@ -75,16 +77,13 @@ export function createResolver(providers: CoreProviderRegistry): ResourceResolve
     return o;
   };
   const providerOf = (book: Book, page: Page): CoreSourceProvider => {
-    const kind = sourceOf(book, page)?.locator?.provider ?? ('locator' in page ? page.locator?.provider : undefined) ?? 'fsa';
+    const kind =
+      sourceOf(book, page)?.locator?.provider ?? ('locator' in page ? page.locator?.provider : undefined) ?? 'fsa';
     const p = providers[kind];
     if (!p) throw notFound();
     return p;
   };
   return {
-    async file(book, page): Promise<File> {
-      const o = real(book, page);
-      return live.get(o.page) ?? providerOf(o.book, o.page).file(o.book, o.page);
-    },
     async openMedia(book, page, opts?: OpenOptions): Promise<MediaResource> {
       const o = real(book, page),
         f = live.get(o.page);
@@ -103,6 +102,11 @@ export function createResolver(providers: CoreProviderRegistry): ResourceResolve
       const o = real(book, page),
         f = live.get(o.page);
       return f ? statOf(f) : providerOf(o.book, o.page).stat(o.book, o.page, opts);
+    },
+    async openHead(book, page, bytes, opts?: OpenOptions): Promise<HeadResource> {
+      const o = real(book, page),
+        f = live.get(o.page);
+      return f ? headResource(f, bytes) : providerOf(o.book, o.page).openHead(o.book, o.page, bytes, opts);
     },
   };
 }

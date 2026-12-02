@@ -3,12 +3,11 @@
 // 逐本检查的扫描（sweep / sweepFrames）按时间片、由 sweep.ts 统一调度；媒体文件大小的后台记录在 pairing.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Page, Source } from '../types/model.ts';
-import type { ImageBlobResource } from '../types/provider.ts';
 import type { ShelfState } from './state.ts';
 import { fileOf, nameOrder, pageKind } from '../core/model.ts';
 import { keyOf, dirOf, down } from '../core/sources.ts';
 import { expired } from '../core/status.ts';
-import { digest } from '../core/match.ts';
+import { HEAD_BYTES, digestHead } from '../core/match.ts';
 import { storage } from '../core/store.ts';
 import { defaultKey } from './bookcover.ts';
 import { slicer, queue, onSweep, wake } from './sweep.ts';
@@ -101,12 +100,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
   };
   const needs = (b: Book, visible?: boolean): boolean =>
     !fpFresh(b) || needsFp(b) || (!picFresh(b) && (!!visible || pageKind(picPage(b) ?? { name: '' }) !== 'video'));
-  // 指纹读首个文件（不论类型，含视频、音频）的头部 64KB：取原文件的 blob（ctx.resolver.openImage；Web 下是磁盘支撑的 File，此刻不读内容）。
-  // 契约里只有 openImage 给 blob（media 只给 url）：非 blob 型（远端直接给地址）的 provider 要另提供取头部的入口。
-  async function headOf(b: Book, p: Page): Promise<ImageBlobResource> {
-    const r = await ctx.resolver.openImage(b, p);
-    if (r.kind !== 'blob') throw new DOMException('', 'NotReadableError');
-    return r;
+  // 指纹读首个文件（不论类型，含视频、音频）的头部 64KB（ctx.resolver.openHead：只读开头一段，不读整份）。
+  async function fingerprint(b: Book, p: Page): Promise<{ size: number; hash: string }> {
+    const head = await ctx.resolver.openHead(b, p, HEAD_BYTES);
+    return { size: head.size, hash: await digestHead(await head.bytes(), head.size) };
   }
   // visible：true 卡片可见（视频按「可见」档截帧），'back' 后台补全（「后台」档：轮到时不安静就返回 'busy'，什么也不改），false 不为视频截帧。
   async function ensureCover(b: Book, visible: boolean | 'back' = false): Promise<'busy' | void> {
@@ -114,12 +111,12 @@ export function install(ctx: Ctx, S: ShelfState): void {
     await ctx.disk.turn(); // 多个窗口时只由一个窗口生成，其他窗口等书目同步过来后直接显示
     if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
     const page = coverPage(b);
-    let file: ImageBlobResource | null = null;
+    let fingerprinted = false;
     if (page && !fpFresh(b)) {
-      file = await headOf(b, page);
-      const hash = await digest(file.blob);
+      const { size, hash } = await fingerprint(b, page);
       if (!books.has(b.id)) return;
-      b.fp = { ...b.fp, cover: { name: page.name, size: file.blob.size, hash } };
+      b.fp = { ...b.fp, cover: { name: page.name, size, hash } };
+      fingerprinted = true;
     }
     for (let tries = 0; tries < 3 && !picFresh(b); tries++) {
       const q = picPage(b),
@@ -133,11 +130,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
       if (kind === 'video' && !visible) break;
       const raw: unknown =
         kind === 'image'
-          ? await ctx.makeThumb(q === page && file ? file : await ctx.resolver.openImage(b, q), { width: 320 })
+          ? await ctx.makeThumb(await ctx.resolver.openImage(b, q), { width: 320 })
           : await ctx.frames.get(b, q, { tier: visible === 'back' ? 'back' : 'show' });
       if (!books.has(b.id)) return; // 生成期间这本书已被删除
       if (raw === ctx.frames.BUSY) {
-        if (file) await ctx.persist(b); // 指纹已更新
+        if (fingerprinted) await ctx.persist(b); // 指纹已更新
         return 'busy';
       }
       const th = raw as CoverThumb | null;
@@ -153,8 +150,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
         continue;
       }
       try {
-        const f = await headOf(b, p);
-        s.fp = { name: fileOf(p), size: f.blob.size, hash: await digest(f.blob) };
+        const { size, hash } = await fingerprint(b, p);
+        s.fp = { name: fileOf(p), size, hash };
       } catch {} // 读不到的卷下次再试
     }
     if (books.has(b.id)) await ctx.persist(b);

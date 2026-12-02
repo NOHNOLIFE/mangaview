@@ -3,6 +3,7 @@
 // 图片给尚未读入内存的 blob（读盘一次、正文与缩略图共享的责任在消费者，reader/imagequeue.ts）；旁挂文本给 bytes()（调用方自己限时）。
 import type {
   FileStat,
+  HeadResource,
   ImageBlobResource,
   ImageOpenOptions,
   MediaResource,
@@ -42,6 +43,12 @@ export const imageResource = (file: File, _opts?: ImageOpenOptions): ImageBlobRe
   ...infoOf(file),
   kind: 'blob',
   blob: file,
+});
+/** 文件头部（封面指纹）：size 来自元数据，bytes() 只读开头至多 n 字节（slice，不读整份）。 */
+export const headResource = (file: File, n: number): HeadResource => ({
+  ...infoOf(file),
+  size: file.size,
+  bytes: () => file.slice(0, n).arrayBuffer(),
 });
 /** 旁挂文本（字幕、.pbf）：bytes() 读一次内容。 */
 export const textResource = (file: File): TextResource => ({ ...infoOf(file), bytes: () => file.arrayBuffer() });

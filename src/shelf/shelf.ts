@@ -319,10 +319,11 @@ export function install(ctx: Ctx): void {
     storageInfo: StorageInfo | null = null,
     storageWarned = false;
   async function checkStorage(force = false): Promise<StorageInfo | null> {
-    if (!navigator.storage?.estimate) return null;
     if (!force && storageInfo && Date.now() - storageAt < 6e5) return storageInfo;
     storageAt = Date.now();
-    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    const estimate = await ctx.host.system.quota();
+    if (!estimate) return null;
+    const { usage = 0, quota = 0 } = estimate;
     storageInfo = { usage, quota, p: quota ? usage / quota : 0 };
     const high = storageInfo.p >= 0.85,
       pct = Math.round(storageInfo.p * 100),
@@ -341,8 +342,7 @@ export function install(ctx: Ctx): void {
   setTimeout(
     safe(async () => {
       await checkStorage(true);
-      if (navigator.storage?.persisted && !(await navigator.storage.persisted()))
-        await navigator.storage.persist().catch(() => {});
+      await ctx.host.system.persistStorage();
     }),
     8000,
   );

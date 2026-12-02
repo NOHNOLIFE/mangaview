@@ -180,9 +180,15 @@ test('ResourceResolver：按源的 locator 分派；读盘一次、正文与缩�
   assert.equal((await resolver.openText(media, media.pages[0], { kind: 'pbf' })).name, 'ep1.pbf');
   assert.equal(await resolver.openText(media, media.pages[1], { kind: 'pbf' }), null);
   await assert.rejects(resolver.openText(media, media.pages[0], { kind: 'sub', file: 'nope.srt' }), { name: 'NotFoundError' });
+  // 文件头部：只读开头一段（slice 一次，不读整份），size 来自元数据
+  stats.reads = 0;
+  const head = await resolver.openHead(book, book.pages[0], 2);
+  assert.deepEqual([head.name, head.size, stats.reads], ['001.jpg', 4, 0]);
+  assert.equal(new TextDecoder().decode(await head.bytes()), 'JP');
+  assert.equal(stats.reads, 1);
   // 没有登记这种数据源：找不到
-  await assert.rejects(createResolver({}).file(book, book.pages[0]), { name: 'NotFoundError' });
-  // 过渡包装 source(book, page, io) 与 resolver.file 同一条路
+  await assert.rejects(createResolver({}).stat(book, book.pages[0]), { name: 'NotFoundError' });
+  // 底层的 source(book, page, io) 与 resolver 同一条路
   assert.equal((await source(book, book.pages[0], io)).name, '001.jpg');
 });
 
@@ -193,12 +199,12 @@ test('会话内的 File 与虚拟页：不经 provider，虚拟页转到原书�
   const books = new Map([['A', orig]]);
   bind((id) => books.get(id));
   const v = { id: 'V', virtual: true, title: 'V', sources: [], pages: [{ name: 'v1', file: '1.png', ref: { book: 'A', page: '1.png' } }] };
-  const f = await resolver.file(orig, orig.pages[0]);
+  const f = await resolver.openImage(orig, orig.pages[0]);
   assert.equal(f.name, '1.png');
-  assert.equal(await resolver.file(v, v.pages[0]), f, '虚拟页取到原页的同一个 File');
+  assert.equal((await resolver.openImage(v, v.pages[0])).blob, f.blob, '虚拟页取到原页的同一个 File');
   assert.deepEqual(await resolver.stat(v, v.pages[0]), { size: 3, lastModified: 5 });
   assert.equal((await resolver.openMedia(v, v.pages[0])).stamp, '5:3');
-  await assert.rejects(resolver.file(v, { name: 'v2', file: 'x.png', ref: { book: 'none', page: 'x.png' } }), { name: 'NotFoundError' });
+  await assert.rejects(resolver.stat(v, { name: 'v2', file: 'x.png', ref: { book: 'none', page: 'x.png' } }), { name: 'NotFoundError' });
 });
 
 test('散图图集：同一个引用只留一份（只比较引用，不读内容）', async () => {
@@ -227,11 +233,11 @@ test('卡住的句柄不重复等待；文件夹里的页按文件夹记卡住�
     const resolver = createResolver({ [KIND]: provider });
     const [g] = await Array.fromAsync(provider.scanDir(root));
     const book = bookOf(root, g.pages);
-    await assert.rejects(resolver.file(book, book.pages[0]), { name: 'TimeoutError' });
+    await assert.rejects(resolver.stat(book, book.pages[0]), { name: 'TimeoutError' });
     assert.equal(stats.getFile, 1);
     assert.equal(provider.isStuck(root), true, '文件夹记为卡住');
     const before = { ...stats };
-    await assert.rejects(resolver.file(book, book.pages[1]), { name: 'TimeoutError' });
+    await assert.rejects(resolver.stat(book, book.pages[1]), { name: 'TimeoutError' });
     await assert.rejects(resolver.stat(book, book.pages[0]), { name: 'TimeoutError' });
     assert.deepEqual(stats, before, '同一文件夹的其他页与同一页再读都直接按超时处理，不再打开');
     assert.equal(await provider.listDir(root, false), 'gone', '刷新时卡住的文件夹按找不到处理');

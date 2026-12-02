@@ -1,6 +1,7 @@
 // 恢复确认对话框（#restore）：列出「旧记录 → 新文件夹」的配对（名称、封面、页数、路径与匹配理由），可勾选后恢复。流程与决定见 restore.ts。
 // openRestore({title, hint, go, rows, checks, onGo})：rows 是 pairing.ts 的配对；checks 时每行带勾选框（默认勾上封面摘要一致的），onGo(选中的配对) 在点「恢复」后调用。
 // 候选文件夹封面的对象地址在对话框关闭后释放。
+import type { Ctx } from '../types/ctx.ts';
 import type { RestoreRow } from './restoreplan.ts';
 import { allPages, keyOf } from '../core/sources.ts';
 import { extend } from '../core/lang.ts';
@@ -8,7 +9,7 @@ import { t, title as bookTitle } from '../core/locale.ts';
 import { $ as byId, make, safe } from '../ui/dom.ts';
 import { onClosed, modal } from '../ui/dialog.ts';
 import { getThumb, makeThumb } from '../reader/thumbs.ts';
-import { coverFile } from './pairing.ts';
+import { candCover } from './pairing.ts';
 import { defaultKey } from './bookcover.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
@@ -69,14 +70,10 @@ function side(
   s.append(mini, txt);
   return s;
 }
-export function openRestore<R extends RestoreRow>({
-  title,
-  hint,
-  go,
-  rows,
-  checks = false,
-  onGo,
-}: OpenRestoreOptions<R>): void {
+export function openRestore<R extends RestoreRow>(
+  ctx: Pick<Ctx, 'resolver'>,
+  { title, hint, go, rows, checks = false, onGo }: OpenRestoreOptions<R>,
+): void {
   const dlg = $<HTMLDialogElement>('restore');
   if (!wired) {
     wired = true;
@@ -113,7 +110,7 @@ export function openRestore<R extends RestoreRow>({
           p.cand.title,
           [pages(p.cand.names.length), p.cand.path].filter(Boolean).join(' · '),
           async () => {
-            const th = await makeThumb(await coverFile(p.cand.cover ?? p.cand), { width: 120 });
+            const th = await makeThumb(await candCover(ctx.resolver, p.cand.cover ?? p.cand), { width: 120 });
             const u = URL.createObjectURL(th.blob);
             urls.push(u);
             return u;

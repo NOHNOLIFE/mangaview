@@ -3,12 +3,13 @@
 // 不含界面，流程与对话框见 restore.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, Page, Source } from '../types/model.ts';
-import type { ScanGroup } from '../types/provider.ts';
+import type { ImageResource, ResourceResolver, ScanGroup } from '../types/provider.ts';
 import type { Grade, GradeBook, GradeCand } from '../core/match.ts';
 import { fileOf, isAvPage } from '../core/model.ts';
 import { scan } from '../core/scan.ts';
 import { fileIn } from '../core/handles.ts';
-import { allPages, keyOf, isLoose, down, source } from '../core/sources.ts';
+import { newBook, folderSource } from '../core/normalize.ts';
+import { allPages, keyOf, isLoose, down, makePage } from '../core/sources.ts';
 import { norm, coverName, grade, assign, overlap, digest, isMedia as mediaName } from '../core/match.ts';
 import { idle } from '../core/async.ts';
 import { books, persist } from '../core/books.ts';
@@ -47,8 +48,16 @@ export async function candidates(dir: DirRef, progress?: (n: number) => void): P
   }
   return out;
 }
-export const coverFile = (c: { dir?: DirRef; names: readonly string[] }): Promise<File> =>
+const coverFile = (c: { dir?: DirRef; names: readonly string[] }): Promise<File> =>
   fileIn(c.dir as DirRef, coverName(c.names)!);
+// 候选文件夹（还不是书）的封面图片：造一本只含这个文件夹一个源的临时书（不入库），好经 resolver 读取（resolver 只看源的 dir 与页名）。
+export function candCover(
+  resolver: ResourceResolver,
+  c: { dir?: DirRef; names: readonly string[] },
+): Promise<ImageResource> {
+  const page = makePage('', coverName(c.names)!);
+  return resolver.openImage(newBook({ title: '', sources: [folderSource(c)], pages: [page] }), page);
+}
 export async function candHash(c: Candidate): Promise<string | null> {
   if (c.hash === undefined)
     try {
@@ -127,7 +136,13 @@ export async function pairs(slots: readonly RestoreSlot[], cands: readonly Candi
     const t = x.t,
       named = byName.get(norm(t.title)) || [],
       fp = t.fp?.cover,
-      pair = (c: Candidate, g: Grade): MatchPair => ({ book: x.book, source: x.source, merged: x.merged, cand: c, ...g }),
+      pair = (c: Candidate, g: Grade): MatchPair => ({
+        book: x.book,
+        source: x.source,
+        merged: x.merged,
+        cand: c,
+        ...g,
+      }),
       media = sized(t),
       seen = new Set<Candidate>(named);
     for (const c of named) {
@@ -184,7 +199,7 @@ export async function autoMatch(group: ScanGroup): Promise<MatchPair[]> {
 }
 // ---- 媒体文件的大小：含媒体的书记下各媒体文件的精确大小（page.size，只读文件元数据，不读内容），恢复时按「文件名 + 大小」比较。
 // 后台空闲时逐个读取，不阻塞导入；读不到的本次会话不再重试。
-export function installSizes(ctx: Pick<Ctx, 'disk' | 'on'>): void {
+export function installSizes(ctx: Pick<Ctx, 'disk' | 'on' | 'resolver'>): void {
   const tried = new WeakSet<Page>(),
     hasMedia = (b: Book): boolean => {
       const k = kindsOf(b); // 按页表缓存：纯图片书不必逐页判断
@@ -216,7 +231,7 @@ export function installSizes(ctx: Pick<Ctx, 'disk' | 'on'>): void {
             if (!books.has(b.id)) return;
             tried.add(p);
             try {
-              p.size = (await source(b, p)).size;
+              p.size = (await ctx.resolver.stat(b, p)).size;
               n++;
             } catch (e) {
               const name = (e as { name?: string } | null)?.name;

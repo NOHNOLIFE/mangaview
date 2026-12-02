@@ -152,7 +152,7 @@ function relocalize(): void {
 function setLang(value: unknown): void {
   const code = (value || null) as Lang | null;
   put('lang', code);
-  setLangValue(code || detect(navigator.languages || [navigator.language]));
+  setLangValue(code || detect(ctx.host.system.languages()));
   relocalize();
 }
 // 没有内容的虚拟书：阅读区显示空状态与「标记范围」的用法提示（updateProgress 按当前书显示 / 隐藏）。
@@ -173,7 +173,7 @@ export function install(c: Ctx): void {
   ctx = c;
   virtualEmpty();
   prefs.sync('lang', (code) => {
-    setLangValue(code || detect(navigator.languages || [navigator.language]));
+    setLangValue(code || detect(ctx.host.system.languages()));
     relocalize();
   });
   ctx.settings.push({
@@ -190,7 +190,7 @@ export function install(c: Ctx): void {
   });
   window.addEventListener('languagechange', () => {
     if (langPref()) return;
-    setLangValue(detect(navigator.languages));
+    setLangValue(detect(ctx.host.system.languages()));
     relocalize();
   });
 }

@@ -24,7 +24,7 @@ export interface CoreCtx {
   books: Map<BookId, Book>;
   /** 保存一本书（现状 save([book])；P2 C1：经 BookRepository.update 的逐字段合并）。 */
   persist(book: Book): Promise<void>;
-  /** 读取的统一入口（P2 C2 补全）：openMedia / openImage / openText / stat（reader / media / marks / shelf 的封面已迁完；ctx.source 已删），file 即 core/sources.ts 的 source（shelf/pairing 还直接用 source）。装配见 core/provider.ts installSources。 */
+  /** 读取的统一入口（P2 C2 补全）：openMedia / openImage / openText / stat / openHead（reader / media / marks / shelf 都经它取文件）。装配见 core/provider.ts installSources。 */
   resolver: ResourceResolver;
   /** 宿主能力（文件选择与保存、窗口、系统、更新）：app.ts 装配时注入的 PlatformHost（Web 实现见 platform/web/webHost.ts）。 */
   host: PlatformHost;

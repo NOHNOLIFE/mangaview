@@ -110,7 +110,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     draw();
     emit('books');
     if (!maybe.length) return summary(done, 0, stillExpired(slots));
-    openRestore({
+    openRestore(ctx, {
       title: t('reviewTitle'),
       hint: t('reviewHint'),
       go: t('restoreSelected'),
@@ -187,7 +187,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     }
     if (plan.kind === 'force')
       // 没有完全匹配时都要确认：可能匹配的直接确认，都不匹配时强制恢复到所选文件夹本身（或唯一的子文件夹）。
-      return openRestore({
+      return openRestore(ctx, {
         title: t('restoreTitle'),
         hint: t('forceHint'),
         go: t(plan.best.level ? 'restore' : 'forceRestore'),
@@ -200,7 +200,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     // 合并作品：逐卷匹配；完全匹配的直接接回，可能匹配的勾选确认。一卷都对不上时：整本过期才可以按所选文件夹重建（相对路径相同的卷保留书签和进度）；
     // 只缺一卷时可以把所选文件夹强制接到这一卷，其他卷不动；缺多卷时不猜，提示没有匹配。
     if (plan.kind === 'forceMerged')
-      return openRestore({
+      return openRestore(ctx, {
         title: t('restoreTitle'),
         hint: t('forceMergedHint'),
         go: t('forceRestore'),
@@ -211,7 +211,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
         },
       });
     if (plan.kind === 'forceVolume')
-      return openRestore({
+      return openRestore(ctx, {
         title: t('restoreTitle'),
         hint: t('forceVolumeHint'),
         go: t('forceVolume'),
@@ -225,7 +225,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     await extra();
     draw();
     if (!plan.maybe.length) return summary(1, 0, 0);
-    openRestore({
+    openRestore(ctx, {
       title: t('reviewTitle'),
       hint: t('reviewHint'),
       go: t('restoreSelected'),

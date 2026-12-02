@@ -173,7 +173,7 @@ export function install(ctx: Ctx): void {
       const stamp = f.stamp;
       let hit = cache.get(key);
       if (hit?.stamp !== stamp) {
-        const text = decodeSubs(await withTimeout(f.bytes(), READ), ctx.lang, navigator.languages ?? []);
+        const text = decodeSubs(await withTimeout(f.bytes(), READ), ctx.lang, ctx.host.system.languages());
         hit = { stamp, cues: parseSubs(text, file) };
       }
       cache.delete(key);

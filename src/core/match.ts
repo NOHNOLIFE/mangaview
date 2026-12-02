@@ -2,12 +2,19 @@
 // 所以以“文件夹名 + 封面（首张图）内容摘要”为主要依据，文件名重合度只在缺少封面摘要时辅助判断。
 import type { BookFingerprint } from '../types/model.ts';
 import { natural, kindOf } from './model.ts';
-export const norm = (s: string | null | undefined): string => (s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+export const norm = (s: string | null | undefined): string =>
+  (s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 // 封面固定取文件名自然顺序的第一张，与当前排序（包括乱序）无关，保证换机后仍能对上。
 // 封面摘要：首张图前 64KB 的 SHA-256 加文件大小，只读一小段，不读整张大图。
+/** 指纹读文件开头的字节数。 */
+export const HEAD_BYTES = 65536;
+/** 头部的 SHA-256（前 12 字节）+ 文件大小：head 为文件开头至多 HEAD_BYTES 字节，size 为整份文件的大小。 */
+export async function digestHead(head: ArrayBuffer, size: number): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', head);
+  return [...new Uint8Array(buf).slice(0, 12)].map((x) => x.toString(16).padStart(2, '0')).join('') + ':' + size;
+}
 export async function digest(file: Blob): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', await file.slice(0, 65536).arrayBuffer());
-  return [...new Uint8Array(buf).slice(0, 12)].map((x) => x.toString(16).padStart(2, '0')).join('') + ':' + file.size;
+  return digestHead(await file.slice(0, HEAD_BYTES).arrayBuffer(), file.size);
 }
 export const coverName = (names: readonly string[]): string | null =>
   names.reduce<string | null>((a, b) => (a == null || natural(b, a) < 0 ? b : a), null);
@@ -27,7 +34,10 @@ export interface SizedPage {
   name: string;
   size?: number;
 }
-export function mediaOverlap(pages: readonly SizedPage[] | null | undefined, sizes: ReadonlyMap<string, number> | null | undefined): number | null {
+export function mediaOverlap(
+  pages: readonly SizedPage[] | null | undefined,
+  sizes: ReadonlyMap<string, number> | null | undefined,
+): number | null {
   if (!sizes?.size) return null;
   const mine = (pages || []).filter((p) => Number.isFinite(p?.size) && isMedia(p.name));
   if (!mine.length) return null;
@@ -69,7 +79,8 @@ export function grade(book: GradeBook, cand: GradeCand): Grade {
         )
       : 0;
   const media = mediaOverlap(book.pages, cand.sizes);
-  const level = same && (cover || (files >= 0.9 && (media ?? 1) >= 0.9)) ? 2 : cover || same || (media ?? 0) >= 0.6 ? 1 : 0;
+  const level =
+    same && (cover || (files >= 0.9 && (media ?? 1) >= 0.9)) ? 2 : cover || same || (media ?? 0) >= 0.6 ? 1 : 0;
   return {
     level,
     same,

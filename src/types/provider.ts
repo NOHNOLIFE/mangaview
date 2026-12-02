@@ -1,7 +1,7 @@
 // 数据源与资源读取的契约：SourceProvider（扫描、列目录、探测、读取）与 ResourceResolver（页 → 媒体 / 图片 / 文本资源）。只放类型，零运行时代码。
 // 现状：core/sources.ts 的 source(book, page): Promise<File> 是唯一的取文件入口（原经 ctx.source 与 view.hooks.file 分发，均已迁到 ctx.resolver）；扫描在 core/scan.ts，
 // 句柄限时与失效探测在 core/handles.ts，字幕与 .pbf 在 core/sidecars.ts，会话内的 File 在 core/live.ts。目标：这些收进 platform/web/ 的 FsaProvider（P2 C2），
-// core 与上层只依赖本文件的接口。迁移期间保留 ResourceResolver.file（= 现有 source）作过渡包装，P3 各组迁完后删除。
+// core 与上层只依赖本文件的接口（原过渡包装 ResourceResolver.file 已随调用方迁完而删除）。
 //
 // ===== 必须保住的现有行为（实现与评审的检查清单）=====
 // 1. 读盘一次、正文与缩略图共享（reader/imagequeue.ts）：
@@ -77,6 +77,14 @@ export type ImageVariant = 'full' | 'thumb';
 export interface TextResource extends ResourceInfo {
   bytes(): Promise<ArrayBuffer>;
 }
+/**
+ * （补全）文件头部（封面指纹 core/match.ts digest 用，首个文件不论类型）：size 不读内容即可得到；bytes() 只读开头至多 openHead 的 bytes 字节
+ * （Web：file.slice(0, n).arrayBuffer()，不读整份；远端 provider 用 Range 请求）。
+ */
+export interface HeadResource extends ResourceInfo {
+  readonly size: number;
+  bytes(): Promise<ArrayBuffer>;
+}
 /** 页上配对的旁挂文件：.pbf（PotPlayer 书签）或某个字幕文件名（page.subs[].file / subsOf(page)）。 */
 export type SidecarRef = { kind: 'pbf' } | { kind: 'sub'; file: string };
 export interface FileStat {
@@ -98,6 +106,7 @@ export interface ImageOpenOptions extends OpenOptions {
  * - openImage：图片页 → ImageResource。
  * - openText：旁挂文件 → TextResource；.pbf 没有配对时为 null（现状 pbfFile 返回 null），配上了却读不到则抛错；字幕读不到抛 NotFoundError。
  * - stat：只取 size / lastModified（读取缺失的修改时间、恢复时核对大小）；不读内容。
+ * - openHead：只读文件开头的至多 bytes 字节（封面指纹，不论文件类型：图片、视频、音频都可以），不读整份。
  * 抛错见 SourceErrorName。
  */
 export interface ResourceReader {
@@ -105,21 +114,17 @@ export interface ResourceReader {
   openImage(book: Book, page: Page, opts?: ImageOpenOptions): Promise<ImageResource>;
   openText(book: Book, page: Page, sidecar: SidecarRef, opts?: OpenOptions): Promise<TextResource | null>;
   stat(book: Book, page: Page, opts?: OpenOptions): Promise<FileStat>;
+  /** （补全）文件头部：见 HeadResource。 */
+  openHead(book: Book, page: Page, bytes: number, opts?: OpenOptions): Promise<HeadResource>;
 }
 
 /**
- * 上层唯一的读取入口（core/sources.ts 的 source 的继任者，P2 C2）：
+ * 上层唯一的读取入口（取代原 core/sources.ts 的 source 与 ResourceResolver.file，P2 C2）：
  * 1. 虚拟页（page.ref）转到原书的原页（core/virtual.ts origin；原页找不到抛 NotFoundError），上层不自己解析 ref；
  * 2. 本次会话持有的 File（core/live.ts：文件选择器回退、没有句柄）优先；
  * 3. 其余按 source.locator?.provider ?? 'fsa' 交给对应的 SourceProvider。
  */
-export interface ResourceResolver extends ResourceReader {
-  /**
-   * 过渡包装 = 现有 source(book, page)：返回 File（Web 下的磁盘支撑 File）。给尚未迁到 openMedia / openImage / openText 的上层使用
-   * （reader / media / marks / shelf 封面已迁到 openMedia / openImage / openText；现仅 shelf/pairing 还经 core/sources 的 source 取 File）。P3 各组迁完后删除。
-   */
-  file(book: Book, page: Page): Promise<File>;
-}
+export type ResourceResolver = ResourceReader;
 
 // ---- 扫描与列目录 -------------------------------------------------------------------------------------------
 /** 导入时不能播放的媒体（按扩展名）的计数器；省略则不计（core/scan.ts skipped()）。 */
@@ -188,12 +193,8 @@ export interface SourceProvider extends ResourceReader {
   fileIn(dir: DirRef, name: string): Promise<File>;
   /** （补全）文件夹里直接的文件名（所有文件，不分类型；重新指定文件夹时用，shelf/pick.ts）。 */
   fileNames(dir: DirRef): Promise<string[]>;
-  /**
-   * 仅 'file-input'：文件选择器回退（<input webkitdirectory>、拖入的 File[]）没有句柄，页对象与 File 的对应记在 core/live.ts；
-   * 其余 provider 不实现。待确认：这两个方法是留在 SourceProvider 还是拆成单独的 FileInputProvider（P2 C2 定）。
-   */
-  scanFiles?(files: ReadonlyArray<File>, opts?: ScanOptions): ScanGroup[];
-  scanLooseFiles?(files: ReadonlyArray<File>, opts?: ScanOptions): ScanGroup[];
+  // 文件选择器回退（<input webkitdirectory>、拖入的 File[]）没有句柄，页对象与 File 的对应记在 core/live.ts：
+  // 它不属于 provider，由 core/scan.ts 的纯函数 fileGroups / looseFiles 处理。
 }
 
 // ---- 底层目录驱动（补全：P2 C2）----------------------------------------------------------------------------
