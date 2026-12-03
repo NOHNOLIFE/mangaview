@@ -3,7 +3,8 @@
 // - src/ui/ 是不带业务的界面件，只引用 src/ui/、src/core/ 与 src/types/；
 // - src/reader/ 不引用 src/shelf/：书架的动作由 shelf 的模块登记到 ctx.actions；
 // - src/types/（类型契约）只引用 src/types/，唯一例外是 types/ctx.ts 可引用各目录的 types.ts（ctx 切片）；各目录的 types.ts 只引用 src/types/；
-// - src/platform/（平台实现，如 platform/web/）只引用 src/platform/、src/core/ 与 src/types/。
+// - src/platform/（平台实现，如 platform/web/）只引用 src/platform/、src/core/ 与 src/types/；
+// - src/pack/（压缩包的格式解析与 'pack' 数据源）只引用 src/pack/、src/core/ 与 src/types/，不碰 DOM：平台能力（取文件、解压缓存、流式地址）经 deps 注入。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { posix } from 'node:path';
@@ -78,4 +79,19 @@ test('src/platform/ 下的文件只 import src/platform/、src/core/ 与 src/typ
     [],
     'platform/ 不引用界面与功能目录；core/ 也不引用 platform/（见上面 core 的测试）',
   );
+});
+test('src/pack/ 下的文件只 import src/pack/、src/core/ 与 src/types/，不碰 DOM', async () => {
+  assert.deepEqual(
+    await outside('pack', within('pack', 'core', 'types')),
+    [],
+    'pack/ 不引用界面、功能与 platform/ 目录：平台能力由 app.ts 装配时经 createPackProvider(deps) 注入',
+  );
+  const url = new URL('../../src/pack/', import.meta.url),
+    bad = [];
+  for (const name of (await readdir(url).catch(() => [])).filter((n) => n.endsWith('.ts'))) {
+    const code = (await readFile(new URL(name, url), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
+    for (const m of code.matchAll(/\b(document|window|navigator|localStorage|indexedDB)\b/g))
+      bad.push(name + ' → ' + m[1]);
+  }
+  assert.deepEqual(bad, [], 'pack/ 要能在 Node 里单测：不直接用 DOM 与浏览器全局对象');
 });

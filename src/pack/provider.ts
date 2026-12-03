@@ -1,0 +1,462 @@
+// 'pack' 数据源（SourceProvider）：压缩包里的每个直接含内容的目录各是一个源（规则同文件夹，{HiBako_H}/pwa/docs/guide/engineering/data.md「压缩包」）。
+// - 扫描：在包索引的虚拟目录树（tree.ts）上跑 core 的 scan / listDir，旁挂字幕与 .pbf 的配对原样复用；产出的组没有 dir，带 locator（包内目录前缀 + 包指纹）与 file（包文件句柄，按卷序）。
+// - 读取：按源的 locator 与 file 找回包（会话内按包指纹复用打开的 PackReader，至多 PACK_LIMITS.sessions 个，LRU 关闭；打开期间 cache.hold），
+//   包的大小或修改时间变了即重建索引、作废缓存（cache.drop）；包指纹与源上记的不同时经 deps.changed 告知统筹。
+// - openImage / openText / openHead：direct 条目给包文件的切片（不读盘）；其余按范围读进内存（限时）。
+// - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 切片的对象 URL；已缓存 → 缓存文件；
+//   不大于 entryMax() → 流式地址播放并在后台写缓存；更大 → 只用流式地址；没有流式地址时可缓存的等写完缓存再给文件 URL，否则抛 NotReadableError。
+// - 密码：加密条目依次试本次会话已用过的、source.pass、deps.password 给的候选；都不对抛 PasswordError（只校验开头）。
+// 依赖全部经 deps 注入（取文件、解压缓存、流式地址、候选密码），不碰 DOM 与 platform/。
+import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
+import type {
+  DirListing,
+  FileStat,
+  HeadResource,
+  ImageBlobResource,
+  MediaResource,
+  OpenOptions,
+  PackIssue,
+  RefPermission,
+  ResourceInfo,
+  ScanGroup,
+  ScanOptions,
+  SourceProvider,
+  TextResource,
+} from '../types/provider.ts';
+import type { ByteSource, OpenPack, PackCache, PackEntry, PackReader, StreamHost } from '../types/pack.ts';
+import { withTimeout } from '../core/async.ts';
+import { fileOf } from '../core/model.ts';
+import { sourceOf } from '../core/sources.ts';
+import { isDead, isStuck, timed } from '../core/handles.ts';
+import { listDir, scan } from '../core/scan.ts';
+import { aborted, errName, notFound, notReadable, passwordError } from './errors.ts';
+import { joinParts, packFingerprint } from './fingerprint.ts';
+import { mimeOf } from './mime.ts';
+import { isPackDir, isPackRef, joinPath, packDriver, packTree } from './tree.ts';
+import type { PackDir, PackFile, PackTree } from './tree.ts';
+import { isPackName, packVolumes } from './volumes.ts';
+import { openZip } from './zip.ts';
+
+export interface PackDeps {
+  /** 包文件句柄 → 磁盘支撑的 File（Web：FSA 驱动的 getFile）；调用经 core/handles.ts timed 限时。 */
+  getFile(ref: FileRef): Promise<File>;
+  /** 解压缓存；null 表示不可用（没选数据文件夹等）。 */
+  cache(): Promise<PackCache | null>;
+  stream: StreamHost;
+  /** 候选密码（逐个试）：所有书已记住的与本次输入过的。 */
+  password(src: Source, fingerprint: string): Promise<string[]>;
+  /** 打开包（缺省 zip.ts 的 openZip；以后按格式分派 RAR / 7z）。 */
+  open?: OpenPack;
+  /** 包变了：实际的包指纹与 source.locator.fingerprint 不同（由统筹更新记录并保存）。 */
+  changed?(src: Source, fingerprint: string): void;
+  /** 包文件句柄的权限（FSA 的 query / requestPermission）；缺省一律 'granted'。 */
+  permission?(ref: FileRef, ask: boolean): Promise<RefPermission>;
+}
+export const PACK_LIMITS = {
+  /** 同时打开的包（会话内按 LRU 关闭；正在流式播放的不关）。 */
+  sessions: 4,
+  /** 读进内存（图片、字幕、头部）的限时，毫秒。 */
+  read: 20000,
+  /** 两次核对包文件大小 / 修改时间的最短间隔，毫秒。 */
+  recheck: 2000,
+};
+export interface PackProvider extends SourceProvider {
+  readonly kind: 'pack';
+  /** 刷新用：按源（locator + file）列出它在包里的目录（同 listDir 的结果）。 */
+  listSource(src: Source, ask: boolean): Promise<DirListing>;
+  /** 关掉所有打开的包（释放 hold）。 */
+  close(): void;
+}
+
+interface Session {
+  fp: string;
+  refs: FileRef[];
+  files: File[];
+  stamp: string;
+  reader: PackReader;
+  tree: PackTree;
+  release: () => void;
+  used: number;
+  checked: number;
+  /** 正在流式播放的个数：大于 0 时不被 LRU 关闭。 */
+  pins: number;
+  /** 本次会话里试对的密码（不记住的密码只在内存里）。 */
+  pw?: string;
+  closed: boolean;
+}
+
+const stampOf = (files: readonly File[]): string => files.map((f) => f.size + ':' + f.lastModified).join('/');
+const toBuffer = (u8: Uint8Array): ArrayBuffer =>
+  u8.buffer instanceof ArrayBuffer && u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength
+    ? u8.buffer
+    : u8.slice().buffer;
+const once = (fn: () => void): (() => void) => {
+  let done = false;
+  return () => {
+    if (!done) ((done = true), fn());
+  };
+};
+
+export function createPackProvider(deps: PackDeps): PackProvider {
+  const sessions = new Map<string, Session>(), // 包指纹 → 打开的包
+    alias = new Map<string, string>(), // 源上记的指纹 → 实际的（包变了之后）
+    opening = new Map<string, Promise<Session>>(),
+    filling = new Map<string, Promise<boolean>>();
+  const openPack = deps.open ?? openZip;
+  const cacheOf = (): Promise<PackCache | null> => deps.cache().catch(() => null);
+  const touch = (s: Session): Session => ((s.used = performance.now()), s);
+  const filesOf = (refs: readonly FileRef[]): Promise<File[]> =>
+    Promise.all(refs.map((r) => timed(r, () => deps.getFile(r))));
+
+  function shut(s: Session): void {
+    if (s.closed) return;
+    s.closed = true;
+    if (sessions.get(s.fp) === s) sessions.delete(s.fp);
+    s.release();
+    s.reader.close();
+  }
+  function evict(): void {
+    while (sessions.size > PACK_LIMITS.sessions) {
+      let old: Session | null = null;
+      for (const s of sessions.values()) if (!s.pins && (!old || s.used < old.used)) old = s;
+      if (!old) return;
+      shut(old);
+    }
+  }
+  async function drop(fp: string): Promise<void> {
+    await (await cacheOf())?.drop(fp).catch(() => {});
+  }
+  async function load(refs: FileRef[], files: File[], fp: string, title: string): Promise<Session> {
+    const reader = await openPack(files),
+      cache = await cacheOf();
+    const s: Session = {
+      fp,
+      refs,
+      files,
+      stamp: stampOf(files),
+      reader,
+      tree: packTree(reader.index, title, fp),
+      release: once(cache?.hold(fp) ?? (() => {})),
+      used: performance.now(),
+      checked: performance.now(),
+      pins: 0,
+      closed: false,
+    };
+    sessions.set(fp, s);
+    evict();
+    return s;
+  }
+  // 同一个包的并发打开合成一次。
+  function dedupe(key: string, run: () => Promise<Session>): Promise<Session> {
+    const have = opening.get(key);
+    if (have) return have;
+    const p = run().finally(() => opening.delete(key));
+    opening.set(key, p);
+    return p;
+  }
+  // 扫描：按包文件（按卷序）打开；包指纹相同而大小 / 修改时间变了的按变了处理。
+  function sessionFor(refs: FileRef[]): Promise<Session> {
+    const set = packVolumes(refs.map((r) => r.name))[0];
+    return dedupe(refs.map((r) => r.name).join('\n'), async () => {
+      const files = await filesOf(refs),
+        fp = await packFingerprint(set?.name ?? refs[0].name, joinParts(files)),
+        s = sessions.get(fp);
+      if (s && s.stamp === stampOf(files)) return touch(s);
+      if (s) {
+        shut(s);
+        await drop(fp);
+      }
+      return load(refs, files, fp, set?.title ?? refs[0].name);
+    });
+  }
+  // 读取：按源找回包；隔 recheck 毫秒以上才再核对一次包文件。
+  function sessionOf(src: Source): Promise<Session> {
+    const refs = src.file,
+      stored = src.locator?.fingerprint;
+    if (src.locator?.provider !== 'pack' || !refs?.length) return Promise.reject(notFound('not a pack source'));
+    const key = stored ? (alias.get(stored) ?? stored) : '',
+      s = key ? sessions.get(key) : undefined;
+    if (s && performance.now() - s.checked < PACK_LIMITS.recheck) return Promise.resolve(touch(s));
+    return dedupe(key || refs.map((r) => r.name).join('\n'), async () => {
+      const files = await filesOf(refs),
+        stamp = stampOf(files);
+      if (s && !s.closed && s.stamp === stamp) {
+        s.checked = performance.now();
+        return touch(s);
+      }
+      if (s) {
+        shut(s);
+        await drop(s.fp);
+      }
+      const set = packVolumes(refs.map((r) => r.name))[0],
+        fp = await packFingerprint(set?.name ?? refs[0].name, joinParts(files));
+      if (stored && fp !== stored) {
+        if (!s) await drop(stored);
+        alias.set(stored, fp);
+        deps.changed?.(src, fp);
+      }
+      const have = sessions.get(fp);
+      return have && have.stamp === stamp ? touch(have) : load(refs, files, fp, set?.title ?? refs[0].name);
+    });
+  }
+
+  async function locate(book: Book, page: Page, name?: string): Promise<{ s: Session; src: Source; f: PackFile }> {
+    const src = sourceOf(book, page);
+    if (!src) throw notFound();
+    const s = await sessionOf(src),
+      f = s.tree.file(joinPath(src.locator?.uri ?? '', name ?? fileOf(page)));
+    if (!f) throw notFound();
+    return { s, src, f };
+  }
+  async function byteSource(s: Session, src: Source, entry: PackEntry): Promise<ByteSource> {
+    if (!entry.encrypted) return s.reader.open(entry);
+    const tried = new Set<string>();
+    const attempt = async (pw: string | undefined): Promise<ByteSource | null> => {
+      if (pw == null || tried.has(pw)) return null;
+      tried.add(pw);
+      try {
+        const b = await s.reader.open(entry, pw);
+        s.pw = pw;
+        return b;
+      } catch (e) {
+        if (errName(e) === 'PasswordError') return null;
+        throw e;
+      }
+    };
+    for (const pw of [s.pw, src.pass]) {
+      const b = await attempt(pw);
+      if (b) return b;
+    }
+    for (const pw of await deps.password(src, s.fp)) {
+      const b = await attempt(pw);
+      if (b) return b;
+    }
+    throw passwordError();
+  }
+  // 读进内存：限时，到时或外部中止都取消读取。
+  async function inMemory(bs: ByteSource, end: number, signal?: AbortSignal): Promise<Uint8Array> {
+    const ac = new AbortController(),
+      stop = (): void => ac.abort();
+    if (signal?.aborted) throw aborted();
+    signal?.addEventListener('abort', stop, { once: true });
+    try {
+      return await withTimeout(bs.read(0, end, ac.signal), PACK_LIMITS.read);
+    } catch (e) {
+      ac.abort();
+      throw e;
+    } finally {
+      signal?.removeEventListener('abort', stop);
+    }
+  }
+  function infoOf(s: Session, f: PackFile): ResourceInfo & { size: number; lastModified: number } {
+    const lastModified = f.entry.lastModified ?? Math.max(...s.files.map((x) => x.lastModified)),
+      mime = mimeOf(f.name);
+    return {
+      name: f.name,
+      stamp: lastModified + ':' + f.entry.size,
+      size: f.entry.size,
+      lastModified,
+      ...(mime ? { mime } : {}),
+    };
+  }
+  // direct 条目的切片（带上 MIME）。
+  const typed = (blob: Blob, mime: string | undefined): Blob => (mime ? blob.slice(0, blob.size, mime) : blob);
+  function blobMedia(info: ResourceInfo, blob: Blob): MediaResource {
+    let url: string | null = null;
+    return {
+      ...info,
+      url: () => (url ??= URL.createObjectURL(blob)),
+      release() {
+        if (url === null) return;
+        URL.revokeObjectURL(url);
+        url = null;
+      },
+    };
+  }
+  // 写解压缓存（同一条目只写一份）。
+  function fill(cache: PackCache, s: Session, entry: PackEntry, bs: ByteSource): Promise<boolean> {
+    const key = s.fp + '\n' + entry.path,
+      have = filling.get(key);
+    if (have) return have;
+    const p = cache
+      .put(s.fp, entry.path, entry.size, bs.stream(0))
+      .catch(() => false)
+      .finally(() => filling.delete(key));
+    filling.set(key, p);
+    return p;
+  }
+
+  const driver = packDriver(async (f) => {
+    const s = sessions.get(f.tree.fp);
+    if (!s || s.closed) throw notFound('pack closed');
+    if (f.entry.access !== 'direct') throw notReadable('pack entry is not stored');
+    const bs = await s.reader.open(f.entry);
+    return new File([bs.blob!], f.name, { lastModified: infoOf(s, f).lastModified, type: mimeOf(f.name) ?? '' });
+  });
+  async function* groups(s: Session, dir: PackDir, opts?: ScanOptions): AsyncGenerator<ScanGroup> {
+    const cut = dir.path.lastIndexOf('/'),
+      title = s.tree.root.name,
+      base = dir === s.tree.root ? '' : cut < 0 ? title : title + '/' + dir.path.slice(0, cut);
+    for await (const g of scan(dir, base, opts?.odd ?? null, driver)) {
+      const { dir: d, ...rest } = g;
+      yield {
+        ...rest,
+        locator: { provider: 'pack', uri: isPackDir(d) ? d.path : '', fingerprint: s.fp },
+        file: s.refs,
+        ...(s.reader.index.encrypted ? { encrypted: true as const } : {}),
+      };
+    }
+  }
+  const issue = (opts: ScanOptions | undefined, x: PackIssue): void => {
+    opts?.packIssues?.push(x);
+  };
+
+  return {
+    kind: 'pack',
+    async *scanEntries(entries, opts) {
+      const files = entries.filter((e): e is FileRef => e.kind === 'file' && isPackName(e.name)),
+        byName = new Map(files.map((f): [string, FileRef] => [f.name, f]));
+      for (const set of packVolumes(files.map((f) => f.name))) {
+        if (set.missing.length) {
+          issue(opts, { name: set.name, missing: set.missing });
+          continue;
+        }
+        let s: Session;
+        try {
+          s = await sessionFor(set.parts.map((n) => byName.get(n)!));
+        } catch (e) {
+          issue(opts, { name: set.name, error: errName(e) ?? 'Error' });
+          continue;
+        }
+        yield* groups(s, s.tree.root, opts);
+      }
+    },
+    async *scanDir(dir, opts) {
+      const s = isPackDir(dir) ? sessions.get(dir.tree.fp) : undefined;
+      if (s && !s.closed && isPackDir(dir)) yield* groups(s, dir, opts);
+    },
+    scanLoose: async () => [], // 压缩包不并入散图图集
+    listDir: (dir, ask) => (isPackDir(dir) ? listDir(dir, ask, driver) : Promise.resolve('gone')),
+    async listSource(src, ask) {
+      for (let tries = 0; ; tries++) {
+        try {
+          const s = await sessionOf(src),
+            d = s.tree.dir(src.locator?.uri ?? '');
+          return d ? await listDir(d, false, driver) : 'gone';
+        } catch (e) {
+          const n = errName(e) ?? '';
+          if (['NotAllowedError', 'SecurityError'].includes(n)) {
+            if (!ask || tries || !deps.permission) return 'denied';
+            for (const r of src.file ?? [])
+              if ((await deps.permission(r, true).catch((): RefPermission => 'denied')) !== 'granted') return 'denied';
+            continue;
+          }
+          if (['NotFoundError', 'TimeoutError', 'NotReadableError'].includes(n)) return 'gone';
+          throw e;
+        }
+      }
+    },
+    probe: async () => {},
+    isDead: (ref) => !isPackRef(ref) && isDead(ref),
+    isStuck: (ref) => !isPackRef(ref) && isStuck(ref),
+    async sameEntry(a, b) {
+      if (a === b) return true;
+      return isPackRef(a) && isPackRef(b) && a.kind === b.kind && a.tree.fp === b.tree.fp && a.path === b.path;
+    },
+    async queryAccess(ref) {
+      if (isPackRef(ref) || ref.kind !== 'file' || !deps.permission) return 'granted';
+      const ask = deps.permission;
+      return timed(ref, () => ask(ref, false)).catch(() => null);
+    },
+    async requestAccess(ref) {
+      if (isPackRef(ref) || ref.kind !== 'file' || !deps.permission) return 'granted';
+      return deps.permission(ref, true).catch((): RefPermission => 'denied');
+    },
+    async fileIn(dir: DirRef, name: string) {
+      return driver.getFile(await driver.child(dir, name));
+    },
+    async fileNames(dir) {
+      return isPackDir(dir) ? dir.kids.filter((k) => k.kind === 'file').map((k) => k.name) : [];
+    },
+
+    async openImage(book, page, opts): Promise<ImageBlobResource> {
+      const { s, src, f } = await locate(book, page),
+        info = infoOf(s, f),
+        bs = await byteSource(s, src, f.entry);
+      const blob = bs.blob
+        ? typed(bs.blob, info.mime)
+        : new Blob([toBuffer(await inMemory(bs, bs.size, opts?.signal))], info.mime ? { type: info.mime } : {});
+      return { ...info, kind: 'blob', blob };
+    },
+    async openText(book, page, sidecar, opts): Promise<TextResource | null> {
+      const name = sidecar.kind === 'pbf' ? page.pbf?.file : sidecar.file;
+      if (!name) return null;
+      const { s, src, f } = await locate(book, page, name),
+        bs = await byteSource(s, src, f.entry);
+      return {
+        ...infoOf(s, f),
+        bytes: async () => (bs.blob ? bs.blob.arrayBuffer() : toBuffer(await inMemory(bs, bs.size, opts?.signal))),
+      };
+    },
+    async stat(book, page): Promise<FileStat> {
+      const { s, f } = await locate(book, page),
+        { size, lastModified } = infoOf(s, f);
+      return { size, lastModified };
+    },
+    async openHead(book, page, bytes, opts): Promise<HeadResource> {
+      const { s, src, f } = await locate(book, page),
+        bs = await byteSource(s, src, f.entry),
+        n = Math.min(bytes, bs.size);
+      return {
+        ...infoOf(s, f),
+        bytes: async () =>
+          bs.blob ? bs.blob.slice(0, n).arrayBuffer() : toBuffer(await inMemory(bs, n, opts?.signal)),
+      };
+    },
+    async openMedia(book, page, opts?: OpenOptions): Promise<MediaResource> {
+      const { s, src, f } = await locate(book, page),
+        info = infoOf(s, f),
+        bs = await byteSource(s, src, f.entry);
+      if (opts?.signal?.aborted) throw aborted();
+      if (bs.blob) return blobMedia(info, typed(bs.blob, info.mime));
+      const cache = await cacheOf(),
+        hit = cache ? await cache.get(s.fp, f.entry.path).catch(() => null) : null;
+      if (hit) return blobMedia(info, typed(hit, info.mime));
+      const fits = !!cache && f.entry.size <= cache.entryMax(),
+        meta = { name: info.name, ...(info.mime ? { mime: info.mime } : {}) };
+      let st = deps.stream.url(bs, meta);
+      if (st) {
+        if (fits) void fill(cache, s, f.entry, bs); // 边播边写缓存，下次直接用缓存文件
+        s.pins++;
+        let url = st.url;
+        const unpin = once(() => {
+          s.pins--;
+          evict();
+        });
+        return {
+          ...info,
+          url() {
+            if (!st) {
+              st = deps.stream.url(bs, meta); // release 之后再要：重新登记
+              if (st) url = st.url;
+            }
+            return url;
+          },
+          release() {
+            st?.release();
+            st = null;
+            unpin();
+          },
+        };
+      }
+      if (fits && (await fill(cache, s, f.entry, bs))) {
+        const done = await cache.get(s.fp, f.entry.path).catch(() => null);
+        if (done) return blobMedia(info, typed(done, info.mime));
+      }
+      throw notReadable('pack entry needs streaming playback');
+    },
+    close() {
+      for (const s of [...sessions.values()]) shut(s);
+    },
+  };
+}
