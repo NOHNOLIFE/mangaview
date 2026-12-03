@@ -676,6 +676,59 @@ button.tag[aria-pressed='true'] {
 .book .t-tr .rate[aria-expanded='true'] {
   background: rgba(10, 10, 12, 0.96);
 }
+/* 锁（card.ts，加密压缩包还没解开）：TR 静态标记，几何与异常标记（tilekit 的 .t-warn）相同，图标用常规的白色（不是异常）；hot 时让位给按钮层。 */
+.book > .t-lock {
+  position: absolute;
+  z-index: var(--t-z-top);
+  top: var(--t-m);
+  right: var(--t-m);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(var(--t-chip-h) + 2px);
+  height: calc(var(--t-chip-h) + 2px);
+  border-radius: 50%;
+  background: var(--t-chip-bg);
+  color: var(--t-ink);
+  pointer-events: none;
+}
+.book > .t-lock > .i {
+  width: var(--t-icon);
+  height: var(--t-icon);
+}
+.book.is-hot > .t-lock {
+  opacity: 0;
+}
+/* 密码框（packpass.ts）：自绘确认框的样式（.confirm-box）+ 输入框、错误提示、「记住密码」。 */
+.pack-pass form {
+  display: grid;
+  gap: 12px;
+}
+.pack-pass input[type='password'] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pp-wrong {
+  margin: -4px 0 0;
+  color: var(--warn);
+  font-size: 13px;
+}
+.pp-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pp-hint {
+  margin: -8px 0 0 26px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pack-pass .cf-actions {
+  margin-top: 6px;
+}
 .shelf-empty {
   display: grid;
   place-items: center;

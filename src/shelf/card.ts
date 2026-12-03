@@ -1,7 +1,8 @@
 // 书卡片（图片化列表的格子，规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：卡片根 .book 同时是 .tile（data-kind="book"，full 轮廓），按槽位放内容：
 //   bk 封面（.cover.t-bk，加载中 .is-load）、BL 书签数 + 评分（评分只在 L 档）、BR 虚拟书图标 + 类型图标、pg 阅读进度、
 //   nm 名称条（L 档悬停 / 当前时出现：书名 + 第二行「N 页 · 进度」，当前书前缀「在读」，异常时第二行是异常说明；文字封面不建）、
-//   TR 操作按钮（actions.ts）与异常标记（过期、缺卷：.is-bad）、TL 多选勾（select.ts）；当前书 .is-cur，悬停 / 键盘选中 .is-hot（layout.ts）。
+//   TR 操作按钮（actions.ts）与异常标记（过期、缺卷：.is-bad）或锁（.t-lock：加密压缩包还没解开，ctx.packPass.locked；点卡片先解锁，shelf/packpass.ts）、
+//   TL 多选勾（select.ts）；当前书 .is-cur，悬停 / 键盘选中 .is-hot（layout.ts）。
 //   标签与评分明细不在卡片上，经 ctx.bookPeek 弹出（S.peek）。按钮 .pick（铺满卡片的透明按钮，读屏名称 = 书名）是点击与键盘焦点所在。
 // 卡片内容按内容摘要增量更新，以及封面的显示（进入视窗时加载；取不到缩略图时一律退回作品名文字封面，如过期且没有封面图的书）。
 // 卡片的位置与挂载见 layout.ts，卡片上的操作按钮与「更多」菜单见 actions.ts，封面的后台生成见 covercache.ts。
@@ -113,7 +114,9 @@ export function install(ctx: Ctx, S: ShelfState): void {
     }
   }
   async function showCover(slotEl: HTMLElement, b: Book): Promise<void> {
-    if (!b.customCover && !ctx.expired(b) && needs(b, true)) await queue(() => ensureCover(b, true));
+    // 带锁的书（加密压缩包、还没解开）不读盘：已有的封面照常显示，没有的用文字封面占位，解锁后打开时补上。
+    if (!b.customCover && !ctx.expired(b) && !ctx.packPass.locked(b) && needs(b, true))
+      await queue(() => ensureCover(b, true));
     if (b.fp?.text && !b.customCover) return textCover(slotEl, b);
     const th = (await getThumb(coverKey(b))) ?? (b.customCover ? await getThumb(defaultKey(b.id)) : null);
     if (!th) return textCover(slotEl, b); // 取不到缩略图（过期且没有封面图、媒体封面还没有画面、旧记录）：作品名文字封面，不留空白
@@ -153,6 +156,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
       ctx.virtual.is(b),
       ctx.lang,
       tierNow(),
+      ctx.packPass.locked(b),
     ].join('|');
   function card(b: Book): CardEl {
     const el = tileRoot(make('article', 'book'), { kind: 'book', profile: 'full' }) as CardEl,
@@ -162,13 +166,18 @@ export function install(ctx: Ctx, S: ShelfState): void {
     pick.type = 'button';
     pick.tabIndex = -1;
     el.append(pick);
+    const open = (x: Book): void => {
+      ctx.select(x);
+      shelf.close();
+      ctx.main.focus();
+    };
     pick.onclick = safe(() => {
       const x = el.dataset.id ? books.get(el.dataset.id) : undefined;
       if (!x) return;
       if (ctx.expired(x)) return ctx.virtual.is(x) ? say(t('virtualGone')) : restoreOne(x); // 虚拟书没有文件夹可恢复，原书恢复后内容自己回来
-      ctx.select(x);
-      shelf.close();
-      ctx.main.focus();
+      // 加密压缩包（含锁）：先解锁（密码框在书架之上），取消则留在书架。
+      if (ctx.packPass.pending(x)) return void ctx.packPass.unlock(x).then((ok) => ok && open(x));
+      open(x);
     });
     el._pick = pick;
     fill(el, b);
@@ -219,6 +228,19 @@ export function install(ctx: Ctx, S: ShelfState): void {
       warn.title = why;
       warn.setAttribute('role', 'img');
       warn.setAttribute('aria-label', why);
+    }
+    // 锁（加密压缩包、还没解开）：TR 静态标记，与异常标记同位（异常时让位给它），hot 时让位给按钮；点卡片即解锁（pick.onclick）。
+    const lock = !why && ctx.packPass.locked(b);
+    let lk = el.querySelector<HTMLElement>(':scope > .t-lock');
+    if (lock && !lk) {
+      lk = make('span', 't-lock');
+      lk.append(icon('lock'));
+      lk.setAttribute('role', 'img');
+      el.append(lk);
+    } else if (!lock) lk?.remove();
+    if (lk && lock) {
+      lk.title = t('packPassLocked');
+      lk.setAttribute('aria-label', lk.title);
     }
     // BL：书签数，评分（只在 L 档）。
     const bl: HTMLElement[] = [];

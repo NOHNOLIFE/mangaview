@@ -6,6 +6,7 @@
 // - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 切片的对象 URL；已缓存 → 缓存文件；
 //   不大于 entryMax() → 流式地址播放并在后台写缓存；更大 → 只用流式地址；没有流式地址时可缓存的等写完缓存再给文件 URL，否则抛 NotReadableError。
 // - 密码：加密条目依次试本次会话已用过的、source.pass、deps.password 给的候选；都不对抛 PasswordError（只校验开头）。
+//   unlock(src, 候选)：打开书之前由 shelf/packpass.ts 调用，只校验、不读条目；试对的记入会话（之后读条目直接用它）。
 // 依赖全部经 deps 注入（取文件、解压缓存、流式地址、候选密码），不碰 DOM 与 platform/。
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type {
@@ -64,6 +65,11 @@ export interface PackProvider extends SourceProvider {
   readonly kind: 'pack';
   /** 刷新用：按源（locator + file）列出它在包里的目录（同 listDir 的结果）。 */
   listSource(src: Source, ask: boolean): Promise<DirListing>;
+  /**
+   * 解锁（shelf/packpass.ts）：包里有加密条目时依次试 candidates（每个只校验开头，PackReader.checkPassword），试对的记入会话并返回；
+   * 都不对为 null；包里没有加密条目为 ''。包读不到（找不到、没授权、超时）照常抛错。
+   */
+  unlock(src: Source, candidates: readonly string[]): Promise<string | null>;
   /** 关掉所有打开的包（释放 hold）。 */
   close(): void;
 }
@@ -454,6 +460,14 @@ export function createPackProvider(deps: PackDeps): PackProvider {
         if (done) return blobMedia(info, typed(done, info.mime));
       }
       throw notReadable('pack entry needs streaming playback');
+    },
+    async unlock(src, candidates) {
+      const s = await sessionOf(src);
+      if (!s.reader.index.encrypted) return '';
+      if (s.pw != null) return s.pw;
+      for (const pw of new Set(candidates))
+        if (pw && (await s.reader.checkPassword(pw).catch(() => false))) return (s.pw = pw);
+      return null;
     },
     close() {
       for (const s of [...sessions.values()]) shut(s);

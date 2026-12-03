@@ -82,7 +82,7 @@ export function mergeKeys<G extends MergeGroup>(groups: Iterable<G>): Array<{ gr
 export const down = (book: Pick<BookBase, 'pages' | 'parked'>, s: Source): boolean =>
   !!s.missing ||
   isStuck(s.dir) ||
-  (!s.dir && !allPages(book).some((p) => keyOf(p) === s.key && (p.handle || live.has(p))));
+  (!s.dir && !s.file?.length && !allPages(book).some((p) => keyOf(p) === s.key && (p.handle || live.has(p))));
 // 部分源找不到时，把它们的页移到 parked；全部找不到（整本书过期）或全部可用时页面原样保留。返回可见页是否有变化。
 export function settle(book: BookBase): boolean {
   const gone = new Set(book.sources.filter((s) => down(book, s)).map((s) => s.key));

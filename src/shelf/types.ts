@@ -9,6 +9,7 @@ import type {
   Page,
   PageName,
   Seconds,
+  Source,
   VirtualBook,
   VirtualPage,
 } from '../types/model.ts';
@@ -101,4 +102,25 @@ export interface ShelfCtx {
   canSetCover(player?: unknown): boolean;
   bookPeek: BookPeekApi;
   virtual: VirtualApi;
+  // ---- shelf/packpass.ts
+  packPass: PackPassApi;
+}
+
+/** 压缩包密码（shelf/packpass.ts，规则见 core/keyring.ts）。 */
+export interface PackPassApi {
+  /** 书架格子显示锁：有加密的源既没有记住的密码，本次运行也还没解开。 */
+  locked(book: Book): boolean;
+  /** 打开前要先解锁：有加密的源本次运行还没校验过密码。 */
+  pending(book: Book): boolean;
+  /** 解锁：先静默试候选密码，都不对再弹密码框（ask 为 false 时不弹）。true：可以打开（含没有加密、包读不到而交给正常流程）；false：取消或解不开。 */
+  unlock(book: Book, ask?: boolean): Promise<boolean>;
+  /**
+   * 打开书的入口（reader/session.ts 的 select）：要先解锁时返回 true，解锁后调用 go（期间又选了别的书就不调用）；不必解锁时返回 false。
+   * quiet：不弹密码框（解不开就不打开）。
+   */
+  gate(book: Book | null, go: () => void, quiet?: boolean): boolean;
+  /** 候选密码（app.ts 注入 createPackProvider 的 password）。fingerprint：读取时实际的包指纹。 */
+  candidates(src: Source, fingerprint: string): string[];
+  /** 启动清理：等后台读盘轮次与空闲后，删掉解压缓存里有加密条目且没有记住密码的包（app.ts 在启动完成后调用）。 */
+  clean(): Promise<void>;
 }
