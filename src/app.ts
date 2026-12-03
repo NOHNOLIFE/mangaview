@@ -53,6 +53,8 @@ import { install as shelfUI } from './shelf/shelf.ts';
 import { install as settingsPanel } from './panels/settings.ts';
 import { install as backup } from './panels/backup.ts';
 import { install as dataDir } from './panels/datadir.ts';
+import { install as autoBackup } from './panels/autobackup.ts';
+import { install as storagePanel } from './panels/storage.ts';
 import { install as packPass } from './shelf/packpass.ts';
 import { install as fileCard } from './media/filecard.ts';
 import { install as bookPeek } from './shelf/bookpeek.ts';
@@ -138,6 +140,7 @@ type Installed =
   | 'deck'
   | 'fileCard'
   | 'dataDir'
+  | 'autoBackup'
   | 'packPass';
 // 功能模块共用的上下文。成员按归属分组；名称和含义是模块间的约定，不随文件调整而改。
 const assembled: Omit<Ctx, Installed> = {
@@ -208,7 +211,7 @@ const ctx = assembled as Ctx;
 // - transport.ts：transport（总控的状态与驱动器）；single.ts：single（单文件模式）；controlbar.ts：controlBar
 // - media.ts：media、player、mediaTile、pageHold；filecard.ts：fileCard（文件详情框）；shelf/bookpeek.ts：bookPeek（书详情框）；deck.ts：deck（播放器模式）
 // - reader/navhistory.ts：nav（后退 / 前进）；shelf.ts：shelfGo（切到书架页签）
-// - panels/datadir.ts：dataDir（数据文件夹：ensure / 解压缓存 cache）
+// - panels/datadir.ts：dataDir（数据文件夹：解压缓存 cache）；panels/autobackup.ts：autoBackup（导入、清除前另存，换文件夹时问恢复）
 // - shelf/packpass.ts：packPass（压缩包密码：锁、解锁、候选密码、启动清理）
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx, platform.host.windows);
@@ -237,8 +240,10 @@ await load();
 windows(ctx, platform.host.windows);
 shelfUI(ctx);
 settingsPanel(ctx);
+dataDir(ctx, (max) => createPackCache(platform.host.data, max)); // 「存储与备份」面板各组的行按登记顺序：位置在前
 backup(ctx);
-dataDir(ctx, (max) => createPackCache(platform.host.data, max));
+autoBackup(ctx);
+storagePanel(ctx);
 packPass(ctx, packs);
 fileCard(ctx);
 bookPeek(ctx);

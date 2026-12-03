@@ -5,7 +5,7 @@ import { addToolButton } from '../reader/toolbar.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { SettingItem, SettingOption } from '../types/runtime.ts';
 import type { ToggleCtx, ToggleOptions } from './types.ts';
-// 设置面板：打开时按 group 分节渲染 ctx.settings。条目字段见 app.ts，另支持可选字段：
+// 设置面板：打开时按 group 分节渲染 ctx.settings（createPanel 也用来建「存储与备份」面板，panels/storage.ts；条目按 panel 字段分到各自的面板）。条目字段见 app.ts，另支持可选字段：
 // hint(说明文案 key)；button 可加 action(按钮文字 key，缺省用 label)、icon、danger；type:'custom' 时 render(ctx)→Node 自绘整行。
 // 布尔开关用导出的 toggle(ctx, {id, group, label, hint?, def?, apply?}) 登记（偏好登记与条目一处完成）；其余类型直接 push 到 ctx.settings。
 // 开关、选项切换后只更新控件自己的状态，不重建整个面板；打开、换语言、别的窗口改了设置、按钮项执行后才整体重画。
@@ -35,17 +35,16 @@ extend({
     '기본 설정으로 복원했습니다',
   ],
 });
-const groups = ['general', 'reading', 'edge', 'data'],
-  titles: Record<string, string> = { general: 'setGeneral', reading: 'setReading', edge: 'setEdge', data: 'setData' };
 
 // 声明式的开关登记：一处完成偏好登记（设置类，跨窗口同步，「还原默认设置」重置）与设置条目。
 // toggle(ctx, {id, group, label(文案 key), hint?, def?, apply?})：偏好键就是 id，值是布尔，缺省为 def（默认 true）；
 // apply(开关) 在本窗口切换、别的窗口切换（跨窗口同步）后调用，用来落实效果。
-export function toggle(ctx: ToggleCtx, { id, group, label, hint, def = true, apply }: ToggleOptions): void {
+export function toggle(ctx: ToggleCtx, { id, group, label, hint, panel, def = true, apply }: ToggleOptions): void {
   ctx.prefs.sync(id, apply ? (v) => apply(!!(v ?? def)) : null, def);
   ctx.settings.push({
     id,
     group,
+    panel,
     label,
     hint,
     type: 'toggle',
@@ -57,13 +56,31 @@ export function toggle(ctx: ToggleCtx, { id, group, label, hint, def = true, app
   });
 }
 
-export function install(ctx: Ctx): { dialog: HTMLDialogElement; draw: () => void } {
+/** 一个按分组渲染 ctx.settings 的面板（设置面板、「存储与备份」面板）。 */
+export interface PanelSpec {
+  /** dialog 的 id；标题元素的 id 为 id + 'Title'。 */
+  id: string;
+  /** 标题的文案 key。 */
+  title: string;
+  /** 只渲染 panel 等于它的条目（缺省为设置面板的条目）。 */
+  panel?: 'storage';
+  /** 分组的先后与标题（文案 key）；没列出的分组排在后面、用组名作标题 key。 */
+  groups: Array<[group: string, title: string]>;
+  /** 面板末尾的自绘部分（设置面板的「还原默认设置」）。 */
+  foot?: () => HTMLElement;
+}
+export function createPanel(
+  ctx: Ctx,
+  spec: PanelSpec,
+): { dialog: HTMLDialogElement; draw: () => void; open: () => void } {
   const { make, icon, t } = ctx;
   const label = (key: string) => t(key);
-  const dialog = make('dialog');
-  dialog.id = 'settings';
-  dialog.setAttribute('aria-labelledby', 'settingsTitle');
-  const header = dialogHeader({ id: 'settingsTitle', onClose: () => dialog.close() }),
+  const groups = spec.groups.map(([g]) => g),
+    titles = Object.fromEntries(spec.groups);
+  const dialog = make('dialog', 'set-panel');
+  dialog.id = spec.id;
+  dialog.setAttribute('aria-labelledby', spec.id + 'Title');
+  const header = dialogHeader({ id: spec.id + 'Title', onClose: () => dialog.close() }),
     body = make('div', 'set-body');
   dialog.append(header.head, body);
   document.body.append(dialog);
@@ -175,12 +192,13 @@ export function install(ctx: Ctx): { dialog: HTMLDialogElement; draw: () => void
   function draw(): void {
     const active = document.activeElement;
     const focus = active && dialog.contains(active) && (active.closest<HTMLElement>('[data-id]')?.dataset.id ?? false);
-    header.sync(t('settings'));
+    header.sync(t(spec.title));
     syncs = [];
-    const order = [...groups, ...new Set(ctx.settings.map((s) => s.group).filter((g) => !groups.includes(g)))];
+    const mine = ctx.settings.filter((s) => s.panel === spec.panel),
+      order = [...groups, ...new Set(mine.map((s) => s.group).filter((g) => !groups.includes(g)))];
     body.replaceChildren(
       ...order.flatMap((g) => {
-        const items = ctx.settings.filter((s) => s.group === g);
+        const items = mine.filter((s) => s.group === g);
         if (!items.length) return [];
         const sec = make('section', 'set-group'),
           h = make('h3', '', label(titles[g] ?? g));
@@ -191,11 +209,26 @@ export function install(ctx: Ctx): { dialog: HTMLDialogElement; draw: () => void
         sec.append(h, list);
         return [sec];
       }),
-      foot(),
+      ...(spec.foot ? [spec.foot()] : []),
     );
     const at = focus ? body.querySelector(`[data-id="${CSS.escape(focus)}"]`) : null;
     (at?.querySelector<HTMLElement>('[aria-pressed=true]') || at?.querySelector<HTMLElement>('button,select'))?.focus();
   }
+  const open = () => {
+    draw();
+    if (!dialog.open) dialog.showModal();
+  };
+  ctx.on('lang', () => {
+    if (dialog.open) draw();
+  });
+  ctx.on('pref', () => {
+    if (dialog.open) draw();
+  }); // 别的窗口改了设置
+  return { dialog, draw, open };
+}
+
+export function install(ctx: Ctx): { dialog: HTMLDialogElement; draw: () => void } {
+  const { make, icon, t } = ctx;
   // 面板末尾：还原默认设置（见 core/prefs.ts 的 resetPrefs），确认后重新载入。
   function foot(): HTMLElement {
     const el = make('div', 'set-foot'),
@@ -211,16 +244,18 @@ export function install(ctx: Ctx): { dialog: HTMLDialogElement; draw: () => void
     el.append(hint, b);
     return el;
   }
-  addToolButton({ act: 'settings', icon: 'settings', label: 'settings', after: 'help' });
-  ctx.actions.settings = () => {
-    draw();
-    if (!dialog.open) dialog.showModal();
-  };
-  ctx.on('lang', () => {
-    if (dialog.open) draw();
+  const panel = createPanel(ctx, {
+    id: 'settings',
+    title: 'settings',
+    groups: [
+      ['general', 'setGeneral'],
+      ['reading', 'setReading'],
+      ['edge', 'setEdge'],
+      ['data', 'setData'],
+    ],
+    foot,
   });
-  ctx.on('pref', () => {
-    if (dialog.open) draw();
-  }); // 别的窗口改了设置
-  return { dialog, draw };
+  addToolButton({ act: 'settings', icon: 'settings', label: 'settings', after: 'help' });
+  ctx.actions.settings = panel.open;
+  return { dialog: panel.dialog, draw: panel.draw };
 }

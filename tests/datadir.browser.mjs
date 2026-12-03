@@ -1,7 +1,7 @@
 // 数据文件夹与解压缓存（platform/web/datadir.ts、packcache.ts、panels/datadir.ts）：独立临时配置，OPFS 里的目录句柄充当「用户所选文件夹」
 // （把 window.showDirectoryPicker 换成返回它的函数，不弹系统选择框）。覆盖：IndexedDB 从 v2 升级到 v3 后旧数据仍在、默认用浏览器存储（不询问）、
 // 布局创建、再次选择已有的 HiBako 文件夹、布局更新的文件夹不采用、更换位置时删掉旧缓存、流式写入与读取（字节数不符、取消、超过单条上限）、
-// 按最近访问淘汰与 hold（本窗口与别的窗口的共享锁）不被淘汰、清空、索引丢了按目录重建、设置 › 数据的三行，以及要恢复授权时的横幅。
+// 按最近访问淘汰与 hold（本窗口与别的窗口的共享锁）不被淘汰、清空、索引丢了按目录重建、「存储与备份」面板里的三行，以及要恢复授权时的横幅。
 import assert from 'node:assert/strict';
 import { openBrowser, answerConfirm } from './harness.mjs';
 
@@ -104,23 +104,28 @@ try {
 
   // 4. 设置 › 数据：从浏览器存储换到所选文件夹（在其下建 HiBako/），旧位置的缓存删掉并提示。
   await js(`__h.picker(['user','pick'])`);
-  await js(
-    `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
-  );
-  await wait(() => js('settings.open'), 'settings open');
+  await js('mvCtx.actions.storage()');
+  await wait(() => js(`document.getElementById('storage').open`), 'storage panel open');
   await wait(
-    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（默认）'`),
+    () =>
+      js(
+        `document.getElementById('storage').querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（默认）'`,
+      ),
     'the OPFS label',
   );
-  assert.equal(await js(`settings.querySelector('.dd-choose').textContent`), '更换…');
-  assert.equal(await js(`settings.querySelector('.dd-reset').hidden`), true, 'Nothing to reset on browser storage');
-  await js(`settings.querySelector('.dd-choose').scrollIntoView({block:'center'})`);
-  await tap('#settings .dd-choose');
+  assert.equal(await js(`document.getElementById('storage').querySelector('.dd-choose').textContent`), '更换…');
+  assert.equal(
+    await js(`document.getElementById('storage').querySelector('.dd-reset').hidden`),
+    true,
+    'Nothing to reset on browser storage',
+  );
+  await js(`document.getElementById('storage').querySelector('.dd-choose').scrollIntoView({block:'center'})`);
+  await tap('#storage .dd-choose');
   await wait(
-    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='pick'`),
+    () => js(`document.getElementById('storage').querySelector('[data-id="dataDir"] .dd-where').textContent==='pick'`),
     'the new folder in the row',
   );
-  await wait(() => js(`notice.textContent.includes('已更换数据文件夹')`), 'the moved notice');
+  await wait(() => js(`notice.textContent.includes('已更换存储位置')`), 'the moved notice');
   assert.deepEqual(
     await js(
       `(async()=>[await mvCtx.host.data.state(),await __h.has(['user','pick','HiBako','hibako.json']),await __h.has(['HiBako','cache']),await __h.has(['HiBako','hibako.json']),await (await mvCtx.dataDir.cache()).usage()])()`,
@@ -196,27 +201,28 @@ try {
 
   // 6. 设置 › 数据：上限选项、清空与用量。
   await js(answerConfirm(true));
-  await js(
-    `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
-  );
-  await wait(() => js('settings.open'), 'settings open');
+  await js('mvCtx.actions.storage()');
+  await wait(() => js(`document.getElementById('storage').open`), 'storage panel open');
   assert.deepEqual(
     await js(
-      `(()=>{const s=settings.querySelector('[data-id="packCacheMax"] select');return [[...s.options].map(o=>o.textContent),s.value];})()`,
+      `(()=>{const s=document.getElementById('storage').querySelector('[data-id="packCacheMax"] select');return [[...s.options].map(o=>o.textContent),s.value];})()`,
     ),
     [['1 GB', '2 GB', '5 GB', '10 GB', '20 GB', '50 GB'], '5'],
   );
   await js(
-    `(()=>{const s=settings.querySelector('[data-id="packCacheMax"] select');s.value='1';s.dispatchEvent(new Event('change'));})()`,
+    `(()=>{const s=document.getElementById('storage').querySelector('[data-id="packCacheMax"] select');s.value='1';s.dispatchEvent(new Event('change'));})()`,
   );
   await wait(() => js(`mvCtx.get('packCacheMax')===1`), 'the limit is saved');
   assert.equal(await js('mvCtx.dataDir.cache().then(c=>c.entryMax())'), 512 * 1024 ** 2);
   await wait(
-    () => js(`settings.querySelector('[data-id="packCacheClear"] .dd-usage').textContent==='当前占用 0 MB'`),
+    () =>
+      js(
+        `document.getElementById('storage').querySelector('[data-id="packCacheClear"] .dd-usage').textContent==='当前占用 0 MB'`,
+      ),
     'the usage',
   );
-  await js(`settings.querySelector('.dd-clear').scrollIntoView({block:'center'})`);
-  await tap('#settings .dd-clear');
+  await js(`document.getElementById('storage').querySelector('.dd-clear').scrollIntoView({block:'center'})`);
+  await tap('#storage .dd-clear');
   await wait(() => js(`asked.length===1&&notice.textContent==='已清空解压缓存'`), 'cleared');
   assert.equal(await js('mvCtx.dataDir.cache().then(c=>c.packs())').then((x) => x.length), 0);
 
@@ -236,41 +242,44 @@ try {
   await js(HELPERS);
   await js(`__h.write(['user','pick','HiBako','backups','keep.txt'],'x')`);
   await js(answerConfirm(true));
-  const openSettings = async () => {
-    await js(
-      `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
-    );
-    await wait(() => js('settings.open'), 'settings open');
+  const openStorage = async () => {
+    await js('mvCtx.actions.storage()');
+    await wait(() => js(`document.getElementById('storage').open`), 'storage panel open');
   };
-  await openSettings();
-  await wait(() => js(`!settings.querySelector('.dd-reset').hidden`), 'the reset button');
-  await js(`settings.querySelector('.dd-reset').scrollIntoView({block:'center'})`);
-  await tap('#settings .dd-reset');
+  await openStorage();
+  await wait(() => js(`!document.getElementById('storage').querySelector('.dd-reset').hidden`), 'the reset button');
+  await js(`document.getElementById('storage').querySelector('.dd-reset').scrollIntoView({block:'center'})`);
+  await tap('#storage .dd-reset');
   await wait(
-    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（默认）'`),
+    () =>
+      js(
+        `document.getElementById('storage').querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（默认）'`,
+      ),
     'back to browser storage',
   );
   assert.deepEqual(
     await js(
-      `(async()=>[await mvCtx.host.data.state(),!!(await mvCtx.dataDir.cache()),settings.querySelector('.dd-reset').hidden,await __h.has(['user','pick','HiBako','cache']),await __h.has(['user','pick','HiBako','backups','keep.txt'])])()`,
+      `(async()=>[await mvCtx.host.data.state(),!!(await mvCtx.dataDir.cache()),document.getElementById('storage').querySelector('.dd-reset').hidden,await __h.has(['user','pick','HiBako','cache']),await __h.has(['user','pick','HiBako','backups','keep.txt'])])()`,
     ),
     ['opfs', true, true, false, true],
     'Reset goes back to browser storage, drops the folder cache and keeps backups',
   );
 
   // 9. 浏览器不能选文件夹（手机等）：不显示「选择 / 更换」，说明里不提换位置。
-  await js('settings.close();delete window.showDirectoryPicker;window.showDirectoryPicker=undefined');
-  await openSettings();
+  await js(
+    `document.getElementById('storage').close();delete window.showDirectoryPicker;window.showDirectoryPicker=undefined`,
+  );
+  await openStorage();
   assert.deepEqual(
     await js(
-      `[mvCtx.host.data.canChoose(),settings.querySelector('.dd-choose').hidden,settings.querySelector('[data-id="dataDir"] .set-text').textContent.includes('在浏览器存储里')]`,
+      `[mvCtx.host.data.canChoose(),document.getElementById('storage').querySelector('.dd-choose').hidden,document.getElementById('storage').querySelector('[data-id="dataDir"] .set-text').textContent.includes('在浏览器存储里')]`,
     ),
     [false, true, true],
     'No choose button where folders cannot be picked',
   );
 
   t.pass(
-    'data folder: DB upgrade, browser storage by default, layout, re-choose, newer layout, moving drops the old cache, streamed put/get, eviction with holds, clear, index rebuild, settings rows, restore banner',
+    'data folder: DB upgrade, browser storage by default, layout, re-choose, newer layout, moving drops the old cache, streamed put/get, eviction with holds, clear, index rebuild, storage panel rows, restore banner',
   );
 } finally {
   await t.close();

@@ -539,7 +539,7 @@ try {
   await js(`document.querySelector('[data-act="settings"]').click()`);
   await wait(() => js('document.getElementById("settings").open'));
   await js(
-    `window.showSaveFilePicker=async()=>({createWritable:async()=>({write:async b=>{window.saved=b;},close:async()=>{window.savedDone=true;}})});settings.querySelector('[data-id=bakExport] button').click()`,
+    `window.showSaveFilePicker=async()=>({createWritable:async()=>({write:async b=>{window.saved=b;},close:async()=>{window.savedDone=true;}})});(async()=>{settings.querySelector('[data-id=storage] button').click();const p=document.getElementById('storage');for(let i=0;i<200&&!p.open;i++)await new Promise(r=>setTimeout(r,10));p.querySelector('[data-id=bakExport] button').click();})()`,
   );
   const data = JSON.parse(await wait(() => js('window.savedDone&&window.saved.text()')));
   const sb = data.books.find((b) => b.title === 'Sections'),
@@ -552,12 +552,14 @@ try {
     dkeys.includes(sb.id + ':custom') && dkeys.includes(sb.id + ':bm:' + mark.id),
     'Custom cover and bookmark thumbnails are exported',
   );
-  await js(`settings.close()`);
+  await js(`document.getElementById('storage').close();settings.close()`);
   await js(
     `window.showOpenFilePicker=async()=>[{getFile:async()=>new File([window.saved],'backup.json',{type:'application/json'})}];document.querySelector('[data-act="settings"]').click()`,
   );
   await wait(() => js('document.getElementById("settings").open'));
-  await js(`settings.querySelector('[data-id=bakImport] button').click()`);
+  await js(
+    `(async()=>{settings.querySelector('[data-id=storage] button').click();const p=document.getElementById('storage');for(let i=0;i<200&&!p.open;i++)await new Promise(r=>setTimeout(r,10));p.querySelector('[data-id=bakImport] button').click();})()`,
+  );
   await wait(() => js(`document.querySelector('dialog.bak-ask')?.open`));
   await js(`window.before=1;document.querySelector('.bak-ask .bak-actions .danger').click()`);
   await js(`document.querySelector('.bak-ask .bak-actions .danger').click()`);

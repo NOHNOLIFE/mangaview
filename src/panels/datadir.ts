@@ -1,9 +1,9 @@
-// 数据文件夹与解压缓存的界面：设置 › 数据里的「数据文件夹」（恢复授权 / 改回浏览器存储 / 选择或更换）「解压缓存上限」「清空解压缓存」三行、
+// 存储位置（代码里叫数据文件夹）与解压缓存的界面：「存储与备份」面板里的「存储位置」（恢复授权 / 改回浏览器存储 / 选择或更换）「解压缓存上限」「清空解压缓存」三行、
 // 启动时要恢复授权的横幅 #dataDir，以及 ctx.dataDir（cache，见 panels/types.ts 的 DataDirCtx）。
 // 默认用浏览器存储，不弹框询问；浏览器不支持选文件夹（host.canChoose()）时不显示「选择 / 更换」。
 // 数据文件夹的实现在 platform/web/datadir.ts（ctx.host.data），解压缓存在 platform/web/packcache.ts（由 app.ts 经 install 的第二个参数注入工厂）。
-// 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」：启动时只查权限，为 'prompt' 时出横幅、点一下恢复；
-// 更换位置时旧位置的解压缓存删掉（datadir.ts 做），备份等用户数据留在原处并提示。
+// 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」：启动时只查权限，为 'prompt' 时出横幅、点一下恢复；
+// 更换位置时旧位置的解压缓存删掉（datadir.ts 做），备份等用户数据留在原处并提示；换到的文件夹里已有自动备份时问要不要恢复（ctx.autoBackup.offer）。
 import { extend } from '../core/lang.ts';
 import { GB } from '../core/packlru.ts';
 import { banner } from '../ui/banner.ts';
@@ -14,18 +14,18 @@ import type { PackCache } from '../types/pack.ts';
 import type { DataDirState } from '../types/platform.ts';
 
 extend({
-  dataDirTitle: ['Data folder', '数据文件夹', 'データフォルダー', '데이터 폴더'],
+  dataDirTitle: ['Storage location', '存储位置', '保存場所', '저장 위치'],
   dataDirHint: [
-    "Holds the unpacking cache for archives and other large data. By default it is in the browser's own storage, on the system drive; if that drive is short of space, choose another folder (not one synced to a cloud drive).",
-    '存放压缩包的解压缓存等较大的数据，默认在浏览器存储里（位于系统盘）。系统盘空间紧张时可换到其他文件夹，不要选云盘同步的文件夹。',
-    '圧縮ファイルの展開キャッシュなど大きなデータを置きます。既定はブラウザーのストレージ（システムドライブ上）です。空きが少ないときは別のフォルダーに変えられます（クラウドドライブと同期するフォルダーは避けてください）。',
-    '압축 파일의 압축 해제 캐시 등 큰 데이터를 둡니다. 기본은 브라우저 저장소(시스템 드라이브)입니다. 공간이 부족하면 다른 폴더로 바꿀 수 있습니다(클라우드 드라이브와 동기화되는 폴더는 피하세요).',
+    "Holds the automatic backups and the unpacking cache for archives. By default it is the browser's own storage, on the system drive, which is cleared together with the browser's data. Choose another folder to keep backups safe or to save space on the system drive. A cloud-synced folder suits backups, but the unpacking cache would be synced too.",
+    '存放自动备份和压缩包的解压缓存。默认在浏览器存储里（位于系统盘，清除浏览器数据时一起清掉）。想让备份更安全或节省系统盘空间，可换到其他文件夹；云盘同步的文件夹适合放备份，但解压缓存也会被同步。',
+    '自動バックアップと圧縮ファイルの展開キャッシュを置きます。既定はブラウザーのストレージ（システムドライブ上、ブラウザーのデータを消去すると一緒に消えます）です。バックアップを安全に残したいときやシステムドライブの空きを空けたいときは別のフォルダーに変えられます。クラウド同期のフォルダーはバックアップには向きますが、展開キャッシュも同期されます。',
+    '자동 백업과 압축 파일의 압축 해제 캐시를 둡니다. 기본은 브라우저 저장소(시스템 드라이브, 브라우저 데이터를 지우면 함께 지워짐)입니다. 백업을 안전하게 두거나 시스템 드라이브 공간을 아끼려면 다른 폴더로 바꿀 수 있습니다. 클라우드 동기화 폴더는 백업에는 알맞지만 압축 해제 캐시도 동기화됩니다.',
   ],
   dataDirHintFixed: [
-    "Holds the unpacking cache for archives, in the browser's own storage.",
-    '存放压缩包的解压缓存，在浏览器存储里。',
-    '圧縮ファイルの展開キャッシュをブラウザーのストレージに置きます。',
-    '압축 파일의 압축 해제 캐시를 브라우저 저장소에 둡니다.',
+    "Holds the automatic backups and the unpacking cache for archives, in the browser's own storage.",
+    '存放自动备份和压缩包的解压缓存，在浏览器存储里。',
+    '自動バックアップと圧縮ファイルの展開キャッシュをブラウザーのストレージに置きます。',
+    '자동 백업과 압축 파일의 압축 해제 캐시를 브라우저 저장소에 둡니다.',
   ],
   dataDirNone: [
     'Not available in this browser',
@@ -62,22 +62,22 @@ extend({
   ],
   dataDirResetOk: ['Go back', '改回', '戻す', '되돌리기'],
   dataDirPrompt: [
-    'Restore access to the data folder (unpacking cache).',
-    '点一下恢复数据文件夹（解压缓存）的访问权限。',
-    'データフォルダー（展開キャッシュ）へのアクセスを復元してください。',
-    '데이터 폴더(압축 해제 캐시)에 대한 접근 권한을 복원하세요.',
+    'Restore access to the storage folder (automatic backups, unpacking cache).',
+    '点一下恢复存储文件夹（自动备份、解压缓存）的访问权限。',
+    '保存先フォルダー（自動バックアップ・展開キャッシュ）へのアクセスを復元してください。',
+    '저장 폴더(자동 백업, 압축 해제 캐시)에 대한 접근 권한을 복원하세요.',
   ],
   dataDirMoved: [
-    'Data folder changed. The old unpacking cache was deleted; backups and other files stay in the old location.',
-    '已更换数据文件夹：旧位置的解压缓存已删除，备份等其他文件留在原处，可自行处理。',
-    'データフォルダーを変更しました。古い展開キャッシュは削除しました。バックアップなどのファイルは元の場所に残っています。',
-    '데이터 폴더를 바꿨습니다. 이전 압축 해제 캐시는 지웠고, 백업 등 다른 파일은 원래 위치에 남아 있습니다.',
+    'Storage location changed. The old unpacking cache was deleted; backups and other files stay in the old location.',
+    '已更换存储位置：旧位置的解压缓存已删除，备份等其他文件留在原处，可自行处理。',
+    '保存場所を変更しました。古い展開キャッシュは削除しました。バックアップなどのファイルは元の場所に残っています。',
+    '저장 위치를 바꿨습니다. 이전 압축 해제 캐시는 지웠고, 백업 등 다른 파일은 원래 위치에 남아 있습니다.',
   ],
   dataDirNewer: [
-    'This data folder was set up by a newer version of the app. Update the app first.',
-    '这个数据文件夹来自更新的版本，请先更新应用。',
-    'このデータフォルダーは新しいバージョンで作られています。先にアプリを更新してください。',
-    '이 데이터 폴더는 더 새로운 버전에서 만들어졌습니다. 먼저 앱을 업데이트하세요.',
+    'This folder was set up by a newer version of the app. Update the app first.',
+    '这个文件夹来自更新的版本，请先更新应用。',
+    'このフォルダーは新しいバージョンで作られています。先にアプリを更新してください。',
+    '이 폴더는 더 새로운 버전에서 만들어졌습니다. 먼저 앱을 업데이트하세요.',
   ],
   dataDirFailed: [
     'This folder cannot be used.',
@@ -134,6 +134,7 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
       return false;
     }
     if (host.label() !== label && (had > 0 || label !== null)) sayKey('dataDirMoved', 8000);
+    await ctx.autoBackup.offer();
     return true;
   }
   ctx.dataDir = {
@@ -167,7 +168,7 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
       .catch(() => {});
   check();
 
-  // 设置 › 数据。行里的状态随数据文件夹的变化（本窗口或别的窗口）刷新。
+  // 「存储与备份」面板。行里的状态随存储位置的变化（本窗口或别的窗口）刷新。
   const fills = new Set<() => void>();
   host.onChange(() => {
     check();
@@ -257,10 +258,11 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
     return out;
   }
   ctx.settings.push(
-    { id: 'dataDir', group: 'data', type: 'custom', render: folderRow },
+    { id: 'dataDir', group: 'stoLoc', panel: 'storage', type: 'custom', render: folderRow },
     {
       id: 'packCacheMax',
-      group: 'data',
+      group: 'stoCache',
+      panel: 'storage',
       type: 'choice',
       label: 'packCacheMax',
       hint: 'packCacheMaxHint',
@@ -268,6 +270,6 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
       get: () => Number(ctx.get('packCacheMax')) || CACHE_DEFAULT,
       set: (v) => ctx.put('packCacheMax', Number(v)),
     },
-    { id: 'packCacheClear', group: 'data', type: 'custom', render: clearRow },
+    { id: 'packCacheClear', group: 'stoCache', panel: 'storage', type: 'custom', render: clearRow },
   );
 }

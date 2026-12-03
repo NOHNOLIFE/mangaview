@@ -118,7 +118,7 @@ export interface UpdateHost {
 }
 
 /**
- * 数据文件夹：放解压缓存、自动备份等的位置（布局见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」）。默认是浏览器存储（OPFS），用户可另选文件夹。
+ * 存储位置（代码里叫数据文件夹 data dir）：放自动备份、解压缓存等的位置（布局见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」）。默认是浏览器存储（OPFS），用户可另选文件夹。
  * 状态：'opfs' 浏览器存储（默认）；'granted' 所选文件夹可用；'prompt' 已选文件夹、本次会话要用户点一下恢复授权；'none' 没选文件夹且浏览器没有 OPFS（不可用）。
  */
 export type DataDirState = 'none' | 'granted' | 'prompt' | 'opfs';
@@ -137,8 +137,20 @@ export interface DataDirHost {
   label(): string | null;
   /** 某个功能独占的子目录（如 ['cache', 'pack']），没有则创建；不可用时为 null。返回的引用只由 platform/ 的实现转回目录句柄使用。 */
   dir(path: readonly string[]): Promise<DirRef | null>;
+  /** 自动备份所在的 backups/auto/（没有则创建）；不可用时为 null。 */
+  backups(): Promise<BackupFolder | null>;
   /** 状态或位置变化（本窗口或别的窗口改了）。 */
   onChange(fn: () => void): Unsubscribe;
+}
+/** 存储位置里的一个备份文件夹（只有一层文件，按文件名读写）。 */
+export interface BackupFolder {
+  /** 文件名、大小与修改时间（毫秒）。 */
+  list(): Promise<Array<{ name: string; size: number; modified: number }>>;
+  /** 没有这个文件为 null。 */
+  read(name: string): Promise<File | null>;
+  /** 写完才替换（中断不留半截）。 */
+  write(name: string, data: Blob): Promise<void>;
+  remove(name: string): Promise<void>;
 }
 
 export interface PlatformHost {

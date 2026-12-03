@@ -45,6 +45,8 @@ export interface SyncPrefs {
   focusMode: boolean;
   /** 解压缓存上限（GB，1 / 2 / 5 / 10 / 20 / 50）。默认 5。panels/datadir.ts */
   packCacheMax: number;
+  /** 自动备份（toggle，默认 true）。panels/autobackup.ts */
+  autoBackup: boolean;
 }
 
 /** 布局类（prefs.add）：各窗口独立，最后写入的作为下次启动的值，随备份导出，「还原默认设置」清除。 */

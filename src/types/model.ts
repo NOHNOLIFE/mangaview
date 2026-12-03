@@ -423,6 +423,10 @@ export interface BackupFile {
   schemaVersion?: SchemaVersion;
   /** ISO-8601。 */
   exported: string;
+  /** 导出时的应用版本（自动备份写，据此在升级时另存一份；导入不读）。 */
+  version?: string;
+  /** 书的数量（写在 storage 之前，列自动备份时只读文件开头；导入不读）。 */
+  count?: number;
   storage: Record<string, string>;
   books: Book[];
   /** 解析时可缺省。 */

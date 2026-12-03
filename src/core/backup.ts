@@ -41,6 +41,9 @@ export function strip(book: object): RawBook {
   if (Array.isArray(raw.sources)) out.sources = raw.sources.map(({ dir, file, missing, ...s }: RawBook) => s);
   return out;
 }
+// 不带记住的压缩包密码（自动备份）。
+const noPass = (raw: RawBook): RawBook =>
+  Array.isArray(raw.sources) ? { ...raw, sources: raw.sources.map(({ pass, ...s }: RawBook) => s) } : raw;
 // 文件 / 目录句柄（FileSystemHandle，原型不是普通对象、带 kind 与 name）与 Blob 不进备份。core 不引用 FileSystem*Handle 类型，按形状判断。
 const isHandle = (v: unknown): boolean => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
@@ -74,7 +77,17 @@ function bytes(text: string): Uint8Array<ArrayBuffer> {
 
 // 逐本书、逐张缩略图转成 JSON 片段，每 64 段合成一个 Blob，不在内存里拼一个巨大字符串（书目和缩略图都可能上千）。
 // 缩略图每 64 张并发读一批。
-export async function build(env: BackupEnv): Promise<{ blob: Blob; books: number; thumbs: number }> {
+// opts：thumbs 只导出键符合的缩略图（自动备份只带自定义封面）；pass 为 false 时不带记住的压缩包密码；version 写进开头（自动备份据此判断升级）。
+// 给了 version 时（自动备份）开头另写 version 与 count（书的数量），在 storage 之前，读文件前 2KB 就能列出摘要（core/autobackup.ts 的 peek）。
+export interface BuildOptions {
+  thumbs?: (key: string) => boolean;
+  pass?: boolean;
+  version?: string;
+}
+export async function build(
+  env: BackupEnv,
+  opts: BuildOptions = {},
+): Promise<{ blob: Blob; books: number; thumbs: number }> {
   env.flush();
   const { kv, thumbs: cache } = env.storage,
     storage: Record<string, string> = {};
@@ -87,6 +100,7 @@ export async function build(env: BackupEnv): Promise<{ blob: Blob; books: number
       format: FORMAT,
       schemaVersion: SCHEMA_VERSION,
       exported: new Date().toISOString(),
+      ...(opts.version ? { version: opts.version, count: env.books.size } : {}),
       storage,
     }),
     chunks: Blob[] = [],
@@ -100,9 +114,10 @@ export async function build(env: BackupEnv): Promise<{ blob: Blob; books: number
   };
   let books = 0,
     thumbs = 0;
-  for (const book of env.books.values()) push((books++ ? ',' : '') + JSON.stringify(strip(book), noHandles));
+  for (const book of env.books.values())
+    push((books++ ? ',' : '') + JSON.stringify(opts.pass === false ? noPass(strip(book)) : strip(book), noHandles));
   push('],"thumbs":[');
-  const keys = await cache.getAllKeys();
+  const keys = (await cache.getAllKeys()).filter(opts.thumbs ?? (() => true));
   for (let i = 0; i < keys.length; i += 64) {
     const batch = keys.slice(i, i + 64),
       recs = await Promise.all(batch.map((key) => cache.get(key)));

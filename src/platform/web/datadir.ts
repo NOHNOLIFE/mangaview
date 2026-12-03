@@ -1,4 +1,4 @@
-// 数据文件夹（DataDirHost 的 Web 实现）：用户在设置 › 数据里指定的位置，放解压缓存、自动备份等。规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」。
+// 存储位置（DataDirHost 的 Web 实现）：用户在「存储与备份」面板里指定的位置，放自动备份、解压缓存等。规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」。
 // - choose：showDirectoryPicker（读写），在所选位置下建 HiBako/ 与 hibako.json（{ app, layout: 1, created }）；所选的本身含 hibako.json 就直接用，
 //   所选位置下已有 HiBako/hibako.json 也直接用。layout 高于 LAYOUT（来自更新版本的 HiBako）时不采用、不写入，以 name 为 'DataDirNewerError' 的错误拒绝，界面提示先更新。
 //   测试把 window.showDirectoryPicker 换成返回 OPFS 目录句柄的函数充当「用户所选文件夹」（tests/datadir.browser.mjs）。
@@ -7,9 +7,10 @@
 // - state 只 queryPermission（限时，不碰磁盘内容）；restore 要用户手势（requestPermission）；canChoose 看有没有 showDirectoryPicker（手机与部分浏览器没有）。
 // - 更换位置（含从浏览器存储换走）与 reset（改回浏览器存储）时删掉旧位置的 cache/（派生数据），backups/ 等用户数据留在原处；界面负责提示。
 // - dir(路径) 按需创建子目录，返回的 DirRef 就是 FileSystemDirectoryHandle（dirHandle 转回）；没有读写权限、未选或布局更新时为 null。
+// - backups() 是 backups/auto/ 的文件读写（BackupFolder，自动备份用，core/autobackup.ts）。
 // - 变化经 BroadcastChannel（'mv-datadir'）通知别的窗口：它们丢掉内存里的记录、重读 meta，再调用 onChange 的监听。
 import type { DirRef } from '../../types/model.ts';
-import type { DataDirHost, DataDirState, MessageChannelHost } from '../../types/platform.ts';
+import type { BackupFolder, DataDirHost, DataDirState, MessageChannelHost } from '../../types/platform.ts';
 import type { Unsubscribe } from '../../types/storage.ts';
 import { withTimeout } from '../../core/async.ts';
 import { createIdbStore } from './idbStore.ts';
@@ -79,6 +80,48 @@ async function granted(h: FileSystemDirectoryHandle): Promise<boolean> {
   const q = perm(h).queryPermission;
   if (!q) return true; // 没有权限概念（OPFS 等）
   return (await withTimeout(q.call(h, { mode: 'readwrite' }), WAIT).catch(() => 'prompt')) === 'granted';
+}
+
+// 备份文件夹（BackupFolder）：只有一层文件。写用 createWritable（写完才替换）。
+function folder(dir: FileSystemDirectoryHandle): BackupFolder {
+  const notFound = (e: unknown) => (e as { name?: string } | null)?.name === 'NotFoundError';
+  return {
+    async list() {
+      const out: Array<{ name: string; size: number; modified: number }> = [];
+      // lib.dom 的 FileSystemDirectoryHandle 没有声明异步迭代（values）
+      for await (const h of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
+        if (h.kind !== 'file') continue;
+        try {
+          const f = await (h as FileSystemFileHandle).getFile();
+          out.push({ name: h.name, size: f.size, modified: f.lastModified });
+        } catch {}
+      }
+      return out;
+    },
+    async read(name) {
+      try {
+        return await (await dir.getFileHandle(name)).getFile();
+      } catch (e) {
+        if (notFound(e)) return null;
+        throw e;
+      }
+    },
+    async write(name, data) {
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      try {
+        await w.write(data);
+        await w.close();
+      } catch (e) {
+        await w.abort().catch(() => {});
+        throw e;
+      }
+    },
+    async remove(name) {
+      await dir.removeEntry(name).catch((e) => {
+        if (!notFound(e)) throw e;
+      });
+    },
+  };
 }
 
 export interface DataDirDeps {
@@ -209,6 +252,15 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
         return null;
       }
       return h && refOf(h);
+    },
+    async backups() {
+      let h = await rootDir();
+      try {
+        for (const name of ['backups', 'auto']) h = h && (await h.getDirectoryHandle(name, { create: true }));
+      } catch {
+        return null;
+      }
+      return h && folder(h);
     },
     onChange(fn): Unsubscribe {
       fns.add(fn);

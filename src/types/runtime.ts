@@ -8,7 +8,7 @@ export interface KeyHandler {
   blur?(): void;
 }
 
-/** 设置面板条目（各模块在 install 里登记到 ctx.settings；panels/settings.ts 渲染）。 */
+/** 设置面板条目（各模块在 install 里登记到 ctx.settings；panels/settings.ts 的 createPanel 按 panel 分到设置面板或「存储与备份」面板渲染）。 */
 export interface SettingOption {
   value: string | number | boolean | null;
   /** 文案 key。 */
@@ -19,6 +19,8 @@ export interface SettingOption {
 interface SettingBase {
   id: string;
   group: string;
+  /** 所在的面板：缺省为设置面板；'storage' 为「存储与备份」面板（panels/storage.ts）。 */
+  panel?: 'storage';
   /** 说明文案 key。 */
   hint?: string;
 }

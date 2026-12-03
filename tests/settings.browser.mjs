@@ -26,6 +26,14 @@ try {
     );
     return wait(() => js('settings.open'));
   };
+  // 「存储与备份」面板由设置面板「数据」组里的按钮打开（叠在设置面板之上）。
+  const S = `document.getElementById('storage')`;
+  const openStorage = async () => {
+    if (!(await js('settings.open'))) await openSettings();
+    await js(`settings.querySelector('[data-id=storage] button').click()`);
+    return wait(() => js(`${S}.open`));
+  };
+  const closeStorage = () => js(`${S}.close()`);
   const headings = () =>
     js(`[settings.querySelector('h2').textContent,...[...settings.querySelectorAll('h3')].map(h=>h.textContent)]`);
   const sw = (key) => js(`settings.querySelector('[data-id="${key}"] [role=switch]').getAttribute('aria-checked')`);
@@ -55,10 +63,18 @@ try {
     false,
     'Autoplay is a control bar button, not a setting',
   );
+  assert.equal(await js(`settings.querySelector('[data-id=storage] .set-label').textContent`), 'Storage & backup');
+  assert.equal(await js(`!!settings.querySelector('[data-id=bakNote],[data-id=dataDir],[data-id=bakExport]')`), false);
+  assert.equal(await openStorage(), true);
+  assert.deepEqual(
+    await js(`[${S}.querySelector('h2').textContent,...[...${S}.querySelectorAll('h3')].map(h=>h.textContent)]`),
+    ['Storage & backup', 'Storage', 'Backup', 'Import & export', 'Unpacking cache'],
+  );
   assert.match(
-    await js(`settings.querySelector('[data-id=bakNote]').textContent`),
+    await js(`${S}.querySelector('[data-id=bakNote]').textContent`),
     /not the original files or folder access/,
   );
+  await closeStorage();
   assert.equal(await sw('edgeRight'), 'false');
   assert.equal(await sw('autoCheck'), 'true');
   // 开关几何：滑块在轨道内垂直居中（偏差 ≤ 0.5px），关时左边距 = 开时右边距 = 上下边距；放大页面、改字号后同样成立。
@@ -84,17 +100,17 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 1.5, mobile: false });
   await checkKnobs('scale 1.5');
   await cdp('Emulation.clearDeviceMetricsOverride');
+  await shot('settings-en');
+  await openStorage();
   await wait(() =>
     js(
-      `/\\d+ books · \\d+ thumbnails/.test(settings.querySelector('[data-id=bakStorage]').textContent)&&/ of .+ \\(\\d+%\\)$/.test(settings.querySelector('.bak-usage').textContent)`,
+      `/\\d+ books · \\d+ thumbnails/.test(${S}.querySelector('[data-id=bakStorage]').textContent)&&/ of .+ \\(\\d+%\\)$/.test(${S}.querySelector('.bak-usage').textContent)`,
     ),
   );
   // 存储占用只有一行（已用 / 配额与百分比）。
-  assert.equal(
-    await js(`[...settings.querySelectorAll('.set-label')].filter(x=>/storage/i.test(x.textContent)).length`),
-    1,
-  );
-  await shot('settings-en');
+  assert.equal(await js(`${S}.querySelectorAll('.bak-usage').length`), 1);
+  await shot('storage-en');
+  await closeStorage();
   await js(
     `(()=>{const s=settings.querySelector('[data-id=lang] select');s.value='zh';s.dispatchEvent(new Event('change'));})()`,
   );
@@ -103,7 +119,10 @@ try {
   );
   assert.equal(await js('document.documentElement.lang'), 'zh');
   assert.equal(await js(`localStorage.getItem('mv2:lang')`), '"zh"');
-  assert.match(await js(`settings.querySelector('[data-id=bakNote]').textContent`), /不含原文件和文件夹访问权限/);
+  await openStorage();
+  assert.match(await js(`${S}.querySelector('[data-id=bakNote]').textContent`), /不含原文件和文件夹访问权限/);
+  assert.equal(await js(`${S}.querySelector('h2').textContent`), '存储与备份');
+  await closeStorage();
   await js(`settings.querySelector('[data-id=autoCheck] [role=switch]').click()`);
   await wait(async () => (await sw('autoCheck')) === 'false');
   assert.equal(await js(`localStorage.getItem('mv2:autoCheck')`), 'false');
@@ -115,8 +134,9 @@ try {
   await shot('settings-zh');
 
   // 3. 导出：拦截 showSaveFilePicker，检查 JSON 结构且不含句柄。
+  await openStorage();
   await js(`window.showSaveFilePicker=async o=>{window.savedName=o.suggestedName;return {createWritable:async()=>({write:async b=>{window.saved=b;},close:async()=>{window.savedDone=true;}})};};
-    settings.querySelector('[data-id=bakExport] button').click()`);
+    ${S}.querySelector('[data-id=bakExport] button').click()`);
   const text = await wait(() => js('window.savedDone&&window.saved.text()'));
   const data = JSON.parse(text);
   assert.match(await js('savedName'), /^mangaview-backup-\d{8}\.json$/);
@@ -164,8 +184,8 @@ try {
   const importFile = async (content, button) => {
     await js(`window.confirm=()=>{throw Error('confirm() should not be used');};window.before=1;
       window.showOpenFilePicker=async()=>[{getFile:async()=>new File([${JSON.stringify(content)}],'backup.json',{type:'application/json'})}];`);
-    await openSettings();
-    await js(`settings.querySelector('[data-id=bakImport] button').click()`);
+    await openStorage();
+    await js(`${S}.querySelector('[data-id=bakImport] button').click()`);
   };
   await importFile(JSON.stringify(data));
   await wait(() => js(`document.querySelector('dialog.bak-ask')?.open`));

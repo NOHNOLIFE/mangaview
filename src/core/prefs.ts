@@ -71,6 +71,7 @@ export const prefs: PrefRegistry = {
     if (isFrozen()) return;
     try {
       storage().kv.set(prefix + PLAY, JSON.stringify(mine()));
+      emit('kv', PLAY);
     } catch {
       ctx.sayKey('storage');
     }
@@ -105,6 +106,7 @@ export function put(key: string, value: unknown): void {
   if (layout(key)) own.set(key, value);
   try {
     storage().kv.set(prefix + key, JSON.stringify(value));
+    emit('kv', key);
   } catch {
     ctx.sayKey('storage');
   }
@@ -119,6 +121,7 @@ export function dropKey(key: PrefKey | UserDataKey | string): void {
   own.delete(key);
   try {
     storage().kv.remove(prefix + key);
+    emit('kv', key);
   } catch {
     ctx.sayKey('storage');
   }

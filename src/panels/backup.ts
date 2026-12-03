@@ -1,4 +1,5 @@
-// 应用数据导入 / 导出的界面（设置面板的「数据」组、导入时的合并 / 替换对话框）；数据逻辑在 core/backup.ts。
+// 应用数据导入 / 导出的界面（「存储与备份」面板的「导入与导出」组与存储占用、清除全部数据，导入时的合并 / 替换对话框）；数据逻辑在 core/backup.ts。
+// 导入（合并或替换）之前经 ctx.autoBackup.snapshot('restore') 另存一份自动备份；从自动备份恢复（panels/autobackup.ts）也走 importBackup。
 import { extend } from '../core/lang.ts';
 import { storage } from '../core/store.ts';
 import { build, parse, merge, replace, BackupError } from '../core/backup.ts';
@@ -139,8 +140,8 @@ extend({
     '가져온 책은 폴더를 다시 연결해야 읽을 수 있습니다.',
   ],
 });
-const DONE = 'mv-backup-result' satisfies keyof SessionSchema,
-  types: FileTypeFilter[] = [{ description: 'MangaView backup', accept: { 'application/json': ['.json'] } }];
+const DONE = 'mv-backup-result' satisfies keyof SessionSchema;
+export const types: FileTypeFilter[] = [{ description: 'MangaView backup', accept: { 'application/json': ['.json'] } }];
 const size = (n: number | undefined): string =>
   typeof n !== 'number' || !Number.isFinite(n)
     ? '?'
@@ -152,7 +153,12 @@ const size = (n: number | undefined): string =>
           ? (n / 1048576).toFixed(1) + ' MB'
           : (n / 1073741824).toFixed(2) + ' GB';
 // 数据逻辑在 core/backup.ts，会话相关的依赖在这里接上。
-const env = (ctx: Ctx): BackupEnv => ({ flush: ctx.flush, books: ctx.books, select: ctx.select, storage: storage() });
+export const env = (ctx: Ctx): BackupEnv => ({
+  flush: ctx.flush,
+  books: ctx.books,
+  select: ctx.select,
+  storage: storage(),
+});
 async function exportData(ctx: Ctx): Promise<void> {
   const d = new Date(),
     name = `mangaview-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
@@ -234,22 +240,29 @@ function ask(ctx: Ctx, data: BackupData): Promise<ImportMode | null> {
     d.showModal();
   });
 }
-async function importData(ctx: Ctx): Promise<void> {
-  const file = await ctx.host.files.openFile(types);
-  if (!file) return;
-  let data: BackupData;
+// 读备份文件：格式不对时提示并返回 null（未改动任何数据）。
+export async function readBackup(file: File): Promise<BackupData | null> {
   try {
-    data = await parse(file);
+    return await parse(file);
   } catch (e) {
     if (e instanceof BackupError) {
       sayKey(e.key, 8000);
-      return;
+      return null;
     }
     throw e;
   }
+}
+async function importData(ctx: Ctx): Promise<void> {
+  const file = await ctx.host.files.openFile(types);
+  const data = file && (await readBackup(file));
+  if (data) await importBackup(ctx, data);
+}
+/** 问合并 / 替换，先另存一份自动备份，再导入并重新载入。 */
+export async function importBackup(ctx: Ctx, data: BackupData): Promise<void> {
   const mode = await ask(ctx, data);
   if (!mode) return;
   sayKey('bakImporting', 120000);
+  await ctx.autoBackup.snapshot('restore');
   let result: SessionSchema['mv-backup-result'];
   // 其他窗口先停止写入，导入后与本窗口一起重新载入（windows.ts）。
   await ctx.hold();
@@ -321,7 +334,8 @@ export function install(ctx: Ctx): void {
   ctx.settings.push(
     {
       id: 'bakNote',
-      group: 'data',
+      group: 'stoMove',
+      panel: 'storage',
       type: 'custom',
       render() {
         const p = ctx.make('p', 'bak-note');
@@ -331,7 +345,8 @@ export function install(ctx: Ctx): void {
     },
     {
       id: 'bakPackPass',
-      group: 'data',
+      group: 'stoMove',
+      panel: 'storage',
       type: 'custom',
       render() {
         const p = ctx.make('p', 'bak-note');
@@ -341,7 +356,8 @@ export function install(ctx: Ctx): void {
     },
     {
       id: 'bakExport',
-      group: 'data',
+      group: 'stoMove',
+      panel: 'storage',
       type: 'button',
       label: 'bakExport',
       hint: 'bakExportHint',
@@ -351,7 +367,8 @@ export function install(ctx: Ctx): void {
     },
     {
       id: 'bakImport',
-      group: 'data',
+      group: 'stoMove',
+      panel: 'storage',
       type: 'button',
       label: 'bakImport',
       hint: 'bakImportHint',
@@ -359,10 +376,11 @@ export function install(ctx: Ctx): void {
       icon: 'upload',
       run: () => importData(ctx),
     },
-    { id: 'bakStorage', group: 'data', type: 'custom', render: () => usage(ctx) },
+    { id: 'bakStorage', group: 'stoLoc', panel: 'storage', type: 'custom', render: () => usage(ctx) },
     {
       id: 'bakClear',
-      group: 'data',
+      group: 'stoLoc',
+      panel: 'storage',
       type: 'button',
       label: 'bakClear',
       hint: 'bakClearHint',

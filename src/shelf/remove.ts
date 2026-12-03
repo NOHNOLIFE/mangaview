@@ -87,6 +87,7 @@ export async function remove(book: Book | null | undefined): Promise<void> {
 // 其他窗口先停止写入，清空后自动重新载入（windows.ts）。
 export async function clearAll() {
   if (!books.size || !(await ctx.confirm(t('confirmClear'), { danger: true }))) return;
+  await ctx.autoBackup.snapshot('clear');
   await ctx.hold();
   try {
     for (const book of books.values()) sortRequests.delete(book);

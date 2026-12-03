@@ -1,5 +1,5 @@
 // 解压缓存（PackCache 的 Web 实现）：数据文件夹的 cache/pack/（没选数据文件夹而用了「暂用浏览器存储」时在 OPFS 里，布局相同）。
-// 契约见 types/pack.ts；规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」与 performance.md「压缩包」。
+// 契约见 types/pack.ts；规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」与 performance.md「压缩包」。
 // 布局：cache/pack/index.json（包指纹 → { d: 目录名, at: 最近访问, e: { 条目名哈希: 字节数 } }）+ <包指纹哈希>/{ id（包指纹原文，丢了索引时重建用）, <条目路径哈希>… }。
 //   文件名一律是哈希、不带扩展名（不被系统索引、不生成缩略图）；索引里也只有哈希，不留包内路径。
 // - put：createWritable 流式写（按约 1MB 攒块写入，不在内存里攒整份；单个条目可近 2GB），写完 close 才替换进去、才记进索引（写到一半中断不留半截）；

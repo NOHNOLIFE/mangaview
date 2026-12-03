@@ -1,4 +1,4 @@
-// 强类型事件表：事件名 → 参数元组。对照 core/events.ts 与全部 emit / on 调用点（2.2.24，共 26 个全局事件 + 3 个 store: 事件）。只放类型，零运行时代码。
+// 强类型事件表：事件名 → 参数元组。对照 core/events.ts 与全部 emit / on 调用点（2.2.32，共 27 个全局事件 + 3 个 store: 事件）。只放类型，零运行时代码。
 // 语义：同步派发给登记的处理函数，单个处理函数出错只记警告、不影响其他；没有 off / once（登记后一直有效）。
 // 派发时机的注意点：'select'、'fold' 在 queueMicrotask 里派发（监听者看到的是已改变后的状态）。
 // 这里每个事件只写载荷含义与派发方。
@@ -60,6 +60,8 @@ export interface AppEvents {
   pref: [key: string, value: unknown];
   /** 数据类键（预设、收藏列表等）被别的窗口改了。 */
   storage: [key: string, value: unknown];
+  /** 本窗口写了 localStorage 里的偏好或数据键（键名不含 mv2: 前缀；运行时类为 'play'）。core/prefs.ts 派发（自动备份据此排定写入）。 */
+  kv: [key: string];
   // ---- 多窗口（core/windows.ts）
   /** 别的窗口写入了这些书（id）。 */
   remoteBooks: [ids: string[]];
