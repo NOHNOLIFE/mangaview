@@ -1,6 +1,6 @@
 // 导入：把扫描到的文件夹建成书或并入引用它的书（add），添加为单个作品（addMerged），导入结果的提示。
 // 压缩包（zip / cbz 与分卷）：选入 / 拖入的包与文件夹里的包经 core/scan.ts 的 packs 选项（'pack' 数据源的 scanEntries）成组，包里每个直接含内容的目录是一组，
-// 与文件夹同样建书、问「多个作品 / 单个作品」；读不了的（缺卷、损坏、不支持）计数后在导入结果里提示（packIssues）。导入了压缩包而数据文件夹还没选时问一次（ctx.dataDir.ensure）。
+// 与文件夹同样建书、问「多个作品 / 单个作品」；读不了的（缺卷、损坏、不支持）计数后在导入结果里提示（packIssues）。
 // 选择入口见 pick.ts、添加对话框见 add.ts、拖放见 drop.ts；把源接到文件夹上的做法见 relink.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FolderBook, FolderPage, Place, Source } from '../types/model.ts';
@@ -156,13 +156,6 @@ const packText = (issues: readonly PackIssue[] | null | undefined): string => {
     .filter(Boolean)
     .join(' · ');
 };
-// 导入了压缩包：数据文件夹还没选（'none'）时在这次操作里问一次（解压缓存要用）；取消也照常导入，导入不等它。
-function packDataDir(): void {
-  void ctx.host.data
-    .state()
-    .then((s) => (s === 'none' ? ctx.dataDir.ensure() : true))
-    .catch(() => false);
-}
 const oddText = (odd: SkippedCounter | null | undefined): string =>
   odd?.n
     ? fmt('unsupportedN', {
@@ -199,13 +192,8 @@ export async function add(
   const list: Book[] = [],
     quiet = shelfOpen() && !!current,
     later = linkBatch() as LinkBatch;
-  let packs = false;
   sayKey('scanning', undefined);
   for await (const group of groups) {
-    if (!packs && isPackGroup(group)) {
-      packs = true;
-      packDataDir();
-    }
     const book = await addGroup(group, place, later);
     if (!book) continue;
     if (!list.includes(book)) list.push(book);
@@ -259,13 +247,8 @@ export async function addMerged(
 ): Promise<void> {
   const folders: ScanGroup[] = [],
     loose: ScanGroup[] = [];
-  let packs = false;
   sayKey('scanning', undefined);
   for await (const g of groups) {
-    if (!packs && isPackGroup(g)) {
-      packs = true;
-      packDataDir();
-    }
     (g.path ? folders : loose).push(g);
     if (folders.length % 50 === 0 && folders.length) say(fmt('scanningN', { n: folders.length }), 120000);
   }

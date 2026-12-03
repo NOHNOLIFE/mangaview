@@ -2,9 +2,10 @@
 // - choose：showDirectoryPicker（读写），在所选位置下建 HiBako/ 与 hibako.json（{ app, layout: 1, created }）；所选的本身含 hibako.json 就直接用，
 //   所选位置下已有 HiBako/hibako.json 也直接用。layout 高于 LAYOUT（来自更新版本的 HiBako）时不采用、不写入，以 name 为 'DataDirNewerError' 的错误拒绝，界面提示先更新。
 //   测试把 window.showDirectoryPicker 换成返回 OPFS 目录句柄的函数充当「用户所选文件夹」（tests/datadir.browser.mjs）。
-// - 句柄存在 IndexedDB 的 meta 库（@device，不进备份），键 'dataDir'：{ kind: 'dir', handle: HiBako 目录, label: 所选文件夹名 } 或 { kind: 'opfs' }。
-// - state 只 queryPermission（限时，不碰磁盘内容）；restore 要用户手势（requestPermission）；useOpfs 改用浏览器存储（OPFS 根下的 HiBako/，同一布局）。
-// - 更换位置（含改用 / 改离 OPFS）与 reset（回到未选）时删掉旧位置的 cache/（派生数据），backups/ 等用户数据留在原处；界面负责提示。
+// - 默认（meta 里没有记录，或旧版本留下的 { kind: 'opfs' }）用浏览器存储：OPFS 根下的 HiBako/，同一布局；浏览器没有 OPFS 时为 'none'（不可用）。
+// - 所选文件夹的句柄存在 IndexedDB 的 meta 库（@device，不进备份），键 'dataDir'：{ kind: 'dir', handle: HiBako 目录, label: 所选文件夹名 }。
+// - state 只 queryPermission（限时，不碰磁盘内容）；restore 要用户手势（requestPermission）；canChoose 看有没有 showDirectoryPicker（手机与部分浏览器没有）。
+// - 更换位置（含从浏览器存储换走）与 reset（改回浏览器存储）时删掉旧位置的 cache/（派生数据），backups/ 等用户数据留在原处；界面负责提示。
 // - dir(路径) 按需创建子目录，返回的 DirRef 就是 FileSystemDirectoryHandle（dirHandle 转回）；没有读写权限、未选或布局更新时为 null。
 // - 变化经 BroadcastChannel（'mv-datadir'）通知别的窗口：它们丢掉内存里的记录、重读 meta，再调用 onChange 的监听。
 import type { DirRef } from '../../types/model.ts';
@@ -66,6 +67,13 @@ async function adopt(dir: FileSystemDirectoryHandle): Promise<FileSystemDirector
   if (m && m.layout > LAYOUT) throw named('DataDirNewerError', 'data folder layout ' + m.layout);
   return root;
 }
+const OPFS: Saved = { kind: 'opfs' };
+// 浏览器存储要能流式写文件（createWritable：旧版 Safari 的 OPFS 没有），否则当作不可用，压缩包里的压缩条目只走流式读取、不缓存。
+const hasOpfs = () =>
+  typeof navigator.storage?.getDirectory === 'function' &&
+  typeof FileSystemFileHandle !== 'undefined' &&
+  'createWritable' in FileSystemFileHandle.prototype;
+const picker = () => (window as unknown as { showDirectoryPicker?: Picker }).showDirectoryPicker; // lib.dom 里没有 showDirectoryPicker
 const opfsRoot = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(ROOT, { create: true });
 async function granted(h: FileSystemDirectoryHandle): Promise<boolean> {
   const q = perm(h).queryPermission;
@@ -115,6 +123,8 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
         return null;
       }));
   }
+  // 实际用的位置：所选文件夹，否则默认的浏览器存储（没有 OPFS 时 null）。
+  const effective = async (): Promise<Saved | null> => (await load()) ?? (hasOpfs() ? OPFS : null);
   // 当前记录指向的 HiBako 目录（不查权限）。
   async function located(s: Saved | null): Promise<FileSystemDirectoryHandle | null> {
     if (!s) return null;
@@ -125,10 +135,11 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
     if (a.kind === 'opfs' || b.kind === 'opfs') return true;
     return a.handle.isSameEntry(b.handle).catch(() => false);
   }
-  // 换到新位置（null 为回到未选）：旧位置的 cache/ 删掉（尽力而为：没有权限就留着），记下新位置并通知。
+  // 换到新位置（null 为回到默认的浏览器存储）：旧位置的 cache/ 删掉（尽力而为：没有权限就留着），记下新位置并通知。
   async function switchTo(next: Saved | null): Promise<void> {
-    const prev = await load();
-    if (prev && !(next && (await same(prev, next))))
+    const prev = await effective(),
+      to = next ?? (hasOpfs() ? OPFS : null);
+    if (prev && !(to && (await same(prev, to))))
       try {
         const old = await located(prev);
         if (old && (await granted(old))) await old.removeEntry('cache', { recursive: true });
@@ -142,11 +153,11 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
     fire();
   }
   async function rootDir(): Promise<FileSystemDirectoryHandle | null> {
-    const s = await load();
+    const s = await effective();
     const h = await located(s).catch(() => null);
     if (!h || !(await granted(h))) return null;
-    // 每个会话核对一次清单：别的（更新的）版本改了布局之后不再写入。
-    root ??= adopt(h).catch(() => null);
+    // 每个会话核对一次清单：别的（更新的）版本改了布局之后不再写入。浏览器存储从 OPFS 根取（第一次用时在其下建 HiBako/ 与清单）。
+    root ??= (s?.kind === 'opfs' ? navigator.storage.getDirectory().then(adopt) : adopt(h)).catch(() => null);
     const r = await root;
     if (!r) root = null;
     return r;
@@ -154,13 +165,13 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
 
   const host: DataDirHost = {
     async state(): Promise<DataDirState> {
-      const s = await load();
+      const s = await effective();
       if (!s) return 'none';
       if (s.kind === 'opfs') return 'opfs';
       return (await granted(s.handle)) ? 'granted' : 'prompt';
     },
     async choose() {
-      const pick = (window as unknown as { showDirectoryPicker?: Picker }).showDirectoryPicker; // lib.dom 里没有 showDirectoryPicker
+      const pick = picker();
       if (!pick) return false;
       let dir: FileSystemDirectoryHandle;
       try {
@@ -175,7 +186,7 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
     },
     async restore() {
       const s = await load();
-      if (s?.kind !== 'dir') return s?.kind === 'opfs';
+      if (s?.kind !== 'dir') return !!(await effective());
       const req = perm(s.handle).requestPermission;
       const ok = !req || (await req.call(s.handle, { mode: 'readwrite' }).catch(() => 'denied')) === 'granted';
       if (ok) {
@@ -185,12 +196,9 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
       }
       return ok;
     },
-    async useOpfs() {
-      await adopt(await navigator.storage.getDirectory()); // 在 OPFS 根下建 HiBako/ 与清单（即 opfsRoot）
-      await switchTo({ kind: 'opfs' });
-    },
+    canChoose: () => typeof picker() === 'function',
     async reset() {
-      if (await load()) await switchTo(null);
+      if ((await load())?.kind === 'dir') await switchTo(null);
     },
     label: () => (saved?.kind === 'dir' ? saved.label : null),
     async dir(path) {

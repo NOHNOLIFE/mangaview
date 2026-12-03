@@ -1,5 +1,6 @@
-// 数据文件夹与解压缓存的界面：设置 › 数据里的「数据文件夹」（恢复授权 / 重置 / 选择或更换）「解压缓存上限」「清空解压缓存」三行、启动时要恢复授权的横幅 #dataDir、
-// 未选数据文件夹时的选择对话框 #dataDirAsk，以及 ctx.dataDir（ensure / cache，见 panels/types.ts 的 DataDirCtx）。
+// 数据文件夹与解压缓存的界面：设置 › 数据里的「数据文件夹」（恢复授权 / 改回浏览器存储 / 选择或更换）「解压缓存上限」「清空解压缓存」三行、
+// 启动时要恢复授权的横幅 #dataDir，以及 ctx.dataDir（cache，见 panels/types.ts 的 DataDirCtx）。
+// 默认用浏览器存储，不弹框询问；浏览器不支持选文件夹（host.canChoose()）时不显示「选择 / 更换」。
 // 数据文件夹的实现在 platform/web/datadir.ts（ctx.host.data），解压缓存在 platform/web/packcache.ts（由 app.ts 经 install 的第二个参数注入工厂）。
 // 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」：启动时只查权限，为 'prompt' 时出横幅、点一下恢复；
 // 更换位置时旧位置的解压缓存删掉（datadir.ts 做），备份等用户数据留在原处并提示。
@@ -7,7 +8,6 @@ import { extend } from '../core/lang.ts';
 import { GB } from '../core/packlru.ts';
 import { banner } from '../ui/banner.ts';
 import type { BannerHandle } from '../ui/banner.ts';
-import { onClosed, backdropClose } from '../ui/dialog.ts';
 import { sayKey } from '../ui/dom.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { PackCache } from '../types/pack.ts';
@@ -16,17 +16,28 @@ import type { DataDirState } from '../types/platform.ts';
 extend({
   dataDirTitle: ['Data folder', '数据文件夹', 'データフォルダー', '데이터 폴더'],
   dataDirHint: [
-    'Holds the unpacking cache for archives and other large data. Avoid folders synced to cloud drives.',
-    '存放压缩包的解压缓存等较大的数据。不要选云盘同步的文件夹。',
-    '圧縮ファイルの展開キャッシュなど大きなデータを置きます。クラウドドライブと同期するフォルダーは避けてください。',
-    '압축 파일의 압축 해제 캐시 등 큰 데이터를 둡니다. 클라우드 드라이브와 동기화되는 폴더는 피하세요.',
+    "Holds the unpacking cache for archives and other large data. By default it is in the browser's own storage, on the system drive; if that drive is short of space, choose another folder (not one synced to a cloud drive).",
+    '存放压缩包的解压缓存等较大的数据，默认在浏览器存储里（位于系统盘）。系统盘空间紧张时可换到其他文件夹，不要选云盘同步的文件夹。',
+    '圧縮ファイルの展開キャッシュなど大きなデータを置きます。既定はブラウザーのストレージ（システムドライブ上）です。空きが少ないときは別のフォルダーに変えられます（クラウドドライブと同期するフォルダーは避けてください）。',
+    '압축 파일의 압축 해제 캐시 등 큰 데이터를 둡니다. 기본은 브라우저 저장소(시스템 드라이브)입니다. 공간이 부족하면 다른 폴더로 바꿀 수 있습니다(클라우드 드라이브와 동기화되는 폴더는 피하세요).',
   ],
-  dataDirNone: ['Not chosen', '未选择', '未選択', '선택 안 함'],
+  dataDirHintFixed: [
+    "Holds the unpacking cache for archives, in the browser's own storage.",
+    '存放压缩包的解压缓存，在浏览器存储里。',
+    '圧縮ファイルの展開キャッシュをブラウザーのストレージに置きます。',
+    '압축 파일의 압축 해제 캐시를 브라우저 저장소에 둡니다.',
+  ],
+  dataDirNone: [
+    'Not available in this browser',
+    '这个浏览器不支持',
+    'このブラウザーでは使えません',
+    '이 브라우저에서는 쓸 수 없음',
+  ],
   dataDirOpfs: [
-    'Browser storage (drive C)',
-    '浏览器存储（C 盘）',
-    'ブラウザーのストレージ（C ドライブ）',
-    '브라우저 저장소(C 드라이브)',
+    'Browser storage (default)',
+    '浏览器存储（默认）',
+    'ブラウザーのストレージ（既定）',
+    '브라우저 저장소(기본)',
   ],
   dataDirLocked: [
     '{name} · access needs restoring',
@@ -37,31 +48,24 @@ extend({
   dataDirChoose: ['Choose…', '选择…', '選択…', '선택…'],
   dataDirChange: ['Change…', '更换…', '変更…', '변경…'],
   dataDirRestore: ['Restore access', '恢复授权', 'アクセスを復元', '접근 복원'],
-  dataDirReset: ['Reset', '重置', 'リセット', '초기화'],
-  dataDirResetAsk: [
-    'Stop using this data folder? Its unpacking cache is deleted; backups and other files stay where they are.',
-    '不再使用当前的数据文件夹？其中的解压缓存会删除，备份等其他文件留在原处。',
-    '現在のデータフォルダーの使用をやめますか？ 展開キャッシュは削除し、バックアップなどのファイルは元の場所に残します。',
-    '현재 데이터 폴더를 더 이상 쓰지 않을까요? 압축 해제 캐시는 지우고, 백업 등 다른 파일은 원래 위치에 남깁니다.',
+  dataDirReset: [
+    'Back to browser storage',
+    '改回浏览器存储',
+    'ブラウザーのストレージに戻す',
+    '브라우저 저장소로 되돌리기',
   ],
+  dataDirResetAsk: [
+    'Stop using this folder and go back to browser storage? Its unpacking cache is deleted; backups and other files stay where they are.',
+    '不再使用这个文件夹，改回浏览器存储？其中的解压缓存会删除，备份等其他文件留在原处。',
+    'このフォルダーの使用をやめてブラウザーのストレージに戻しますか？ 展開キャッシュは削除し、バックアップなどのファイルは元の場所に残します。',
+    '이 폴더를 더 이상 쓰지 않고 브라우저 저장소로 되돌릴까요? 압축 해제 캐시는 지우고, 백업 등 다른 파일은 원래 위치에 남깁니다.',
+  ],
+  dataDirResetOk: ['Go back', '改回', '戻す', '되돌리기'],
   dataDirPrompt: [
     'Restore access to the data folder (unpacking cache).',
     '点一下恢复数据文件夹（解压缓存）的访问权限。',
     'データフォルダー（展開キャッシュ）へのアクセスを復元してください。',
     '데이터 폴더(압축 해제 캐시)에 대한 접근 권한을 복원하세요.',
-  ],
-  dataDirAskText: [
-    'Some files in archives have to be unpacked to disk first. Choose a folder for this cache (a "HiBako" folder is created inside it) — avoid folders synced to cloud drives — or use the browser\'s own storage for now (on drive C).',
-    '压缩包里的部分文件要先解压到磁盘。请选择存放这些缓存的文件夹（会在里面建一个 HiBako 文件夹），不要选云盘同步的文件夹；也可以暂用浏览器存储（在 C 盘）。',
-    '圧縮ファイル内の一部のファイルは先にディスクへ展開する必要があります。キャッシュを置くフォルダーを選んでください（中に「HiBako」フォルダーを作ります）。クラウドドライブと同期するフォルダーは避けてください。ひとまずブラウザーのストレージ（C ドライブ）を使うこともできます。',
-    '압축 파일 안의 일부 파일은 먼저 디스크에 풀어야 합니다. 캐시를 둘 폴더를 선택하세요(안에 "HiBako" 폴더를 만듭니다). 클라우드 드라이브와 동기화되는 폴더는 피하세요. 우선 브라우저 저장소(C 드라이브)를 쓸 수도 있습니다.',
-  ],
-  dataDirAskPick: ['Choose folder', '选择文件夹', 'フォルダーを選択', '폴더 선택'],
-  dataDirAskOpfs: [
-    'Use browser storage (C:)',
-    '暂用浏览器存储（C 盘）',
-    'ブラウザーのストレージを使う（C:）',
-    '브라우저 저장소 사용(C:)',
   ],
   dataDirMoved: [
     'Data folder changed. The old unpacking cache was deleted; backups and other files stay in the old location.',
@@ -83,10 +87,10 @@ extend({
   ],
   packCacheMax: ['Unpacking cache limit', '解压缓存上限', '展開キャッシュの上限', '압축 해제 캐시 한도'],
   packCacheMaxHint: [
-    'When it fills up, the archives not opened for the longest time are removed first.',
-    '超出时先删除最久没打开的压缩包的缓存。',
-    '上限を超えると、最も長く開いていない圧縮ファイルのキャッシュから削除します。',
-    '한도를 넘으면 가장 오래 열지 않은 압축 파일의 캐시부터 지웁니다.',
+    'Compressed or encrypted files in archives are kept here once viewed, so they open without unpacking again. Raise it if your archives hold large files such as videos: a single file is cached only up to half the limit (2 GB at most). When it fills up, the archives not opened for the longest time go first.',
+    '压缩包里压缩过或加密的文件，看过一次后存在这里，再看不用重新解压。包里有视频等大文件时调高：单个文件最多缓存上限的一半（最多 2 GB）。超出时先删最久没打开的压缩包的缓存。',
+    '圧縮ファイル内の圧縮・暗号化されたファイルは、一度見るとここに保存され、次は展開し直さずに開けます。動画など大きなファイルを含む場合は上げてください。1 ファイルは上限の半分（最大 2 GB）までしか保存しません。上限を超えると、最も長く開いていない圧縮ファイルのキャッシュから削除します。',
+    '압축 파일 안의 압축·암호화된 파일은 한 번 보면 여기에 저장되어 다음에는 다시 풀지 않고 열립니다. 동영상 같은 큰 파일이 있으면 높이세요. 파일 하나는 한도의 절반(최대 2 GB)까지만 저장합니다. 한도를 넘으면 가장 오래 열지 않은 압축 파일의 캐시부터 지웁니다.',
   ],
   packCacheClear: ['Clear unpacking cache', '清空解压缓存', '展開キャッシュを消去', '압축 해제 캐시 지우기'],
   packCacheUsage: ['In use: {size}', '当前占用 {size}', '使用量 {size}', '사용량 {size}'],
@@ -113,95 +117,26 @@ const bytes = (n: number) =>
   n >= GB ? (n / GB).toFixed(1).replace(/\.0$/, '') + ' GB' : Math.round(n / 1024 ** 2) + ' MB';
 const named = (e: unknown) => (e as { name?: string } | null)?.name;
 
-// 选择对话框（未选数据文件夹时）：选择文件夹 / 暂用浏览器存储 / 取消。沿用自绘确认框的外观（.confirm-box）。
-type Answer = 'dir' | 'opfs' | null;
-let askBox: { dialog: HTMLDialogElement; run(ctx: Ctx): Promise<Answer> } | null = null;
-function askBoxOf(ctx: Ctx) {
-  if (askBox) return askBox;
-  const { make } = ctx;
-  const dialog = make('dialog', 'confirm-box'),
-    text = make('p', 'cf-text'),
-    row = make('div', 'cf-actions'),
-    no = make('button', 'cf-cancel'),
-    opfs = make('button', 'dd-opfs'),
-    pick = make('button', 'cf-ok primary');
-  dialog.id = 'dataDirAsk';
-  dialog.setAttribute('role', 'alertdialog');
-  text.id = 'dataDirAskText';
-  dialog.setAttribute('aria-describedby', text.id);
-  row.append(no, opfs, pick);
-  dialog.append(text, row);
-  document.body.append(dialog);
-  let done: ((a: Answer) => void) | null = null;
-  const finish = (a: Answer) => {
-    const fn = done;
-    done = null;
-    if (dialog.open) dialog.close();
-    fn?.(a);
-  };
-  no.onclick = () => finish(null);
-  opfs.onclick = () => finish('opfs');
-  pick.onclick = () => finish('dir');
-  dialog.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    finish(null);
-  });
-  dialog.addEventListener('keydown', (e) => e.stopPropagation());
-  onClosed(dialog, () => finish(null));
-  backdropClose(dialog, () => finish(null));
-  return (askBox = {
-    dialog,
-    run(c) {
-      finish(null);
-      text.textContent = c.t('dataDirAskText');
-      no.textContent = c.t('cancel');
-      opfs.textContent = c.t('dataDirAskOpfs');
-      pick.textContent = c.t('dataDirAskPick');
-      return new Promise<Answer>((resolve) => {
-        done = resolve;
-        dialog.showModal();
-        pick.focus();
-      });
-    },
-  });
-}
-
 export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackCache): void {
   const { make, icon, t } = ctx,
     host = ctx.host.data;
   ctx.prefs.sync('packCacheMax', null, CACHE_DEFAULT);
   const cache = createCache(() => GB * (Number(ctx.get('packCacheMax')) || CACHE_DEFAULT));
 
-  // 选择 / 更换：换了位置提示旧缓存已删、备份留在原处；布局更新的文件夹不采用。
+  // 选择 / 更换：换走的位置有缓存或是所选文件夹时，提示旧缓存已删、备份等留在原处；布局更新的文件夹不采用。
   async function choose(): Promise<boolean> {
-    const before = await host.state(),
-      label = host.label();
+    const label = host.label(),
+      had = await cache.usage().catch(() => 0);
     try {
       if (!(await host.choose())) return false;
     } catch (e) {
       sayKey(named(e) === 'DataDirNewerError' ? 'dataDirNewer' : 'dataDirFailed', 6000);
       return false;
     }
-    if (before !== 'none' && (before === 'opfs' || host.label() !== label)) sayKey('dataDirMoved', 8000);
+    if (host.label() !== label && (had > 0 || label !== null)) sayKey('dataDirMoved', 8000);
     return true;
   }
-  async function useOpfs(): Promise<boolean> {
-    try {
-      await host.useOpfs();
-      return true;
-    } catch {
-      sayKey('dataDirFailed', 6000);
-      return false;
-    }
-  }
   ctx.dataDir = {
-    async ensure() {
-      const s = await host.state();
-      if (usable(s)) return true;
-      if (s === 'prompt') return host.restore();
-      const a = await askBoxOf(ctx).run(ctx);
-      return a === 'dir' ? choose() : a === 'opfs' ? useOpfs() : false;
-    },
     async cache() {
       return usable(await host.state()) ? cache : null;
     },
@@ -262,18 +197,24 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
       where = make('small', 'dd-where', '…'),
       reset = make('button', 'icon-btn dd-reset'),
       out = document.createDocumentFragment();
-    // 位置名后的小 ×：重置（回到未选），确认后才做。
+    // 位置名后的小垃圾桶：不再用所选文件夹、改回浏览器存储（确认后才做）；只在用着所选文件夹时显示。
     reset.title = t('dataDirReset');
     reset.setAttribute('aria-label', reset.title);
-    reset.append(icon('close'));
+    reset.append(icon('trash'));
     reset.onclick = ctx.safe(async () => {
-      if (await ctx.confirm(t('dataDirResetAsk'), { ok: t('dataDirReset'), danger: true })) await host.reset();
+      if (await ctx.confirm(t('dataDirResetAsk'), { ok: t('dataDirResetOk'), danger: true })) await host.reset();
     });
     loc.append(where, reset);
-    text.append(make('span', 'set-label', t('dataDirTitle')), loc, make('small', '', t('dataDirHint')));
+    const can = host.canChoose();
+    text.append(
+      make('span', 'set-label', t('dataDirTitle')),
+      loc,
+      make('small', '', t(can ? 'dataDirHint' : 'dataDirHintFixed')),
+    );
     const restore = button('dd-restore', 'dataDirRestore', 'unlock', () => host.restore()),
       pick = button('dd-choose', 'dataDirChoose', 'folder', choose);
     restore.hidden = reset.hidden = true;
+    pick.hidden = !can;
     out.append(text, restore, pick);
     live(
       text,
@@ -289,7 +230,7 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
                   ? ctx.fmt('dataDirLocked', { name })
                   : name;
           restore.hidden = s !== 'prompt';
-          reset.hidden = s === 'none';
+          reset.hidden = host.label() === null;
           (pick.lastElementChild as HTMLElement).textContent = t(s === 'none' ? 'dataDirChoose' : 'dataDirChange');
         }),
     );

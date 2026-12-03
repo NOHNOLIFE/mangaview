@@ -118,8 +118,8 @@ export interface UpdateHost {
 }
 
 /**
- * 数据文件夹：用户指定的位置，放解压缓存、自动备份等（布局见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」）。
- * 状态：'none' 未选；'granted' 可用；'prompt' 已选、本次会话要用户点一下恢复授权；'opfs' 用户选了「暂用浏览器存储」。
+ * 数据文件夹：放解压缓存、自动备份等的位置（布局见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」）。默认是浏览器存储（OPFS），用户可另选文件夹。
+ * 状态：'opfs' 浏览器存储（默认）；'granted' 所选文件夹可用；'prompt' 已选文件夹、本次会话要用户点一下恢复授权；'none' 没选文件夹且浏览器没有 OPFS（不可用）。
  */
 export type DataDirState = 'none' | 'granted' | 'prompt' | 'opfs';
 export interface DataDirHost {
@@ -129,11 +129,11 @@ export interface DataDirHost {
   choose(): Promise<boolean>;
   /** 恢复授权（要用户手势）。 */
   restore(): Promise<boolean>;
-  /** 改用浏览器存储（OPFS）。 */
-  useOpfs(): Promise<void>;
-  /** 不再使用当前位置，回到未选：删掉它的 cache/，备份等用户数据留在原处。 */
+  /** 能否让用户选文件夹（有 showDirectoryPicker）；不能时只用浏览器存储，界面不显示「选择 / 更换」。 */
+  canChoose(): boolean;
+  /** 不再使用所选文件夹，回到默认的浏览器存储：删掉它的 cache/，备份等用户数据留在原处。 */
   reset(): Promise<void>;
-  /** 显示用的位置名（所选文件夹名；OPFS 与未选为 null）。 */
+  /** 显示用的位置名（所选文件夹名；浏览器存储与不可用为 null）。 */
   label(): string | null;
   /** 某个功能独占的子目录（如 ['cache', 'pack']），没有则创建；不可用时为 null。返回的引用只由 platform/ 的实现转回目录句柄使用。 */
   dir(path: readonly string[]): Promise<DirRef | null>;

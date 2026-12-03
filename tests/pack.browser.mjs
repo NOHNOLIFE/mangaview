@@ -40,7 +40,6 @@ await browserTest({ name: 'pack', media: true, autoplay: true }, async ({ js, wa
       const ev=type=>{const dt=new DataTransfer();for(const p of paths)dt.items.add(new File(['x'],p.split('/').pop(),{type:'application/zip'}));
         window.dispatchEvent(new DragEvent(type,{dataTransfer:dt,clientX:5,clientY:5,bubbles:true,cancelable:true}));};
       ev('dragenter');ev('drop');};
-    window.answerDataDir=sel=>new Promise(r=>{const w=()=>{const d=document.getElementById('dataDirAsk');if(d?.open){d.querySelector(sel).click();r(true);}else setTimeout(w,20);};w();});
     // 视频经 resolver 挂到一个 <video> 上播放。
     window.playIn=async(title,name)=>{const b=book(title),p=b.pages.find(p=>p.name===name),r=await mvCtx.resolver.openMedia(b,p);
       const v=document.createElement('video');v.muted=true;window.verr=0;v.onerror=()=>window.verr=v.error?.code||-1;v.src=r.url();document.body.append(v);window.vid=v;window.res=r;return r.url().slice(0,5);};
@@ -48,11 +47,10 @@ await browserTest({ name: 'pack', media: true, autoplay: true }, async ({ js, wa
   const put = (path, buf) => js(`put(${JSON.stringify(path)},${JSON.stringify(b64(buf))})`);
   const state = () => js('mvCtx.host.data.state()');
 
-  // ---- 1. 拖入单个 ZIP：成一本书，源只记 locator 与 file（没有 dir）；数据文件夹没选时问一次，取消也照常导入；翻页显示图片 ----
-  assert.equal(await state(), 'none');
+  // ---- 1. 拖入单个 ZIP：成一本书，源只记 locator 与 file（没有 dir）；解压缓存默认在浏览器存储、不询问；翻页显示图片 ----
+  assert.equal(await state(), 'opfs');
   await put('in/A.zip', makeZip(pages(3, 'red')));
   await js(`dropFiles(['in/A.zip'])`);
-  await js(`answerDataDir('.cf-cancel')`);
   await wait(async () => (await js('records()')).length === 1, 'the archive became a book');
   let a = await js(`byTitle('A')`);
   assert.deepEqual(
@@ -66,7 +64,7 @@ await browserTest({ name: 'pack', media: true, autoplay: true }, async ({ js, wa
   assert.match(src.locator.fingerprint, /^[0-9a-f]{24}:\d+:A\.zip$/);
   assert.deepEqual(src.file, ['A.zip']);
   assert.equal(src.enc, undefined);
-  assert.equal(await state(), 'none', 'Cancelled: still no data folder');
+  assert.equal(await state(), 'opfs', 'Still browser storage: nothing was asked');
   await wait(() => js('bookTitle.textContent==="A"'), 'the imported book is opened');
   await wait(
     () => js(`[...document.querySelectorAll('#reader [data-name] img')].some(i=>i.complete&&i.naturalWidth===300)`),
@@ -97,7 +95,6 @@ await browserTest({ name: 'pack', media: true, autoplay: true }, async ({ js, wa
     ]),
   );
   await js(`dropFiles(['in/V.zip'])`);
-  await js(`answerDataDir('.dd-opfs')`);
   await wait(async () => (await js(`byTitle('V')`))?.pages.length === 2, 'the video archive became a book');
   await wait(async () => (await state()) === 'opfs', 'the browser storage is used for the unpacking cache');
   const paths = [];

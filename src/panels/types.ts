@@ -24,11 +24,6 @@ export type ToggleCtx = Pick<Ctx, 'prefs' | 'settings' | 'get' | 'put'>;
 
 /** 数据文件夹（panels/datadir.ts 安装）：给要写解压缓存等数据的功能用。 */
 export interface DataDirCtx {
-  /**
-   * 数据文件夹可用（含「暂用浏览器存储」）即真。未选时弹对话框「选择文件夹 / 暂用浏览器存储（C 盘）/ 取消」；
-   * 已选但本次会话还没授权（'prompt'）时请求恢复授权。要在用户手势里调用（选择框与授权请求需要）。
-   */
-  ensure(): Promise<boolean>;
   /** 解压缓存：数据文件夹当前可用时为它，否则 null（不弹框、不请求授权）。 */
   cache(): Promise<PackCache | null>;
 }

@@ -101,7 +101,7 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
   };
 
   // ---- 1. 数据文件夹选为注入的目录；导入图片 + deflate 小视频的 ZIP：翻页显示图片，视频边播边缓存 ----
-  assert.equal(await js('mvCtx.host.data.state()'), 'none');
+  assert.equal(await js('mvCtx.host.data.state()'), 'opfs', 'Browser storage by default');
   await put(
     'in/M.zip',
     makeZip([
@@ -110,11 +110,11 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
       { name: '03.webm', data: clip, method: 'deflate' },
     ]),
   );
-  await js(`(async()=>{const d=await dirOf('user/data',true);window.showDirectoryPicker=async()=>d;return 1;})()`);
+  await js(
+    `(async()=>{const d=await dirOf('user/data',true);window.showDirectoryPicker=async()=>d;return mvCtx.host.data.choose();})()`,
+  );
+  assert.equal(await js('mvCtx.host.data.state()'), 'granted', 'The chosen folder is the data folder');
   await js(`dropFiles(['in/M.zip'])`);
-  await wait(() => js('!!window.dataDirAsk?.open'), 'the data folder is asked for');
-  await tap('#dataDirAsk .cf-ok');
-  await wait(async () => (await js('mvCtx.host.data.state()')) === 'granted', 'the chosen folder is the data folder');
   await wait(() => js('bookTitle.textContent==="M"'), 'the imported book is opened');
   await showsImage('01.svg', 400);
   await scrollTo('02.svg');

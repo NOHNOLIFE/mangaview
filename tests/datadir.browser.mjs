@@ -1,5 +1,5 @@
 // 数据文件夹与解压缓存（platform/web/datadir.ts、packcache.ts、panels/datadir.ts）：独立临时配置，OPFS 里的目录句柄充当「用户所选文件夹」
-// （把 window.showDirectoryPicker 换成返回它的函数，不弹系统选择框）。覆盖：IndexedDB 从 v2 升级到 v3 后旧数据仍在、未选时的选择对话框与「暂用浏览器存储」、
+// （把 window.showDirectoryPicker 换成返回它的函数，不弹系统选择框）。覆盖：IndexedDB 从 v2 升级到 v3 后旧数据仍在、默认用浏览器存储（不询问）、
 // 布局创建、再次选择已有的 HiBako 文件夹、布局更新的文件夹不采用、更换位置时删掉旧缓存、流式写入与读取（字节数不符、取消、超过单条上限）、
 // 按最近访问淘汰与 hold（本窗口与别的窗口的共享锁）不被淘汰、清空、索引丢了按目录重建、设置 › 数据的三行，以及要恢复授权时的横幅。
 import assert from 'node:assert/strict';
@@ -46,30 +46,25 @@ try {
     'v2 → v3 keeps books and thumbnails and adds the meta store',
   );
 
-  // 2. 应用里：未选时 cache() 为 null；ensure 弹出对话框，选「暂用浏览器存储」。
+  // 2. 应用里：默认就是浏览器存储（不询问）；能选文件夹；第一次用到时建好布局。
   await go(origin, '!!window.mvCtx&&document.querySelector("#empty")?.hidden===false');
   await js(HELPERS);
-  await js(`window.__changed=[];new BroadcastChannel('mv-datadir').onmessage=e=>__changed.push(e.data);`);
   assert.deepEqual(
-    await js(`(async()=>[await mvCtx.host.data.state(),mvCtx.host.data.label(),await mvCtx.dataDir.cache()])()`),
-    ['none', null, null],
+    await js(
+      `(async()=>[await mvCtx.host.data.state(),mvCtx.host.data.label(),!!(await mvCtx.dataDir.cache()),mvCtx.host.data.canChoose()])()`,
+    ),
+    ['opfs', null, true, true],
   );
   assert.equal(
     await js('!!document.getElementById("dataDir")?.checkVisibility()'),
     false,
-    'No restore banner before a folder is chosen',
+    'No restore banner with browser storage',
   );
-  await js('window.__ens=mvCtx.dataDir.ensure();0');
-  await wait(() => js('dataDirAsk.open'), 'the data folder dialog');
-  assert.match(await js('dataDirAsk.textContent'), /云盘/, 'The dialog warns about cloud-synced folders');
-  await tap('#dataDirAsk .dd-opfs');
-  assert.equal(await js('__ens'), true);
-  assert.equal(await js('mvCtx.host.data.state()'), 'opfs');
+  await js(`mvCtx.host.data.dir(['cache','pack']).then(()=>1)`);
   assert.deepEqual(
     await js(`__h.text(['HiBako','hibako.json']).then(s=>{const m=JSON.parse(s);return [m.app,m.layout]})`),
     ['HiBako', 1],
   );
-  await wait(() => js(`__changed.includes('changed')`), 'other windows are told');
 
   // 3. 流式写入与读取（OPFS 里）。
   const MB3 = 3 * 1024 * 1024 + 17;
@@ -114,10 +109,11 @@ try {
   );
   await wait(() => js('settings.open'), 'settings open');
   await wait(
-    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（C 盘）'`),
+    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（默认）'`),
     'the OPFS label',
   );
   assert.equal(await js(`settings.querySelector('.dd-choose').textContent`), '更换…');
+  assert.equal(await js(`settings.querySelector('.dd-reset').hidden`), true, 'Nothing to reset on browser storage');
   await js(`settings.querySelector('.dd-choose').scrollIntoView({block:'center'})`);
   await tap('#settings .dd-choose');
   await wait(
@@ -236,31 +232,45 @@ try {
   assert.equal(await js('mvCtx.host.data.state()'), 'granted');
   assert.equal(await js('mvCtx.dataDir.cache().then(c=>!!c)'), true);
 
-  // 8. 设置 › 数据里「重置」：回到未选，旧位置的缓存删掉，备份等留在原处。
+  // 8. 设置 › 数据里位置名后的垃圾桶：改回浏览器存储，所选文件夹里的缓存删掉，备份等留在原处。
   await js(HELPERS);
   await js(`__h.write(['user','pick','HiBako','backups','keep.txt'],'x')`);
   await js(answerConfirm(true));
-  await js(
-    `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
-  );
-  await wait(() => js('settings.open'), 'settings open');
+  const openSettings = async () => {
+    await js(
+      `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
+    );
+    await wait(() => js('settings.open'), 'settings open');
+  };
+  await openSettings();
   await wait(() => js(`!settings.querySelector('.dd-reset').hidden`), 'the reset button');
   await js(`settings.querySelector('.dd-reset').scrollIntoView({block:'center'})`);
   await tap('#settings .dd-reset');
   await wait(
-    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='未选择'`),
-    'reset to none',
+    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（默认）'`),
+    'back to browser storage',
   );
   assert.deepEqual(
     await js(
-      `(async()=>[await mvCtx.host.data.state(),await mvCtx.dataDir.cache(),settings.querySelector('.dd-reset').hidden,await __h.has(['user','pick','HiBako','cache']),await __h.has(['user','pick','HiBako','backups','keep.txt'])])()`,
+      `(async()=>[await mvCtx.host.data.state(),!!(await mvCtx.dataDir.cache()),settings.querySelector('.dd-reset').hidden,await __h.has(['user','pick','HiBako','cache']),await __h.has(['user','pick','HiBako','backups','keep.txt'])])()`,
     ),
-    ['none', null, true, false, true],
-    'Reset forgets the folder, drops its cache and keeps backups',
+    ['opfs', true, true, false, true],
+    'Reset goes back to browser storage, drops the folder cache and keeps backups',
+  );
+
+  // 9. 浏览器不能选文件夹（手机等）：不显示「选择 / 更换」，说明里不提换位置。
+  await js('settings.close();delete window.showDirectoryPicker;window.showDirectoryPicker=undefined');
+  await openSettings();
+  assert.deepEqual(
+    await js(
+      `[mvCtx.host.data.canChoose(),settings.querySelector('.dd-choose').hidden,settings.querySelector('[data-id="dataDir"] .set-text').textContent.includes('在浏览器存储里')]`,
+    ),
+    [false, true, true],
+    'No choose button where folders cannot be picked',
   );
 
   t.pass(
-    'data folder: DB upgrade, OPFS fallback, layout, re-choose, newer layout, moving drops the old cache, streamed put/get, eviction with holds, clear, index rebuild, settings rows, restore banner',
+    'data folder: DB upgrade, browser storage by default, layout, re-choose, newer layout, moving drops the old cache, streamed put/get, eviction with holds, clear, index rebuild, settings rows, restore banner',
   );
 } finally {
   await t.close();
