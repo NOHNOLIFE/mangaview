@@ -54,6 +54,11 @@ try {
     await js(`(async()=>[await mvCtx.host.data.state(),mvCtx.host.data.label(),await mvCtx.dataDir.cache()])()`),
     ['none', null, null],
   );
+  assert.equal(
+    await js('!!document.getElementById("dataDir")?.checkVisibility()'),
+    false,
+    'No restore banner before a folder is chosen',
+  );
   await js('window.__ens=mvCtx.dataDir.ensure();0');
   await wait(() => js('dataDirAsk.open'), 'the data folder dialog');
   assert.match(await js('dataDirAsk.textContent'), /云盘/, 'The dialog warns about cloud-synced folders');
@@ -224,10 +229,10 @@ try {
     source: `window.__perm='prompt';FileSystemHandle.prototype.queryPermission=async function(){return window.__perm};FileSystemHandle.prototype.requestPermission=async function(){window.__perm='granted';return 'granted'};`,
   });
   await go(origin, '!!window.mvCtx');
-  await wait(() => js('!!document.getElementById("dataDir")?.matches(":popover-open")'), 'the restore banner');
+  await wait(() => js('!!document.getElementById("dataDir")?.checkVisibility()'), 'the restore banner');
   assert.deepEqual(await js('Promise.all([mvCtx.host.data.state(),mvCtx.dataDir.cache()])'), ['prompt', null]);
   await tap('#dataDir button.primary');
-  await wait(() => js('!document.getElementById("dataDir").matches(":popover-open")'), 'the banner hides');
+  await wait(() => js('!document.getElementById("dataDir").checkVisibility()'), 'the banner hides');
   assert.equal(await js('mvCtx.host.data.state()'), 'granted');
   assert.equal(await js('mvCtx.dataDir.cache().then(c=>!!c)'), true);
 

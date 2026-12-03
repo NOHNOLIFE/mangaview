@@ -6,6 +6,7 @@
 import { extend } from '../core/lang.ts';
 import { GB } from '../core/packlru.ts';
 import { banner } from '../ui/banner.ts';
+import type { BannerHandle } from '../ui/banner.ts';
 import { onClosed, backdropClose } from '../ui/dialog.ts';
 import { sayKey } from '../ui/dom.ts';
 import type { Ctx } from '../types/ctx.ts';
@@ -200,22 +201,27 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
   };
 
   // 启动时：已选的文件夹本次会话还没授权 → 横幅（顶层，书架等对话框打开时也看得见），点一下恢复。
-  const bar = banner({
-    id: 'dataDir',
-    icon: 'folder',
-    text: 'dataDirPrompt',
-    popover: true,
-    actions: [{ key: 'dataDirRestore', primary: true, run: () => void host.restore().then((ok) => ok && hide()) }],
-  });
+  // 横幅到要显示时才建：未选、用浏览器存储或已授权时页面里没有它。
+  let bar: BannerHandle | null = null;
   const hide = () => {
     try {
-      bar.el.hidePopover();
+      bar?.el.hidePopover();
     } catch {}
   };
   const check = () =>
     void host
       .state()
-      .then((s) => (s === 'prompt' ? bar.show() : hide()))
+      .then((s) => {
+        if (s !== 'prompt') return hide();
+        bar ??= banner({
+          id: 'dataDir',
+          icon: 'folder',
+          text: 'dataDirPrompt',
+          popover: true,
+          actions: [{ key: 'dataDirRestore', primary: true, run: () => void host.restore().finally(check) }],
+        });
+        bar.show();
+      })
       .catch(() => {});
   check();
 

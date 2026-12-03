@@ -466,6 +466,9 @@ h1 {
   color: inherit;
   box-shadow: var(--shadow);
 }
+.banner[popover]:not(:popover-open) {
+  display: none; /* .banner 的 display 会盖过浏览器对未打开 popover 的隐藏 */
+}
 .banner[popover] {
   position: fixed;
   inset: calc(var(--top) + 72px) auto auto 50%;
