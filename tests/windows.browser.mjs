@@ -345,7 +345,7 @@ try {
 
   // ---- 存储结构升级：新版本打开数据库时，旧窗口让出连接（不阻塞）并提示重新载入。
   const upgraded = await C.js(
-    `new Promise(ok=>{const r=indexedDB.open('mangaview-reader-v2',3);r.onblocked=()=>ok('blocked');r.onsuccess=()=>{r.result.close();ok('ok');};r.onerror=()=>ok('error');setTimeout(()=>ok('timeout'),5000);})`,
+    `new Promise(ok=>{const r=indexedDB.open('mangaview-reader-v2',4);r.onblocked=()=>ok('blocked');r.onsuccess=()=>{r.result.close();ok('ok');};r.onerror=()=>ok('error');setTimeout(()=>ok('timeout'),5000);})`,
   );
   assert.equal(upgraded, 'ok', 'Old windows give up their connection');
   for (const p of [B, C])

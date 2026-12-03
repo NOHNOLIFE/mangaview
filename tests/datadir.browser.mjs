@@ -1,0 +1,239 @@
+// 数据文件夹与解压缓存（platform/web/datadir.ts、packcache.ts、panels/datadir.ts）：独立临时配置，OPFS 里的目录句柄充当「用户所选文件夹」
+// （把 window.showDirectoryPicker 换成返回它的函数，不弹系统选择框）。覆盖：IndexedDB 从 v2 升级到 v3 后旧数据仍在、未选时的选择对话框与「暂用浏览器存储」、
+// 布局创建、再次选择已有的 HiBako 文件夹、布局更新的文件夹不采用、更换位置时删掉旧缓存、流式写入与读取（字节数不符、取消、超过单条上限）、
+// 按最近访问淘汰与 hold（本窗口与别的窗口的共享锁）不被淘汰、清空、索引丢了按目录重建、设置 › 数据的三行，以及要恢复授权时的横幅。
+import assert from 'node:assert/strict';
+import { openBrowser, answerConfirm } from './harness.mjs';
+
+const t = await openBrowser({
+  name: 'datadir',
+  open: false,
+  serve: (path, data) => (path === 'blank' ? '<!doctype html><title>blank</title>' : data),
+});
+const { cdp, js, wait, tap, origin } = t;
+// 页面里的小工具：OPFS 路径、目录列表、按字节规律生成的流（i % 251），以及取到对象。
+const HELPERS = `window.__h={
+  async dir(path,create=true){let d=await navigator.storage.getDirectory();for(const n of path)d=await d.getDirectoryHandle(n,{create});return d;},
+  async has(path){try{const d=await __h.dir(path.slice(0,-1),false);const n=path.at(-1);try{await d.getDirectoryHandle(n);return true}catch{}await d.getFileHandle(n);return true}catch{return false}},
+  async names(path){const out=[];for await(const k of (await __h.dir(path,false)).keys())out.push(k);return out.sort();},
+  async text(path){const d=await __h.dir(path.slice(0,-1),false);return (await (await d.getFileHandle(path.at(-1))).getFile()).text();},
+  async write(path,text){const d=await __h.dir(path.slice(0,-1));const w=await (await d.getFileHandle(path.at(-1),{create:true})).createWritable();await w.write(text);await w.close();},
+  stream(size,{chunk=65536,endless=false,log}={}){let at=0;return new ReadableStream({pull(c){if(!endless&&at>=size)return c.close();const n=endless?chunk:Math.min(chunk,size-at);const b=new Uint8Array(n);for(let i=0;i<n;i++)b[i]=(at+i)%251;at+=n;c.enqueue(b);if(log)log.pulled=at;},cancel(){if(log)log.cancelled=true;}},{highWaterMark:0});},
+  picker(path){window.showDirectoryPicker=async()=>__h.dir(path);},
+};`;
+try {
+  const go = async (url, ready) => {
+    await cdp('Page.navigate', { url });
+    await wait(
+      () => js(`location.href===${JSON.stringify(url)}&&document.readyState==='complete'&&${ready}`),
+      'load ' + url,
+    );
+  };
+
+  // 1. 存储结构从 v2 升级到 v3：旧的书目与缩略图仍在，新增 meta 库。
+  await go(origin + 'blank', 'true');
+  await js(`(async()=>{const db=await new Promise((ok,no)=>{const r=indexedDB.open('mangaview-reader-v2',2);
+    r.onupgradeneeded=()=>{r.result.createObjectStore('books',{keyPath:'id'});r.result.createObjectStore('thumbs');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+    await new Promise(ok=>{const tx=db.transaction(['books','thumbs'],'readwrite');tx.objectStore('books').put({id:'old1',title:'Old'});tx.objectStore('thumbs').put({w:4},'old1:cover');tx.oncomplete=ok;});db.close();})()`);
+  assert.deepEqual(
+    await js(`(async()=>{const {createIdbStore}=await import('./src/platform/web/idbStore.ts');const s=createIdbStore();
+      const out=[(await s.books.get('old1'))?.title,(await s.thumbs.get('old1:cover'))?.w];
+      await s.meta.put('k',{v:1});out.push((await s.meta.get('k'))?.v);await s.meta.delete('k');out.push(await s.meta.get('k'));
+      await s.books.delete('old1');await s.thumbs.delete('old1:cover');
+      out.push(await new Promise(ok=>{const r=indexedDB.open('mangaview-reader-v2');r.onsuccess=()=>{const d=r.result;const v=[d.version,[...d.objectStoreNames].sort()];d.close();ok(v);};}));
+      return out;})()`),
+    ['Old', 4, 1, null, [3, ['books', 'meta', 'thumbs']]],
+    'v2 → v3 keeps books and thumbnails and adds the meta store',
+  );
+
+  // 2. 应用里：未选时 cache() 为 null；ensure 弹出对话框，选「暂用浏览器存储」。
+  await go(origin, '!!window.mvCtx&&document.querySelector("#empty")?.hidden===false');
+  await js(HELPERS);
+  await js(`window.__changed=[];new BroadcastChannel('mv-datadir').onmessage=e=>__changed.push(e.data);`);
+  assert.deepEqual(
+    await js(`(async()=>[await mvCtx.host.data.state(),mvCtx.host.data.label(),await mvCtx.dataDir.cache()])()`),
+    ['none', null, null],
+  );
+  await js('window.__ens=mvCtx.dataDir.ensure();0');
+  await wait(() => js('dataDirAsk.open'), 'the data folder dialog');
+  assert.match(await js('dataDirAsk.textContent'), /云盘/, 'The dialog warns about cloud-synced folders');
+  await tap('#dataDirAsk .dd-opfs');
+  assert.equal(await js('__ens'), true);
+  assert.equal(await js('mvCtx.host.data.state()'), 'opfs');
+  assert.deepEqual(
+    await js(`__h.text(['HiBako','hibako.json']).then(s=>{const m=JSON.parse(s);return [m.app,m.layout]})`),
+    ['HiBako', 1],
+  );
+  await wait(() => js(`__changed.includes('changed')`), 'other windows are told');
+
+  // 3. 流式写入与读取（OPFS 里）。
+  const MB3 = 3 * 1024 * 1024 + 17;
+  assert.deepEqual(
+    await js(`(async()=>{const c=await mvCtx.dataDir.cache();window.__c=c;const log={};
+      const ok=await c.put('pack-a','v/a.mp4',${MB3},__h.stream(${MB3},{log}));
+      const f=await c.get('pack-a','v/a.mp4');const head=new Uint8Array(await f.slice(0,4).arrayBuffer()),tail=new Uint8Array(await f.slice(${MB3}-2).arrayBuffer());
+      return [ok,f.size,[...head],[...tail],log.pulled,await c.get('pack-a','v/b.mp4'),c.entryMax(),await c.usage(),await c.packs()];})()`),
+    [true, MB3, [0, 1, 2, 3], [(MB3 - 2) % 251, (MB3 - 1) % 251], MB3, null, 2 * 1024 ** 3, MB3, ['pack-a']],
+    'An entry is written as a stream and read back as a File',
+  );
+  const files = await js(
+    `(async()=>{const top=await __h.names(['HiBako','cache','pack']);const d=top.find(n=>n!=='index.json');return [top,await __h.names(['HiBako','cache','pack',d])];})()`,
+  );
+  assert.ok(files[0].includes('index.json') || files[0].length === 1, 'The pack folder plus the index');
+  const packDir = files[0].find((n) => n !== 'index.json');
+  assert.match(packDir, /^[0-9a-f]{16}$/, 'Pack folders are named by hash');
+  assert.equal(files[1].length, 2);
+  assert.ok(files[1].includes('id'));
+  assert.match(
+    files[1].find((n) => n !== 'id'),
+    /^[0-9a-f]{16}$/,
+    'Entry files are named by hash, without an extension',
+  );
+  await wait(() => js(`__h.has(['HiBako','cache','pack','index.json'])`), 'the index is written (debounced)');
+  assert.deepEqual(
+    await js(`(async()=>{const c=__c,log1={},log2={},log3={},ac=new AbortController();
+      const short=await c.put('pack-a','short',100,__h.stream(50,{log:log1}));
+      const long=await c.put('pack-a','long',100,__h.stream(500,{log:log2}));
+      const p=c.put('pack-a','cut',1e7,__h.stream(0,{endless:true,log:log3,chunk:1<<16}),ac.signal);
+      while(!(log3.pulled>1<<20))await new Promise(r=>setTimeout(r,5));ac.abort();const cut=await p;
+      const big=await c.put('pack-a','big',c.entryMax()+1,__h.stream(1));
+      return [short,long,cut,big,await c.get('pack-a','short'),await c.get('pack-a','long'),await c.get('pack-a','cut'),log3.cancelled,(await __h.names(['HiBako','cache','pack','${packDir}'])).length];})()`),
+    [false, false, false, false, null, null, null, true, 2],
+    'Wrong sizes, cancelled and too-big writes leave nothing behind',
+  );
+
+  // 4. 设置 › 数据：从浏览器存储换到所选文件夹（在其下建 HiBako/），旧位置的缓存删掉并提示。
+  await js(`__h.picker(['user','pick'])`);
+  await js(
+    `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
+  );
+  await wait(() => js('settings.open'), 'settings open');
+  await wait(
+    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='浏览器存储（C 盘）'`),
+    'the OPFS label',
+  );
+  assert.equal(await js(`settings.querySelector('.dd-choose').textContent`), '更换…');
+  await js(`settings.querySelector('.dd-choose').scrollIntoView({block:'center'})`);
+  await tap('#settings .dd-choose');
+  await wait(
+    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='pick'`),
+    'the new folder in the row',
+  );
+  await wait(() => js(`notice.textContent.includes('已更换数据文件夹')`), 'the moved notice');
+  assert.deepEqual(
+    await js(
+      `(async()=>[await mvCtx.host.data.state(),await __h.has(['user','pick','HiBako','hibako.json']),await __h.has(['HiBako','cache']),await __h.has(['HiBako','hibako.json']),await (await mvCtx.dataDir.cache()).usage()])()`,
+    ),
+    ['granted', true, false, true, 0],
+    'The layout is made under the chosen folder; the old cache is gone, the rest of the old folder stays',
+  );
+  // 再次选择：选到 HiBako 文件夹本身、或选到含 HiBako/ 的上级，都直接用已有的，不再套一层。
+  const created = await js(`__h.text(['user','pick','HiBako','hibako.json']).then(s=>JSON.parse(s).created)`);
+  await js(`__h.picker(['user','pick','HiBako'])`);
+  assert.equal(await js('mvCtx.host.data.choose()'), true);
+  assert.equal(await js('mvCtx.host.data.label()'), 'HiBako');
+  assert.equal(await js(`__h.has(['user','pick','HiBako','HiBako'])`), false);
+  await js(`__h.picker(['user','pick'])`);
+  assert.equal(await js('mvCtx.host.data.choose()'), true);
+  assert.equal(await js(`__h.text(['user','pick','HiBako','hibako.json']).then(s=>JSON.parse(s).created)`), created);
+  assert.equal(await js(`__h.has(['user','pick','HiBako','HiBako'])`), false);
+  // 布局来自更新的版本：不采用。
+  await js(
+    `__h.write(['user','newer','hibako.json'],JSON.stringify({app:'HiBako',layout:2,created:1})).then(()=>__h.picker(['user','newer']))`,
+  );
+  assert.deepEqual(
+    await js(
+      `mvCtx.host.data.choose().then(()=>'adopted',e=>e.name).then(async r=>[r,mvCtx.host.data.label(),await __h.names(['user','newer'])])`,
+    ),
+    ['DataDirNewerError', 'pick', ['hibako.json']],
+  );
+  assert.deepEqual(
+    await js(`mvCtx.host.data.dir(['cache','pack']).then(d=>[d.kind,d.name])`),
+    ['directory', 'pack'],
+    'dir() creates the sub folder on demand',
+  );
+
+  // 5. 淘汰：上限 1000 字节（90% 900、70% 700、单条 500），每包 300 字节。
+  const put = (c, fp) => `await ${c}.put('${fp}','e',300,__h.stream(300));await new Promise(r=>setTimeout(r,15));`;
+  assert.deepEqual(
+    await js(`(async()=>{const {createPackCache}=await import('./src/platform/web/packcache.ts');const c=createPackCache(mvCtx.host.data,()=>1000);window.__s=c;
+      const out=[c.entryMax()];${put('c', 'A')}${put('c', 'B')}${put('c', 'C')}out.push((await c.packs()).sort());
+      ${put('c', 'D')}out.push((await c.packs()).sort());
+      window.__relC=c.hold('C');${put('c', 'E')}${put('c', 'F')}out.push((await c.packs()).sort());
+      return out;})()`),
+    [500, ['A', 'B', 'C'], ['C', 'D'], ['C', 'F']],
+    'Least recently used packs go first; a held pack stays',
+  );
+  // 别的窗口打开着的包（共享锁）同样跳过；都在打开中、腾不出地方就不写。
+  await js(`navigator.locks.request('mv-pack:F',{mode:'shared'},()=>new Promise(r=>window.__relF=r));0`);
+  await wait(
+    () => js(`navigator.locks.query().then(q=>q.held.some(l=>l.name==='mv-pack:F'))`),
+    'the other window lock',
+  );
+  assert.deepEqual(
+    await js(`(async()=>{const c=__s;${put('c', 'G')}${put('c', 'H')}const a=(await c.packs()).sort();
+      const relH=c.hold('H');const i=await c.put('I','e',300,__h.stream(300));
+      __relC();__relF();relH();await new Promise(r=>setTimeout(r,15));${put('c', 'J')}return [a,i,(await c.packs()).sort(),await c.usage()];})()`),
+    [['C', 'F', 'H'], false, ['H', 'J'], 600],
+  );
+  // 清空：打开中的包留下。
+  assert.deepEqual(
+    await js(
+      `(async()=>{const c=__s,rel=c.hold('H');await c.clear();const out=[await c.packs(),await c.usage(),await c.get('H','e').then(f=>f.size),await c.get('J','e')];rel();return out;})()`,
+    ),
+    [['H'], 300, 300, null],
+    'Clear keeps the packs that are open',
+  );
+  // 索引丢了：按目录重建。
+  assert.deepEqual(
+    await js(`(async()=>{await (await __h.dir(['user','pick','HiBako','cache','pack'])).removeEntry('index.json');
+      const {createPackCache}=await import('./src/platform/web/packcache.ts');const c=createPackCache(mvCtx.host.data,()=>1000);
+      return [await c.packs(),await c.usage(),(await c.get('H','e'))?.size];})()`),
+    [['H'], 300, 300],
+    'A lost index is rebuilt from the folders',
+  );
+
+  // 6. 设置 › 数据：上限选项、清空与用量。
+  await js(answerConfirm(true));
+  await js(
+    `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
+  );
+  await wait(() => js('settings.open'), 'settings open');
+  assert.deepEqual(
+    await js(
+      `(()=>{const s=settings.querySelector('[data-id="packCacheMax"] select');return [[...s.options].map(o=>o.textContent),s.value];})()`,
+    ),
+    [['1 GB', '2 GB', '5 GB', '10 GB', '20 GB', '50 GB'], '5'],
+  );
+  await js(
+    `(()=>{const s=settings.querySelector('[data-id="packCacheMax"] select');s.value='1';s.dispatchEvent(new Event('change'));})()`,
+  );
+  await wait(() => js(`mvCtx.get('packCacheMax')===1`), 'the limit is saved');
+  assert.equal(await js('mvCtx.dataDir.cache().then(c=>c.entryMax())'), 512 * 1024 ** 2);
+  await wait(
+    () => js(`settings.querySelector('[data-id="packCacheClear"] .dd-usage').textContent==='当前占用 0 MB'`),
+    'the usage',
+  );
+  await js(`settings.querySelector('.dd-clear').scrollIntoView({block:'center'})`);
+  await tap('#settings .dd-clear');
+  await wait(() => js(`asked.length===1&&notice.textContent==='已清空解压缓存'`), 'cleared');
+  assert.equal(await js('mvCtx.dataDir.cache().then(c=>c.packs())').then((x) => x.length), 0);
+
+  // 7. 下次启动时文件夹要恢复授权：横幅，点一下恢复。
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `window.__perm='prompt';FileSystemHandle.prototype.queryPermission=async function(){return window.__perm};FileSystemHandle.prototype.requestPermission=async function(){window.__perm='granted';return 'granted'};`,
+  });
+  await go(origin, '!!window.mvCtx');
+  await wait(() => js('!!document.getElementById("dataDir")?.matches(":popover-open")'), 'the restore banner');
+  assert.deepEqual(await js('Promise.all([mvCtx.host.data.state(),mvCtx.dataDir.cache()])'), ['prompt', null]);
+  await tap('#dataDir button.primary');
+  await wait(() => js('!document.getElementById("dataDir").matches(":popover-open")'), 'the banner hides');
+  assert.equal(await js('mvCtx.host.data.state()'), 'granted');
+  assert.equal(await js('mvCtx.dataDir.cache().then(c=>!!c)'), true);
+
+  t.pass(
+    'data folder: DB upgrade, OPFS fallback, layout, re-choose, newer layout, moving drops the old cache, streamed put/get, eviction with holds, clear, index rebuild, settings rows, restore banner',
+  );
+} finally {
+  await t.close();
+}

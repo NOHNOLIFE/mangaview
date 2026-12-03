@@ -2,7 +2,6 @@
 // 把原来散在各目录的浏览器 API 调用原样收口；行为与旧调用点一致（选择器参数、取消的处理、下载回退、窗口副本的 window.open 参数等）。
 import type { DirRef, FileRef } from '../../types/model.ts';
 import type {
-  DataDirHost,
   FileHost,
   FileTypeFilter,
   FrameRect,
@@ -19,6 +18,8 @@ import type {
 } from '../../types/platform.ts';
 import type { Unsubscribe } from '../../types/storage.ts';
 import { maximized, screenArea } from '../../core/deck.ts';
+import { createDataDir } from './datadir.ts';
+import type { MetaStore } from './idbStore.ts';
 
 // ---- 文件选择 ------------------------------------------------------------------------------------------
 // File System Access 的入口不在 TypeScript 自带的 DOM 类型里：在这里声明一次。
@@ -344,21 +345,12 @@ function createUpdateHost(): UpdateHost {
   };
 }
 
-const noDataDir: DataDirHost = {
-  state: async () => 'none',
-  choose: async () => false,
-  restore: async () => false,
-  useOpfs: async () => {},
-  label: () => null,
-  dir: async () => null,
-  onChange: () => () => {},
-};
-
-export function createWebHost(): PlatformHost {
+// meta：数据文件夹句柄所在的 IndexedDB 库（createWebPlatform 传入同一个连接的）；不给时数据文件夹第一次用到才自己打开一个连接。
+export function createWebHost(meta?: MetaStore): PlatformHost {
   return {
     kind: 'web',
     files: createFileHost(),
-    data: noDataDir, // 占位：数据文件夹的实现见 platform/web/datadir.ts（压缩包支持第一期 B 组）
+    data: createDataDir({ meta, channel: () => createChannel('mv-datadir') }),
     windows: createWindowHost(),
     system: createSystemHost(),
     updater: createUpdateHost(),

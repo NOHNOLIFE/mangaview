@@ -2,7 +2,7 @@
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
 import { natural } from './core/model.ts';
 import { initStorage } from './core/store.ts';
-import { createWebPlatform, createFsaProvider } from './platform/web/index.ts';
+import { createWebPlatform, createFsaProvider, createPackCache } from './platform/web/index.ts';
 import { installSources } from './core/provider.ts';
 import { t, fmt, title, lang, initLocale } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
@@ -43,6 +43,7 @@ import { install as windows } from './core/windows.ts';
 import { install as shelfUI } from './shelf/shelf.ts';
 import { install as settingsPanel } from './panels/settings.ts';
 import { install as backup } from './panels/backup.ts';
+import { install as dataDir } from './panels/datadir.ts';
 import { install as fileCard } from './media/filecard.ts';
 import { install as bookPeek } from './shelf/bookpeek.ts';
 import { install as bookmarks } from './marks/bookmarks.ts';
@@ -114,7 +115,8 @@ type Installed =
   | 'mediaTile'
   | 'pageHold'
   | 'deck'
-  | 'fileCard';
+  | 'fileCard'
+  | 'dataDir';
 // 功能模块共用的上下文。成员按归属分组；名称和含义是模块间的约定，不随文件调整而改。
 const assembled: Omit<Ctx, Installed> = {
   // ---- 书目与当前书（core/books.ts、reader/session.ts）
@@ -184,6 +186,7 @@ const ctx = assembled as Ctx;
 // - transport.ts：transport（总控的状态与驱动器）；single.ts：single（单文件模式）；controlbar.ts：controlBar
 // - media.ts：media、player、mediaTile、pageHold；filecard.ts：fileCard（文件详情框）；shelf/bookpeek.ts：bookPeek（书详情框）；deck.ts：deck（播放器模式）
 // - reader/navhistory.ts：nav（后退 / 前进）；shelf.ts：shelfGo（切到书架页签）
+// - panels/datadir.ts：dataDir（数据文件夹：ensure / 解压缓存 cache）
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx, platform.host.windows);
 readerShell(ctx);
@@ -212,6 +215,7 @@ windows(ctx, platform.host.windows);
 shelfUI(ctx);
 settingsPanel(ctx);
 backup(ctx);
+dataDir(ctx, (max) => createPackCache(platform.host.data, max));
 fileCard(ctx);
 bookPeek(ctx);
 bookmarks(ctx);

@@ -1,4 +1,5 @@
-// 书目与缩略图的 IndexedDB 实现（BookRepository + ThumbCache）。从 core/store.ts 原样搬来：库名 mangaview-reader-v2、版本 2，books（keyPath id）与 thumbs 两个对象库。
+// 书目与缩略图的 IndexedDB 实现（BookRepository + ThumbCache）。从 core/store.ts 原样搬来：库名 mangaview-reader-v2、版本 3，books（keyPath id）与 thumbs 两个对象库，
+// 另有本机专用的 meta 库（MetaStore：数据文件夹的句柄等 @device 数据，不进备份、不受冻结影响；版本 3 新增，从 2 升级只建这个库、不动已有数据）。
 // 与旧实现的区别只有一处：连接不在模块加载时打开，而是在 createIdbStore() 里（由 app.ts 装配时调用）。
 // 多个窗口共用这个库：写入完成后逐条通知 onWrite（windows.ts 合并成批转告其他窗口）；存储结构升级时（别的窗口以更高版本打开）本窗口立即让出连接、
 // 冻结并通知 onVersionChange，不卡住新窗口；自己的升级被旧窗口挡住时通知 onBlocked。冻结后不再写入（读照常）。
@@ -7,12 +8,20 @@ import type { KeyPrefix, StoreName, StoreWriteMethod } from '../../types/events.
 import type { BookRepository, StoredBook, ThumbCache, Unsubscribe } from '../../types/storage.ts';
 
 const DB_NAME = 'mangaview-reader-v2',
-  DB_VERSION = 2;
+  DB_VERSION = 3;
 type WriteKey = string | KeyPrefix | null | undefined;
 type WriteFn = (store: StoreName, method: StoreWriteMethod, key: WriteKey) => void;
 
+/** 本机专用的小记录（键 → 可结构化克隆的值，可含文件系统句柄）：platform/web/datadir.ts 用。 */
+export interface MetaStore {
+  get(key: string): Promise<unknown>;
+  put(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 export interface IdbStore {
   readonly books: BookRepository;
+  readonly meta: MetaStore;
   readonly thumbs: ThumbCache;
   freeze(): void;
   isFrozen(): boolean;
@@ -41,6 +50,7 @@ export function createIdbStore(factory: IDBFactory = indexedDB): IdbStore {
       const d = req.result;
       if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('thumbs')) d.createObjectStore('thumbs');
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
     };
     req.onblocked = () => {
       blocked = true;
@@ -173,9 +183,26 @@ export function createIdbStore(factory: IDBFactory = indexedDB): IdbStore {
       ),
   };
 
+  // meta：本机数据，冻结不拦（全局操作不涉及它），也不发写入通知。
+  async function metaRun<T>(mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest): Promise<T> {
+    const conn = await db;
+    return new Promise<T>((resolve, reject) => {
+      const tx = conn.transaction('meta', mode),
+        req = fn(tx.objectStore('meta'));
+      tx.oncomplete = () => resolve(req.result as T);
+      tx.onabort = () => reject(tx.error || req.error);
+    });
+  }
+  const meta: MetaStore = {
+    get: (key) => metaRun('readonly', (os) => os.get(key)),
+    put: (key, value) => metaRun('readwrite', (os) => os.put(value, key)),
+    delete: (key) => metaRun('readwrite', (os) => os.delete(key)),
+  };
+
   return {
     books,
     thumbs,
+    meta,
     freeze: () => void (frozen = true),
     isFrozen: () => frozen,
     onWrite: (fn) => listen(writes, fn),
