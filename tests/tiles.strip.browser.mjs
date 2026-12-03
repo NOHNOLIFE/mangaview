@@ -1,4 +1,4 @@
-// 缩略图栏与保险区封面（图片化列表，规范 {HiBako_H}/pwa/docs/guide/tile-ui.md）的一致性测试：页节点就是格子根、槽位象限、hot / bad / load 状态与组合、几何不变、节点预算、减少动态效果、
+// 缩略图栏与保险区封面（图片化列表，规范 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）的一致性测试：页节点就是格子根、槽位象限、hot / bad / load 状态与组合、几何不变、节点预算、减少动态效果、
 // 档位、窗口化与只更新受影响的格子；保险区封面的 cur / hot 环与 BR 槽。通用断言在 tests/tilecheck.mjs。
 // 夹具现场生成（OPFS 里的 SVG、wav / webm、一个读不出的 png、书签与前置标记），不碰真实数据。观感自查：MV_SHOTS=<目录> 截图（tiles-strip-*.png）。
 import assert from 'node:assert/strict';

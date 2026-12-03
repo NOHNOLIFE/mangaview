@@ -587,7 +587,7 @@ export interface MergeNextTarget {
 export interface MediaCtx {
   media: MediaApi;
   player: PlayerApi;
-  /** 建一个媒体文件的格子（缩略图格，见 guide/tile-ui.md）。book 默认为当前书。 */
+  /** 建一个媒体文件的格子（缩略图格，见 guide/ui/tile-ui.md）。book 默认为当前书。 */
   mediaTile(page: Page, book?: Book | null): HTMLElement;
   /** 按住翻页（media/keys.ts）。 */
   pageHold: {

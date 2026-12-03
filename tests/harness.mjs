@@ -1,5 +1,5 @@
 // 浏览器测试的共用骨架（测试都用它，不复制启动代码）：临时配置目录、本地静态服务器（服务构建产物 build/，由 tests/run.mjs 先执行 npm run build:test；单个测试文件直接运行前自己先构建一次）、静音的无头浏览器（tests/chrome.mjs）、
-// CDP 连接与常用工具，结束时检查页面没有抛出异常并清理。只用测试自己生成的临时数据（开发文档 guide/principles.md 的红线）。
+// CDP 连接与常用工具，结束时检查页面没有抛出异常并清理。只用测试自己生成的临时数据（开发文档 guide/product/principles.md 的红线）。
 // 两种用法：
 // 1) browserTest（新测试用它，tests/smoke.browser.mjs 是最小的例子）：
 //   import assert from 'node:assert/strict';

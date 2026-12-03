@@ -1,4 +1,4 @@
-// 分层（开发文档 guide/code.md）：
+// 分层（开发文档 guide/engineering/code.md）：
 // - src/core/ 只引用 src/core/ 与 src/types/：不碰界面与功能模块，对外的联系只经事件（events.ts）和 app.ts 装配时注入的 ctx；
 // - src/ui/ 是不带业务的界面件，只引用 src/ui/、src/core/ 与 src/types/；
 // - src/reader/ 不引用 src/shelf/：书架的动作由 shelf 的模块登记到 ctx.actions；

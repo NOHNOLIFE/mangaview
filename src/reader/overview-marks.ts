@@ -44,7 +44,7 @@ const hit = (target: EventTarget | null, sel: string): HTMLElement | null =>
 // （list.ts 的 crossFolds、ctx.marks.foldItem，与普通书签一样占一格），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，
 // 它没有铅笔按钮与文件详情框。一段只在一本书里的留在该书的分组里；跨了书的（含连续多本整本被折叠的书）独立成组、没有书名小标题，
 // 无论多少本只占一格，整本都在其中的书没有自己的分组。虚拟书的分组小标题里，书名前带它的标识（ui/virtmark.ts）。
-// 格子（图片化列表，规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，full 轮廓）：根 .ov-item.ov-mark 同时是 .tile（格子内容见 marks/tile.ts 的 face）；选中项（鼠标悬停与键盘共用，.sel）= hot（白环，不缩放）；
+// 格子（图片化列表，规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md，full 轮廓）：根 .ov-item.ov-mark 同时是 .tile（格子内容见 marks/tile.ts 的 face）；选中项（鼠标悬停与键盘共用，.sel）= hot（白环，不缩放）；
 // 打开时的最近书签（ctx.shelfmarks.nearest，与书架书签栏的当前标记相同）= cur（强调色环）；BL 槽 = 书签所在页的页码（l 档、hot / cur 时出现）；TR 槽 = 改名按钮。
 // 档位由列表根（.ov-marks）的 data-tier 决定，每次排布后按格子宽度切一次。
 const MIN = 150,

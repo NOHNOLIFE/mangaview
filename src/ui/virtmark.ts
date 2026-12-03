@@ -1,7 +1,7 @@
 // 虚拟书的标识：一个图标（book-virtual）加一个配色（--virt），各处用这一个共用件，不各画一套。
 // virtMark(cls?) → <i class="virt-mark …"><svg 图标></i>：放在书名前、封面角上、分组小标题里。样式在 ui/virtmark.css：
 // .virt-mark（图标，--virt 色）；加类 virt-corner 即实底圆角标（旧形态，现只有书架书签栏的虚拟书分组在用，见 marks/dock.ts）。
-// virtChip() → 格子 BR 槽里的虚拟书标识（图片化列表的统一形态，规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md）：深底角标 + --virt 色图标，尺寸随档位
+// virtChip() → 格子 BR 槽里的虚拟书标识（图片化列表的统一形态，规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：深底角标 + --virt 色图标，尺寸随档位
 // （ui/tilekit.css 的 --t-chip-h / --t-icon），放进 slot(格子, 'br')，排在类型胶囊之前（s 档每角只留最靠前的一项，所以虚拟书标识优先）。
 // 播放器面板里的播放列表的位置样式在 media/decklist.css。图标不带文字，调用方需要提示时自己写 title。
 // 显示书名的地方：bookName(元素, 书名, 是否虚拟书, {icon}) 写入书名；虚拟书时元素带 .virt-name（--virt 色），书名前默认放标识

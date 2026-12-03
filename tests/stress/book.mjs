@@ -19,7 +19,7 @@
 // 参数（--键=值）：pages=20000、bookmarks=2000、media=2000、bigmb=512；scenes=huge,marks,ops,media,big（逗号分隔，marks / ops 依赖 huge）；
 //   traverse=1（全屏缩略图逐屏翻过整本，0 跳过）；out=结果.json。小规模试跑：--pages=300 --bookmarks=60 --media=60 --bigmb=16。
 // 运行：node tests/stress/book.mjs "<浏览器路径>" [--pages=5000] …（默认规模约 11 分钟，其中生成图约 2 分钟、逐屏翻过整本约 5 分钟；--traverse=0 约 6 分钟）
-// 只用测试生成的临时数据（开发文档 guide/principles.md 的红线）：临时浏览器配置 + OPFS 里现场生成的文件 + 直接写进 IndexedDB 的合成记录。
+// 只用测试生成的临时数据（开发文档 guide/product/principles.md 的红线）：临时浏览器配置 + OPFS 里现场生成的文件 + 直接写进 IndexedDB 的合成记录。
 import { stress, num, args } from './util.mjs';
 
 const PAGES = num('pages', 20000),

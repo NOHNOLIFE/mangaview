@@ -1,5 +1,5 @@
 // 压力测试的共用工具（tests/stress/*.mjs）。压力测试只量数据、不设通过门槛，文件名不是 *.browser.mjs，不进 tests/run.mjs 的全量。
-// 只用测试自己生成的临时数据（开发文档 guide/principles.md 的红线）：独立的临时配置目录 + OPFS 里现场生成的文件 + 直接写进 IndexedDB 的合成记录。
+// 只用测试自己生成的临时数据（开发文档 guide/product/principles.md 的红线）：独立的临时配置目录 + OPFS 里现场生成的文件 + 直接写进 IndexedDB 的合成记录。
 // 用法：node tests/stress/<场景>.mjs "<浏览器路径>" [--键=值 …] [--out=结果.json]
 //   import { stress, num } from './util.mjs';
 //   await stress('lib', async ({ js, cdp, until, startup, heap, procMem, row }) => { … row('书架', '打开', 123, 'ms'); });

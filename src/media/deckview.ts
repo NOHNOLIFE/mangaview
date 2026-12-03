@@ -298,7 +298,7 @@ export function install(ctx: Ctx): (box: HTMLElement, opts?: DeckMountOptions) =
         video: btn('video', 'film', 'deckVideo', () => Q().setTypes(toggleType(Q().types, 'video')), 'keep-pop'),
         marked: btn('marked', 'bookmark', 'deckMarked', () => Q().setMarked(!Q().marked), 'keep-pop'),
       };
-    // 可多选的开关：按下时图标右上角带小勾（开发文档 guide/visual.md「可多选的图标按钮」）。
+    // 可多选的开关：按下时图标右上角带小勾（开发文档 guide/ui/visual.md「可多选的图标按钮」）。
     pop.append(...Object.values(filterBtn).map(pickCheck));
     // 整理顺序的二级按钮：图标 + 短描述（ui/sortmenu.ts，与书架、阅读区的排序同一组件），点了即整理一次。
     function sortPop<K extends string>(

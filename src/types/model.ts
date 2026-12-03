@@ -166,7 +166,7 @@ export interface VirtualPage extends PageBase {
 }
 /**
  * 判别：页带 ref 即虚拟页（page.ref 窄化到 VirtualPage）；文件夹页与散图页在页上没有可判别的字段，由所属书决定（FolderBook.pages / LooseBook.pages）。
- * 带虚拟页的书一律先用 isVirtual(book)，不要用 book.sources.length（见 guide/data.md）。
+ * 带虚拟页的书一律先用 isVirtual(book)，不要用 book.sources.length（见 guide/engineering/data.md）。
  */
 export type Page = FolderPage | LoosePage | VirtualPage;
 

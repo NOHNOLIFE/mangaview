@@ -33,7 +33,7 @@ const SHIFT_IDLE = 200; // 滚动停下这么久（毫秒）后再考虑换窗
 const FOLD_MS = 200; // 折叠变化时视野内的过渡（毫秒）
 // 保险区（见 Reader 的「保险区」）的高度：正文首页之前、末页之后各一段，等于总控栏 / 顶部工具栏的高度加上下各一份边距。
 export const ZONE_H = BAR_H + 2 * BAR_GAP;
-// 缩略图栏的页节点就是格子根（ui/tilekit.ts，规格 {HiBako_H}/pwa/docs/guide/tile-ui.md）：画面放在它的 .t-bk 里（imageJob 会整个替换槽位里的内容，
+// 缩略图栏的页节点就是格子根（ui/tilekit.ts，规格 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：画面放在它的 .t-bk 里（imageJob 会整个替换槽位里的内容，
 // 不能直接用格子根，否则角标、前置标记会被一并清掉）；读图、占位、视频画面、停止读取都以 .t-bk 为槽位（mvBk）；
 // 加载中 = .is-load、读不出 = .is-bad（.t-bk 里写文件名）；书签数、刻线、前置标记由 marks/pagemarks.ts 经 hooks.page 画在格子根上。
 const slotOf = (node: PageNodeElement): HTMLElement => node.mvBk ?? node;

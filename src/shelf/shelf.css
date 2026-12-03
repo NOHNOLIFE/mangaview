@@ -579,7 +579,7 @@ button.tag[aria-pressed='true'] {
   background: var(--accent-soft);
 }
 /* 书籍列表：绝对定位的瀑布流，只挂载可见范围附近的卡片（layout.mjs）。
-   卡片是图片化列表的格子（{HiBako_H}/pwa/docs/guide/tile-ui.md）：根 .book 同时是 .tile，槽位、悬停 / 当前 / 多选 / 异常 / 加载的样式都在 ui/tilekit.css，
+   卡片是图片化列表的格子（{HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：根 .book 同时是 .tile，槽位、悬停 / 当前 / 多选 / 异常 / 加载的样式都在 ui/tilekit.css，
    这里只写列表自己的：位置与尺寸（layout.mjs 内联）、圆角 --t-r、投影、封面的显示方式、透明的点击按钮 .pick。不重写环、罩层、勾、角标、名称条。 */
 #books {
   position: relative;

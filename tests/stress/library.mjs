@@ -1,6 +1,6 @@
 // 压力测试：书库规模。合成数千到上万本书（每本数百页、带封面缩略图，部分带书签缩略图、标签、阅读位置，分布在书架 / 书库），
-// 量启动、书架、书架书签栏、全屏书架书签与日常操作在大书库下的耗时、帧间隔、DOM 节点数与内存，核对开发文档 guide/performance.md的性能要求有没有兑现。
-// 只用测试自己生成的临时数据（开发文档 guide/principles.md 的红线）：harness 的临时浏览器配置 + OPFS 里现场生成的文件夹 + 直接写进 IndexedDB 的合成记录。
+// 量启动、书架、书架书签栏、全屏书架书签与日常操作在大书库下的耗时、帧间隔、DOM 节点数与内存，核对开发文档 guide/engineering/performance.md的性能要求有没有兑现。
+// 只用测试自己生成的临时数据（开发文档 guide/product/principles.md 的红线）：harness 的临时浏览器配置 + OPFS 里现场生成的文件夹 + 直接写进 IndexedDB 的合成记录。
 // 造数据：OPFS 里建 dirs 个文件夹（L0…，各 pages 张 600×900 的 WebP，同一个 Blob），经真实界面（桩掉 showDirectoryPicker）导入 L0，
 //   等封面与指纹生成后以它为模板克隆出 books 本书写进库：书名各不相同（中文词 + 英文词 + 序号），第 i 本的源指向 L(i % dirs)，
 //   页表与文件夹里的文件名一致（自动检查不会改写页表），fp 与封面缩略图（`${id}:cover`，64 张不同的小图轮流用）照 covercache.ts / card.ts 的读法构造；

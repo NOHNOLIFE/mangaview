@@ -1,4 +1,4 @@
-// 书卡片（图片化列表的格子，规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md）：卡片根 .book 同时是 .tile（data-kind="book"，full 轮廓），按槽位放内容：
+// 书卡片（图片化列表的格子，规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：卡片根 .book 同时是 .tile（data-kind="book"，full 轮廓），按槽位放内容：
 //   bk 封面（.cover.t-bk，加载中 .is-load）、BL 书签数 + 评分（评分只在 L 档）、BR 虚拟书图标 + 类型图标、pg 阅读进度、
 //   nm 名称条（L 档悬停 / 当前时出现：书名 + 第二行「N 页 · 进度」，当前书前缀「在读」，异常时第二行是异常说明；文字封面不建）、
 //   TR 操作按钮（actions.ts）与异常标记（过期、缺卷：.is-bad）、TL 多选勾（select.ts）；当前书 .is-cur，悬停 / 键盘选中 .is-hot（layout.ts）。

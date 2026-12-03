@@ -1,6 +1,6 @@
 // 音频的图：音频卡片右侧的小图、音频书签、缩略图栏 / 全屏缩略图里的音频小块三处共用。
 // 占位小块（mediaTile，即 ctx.mediaTile(页, 书?)）：缩略图栏、全屏缩略图里的视频、音频，固定样式，不读文件。两处大小、比例相同（全屏缩略图的格子比例，见 model.ts cellRatio）。
-// 槽位形态（图片化列表，规则见 {HiBako_H}/pwa/docs/guide/tile-ui.md，样式 ui/tilekit.css）：画面 = 视频的类型图标 / 音频的图（之后叠上真实画面，见 reader/frames.ts）；
+// 槽位形态（图片化列表，规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md，样式 ui/tilekit.css）：画面 = 视频的类型图标 / 音频的图（之后叠上真实画面，见 reader/frames.ts）；
 // BR 槽 = 类型胶囊（typeChip：图标 + 时长，没有时长只有图标；s 档只留图标）；名称条（nameBar，常驻，m 档起）= 文件名（不带扩展名，省略中间，
 // 完整文件名在文件详情框与 aria-label 里），有名称条时胶囊在它上方。小块自己带这两个槽位（建在 .mv-tile 里），所在格子的根只管环与状态。
 // 音频的图与书签列表里的音频书签同一种（audioArt）；悬停 / 聚焦时显示的是文件详情框（filecard.ts），不设 title。
