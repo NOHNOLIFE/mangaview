@@ -1,5 +1,6 @@
 // 'pack' 数据源（SourceProvider）：压缩包里的每个直接含内容的目录各是一个源（规则同文件夹，{HiBako_H}/pwa/docs/guide/engineering/data.md「压缩包」）。
 // - 扫描：在包索引的虚拟目录树（tree.ts）上跑 core 的 scan / listDir，旁挂字幕与 .pbf 的配对原样复用；产出的组没有 dir，带 locator（包内目录前缀 + 包指纹）与 file（包文件句柄，按卷序）。
+//   导入时记进 opts.packIssues：缺卷（按名字看出的，或跨卷包按文件尾记录的卷数）、打不开（error），以及导入了但有压缩存储的大音视频（big，大于 cache.entryMax()）。
 // - 读取：按源的 locator 与 file 找回包（会话内按包指纹复用打开的 PackReader，至多 PACK_LIMITS.sessions 个，LRU 关闭；打开期间 cache.hold），
 //   包的大小或修改时间变了即重建索引、作废缓存（cache.drop）；包指纹与源上记的不同时经 deps.changed 告知统筹。
 // - openImage / openText / openHead：direct 条目给包文件的切片（不读盘）；其余按范围读进内存（限时）。
@@ -26,7 +27,7 @@ import type {
 } from '../types/provider.ts';
 import type { ByteSource, OpenPack, PackCache, PackEntry, PackReader, StreamHost } from '../types/pack.ts';
 import { withTimeout } from '../core/async.ts';
-import { fileOf } from '../core/model.ts';
+import { fileOf, kindOf } from '../core/model.ts';
 import { sourceOf } from '../core/sources.ts';
 import { isDead, isStuck, timed } from '../core/handles.ts';
 import { listDir, scan } from '../core/scan.ts';
@@ -35,7 +36,7 @@ import { joinParts, packFingerprint } from './fingerprint.ts';
 import { mimeOf } from './mime.ts';
 import { isPackDir, isPackRef, joinPath, packDriver, packTree } from './tree.ts';
 import type { PackDir, PackFile, PackTree } from './tree.ts';
-import { isPackName, packVolumes } from './volumes.ts';
+import { isPackName, packVolumes, spanMissing } from './volumes.ts';
 import { openZip } from './zip.ts';
 
 export interface PackDeps {
@@ -60,7 +61,12 @@ export const PACK_LIMITS = {
   read: 20000,
   /** 两次核对包文件大小 / 修改时间的最短间隔，毫秒。 */
   recheck: 2000,
+  /** 解压缓存不可用时，导入时按这个大小判断「压缩存储的大视频」（字节）。 */
+  bigMedia: 5 * 1024 ** 3,
 };
+// 打开失败时文件尾记录说的卷数（errors.ts missingVolumes 的消息）：ZIP 跨卷包据此列出缺的 .zNN。
+const volumesNeeded = (e: unknown): number =>
+  +(/pack volumes missing: \d+ of (\d+)/.exec((e as Error)?.message ?? '')?.[1] ?? 0);
 export interface PackProvider extends SourceProvider {
   readonly kind: 'pack';
   /** 刷新用：按源（locator + file）列出它在包里的目录（同 listDir 的结果）。 */
@@ -316,6 +322,17 @@ export function createPackProvider(deps: PackDeps): PackProvider {
   const issue = (opts: ScanOptions | undefined, x: PackIssue): void => {
     opts?.packIssues?.push(x);
   };
+  // 导入时：压缩存储（不是 direct）且大于单条可缓存上限的音视频个数（只能从头流式解压，播放会很卡）；direct 的不论多大都能直接切片播放。
+  async function bigMedia(s: Session): Promise<number> {
+    const cache = await cacheOf(),
+      max = cache ? cache.entryMax() : PACK_LIMITS.bigMedia;
+    let n = 0;
+    for (const e of s.reader.index.entries) {
+      const kind = e.access !== 'direct' && e.size > max ? kindOf(e.path.slice(e.path.lastIndexOf('/') + 1)) : null;
+      if (kind === 'video' || kind === 'audio') n++;
+    }
+    return n;
+  }
 
   return {
     kind: 'pack',
@@ -331,8 +348,14 @@ export function createPackProvider(deps: PackDeps): PackProvider {
         try {
           s = await sessionFor(set.parts.map((n) => byName.get(n)!));
         } catch (e) {
-          issue(opts, { name: set.name, error: errName(e) ?? 'Error' });
+          const need = set.kind === 'split' ? 0 : volumesNeeded(e),
+            missing = need ? spanMissing(set.name, set.parts, need) : [];
+          issue(opts, missing.length ? { name: set.name, missing } : { name: set.name, error: errName(e) ?? 'Error' });
           continue;
+        }
+        if (opts?.packIssues) {
+          const big = await bigMedia(s).catch(() => 0);
+          if (big) issue(opts, { name: set.name, big });
         }
         yield* groups(s, s.tree.root, opts);
       }
