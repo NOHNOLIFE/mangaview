@@ -1,0 +1,46 @@
+/* 加载动画（ui/spinner.ts）：在父元素里居中，延迟 --spin-delay 后淡入，不挡指针。 */
+.mv-spin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: max-content;
+  height: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 0.8125rem;
+  pointer-events: none;
+  opacity: 0;
+  animation: mv-spin-in 0.2s ease-out var(--spin-delay, 300ms) forwards;
+}
+.mv-spin-ring {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 3px solid rgb(255 255 255 / 0.25);
+  border-top-color: var(--accent);
+  animation: mv-spin-turn 0.8s linear infinite;
+}
+.mv-spin-text[hidden] {
+  display: none;
+}
+@keyframes mv-spin-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes mv-spin-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv-spin-ring {
+    animation-duration: 2.4s;
+  }
+}
