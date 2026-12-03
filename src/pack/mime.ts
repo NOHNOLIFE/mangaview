@@ -1,0 +1,35 @@
+// 条目的 MIME 类型（按扩展名）：压缩包里的条目不是文件系统里的 File，没有浏览器给的 type，切片与流式地址要带上它。
+import { extOf } from '../core/model.ts';
+
+const MIME: Record<string, string> = {
+  apng: 'image/apng',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  gif: 'image/gif',
+  ico: 'image/x-icon',
+  jfif: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  svg: 'image/svg+xml',
+  webp: 'image/webp',
+  m4v: 'video/mp4',
+  mkv: 'video/x-matroska',
+  mov: 'video/quicktime',
+  mp4: 'video/mp4',
+  ogv: 'video/ogg',
+  webm: 'video/webm',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  m4a: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  oga: 'audio/ogg',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  wav: 'audio/wav',
+  weba: 'audio/webm',
+  vtt: 'text/vtt',
+  txt: 'text/plain',
+  pdf: 'application/pdf',
+};
+export const mimeOf = (name: string): string | undefined => MIME[extOf(name)];

@@ -16,7 +16,18 @@
 // 4. 卡住的句柄不重复等待：限时（core/handles.ts timed）、失效探测（probe）与「卡住一段时间按找不到处理」的策略是 provider 的内部行为，调用方只看到错误。
 // 5. 文件夹里的页按文件夹记卡住：同一文件夹的其他页不逐张等待（现状 source() 里 timed(dir ?? handle)）。
 
-import type { Book, DirRef, EpochMs, FileRef, FolderPage, LoosePage, Page, ProviderKind, Source } from './model.ts';
+import type {
+  Book,
+  DirRef,
+  EpochMs,
+  FileRef,
+  FolderPage,
+  LoosePage,
+  Page,
+  ProviderKind,
+  Source,
+  SourceLocator,
+} from './model.ts';
 
 // ---- 错误 -------------------------------------------------------------------------------------------------
 /** 调用方按 error.name 分支（现状是 DOMException 的名字），provider 一律抛出这些名字之一。 */
@@ -133,6 +144,14 @@ export interface SkippedCounter {
 }
 export interface ScanOptions {
   odd?: SkippedCounter | null;
+  /** 压缩包（provider 'pack'）读不了的：缺卷、格式坏了等；省略则不记。导入结果里提示。 */
+  packIssues?: PackIssue[] | null;
+}
+/** 扫描时跳过的压缩包：name 为包名（分卷为 X.zip）；missing 为缺的卷（文件名），error 为其余错误的 name（如 NotReadableError、NotFoundError）。 */
+export interface PackIssue {
+  name: string;
+  missing?: string[];
+  error?: string;
 }
 /** 导入时没配上同一批媒体的字幕（并入散图图集时再与图集里已有的媒体配对）。 */
 export interface ScanSub {
@@ -153,6 +172,12 @@ export interface ScanGroup {
   path?: string;
   pages: Array<FolderPage | LoosePage>;
   subs?: ScanSub[];
+  /** 压缩包里的源（provider 'pack'，此时没有 dir）：建源时写入 Source.locator（{ provider: 'pack', uri: 包内目录前缀, fingerprint: 包指纹 }）。 */
+  locator?: SourceLocator;
+  /** 压缩包里的源：包文件的句柄（按卷序），建源时写入 Source.file。 */
+  file?: FileRef[];
+  /** 压缩包里有加密条目：导入时不问密码，书显示锁，打开时才问。 */
+  encrypted?: true;
 }
 /**
  * 刷新时列目录的结果：names 为内容文件名；pbf、subs 为同目录的 .pbf 与字幕文件名；'gone'：找不到 / 句柄卡住 / 没有内容；'denied'：没有权限。
