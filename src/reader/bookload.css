@@ -1,0 +1,59 @@
+/* 打开书的全屏加载弹窗（reader/bookload.ts）：popover（top layer），盖住整个阅读区（与 #reader 同一块：让出停靠的侧栏与固定的总控栏），
+   半透明的底压暗下面的内容；正中一张卡片：书名、加载动画（ui/spinner.ts 的 .mv-spin，这里随卡片排版、不另加底）与当前步骤、「取消」。 */
+.load-book {
+  position: fixed;
+  inset: 0 var(--dock, 0px) var(--cbpin, 0px) var(--dockL, 0px);
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: rgb(0 0 0 / 0.55);
+}
+.load-book:popover-open {
+  display: grid;
+  place-items: center;
+  animation: lb-in 0.15s ease-out;
+}
+.lb-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: min(420px, calc(100% - 32px));
+  padding: 20px 24px 16px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--solid);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.lb-title {
+  max-width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.lb-card > .mv-spin {
+  position: static;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+.lb-cancel {
+  min-width: 96px;
+}
+@keyframes lb-in {
+  from {
+    opacity: 0;
+  }
+}
