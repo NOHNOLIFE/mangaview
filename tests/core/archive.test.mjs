@@ -103,3 +103,78 @@ test('冻结样本：2.2.24 的备份（没有 schemaVersion）可导入；更�
   await assert.rejects(read({ ...old, schemaVersion: 'x' }), (e) => e instanceof BackupError && e.key === 'bakInvalid');
   await assert.rejects(read({ ...old, format: 3 }), (e) => e instanceof BackupError && e.key === 'bakNewer');
 });
+
+// 压缩包书（2.3.x）：源没有 dir，记 locator（包内目录前缀 + 包指纹）、file（包文件句柄，@device）、enc（有加密条目）、pass（记住的密码，@sync）。
+// 句柄在这里用带原型的替身（同 FileSystemFileHandle：不是普通对象、带 kind 与 name）。
+class FakeHandle {
+  constructor(name) {
+    this.kind = 'file';
+    this.name = name;
+  }
+}
+const pack23 = () => ({
+  id: 'p1',
+  schemaVersion: 1,
+  title: 'Gamma',
+  added: 1700000002000,
+  place: 'shelf',
+  sort: null,
+  tags: [],
+  bookmarks: [{ id: 'm2', page: '02.jpg', f: 0 }],
+  mediaPos: [],
+  subPick: [],
+  sources: [
+    {
+      key: '',
+      title: 'Gamma',
+      path: 'Gamma',
+      locator: { provider: 'pack', uri: '', fingerprint: '00112233445566778899aabb:1234:Gamma.zip' },
+      file: [new FakeHandle('Gamma.zip')],
+      enc: true,
+      pass: 'secret',
+    },
+  ],
+  pages: [{ name: '01.jpg' }, { name: '02.jpg' }],
+});
+test('冻结样本：压缩包书的源字段读入时原样保留，类型不对的去掉', () => {
+  const b = normalize(pack23());
+  assert.deepEqual(b.sources[0].locator, {
+    provider: 'pack',
+    uri: '',
+    fingerprint: '00112233445566778899aabb:1234:Gamma.zip',
+  });
+  assert.equal(b.sources[0].file.length, 1);
+  assert.equal(b.sources[0].file[0].name, 'Gamma.zip');
+  assert.equal(b.sources[0].enc, true);
+  assert.equal(b.sources[0].pass, 'secret');
+  const bad = pack23();
+  Object.assign(bad.sources[0], { locator: { provider: 'pack' }, file: 'x', enc: 'yes', pass: 7 });
+  const s = normalize(bad).sources[0];
+  assert.deepEqual(
+    ['locator', 'file', 'enc', 'pass'].map((k) => k in s),
+    [false, false, false, false],
+  );
+  const empty = pack23();
+  Object.assign(empty.sources[0], { file: [], pass: '' });
+  assert.deepEqual(Object.keys(normalize(empty).sources[0]).sort(), ['enc', 'key', 'locator', 'path', 'title']);
+  const junk = pack23();
+  junk.sources[0].file = [{ kind: 'directory', name: 'x' }];
+  assert.equal('file' in normalize(junk).sources[0], false);
+});
+test('冻结样本：备份导出剔除压缩包源的 file（@device），locator、enc 与记住的密码照常导出', async () => {
+  const out = await build(env([normalize(pack23())]));
+  const json = JSON.parse(await out.blob.text());
+  assert.deepEqual(json.books[0].sources, [
+    {
+      key: '',
+      title: 'Gamma',
+      path: 'Gamma',
+      locator: { provider: 'pack', uri: '', fingerprint: '00112233445566778899aabb:1234:Gamma.zip' },
+      enc: true,
+      pass: 'secret',
+    },
+  ]);
+  const data = await parse(new File([out.blob], 'b.json'));
+  assert.deepEqual(data.books[0].sources, json.books[0].sources);
+  assert.deepEqual(data.books[0].bookmarks, [{ id: 'm2', page: '02.jpg', f: 0 }]);
+});

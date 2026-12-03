@@ -1,6 +1,8 @@
 // 把书的源接到文件夹上（导入、刷新、恢复共用）：link / relink / relinkAll，
 // 合并作品的查找（findMerged，按句柄或相对路径）与按新的扫描结果重建（rebuild）。
-import type { Book, BookBase, DirRef, FolderBook, Page, ReadingAnchor, Source } from '../types/model.ts';
+// 压缩包里的组（没有 dir，带 locator 与 file）同样接到源上：同一个包（包指纹相同，或包文件句柄相同）里同一个目录（locator.uri）即同一个源；
+// 接上时写 locator / file / enc，去掉 dir（反之接到文件夹上时去掉压缩包的字段）。
+import type { Book, BookBase, DirRef, FileRef, FolderBook, Page, ReadingAnchor, Source } from '../types/model.ts';
 import type { ScanGroup } from '../types/provider.ts';
 import { sameEntry } from '../core/handles.ts';
 import { applyNames, reconnect } from '../core/rebind.ts';
@@ -9,6 +11,7 @@ import { addLoose } from '../core/loose.ts';
 import { settle, isMerged, keyOf, makePage } from '../core/sources.ts';
 import { emit } from '../core/events.ts';
 import { books } from '../core/books.ts';
+import { folderSource } from '../core/normalize.ts';
 import { forgetPages } from '../reader/thumbs.ts';
 import { current, here } from '../reader/session.ts';
 import { arrange } from '../reader/sort.ts';
@@ -27,11 +30,43 @@ export interface LinkBatch {
 // 同一个文件夹（句柄）；sameEntry 经 timed 限时，卡住按不同处理。
 export const sameDir = async (a: DirRef | null | undefined, b: DirRef | null | undefined): Promise<boolean> =>
   !!a && !!b && sameEntry(a, b);
-// 记录里的源是否就是这个扫描到的文件夹：标题相同且是同一个目录。
+// 同一组包文件（句柄，按卷序）。
+const sameFiles = async (a: readonly FileRef[] | undefined, b: readonly FileRef[] | undefined): Promise<boolean> =>
+  !!a?.length &&
+  a.length === b?.length &&
+  (await Promise.all(a.map((x, i) => x.name === b[i].name && sameEntry(x, b[i])))).every(Boolean);
+/** 扫描到的组是不是压缩包里的（没有 dir，带 locator）。 */
+export const isPackGroup = (g: Pick<ScanGroup, 'locator'>): boolean => g.locator?.provider === 'pack';
+// 记录里的源是否就是这个扫描到的文件夹：标题相同且是同一个目录；压缩包：同一个包（包指纹相同或包文件句柄相同）里的同一个目录。
 export const sourceMatches = (
-  source: Pick<Source, 'title' | 'dir'>,
-  group: { title?: string | null; dir?: DirRef },
-): false | Promise<boolean> => source.title === group.title && sameDir(source.dir, group.dir);
+  source: Pick<Source, 'title' | 'dir' | 'locator' | 'file'>,
+  group: Pick<ScanGroup, 'title' | 'dir' | 'locator' | 'file'>,
+): false | Promise<boolean> => {
+  if (source.title !== group.title) return false;
+  if (!isPackGroup(group)) return sameDir(source.dir, group.dir);
+  const a = source.locator,
+    b = group.locator!;
+  if (a?.provider !== 'pack' || a.uri !== b.uri) return false;
+  return a.fingerprint === b.fingerprint ? Promise.resolve(true) : sameFiles(source.file, group.file);
+};
+// 源接到扫描到的组上：文件夹写 dir；压缩包写 locator / file / enc（没有 dir）。
+function bind(s: Source, cand: ScanGroup): void {
+  if (isPackGroup(cand)) {
+    delete s.dir;
+    s.locator = { ...cand.locator! };
+    if (cand.file?.length) s.file = [...cand.file];
+    if (cand.encrypted) s.enc = true;
+    else delete s.enc;
+    return;
+  }
+  s.dir = cand.dir;
+  if (s.locator?.provider === 'pack') {
+    delete s.locator;
+    delete s.file;
+    delete s.enc;
+    delete s.pass;
+  }
+}
 // 一批接回项按书分组收集，最后每本书只排序保存一次：add(书, 候选, 源)，flush() 返回涉及的书数。
 export function linkBatch(): LinkBatch {
   const per = new Map<Book, LinkEntry[]>();
@@ -54,6 +89,10 @@ async function finish(book: Book, before: ReadingAnchor | null): Promise<void> {
   await arrange(book, false, before);
   emit('books');
 }
+// 压缩包源按包指纹接回了包文件（恢复，内容不变）：只做收尾，页表与缩略图不动。
+export async function regain(book: Book): Promise<void> {
+  await finish(book, book === curBook() ? here() : null);
+}
 // 把书的一个源接到（新的）文件夹上：保留仍存在的页面及其尺寸，追加新图，去掉已不存在的图。
 // links：[{cand,source}]，同一本书的多个源一次处理完再排序保存。
 function link(book: Book, cand: ScanGroup, s: Source): void {
@@ -63,9 +102,10 @@ function link(book: Book, cand: ScanGroup, s: Source): void {
     cand.pages.map((p) => p.name),
     true,
   );
-  if (cand.dir) pairFrom(book, s, cand.pages); // PotPlayer 书签（.pbf）的配对，扫描时已按文件名得出（sources.ts）
-  if (!cand.dir) reconnect(book, cand, s); // 回退模式（无目录句柄）：页面绑定到本次会话选中的文件
-  s.dir = cand.dir;
+  const linked = !!cand.dir || isPackGroup(cand);
+  if (linked) pairFrom(book, s, cand.pages); // PotPlayer 书签（.pbf）的配对，扫描时已按文件名得出（sources.ts）
+  if (!linked) reconnect(book, cand, s); // 回退模式（无目录句柄）：页面绑定到本次会话选中的文件
+  bind(s, cand);
   s.title = cand.title;
   if (cand.path) s.path = cand.path;
   delete s.missing;
@@ -82,7 +122,7 @@ export async function relinkAll(book: Book, links: readonly LinkEntry[]): Promis
   const before: ReadingAnchor | null = book === curBook() ? here() : null;
   forgetPages(book.id + ':');
   for (const { cand, source: s } of links) {
-    if (cand.dir && s) link(book, cand, s);
+    if ((cand.dir || isPackGroup(cand)) && s) link(book, cand, s);
     else await addLoose(book, cand.pages, cand.subs);
   } // 无源：加入散图图集
   await finish(book, before);
@@ -142,7 +182,7 @@ export async function rebuild(book: Book, order: ReadonlyArray<{ group: ScanGrou
       let k = key;
       for (let n = 2; book.sources.some((x) => x.key === k) || next.some((x) => x.key === k); n++)
         k = key + ' (' + n + ')';
-      s = { key: k, title: g.title, ...(g.path && { path: g.path }), ...(g.dir && { dir: g.dir }) };
+      s = folderSource(g, k);
       (book as BookBase).pages.push(...g.pages.map((p) => makePage(k, p.name)));
       pairFrom(book, s, g.pages);
     }

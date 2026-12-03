@@ -23,6 +23,12 @@ test('folderSource：一组文件对应的源，路径与句柄有才带', () =>
   });
   assert.deepEqual(folderSource({ title: 'V1', path: 'V1', pages: [] }, 'V1'), { key: 'V1', title: 'V1', path: 'V1' });
   assert.deepEqual(folderSource({ pages: [] }), { key: '', title: null });
+  // 压缩包里的组：没有 dir，源只写 locator 与 file，有加密条目的记 enc
+  const zip = { kind: 'file', name: 'B.zip' },
+    locator = { provider: 'pack', uri: 'b/c', fingerprint: 'ff:9:B.zip' };
+  const s = folderSource({ title: 'c', path: 'B/b/c', pages: [], locator, file: [zip], encrypted: true }, 'k');
+  assert.deepEqual(s, { key: 'k', title: 'c', path: 'B/b/c', locator, file: [zip], enc: true });
+  assert.notEqual(s.locator, locator, '复制一份，不与扫描结果共用');
 });
 test('读入时：数组字段不是数组就置空，place 取不到认识的值放书架，不补 added', () => {
   const b = normalize({ id: 'a', place: 'x', tags: 'bad', mediaPos: {}, subPick: null, pages: [{ name: '1.png' }] });

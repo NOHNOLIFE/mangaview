@@ -38,7 +38,17 @@ test('文件选择框在图片、视频、音频、.pbf 之外也接受外挂字
   const exts = Object.values(PICK_TYPES).flat();
   for (const x of ['.srt', '.vtt', '.ass', '.ssa', '.lrc', '.pbf', '.jpg', '.mp4', '.flac'])
     assert.ok(exts.includes(x), x);
-  assert.equal(ACCEPT, 'image/*,video/*,audio/*,.pbf,.srt,.vtt,.ass,.ssa,.lrc');
+  assert.ok(ACCEPT.startsWith('image/*,video/*,audio/*,.pbf,.srt,.vtt,.ass,.ssa,.lrc,.zip,.cbz,'), ACCEPT);
+});
+
+test('选择框接受压缩包与分卷后缀；有压缩包时「添加为单个作品」可用', () => {
+  const exts = PICK_TYPES['application/zip'];
+  for (const x of ['.zip', '.cbz', '.001', '.012', '.099', '.z01', '.z42']) assert.ok(exts.includes(x), x);
+  assert.ok(exts.every((x) => /^\.[\w]+$/.test(x) && x.length <= 16));
+  assert.ok(ACCEPT.split(',').includes('.z01'));
+  assert.equal(hasFolder([fromHandle(handle('file', 'a.jpg')), fromHandle(handle('file', 'Book.CBZ'))]), true);
+  assert.equal(hasFolder([fromHandle(handle('file', 'Book.zip.002'))]), true);
+  assert.equal(hasFolder([fromHandle(handle('file', 'notes.txt'))]), false);
 });
 
 test('待添加项只记句柄；回退的 <input>：一次文件夹选择是一项，选中的文件各是一项', () => {

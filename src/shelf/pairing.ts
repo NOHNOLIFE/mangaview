@@ -1,13 +1,14 @@
 // 恢复的配对：扫描所选文件夹得到候选，与待恢复的槽（过期书的源、暂时找不到的卷）按名称、封面摘要、媒体文件大小配对，
 // 并把配对接回原记录；普通「添加文件夹」时的自动接回（autoMatch）；含媒体的书在后台记下各媒体文件的精确大小（installSizes）。
+// 压缩包源不按名称与封面配对：恢复时在所选文件夹里按包指纹（文件名 + 大小 + 头部 64KB 摘要）找回包文件，接回 source.file（packsBack）。
 // 不含界面，流程与对话框见 restore.ts。
 import type { Ctx } from '../types/ctx.ts';
-import type { Book, DirRef, Page, Source } from '../types/model.ts';
+import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type { ImageResource, ResourceResolver, ScanGroup } from '../types/provider.ts';
 import type { Grade, GradeBook } from '../core/match.ts';
 import { fileOf, isAvPage } from '../core/model.ts';
 import { scan } from '../core/scan.ts';
-import { fileIn } from '../core/handles.ts';
+import { fileIn, fsOf, isStuck } from '../core/handles.ts';
 import { newBook, folderSource } from '../core/normalize.ts';
 import { allPages, keyOf, isLoose, down, makePage } from '../core/sources.ts';
 import { norm, coverName, grade, assign, overlap, digest, isMedia as mediaName } from '../core/match.ts';
@@ -15,7 +16,9 @@ import { idle } from '../core/async.ts';
 import { books, persist } from '../core/books.ts';
 import { expired } from '../core/status.ts';
 import { kindsOf } from './criteria.ts';
-import { linkBatch } from './relink.ts';
+import { linkBatch, regain } from './relink.ts';
+import { isPackName, packVolumes } from '../pack/volumes.ts';
+import { joinParts, packFingerprint } from '../pack/fingerprint.ts';
 import { slicer, queue, onSweep, wake } from './sweep.ts';
 
 export interface Candidate extends ScanGroup {
@@ -102,9 +105,15 @@ export async function prepare(c: Candidate, t: GradeBook): Promise<void> {
 export function slotsOf(b: Book, want?: ((title: string | null) => boolean) | null, all = false): RestoreSlot[] {
   // 散图图集没有源，不按文件夹匹配：它的恢复是按相对目录 + 文件名逐页找回（restore.ts → pick.ts relocate）。
   if (isLoose(b)) return [];
-  let ex: boolean | undefined = all; // 名称不符的先剔除，过期与否（遍历全部源）只在有名称相符的源时才算
+  let ex: boolean | undefined = all;
+  // 压缩包源只按包指纹找回（packsBack），不与文件夹配对。 // 名称不符的先剔除，过期与否（遍历全部源）只在有名称相符的源时才算
   return b.sources
-    .filter((s) => (!want || want(s.key ? s.title : b.title)) && ((ex ??= expired(b)) || down(b, s)))
+    .filter(
+      (s) =>
+        s.locator?.provider !== 'pack' &&
+        (!want || want(s.key ? s.title : b.title)) &&
+        ((ex ??= expired(b)) || down(b, s)),
+    )
     .map((s): RestoreSlot =>
       s.key
         ? {
@@ -176,6 +185,71 @@ export async function pairs(slots: readonly RestoreSlot[], cands: readonly Candi
     }
   }
   return out;
+}
+// ---- 压缩包：按包指纹找回包文件 ----
+const isPackSource = (s: Source): boolean => s.locator?.provider === 'pack' && !!s.locator.fingerprint;
+/** 找不到包文件的压缩包源：没有包文件句柄（备份导入后）、刷新时找不到，或句柄失效 / 卡住。 */
+export const lostPacks = (list: Iterable<Book> = books.values()): Array<{ book: Book; source: Source }> =>
+  [...list].flatMap((b) =>
+    b.sources
+      .filter((s) => isPackSource(s) && (!s.file?.length || !!s.missing || s.file.some(isStuck)))
+      .map((source) => ({ book: b, source })),
+  );
+// 包指纹 `${摘要}:${大小}:${名称}`（src/pack/fingerprint.ts）里的名称与大小：先按它们筛，对上了才读头部算摘要。
+const fpParts = (fp: string): { size: number; name: string } | null => {
+  const m = /^[^:]*:(\d+):(.*)$/s.exec(fp);
+  return m ? { size: +m[1], name: m[2] } : null;
+};
+/**
+ * 在所选文件夹里（递归）按包指纹找回失效的压缩包源（全部书，不只当前这本），接回 source.file（分卷按卷序）；同一文件夹里的分卷成组，缺卷的不算。
+ * 只读文件元数据，名称与大小都对上的才读头部 64KB 算摘要。返回接回了的书（已整理保存）。
+ */
+export async function packsBack(dir: DirRef): Promise<Set<Book>> {
+  const lost = lostPacks(),
+    done = new Set<Book>();
+  if (!lost.length) return done;
+  const want = new Set<string>(); // 名称 + 大小
+  for (const x of lost) {
+    const p = fpParts(x.source.locator!.fingerprint!);
+    if (p) want.add(p.name + '\n' + p.size);
+  }
+  const found = new Map<string, FileRef[]>(); // 包指纹 → 包文件（按卷序）
+  const io = fsOf();
+  async function walk(d: DirRef): Promise<void> {
+    const files: FileRef[] = [],
+      kids: DirRef[] = [];
+    try {
+      for await (const h of io.values(d))
+        if (h.kind === 'directory') kids.push(h);
+        else if (isPackName(h.name)) files.push(h);
+    } catch {
+      return; // 读不了的文件夹跳过
+    }
+    const byName = new Map(files.map((f): [string, FileRef] => [f.name, f]));
+    for (const set of packVolumes(files.map((f) => f.name))) {
+      if (set.missing.length) continue;
+      try {
+        const refs = set.parts.map((n) => byName.get(n)!),
+          parts = await Promise.all(refs.map((r) => io.getFile(r))),
+          size = parts.reduce((n, f) => n + f.size, 0);
+        if (!want.has(set.name + '\n' + size)) continue;
+        found.set(await packFingerprint(set.name, joinParts(parts)), refs);
+      } catch {
+        // 读不了的包跳过
+      }
+    }
+    for (const k of kids) await walk(k);
+  }
+  await walk(dir);
+  for (const { book, source } of lost) {
+    const refs = found.get(source.locator!.fingerprint!);
+    if (!refs) continue;
+    source.file = [...refs];
+    delete source.missing;
+    done.add(book);
+  }
+  for (const b of done) if (books.has(b.id)) await regain(b);
+  return done;
 }
 // 把配对按书分组接回，每本书只排序保存一次。返回恢复的书数。
 export async function apply(list: readonly MatchPair[]): Promise<number> {

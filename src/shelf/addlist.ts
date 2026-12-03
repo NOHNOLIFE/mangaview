@@ -5,6 +5,7 @@ import type { DirRef, FileRef, PageKind } from '../types/model.ts';
 import type { FileHost } from '../types/platform.ts';
 import { sameEntry } from '../core/handles.ts';
 import { kindOf, isPbf } from '../core/model.ts';
+import { isPackName } from '../pack/volumes.ts';
 
 export type AddHandle = DirRef | FileRef;
 export interface HandleAddItem {
@@ -27,13 +28,19 @@ export interface DragCounter {
   reset(): number;
 }
 
-// 文件选择框接受的类型：图片、视频、音频，PotPlayer 书签，以及外挂字幕（字幕按原样交给导入流程）。
+// 压缩包的分卷后缀（src/pack/volumes.ts isPackName）：按字节切的 .001…、ZIP 跨卷包的 .z01…；选择框里列到 99 卷（更多的选「所有文件」）。
+const VOLUMES = Array.from({ length: 99 }, (_, i) => String(i + 1).padStart(2, '0')).flatMap((n) => [
+  '.0' + n,
+  '.z' + n,
+]);
+// 文件选择框接受的类型：图片、视频、音频，PotPlayer 书签，外挂字幕（字幕按原样交给导入流程），以及压缩包（zip / cbz 与分卷）。
 export const PICK_TYPES: Record<string, string[]> = {
   'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif', '.bmp', '.svg'],
   'video/*': ['.mp4', '.m4v', '.webm', '.mkv', '.mov', '.ogv'],
   'audio/*': ['.mp3', '.flac', '.wav', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.weba'],
   'application/x-potplayer-bookmark': ['.pbf'],
   'text/plain': ['.srt', '.vtt', '.ass', '.ssa', '.lrc'],
+  'application/zip': ['.zip', '.cbz', ...VOLUMES],
 };
 // 回退的 <input accept> 用同一张表。
 export const ACCEPT: string = Object.entries(PICK_TYPES)
@@ -108,7 +115,9 @@ export function split(list: readonly AddItem[]): { handles: AddHandle[]; files: 
   }
   return { handles, files, dirs: handles.filter((h): h is DirRef => h.kind === 'directory') };
 }
-export const hasFolder = (list: readonly AddItem[]): boolean => list.some((it) => it.kind === 'directory');
+// 有文件夹或压缩包（包里可能有多个目录）：「添加为单个作品」可用。
+export const hasFolder = (list: readonly AddItem[]): boolean =>
+  list.some((it) => it.kind === 'directory' || isPackName(it.name));
 // ---- 拖放（添加对话框与整个窗口的拖放共用）
 export const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes('Files');
 // 拖进 / 拖出的计数：dragenter、dragleave 会随经过的子元素成对多次触发，计数回到 0 才算真正离开。

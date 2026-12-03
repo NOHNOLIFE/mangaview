@@ -22,12 +22,16 @@ export const handlesOf = (list: readonly Book[]): DirRef[] =>
   list
     .flatMap((b) => [...b.sources.map((s) => s.dir), ...(('roots' in b && b.roots) || [])])
     .filter((h): h is DirRef => !!h);
+// 文件句柄（抽查）：散图各页的句柄与压缩包源的包文件句柄。
 export const probeAll = (list: readonly Book[], io?: FsDriver): Promise<void> =>
   probe(
     handlesOf(list),
-    list
-      .filter(isLoose)
-      .flatMap((b) => allPages(b).map((p) => p.handle))
-      .filter((h): h is FileRef => !!h),
+    [
+      ...list.flatMap((b) => b.sources.flatMap((s) => s.file ?? [])),
+      ...list
+        .filter(isLoose)
+        .flatMap((b) => allPages(b).map((p) => p.handle))
+        .filter((h): h is FileRef => !!h),
+    ],
     io,
   );
