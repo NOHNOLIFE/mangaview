@@ -32,6 +32,19 @@ test('sw.ts 的缓存名格式、不自动 skipWaiting、收到消息才接管�
   assert.match(sw, /__MV_PRECACHE__/, '预缓存清单由构建注入');
   assert.doesNotMatch(sw, /4173|fromDisk/, '没有本地运行的特例（开发服务器下不注册 Service Worker）');
 });
+test('sw.ts 只转发压缩包的流式地址（__pack/）：先问发起请求的窗口、再逐个窗口问，都不认识回 404；取消即通知窗口', () => {
+  assert.match(sw, /packBase\s*=\s*self\.registration\.scope\s*\+\s*'__pack\/'/);
+  assert.match(
+    sw,
+    /url\.href\.startsWith\(packBase\)[\s\S]*?e\.respondWith\(packResponse\(/,
+    '__pack/ 在壳文件之前拦下',
+  );
+  assert.match(sw, /self\.clients\.get\(e\.clientId\)[\s\S]*?self\.clients\.matchAll\(\{ type: 'window' \}\)/);
+  assert.match(sw, /new Response\(null, \{ status: 404 \}\)/);
+  assert.match(sw, /new MessageChannel\(\)/);
+  assert.match(sw, /cancel:[\s\S]*?postMessage\('cancel'\)/);
+  assert.doesNotMatch(sw, /caches\.open\([^)]*\)[^;]*__pack/, '流式响应不进缓存');
+});
 test('注入占位符后的 sw.ts 能通过语法解析（写坏了浏览器注册不上，页面只是悄悄失去离线缓存）', () => {
   const js = stripTypeScriptTypes(sw)
     .replace(/^export \{\};.*$/m, '')
