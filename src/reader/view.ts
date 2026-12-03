@@ -36,6 +36,8 @@ export const ZONE_H = BAR_H + 2 * BAR_GAP;
 // 缩略图栏的页节点就是格子根（ui/tilekit.ts，规格 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：画面放在它的 .t-bk 里（imageJob 会整个替换槽位里的内容，
 // 不能直接用格子根，否则角标、前置标记会被一并清掉）；读图、占位、视频画面、停止读取都以 .t-bk 为槽位（mvBk）；
 // 加载中 = .is-load、读不出 = .is-bad（.t-bk 里写文件名）；书签数、刻线、前置标记由 marks/pagemarks.ts 经 hooks.page 画在格子根上。
+// 正文的图片页读取 / 解码期间同样是 .is-load（占位扫光 + 页序号），页上叠 hooks.spin 给的加载动画（ui/spinner.ts，延迟约 0.3 秒出现，绝对定位、不改页的尺寸）；
+// 读到图（imageJob 换掉槽位里的内容）或读不出时撤掉。缩略图栏的格子太小，不叠加载动画。
 const slotOf = (node: PageNodeElement): HTMLElement => node.mvBk ?? node;
 // 移除一行折叠行（或缩略图栏里的折叠块）：其中的小图停止读取（release）。
 function dropRow(row: FoldRowElement): void {
@@ -403,6 +405,25 @@ export class Reader implements ReaderView {
   busy(): boolean {
     return reading();
   }
+  // 第一屏还没显示出来：返回视窗里第一张还没画出（重画在下一帧）或仍在读取（.is-load）的图片页，都显示了（或读不出）为 null。
+  // 视频、音频页不算（各自的画面上有加载状态），被折叠的页不算；没有书、没有页、暂停中（播放器模式）、阅读区没有尺寸时为 null。
+  // 打开书的弹窗（reader/bookload.ts）据此判断打开完成。
+  loading(): Page | null {
+    const book = this.book,
+      p = this.panes[0],
+      H = this.main.clientHeight;
+    if (!book?.pages.length || this.halted || !H || p.starts.length !== book.pages.length + 1) return null;
+    const top = this.top,
+      first = at(p.starts, top).i,
+      last = at(p.starts, top + H - 1).i;
+    for (let i = first; i <= last; i++) {
+      const page = book.pages[i];
+      if (!page || this.folded?.hide[i] || pageKind(page) !== 'image') continue;
+      const node = p.slots.get(i);
+      if (!node || node.classList.contains('is-load')) return page;
+    }
+    return null;
+  }
   show(book: Book | null, anchor?: ReadingAnchor | null): void {
     for (const p of this.panes) this.clear(p);
     this.book = book;
@@ -720,6 +741,11 @@ export class Reader implements ReaderView {
               setLoad(node, true); // 占位扫光，读到图（ready）或读不出（fail）时撤掉
             else node.classList.add('t-nm-on'); // 占位小块自带常驻名称条：书签数角标让到它上方
             this.hooks.page?.(node, i, page); // 书签数、页内刻线、前置标记（marks/pagemarks.ts）
+          } else if (pageKind(page) === 'image') {
+            // 正文的图片页：读取中 = .is-load（占位扫光）+ 加载动画；imageJob 换上图或失败说明时一并清掉动画（见类前）。
+            node.classList.add('is-load');
+            const spin = this.hooks.spin?.();
+            if (spin) node.append(spin);
           }
           p.strip.append(node);
           slots.set(i, node);
@@ -747,6 +773,7 @@ export class Reader implements ReaderView {
           priority,
           !!k,
           (w: number, h: number) => {
+            if (!k) node.classList.remove('is-load');
             if (page.w === w && page.h === h) return;
             // 缩略图栏补齐的尺寸（view.ts 已推迟到停下后才报告）：同一帧里的多张合并为一次重排。
             if (k) {
@@ -762,6 +789,7 @@ export class Reader implements ReaderView {
           },
           (e: unknown) => {
             node.classList.add('failed');
+            node.classList.remove('is-load');
             node.title = shownName(page);
             if (k) {
               setLoad(node, false);

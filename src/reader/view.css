@@ -123,11 +123,14 @@ body.docked {
   object-fit: contain;
   pointer-events: none;
 }
-.page:empty {
+/* 正文的图片页读取中（.is-load，view.ts）：占位扫光 + 淡淡的页序号，上面叠加载动画（ui/spinner.ts 的 .mv-spin，绝对定位、延迟约 0.3 秒出现）。 */
+.page:empty,
+#reader .page.is-load {
   background: linear-gradient(100deg, var(--page-bg) 35%, var(--page-hi) 50%, var(--page-bg) 65%) 0 0/300% 100%;
   animation: shimmer 1.8s linear infinite;
 }
-.page:empty::after {
+.page:empty::after,
+#reader .page.is-load::after {
   content: attr(data-n);
   font-size: clamp(28px, 6vw, 64px);
   font-weight: 700;

@@ -1,5 +1,6 @@
 // 当前书与阅读位置：正文视图（view）、选书与切书（select / step）、阅读范围（readingList），
 // 阅读位置（停止滚动后写，POS_QUIET）与页尺寸的保存（flush）。
+// 打开书慢时的全屏加载弹窗在 bookload.ts：select 换正文前通知它，取消即回到之前的书（同 leave：不为没打开完的书保存阅读位置）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId, DefaultSort, Page, ReadingAnchor } from '../types/model.ts';
 import type { ReadingPosKey } from '../types/prefs.ts';
@@ -16,6 +17,7 @@ import { $, main, nav, shelf, safe } from '../ui/dom.ts';
 import { accessState as syncAccessState, toolsState, updateProgress } from './shell.ts';
 import { arrange as arrangeBook, defaultSort } from './sort.ts';
 import { extend } from '../core/lang.ts';
+import { install as bookLoad, opening, pageSpinner } from './bookload.ts';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => $(id) as T;
 const mainEl = main as HTMLElement,
@@ -74,6 +76,7 @@ export function createView(): Reader {
   view = new Reader(mainEl, navEl, {
     image: (book, page, opts) => ctx.resolver.openImage(book, page, opts),
     invalid: () => t('invalid'),
+    spin: pageSpinner,
     error(e, page) {
       if ((e as { name?: string } | null)?.name !== 'EncodingError') {
         unavailablePage = page;
@@ -121,11 +124,13 @@ export function readRatio(book: Book): number {
 export function select(book: Book | null, opts?: SelectOptions): void {
   if (ctx.packPass.gate(book, () => select(book, opts), opts?.quiet)) return; // 加密压缩包：先解锁（shelf/packpass.ts），取消则不打开
   flush();
+  const prev = current;
   current = book || null;
   const auto = !!opts?.auto;
   queueMicrotask(() => emit('select', current, auto));
   put('last', current?.id ?? null);
   byId('access').hidden = true;
+  opening(current, prev); // 第一屏慢时弹出加载弹窗（bookload.ts）
   view.show(current, current ? getPos(current.id) : null);
   toolsState();
   if (book && needsSort(book, defaultSort as DefaultSort)) safe(arrangeBook)(book);
@@ -180,4 +185,6 @@ export function leave(next: Book | null | undefined): void {
 export function install(c: Ctx): void {
   ctx = c;
   window.addEventListener('pagehide', flush);
+  // 取消打开：回到之前的书（期间被删掉了就当没有）。
+  bookLoad(view, (prev) => leave(prev && books.get(prev.id) === prev ? prev : null));
 }

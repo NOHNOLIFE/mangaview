@@ -144,6 +144,8 @@ export interface ViewHooks {
   image: (book: Book, page: Page, opts?: ImageOpenOptions) => Promise<ImageResource>;
   /** 图片无法显示时的提示文字（reader/session.ts）。 */
   invalid: () => string;
+  /** 正文图片读取中叠在页上的加载动画（ui/spinner.ts，reader/session.ts 给出带文案的）；省略则只有占位扫光。 */
+  spin?: () => HTMLElement;
   /** 读取失败（reader/session.ts）。 */
   error: (e: unknown, page: Page) => void;
   /** 正文滚动后的进度更新（reader/session.ts）。 */
@@ -198,6 +200,8 @@ export interface ReaderView {
   resume(): void;
   refold(anchor?: ReadingAnchor | null, fix?: (() => void) | null): boolean;
   busy(): boolean;
+  /** 第一屏还没显示出来时，视窗里第一张还没画出或仍在读取的图片页；都显示了（或读不出）为 null（reader/bookload.ts 的打开书弹窗用）。 */
+  loading(): Page | null;
   show(book: Book | null, anchor?: ReadingAnchor | null): void;
   anchor(h?: number): ReadingAnchor | null;
   setSingle(on: boolean): void;
