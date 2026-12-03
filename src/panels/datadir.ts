@@ -1,11 +1,12 @@
 // 存储位置（代码里叫数据文件夹）与解压缓存的界面：「存储与备份」面板里的「存储位置」（恢复授权 / 改回浏览器存储 / 选择或更换）「解压缓存上限」「清空解压缓存」三行、
 // 启动时要恢复授权的横幅 #dataDir，以及 ctx.dataDir（cache，见 panels/types.ts 的 DataDirCtx）。
 // 默认用浏览器存储，不弹框询问；浏览器不支持选文件夹（host.canChoose()）时不显示「选择 / 更换」。
-// 数据文件夹的实现在 platform/web/datadir.ts（ctx.host.data），解压缓存在 platform/web/packcache.ts（由 app.ts 经 install 的第二个参数注入工厂）。
+// 数据文件夹的实现在 platform/web/datadir.ts（ctx.host.data），解压缓存在 platform/web/packcache.ts（由 app.ts 经 install 的第二个参数注入工厂）；
+// 上限的可选值与默认值（10GB）在 core/packlru.ts（CACHE_SIZES / CACHE_DEFAULT，播放器建议调到多少也用它）。
 // 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」：启动时只查权限，为 'prompt' 时出横幅、点一下恢复；
 // 更换位置时旧位置的解压缓存删掉（datadir.ts 做），备份等用户数据留在原处并提示；换到的文件夹里已有自动备份时问要不要恢复（ctx.autoBackup.offer）。
 import { extend } from '../core/lang.ts';
-import { GB } from '../core/packlru.ts';
+import { CACHE_DEFAULT, CACHE_SIZES, GB } from '../core/packlru.ts';
 import { banner } from '../ui/banner.ts';
 import type { BannerHandle } from '../ui/banner.ts';
 import { sayKey } from '../ui/dom.ts';
@@ -87,10 +88,10 @@ extend({
   ],
   packCacheMax: ['Unpacking cache limit', '解压缓存上限', '展開キャッシュの上限', '압축 해제 캐시 한도'],
   packCacheMaxHint: [
-    'Compressed or encrypted files in archives are kept here once viewed, so they open without unpacking again. Raise it if your archives hold large files such as videos: a single file is cached only up to half the limit (2 GB at most). When it fills up, the archives not opened for the longest time go first.',
-    '压缩包里压缩过或加密的文件，看过一次后存在这里，再看不用重新解压。包里有视频等大文件时调高：单个文件最多缓存上限的一半（最多 2 GB）。超出时先删最久没打开的压缩包的缓存。',
-    '圧縮ファイル内の圧縮・暗号化されたファイルは、一度見るとここに保存され、次は展開し直さずに開けます。動画など大きなファイルを含む場合は上げてください。1 ファイルは上限の半分（最大 2 GB）までしか保存しません。上限を超えると、最も長く開いていない圧縮ファイルのキャッシュから削除します。',
-    '압축 파일 안의 압축·암호화된 파일은 한 번 보면 여기에 저장되어 다음에는 다시 풀지 않고 열립니다. 동영상 같은 큰 파일이 있으면 높이세요. 파일 하나는 한도의 절반(최대 2 GB)까지만 저장합니다. 한도를 넘으면 가장 오래 열지 않은 압축 파일의 캐시부터 지웁니다.',
+    'Compressed or encrypted files in archives are kept here once viewed, so they open without unpacking again. A single file is cached only up to half the limit; larger videos can only be unpacked while playing, which is slow, so raise the limit if your archives hold large videos, or better, unpack them before adding. When it fills up, the archives not opened for the longest time go first.',
+    '压缩包里压缩过或加密的文件，看过一次后存在这里，再看不用重新解压。单个文件最多缓存上限的一半，更大的视频只能边解压边播放（很慢）：包里有大视频时调高，最好先解压再添加。超出时先删最久没打开的压缩包的缓存。',
+    '圧縮ファイル内の圧縮・暗号化されたファイルは、一度見るとここに保存され、次は展開し直さずに開けます。1 ファイルは上限の半分までしか保存せず、それより大きい動画は再生しながら展開するため遅くなります。大きな動画を含む場合は上限を上げるか、できれば展開してから追加してください。上限を超えると、最も長く開いていない圧縮ファイルのキャッシュから削除します。',
+    '압축 파일 안의 압축·암호화된 파일은 한 번 보면 여기에 저장되어 다음에는 다시 풀지 않고 열립니다. 파일 하나는 한도의 절반까지만 저장하며, 더 큰 동영상은 재생하면서 풀어야 해서 느립니다. 큰 동영상이 있으면 한도를 높이거나, 되도록 압축을 푼 뒤 추가하세요. 한도를 넘으면 가장 오래 열지 않은 압축 파일의 캐시부터 지웁니다.',
   ],
   packCacheClear: ['Clear unpacking cache', '清空解压缓存', '展開キャッシュを消去', '압축 해제 캐시 지우기'],
   packCacheUsage: ['In use: {size}', '当前占用 {size}', '使用量 {size}', '사용량 {size}'],
@@ -109,9 +110,6 @@ extend({
   ],
 });
 
-/** 解压缓存上限的可选值（GB）与默认值。 */
-export const CACHE_SIZES = [1, 2, 5, 10, 20, 50] as const;
-const CACHE_DEFAULT = 5;
 const usable = (s: DataDirState) => s === 'granted' || s === 'opfs';
 const bytes = (n: number) =>
   n >= GB ? (n / GB).toFixed(1).replace(/\.0$/, '') + ' GB' : Math.round(n / 1024 ** 2) + ' MB';

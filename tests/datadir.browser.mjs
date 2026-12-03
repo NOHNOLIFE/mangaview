@@ -73,7 +73,7 @@ try {
       const ok=await c.put('pack-a','v/a.mp4',${MB3},__h.stream(${MB3},{log}));
       const f=await c.get('pack-a','v/a.mp4');const head=new Uint8Array(await f.slice(0,4).arrayBuffer()),tail=new Uint8Array(await f.slice(${MB3}-2).arrayBuffer());
       return [ok,f.size,[...head],[...tail],log.pulled,await c.get('pack-a','v/b.mp4'),c.entryMax(),await c.usage(),await c.packs()];})()`),
-    [true, MB3, [0, 1, 2, 3], [(MB3 - 2) % 251, (MB3 - 1) % 251], MB3, null, 2 * 1024 ** 3, MB3, ['pack-a']],
+    [true, MB3, [0, 1, 2, 3], [(MB3 - 2) % 251, (MB3 - 1) % 251], MB3, null, 5 * 1024 ** 3, MB3, ['pack-a']],
     'An entry is written as a stream and read back as a File',
   );
   const files = await js(
@@ -207,7 +207,7 @@ try {
     await js(
       `(()=>{const s=document.getElementById('storage').querySelector('[data-id="packCacheMax"] select');return [[...s.options].map(o=>o.textContent),s.value];})()`,
     ),
-    [['1 GB', '2 GB', '5 GB', '10 GB', '20 GB', '50 GB'], '5'],
+    [['1 GB', '2 GB', '5 GB', '10 GB', '20 GB', '50 GB'], '10'],
   );
   await js(
     `(()=>{const s=document.getElementById('storage').querySelector('[data-id="packCacheMax"] select');s.value='1';s.dispatchEvent(new Event('change'));})()`,

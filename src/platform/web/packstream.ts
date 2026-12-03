@@ -3,20 +3,22 @@
 // 经 MessageChannel 回到登记了这个 token 的窗口，由本模块按 Range 向 ByteSource 要字节、按块（约 1MB，SW 一侧拉一块给一块，有背压）回应。
 // 规则见 {HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」。
 // - 没有 Service Worker 控制本页（开发服务器、首次打开还没接管、强制刷新）时 url() 返回 null，调用方退回缓存路径。
-// - 'stream' 型往回定位要从头重解，代价很高：每个 token 留至多 POOL 条顺序流（游标），请求起点在某条游标之后不远（SKIP_NEAR 以内，
+// - 'stream' 型往回定位要从头重解，代价很高：每个 token 留至多 POOL 条顺序流（游标，新开的一律从条目开头读起、在本模块里顺序跳过），请求起点在某条游标之后不远（SKIP_NEAR 以内，
 //   或不超过起点的一半——重开也要从头解到起点）时沿用它、顺序跳过中间的字节；往回或跳得很远才重开。请求被取消时游标留着给下一个请求接着用。
 //   同一 token 上的读取串行（一个解码状态）。'direct' / 'seekable' 直接按范围 read。
 // - 大小一律用 number 计算与拼进 Content-Range / Content-Length（2^53 以内精确），不用位运算，支持超过 10GB 的条目；任何路径都不攒整份。
-// - 读取限时（READ_MS，'stream' 型新开或远跳时按要跳过的字节数加时）；首块读不出回 500、超时回 504，中途失败让响应体出错。
+// - 读取限时：'direct' / 'seekable' 每块 READ_MS；'stream' 型按进展算——顺序流的位置（含为远跳顺序跳过的字节）READ_MS 内没有前进才算超时，
+//   所以大条目往后远跳（如 MP4 的索引在文件末尾）要从头解很久也不会判失败。首块读不出回 500、超时回 504，中途失败让响应体出错。
+// - reached()：已读到的最远位置（'stream' 型含正在跳过的游标位置），播放器据此显示「正在解压 N%」并判断是否还在进展。
 // - 有请求在进行时每 ALIVE_MS 向 Service Worker 发一条消息，免得它闲置被浏览器停掉、正在播放的响应断掉。
+// - release()：立即关掉这个 token 的全部游标（进行中的读取随即失败），截帧等用完即放的不会在后台接着解压。
 // - 消息监听与 token 表是模块级单例：一个窗口里多次 createStreamHost() 共用，不会互相回 404。
-import type { ByteSource, StreamHost } from '../../types/pack.ts';
+import type { ByteSource, StreamHost, StreamUrl } from '../../types/pack.ts';
 
 const CHUNK = 1 << 20,
   SKIP_NEAR = 64 << 20,
   POOL = 3,
   READ_MS = 20000,
-  SKIP_RATE = 16 << 20, // 估计的顺序解码速度下限（字节 / 秒），用来给长距离跳过加时
   ALIVE_MS = 20000;
 
 const TYPES: Record<string, string> = {
@@ -48,9 +50,14 @@ interface Entry {
   src: ByteSource;
   type: string;
   chunk: number;
+  /** 读取限时（毫秒，默认 READ_MS）。 */
+  ms: number;
   pool: Cursor[];
   lock: Promise<unknown>;
+  /** 已读到的最远位置（不含仍在池里的游标，reachedOf 再取它们的位置）。 */
+  far: number;
 }
+const reachedOf = (e: Entry): number => e.pool.reduce((n, c) => Math.max(n, c.pos), e.far);
 
 /** 解析 Range 头，返回 [start, end)；没有或看不懂（多段等）为 null（回整份 200）；不可满足为 'bad'（416）。 */
 export function parseRange(header: string | null, size: number): [number, number] | null | 'bad' {
@@ -71,6 +78,36 @@ export function parseRange(header: string | null, size: number): [number, number
 
 /** 读失败的状态码：超时 504，其余 500。 */
 class Timeout extends Error {}
+/** 按进展限时：ms 毫秒内 moved() 的值没有变化才算超时（调 onTimeout 并以 Timeout 失败）。 */
+const progressed = <T>(p: Promise<T>, ms: number, moved: () => number, onTimeout: () => void): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    let last = moved(),
+      at = Date.now();
+    const timer = setInterval(
+      () => {
+        const now = moved();
+        if (now !== last) {
+          last = now;
+          at = Date.now();
+        } else if (Date.now() - at >= ms) {
+          clearInterval(timer);
+          onTimeout();
+          reject(new Timeout());
+        }
+      },
+      Math.min(1000, ms / 4),
+    );
+    p.then(
+      (v) => {
+        clearInterval(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearInterval(timer);
+        reject(e);
+      },
+    );
+  });
 const timed = <T>(p: Promise<T>, ms: number, onTimeout: () => void): Promise<T> =>
   new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -168,30 +205,41 @@ function readChunk(e: Entry, pos: number, want: number): Promise<Uint8Array> {
   const { src } = e;
   if (src.access !== 'stream') {
     const ctl = new AbortController();
-    return timed(src.read(pos, pos + want, ctl.signal), READ_MS, () => ctl.abort()).then((b) => b.slice());
+    return timed(src.read(pos, pos + want, ctl.signal), e.ms, () => ctl.abort()).then((b) => {
+      e.far = Math.max(e.far, pos + b.length);
+      return b.slice();
+    });
   }
   return serial(e, async () => {
-    let c = pick(e.pool, pos),
-      skip = c ? pos - c.pos : pos; // 新开的顺序流也要从头解到 pos（实现若有检查点会更快）
+    let c = pick(e.pool, pos);
     if (!c) {
       if (e.pool.length >= POOL) {
         const old = e.pool.reduce((a, b) => (a.used < b.used ? a : b));
         e.pool.splice(e.pool.indexOf(old), 1);
         closeCursor(old);
       }
+      // 新开的顺序流从头读起、在 readCursor 里顺序跳到 pos（'stream' 型的 stream(pos) 本来也要从头解）：
+      // 跳过的进度看得见（游标位置随之前进），按进展限时与 reached() 才准。
       const ctl = new AbortController();
-      c = { pos, reader: src.stream(pos, ctl.signal).getReader(), ctl, rest: null, used: 0 };
+      c = { pos: 0, reader: src.stream(0, ctl.signal).getReader(), ctl, rest: null, used: 0 };
       e.pool.push(c);
     }
     c.used = ++tick;
     const cur = c;
     try {
-      return await timed(readCursor(cur, pos, want), READ_MS + (skip / SKIP_RATE) * 1000, () => closeCursor(cur));
+      return await progressed(
+        readCursor(cur, pos, want),
+        e.ms,
+        () => cur.pos,
+        () => closeCursor(cur),
+      );
     } catch (err) {
       const i = e.pool.indexOf(cur);
       if (i >= 0) e.pool.splice(i, 1);
       closeCursor(cur);
       throw err;
+    } finally {
+      e.far = Math.max(e.far, cur.pos);
     }
   });
 }
@@ -276,8 +324,8 @@ function listen(sw: ServiceWorkerContainer): void {
   sw.startMessages();
 }
 
-/** opts.chunk：每块字节数（默认 1MB，测试用小块验证分块与顺序流沿用）。 */
-export function createStreamHost(opts: { chunk?: number } = {}): StreamHost {
+/** opts.chunk：每块字节数（默认 1MB，测试用小块验证分块与顺序流沿用）；opts.readMs：读取限时（默认 READ_MS，测试改小）。 */
+export function createStreamHost(opts: { chunk?: number; readMs?: number } = {}): StreamHost {
   return {
     url(src, info) {
       const sw = navigator.serviceWorker as ServiceWorkerContainer | undefined,
@@ -291,22 +339,28 @@ export function createStreamHost(opts: { chunk?: number } = {}): StreamHost {
         src,
         type: info.mime || TYPES[ext] || 'application/octet-stream',
         chunk: Math.max(1, opts.chunk ?? CHUNK),
+        ms: opts.readMs ?? READ_MS,
         pool: [],
         lock: Promise.resolve(),
+        far: 0,
       };
       tokens.set(token, e);
       // 作用域：sw.js 按默认作用域（脚本所在目录）注册
       const url = new URL('__pack/' + token + '/' + encodeURIComponent(name), new URL('./', ctrl.scriptURL)).href;
-      return {
+      const out: StreamUrl = {
         url,
+        reached: () => reachedOf(e),
         release() {
           if (tokens.get(token) !== e) return;
           tokens.delete(token);
-          void serial(e, async () => {
-            for (const c of e.pool.splice(0)) closeCursor(c);
-          });
+          // 立即关掉全部游标（含正在为远跳顺序跳过的那条，让进行中的读取马上失败），不等排在前面的读取完成。
+          for (const c of e.pool.splice(0)) {
+            e.far = Math.max(e.far, c.pos);
+            closeCursor(c);
+          }
         },
       };
+      return out;
     },
   };
 }
