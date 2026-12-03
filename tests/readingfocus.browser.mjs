@@ -140,6 +140,8 @@ await browserTest(
     await delay(300);
     await tap('.ov-item[data-i="6"]');
     await wait(() => js(`!document.querySelector('dialog.overview[open]')`), 'closed');
+    // 滑到书尾约 200 ms，与全屏缩略图的关闭动画差不多同时结束：等滑动结束再看落点
+    await wait(() => js('!mvCtx.motion.sliding'), 'the slide ends');
     await settle();
     assert.deepEqual(
       await js(`[Math.abs(mvCtx.view.top-mvCtx.view.max)<1,mvCtx.view.position().i,focusName(),marked()]`),
