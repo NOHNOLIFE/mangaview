@@ -10,6 +10,12 @@ import type { FileTypeFilter, QuotaInfo } from '../types/platform.ts';
 import type { BackupData, BackupEnv } from '../core/backup.ts';
 
 extend({
+  bakPackPass: [
+    'Passwords you chose to remember for archives are included in backups, unencrypted.',
+    '备份含已记住的压缩包密码（未加密）。',
+    '記憶した圧縮ファイルのパスワードもバックアップに含まれます（暗号化されません）。',
+    '기억한 압축 파일 비밀번호도 백업에 포함됩니다(암호화되지 않음).',
+  ],
   bakNote: [
     'Backups include book records, tags, bookmarks, reading positions, settings and thumbnails, but not the original files or folder access. After importing on another computer or browser, reconnect each folder.',
     '备份包含书目记录、标签、书签、阅读位置、设置和缩略图，不含原文件和文件夹访问权限。换电脑或换浏览器导入后，需要重新关联文件夹。',
@@ -320,6 +326,16 @@ export function install(ctx: Ctx): void {
       render() {
         const p = ctx.make('p', 'bak-note');
         p.append(ctx.icon('info'), ctx.make('span', '', ctx.t('bakNote')));
+        return p;
+      },
+    },
+    {
+      id: 'bakPackPass',
+      group: 'data',
+      type: 'custom',
+      render() {
+        const p = ctx.make('p', 'bak-note');
+        p.append(ctx.icon('lock'), ctx.make('span', '', ctx.t('bakPackPass'))); // 记住的压缩包密码是明文（source.pass，@sync）
         return p;
       },
     },

@@ -51,6 +51,7 @@ import { install as shelfUI } from './shelf/shelf.ts';
 import { install as settingsPanel } from './panels/settings.ts';
 import { install as backup } from './panels/backup.ts';
 import { install as dataDir } from './panels/datadir.ts';
+import { install as packPass } from './shelf/packpass.ts';
 import { install as fileCard } from './media/filecard.ts';
 import { install as bookPeek } from './shelf/bookpeek.ts';
 import { install as bookmarks } from './marks/bookmarks.ts';
@@ -83,7 +84,7 @@ const packs = createPackProvider({
   permission: (ref, ask) => (ask ? fsaDriver.requestPermission(ref) : fsaDriver.queryPermission(ref)),
   cache: () => ctx.dataDir.cache(), // 用到时 ctx 已装配
   stream: createStreamHost(),
-  password: async (src) => (src.pass ? [src.pass] : []), // 第二批接上会话内输入的与其他书记住的密码
+  password: async (src, fp) => ctx.packPass.candidates(src, fp), // 候选密码：本书与所有书记住的、本次输入过的（shelf/packpass.ts）
 });
 const resolver = installSources({ fsa: createFsaProvider(), pack: packs });
 localize();
@@ -132,7 +133,8 @@ type Installed =
   | 'pageHold'
   | 'deck'
   | 'fileCard'
-  | 'dataDir';
+  | 'dataDir'
+  | 'packPass';
 // 功能模块共用的上下文。成员按归属分组；名称和含义是模块间的约定，不随文件调整而改。
 const assembled: Omit<Ctx, Installed> = {
   // ---- 书目与当前书（core/books.ts、reader/session.ts）
@@ -203,6 +205,7 @@ const ctx = assembled as Ctx;
 // - media.ts：media、player、mediaTile、pageHold；filecard.ts：fileCard（文件详情框）；shelf/bookpeek.ts：bookPeek（书详情框）；deck.ts：deck（播放器模式）
 // - reader/navhistory.ts：nav（后退 / 前进）；shelf.ts：shelfGo（切到书架页签）
 // - panels/datadir.ts：dataDir（数据文件夹：ensure / 解压缓存 cache）
+// - shelf/packpass.ts：packPass（压缩包密码：锁、解锁、候选密码、启动清理）
 // - 本文件启动流程：started（启动完成）
 prefsSync(ctx, platform.host.windows);
 readerShell(ctx);
@@ -232,6 +235,7 @@ shelfUI(ctx);
 settingsPanel(ctx);
 backup(ctx);
 dataDir(ctx, (max) => createPackCache(platform.host.data, max));
+packPass(ctx, packs);
 fileCard(ctx);
 bookPeek(ctx);
 bookmarks(ctx);
@@ -263,6 +267,7 @@ select((last ? books.get(last) : undefined) || books.values().next().value || nu
 accessState(true);
 (listeners.books ??= []).push(() => accessState(false));
 ctx.started = true;
+void ctx.packPass.clean(); // 没记住密码的加密包：解压缓存在启动后空闲时清掉
 if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
 // 从旧版 v1（dist/）迁移过来时提示安装新版。
 try {

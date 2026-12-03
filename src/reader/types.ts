@@ -82,9 +82,11 @@ export interface OverviewSheet {
   close(now?: boolean): void;
 }
 
-/** select 的选项（reader/session.ts）：auto 表示不是用户的操作（跨书运行、删除后接着读、导航历史恢复）。 */
+/** select 的选项（reader/session.ts）：auto 表示不是用户的操作（跨书运行、删除后接着读、导航历史恢复）；quiet 见下。 */
 export interface SelectOptions {
   auto?: boolean;
+  /** 不为加密压缩包弹密码框（导入后自动打开第一本）：解不开就不打开（shelf/packpass.ts 的 gate）。 */
+  quiet?: boolean;
 }
 
 /** 页内坐标：第 i 页的纵向比例 f（0..1）。 */

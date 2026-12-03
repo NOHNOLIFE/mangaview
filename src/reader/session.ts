@@ -119,6 +119,7 @@ export function readRatio(book: Book): number {
 }
 // opts.auto：不是用户的操作（跨书运行、删除后接着读、导航历史的恢复）；'select' 事件的第二个参数，导航历史据此只改写栈顶、不新增。
 export function select(book: Book | null, opts?: SelectOptions): void {
+  if (ctx.packPass.gate(book, () => select(book, opts), opts?.quiet)) return; // 加密压缩包：先解锁（shelf/packpass.ts），取消则不打开
   flush();
   current = book || null;
   const auto = !!opts?.auto;
