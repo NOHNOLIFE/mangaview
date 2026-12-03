@@ -2,7 +2,14 @@
 // 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
 import { natural } from './core/model.ts';
 import { initStorage } from './core/store.ts';
-import { createWebPlatform, createFsaProvider, createPackCache } from './platform/web/index.ts';
+import {
+  createWebPlatform,
+  createFsaDriver,
+  createFsaProvider,
+  createPackCache,
+  createStreamHost,
+} from './platform/web/index.ts';
+import { createPackProvider } from './pack/provider.ts';
 import { installSources } from './core/provider.ts';
 import { t, fmt, title, lang, initLocale } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
@@ -69,7 +76,16 @@ import { install as navHistory } from './reader/navhistory.ts';
 const platform = createWebPlatform();
 initStorage(platform.storage);
 initLocale(platform.storage.kv, platform.host.system.languages); // 界面语言：此前只按浏览器语言，这里读设置里固定的语言
-const resolver = installSources({ fsa: createFsaProvider() }); // 数据源与读取：FSA provider 的驱动注入 core（句柄不再被 core 直接调用）
+// 数据源与读取：FSA provider 的驱动注入 core（句柄不再被 core 直接调用）；压缩包（'pack'）经 FSA 驱动取包文件，缓存与流式地址见 platform/web/。
+const fsaDriver = createFsaDriver();
+const packs = createPackProvider({
+  getFile: (ref) => fsaDriver.getFile(ref),
+  permission: (ref, ask) => (ask ? fsaDriver.requestPermission(ref) : fsaDriver.queryPermission(ref)),
+  cache: () => ctx.dataDir.cache(), // 用到时 ctx 已装配
+  stream: createStreamHost(),
+  password: async (src) => (src.pass ? [src.pass] : []), // 第二批接上会话内输入的与其他书记住的密码
+});
+const resolver = installSources({ fsa: createFsaProvider(), pack: packs });
 localize();
 installIcons();
 const ring = holdRing();

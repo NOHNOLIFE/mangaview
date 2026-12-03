@@ -27,7 +27,8 @@ import { headResource, imageResource, mediaResource, statOf, textResource } from
 export interface CoreSourceProvider extends SourceProvider {
   readonly io: FsDriver;
 }
-export type CoreProviderRegistry = Partial<Record<ProviderKind, CoreSourceProvider>>;
+/** fsa 必须是 core 造出的 provider（它的驱动供模块级函数使用）；其余（如 'pack'）只需满足契约。 */
+export type CoreProviderRegistry = { fsa?: CoreSourceProvider } & Partial<Record<ProviderKind, SourceProvider>>;
 
 export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSourceProvider {
   const file = (book: Book, page: Page): Promise<File> => source(book, page, io);
@@ -76,7 +77,7 @@ export function createResolver(providers: CoreProviderRegistry): ResourceResolve
     if (!o) throw notFound();
     return o;
   };
-  const providerOf = (book: Book, page: Page): CoreSourceProvider => {
+  const providerOf = (book: Book, page: Page): SourceProvider => {
     const kind =
       sourceOf(book, page)?.locator?.provider ?? ('locator' in page ? page.locator?.provider : undefined) ?? 'fsa';
     const p = providers[kind];
