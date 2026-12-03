@@ -379,7 +379,7 @@ The old version that used to live at `/mangaview/dist/` has been replaced by v2.
 
 ## Development
 
-The code is TypeScript (migrating file by file; `npm run progress` shows what still carries `// @ts-nocheck`), bundled by Vite. Vite is only the build tool and dev server: there is no UI framework, and the app itself has no runtime dependencies. Node 22.18+ is needed to work on it.
+The code is strict TypeScript, bundled by Vite. Vite is only the build tool and dev server: there is no UI framework, and the app itself has no runtime dependencies. Node 22.18+ is needed to work on it.
 
 ### Run locally
 
