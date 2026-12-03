@@ -5,6 +5,5 @@ desktop.ini
 .vscode/
 node_modules/
 tests/.last/
-HiBako_H/
 build/
 *.tsbuildinfo
