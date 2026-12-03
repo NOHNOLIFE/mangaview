@@ -47,6 +47,26 @@
   font-size: 12.5px;
   line-height: 1.45;
 }
+/* 数据文件夹的位置名与其后的小 ×（重置，panels/datadir.ts）。 */
+.dd-loc {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.dd-loc .dd-reset {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.dd-loc .dd-reset .i {
+  width: 14px;
+  height: 14px;
+}
+.dd-loc .dd-reset:not(:disabled):hover {
+  color: var(--danger);
+}
 .set-row > button:not(.set-switch) {
   flex: none;
   height: 34px;

@@ -258,16 +258,23 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
   };
   function folderRow(): DocumentFragment {
     const text = make('div', 'set-text'),
+      loc = make('div', 'dd-loc'),
       where = make('small', 'dd-where', '…'),
+      reset = make('button', 'icon-btn dd-reset'),
       out = document.createDocumentFragment();
-    text.append(make('span', 'set-label', t('dataDirTitle')), where, make('small', '', t('dataDirHint')));
+    // 位置名后的小 ×：重置（回到未选），确认后才做。
+    reset.title = t('dataDirReset');
+    reset.setAttribute('aria-label', reset.title);
+    reset.append(icon('close'));
+    reset.onclick = ctx.safe(async () => {
+      if (await ctx.confirm(t('dataDirResetAsk'), { ok: t('dataDirReset'), danger: true })) await host.reset();
+    });
+    loc.append(where, reset);
+    text.append(make('span', 'set-label', t('dataDirTitle')), loc, make('small', '', t('dataDirHint')));
     const restore = button('dd-restore', 'dataDirRestore', 'unlock', () => host.restore()),
-      pick = button('dd-choose', 'dataDirChoose', 'folder', choose),
-      reset = button('dd-reset', 'dataDirReset', 'close', async () => {
-        if (await ctx.confirm(t('dataDirResetAsk'), { ok: t('dataDirReset'), danger: true })) await host.reset();
-      });
+      pick = button('dd-choose', 'dataDirChoose', 'folder', choose);
     restore.hidden = reset.hidden = true;
-    out.append(text, restore, reset, pick);
+    out.append(text, restore, pick);
     live(
       text,
       () =>
