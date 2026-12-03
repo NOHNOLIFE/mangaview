@@ -4,7 +4,7 @@
 //   测试把 window.showDirectoryPicker 换成返回 OPFS 目录句柄的函数充当「用户所选文件夹」（tests/datadir.browser.mjs）。
 // - 句柄存在 IndexedDB 的 meta 库（@device，不进备份），键 'dataDir'：{ kind: 'dir', handle: HiBako 目录, label: 所选文件夹名 } 或 { kind: 'opfs' }。
 // - state 只 queryPermission（限时，不碰磁盘内容）；restore 要用户手势（requestPermission）；useOpfs 改用浏览器存储（OPFS 根下的 HiBako/，同一布局）。
-// - 更换位置（含改用 / 改离 OPFS）时删掉旧位置的 cache/（派生数据），backups/ 等用户数据留在原处；界面负责提示。
+// - 更换位置（含改用 / 改离 OPFS）与 reset（回到未选）时删掉旧位置的 cache/（派生数据），backups/ 等用户数据留在原处；界面负责提示。
 // - dir(路径) 按需创建子目录，返回的 DirRef 就是 FileSystemDirectoryHandle（dirHandle 转回）；没有读写权限、未选或布局更新时为 null。
 // - 变化经 BroadcastChannel（'mv-datadir'）通知别的窗口：它们丢掉内存里的记录、重读 meta，再调用 onChange 的监听。
 import type { DirRef } from '../../types/model.ts';
@@ -125,17 +125,17 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
     if (a.kind === 'opfs' || b.kind === 'opfs') return true;
     return a.handle.isSameEntry(b.handle).catch(() => false);
   }
-  // 换到新位置：旧位置的 cache/ 删掉（尽力而为：没有权限就留着），记下新位置并通知。
-  async function switchTo(next: Saved): Promise<void> {
+  // 换到新位置（null 为回到未选）：旧位置的 cache/ 删掉（尽力而为：没有权限就留着），记下新位置并通知。
+  async function switchTo(next: Saved | null): Promise<void> {
     const prev = await load();
-    if (prev && !(await same(prev, next)))
+    if (prev && !(next && (await same(prev, next))))
       try {
         const old = await located(prev);
         if (old && (await granted(old))) await old.removeEntry('cache', { recursive: true });
       } catch {
         // 没有 cache/ 或删不掉：不影响换位置
       }
-    await db().put(KEY, next);
+    await (next ? db().put(KEY, next) : db().delete(KEY));
     saved = next;
     loading = root = null;
     channel?.post('changed');
@@ -188,6 +188,9 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
     async useOpfs() {
       await adopt(await navigator.storage.getDirectory()); // 在 OPFS 根下建 HiBako/ 与清单（即 opfsRoot）
       await switchTo({ kind: 'opfs' });
+    },
+    async reset() {
+      if (await load()) await switchTo(null);
     },
     label: () => (saved?.kind === 'dir' ? saved.label : null),
     async dir(path) {

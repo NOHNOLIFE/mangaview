@@ -236,6 +236,29 @@ try {
   assert.equal(await js('mvCtx.host.data.state()'), 'granted');
   assert.equal(await js('mvCtx.dataDir.cache().then(c=>!!c)'), true);
 
+  // 8. 设置 › 数据里「重置」：回到未选，旧位置的缓存删掉，备份等留在原处。
+  await js(HELPERS);
+  await js(`__h.write(['user','pick','HiBako','backups','keep.txt'],'x')`);
+  await js(answerConfirm(true));
+  await js(
+    `(()=>{const b=document.createElement('button');b.dataset.act='settings';document.body.append(b);b.click();b.remove();})()`,
+  );
+  await wait(() => js('settings.open'), 'settings open');
+  await wait(() => js(`!settings.querySelector('.dd-reset').hidden`), 'the reset button');
+  await js(`settings.querySelector('.dd-reset').scrollIntoView({block:'center'})`);
+  await tap('#settings .dd-reset');
+  await wait(
+    () => js(`settings.querySelector('[data-id="dataDir"] .dd-where').textContent==='未选择'`),
+    'reset to none',
+  );
+  assert.deepEqual(
+    await js(
+      `(async()=>[await mvCtx.host.data.state(),await mvCtx.dataDir.cache(),settings.querySelector('.dd-reset').hidden,await __h.has(['user','pick','HiBako','cache']),await __h.has(['user','pick','HiBako','backups','keep.txt'])])()`,
+    ),
+    ['none', null, true, false, true],
+    'Reset forgets the folder, drops its cache and keeps backups',
+  );
+
   t.pass(
     'data folder: DB upgrade, OPFS fallback, layout, re-choose, newer layout, moving drops the old cache, streamed put/get, eviction with holds, clear, index rebuild, settings rows, restore banner',
   );

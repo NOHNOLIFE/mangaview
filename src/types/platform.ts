@@ -131,6 +131,8 @@ export interface DataDirHost {
   restore(): Promise<boolean>;
   /** 改用浏览器存储（OPFS）。 */
   useOpfs(): Promise<void>;
+  /** 不再使用当前位置，回到未选：删掉它的 cache/，备份等用户数据留在原处。 */
+  reset(): Promise<void>;
   /** 显示用的位置名（所选文件夹名；OPFS 与未选为 null）。 */
   label(): string | null;
   /** 某个功能独占的子目录（如 ['cache', 'pack']），没有则创建；不可用时为 null。返回的引用只由 platform/ 的实现转回目录句柄使用。 */

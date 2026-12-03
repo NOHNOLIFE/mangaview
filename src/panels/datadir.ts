@@ -1,4 +1,4 @@
-// 数据文件夹与解压缓存的界面：设置 › 数据里的「数据文件夹」「解压缓存上限」「清空解压缓存」三行、启动时要恢复授权的横幅 #dataDir、
+// 数据文件夹与解压缓存的界面：设置 › 数据里的「数据文件夹」（恢复授权 / 重置 / 选择或更换）「解压缓存上限」「清空解压缓存」三行、启动时要恢复授权的横幅 #dataDir、
 // 未选数据文件夹时的选择对话框 #dataDirAsk，以及 ctx.dataDir（ensure / cache，见 panels/types.ts 的 DataDirCtx）。
 // 数据文件夹的实现在 platform/web/datadir.ts（ctx.host.data），解压缓存在 platform/web/packcache.ts（由 app.ts 经 install 的第二个参数注入工厂）。
 // 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」：启动时只查权限，为 'prompt' 时出横幅、点一下恢复；
@@ -37,6 +37,13 @@ extend({
   dataDirChoose: ['Choose…', '选择…', '選択…', '선택…'],
   dataDirChange: ['Change…', '更换…', '変更…', '변경…'],
   dataDirRestore: ['Restore access', '恢复授权', 'アクセスを復元', '접근 복원'],
+  dataDirReset: ['Reset', '重置', 'リセット', '초기화'],
+  dataDirResetAsk: [
+    'Stop using this data folder? Its unpacking cache is deleted; backups and other files stay where they are.',
+    '不再使用当前的数据文件夹？其中的解压缓存会删除，备份等其他文件留在原处。',
+    '現在のデータフォルダーの使用をやめますか？ 展開キャッシュは削除し、バックアップなどのファイルは元の場所に残します。',
+    '현재 데이터 폴더를 더 이상 쓰지 않을까요? 압축 해제 캐시는 지우고, 백업 등 다른 파일은 원래 위치에 남깁니다.',
+  ],
   dataDirPrompt: [
     'Restore access to the data folder (unpacking cache).',
     '点一下恢复数据文件夹（解压缓存）的访问权限。',
@@ -255,9 +262,12 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
       out = document.createDocumentFragment();
     text.append(make('span', 'set-label', t('dataDirTitle')), where, make('small', '', t('dataDirHint')));
     const restore = button('dd-restore', 'dataDirRestore', 'unlock', () => host.restore()),
-      pick = button('dd-choose', 'dataDirChoose', 'folder', choose);
-    restore.hidden = true;
-    out.append(text, restore, pick);
+      pick = button('dd-choose', 'dataDirChoose', 'folder', choose),
+      reset = button('dd-reset', 'dataDirReset', 'close', async () => {
+        if (await ctx.confirm(t('dataDirResetAsk'), { ok: t('dataDirReset'), danger: true })) await host.reset();
+      });
+    restore.hidden = reset.hidden = true;
+    out.append(text, restore, reset, pick);
     live(
       text,
       () =>
@@ -272,6 +282,7 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
                   ? ctx.fmt('dataDirLocked', { name })
                   : name;
           restore.hidden = s !== 'prompt';
+          reset.hidden = s === 'none';
           (pick.lastElementChild as HTMLElement).textContent = t(s === 'none' ? 'dataDirChoose' : 'dataDirChange');
         }),
     );
