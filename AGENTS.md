@@ -8,4 +8,4 @@
 构建：TypeScript + Vite（新 worktree 先 `npm install`）。`npm run dev`（开发服务器 4173）、`npm run build`（产物在 build/）、`npm run check`（类型检查 + 核心测试 + lint）。代码组织（目录分层、类型契约、平台适配层）见 `{HiBako_H}/pwa/docs/guide/code.md`。
 改任何图片化列表（书架封面、书签格、全屏缩略图、缩略图栏等带缩略图的格子）前先读 `{HiBako_H}/pwa/docs/guide/tile-ui.md`：格子的槽位、状态、动画与性能规范。
 
-查 claude / agy 的 5h 与周额度及重置倒计时：在 herdr 窗口内运行 `node tools/quota.mjs`，固定输出两行；不要用 `herdr pane read` 整屏读取。仅读同工作区窗口状态栏，依赖当前状态栏格式。
+查 claude / agy 的 5h 与周额度及重置倒计时：在 herdr 窗口内运行 `node HiBako_H/pwa/tools/quota.mjs`，固定输出两行；不要用 `herdr pane read` 整屏读取。仅读同工作区窗口状态栏，依赖当前状态栏格式。
