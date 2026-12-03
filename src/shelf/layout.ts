@@ -107,7 +107,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
       if (s && s.y + s.h >= lo && s.y <= hi) want.add(b.id);
     }
     if (S.activeId && slots.has(S.activeId)) want.add(S.activeId); // 焦点所在的卡片始终挂载
-    for (const [id, el] of nodes) if (!want.has(id) && el.isConnected) el.remove();
+    // 移除含焦点的卡片会同步触发 blur / focusout，处理函数可能挪动节点，remove 随即抛 NotFoundError：先让焦点离开，再逐个移除。
+    const gone = [...nodes].filter(([id, el]) => !want.has(id) && el.isConnected).map(([, el]) => el),
+      act = document.activeElement;
+    if (act instanceof HTMLElement && gone.some((el) => el.contains(act))) act.blur();
+    for (const el of gone) if (el.isConnected) el.remove();
     for (const id of want) {
       const b = books.get(id);
       if (!b) continue; // 刚从内存删除、列表还没重画的书（删除时的确认框是异步的，期间可能滚动或调整大小）
