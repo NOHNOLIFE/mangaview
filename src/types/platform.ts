@@ -117,9 +117,32 @@ export interface UpdateHost {
   onOfflineReady(fn: () => void): Unsubscribe;
 }
 
+/**
+ * 数据文件夹：用户指定的位置，放解压缓存、自动备份等（布局见 {HiBako_H}/pwa/docs/guide/engineering/data.md「数据文件夹」）。
+ * 状态：'none' 未选；'granted' 可用；'prompt' 已选、本次会话要用户点一下恢复授权；'opfs' 用户选了「暂用浏览器存储」。
+ */
+export type DataDirState = 'none' | 'granted' | 'prompt' | 'opfs';
+export interface DataDirHost {
+  /** 当前状态（不碰磁盘，限时）。 */
+  state(): Promise<DataDirState>;
+  /** 弹出文件夹选择框（要用户手势），在所选位置下建 HiBako/ 与 hibako.json（所选的本身就是 HiBako 数据文件夹则直接用）；取消为 false。 */
+  choose(): Promise<boolean>;
+  /** 恢复授权（要用户手势）。 */
+  restore(): Promise<boolean>;
+  /** 改用浏览器存储（OPFS）。 */
+  useOpfs(): Promise<void>;
+  /** 显示用的位置名（所选文件夹名；OPFS 与未选为 null）。 */
+  label(): string | null;
+  /** 某个功能独占的子目录（如 ['cache', 'pack']），没有则创建；不可用时为 null。返回的引用只由 platform/ 的实现转回目录句柄使用。 */
+  dir(path: readonly string[]): Promise<DirRef | null>;
+  /** 状态或位置变化（本窗口或别的窗口改了）。 */
+  onChange(fn: () => void): Unsubscribe;
+}
+
 export interface PlatformHost {
   readonly kind: 'web' | 'tauri';
   readonly files: FileHost;
+  readonly data: DataDirHost;
   readonly windows: WindowHost;
   readonly system: SystemHost;
   readonly updater: UpdateHost;

@@ -28,8 +28,8 @@ export type PageKind = 'image' | 'video' | 'audio';
 export type MediaKind = 'video' | 'audio';
 
 // ---- 数据源 ---------------------------------------------------------------------------------------------
-/** 已有的数据源种类（2.3.0 只有 'fsa' 与 'file-input' 有实现）。'file-input'：文件选择器回退，只在本次会话持有 File（core/live.ts），不入库。 */
-export type ProviderKind = 'fsa' | 'file-input' | 'tauri-fs' | 'tauri-archive' | 'http' | 'webdav';
+/** 已有的数据源种类。'file-input'：文件选择器回退，只在本次会话持有 File（core/live.ts），不入库；'pack'：Web 下的压缩包（契约见 types/pack.ts）。 */
+export type ProviderKind = 'fsa' | 'file-input' | 'pack' | 'tauri-fs' | 'tauri-archive' | 'http' | 'webdav';
 
 /**
  * 可序列化的源标识（类型位）。Web 的 'fsa' 仍用句柄（Source.dir / LoosePage.handle，结构化克隆存入 IDB），locator 缺省即 { provider: 'fsa' }；
@@ -76,8 +76,12 @@ export interface Source {
   dir?: DirRef;
   /** @derived 本卷的封面指纹（合并作品缺卷时恢复用）。 */
   fp?: CoverFingerprint;
-  /** 2.3.0 类型位：非 FSA 数据源的定位串。 */
+  /** 非 FSA 数据源的定位串。压缩包：{ provider: 'pack', uri: 包内目录前缀（'' 为包根）, fingerprint: 包指纹 }。 */
   locator?: SourceLocator;
+  /** @device 压缩包源：包文件的句柄，按卷序排列（单卷一项）；备份导出时剔除，恢复时按包指纹重新接回。 */
+  file?: FileRef[];
+  /** @sync 压缩包源：用户勾选「记住密码」后保存的密码（明文，随备份导出）；不记住的密码只在内存里。 */
+  pass?: string;
   /** @device 仅本次会话：刷新时找不到这个文件夹；normalize 与备份导出时清掉。 */
   missing?: true;
 }
