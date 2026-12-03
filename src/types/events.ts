@@ -1,7 +1,7 @@
 // 强类型事件表：事件名 → 参数元组。对照 core/events.ts 与全部 emit / on 调用点（2.2.24，共 26 个全局事件 + 3 个 store: 事件）。只放类型，零运行时代码。
 // 语义：同步派发给登记的处理函数，单个处理函数出错只记警告、不影响其他；没有 off / once（登记后一直有效）。
 // 派发时机的注意点：'select'、'fold' 在 queueMicrotask 里派发（监听者看到的是已改变后的状态）。
-// 谁派发 / 谁监听见 tracking/ts-p1 的事件对照；这里每个事件只写载荷含义与派发方。
+// 这里每个事件只写载荷含义与派发方。
 import type { Book } from './model.ts';
 import type { Lang } from './prefs.ts';
 
