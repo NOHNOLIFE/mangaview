@@ -1,15 +1,17 @@
 // 'pack' 数据源（SourceProvider）：压缩包里的每个直接含内容的目录各是一个源（规则同文件夹，{HiBako_H}/pwa/docs/guide/engineering/data.md「压缩包」）。
 // - 扫描：在包索引的虚拟目录树（tree.ts）上跑 core 的 scan / listDir，旁挂字幕与 .pbf 的配对原样复用；产出的组没有 dir，带 locator（包内目录前缀 + 包指纹）与 file（包文件句柄，按卷序）。
-//   导入时记进 opts.packIssues：缺卷（按名字看出的，或跨卷包按文件尾记录的卷数）、打不开（error），以及导入了但有压缩存储的大音视频（big，大于 cache.entryMax()）。
+//   导入时记进 opts.packIssues：缺卷（按名字看出的，或跨卷包按文件尾记录的卷数）、打不开（error），以及导入了但要提醒的：压缩存储（不是 direct）的大视频
+//   （big，大于 PACK_LIMITS.bigMedia）、用了不支持的压缩方法的音视频（unsupported）。
 // - 读取：按源的 locator 与 file 找回包（会话内按包指纹复用打开的 PackReader，至多 PACK_LIMITS.sessions 个，LRU 关闭；打开期间 cache.hold），
 //   包的大小或修改时间变了即重建索引、作废缓存（cache.drop）；包指纹与源上记的不同时经 deps.changed 告知统筹。
+//   已打开的包再核对时取文件超时（磁盘很忙）照用打开着的，不因此报找不到。
 // - openImage / openText / openHead：direct 条目给包文件的切片（不读盘）；其余按范围读进内存（限时）。
-// - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 切片的对象 URL；已缓存 → 缓存文件；
-//   不大于 entryMax()（缓存上限的一半）→ 流式地址播放并在后台写缓存；更大 → 只用流式地址；没有流式地址时可缓存的等写完缓存再给文件 URL，否则抛 NotReadableError。
-//   只有为播放而打开（opts.play，media/player.ts）才写缓存；写缓存全部排一个队（同一时间只解一条）。不为播放而打开的（截帧、读时长、预览）
-//   不写缓存，要解压的条目大于 PACK_LIMITS.peek 直接抛 NotReadableError（不为一张画面整条解压；封面、缩略图按播不了 / 占位处理）。
-//   经流式地址的资源带 pack（types/provider.ts 的 PackMediaInfo：条目大小、单条缓存上限、已解压的字节数 = 流式读到的最远处与写缓存的进度取大者），
-//   抛出的 NotReadableError 上也带它：播放器据此显示解压进度、按进展判断失败、失败时说明原因与办法。
+// - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 包文件切片的对象 URL；其余一律边解压边播放，经流式地址：
+//   'stream' 型交出 pack/slices.ts 的切片来源（一个条目一条前沿解码器，解出的切片写进解压缓存、已缓存的切片直接回应），'seekable' 型直接按范围读。
+//   只有为播放而打开（opts.play，media/player.ts）才写切片；不为播放而打开的（截帧、读时长、预览）只读已有的切片，要解压的条目大于 PACK_LIMITS.peek
+//   直接抛 NotReadableError（不新开解码器、不为一张画面整条解压；封面、缩略图按播不了 / 占位处理）。没有流式地址（Service Worker 尚未接管）同样抛 NotReadableError。
+//   取到条目之后的结果都带 pack（types/provider.ts 的 PackMediaInfo：条目大小、解压缓存是否可用、不支持的压缩方法、前沿位置、解码器是否出错），
+//   抛出的错误上也带它：播放器据此显示解压进度、按进展判断失败、失败时说明原因与办法，且不当作包文件找不到（不弹 #access）。
 // - 密码：加密条目依次试本次会话已用过的、source.pass、deps.password 给的候选；都不对抛 PasswordError（只校验开头）。
 //   unlock(src, 候选)：打开书之前由 shelf/packpass.ts 调用，只校验、不读条目；试对的记入会话（之后读条目直接用它）。
 // 依赖全部经 deps 注入（取文件、解压缓存、流式地址、候选密码），不碰 DOM 与 platform/。
@@ -31,12 +33,14 @@ import type {
   TextResource,
 } from '../types/provider.ts';
 import type { ByteSource, OpenPack, PackCache, PackEntry, PackReader, StreamHost } from '../types/pack.ts';
+import type { Sliced } from './slices.ts';
 import { withTimeout } from '../core/async.ts';
 import { fileOf, kindOf } from '../core/model.ts';
 import { sourceOf } from '../core/sources.ts';
 import { isDead, isStuck, timed } from '../core/handles.ts';
 import { listDir, scan } from '../core/scan.ts';
 import { aborted, errName, notFound, notReadable, passwordError } from './errors.ts';
+import { createSlices } from './slices.ts';
 import { joinParts, packFingerprint } from './fingerprint.ts';
 import { mimeOf } from './mime.ts';
 import { isPackDir, isPackRef, joinPath, packDriver, packTree } from './tree.ts';
@@ -66,9 +70,9 @@ export const PACK_LIMITS = {
   read: 20000,
   /** 两次核对包文件大小 / 修改时间的最短间隔，毫秒。 */
   recheck: 2000,
-  /** 解压缓存不可用时，导入时按这个大小判断「压缩存储的大视频」（字节）。 */
+  /** 导入时提醒「压缩存储的大视频，播放会很卡」的大小（字节）：不是 direct 又大于它的视频。 */
   bigMedia: 5 * 1024 ** 3,
-  /** 不为播放而打开（截帧、读时长、预览）时，要解压的音视频条目至多这么大（字节）；更大的抛 NotReadableError，不为一张画面整条解压。 */
+  /** 不为播放而打开（截帧、读时长、预览）时，要解压的音视频条目至多这么大（字节）；更大的抛 NotReadableError，不新开解码器、不为一张画面整条解压。 */
   peek: 256 * 1024 ** 2,
 };
 // 打开失败时文件尾记录说的卷数（errors.ts missingVolumes 的消息）：ZIP 跨卷包据此列出缺的 .zNN。
@@ -120,9 +124,7 @@ export function createPackProvider(deps: PackDeps): PackProvider {
   const sessions = new Map<string, Session>(), // 包指纹 → 打开的包
     alias = new Map<string, string>(), // 源上记的指纹 → 实际的（包变了之后）
     opening = new Map<string, Promise<Session>>(),
-    filling = new Map<string, Promise<boolean>>(),
-    poured = new Map<string, number>(); // 写过缓存的条目 → 已写入（已解压）的字节数（本次会话，条目数很少）
-  let fills: Promise<unknown> = Promise.resolve(); // 写缓存排队：同一时间只解一条
+    slices = createSlices(); // 边解压边播放：每个条目的前沿解码器与切片
   const openPack = deps.open ?? openZip;
   const cacheOf = (): Promise<PackCache | null> => deps.cache().catch(() => null);
   const touch = (s: Session): Session => ((s.used = performance.now()), s);
@@ -134,6 +136,7 @@ export function createPackProvider(deps: PackDeps): PackProvider {
     s.closed = true;
     if (sessions.get(s.fp) === s) sessions.delete(s.fp);
     s.release();
+    slices.close(s.fp);
     s.reader.close();
   }
   function evict(): void {
@@ -199,8 +202,15 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       s = key ? sessions.get(key) : undefined;
     if (s && performance.now() - s.checked < PACK_LIMITS.recheck) return Promise.resolve(touch(s));
     return dedupe(key || refs.map((r) => r.name).join('\n'), async () => {
-      const files = await filesOf(refs),
-        stamp = stampOf(files);
+      let files: File[];
+      try {
+        files = await filesOf(refs);
+      } catch (e) {
+        // 打开着的包再核对时超时（磁盘很忙）：照用打开着的，下次再核对
+        if (s && !s.closed && errName(e) === 'TimeoutError') return touch(s);
+        throw e;
+      }
+      const stamp = stampOf(files);
       if (s && !s.closed && s.stamp === stamp) {
         s.checked = performance.now();
         return touch(s);
@@ -294,33 +304,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       },
     };
   }
-  // 写解压缓存（同一条目只写一份；全部包排一个队，同一时间只解一条，不和正在播放的流抢磁盘与解码）；
-  // 边写边记已解压的字节数（poured，播放器显示进度用）。
-  function fill(cache: PackCache, s: Session, entry: PackEntry, bs: ByteSource): Promise<boolean> {
-    const key = s.fp + '\n' + entry.path,
-      have = filling.get(key);
-    if (have) return have;
-    const run = (): Promise<boolean> => {
-      poured.set(key, 0);
-      const counted = bs.stream(0).pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, ctl) {
-            poured.set(key, (poured.get(key) ?? 0) + chunk.byteLength);
-            ctl.enqueue(chunk);
-          },
-        }),
-      );
-      return cache.put(s.fp, entry.path, entry.size, counted);
-    };
-    const p = fills
-      .then(run)
-      .catch(() => false)
-      .finally(() => filling.delete(key));
-    fills = p;
-    filling.set(key, p);
-    return p;
-  }
-
   const driver = packDriver(async (f) => {
     const s = sessions.get(f.tree.fp);
     if (!s || s.closed) throw notFound('pack closed');
@@ -345,16 +328,18 @@ export function createPackProvider(deps: PackDeps): PackProvider {
   const issue = (opts: ScanOptions | undefined, x: PackIssue): void => {
     opts?.packIssues?.push(x);
   };
-  // 导入时：压缩存储（不是 direct）且大于单条可缓存上限的音视频个数（只能从头流式解压，播放会很卡）；direct 的不论多大都能直接切片播放。
-  async function bigMedia(s: Session): Promise<number> {
-    const cache = await cacheOf(),
-      max = cache ? cache.entryMax() : PACK_LIMITS.bigMedia;
-    let n = 0;
+  // 导入时要提醒的音视频：big 压缩存储（不是 direct）又大于 PACK_LIMITS.bigMedia 的视频（只能从头边解压边播放，播放会很卡；direct 的不论多大都能直接切片播放）；
+  // unsupported 用了不支持的压缩方法的音视频（播放不了）。
+  function mediaIssues(s: Session): { big: number; unsupported: number } {
+    let big = 0,
+      unsupported = 0;
     for (const e of s.reader.index.entries) {
-      const kind = e.access !== 'direct' && e.size > max ? kindOf(e.path.slice(e.path.lastIndexOf('/') + 1)) : null;
-      if (kind === 'video' || kind === 'audio') n++;
+      const kind = kindOf(e.path.slice(e.path.lastIndexOf('/') + 1));
+      if (kind !== 'video' && kind !== 'audio') continue;
+      if (e.unsupported) unsupported++;
+      else if (kind === 'video' && e.access !== 'direct' && e.size > PACK_LIMITS.bigMedia) big++;
     }
-    return n;
+    return { big, unsupported };
   }
 
   return {
@@ -377,8 +362,9 @@ export function createPackProvider(deps: PackDeps): PackProvider {
           continue;
         }
         if (opts?.packIssues) {
-          const big = await bigMedia(s).catch(() => 0);
-          if (big) issue(opts, { name: set.name, big });
+          const { big, unsupported } = mediaIssues(s);
+          if (big || unsupported)
+            issue(opts, { name: set.name, ...(big ? { big } : {}), ...(unsupported ? { unsupported } : {}) });
         }
         yield* groups(s, s.tree.root, opts);
       }
@@ -466,57 +452,61 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       };
     },
     async openMedia(book, page, opts?: OpenOptions): Promise<MediaResource> {
-      const { s, src, f } = await locate(book, page),
+      const { s, src, f } = await locate(book, page), // 到这里为止的失败是包文件本身读不到：不带 pack
         info = infoOf(s, f),
-        bs = await byteSource(s, src, f.entry);
-      if (opts?.signal?.aborted) throw aborted();
-      if (bs.blob) return blobMedia(info, typed(bs.blob, info.mime));
-      const cache = await cacheOf(),
-        hit = cache ? await cache.get(s.fp, f.entry.path).catch(() => null) : null;
-      if (hit) return blobMedia(info, typed(hit, info.mime));
-      if (!opts?.play && f.entry.size > PACK_LIMITS.peek) throw notReadable('pack entry too big to unpack for a frame');
-      const cacheMax = cache ? cache.entryMax() : 0,
-        fits = !!cache && f.entry.size <= cacheMax,
-        meta = { name: info.name, ...(info.mime ? { mime: info.mime } : {}) },
-        key = s.fp + '\n' + f.entry.path;
-      let st = deps.stream.url(bs, meta),
-        far = 0; // 已释放的流式地址读到的最远处
+        cache = await cacheOf();
+      let sliced: Sliced | null = null;
       const pack: PackMediaInfo = {
         size: f.entry.size,
-        cacheMax,
-        unpacked: () => (far = Math.max(far, st?.reached?.() ?? 0, poured.get(key) ?? 0)),
+        cache: !!cache,
+        ...(f.entry.unsupported ? { unsupported: true as const } : {}),
+        unpacked: () => sliced?.reached() ?? 0,
+        broken: () => !!sliced?.broken(),
       };
-      if (st) {
-        if (fits && opts?.play) void fill(cache, s, f.entry, bs); // 播放时边播边写缓存，下次直接用缓存文件
-        s.pins++;
-        let url = st.url;
-        const unpin = once(() => {
-          s.pins--;
-          evict();
-        });
-        return {
-          ...info,
-          pack,
-          url() {
-            if (!st) {
-              st = deps.stream.url(bs, meta); // release 之后再要：重新登记
-              if (st) url = st.url;
-            }
-            return url;
-          },
-          release() {
-            pack.unpacked();
-            st?.release();
-            st = null;
-            unpin();
-          },
-        };
+      const tagged = (e: unknown): unknown => (e && typeof e === 'object' ? Object.assign(e, { pack }) : e);
+      let bs: ByteSource;
+      try {
+        bs = await byteSource(s, src, f.entry);
+      } catch (e) {
+        throw tagged(e);
       }
-      if (fits && opts?.play && (await fill(cache, s, f.entry, bs))) {
-        const done = await cache.get(s.fp, f.entry.path).catch(() => null);
-        if (done) return blobMedia(info, typed(done, info.mime));
-      }
-      throw Object.assign(notReadable('pack entry needs streaming playback'), { pack });
+      if (opts?.signal?.aborted) throw aborted();
+      if (bs.blob) return blobMedia(info, typed(bs.blob, info.mime));
+      if (!opts?.play && f.entry.size > PACK_LIMITS.peek)
+        throw tagged(notReadable('pack entry too big to unpack for a frame'));
+      const meta = { name: info.name, ...(info.mime ? { mime: info.mime } : {}) };
+      // 'stream' 型交出切片来源（前沿解码器 + 切片），'seekable' 型本来就能按范围读。
+      const register = () => {
+        sliced = bs.access === 'stream' ? slices.open(s.fp, f.entry.path, bs, cache, !!opts?.play) : null;
+        const st = deps.stream.url(sliced?.source ?? bs, meta);
+        if (!st) sliced?.release();
+        return st;
+      };
+      let st = register();
+      if (!st) throw tagged(notReadable('pack entry needs streaming playback'));
+      s.pins++;
+      let url = st.url;
+      const unpin = once(() => {
+        s.pins--;
+        evict();
+      });
+      return {
+        ...info,
+        pack,
+        url() {
+          if (!st) {
+            st = register(); // release 之后再要：重新登记
+            if (st) url = st.url;
+          }
+          return url;
+        },
+        release() {
+          st?.release();
+          st = null;
+          sliced?.release();
+          unpin();
+        },
+      };
     },
     async unlock(src, candidates) {
       const s = await sessionOf(src);

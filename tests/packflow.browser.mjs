@@ -1,11 +1,11 @@
-// 压缩包端到端（不替换任何接口，走应用的真实流程）：数据文件夹、导入、翻页、流式播放与解压缓存、加密包的锁与密码、启动清理、备份、超过单条上限的视频。
+// 压缩包端到端（不替换任何接口，走应用的真实流程）：数据文件夹、导入、翻页、边解压边播放与切片缓存、加密包的锁与密码、启动清理、备份、缓存上限比视频还小。
 // 样本由 tests/packfix.mjs 在 Node 里现场生成、写进 OPFS；「用户所选的文件夹」与拖入的包都是 OPFS 里的句柄（showDirectoryPicker / getAsFileSystemHandle
 // 换成返回它们，同 tests/datadir.browser.mjs、tests/pack.browser.mjs）。覆盖：
-// 1. 数据文件夹选为注入的目录后导入含图片与 deflate 小视频的 ZIP：翻页显示图片；视频经流式地址播放、在后台写解压缓存，播完后缓存里有这个条目，再次打开直接用缓存文件。
+// 1. 数据文件夹选为注入的目录后导入含图片与 deflate 小视频的 ZIP：翻页显示图片；视频经流式地址边解压边播放，解出的内容存成切片，再次打开从切片读出完整内容。
 // 2. AES 加密的 ZIP：书架格子显示锁；打开时弹密码框，错的提示、对的打开并显示页；不勾「记住」→ 刷新后仍是锁、封面仍显示；
 //    勾「记住」→ 刷新后无锁、不再问；导出的备份含这个密码、不含 file 句柄。
 // 3. 没记住密码的加密包：下次启动后它的解压缓存被清掉（不加密的包的缓存留着）。
-// 4. 大于单条缓存上限的 deflate 视频（把缓存上限调得很小构造）：只走流式地址，能播放、能往回定位，不写缓存。
+// 4. 缓存总上限比 deflate 视频还小（把缓存上限调得很小构造）：切片放不下就不写，照样能播放、能往回定位。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 import { makeZip } from './packfix.mjs';
@@ -29,7 +29,7 @@ const HELPERS = `(()=>{
   window.fileAt=async path=>{const parts=path.split('/'),name=parts.pop();return (await dirOf(parts.join('/'))).getFileHandle(name);};
   window.book=t=>[...mvCtx.books.values()].find(b=>b.title===t);
   window.fpOf=t=>book(t).sources[0].locator.fingerprint;
-  window.cached=(t,name)=>mvCtx.dataDir.cache().then(c=>c&&c.get(fpOf(t),name)).then(f=>f?f.size:null);
+  window.cached=(t,name)=>mvCtx.dataDir.cache().then(c=>c&&c.get(fpOf(t),name,0)).then(f=>f?f.size:null); // 小视频只有一片（偏移 0）
   window.packs=()=>mvCtx.dataDir.cache().then(c=>c?c.packs():[]);
   window.queue=[];DataTransferItem.prototype.getAsFileSystemHandle=function(){return Promise.resolve(window.queue.shift()??null);};
   window.dropFiles=async paths=>{window.queue=await Promise.all(paths.map(fileAt));
@@ -100,7 +100,7 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
     assert.equal(await js(`el('${name}').error?.code??0`), 0, name + ': no media error after seeking ' + what);
   };
 
-  // ---- 1. 数据文件夹选为注入的目录；导入图片 + deflate 小视频的 ZIP：翻页显示图片，视频边播边缓存 ----
+  // ---- 1. 数据文件夹选为注入的目录；导入图片 + deflate 小视频的 ZIP：翻页显示图片，视频边解压边播放、存成切片 ----
   assert.equal(await js('mvCtx.host.data.state()'), 'opfs', 'Browser storage by default');
   await put(
     'in/M.zip',
@@ -130,9 +130,9 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
   );
   assert.deepEqual(
     await js(`(async()=>{const b=book('M'),r=await mvCtx.resolver.openMedia(b,b.pages.find(p=>p.name==='03.webm'));
-      const u=r.url(),n=(await (await fetch(u)).blob()).size;r.release();return [u.slice(0,5),n];})()`),
-    ['blob:', clip.length],
-    'Opened again: the cached file is used',
+      const u=r.url(),n=(await (await fetch(u)).blob()).size;r.release();return [/\\/__pack\\//.test(u),n];})()`),
+    [true, clip.length],
+    'Opened again: the whole entry is read through the streaming address',
   );
 
   // ---- 2. AES 加密的 ZIP：书架上是锁；打开时问密码，错的提示、对的打开并显示页（不记住） ----
@@ -181,7 +181,7 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
   await showsImage('02.svg', 411);
   assert.equal(await js(`book('S').sources[0].pass`), undefined, 'Not remembered unless ticked');
   await wait(() => js(`!!book('S').fp?.thumb`), 'the cover is made after unlocking');
-  // 加密包里的视频照样边播边缓存（下一步看启动清理）。
+  // 加密包里的视频照样边解压边播放、存成切片（下一步看启动清理）。
   assert.match(await playInReader('03.webm'), /\/__pack\//);
   await wait(async () => (await js(`cached('S','03.webm')`)) === clip.length, 'the encrypted video is cached');
   const fpS = await js(`fpOf('S')`),
@@ -234,20 +234,16 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
     'No archive file handle in the backup',
   );
 
-  // ---- 4. 超过单条上限的 deflate 视频：只走流式地址，能播放、能往回定位，不写缓存 ----
+  // ---- 4. 缓存总上限比视频还小：切片放不下就不写，照样能播放、能往回定位 ----
   const long = await clipOf('{seconds:4,width:320,height:180}');
-  await js(`mvCtx.put('packCacheMax',${(long.length * 1.5) / GB});1`); // 上限的一半 < 视频大小
-  assert.ok(
-    (await js('mvCtx.dataDir.cache().then(c=>c.entryMax())')) < long.length,
-    'The video is over the entry limit',
-  );
+  await js(`mvCtx.put('packCacheMax',${(long.length * 0.5) / GB});1`); // 总上限 < 视频大小（小视频只有一片）
   await put('in/L.zip', makeZip([{ name: 'long.webm', data: long, method: 'deflate' }]));
   await js(`dropFiles(['in/L.zip'])`);
   await wait(() => js('bookTitle.textContent==="L"'), 'the big-video book is opened');
   assert.match(
     await playInReader('long.webm'),
     /\/__pack\/[\w-]+\/long\.webm$/,
-    'Over the limit: the streaming address',
+    'Larger than the cache: the streaming address',
   );
   await seek('long.webm', 'el("long.webm").duration*0.75', 'forward');
   await seek('long.webm', '0.3', 'backward');
@@ -255,5 +251,5 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
   assert.ok(!(await js('packs()')).includes(await js(`fpOf('L')`)), 'No cache folder for it');
   await js(`el('long.webm').pause();1`);
 
-  return 'a data folder in a chosen directory; a ZIP shows its pages and its deflated video streams while being cached, then plays from the cache; an AES ZIP shows a lock, asks (wrong / right), stays locked with its cover after reloading unless remembered, its cache is dropped at startup, remembered it opens without asking and the backup holds the password but no file handle; a video over the entry limit only streams and seeks back';
+  return 'a data folder in a chosen directory; a ZIP shows its pages and its deflated video plays while unpacking and is kept as slices, then is read whole from the slices; an AES ZIP shows a lock, asks (wrong / right), stays locked with its cover after reloading unless remembered, its cache is dropped at startup, remembered it opens without asking and the backup holds the password but no file handle; a video larger than the whole cache still streams and seeks back';
 });

@@ -80,7 +80,7 @@ await browserTest({ name: 'pack', media: true, autoplay: true }, async ({ js, wa
   );
   assert.equal(await js('mvCtx.expired(book("A"))'), false);
 
-  // ---- 2. ZIP 里的视频：仅存储（direct，切片的对象 URL）与 deflate（流式地址或解压缓存）都能播；这次选「暂用浏览器存储」 ----
+  // ---- 2. ZIP 里的视频：仅存储（direct，切片的对象 URL）与 deflate（边解压边播放，经流式地址，要 Service Worker 已接管）都能播；这次选「暂用浏览器存储」 ----
   const clip = Buffer.from(
     await js(
       `mvMedia.webm({seconds:2}).then(b=>b.arrayBuffer()).then(a=>{const u=new Uint8Array(a);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s);})`,
@@ -97,6 +97,7 @@ await browserTest({ name: 'pack', media: true, autoplay: true }, async ({ js, wa
   await js(`dropFiles(['in/V.zip'])`);
   await wait(async () => (await js(`byTitle('V')`))?.pages.length === 2, 'the video archive became a book');
   await wait(async () => (await state()) === 'opfs', 'the browser storage is used for the unpacking cache');
+  await wait(() => js('!!navigator.serviceWorker.controller'), 'the service worker controls the page', 30000);
   const paths = [];
   for (const name of ['a.webm', 'b.webm']) {
     paths.push(await js(`playIn('V','${name}')`));

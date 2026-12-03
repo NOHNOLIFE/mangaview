@@ -1,5 +1,5 @@
 // 压缩包测试样本生成器（Node，现场生成，不读任何真实文件）：按需造 ZIP / CBZ 的字节。
-// 支持：仅存储与 deflate、ZipCrypto、WinZip AES（AE-2，AES-128/192/256，仅存储或 deflate）、原始字节文件名（GBK / Shift_JIS，不设 UTF-8 标志）、
+// 支持：仅存储与 deflate（另可标成不支持的 bzip2，数据原样存放）、ZipCrypto、WinZip AES（AE-2，AES-128/192/256，仅存储或 deflate）、原始字节文件名（GBK / Shift_JIS，不设 UTF-8 标志）、
 // 强制 ZIP64 字段、目录条目、按字节切的分卷（split）与 ZIP 跨卷包（span：.z01… + .zip，记录里的卷号与卷内偏移按卷换算）。
 import { createCipheriv, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -77,7 +77,7 @@ function aes(password, data, strength) {
 }
 
 /**
- * entries：[{ name: string | Buffer（原始字节，不设 UTF-8 标志）, data?: Buffer | string, method?: 'store' | 'deflate',
+ * entries：[{ name: string | Buffer（原始字节，不设 UTF-8 标志）, data?: Buffer | string, method?: 'store' | 'deflate' | 'bzip2'（只标方法号 12，数据不压缩：读取端应认作不支持）,
  *   enc?: 'zipcrypto' | 'aes', strength?: 1 | 2 | 3, password?: string, dir?: true, mtime?: Date, utf8?: boolean（默认：string 名字含非 ASCII 时设）}]
  * opts：{ zip64?: true（所有大小与偏移都走 ZIP64 字段）, span?: 每卷字节数（返回 Buffer[]：.z01… 在前、.zip 最后）, password?: 默认密码, prefix?: Buffer（自解压前缀） }
  * 返回 Buffer（span 时为 Buffer[]）。
@@ -100,7 +100,7 @@ export function makeZip(entries, opts = {}) {
       body = deflate ? deflateRawSync(raw) : raw,
       password = e.password ?? opts.password,
       { t, d } = dos(e.mtime ?? new Date(2024, 0, 2, 3, 4, 6));
-    let method = deflate ? 8 : 0,
+    let method = deflate ? 8 : e.method === 'bzip2' ? 12 : 0,
       flags = utf8 ? 0x800 : 0,
       payload = body,
       extra = Buffer.alloc(0),

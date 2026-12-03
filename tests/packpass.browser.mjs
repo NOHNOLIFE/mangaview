@@ -146,8 +146,8 @@ await browserTest({ name: 'packpass', lang: 'zh-CN' }, async ({ js, wait, cdp, t
 
   // 6. 启动清理：有加密条目且没记住密码的包，解压缓存在启动后清掉；其他包的留着。
   await js(`(async()=>{const c=await mvCtx.dataDir.cache();
-    const s=()=>new ReadableStream({start(k){k.enqueue(new Uint8Array([1,2,3]));k.close();}});
-    await c.put(${JSON.stringify(fp)},'001.svg',3,s());await c.put('orphan','a',3,s());
+    const s=()=>new Blob([new Uint8Array([1,2,3])]);
+    await c.put(${JSON.stringify(fp)},'001.svg',0,s());await c.put('orphan','a',0,s());
     const b=mvCtx.books.get('pk');delete b.sources[0].pass;await mvCtx.persist(b);})()`);
   assert.deepEqual((await js(`mvCtx.dataDir.cache().then(c=>c.packs())`)).sort(), [fp, 'orphan'].sort());
   await reload();

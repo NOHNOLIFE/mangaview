@@ -61,20 +61,25 @@ export interface ResourceInfo {
 export interface MediaResource extends ResourceInfo {
   url(): string;
   release(): void;
-  /** 压缩包里要解压才能读、经流式地址播放的音视频才有（direct 与已缓存的没有）：见 PackMediaInfo。 */
+  /** 压缩包里要解压才能读、经流式地址播放的音视频才有（direct 的没有）：见 PackMediaInfo。 */
   readonly pack?: PackMediaInfo;
 }
 /**
- * 压缩包里要解压才能读的音视频（压缩过或加密，PackAccess 不是 'direct'）：播放器据此在画面上显示解压进度、按进展（而不是固定时限）判断失败、
- * 失败时说明原因与办法（先解压再添加；调高解压缓存上限能缓存时建议调到多少）。openMedia 对这类条目读不出时，抛出的错误上也带着 pack 字段（同形状）。
+ * 压缩包里要解压才能读的音视频（压缩过或加密，PackAccess 不是 'direct'；边解压边播放）：播放器据此在画面上显示解压进度、按进展（而不是固定时限）判断失败、
+ * 失败时说明原因与办法（先解压再添加；解压缓存不可用时说明并给「存储与备份」）。openMedia 对压缩包里的条目读不出时（不支持的压缩方法、解压出错、
+ * 没有流式地址等，包文件本身读得到），抛出的错误上也带着 pack 字段（同形状）：这类失败不当作文件找不到（不弹 #access）、不记 page.bad。
  */
 export interface PackMediaInfo {
   /** 条目解压后的大小（字节）。 */
   readonly size: number;
-  /** 解压缓存现在单个条目可缓存的上限（字节，PackCache.entryMax）；缓存不可用为 0。 */
-  readonly cacheMax: number;
-  /** 已解压到的字节数（流式播放顺序解到的最远处与后台写缓存的进度取大者）；只增不减。 */
+  /** 解压缓存现在可用（不可用时解出的切片存不下来，往回拖要从头重新解压）。 */
+  readonly cache: boolean;
+  /** 用了不支持的压缩方法：播放不了，只能先解压再添加。 */
+  readonly unsupported?: true;
+  /** 前沿解码器已解到的位置（字节，往回从头重开时变小）；用不着解码（已缓存的切片、seekable）时为 0。 */
   unpacked(): number;
+  /** 解码器报错了（数据坏了等）：再等也不会有进展。 */
+  broken(): boolean;
 }
 /** 图片资源（见文件头第 1 条）。 */
 export type ImageResource = ImageBlobResource | ImageUrlResource;
@@ -119,8 +124,8 @@ export interface OpenOptions {
   /** 中止（Web 的 FSA 读取不支持中止，忽略；远端 provider 用）。 */
   signal?: AbortSignal;
   /**
-   * openMedia 用：为播放而打开（media/player.ts 挂源）。压缩包里要解压的音视频只在播放时才在后台写解压缓存；
-   * 不为播放而打开的（截帧、读时长、进度条预览、书签截图）不写缓存，条目大于 'pack' 数据源的 PACK_LIMITS.peek 时直接按读不出处理，免得为一张画面整条解压。
+   * openMedia 用：为播放而打开（media/player.ts 挂源）。压缩包里要解压的音视频只在播放时才把解出的切片写进解压缓存；
+   * 不为播放而打开的（截帧、读时长、进度条预览、书签截图）只读已有的切片，条目大于 'pack' 数据源的 PACK_LIMITS.peek 时直接按读不出处理，不新开解码器、不为一张画面整条解压。
    */
   play?: boolean;
 }
@@ -169,13 +174,15 @@ export interface ScanOptions {
 /**
  * 导入压缩包时要告诉用户的情况：name 为包名（分卷为 X.zip）。
  * 跳过的包：missing 为缺的卷（文件名），error 为其余错误的 name（如 NotReadableError、NotFoundError）；
- * 导入了但要提醒的：big 为压缩存储（不是 direct）且大于单条可缓存上限的音视频个数（播放会很卡）。
+ * 导入了但要提醒的：big 为压缩存储（不是 direct）又大于 5GB（'pack' 数据源的 PACK_LIMITS.bigMedia）的视频个数（播放会很卡）；
+ * unsupported 为用了不支持的压缩方法的音视频个数（播放不了，要先解压再添加）。
  */
 export interface PackIssue {
   name: string;
   missing?: string[];
   error?: string;
   big?: number;
+  unsupported?: number;
 }
 /** 导入时没配上同一批媒体的字幕（并入散图图集时再与图集里已有的媒体配对）。 */
 export interface ScanSub {

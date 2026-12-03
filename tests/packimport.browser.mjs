@@ -1,7 +1,8 @@
 // 压缩包导入（一次多个、缺卷、大视频）：拖入 / 选入 2 个与 5 个包（含按字节切的分卷与 ZIP 跨卷包）每本书都能翻页显示、重新载入后仍能打开；
 // 「添加到散图图集」里选入的包照普通导入各自成书；拖到「添加为单个作品」的多个包合成一本、各包的页都能显示；
 // 缺卷的各种缺法（.zip.001… 缺中间 / 缺最后一卷、.z01… + .zip 缺 .zip / 缺中间 / 缺最后的 .zNN、只拖入部分卷）在导入结果里写出包名与缺的卷（看不出的写「可能缺卷或已损坏」），
-// 一本也没添加时同样提示；压缩存储且大于单条缓存上限的视频提醒先解压再添加，仅存储（direct）的不论多大都不提醒。
+// 一本也没添加时同样提示；压缩存储的大视频（大于 PACK_LIMITS.bigMedia，测试改小）提醒先解压再添加，仅存储（direct）的不论多大都不提醒；
+// 用了不支持的压缩方法的音视频写「无法播放，请先解压再添加」。
 // 样本由 tests/packfix.mjs 现场生成，句柄是 OPFS 里的文件（同 tests/pack.browser.mjs 的注入方式）。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -23,7 +24,6 @@ const pages = (n, color, method = 'store', pad = 0) =>
   }));
 const b64 = (buf) => Buffer.from(buf).toString('base64');
 const num = (i, w) => String(i).padStart(w, '0');
-const GB = 1024 ** 3;
 const HELPERS = `(()=>{
   window.dirOf=async(path,create=false)=>{let d=await navigator.storage.getDirectory();for(const part of path.split('/').filter(Boolean))d=await d.getDirectoryHandle(part,{create});return d;};
   window.put=async(path,data)=>{const parts=path.split('/'),name=parts.pop(),d=await dirOf(parts.join('/'),true);
@@ -160,18 +160,16 @@ await browserTest({ name: 'packimport', media: true }, async ({ js, wait, cdp })
   await wait(async () => (await count()) === 11, 'the good archive is added');
   await shows('OK', '02.svg', 401);
 
-  // ---- 6. 大视频：压缩存储且大于单条缓存上限的提醒先解压再添加；仅存储的不提醒 ----
+  // ---- 6. 大视频：压缩存储且大于 bigMedia 的提醒先解压再添加；仅存储的不提醒；不支持的压缩方法写无法播放 ----
   const clip = Buffer.from(
     await js(
       `mvMedia.webm({seconds:1}).then(b=>b.arrayBuffer()).then(a=>{const u=new Uint8Array(a);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s);})`,
     ),
     'base64',
   );
-  await js(`mvCtx.put('packCacheMax',${(clip.length * 1.5) / GB});1`); // 单条上限（总上限的一半）< 视频大小
-  assert.ok(
-    (await js('mvCtx.dataDir.cache().then(c=>c.entryMax())')) < clip.length,
-    'The videos are over the entry limit',
-  );
+  await js(
+    `import('./src/pack/provider.ts').then(m=>{window.__big=m.PACK_LIMITS.bigMedia;m.PACK_LIMITS.bigMedia=${clip.length - 1};return 1;})`,
+  ); // 视频算「大」
   await put(
     'big/V.zip',
     makeZip([
@@ -188,12 +186,24 @@ await browserTest({ name: 'packimport', media: true }, async ({ js, wait, cdp })
     ]),
   );
   await put('big/X.zip', makeZip([{ name: 'a.webm', data: clip, method: 'deflate' }]));
+  await put(
+    'big/Y.zip',
+    makeZip([
+      { name: 'a.mp3', data: 'x', method: 'bzip2' },
+      { name: 'b.svg', data: svg(400, 'red') },
+    ]),
+  );
   await js('notes.length=0');
-  await js(`dropFiles(['big/V.zip','big/W.zip','big/X.zip'])`);
-  await told('the big compressed videos', 'V.zip、X.zip 里有 3 个大视频是压缩存储的', '建议先解压再添加');
-  await wait(async () => (await count()) === 14, 'the video archives are still added');
+  await js(`dropFiles(['big/V.zip','big/W.zip','big/X.zip','big/Y.zip'])`);
+  await told(
+    'the big compressed videos and the unsupported method',
+    'V.zip、X.zip 里有 3 个大视频是压缩存储的',
+    '建议先解压再添加',
+    'Y.zip 里有 1 个音视频用了不支持的压缩方式，无法播放，请先解压再添加',
+  );
+  await wait(async () => (await count()) === 15, 'the video archives are still added');
   assert.ok(!(await js('notes.some(n=>n.includes("W.zip"))')), 'A stored video is never told');
-  await js(`mvCtx.put('packCacheMax',10);1`);
+  await js(`import('./src/pack/provider.ts').then(m=>{m.PACK_LIMITS.bigMedia=window.__big;return 1;})`);
 
   // ---- 7. 重新载入后仍能打开 ----
   await cdp('Page.reload');

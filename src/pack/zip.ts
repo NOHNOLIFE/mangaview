@@ -6,7 +6,7 @@
 //   否则 GBK 与 Shift_JIS 都试，按字节的合理性打分选（nameScore：常用汉字、假名加分，GBK 扩展区的生僻字、半角片假名等扣分）。
 // - 过滤 __MACOSX/、Thumbs.db、.DS_Store、desktop.ini；目录条目不列出；其余文件不论类型全部保留（以后的 txt / pdf 也在索引里）。
 // - 取法（PackAccess）：仅存储且未加密 → direct；WinZip AES 加密的仅存储条目 → seekable；deflate、ZipCrypto、AES + deflate → stream。
-//   不支持的压缩方法（deflate64、bzip2、LZMA…）与强加密照样列出，取它时抛 NotReadableError。
+//   不支持的压缩方法（deflate64、bzip2、LZMA…）与强加密照样列出（索引里标 unsupported），取它时抛 NotReadableError。
 // - 密码：加密条目缺密码或不对抛 PasswordError，只读开头校验（ZipCrypto 的 12 字节头、AES 的 2 字节校验值），不解整个条目。
 import type { ByteSource, OpenPack, PackAccess, PackEntry, PackIndex, PackReader } from '../types/pack.ts';
 import { aesDerive, crc32, ZipCrypto } from './crypto.ts';
@@ -128,6 +128,12 @@ interface Raw {
   /** 数据起点（读过本地头后才知道）。 */
   start?: number;
 }
+
+// 解不了的：强加密（标志位 6）、仅存储与 deflate 之外的压缩方法、方法 99 却没有 AES 扩展字段。
+const unsupported = (r: Raw): boolean => {
+  const method = r.aes ? r.aes.method : r.method;
+  return !!(r.flags & 0x40) || (method !== 0 && method !== 8) || (r.method === 99 && !r.aes);
+};
 
 export const openZip: OpenPack = async (parts, opts) => {
   if (!parts.length) throw notFound('no pack file');
@@ -260,7 +266,8 @@ export const openZip: OpenPack = async (parts, opts) => {
     if (!path || isJunk(path) || seen.has(path)) continue;
     seen.add(path);
     const r = it.raw,
-      stored = (r.aes ? r.aes.method : r.method) === 0,
+      method = r.aes ? r.aes.method : r.method,
+      stored = method === 0,
       access: PackAccess = !it.encrypted ? (stored ? 'direct' : 'stream') : r.aes && stored ? 'seekable' : 'stream';
     const entry: PackEntry = {
       path,
@@ -269,6 +276,7 @@ export const openZip: OpenPack = async (parts, opts) => {
       ...(it.lastModified !== undefined ? { lastModified: it.lastModified } : {}),
       encrypted: it.encrypted,
       access,
+      ...(unsupported(r) ? { unsupported: true as const } : {}),
     };
     entries.push(entry);
     info.set(entry, r);
@@ -297,8 +305,7 @@ export const openZip: OpenPack = async (parts, opts) => {
     const r = info.get(entry);
     if (!r) throw notFound('not an entry of this pack');
     const method = r.aes ? r.aes.method : r.method;
-    if (r.flags & 0x40 || (method !== 0 && method !== 8) || (r.method === 99 && !r.aes))
-      throw notReadable('unsupported zip method ' + method);
+    if (unsupported(r)) throw notReadable('unsupported zip method ' + method);
     const a = await start(r),
       b = a + r.packed;
     if (b > total) throw notReadable('entry data out of range');

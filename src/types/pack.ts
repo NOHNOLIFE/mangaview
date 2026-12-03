@@ -1,8 +1,8 @@
 // 压缩包（pack）的契约：索引、条目的字节来源（ByteSource）、解压缓存（PackCache）、流式播放地址（StreamHost）。只放类型，零运行时代码。
 // 代码里「压缩包」一律叫 pack，避免与「存档」（archive.test、存档冻结）混淆。规则见 {HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」。
-// 分工：src/pack/ 解析格式、给出 ByteSource、在索引树上实现 FsDriver 并组装 'pack' 数据源；PackCache 由 platform/web/packcache.ts 实现（落在数据文件夹的 cache/pack/）；
-// StreamHost 由 platform/web/packstream.ts 实现（Service Worker 按 Range 回应 <video> / <audio>，sw.ts 只做转发）。
-// 设计前提：包里的单个音视频可能超过 10GB，任何路径都不得把整个条目读进内存，也不得要求先整个解压完才能播放。
+// 分工：src/pack/ 解析格式、给出 ByteSource、在索引树上实现 FsDriver 并组装 'pack' 数据源（边解压边播放的前沿解码器与切片在 pack/slices.ts）；
+// PackCache 由 platform/web/packcache.ts 实现（落在数据文件夹的 cache/pack/，按切片存）；StreamHost 由 platform/web/packstream.ts 实现（Service Worker 按 Range 回应 <video> / <audio>，sw.ts 只做转发）。
+// 设计前提：包里的单个音视频可能超过 10GB，任何路径都不得把整个条目读进内存，也不得要求先整个解压完才能播放；单个文件不设缓存上限，只受解压缓存的总上限约束。
 import type { EpochMs } from './model.ts';
 
 export type PackFormat = 'zip' | 'rar' | '7z';
@@ -25,6 +25,8 @@ export interface PackEntry {
   readonly lastModified?: EpochMs;
   readonly encrypted: boolean;
   readonly access: PackAccess;
+  /** 用了不支持的压缩方法或加密方式（如 ZIP 的 deflate64、bzip2、LZMA、强加密）：照样列出，取它时抛 NotReadableError。 */
+  readonly unsupported?: true;
 }
 
 export interface PackIndex {
@@ -48,8 +50,13 @@ export interface ByteSource {
   readonly blob?: Blob;
   /** 读 [start, end)。'stream' 型：向前跳顺序解码跳过，向后跳从头重解（实现可留检查点加速）；调用方限时。 */
   read(start: number, end: number, signal?: AbortSignal): Promise<Uint8Array>;
-  /** 从 start（默认 0）起顺序读到结尾：写缓存、顺序播放用。 */
+  /** 从 start（默认 0）起顺序读到结尾（前沿解码器、顺序播放用）。 */
   stream(start?: number, signal?: AbortSignal): ReadableStream<Uint8Array>;
+  /**
+   * 读取要等解码时才有（pack/slices.ts 的切片来源）：前沿解码器已解到的位置（字节）。往回从头重开时会变小。
+   * 调用方（packstream）据此按进展限时：它一直在变就一直等。
+   */
+  reached?(): number;
 }
 
 /** 密码不对或缺密码。name 固定为 'PasswordError'，调用方按 name 分支。 */
@@ -74,28 +81,23 @@ export type OpenPack = (
 ) => Promise<PackReader>;
 
 /**
- * 解压缓存（数据文件夹的 cache/pack/，没选数据文件夹时退回 OPFS；总上限默认 10GB）。键：pack 为包指纹（文件名 + 大小 + 头部 64KB 摘要），entry 为包内路径。
- * 只缓存「stream / seekable 且不大于 entryMax()」的条目；更大的条目不缓存，播放走 StreamHost 的流式地址。
+ * 解压缓存（数据文件夹的 cache/pack/，没选数据文件夹时退回 OPFS；总上限默认 10GB）：边解压边播放时解出的内容按固定大小的切片存（pack/slices.ts 决定切片大小与偏移）。
+ * 键：pack 为包指纹（文件名 + 大小 + 头部 64KB 摘要），entry 为包内路径，offset 为切片在条目里的起点。单个条目不设上限，只受总上限约束：
+ * 超过上限的 90% 按最近访问（切片为单位）淘汰到 70%；guard 守护的切片与别的窗口打开中（hold）的包不淘汰。
  */
 export interface PackCache {
-  /** 已缓存条目的磁盘支撑 File（完整写完的才算）；没有为 null。顺带记一次访问时间。 */
-  get(pack: string, entry: string): Promise<File | null>;
+  /** 一个切片的磁盘支撑 File（完整写完的才算）；没有为 null。顺带记一次访问时间。 */
+  get(pack: string, entry: string, offset: number): Promise<File | null>;
   /**
-   * 顺序写入；写完才可见（写到一半中断不留半截）。超过 entryMax、缓存不可用或被取消时返回 false。
-   * 放不下时先按最近访问淘汰别的包（打开中的不淘汰），腾不出才返回 false；写入后超过上限的 90% 即按最近访问淘汰到 70%。
+   * 写一个切片；写完才可见（写到一半中断不留半截），已有同样大小的直接返回 true。
+   * 放不下时先按最近访问淘汰别的切片，腾不出、缓存不可用或被取消时返回 false。
    */
-  put(
-    pack: string,
-    entry: string,
-    size: number,
-    data: ReadableStream<Uint8Array>,
-    signal?: AbortSignal,
-  ): Promise<boolean>;
-  /** 单个条目可缓存的上限：总上限的一半。 */
-  entryMax(): number;
-  /** 打开期间不淘汰这个包（跨窗口：共享 Web Lock）；返回释放函数。 */
+  put(pack: string, entry: string, offset: number, data: Blob, signal?: AbortSignal): Promise<boolean>;
+  /** 播放中：这个条目落在 near() 给出的 [start, end) 字节范围里的切片不淘汰（当前位置附近）；返回解除函数。 */
+  guard(pack: string, entry: string, near: () => readonly [number, number]): () => void;
+  /** 打开期间别的窗口不淘汰这个包的切片（跨窗口：共享 Web Lock）；返回释放函数。 */
   hold(pack: string): () => void;
-  /** 删除一个包的全部缓存（包变了、启动时清掉不记密码的加密包）。 */
+  /** 删除一个包的全部切片（包变了、启动时清掉不记密码的加密包）。 */
   drop(pack: string): Promise<void>;
   /** 列出有缓存的包指纹（启动清理用）。 */
   packs(): Promise<string[]>;
@@ -105,8 +107,8 @@ export interface PackCache {
 
 /**
  * 流式播放地址：Service Worker 拦截这个地址，按 <video> / <audio> 发来的 Range 请求，回到本窗口向 ByteSource 要字节（206 响应）。
- * 用于 'seekable' / 'stream' 且不走缓存的音视频（含超过 entryMax 的大文件）。没有 Service Worker 控制本页时（开发服务器、首次打开还没接管）返回 null，
- * 调用方退回「先写缓存再播放」，写不了缓存就按读不出处理（NotReadableError）。
+ * 用于压缩包里不是 'direct' 的音视频（'stream' 型交来的是 pack/slices.ts 的切片来源）：数据还没解到时响应先等着，按 ByteSource.reached 的进展限时。
+ * 没有 Service Worker 控制本页时（开发服务器、首次打开还没接管）返回 null，调用方按读不出处理（NotReadableError）。
  */
 export interface StreamHost {
   url(src: ByteSource, info: { name: string; mime?: string }): StreamUrl | null;
@@ -115,6 +117,4 @@ export interface StreamHost {
 export interface StreamUrl {
   readonly url: string;
   release(): void;
-  /** 已读到的最远位置（字节）：'stream' 型是顺序解压到的最远处（含为远跳顺序跳过的），其余为交出去的最远处；只增不减。播放器据此显示解压进度、判断是否还在进展。 */
-  reached?(): number;
 }
