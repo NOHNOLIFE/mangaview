@@ -1,7 +1,7 @@
 // 分卷识别（src/pack/volumes.ts，纯函数）：认出单卷、按字节切的分卷、ZIP 跨卷包，按卷序排列，列出缺的卷。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packVolumes, isPackName, packTitle } from '../../src/pack/volumes.ts';
+import { packVolumes, isPackName, packTitle, spanMissing } from '../../src/pack/volumes.ts';
 
 test('单卷与非压缩包', () => {
   assert.deepEqual(packVolumes(['a.zip', 'b.CBZ', 'c.jpg', 'd.rar']), [
@@ -35,4 +35,10 @@ test('ZIP 跨卷包：.z01… 在前、.zip 最后；缺 .zip 或中间的卷', 
     { name: 'M.zip', title: 'M', kind: 'span', parts: ['M.z01', 'M.z03'], missing: ['M.z02', 'M.zip'] },
   ]);
   assert.deepEqual(packVolumes(['m.Z01', 'M.ZIP'])[0].parts, ['m.Z01', 'M.ZIP'], '不分大小写');
+});
+
+test('跨卷包按文件尾记录的卷数列出缺的 .zNN（不分大小写）', () => {
+  assert.deepEqual(spanMissing('M.zip', ['M.z01', 'M.zip'], 4), ['M.z02', 'M.z03']);
+  assert.deepEqual(spanMissing('M.zip', ['m.Z01', 'M.z02', 'M.zip'], 3), []);
+  assert.deepEqual(spanMissing('B.cbz', ['B.cbz'], 2), ['B.z01']);
 });

@@ -1,4 +1,4 @@
-// 'pack' 数据源（src/pack/provider.ts）：扫描（虚拟目录树上复用 core 的 scan、字幕与 .pbf 配对）、分卷与缺卷、读取（openImage / openText / stat / openHead）、
+// 'pack' 数据源（src/pack/provider.ts）：扫描（虚拟目录树上复用 core 的 scan、字幕与 .pbf 配对）、分卷与缺卷（跨卷包按文件尾记录列出缺的卷）、导入时数出压缩存储的大音视频、读取（openImage / openText / stat / openHead）、
 // openMedia 的各个分支（direct、已缓存、流式 + 后台写缓存、超过单条上限、没有流式地址）、密码候选、包变了重建索引并作废缓存、打开的包按 LRU 关闭。
 // 解压缓存与流式地址用替身；样本由 tests/packfix.mjs 现场生成。
 import test from 'node:test';
@@ -140,6 +140,52 @@ test('分卷：按卷序组成一个包；缺卷与坏包记进 packIssues，不
     { name: 'Vol.zip', missing: ['Vol.zip.002'] },
     { name: 'bad.zip', error: 'NotReadableError' },
   ]);
+});
+
+test('缺卷：跨卷包按文件尾记录的卷数列出缺的 .zNN（含只拖入 .zip）；按字节切的缺尾卷记为错误', async () => {
+  const { p } = setup();
+  const span = makeZip(
+      [
+        { name: '01.jpg', data: 'A'.repeat(3000) },
+        { name: '02.jpg', data: 'B'.repeat(3000) },
+      ],
+      { span: 2000 },
+    ),
+    zs = span.map((b, i) => ref(i < span.length - 1 ? 'M.z0' + (i + 1) : 'M.zip', b));
+  assert.equal(zs.length, 4);
+  const issues = [];
+  await scanAll(p, [zs[0], zs[1], zs[3]], { packIssues: issues });
+  await scanAll(p, [zs[3]], { packIssues: issues });
+  const parts = split(makeZip([{ name: '01.jpg', data: 'A'.repeat(5000) }]), 2000);
+  await scanAll(
+    p,
+    parts.slice(0, -1).map((b, i) => ref('S.zip.00' + (i + 1), b)),
+    { packIssues: issues },
+  );
+  assert.deepEqual(issues, [
+    { name: 'M.zip', missing: ['M.z03'] },
+    { name: 'M.zip', missing: ['M.z01', 'M.z02', 'M.z03'] },
+    { name: 'S.zip', error: 'NotReadableError' },
+  ]);
+});
+
+test('导入时数出压缩存储且大于单条缓存上限的音视频（big）；direct 与小的不算，缓存不可用时按 5GB', async () => {
+  const buf = makeZip([
+    { name: 'a.mp4', data: video, method: 'deflate' },
+    { name: 'b.mp3', data: video, method: 'deflate' },
+    { name: 'c.mp4', data: video },
+    { name: 'd.mp4', data: 'small', method: 'deflate' },
+    { name: 'e.txt', data: video, method: 'deflate' },
+  ]);
+  const { p } = setup({ cache: memCache({ max: 1000 }) }),
+    issues = [];
+  assert.equal((await scanAll(p, [ref('V.zip', buf)], { packIssues: issues })).length, 1);
+  assert.deepEqual(issues, [{ name: 'V.zip', big: 2 }]);
+  const none = setup({ cache: null }),
+    quiet = [];
+  await scanAll(none.p, [ref('V.zip', buf)], { packIssues: quiet });
+  assert.deepEqual(quiet, [], 'Under 5GB without a cache');
+  assert.equal(PACK_LIMITS.bigMedia, 5 * 1024 ** 3);
 });
 
 test('读取：openImage（direct 切片 / deflate 读进内存）、openText、stat、openHead', async () => {

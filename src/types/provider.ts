@@ -147,11 +147,16 @@ export interface ScanOptions {
   /** 压缩包（provider 'pack'）读不了的：缺卷、格式坏了等；省略则不记。导入结果里提示。 */
   packIssues?: PackIssue[] | null;
 }
-/** 扫描时跳过的压缩包：name 为包名（分卷为 X.zip）；missing 为缺的卷（文件名），error 为其余错误的 name（如 NotReadableError、NotFoundError）。 */
+/**
+ * 导入压缩包时要告诉用户的情况：name 为包名（分卷为 X.zip）。
+ * 跳过的包：missing 为缺的卷（文件名），error 为其余错误的 name（如 NotReadableError、NotFoundError）；
+ * 导入了但要提醒的：big 为压缩存储（不是 direct）且大于单条可缓存上限的音视频个数（播放会很卡）。
+ */
 export interface PackIssue {
   name: string;
   missing?: string[];
   error?: string;
+  big?: number;
 }
 /** 导入时没配上同一批媒体的字幕（并入散图图集时再与图集里已有的媒体配对）。 */
 export interface ScanSub {

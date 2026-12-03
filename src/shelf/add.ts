@@ -3,7 +3,7 @@
 // 可用「＋文件夹」「＋文件」继续追加，也可以把多个文件夹和文件一起拖进对话框；同一个文件夹 / 文件只列一次。
 // 待添加项只记句柄（回退的 <input> 为本次会话的 File），确认后才扫描（纯逻辑见 addlist.ts）：
 // 添加为多个作品：文件夹按现有规则各自成书，零散文件进散图图集；添加为单个作品：并成一本（import.ts addMerged）；
-// 添加到散图图集：文件夹里的文件（含子文件夹）也全部并入图集。拖放到窗口的三块区域不经过这里（drop.ts）。
+// 添加到散图图集：文件夹里的文件（含子文件夹）也全部并入图集；选入的压缩包不并入图集，照普通导入各自成书（import.ts importAs）。拖放到窗口的三块区域不经过这里（drop.ts）。
 import type { Ctx } from '../types/ctx.ts';
 import type { FileHost } from '../types/platform.ts';
 import type { AddItem, AddItemType } from './addlist.ts';
