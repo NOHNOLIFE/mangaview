@@ -1,7 +1,8 @@
 // 导入：把扫描到的文件夹建成书或并入引用它的书（add），添加为单个作品（addMerged），导入结果的提示。
 // 压缩包（zip / cbz 与分卷）：选入 / 拖入的包与文件夹里的包经 core/scan.ts 的 packs 选项（'pack' 数据源的 scanEntries）成组，包里每个直接含内容的目录是一组，
 // 与文件夹同样建书、问「多个作品 / 单个作品」；「添加到散图图集」里直接选入 / 拖入的包也照普通导入各自成书（包不并入图集）。
-// 导入结果里提示（packIssues）：读不了的逐个写包名与原因（缺哪些卷、可能缺卷或已损坏等），压缩存储的大视频提醒先解压再添加；一本也没添加时同样提示。
+// 导入结果里提示（packIssues）：读不了的逐个写包名与原因（缺哪些卷、可能缺卷或已损坏等），压缩存储的大视频（大于 5GB）提醒播放会很卡、建议先解压再添加，
+// 用了不支持的压缩方法的音视频写「无法播放，请先解压再添加」；一本也没添加时同样提示。
 // 选择入口见 pick.ts、添加对话框见 add.ts、拖放见 drop.ts；把源接到文件夹上的做法见 relink.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FolderBook, FolderPage, Place, Source } from '../types/model.ts';
@@ -68,6 +69,12 @@ extend({
     '{names} 里有 {n} 个大视频是压缩存储的，播放会很卡，建议先解压再添加',
     '{names} には圧縮して格納された大きな動画が {n} 個あり、再生がかなり重くなります。展開してから追加してください',
     '{names}에 압축 저장된 큰 동영상이 {n}개 있어 재생이 매우 느립니다. 압축을 푼 뒤 추가하세요',
+  ],
+  packImportUnsupported: [
+    "{names}: {n} videos or audio files use a compression method that is not supported and can't be played. Unpack them before adding.",
+    '{names} 里有 {n} 个音视频用了不支持的压缩方式，无法播放，请先解压再添加',
+    '{names} には対応していない圧縮方式の動画・音声が {n} 個あり、再生できません。展開してから追加してください',
+    '{names}에 지원하지 않는 압축 방식의 동영상·오디오가 {n}개 있어 재생할 수 없습니다. 압축을 푼 뒤 추가하세요',
   ],
 });
 export type ImportHow = 'many' | 'one' | 'loose';
@@ -164,7 +171,8 @@ const shelfOpen = (): boolean => !!(shelf as HTMLDialogElement | null)?.open;
 export const importPlace = (): Place => (shelfOpen() && ctx.shelfView() === 'library' ? 'library' : 'shelf');
 // odd：导入时跳过的、浏览器播不了的媒体文件（sources.ts skipped），在导入结果里说明数量和扩展名；刷新不提示。
 // 导入时压缩包的情况（provider 记进 packIssues）：读不了的（缺卷、损坏、超时、没权限）逐个写包名与原因，缺卷的列出缺的卷名，
-// 缺尾卷这类按名字看不出的写「可能缺卷或已损坏」；导入了但有压缩存储的大视频（big）的，提醒先解压再添加。名字多时只列前 LIST 个。
+// 缺尾卷这类按名字看不出的写「可能缺卷或已损坏」；导入了但有压缩存储的大视频（big）的，提醒先解压再添加；有用了不支持的压缩方法的音视频（unsupported）的，
+// 写无法播放、请先解压再添加。名字多时只列前 LIST 个。
 const LIST = 5;
 const listOf = (items: readonly string[]): string =>
   items.slice(0, LIST).join(t('packImportSep')) +
@@ -181,7 +189,8 @@ const whyOf = (x: PackIssue): string =>
       );
 const packText = (issues: readonly PackIssue[] | null | undefined): string => {
   const bad = issues?.filter((x) => x.missing?.length || x.error) ?? [],
-    big = issues?.filter((x) => x.big) ?? [];
+    big = issues?.filter((x) => x.big) ?? [],
+    odd = issues?.filter((x) => x.unsupported) ?? [];
   return [
     bad.length
       ? fmt('packImportFailed', {
@@ -191,6 +200,12 @@ const packText = (issues: readonly PackIssue[] | null | undefined): string => {
       : '',
     big.length
       ? fmt('packImportBig', { names: listOf(big.map((x) => x.name)), n: big.reduce((n, x) => n + (x.big ?? 0), 0) })
+      : '',
+    odd.length
+      ? fmt('packImportUnsupported', {
+          names: listOf(odd.map((x) => x.name)),
+          n: odd.reduce((n, x) => n + (x.unsupported ?? 0), 0),
+        })
       : '',
   ]
     .filter(Boolean)

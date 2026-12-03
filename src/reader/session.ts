@@ -78,6 +78,8 @@ export function createView(): Reader {
     invalid: () => t('invalid'),
     spin: pageSpinner,
     error(e, page) {
+      // 压缩包里的条目解不了（错误上带 pack，media/player.ts）不是文件找不到：不弹提示条
+      if ((e as { pack?: unknown } | null)?.pack) return;
       if ((e as { name?: string } | null)?.name !== 'EncodingError') {
         unavailablePage = page;
         syncAccessState();

@@ -2,7 +2,7 @@
 // 启动时要恢复授权的横幅 #dataDir，以及 ctx.dataDir（cache，见 panels/types.ts 的 DataDirCtx）。
 // 默认用浏览器存储，不弹框询问；浏览器不支持选文件夹（host.canChoose()）时不显示「选择 / 更换」。
 // 数据文件夹的实现在 platform/web/datadir.ts（ctx.host.data），解压缓存在 platform/web/packcache.ts（由 app.ts 经 install 的第二个参数注入工厂）；
-// 上限的可选值与默认值（10GB）在 core/packlru.ts（CACHE_SIZES / CACHE_DEFAULT，播放器建议调到多少也用它）。
+// 上限的可选值与默认值（10GB）在 core/packlru.ts（CACHE_SIZES / CACHE_DEFAULT）。
 // 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」：启动时只查权限，为 'prompt' 时出横幅、点一下恢复；
 // 更换位置时旧位置的解压缓存删掉（datadir.ts 做），备份等用户数据留在原处并提示；换到的文件夹里已有自动备份时问要不要恢复（ctx.autoBackup.offer）。
 import { extend } from '../core/lang.ts';
@@ -88,10 +88,10 @@ extend({
   ],
   packCacheMax: ['Unpacking cache limit', '解压缓存上限', '展開キャッシュの上限', '압축 해제 캐시 한도'],
   packCacheMaxHint: [
-    'Compressed or encrypted files in archives are kept here once viewed, so they open without unpacking again. A single file is cached only up to half the limit; larger videos can only be unpacked while playing, which is slow, so raise the limit if your archives hold large videos, or better, unpack them before adding. When it fills up, the archives not opened for the longest time go first.',
-    '压缩包里压缩过或加密的文件，看过一次后存在这里，再看不用重新解压。单个文件最多缓存上限的一半，更大的视频只能边解压边播放（很慢）：包里有大视频时调高，最好先解压再添加。超出时先删最久没打开的压缩包的缓存。',
-    '圧縮ファイル内の圧縮・暗号化されたファイルは、一度見るとここに保存され、次は展開し直さずに開けます。1 ファイルは上限の半分までしか保存せず、それより大きい動画は再生しながら展開するため遅くなります。大きな動画を含む場合は上限を上げるか、できれば展開してから追加してください。上限を超えると、最も長く開いていない圧縮ファイルのキャッシュから削除します。',
-    '압축 파일 안의 압축·암호화된 파일은 한 번 보면 여기에 저장되어 다음에는 다시 풀지 않고 열립니다. 파일 하나는 한도의 절반까지만 저장하며, 더 큰 동영상은 재생하면서 풀어야 해서 느립니다. 큰 동영상이 있으면 한도를 높이거나, 되도록 압축을 푼 뒤 추가하세요. 한도를 넘으면 가장 오래 열지 않은 압축 파일의 캐시부터 지웁니다.',
+    'Compressed or encrypted videos in archives are unpacked while playing, and the unpacked parts are kept here, so playing them again or seeking back does not unpack again. There is no limit per file, only this total; when it fills up, the parts not used for the longest time go first. Large videos stored compressed play slowly: better unpack them before adding.',
+    '压缩包里压缩过或加密的视频边解压边播放，解出的部分存在这里，再看或往回拖不用重新解压。单个文件不设上限，只受这个总上限约束；超出时先删最久没用的部分。压缩存储的大视频播放会很卡，最好先解压再添加。',
+    '圧縮ファイル内の圧縮・暗号化された動画は再生しながら展開し、展開した部分をここに保存するので、もう一度見るときや戻るときに展開し直しません。1 ファイルごとの上限はなく、この合計の上限だけです。上限を超えると、最も長く使っていない部分から削除します。圧縮して格納された大きな動画は再生が重くなるので、できれば展開してから追加してください。',
+    '압축 파일 안의 압축·암호화된 동영상은 재생하면서 풀고, 풀린 부분을 여기에 저장하므로 다시 보거나 뒤로 이동할 때 다시 풀지 않습니다. 파일 하나당 한도는 없고 이 전체 한도만 있습니다. 한도를 넘으면 가장 오래 쓰지 않은 부분부터 지웁니다. 압축 저장된 큰 동영상은 재생이 느리니 되도록 압축을 푼 뒤 추가하세요.',
   ],
   packCacheClear: ['Clear unpacking cache', '清空解压缓存', '展開キャッシュを消去', '압축 해제 캐시 지우기'],
   packCacheUsage: ['In use: {size}', '当前占用 {size}', '使用量 {size}', '사용량 {size}'],

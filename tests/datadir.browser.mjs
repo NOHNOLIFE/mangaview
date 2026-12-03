@@ -1,7 +1,8 @@
 // 数据文件夹与解压缓存（platform/web/datadir.ts、packcache.ts、panels/datadir.ts）：独立临时配置，OPFS 里的目录句柄充当「用户所选文件夹」
 // （把 window.showDirectoryPicker 换成返回它的函数，不弹系统选择框）。覆盖：IndexedDB 从 v2 升级到 v3 后旧数据仍在、默认用浏览器存储（不询问）、
-// 布局创建、再次选择已有的 HiBako 文件夹、布局更新的文件夹不采用、更换位置时删掉旧缓存、流式写入与读取（字节数不符、取消、超过单条上限）、
-// 按最近访问淘汰与 hold（本窗口与别的窗口的共享锁）不被淘汰、清空、索引丢了按目录重建、「存储与备份」面板里的三行，以及要恢复授权时的横幅。
+// 布局创建、再次选择已有的 HiBako 文件夹、布局更新的文件夹不采用、更换位置时删掉旧缓存、切片的写入与读取（键为「条目 + 偏移」、取消、放不下）、
+// 按最近访问以切片为单位淘汰（单个条目超过总上限时淘汰它自己的旧切片，守护的当前位置附近的留下）、别的窗口打开中的包不淘汰、清空、
+// 索引丢了或是旧版按目录重建（删掉旧版的整条缓存文件）、「存储与备份」面板里的三行，以及要恢复授权时的横幅。
 import assert from 'node:assert/strict';
 import { openBrowser, answerConfirm } from './harness.mjs';
 
@@ -18,7 +19,7 @@ const HELPERS = `window.__h={
   async names(path){const out=[];for await(const k of (await __h.dir(path,false)).keys())out.push(k);return out.sort();},
   async text(path){const d=await __h.dir(path.slice(0,-1),false);return (await (await d.getFileHandle(path.at(-1))).getFile()).text();},
   async write(path,text){const d=await __h.dir(path.slice(0,-1));const w=await (await d.getFileHandle(path.at(-1),{create:true})).createWritable();await w.write(text);await w.close();},
-  stream(size,{chunk=65536,endless=false,log}={}){let at=0;return new ReadableStream({pull(c){if(!endless&&at>=size)return c.close();const n=endless?chunk:Math.min(chunk,size-at);const b=new Uint8Array(n);for(let i=0;i<n;i++)b[i]=(at+i)%251;at+=n;c.enqueue(b);if(log)log.pulled=at;},cancel(){if(log)log.cancelled=true;}},{highWaterMark:0});},
+  blob(size){const b=new Uint8Array(size);for(let i=0;i<size;i++)b[i]=i%251;return new Blob([b]);},
   picker(path){window.showDirectoryPicker=async()=>__h.dir(path);},
 };`;
 try {
@@ -66,15 +67,15 @@ try {
     ['HiBako', 1],
   );
 
-  // 3. 流式写入与读取（OPFS 里）。
+  // 3. 切片的写入与读取（OPFS 里）：键为「条目 + 偏移」。
   const MB3 = 3 * 1024 * 1024 + 17;
   assert.deepEqual(
-    await js(`(async()=>{const c=await mvCtx.dataDir.cache();window.__c=c;const log={};
-      const ok=await c.put('pack-a','v/a.mp4',${MB3},__h.stream(${MB3},{log}));
-      const f=await c.get('pack-a','v/a.mp4');const head=new Uint8Array(await f.slice(0,4).arrayBuffer()),tail=new Uint8Array(await f.slice(${MB3}-2).arrayBuffer());
-      return [ok,f.size,[...head],[...tail],log.pulled,await c.get('pack-a','v/b.mp4'),c.entryMax(),await c.usage(),await c.packs()];})()`),
-    [true, MB3, [0, 1, 2, 3], [(MB3 - 2) % 251, (MB3 - 1) % 251], MB3, null, 5 * 1024 ** 3, MB3, ['pack-a']],
-    'An entry is written as a stream and read back as a File',
+    await js(`(async()=>{const c=await mvCtx.dataDir.cache();window.__c=c;
+      const ok=await c.put('pack-a','v/a.mp4',0,__h.blob(${MB3}));
+      const f=await c.get('pack-a','v/a.mp4',0);const head=new Uint8Array(await f.slice(0,4).arrayBuffer()),tail=new Uint8Array(await f.slice(${MB3}-2).arrayBuffer());
+      return [ok,f.size,[...head],[...tail],await c.get('pack-a','v/a.mp4',${MB3}),await c.get('pack-a','v/b.mp4',0),await c.put('pack-a','v/a.mp4',0,__h.blob(${MB3})),await c.usage(),await c.packs()];})()`),
+    [true, MB3, [0, 1, 2, 3], [(MB3 - 2) % 251, (MB3 - 1) % 251], null, null, true, MB3, ['pack-a']],
+    'A slice is written and read back as a File; other offsets and entries miss',
   );
   const files = await js(
     `(async()=>{const top=await __h.names(['HiBako','cache','pack']);const d=top.find(n=>n!=='index.json');return [top,await __h.names(['HiBako','cache','pack',d])];})()`,
@@ -86,20 +87,16 @@ try {
   assert.ok(files[1].includes('id'));
   assert.match(
     files[1].find((n) => n !== 'id'),
-    /^[0-9a-f]{16}$/,
-    'Entry files are named by hash, without an extension',
+    /^[0-9a-f]{16}-0$/,
+    'Slice files are named by the entry hash and the offset, without an extension',
   );
   await wait(() => js(`__h.has(['HiBako','cache','pack','index.json'])`), 'the index is written (debounced)');
   assert.deepEqual(
-    await js(`(async()=>{const c=__c,log1={},log2={},log3={},ac=new AbortController();
-      const short=await c.put('pack-a','short',100,__h.stream(50,{log:log1}));
-      const long=await c.put('pack-a','long',100,__h.stream(500,{log:log2}));
-      const p=c.put('pack-a','cut',1e7,__h.stream(0,{endless:true,log:log3,chunk:1<<16}),ac.signal);
-      while(!(log3.pulled>1<<20))await new Promise(r=>setTimeout(r,5));ac.abort();const cut=await p;
-      const big=await c.put('pack-a','big',c.entryMax()+1,__h.stream(1));
-      return [short,long,cut,big,await c.get('pack-a','short'),await c.get('pack-a','long'),await c.get('pack-a','cut'),log3.cancelled,(await __h.names(['HiBako','cache','pack','${packDir}'])).length];})()`),
-    [false, false, false, false, null, null, null, true, 2],
-    'Wrong sizes, cancelled and too-big writes leave nothing behind',
+    await js(`(async()=>{const c=__c,ac=new AbortController();ac.abort();
+      const cut=await c.put('pack-a','cut',0,__h.blob(100),ac.signal);
+      return [cut,await c.get('pack-a','cut',0),(await __h.names(['HiBako','cache','pack','${packDir}'])).length];})()`),
+    [false, null, 2],
+    'A cancelled write leaves nothing behind',
   );
 
   // 4. 设置 › 数据：从浏览器存储换到所选文件夹（在其下建 HiBako/），旧位置的缓存删掉并提示。
@@ -159,18 +156,23 @@ try {
     'dir() creates the sub folder on demand',
   );
 
-  // 5. 淘汰：上限 1000 字节（90% 900、70% 700、单条 500），每包 300 字节。
-  const put = (c, fp) => `await ${c}.put('${fp}','e',300,__h.stream(300));await new Promise(r=>setTimeout(r,15));`;
+  // 5. 淘汰：上限 1000 字节（90% 900、70% 700），以切片为单位按最近访问，每片 300 字节。
+  const put = (c, fp, off = 0) =>
+    `await ${c}.put('${fp}','e',${off},__h.blob(300));await new Promise(r=>setTimeout(r,15));`;
   assert.deepEqual(
     await js(`(async()=>{const {createPackCache}=await import('./src/platform/web/packcache.ts');const c=createPackCache(mvCtx.host.data,()=>1000);window.__s=c;
-      const out=[c.entryMax()];${put('c', 'A')}${put('c', 'B')}${put('c', 'C')}out.push((await c.packs()).sort());
+      const out=[];${put('c', 'A')}${put('c', 'B')}${put('c', 'C')}out.push((await c.packs()).sort());
       ${put('c', 'D')}out.push((await c.packs()).sort());
-      window.__relC=c.hold('C');${put('c', 'E')}${put('c', 'F')}out.push((await c.packs()).sort());
+      window.__relC=c.guard('C','e',()=>[0,1]);${put('c', 'E')}${put('c', 'F')}out.push((await c.packs()).sort());
       return out;})()`),
-    [500, ['A', 'B', 'C'], ['C', 'D'], ['C', 'F']],
-    'Least recently used packs go first; a held pack stays',
+    [
+      ['A', 'B', 'C'],
+      ['C', 'D'],
+      ['C', 'F'],
+    ],
+    'Least recently used slices go first; a guarded slice stays',
   );
-  // 别的窗口打开着的包（共享锁）同样跳过；都在打开中、腾不出地方就不写。
+  // 别的窗口打开着的包（共享锁）同样跳过；都在守护中、打开中，腾不出地方就不写。
   await js(`navigator.locks.request('mv-pack:F',{mode:'shared'},()=>new Promise(r=>window.__relF=r));0`);
   await wait(
     () => js(`navigator.locks.query().then(q=>q.held.some(l=>l.name==='mv-pack:F'))`),
@@ -178,25 +180,40 @@ try {
   );
   assert.deepEqual(
     await js(`(async()=>{const c=__s;${put('c', 'G')}${put('c', 'H')}const a=(await c.packs()).sort();
-      const relH=c.hold('H');const i=await c.put('I','e',300,__h.stream(300));
+      const relH=c.guard('H','e',()=>[0,1]);const i=await c.put('I','e',0,__h.blob(300));
       __relC();__relF();relH();await new Promise(r=>setTimeout(r,15));${put('c', 'J')}return [a,i,(await c.packs()).sort(),await c.usage()];})()`),
     [['C', 'F', 'H'], false, ['H', 'J'], 600],
+  );
+  // 单个条目比总上限还大（边解压边播放的大视频）：它自己的旧切片按最近访问淘汰，当前位置附近守护的留下，总占用不超过上限。
+  assert.deepEqual(
+    await js(`(async()=>{const c=__s;
+      await c.clear();const over=await c.put('X','e',0,__h.blob(1001));let at=0;const un=c.guard('Big','e',()=>[at-300,at+600]),max=[];
+      for(let i=0;i<8;i++){at=i*300;${put('c', 'Big', 'at')}max.push(await c.usage());}
+      const left=[];for(let i=0;i<8;i++)left.push(!!(await c.get('Big','e',i*300)));un();
+      return [over,Math.max(...max)<=1000,left];})()`),
+    [false, true, [false, false, false, false, false, false, true, true]],
+    'A slice over the limit is not written; one entry larger than the limit evicts its own oldest slices and keeps the ones near the current position',
   );
   // 清空：打开中的包留下。
   assert.deepEqual(
     await js(
-      `(async()=>{const c=__s,rel=c.hold('H');await c.clear();const out=[await c.packs(),await c.usage(),await c.get('H','e').then(f=>f.size),await c.get('J','e')];rel();return out;})()`,
+      `(async()=>{const c=__s;await c.put('H','e',0,__h.blob(300));const rel=c.hold('H');await c.clear();const out=[await c.packs(),await c.usage(),await c.get('H','e',0).then(f=>f.size),await c.get('J','e',0)];rel();return out;})()`,
     ),
     [['H'], 300, 300, null],
     'Clear keeps the packs that are open',
   );
-  // 索引丢了：按目录重建。
+  // 索引丢了（或是旧版）：按目录重建；旧版的整条缓存文件删掉。
   assert.deepEqual(
-    await js(`(async()=>{await (await __h.dir(['user','pick','HiBako','cache','pack'])).removeEntry('index.json');
+    await js(`(async()=>{const root=await __h.dir(['user','pick','HiBako','cache','pack']);await root.removeEntry('index.json');
+      const dirs=[];for await(const [n,h] of root.entries())if(h.kind==='directory')dirs.push(n);
+      for(const d of dirs){const w=await (await (await root.getDirectoryHandle(d)).getFileHandle('0123456789abcdef',{create:true})).createWritable();await w.write('old');await w.close();}
+      await __h.write(['user','pick','HiBako','cache','pack','index.json'],JSON.stringify({v:1,packs:{}}));
       const {createPackCache}=await import('./src/platform/web/packcache.ts');const c=createPackCache(mvCtx.host.data,()=>1000);
-      return [await c.packs(),await c.usage(),(await c.get('H','e'))?.size];})()`),
-    [['H'], 300, 300],
-    'A lost index is rebuilt from the folders',
+      const out=[await c.packs(),await c.usage(),(await c.get('H','e',0))?.size];
+      let old=0;for(const d of dirs)for await(const n of (await root.getDirectoryHandle(d)).keys())if(n==='0123456789abcdef')old++;
+      out.push(old);return out;})()`),
+    [['H'], 300, 300, 0],
+    'A lost or old index is rebuilt from the folders; old whole-entry files are removed',
   );
 
   // 6. 设置 › 数据：上限选项、清空与用量。
@@ -213,7 +230,6 @@ try {
     `(()=>{const s=document.getElementById('storage').querySelector('[data-id="packCacheMax"] select');s.value='1';s.dispatchEvent(new Event('change'));})()`,
   );
   await wait(() => js(`mvCtx.get('packCacheMax')===1`), 'the limit is saved');
-  assert.equal(await js('mvCtx.dataDir.cache().then(c=>c.entryMax())'), 512 * 1024 ** 2);
   await wait(
     () =>
       js(
@@ -279,7 +295,7 @@ try {
   );
 
   t.pass(
-    'data folder: DB upgrade, browser storage by default, layout, re-choose, newer layout, moving drops the old cache, streamed put/get, eviction with holds, clear, index rebuild, storage panel rows, restore banner',
+    'data folder: DB upgrade, browser storage by default, layout, re-choose, newer layout, moving drops the old cache, slice put/get, slice eviction with guards and other windows, one entry over the limit, clear, index rebuild, storage panel rows, restore banner',
   );
 } finally {
   await t.close();
