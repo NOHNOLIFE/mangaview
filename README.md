@@ -29,7 +29,7 @@ Handles huge libraries, works offline, and never uploads your files.
 ## Features
 
 - **Open anything local**: pick or drag in folders and loose images. Every folder that directly contains images, videos or audio becomes a book.
-- **Video and audio**: videos and audio the browser can play sit in the same strip as images, with their controls in the file bar at the bottom (hovering its play button or time opens a media panel with the rest), background play that carries on while you read or switch books, a player mode with the picture and the play list, one volume for the whole app, and optional autoplay.
+- **Video and audio**: videos and audio the browser can play sit in the same strip as images, with their controls in the file bar at the bottom (hovering its play button or time opens a media panel with the rest), background play that carries on while you read or switch books, a player mode with the picture and the play list, one volume for the whole app, and optional autoplay. Old audio tracks the browser cannot decode (AC-3, E-AC-3, DTS) in MKV / MP4 / MOV videos are handled automatically: the picture plays as usual while a decoder module, loaded on demand, decodes the sound as a stream and keeps it in sync (the module needs a network connection the first time it is used and works offline afterwards; the pitch follows the playback speed when it is not 1x); videos without an audio track, or whose audio the browser plays natively, never load it.
 - **Add as one book**: a series stored as several folders (one per volume, say) can be joined into a single book and read straight through.
 - **Virtual books**: use **Mark range** to gather images, videos and audio (or a time range of them) from other books into one book; it only refers to them, copies no files, and you arrange its page order by hand.
 - **Built for long strips**: each book is one continuous vertical strip with no snapping at image borders, so tall webtoon pages read naturally, and even a book of tens of thousands of pages scrolls all the way to its end.
@@ -379,7 +379,7 @@ The old version that used to live at `/mangaview/dist/` has been replaced by v2.
 
 ## Development
 
-The code is strict TypeScript, bundled by Vite. Vite is only the build tool and dev server: there is no UI framework, and the app itself has no runtime dependencies. Node 22.18+ is needed to work on it.
+The code is strict TypeScript, bundled by Vite. Vite is only the build tool and dev server: there is no UI framework, and the app itself has no runtime dependencies apart from the on-demand decoder modules for old audio tracks (Mediabunny). Node 22.18+ is needed to work on it.
 
 ### Run locally
 

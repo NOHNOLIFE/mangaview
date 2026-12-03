@@ -36,6 +36,7 @@ test('注入占位符后的 sw.ts 能通过语法解析（写坏了浏览器注�
   const js = stripTypeScriptTypes(sw)
     .replace(/^export \{\};.*$/m, '')
     .replaceAll('__MV_VERSION__', '"0.0.0"')
-    .replaceAll('__MV_PRECACHE__', '["index.html"]');
+    .replaceAll('__MV_PRECACHE__', '["index.html"]')
+    .replaceAll('__MV_LAZY__', '["assets/lazy.js"]');
   assert.doesNotThrow(() => new Script(js));
 });

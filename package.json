@@ -24,5 +24,10 @@
     "oxlint": "^1.96.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
+  },
+  "dependencies": {
+    "@mediabunny/ac3": "^1.66.5",
+    "@mediabunny/dts": "^1.66.5",
+    "mediabunny": "^1.66.5"
   }
 }

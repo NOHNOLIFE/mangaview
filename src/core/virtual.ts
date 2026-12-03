@@ -22,7 +22,7 @@ import type {
 import { fileOf, pageKind, isAv } from './model.ts';
 
 export type NonVirtualBook = FolderBook | LooseBook;
-export type CopyPageKey = 'w' | 'h' | 'd' | 'size' | 'lastModified' | 'bad' | 'vfail';
+export type CopyPageKey = 'w' | 'h' | 'd' | 'size' | 'lastModified' | 'bad' | 'vfail' | 'ac';
 export interface PageOrigin {
   book: NonVirtualBook;
   page: Page;
@@ -52,7 +52,7 @@ export interface DropSlot {
 export const isVirtual = (book: Book | null | undefined): book is VirtualBook => !!book?.virtual;
 export const MANUAL = 'manual';
 // 添加时从原页抄到虚拟页上的页记录（尺寸、时长、文件大小与修改时间、播不了的记号）。
-export const COPY: readonly CopyPageKey[] = ['w', 'h', 'd', 'size', 'lastModified', 'bad', 'vfail'];
+export const COPY: readonly CopyPageKey[] = ['w', 'h', 'd', 'size', 'lastModified', 'bad', 'vfail', 'ac'];
 // 查书的函数（id → 书）：由装配时绑定（shelf/virtual.ts；core 不引用 books.ts），单测里绑一个 Map。
 let lookup: (id: BookId) => Book | undefined = () => undefined;
 export function bind(get: (id: BookId) => Book | undefined): void {

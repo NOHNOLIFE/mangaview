@@ -386,6 +386,8 @@ export interface MediaState {
   unload(p: MediaPlayer): void;
   dispose(p: MediaPlayer): void;
   start(p: MediaPlayer): void;
+  // audiofix.ts（老音轨兜底：视频读到元数据时 meta，卸载 / 换源时 release，统一音量变化时 volume）
+  fix: { meta(p: MediaPlayer): void; release(p: MediaPlayer): void; volume(): void };
   // stage.ts
   stage: MediaStage;
   hosted(p: MediaPlayer | null | undefined): boolean;

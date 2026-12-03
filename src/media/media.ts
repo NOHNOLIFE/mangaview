@@ -28,6 +28,7 @@
 // - ctx.player：本文件——add controls seekBar timeBox paintBar paintLine decorate refresh list position api；marks.ts——drawMarks（ctx.marks.attachPlayer 登记）。
 // - 其余：ctx.mediaTile（本文件，art.ts 的占位小块）、ctx.pageHold（keys.ts，长按 A / D 快退 / 快进）、ctx.fileCard（filecard.ts）。
 // 本文件是唯一入口：建立子模块共享的 S，按顺序装配子模块，对外提供 ctx.media、ctx.player（含 api）和正文的 ctx.view.hooks.media。
+// 老音轨兜底（audiofix.ts 控制、audioprobe.ts 读盘与按需加载、audioengine.ts 解码与输出，规则在 core/audiofix.ts、core/audiosync.ts）由 player.ts 在视频读到元数据时触发（S.fix）。
 // 子模块（安装顺序）：volume 统一音量；sections 媒体页的时间范围；
 // position 播放位置记忆；hud 提示浮层；seekbar 进度条与时间显示；shell 壳的 DOM 与状态显示；fullscreen 视频全屏；player 播放器的状态（挂源、失败、播放 / 暂停）；
 // stage 后台播放的停放与画面的显示位置；track 当前曲目与当前文件；readfocus 阅读焦点；autoplay 自动播放；keys 媒体按键；surface 画面的交互（单击播放 / 暂停、横向拖动定位）；driver 与总控、文件栏的衔接（含播完后的去向、待接手的播放请求、翻屏对齐）；
@@ -48,6 +49,8 @@ import { isAvPage, pageKind, shownName, stem } from '../core/model.ts';
 import { midName } from '../ui/names.ts';
 import { mediaTile } from './art.ts';
 import { noteDuration } from './durations.ts';
+import { createFix } from './audiofix.ts';
+import { audioIo } from './audioprobe.ts';
 import { install as volume } from './volume.ts';
 import { install as sections } from './sections.ts';
 import { install as position } from './position.ts';
@@ -116,6 +119,19 @@ export function install(ctx: Ctx): void {
     time: (p) => (p.state === 'ready' ? p.el.currentTime : S.resume(p.book, p.page)),
   };
   S.api = api;
+  // 老音轨兜底（audiofix.ts）：页记录 page.ac 变了就保存（当前书经 measured，别的书经 persist）；增益取统一音量 S.volume / S.muted。
+  S.fix = createFix<MediaPlayer>({
+    ...audioIo,
+    save(p) {
+      if (p.book === ctx.current) ctx.view.hooks.measured?.();
+      else ctx.safe(ctx.persist)(p.book);
+    },
+    gain: () => (S.muted ? 0 : S.volume),
+    muted: () => S.muted,
+  });
+  ctx.on('media', (key) => {
+    if (key === 'volume') S.fix.volume();
+  });
   volume(ctx, S);
   sections(ctx, S);
   position(ctx, S);

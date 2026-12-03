@@ -125,7 +125,7 @@ export async function openBrowser({
     try {
       const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
       if (path.startsWith('__fixture/')) return await fixture(req, res, path.slice(10));
-      if (!/^(?:[\w-]+\/)*[\w.-]+$/.test(path)) throw Error();
+      if (!/^(?:[\w@-]+\/)*[\w.-]+$/.test(path)) throw Error();
       let data = await readFile(new URL('../build/' + path, import.meta.url)).catch(() => null);
       if (serve) data = (await serve(path, data)) ?? data;
       if (data === null) throw Error();

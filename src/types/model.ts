@@ -119,6 +119,8 @@ export interface PageBase {
   bad?: string;
   /** @derived 取不到视频画面的记号，格式同 bad。 */
   vfail?: string;
+  /** @derived 视频主音轨的编码名：`${stamp}=${编码名}`（stamp 同 bad；'none' 无音轨、'unknown' 认不出；规则见 core/audiofix.ts），文件没变就不再探测。 */
+  ac?: string;
   /** @sync 媒体时间范围（秒）：页自己的时间轴就是 [a, b]；省略为文件开头 / 结尾。a > 0，b > a。 */
   a?: Seconds;
   b?: Seconds;

@@ -3,6 +3,7 @@
 // 读文件经 ctx.resolver.openMedia(书, 页)（限时 limits.read；只取资源与元数据，对象 URL 在确认没有已知播放失败记号后才由 url() 创建，卸载时 release()），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
 // 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.ts 调用）。
+// 视频读到元数据时交给 audiofix.ts 异步判定要不要老音轨兜底（S.fix.meta），卸载时 S.fix.release。
 // 所有「设置当前时间」都经 moveTo（含时间范围的吸附，sections.ts）。壳的 DOM 与状态显示在 shell.ts；播完之后做什么在 driver.ts（finished）。
 import type { Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
@@ -89,6 +90,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       S.sizeTime(p);
       S.render(p);
       S.decorate(p); // 进度条上的书签标记要用到时长
+      S.fix.meta(p); // 老音轨兜底（audiofix.ts）：异步判定，不影响起播
       S.notify(p, 'meta');
       if (p.wantPlay) {
         p.wantPlay = false;
@@ -178,6 +180,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     }, META);
   }
   function unload(p: MediaPlayer): void {
+    S.fix.release(p); // 兜底的引擎与进行中的探测随源一起作废
     clearTimeout(p.timer);
     if (p.state === 'idle') return;
     clearInterval(p.posEvery);
