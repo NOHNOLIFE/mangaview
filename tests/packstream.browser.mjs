@@ -1,7 +1,8 @@
 // 流式播放（src/platform/web/packstream.ts + src/sw.ts 的 __pack/ 转发）：压缩包里要变换才能读的音视频经 Service Worker 按 Range 回应给 <video>。
 // 用页面里的替身 ByteSource（现场录制的测试视频包装成 'direct' 型与只能顺序读的 'stream' 型；按规律生成字节的大条目）验证：
 // 能播放、拿到时长、向前与向后定位后继续播放；'stream' 型连续读与近距离向前跳沿用同一条顺序流，往回、远跳才重开；
-// 206 / 200 / 416 / 404 / 500 与超过 10GB 的 Content-Range、Content-Length；没有 Service Worker 控制本页时 url() 为 null。只用测试现场生成的数据。
+// 206 / 200 / 416 / 404 / 500 与超过 10GB 的 Content-Range、Content-Length；'stream' 型按进展限时（慢而一直前进的远跳不超时、停住回 504）、reached()、
+// release() 立即中止进行中的读取；没有 Service Worker 控制本页时 url() 为 null。只用测试现场生成的数据。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
 
@@ -9,7 +10,7 @@ await browserTest({ name: 'packstream', media: true, autoplay: true }, async ({ 
   await wait(() => js('!!navigator.serviceWorker.controller'), 'the service worker controls the page', 30000);
   await js(`(async()=>{
     const m=await import('./src/platform/web/packstream.ts');
-    window.ps={host:m.createStreamHost({chunk:64<<10}),parseRange:m.parseRange};
+    window.ps={host:m.createStreamHost({chunk:64<<10}),parseRange:m.parseRange,make:m.createStreamHost};
     window.clip=await mvMedia.webm({seconds:4,width:320,height:180});
     window.opens=[];
     window.direct=(blob)=>({size:blob.size,access:'direct',blob,read:async(s,e)=>new Uint8Array(await blob.slice(s,e).arrayBuffer()),stream:(s=0)=>blob.slice(s).stream()});
@@ -67,15 +68,45 @@ await browserTest({ name: 'packstream', media: true, autoplay: true }, async ({ 
     h.release();return out;})()`);
   const [first, near, back, far, after] = reuse;
   assert.deepEqual(first.slice(0, 4), [0, 206, 'bytes 0-199999999/200000000', true]);
+  // 新开的顺序流一律从条目开头读起（跳到起点在 packstream 里进行，进度看得见），所以 opens 里都是 0，按条数判断沿用与重开。
   assert.deepEqual(first[4], [0], 'The first request opens one sequential stream');
   assert.deepEqual(
     near.slice(1, 5),
     [206, 'bytes 10000000-199999999/200000000', true, [0]],
     'A near jump forward reuses it',
   );
-  assert.deepEqual(back.slice(3, 5), [true, [0, 5000]], 'Going back reopens');
-  assert.deepEqual(far.slice(3, 5), [true, [0, 5000, 150e6]], 'A far jump reopens');
-  assert.deepEqual(after.slice(3, 5), [true, [0, 5000, 150e6]], 'A near jump after it reuses the newest stream');
+  assert.deepEqual(back.slice(3, 5), [true, [0, 0]], 'Going back reopens');
+  assert.deepEqual(far.slice(3, 5), [true, [0, 0, 0]], 'A far jump reopens');
+  assert.deepEqual(after.slice(3, 5), [true, [0, 0, 0]], 'A near jump after it reuses the newest stream');
+
+  // ---- 'stream' 型按进展限时：慢但一直在前进的远跳不判超时，停住才 504；reached() 是读到的最远处；release() 立即中止进行中的读取 ----
+  // slow：每 every 毫秒出一块 64KB（按规律的字节），读到 stopAt 之后不再出数据（挂住）；cancelled 记被取消的次数。
+  const timing = await js(`(async()=>{const L=64<<10;
+    const slow=(size,every,stopAt=Infinity)=>{const s={size,access:'stream',cancelled:0,read:async()=>{throw Error('random read on a stream source')},
+      stream(start=0){opens.push(start);let k=0;return new ReadableStream({async pull(ctl){const from=k*L;if(from>=size)return ctl.close();
+        await new Promise(r=>setTimeout(r,from>=stopAt?1e9:every));k++;const out=new Uint8Array(Math.min(L,size-from));for(let i=0;i<out.length;i++)out[i]=(from+i)%251;ctl.enqueue(out);},
+        cancel(){s.cancelled++;}},{highWaterMark:0});}};return s;};
+    const host=ps.make({chunk:L,readMs:500}),out={};
+    // 24 块、每块 60ms：跳到第 20 块要约 1.2 秒，超过限时 500ms，但一直有进展。
+    const a=host.url(slow(24*L,60),{name:'a.mp4'}),t0=performance.now(),seen=[];
+    const watch=setInterval(()=>seen.push(a.reached()),100);
+    const ra=await take(a.url,'bytes='+20*L+'-');clearInterval(watch);
+    out.slow=[ra.status,pattern(ra.bytes,20*L),performance.now()-t0>1000,seen.some(n=>n>0&&n<20*L),a.reached()>=21*L];a.release();
+    // 出 3 块后挂住：远跳读不到，限时到了 504。
+    const b=host.url(slow(24*L,10,3*L),{name:'b.mp4'}),t1=performance.now();
+    out.stuck=[(await take(b.url,'bytes='+20*L+'-')).status,performance.now()-t1<5000,b.reached()];b.release();
+    // 挂住时 release：进行中的请求马上失败，源被取消。
+    const cs=slow(24*L,10,3*L),c=host.url(cs,{name:'c.mp4'}),t2=performance.now(),pc=take(c.url,'bytes='+20*L+'-');
+    await new Promise(r=>setTimeout(r,150));c.release();
+    out.released=[(await pc).status,performance.now()-t2<400,cs.cancelled>0];
+    return out;})()`);
+  assert.deepEqual(
+    timing.slow,
+    [206, true, true, true, true],
+    'A slow far jump keeps going while it progresses; reached() follows it',
+  );
+  assert.deepEqual(timing.stuck, [504, true, 3 * 65536], 'A stuck stream times out with 504');
+  assert.deepEqual(timing.released, [500, true, true], 'release() stops a read in progress at once');
 
   // ---- 状态码与头；超过 10GB 的条目 ----
   const codes = await js(`(async()=>{const big=12*2**30+5,h=ps.host.url(gen(big,'seekable'),{name:'big.mp4'}),s=big-93;

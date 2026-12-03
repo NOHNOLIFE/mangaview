@@ -1,5 +1,5 @@
 // 'pack' 数据源（src/pack/provider.ts）：扫描（虚拟目录树上复用 core 的 scan、字幕与 .pbf 配对）、分卷与缺卷（跨卷包按文件尾记录列出缺的卷）、导入时数出压缩存储的大音视频、读取（openImage / openText / stat / openHead）、
-// openMedia 的各个分支（direct、已缓存、流式 + 后台写缓存、超过单条上限、没有流式地址）、密码候选、包变了重建索引并作废缓存、打开的包按 LRU 关闭。
+// openMedia 的各个分支（direct、已缓存、流式 + 播放时后台写缓存、不为播放而打开不写缓存且大条目不打开、带 pack 信息、超过单条上限、没有流式地址）、密码候选、包变了重建索引并作废缓存、打开的包按 LRU 关闭。
 // 解压缓存与流式地址用替身；样本由 tests/packfix.mjs 现场生成。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -217,7 +217,7 @@ test('读取：openImage（direct 切片 / deflate 读进内存）、openText、
   await assert.rejects(p.openImage(book, { name: 'missing.jpg' }), { name: 'NotFoundError' });
 });
 
-test('openMedia：direct → 切片 URL；可缓存 → 流式地址 + 后台写缓存，再打开用缓存；超过单条上限只用流式地址', async () => {
+test('openMedia：direct → 切片 URL；可缓存 → 流式地址（播放时才后台写缓存），再打开用缓存；超过单条上限只用流式地址', async () => {
   const { p, log, cache } = setup({ cache: memCache({ max: 1 << 20 }) }),
     [, ep] = await scanAll(p, [ref('Comic.zip', fixture())]),
     book = bookOf(ep);
@@ -227,23 +227,40 @@ test('openMedia：direct → 切片 URL；可缓存 → 流式地址 + 后台写
   direct.release();
   direct.release();
   assert.equal(log.urls, 0);
-  const streamed = await p.openMedia(book, page(book, 'ep2.mkv'));
+  assert.equal(direct.pack, undefined, 'direct 不带 pack');
+  const peek = await p.openMedia(book, page(book, 'ep2.mkv'));
+  assert.equal(peek.url(), 'stream:ep2.mkv:stream');
+  assert.deepEqual([peek.pack?.size, peek.pack?.cacheMax, peek.pack?.unpacked()], [video.length, 1 << 20, 0]);
+  peek.release();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(cache.log.put, [], '不为播放而打开（截帧、读时长）不写缓存');
+  const limit = PACK_LIMITS.peek;
+  PACK_LIMITS.peek = video.length - 1;
+  try {
+    await assert.rejects(p.openMedia(book, page(book, 'ep2.mkv')), { name: 'NotReadableError' });
+  } finally {
+    PACK_LIMITS.peek = limit;
+  }
+  assert.ok(await p.openMedia(book, page(book, 'ep2.mkv'), { play: true }), '播放不受 peek 限制');
+  const streamed = await p.openMedia(book, page(book, 'ep2.mkv'), { play: true });
   assert.equal(streamed.url(), 'stream:ep2.mkv:stream');
   assert.equal(streamed.mime, 'video/x-matroska');
   streamed.release();
-  assert.equal(log.released, 1);
+  assert.equal(log.released, 2);
   for (let i = 0; i < 50 && !cache.log.put.length; i++) await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(cache.log.put, ['Book/ep/ep2.mkv']);
   assert.deepEqual(await bytesOf([...cache.files.values()][0]), video, '缓存里是解开的内容');
+  assert.equal(streamed.pack.unpacked(), video.length, '已解压的字节数含写缓存的进度');
   const again = await p.openMedia(book, page(book, 'ep2.mkv'));
   assert.match(again.url(), /^blob:/, '已缓存：用缓存文件');
+  assert.equal(again.pack, undefined);
   again.release();
-  assert.equal(log.urls, 1);
+  assert.equal(log.urls, 3);
 
   const big = setup({ cache: memCache({ max: 1000 }) }),
     [, ep2] = await scanAll(big.p, [ref('Comic.zip', fixture())]),
     b2 = bookOf(ep2);
-  const s2 = await big.p.openMedia(b2, page(b2, 'ep2.mkv'));
+  const s2 = await big.p.openMedia(b2, page(b2, 'ep2.mkv'), { play: true });
   assert.equal(s2.url(), 'stream:ep2.mkv:stream');
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(big.cache.log.put, [], '超过 entryMax 不写缓存');
@@ -253,17 +270,22 @@ test('openMedia：没有流式地址时，可缓存的等写完缓存再给文�
   const a = setup({ stream: false }),
     [, ep] = await scanAll(a.p, [ref('Comic.zip', fixture())]),
     book = bookOf(ep);
-  const m = await a.p.openMedia(book, page(book, 'ep2.mkv'));
+  await assert.rejects(a.p.openMedia(book, page(book, 'ep2.mkv')), { name: 'NotReadableError' }, '不为播放不写缓存');
+  const m = await a.p.openMedia(book, page(book, 'ep2.mkv'), { play: true });
   assert.match(m.url(), /^blob:/);
   assert.deepEqual(a.cache.log.put, ['Book/ep/ep2.mkv']);
   const b = setup({ stream: false, cache: memCache({ max: 100 }) }),
     [, ep2] = await scanAll(b.p, [ref('Comic.zip', fixture())]),
     b2 = bookOf(ep2);
-  await assert.rejects(b.p.openMedia(b2, page(b2, 'ep2.mkv')), { name: 'NotReadableError' });
+  await assert.rejects(b.p.openMedia(b2, page(b2, 'ep2.mkv'), { play: true }), (e) => {
+    assert.equal(e.name, 'NotReadableError');
+    assert.deepEqual([e.pack?.size, e.pack?.cacheMax], [video.length, 100], '错误上带着 pack');
+    return true;
+  });
   const c = setup({ stream: false, cache: null }),
     [, ep3] = await scanAll(c.p, [ref('Comic.zip', fixture())]),
     b3 = bookOf(ep3);
-  await assert.rejects(c.p.openMedia(b3, page(b3, 'ep2.mkv')), { name: 'NotReadableError' });
+  await assert.rejects(c.p.openMedia(b3, page(b3, 'ep2.mkv'), { play: true }), { name: 'NotReadableError' });
   assert.match((await c.p.openMedia(b3, page(b3, 'ep1.mp4'))).url(), /^blob:/, 'direct 不需要缓存与流式地址');
 });
 

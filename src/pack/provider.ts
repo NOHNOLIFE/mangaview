@@ -5,7 +5,11 @@
 //   包的大小或修改时间变了即重建索引、作废缓存（cache.drop）；包指纹与源上记的不同时经 deps.changed 告知统筹。
 // - openImage / openText / openHead：direct 条目给包文件的切片（不读盘）；其余按范围读进内存（限时）。
 // - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 切片的对象 URL；已缓存 → 缓存文件；
-//   不大于 entryMax() → 流式地址播放并在后台写缓存；更大 → 只用流式地址；没有流式地址时可缓存的等写完缓存再给文件 URL，否则抛 NotReadableError。
+//   不大于 entryMax()（缓存上限的一半）→ 流式地址播放并在后台写缓存；更大 → 只用流式地址；没有流式地址时可缓存的等写完缓存再给文件 URL，否则抛 NotReadableError。
+//   只有为播放而打开（opts.play，media/player.ts）才写缓存；写缓存全部排一个队（同一时间只解一条）。不为播放而打开的（截帧、读时长、预览）
+//   不写缓存，要解压的条目大于 PACK_LIMITS.peek 直接抛 NotReadableError（不为一张画面整条解压；封面、缩略图按播不了 / 占位处理）。
+//   经流式地址的资源带 pack（types/provider.ts 的 PackMediaInfo：条目大小、单条缓存上限、已解压的字节数 = 流式读到的最远处与写缓存的进度取大者），
+//   抛出的 NotReadableError 上也带它：播放器据此显示解压进度、按进展判断失败、失败时说明原因与办法。
 // - 密码：加密条目依次试本次会话已用过的、source.pass、deps.password 给的候选；都不对抛 PasswordError（只校验开头）。
 //   unlock(src, 候选)：打开书之前由 shelf/packpass.ts 调用，只校验、不读条目；试对的记入会话（之后读条目直接用它）。
 // 依赖全部经 deps 注入（取文件、解压缓存、流式地址、候选密码），不碰 DOM 与 platform/。
@@ -18,6 +22,7 @@ import type {
   MediaResource,
   OpenOptions,
   PackIssue,
+  PackMediaInfo,
   RefPermission,
   ResourceInfo,
   ScanGroup,
@@ -63,6 +68,8 @@ export const PACK_LIMITS = {
   recheck: 2000,
   /** 解压缓存不可用时，导入时按这个大小判断「压缩存储的大视频」（字节）。 */
   bigMedia: 5 * 1024 ** 3,
+  /** 不为播放而打开（截帧、读时长、预览）时，要解压的音视频条目至多这么大（字节）；更大的抛 NotReadableError，不为一张画面整条解压。 */
+  peek: 256 * 1024 ** 2,
 };
 // 打开失败时文件尾记录说的卷数（errors.ts missingVolumes 的消息）：ZIP 跨卷包据此列出缺的 .zNN。
 const volumesNeeded = (e: unknown): number =>
@@ -113,7 +120,9 @@ export function createPackProvider(deps: PackDeps): PackProvider {
   const sessions = new Map<string, Session>(), // 包指纹 → 打开的包
     alias = new Map<string, string>(), // 源上记的指纹 → 实际的（包变了之后）
     opening = new Map<string, Promise<Session>>(),
-    filling = new Map<string, Promise<boolean>>();
+    filling = new Map<string, Promise<boolean>>(),
+    poured = new Map<string, number>(); // 写过缓存的条目 → 已写入（已解压）的字节数（本次会话，条目数很少）
+  let fills: Promise<unknown> = Promise.resolve(); // 写缓存排队：同一时间只解一条
   const openPack = deps.open ?? openZip;
   const cacheOf = (): Promise<PackCache | null> => deps.cache().catch(() => null);
   const touch = (s: Session): Session => ((s.used = performance.now()), s);
@@ -285,15 +294,29 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       },
     };
   }
-  // 写解压缓存（同一条目只写一份）。
+  // 写解压缓存（同一条目只写一份；全部包排一个队，同一时间只解一条，不和正在播放的流抢磁盘与解码）；
+  // 边写边记已解压的字节数（poured，播放器显示进度用）。
   function fill(cache: PackCache, s: Session, entry: PackEntry, bs: ByteSource): Promise<boolean> {
     const key = s.fp + '\n' + entry.path,
       have = filling.get(key);
     if (have) return have;
-    const p = cache
-      .put(s.fp, entry.path, entry.size, bs.stream(0))
+    const run = (): Promise<boolean> => {
+      poured.set(key, 0);
+      const counted = bs.stream(0).pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, ctl) {
+            poured.set(key, (poured.get(key) ?? 0) + chunk.byteLength);
+            ctl.enqueue(chunk);
+          },
+        }),
+      );
+      return cache.put(s.fp, entry.path, entry.size, counted);
+    };
+    const p = fills
+      .then(run)
       .catch(() => false)
       .finally(() => filling.delete(key));
+    fills = p;
     filling.set(key, p);
     return p;
   }
@@ -451,11 +474,20 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       const cache = await cacheOf(),
         hit = cache ? await cache.get(s.fp, f.entry.path).catch(() => null) : null;
       if (hit) return blobMedia(info, typed(hit, info.mime));
-      const fits = !!cache && f.entry.size <= cache.entryMax(),
-        meta = { name: info.name, ...(info.mime ? { mime: info.mime } : {}) };
-      let st = deps.stream.url(bs, meta);
+      if (!opts?.play && f.entry.size > PACK_LIMITS.peek) throw notReadable('pack entry too big to unpack for a frame');
+      const cacheMax = cache ? cache.entryMax() : 0,
+        fits = !!cache && f.entry.size <= cacheMax,
+        meta = { name: info.name, ...(info.mime ? { mime: info.mime } : {}) },
+        key = s.fp + '\n' + f.entry.path;
+      let st = deps.stream.url(bs, meta),
+        far = 0; // 已释放的流式地址读到的最远处
+      const pack: PackMediaInfo = {
+        size: f.entry.size,
+        cacheMax,
+        unpacked: () => (far = Math.max(far, st?.reached?.() ?? 0, poured.get(key) ?? 0)),
+      };
       if (st) {
-        if (fits) void fill(cache, s, f.entry, bs); // 边播边写缓存，下次直接用缓存文件
+        if (fits && opts?.play) void fill(cache, s, f.entry, bs); // 播放时边播边写缓存，下次直接用缓存文件
         s.pins++;
         let url = st.url;
         const unpin = once(() => {
@@ -464,6 +496,7 @@ export function createPackProvider(deps: PackDeps): PackProvider {
         });
         return {
           ...info,
+          pack,
           url() {
             if (!st) {
               st = deps.stream.url(bs, meta); // release 之后再要：重新登记
@@ -472,17 +505,18 @@ export function createPackProvider(deps: PackDeps): PackProvider {
             return url;
           },
           release() {
+            pack.unpacked();
             st?.release();
             st = null;
             unpin();
           },
         };
       }
-      if (fits && (await fill(cache, s, f.entry, bs))) {
+      if (fits && opts?.play && (await fill(cache, s, f.entry, bs))) {
         const done = await cache.get(s.fp, f.entry.path).catch(() => null);
         if (done) return blobMedia(info, typed(done, info.mime));
       }
-      throw notReadable('pack entry needs streaming playback');
+      throw Object.assign(notReadable('pack entry needs streaming playback'), { pack });
     },
     async unlock(src, candidates) {
       const s = await sessionOf(src);

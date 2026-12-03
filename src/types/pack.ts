@@ -74,13 +74,16 @@ export type OpenPack = (
 ) => Promise<PackReader>;
 
 /**
- * 解压缓存（数据文件夹的 cache/pack/，没选数据文件夹时退回 OPFS）。键：pack 为包指纹（文件名 + 大小 + 头部 64KB 摘要），entry 为包内路径。
+ * 解压缓存（数据文件夹的 cache/pack/，没选数据文件夹时退回 OPFS；总上限默认 10GB）。键：pack 为包指纹（文件名 + 大小 + 头部 64KB 摘要），entry 为包内路径。
  * 只缓存「stream / seekable 且不大于 entryMax()」的条目；更大的条目不缓存，播放走 StreamHost 的流式地址。
  */
 export interface PackCache {
   /** 已缓存条目的磁盘支撑 File（完整写完的才算）；没有为 null。顺带记一次访问时间。 */
   get(pack: string, entry: string): Promise<File | null>;
-  /** 顺序写入；写完才可见（写到一半中断不留半截）。超过 entryMax、缓存不可用或被取消时返回 false。写入后超过上限的 90% 即按最近访问淘汰到 70%。 */
+  /**
+   * 顺序写入；写完才可见（写到一半中断不留半截）。超过 entryMax、缓存不可用或被取消时返回 false。
+   * 放不下时先按最近访问淘汰别的包（打开中的不淘汰），腾不出才返回 false；写入后超过上限的 90% 即按最近访问淘汰到 70%。
+   */
   put(
     pack: string,
     entry: string,
@@ -88,7 +91,7 @@ export interface PackCache {
     data: ReadableStream<Uint8Array>,
     signal?: AbortSignal,
   ): Promise<boolean>;
-  /** 单个条目可缓存的上限：min(2GB, 总上限的一半)。 */
+  /** 单个条目可缓存的上限：总上限的一半。 */
   entryMax(): number;
   /** 打开期间不淘汰这个包（跨窗口：共享 Web Lock）；返回释放函数。 */
   hold(pack: string): () => void;
@@ -106,5 +109,12 @@ export interface PackCache {
  * 调用方退回「先写缓存再播放」，写不了缓存就按读不出处理（NotReadableError）。
  */
 export interface StreamHost {
-  url(src: ByteSource, info: { name: string; mime?: string }): { url: string; release(): void } | null;
+  url(src: ByteSource, info: { name: string; mime?: string }): StreamUrl | null;
+}
+/** 一个登记了的流式地址。 */
+export interface StreamUrl {
+  readonly url: string;
+  release(): void;
+  /** 已读到的最远位置（字节）：'stream' 型是顺序解压到的最远处（含为远跳顺序跳过的），其余为交出去的最远处；只增不减。播放器据此显示解压进度、判断是否还在进展。 */
+  reached?(): number;
 }

@@ -2,12 +2,12 @@
 // 契约见 types/pack.ts；规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」与 performance.md「压缩包」。
 // 布局：cache/pack/index.json（包指纹 → { d: 目录名, at: 最近访问, e: { 条目名哈希: 字节数 } }）+ <包指纹哈希>/{ id（包指纹原文，丢了索引时重建用）, <条目路径哈希>… }。
 //   文件名一律是哈希、不带扩展名（不被系统索引、不生成缩略图）；索引里也只有哈希，不留包内路径。
-// - put：createWritable 流式写（按约 1MB 攒块写入，不在内存里攒整份；单个条目可近 2GB），写完 close 才替换进去、才记进索引（写到一半中断不留半截）；
+// - put：createWritable 流式写（按约 1MB 攒块写入，不在内存里攒整份；单个条目可达上限的一半，默认 5GB），写完 close 才替换进去、才记进索引（写到一半中断不留半截）；
 //   写入期间对这个包持有共享锁，不被别的窗口淘汰。
 // - 索引：内存里一份，改动记成操作，去抖（约 1 秒）后在 Web Lock 'mv-pack-index' 里「读盘上最新的 → 应用本窗口的操作 → 写回」，再经 BroadcastChannel
 //   （'mv-pack-cache'）通知别的窗口下次用到时重读；读不出（丢了、坏了）按目录重建（各包目录里的 id 文件、条目文件的大小与修改时间）。
-// - 淘汰（core/packlru.ts）：写入前后超过上限的 90% 按最近访问淘汰到 70%；hold 中的包（Web Lock 'mv-pack:<指纹>' 共享模式）跳过：
-//   淘汰前以 ifAvailable 试取排他锁，取不到就跳过。清空同样跳过打开中的包。
+// - 淘汰（core/packlru.ts）：写入前放不下（加上新条目超过上限的 90%）先按最近访问淘汰别的包到 70% 减去新条目，腾不出（加上仍超过上限）就不写；
+//   写入后超过 90% 再淘汰到 70%。hold 中的包（Web Lock 'mv-pack:<指纹>' 共享模式）跳过：淘汰前以 ifAvailable 试取排他锁，取不到就跳过。清空同样跳过打开中的包。
 // - 数据文件夹不可用（未选、没授权）时：get 为 null、put 为 false、usage 为 0，不抛错。位置变化（host.onChange）后丢掉内存里的一切重新开始。
 import type { DataDirHost } from '../../types/platform.ts';
 import type { PackCache } from '../../types/pack.ts';

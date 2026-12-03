@@ -1,6 +1,9 @@
 // 播放器的状态：挂上 / 卸载源、读到元数据、播不了时的占位与重试、播放 / 暂停 / 定位；原生媒体元素的事件在这里处理
 // （监听挂在媒体元素自己身上：元素停放或在外部容器里时照样收到），并经 S.notify(播放器, 事件名) 转给 driver.ts。
-// 读文件经 ctx.resolver.openMedia(书, 页)（限时 limits.read；只取资源与元数据，对象 URL 在确认没有已知播放失败记号后才由 url() 创建，卸载时 release()），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
+// 读文件经 ctx.resolver.openMedia(书, 页, {play: true})（限时 limits.read；只取资源与元数据，对象 URL 在确认没有已知播放失败记号后才由 url() 创建，卸载时 release()），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
+// 挂源到读到元数据之间在画面上显示加载动画（ui/spinner.ts，{HiBako_H}/pwa/docs/guide/ui/interaction.md「加载要看得见」）。读元数据的时限见 MEDIA_WAIT：
+// 普通文件固定等 meta；压缩包里要解压的（res.pack，经流式地址）按进展等，动画上写「正在解压 N%」（已解压的字节数 / 条目大小），stall 内没有进展才失败；
+// 它们失败时不记录播放失败记号，失败画面写原因与办法（先解压再添加；调高解压缓存上限能缓存时建议调到多少 + 「存储与备份」按钮，ctx.actions.storage）。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
 // 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.ts 调用）。
 // 视频读到元数据时交给 audiofix.ts 异步判定要不要老音轨兜底（S.fix.meta），卸载时 S.fix.release。
@@ -8,14 +11,18 @@
 import type { Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState } from './types.ts';
-import type { MediaResource } from '../types/provider.ts';
+import type { MediaResource, PackMediaInfo } from '../types/provider.ts';
 import { withTimeout } from '../core/async.ts';
 import { extend } from '../core/lang.ts';
 import { shownName } from '../core/model.ts';
+import { limitFor } from '../core/packlru.ts';
 import { EDGE_PAD } from '../core/timeline.ts';
 import { midName } from '../ui/names.ts';
+import { setSpinText, spinner } from '../ui/spinner.ts';
 import { limits } from '../reader/limits.ts';
 import { POS_EVERY } from './position.ts';
+
+const WATCH = 250; // 看解压进展的间隔（毫秒）
 
 extend({
   mvUnplayable: [
@@ -31,14 +38,88 @@ extend({
     '지금은 이 파일을 읽을 수 없습니다',
   ],
   mvRetry: ['Retry', '重试', '再試行', '다시 시도'],
+  mvLoading: ['Loading', '正在加载', '読み込み中', '불러오는 중'],
+  mvUnpacking: ['Unpacking {n}%', '正在解压 {n}%', '展開中 {n}%', '압축 해제 중 {n}%'],
+  mvPackFail: [
+    "Can't play this file from the archive",
+    '无法播放压缩包里的这个文件',
+    '圧縮ファイル内のこのファイルを再生できません',
+    '압축 파일 안의 이 파일을 재생할 수 없습니다',
+  ],
+  mvPackUnpack: [
+    'It is stored compressed in the archive, so it has to be unpacked from the start while playing, which is slow for large files and may not work at all. Unpack the archive before adding it.',
+    '它在压缩包里是压缩存储的，只能从头边解压边播放，大文件很慢甚至打不开。建议先解压再添加。',
+    '圧縮ファイル内で圧縮して保存されているため、再生しながら先頭から展開する必要があり、大きなファイルでは遅く、再生できないこともあります。展開してから追加することをおすすめします。',
+    '압축 파일 안에 압축되어 저장되어 있어 처음부터 풀면서 재생해야 하므로 큰 파일은 느리고 재생되지 않을 수도 있습니다. 압축을 푼 뒤 추가하는 것을 권장합니다.',
+  ],
+  mvPackRaise: [
+    'Or raise the unpacking cache limit to {size}: once viewed, it plays from the cache.',
+    '或者把解压缓存上限调到 {size}：看过一次后从缓存播放。',
+    'または展開キャッシュの上限を {size} に上げてください。一度見ればキャッシュから再生します。',
+    '또는 압축 해제 캐시 한도를 {size}(으)로 높이세요. 한 번 보면 캐시에서 재생합니다.',
+  ],
+  mvPackCaching: [
+    'Once it has been unpacked into the cache in the background, Retry plays it from there.',
+    '它会在后台存进解压缓存，存好后点「重试」就从缓存播放。',
+    'バックグラウンドで展開キャッシュに保存されたら、「再試行」でキャッシュから再生します。',
+    '백그라운드에서 압축 해제 캐시에 저장되면 「다시 시도」로 캐시에서 재생합니다.',
+  ],
+  mvPackNoCache: [
+    'The unpacking cache is not available right now: check the storage location.',
+    '解压缓存现在不可用，请检查存储位置。',
+    '展開キャッシュは現在使えません。保存場所を確認してください。',
+    '지금은 압축 해제 캐시를 쓸 수 없습니다. 저장 위치를 확인하세요.',
+  ],
+  mvPackStorage: ['Storage & backup', '存储与备份', '保存とバックアップ', '저장 및 백업'],
 });
-// 读取元数据的上限 META 毫秒（超时按失败处理，不记录）。
-const META = 20000;
+/**
+ * 挂源到读到元数据的时限（毫秒，测试会改小）：meta 普通文件（文件夹里的、压缩包里 direct 的）固定等这么久；
+ * stall 压缩包里要解压的（经流式地址，res.pack）按进展等——已解压的字节数或元素收到的数据这么久没有增长才失败。超时都按暂时读不到处理，不记录。
+ */
+export const MEDIA_WAIT = { meta: 20000, stall: 30000 };
 
 export function install(ctx: Ctx, S: MediaState): void {
   const { t, make, icon } = ctx,
     { failedPages, fitter } = S;
   const viewOf = (): Ctx['view'] => ctx.view;
+  // 挂源到读到元数据之间：画面上的加载动画（ui/spinner.ts，延迟 0.3 秒出现）；压缩包里要解压的写解压进度。
+  // heard：元素最近一次收到数据（progress 事件）的时间，按进展判断失败时也算进展。
+  const spins = new WeakMap<MediaPlayer, HTMLElement>(),
+    heard = new WeakMap<MediaPlayer, number>();
+  function spinOn(p: MediaPlayer): void {
+    if (spins.has(p)) return;
+    const s = spinner({ text: t('mvLoading') });
+    s.classList.add('mv-load');
+    p.node.append(s);
+    p.node.classList.add('mv-loading');
+    spins.set(p, s);
+  }
+  function spinOff(p: MediaPlayer): void {
+    spins.get(p)?.remove();
+    spins.delete(p);
+    p.node.classList.remove('mv-loading');
+  }
+  // 压缩包里要解压的：每 WATCH 毫秒看一次进展，写进度；MEDIA_WAIT.stall 内没有进展才按超时失败。
+  function watch(p: MediaPlayer, pack: PackMediaInfo): void {
+    let last = -1,
+      at = performance.now();
+    const tick = (): void => {
+      if (p.state !== 'loading') return;
+      const n = pack.unpacked(),
+        now = performance.now();
+      if (n !== last) {
+        last = n;
+        at = now;
+      }
+      at = Math.max(at, heard.get(p) ?? 0);
+      if (now - at >= MEDIA_WAIT.stall) return fail(p, 'timeout');
+      const s = spins.get(p);
+      if (s && n > 0 && pack.size > 0)
+        setSpinText(s, ctx.fmt('mvUnpacking', { n: Math.min(99, Math.floor((n / pack.size) * 100)) }));
+      p.timer = setTimeout(tick, WATCH);
+    };
+    tick();
+  }
   // 定位到 t 秒（所有「设置当前时间」都经这里，返回实际落点）。
   // snap（默认）：该媒体带时间范围时，落点取到范围内（sections.ts clipAim）；没挂上源的顺带挂上源。
   //   snap 为 false 的由调用方自己算好落点（接手时的起点、回到范围起点）。
@@ -60,8 +141,10 @@ export function install(ctx: Ctx, S: MediaState): void {
   const selfSeek = (p: MediaPlayer, t: Seconds): void => void moveTo(p, t, { snap: false });
   function events(p: MediaPlayer): void {
     const { el, page } = p;
+    el.addEventListener('progress', () => heard.set(p, performance.now()));
     el.addEventListener('loadedmetadata', () => {
       clearTimeout(p.timer);
+      spinOff(p);
       if (p.state !== 'loading') return;
       p.state = 'ready';
       let changed = false;
@@ -154,15 +237,16 @@ export function install(ctx: Ctx, S: MediaState): void {
     p.state = 'loading';
     p.fail!.hidden = true;
     p.node.classList.remove('mv-failed');
+    spinOn(p);
     let res: MediaResource;
     try {
       res = await withTimeout(
-        Promise.resolve().then(() => ctx.resolver.openMedia(p.book, p.page)),
+        Promise.resolve().then(() => ctx.resolver.openMedia(p.book, p.page, { play: true })),
         limits.read,
       );
     } catch (e) {
       if (p.state !== 'loading') return;
-      fail(p, 'read');
+      fail(p, 'read', (e as { pack?: PackMediaInfo } | null)?.pack);
       ctx.view.hooks.error?.(e, p.page);
       return;
     }
@@ -175,13 +259,16 @@ export function install(ctx: Ctx, S: MediaState): void {
     p.res = res;
     p.url = res.url();
     p.el.src = p.url;
-    p.timer = setTimeout(() => {
-      if (p.state === 'loading') fail(p, 'timeout');
-    }, META);
+    if (res.pack) watch(p, res.pack);
+    else
+      p.timer = setTimeout(() => {
+        if (p.state === 'loading') fail(p, 'timeout');
+      }, MEDIA_WAIT.meta);
   }
   function unload(p: MediaPlayer): void {
     S.fix.release(p); // 兜底的引擎与进行中的探测随源一起作废
     clearTimeout(p.timer);
+    spinOff(p);
     if (p.state === 'idle') return;
     clearInterval(p.posEvery);
     if (p === S.track) ctx.frames.keep(p); // 卸载前截下当前画面（之后元素就没有画面了）
@@ -215,16 +302,23 @@ export function install(ctx: Ctx, S: MediaState): void {
     S.release(p); // 当前曲目被释放即取消（track.ts）
   }
   // why：decode 浏览器播不了（记下文件的大小和修改时间，不再探测）；known 已记录过；read / timeout 暂时读不到（不记录，可重试）。
-  function fail(p: MediaPlayer, why: 'decode' | 'known' | 'read' | 'timeout'): void {
+  // pack：压缩包里要解压的文件（res.pack 或 openMedia 抛出的错误上带的）：不论哪种失败都不记录（流式读取失败与解码失败分不清），
+  // 失败画面写原因与办法（先解压再添加；调高解压缓存上限能缓存时建议调到多少，并给「存储与备份」按钮）。
+  function fail(
+    p: MediaPlayer,
+    why: 'decode' | 'known' | 'read' | 'timeout',
+    pack: PackMediaInfo | undefined = p.res?.pack,
+  ): void {
     unload(p);
     p.state = 'failed';
     p.wantPlay = false;
     failedPages.add(p.page);
-    if (why === 'decode' && p.stamp && p.page.bad !== p.stamp) {
+    if (why === 'known') pack = undefined;
+    if (why === 'decode' && !pack && p.stamp && p.page.bad !== p.stamp) {
       p.page.bad = p.stamp;
       ctx.view.hooks.measured?.();
     }
-    const bad = why === 'decode' || why === 'known',
+    const bad = !pack && (why === 'decode' || why === 'known'),
       retry = S.button(
         'refresh',
         t('mvRetry'),
@@ -242,11 +336,33 @@ export function install(ctx: Ctx, S: MediaState): void {
     name.title = shownName(p.page);
     retry.append(make('span', '', t('mvRetry')));
     retry.classList.remove('icon-btn');
+    const hints: HTMLElement[] = [],
+      acts = make('div', 'mv-fail-acts');
+    acts.append(retry);
+    if (pack) {
+      hints.push(make('small', 'mv-fail-hint', t('mvPackUnpack')));
+      const need = limitFor(pack.size),
+        more = !pack.cacheMax
+          ? t('mvPackNoCache')
+          : pack.size <= pack.cacheMax
+            ? t('mvPackCaching')
+            : need
+              ? ctx.fmt('mvPackRaise', { size: need + ' GB' })
+              : '';
+      if (more) hints.push(make('small', 'mv-fail-hint', more));
+      if (!pack.cacheMax || (pack.size > pack.cacheMax && need)) {
+        const open = S.button('folder', t('mvPackStorage'), () => ctx.actions.storage?.(), 'mv-storage');
+        open.append(make('span', '', t('mvPackStorage')));
+        open.classList.remove('icon-btn');
+        acts.append(open);
+      }
+    }
     p.fail!.replaceChildren(
       icon(p.kind === 'video' ? 'film' : 'music'),
-      make('strong', '', t(bad ? 'mvUnplayable' : 'mvUnreadable')),
+      make('strong', '', t(pack ? 'mvPackFail' : bad ? 'mvUnplayable' : 'mvUnreadable')),
       name,
-      retry,
+      ...hints,
+      acts,
     );
     p.fail!.hidden = false;
     p.node.classList.add('mv-failed');
