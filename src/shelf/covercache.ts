@@ -107,9 +107,9 @@ export function install(ctx: Ctx, S: ShelfState): void {
   }
   // visible：true 卡片可见（视频按「可见」档截帧），'back' 后台补全（「后台」档：轮到时不安静就返回 'busy'，什么也不改），false 不为视频截帧。
   async function ensureCover(b: Book, visible: boolean | 'back' = false): Promise<'busy' | void> {
-    if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
+    if (!books.has(b.id) || expired(b) || ctx.packPass.locked(b) || !needs(b, !!visible)) return;
     await ctx.disk.turn(); // 多个窗口时只由一个窗口生成，其他窗口等书目同步过来后直接显示
-    if (!books.has(b.id) || expired(b) || !needs(b, !!visible)) return;
+    if (!books.has(b.id) || expired(b) || ctx.packPass.locked(b) || !needs(b, !!visible)) return;
     const page = coverPage(b);
     let fingerprinted = false;
     if (page && !fpFresh(b)) {
