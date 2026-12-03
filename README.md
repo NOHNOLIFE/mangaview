@@ -385,12 +385,12 @@ The code is strict TypeScript, bundled by Vite. Vite is only the build tool and 
 
 This is only for working on the code; to read manga, use the online version.
 
-- **Windows**: install [Node.js](https://nodejs.org/) 22.18+ and double-click `local_run.bat` in the repository root. The first run installs the dependencies; it then starts the Vite dev server at http://127.0.0.1:4173/ and opens your browser. Close the console window to stop it.
-- **Any platform**: run `npm install` once, then `npm run dev`.
+- **Windows**: install [Node.js](https://nodejs.org/) 22.18+ and double-click `local_run.bat` in the repository root. The first run installs the dependencies; it then builds the app, serves it at http://127.0.0.1:4173/ and opens your browser. After the first load the service worker caches the app, so you can install it and close the console window — it keeps working offline. Run the file again after updating the code; the app then offers to refresh to the new version.
+- **Any platform**: run `npm install` once, then `npm run dev` (dev server at http://127.0.0.1:4175/; no service worker, independent of the local copy above).
 
 The dev server serves the sources directly and reloads on every edit (half-finished code included). It does not register the service worker, so there is no offline cache while developing, and it removes any service worker an earlier run registered on that address. `127.0.0.1` and `localhost` are separate addresses, each with its own app data.
 
-`npm run build` writes the publishable site to `build/` (minified; the service worker `sw.js` with its offline file list is generated from the output), and `npm run preview` serves it at http://127.0.0.1:4174/. `npm run check` runs the type check, the core tests and the lint.
+`npm run build` writes the publishable site to `build/` (minified; the service worker `sw.js` with its offline file list is generated from the output), and `npm run preview` serves it at http://127.0.0.1:4173/ (the same as `local_run.bat`). `npm run check` runs the type check, the core tests and the lint.
 
 Opening `index.html` straight from disk does not work, because installing, offline mode and file access all need a secure context (HTTPS or localhost).
 

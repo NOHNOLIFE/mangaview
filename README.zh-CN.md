@@ -387,12 +387,12 @@ MangaView 会在三种情况下检查文件夹里文件的增删（第一种可�
 
 仅用于开发调试；日常阅读请直接使用在线版。
 
-- **Windows**：安装 [Node.js](https://nodejs.org/) 22.18+ 后，双击仓库根目录的 `local_run.bat`。首次运行会安装依赖，随后在 http://127.0.0.1:4173/ 启动 Vite 开发服务器并打开浏览器，关闭命令行窗口即停止。
-- **任意平台**：先执行一次 `npm install`，之后 `npm run dev`。
+- **Windows**：安装 [Node.js](https://nodejs.org/) 22.18+ 后，双击仓库根目录的 `local_run.bat`。首次运行会安装依赖，随后构建并在 http://127.0.0.1:4173/ 启动预览服务器、打开浏览器；页面载入一次后即被 Service Worker 缓存，可以安装为应用，之后关掉命令行窗口也能离线使用。代码更新后再运行一次，应用会提示刷新到新版本。
+- **任意平台**：先执行一次 `npm install`，之后 `npm run dev`（开发服务器在 http://127.0.0.1:4175/，不注册 Service Worker，与上面的本地版互不影响）。
 
 开发服务器直接提供源码，每次保存即刷新（包括改到一半的代码）；它不注册 Service Worker，开发时没有离线缓存，并会注销该地址上之前注册过的。`127.0.0.1` 和 `localhost` 是两个地址，应用数据各自独立。
 
-`npm run build` 把可发布的站点写进 `build/`（压缩；Service Worker `sw.js` 及其离线文件清单按产物自动生成），`npm run preview` 在 http://127.0.0.1:4174/ 预览它。`npm run check` 依次运行类型检查、核心测试与 lint。
+`npm run build` 把可发布的站点写进 `build/`（压缩；Service Worker `sw.js` 及其离线文件清单按产物自动生成），`npm run preview` 在 http://127.0.0.1:4173/ 预览它（与 `local_run.bat` 相同）。`npm run check` 依次运行类型检查、核心测试与 lint。
 
 不支持直接双击 `index.html` 打开，因为安装、离线和文件访问都需要安全上下文（HTTPS 或 localhost）。
 

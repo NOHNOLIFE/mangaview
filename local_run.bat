@@ -1,5 +1,8 @@
 @echo off
-rem Local dev server for developing MangaView (Vite). Regular users do not need this:
+rem Local offline copy of MangaView: builds the project and serves it at http://127.0.0.1:4173/ (Vite preview).
+rem After the first visit the app is cached by its service worker and keeps working offline, so you can close
+rem this window and still open the installed app. Re-run this file to pick up a new build.
+rem Regular users do not need this:
 rem just open https://nohnolife.github.io/mangaview/ in Chrome or Edge.
 setlocal
 title MangaView local server
@@ -33,10 +36,21 @@ if not exist "node_modules\vite" (
     )
 )
 
+echo Building MangaView ^(a few seconds^)...
+node node_modules\vite\bin\vite.js build
+if errorlevel 1 (
+    echo.
+    echo Build failed. Fix the errors above and run this file again.
+    pause
+    exit /b 1
+)
+
+echo.
 echo MangaView: http://127.0.0.1:4173/
-echo Keep this window open while working. Close it or press Ctrl+C to stop.
-echo Edits to files under src\ show up in the browser right away.
-node node_modules\vite\bin\vite.js
+echo After the first visit the app is cached for offline use ^(install it from the browser's address bar if you like^).
+echo You may close this window once the page has loaded: the installed app keeps working offline.
+echo Run this file again after the code changes; the app then offers to refresh to the new version.
+node node_modules\vite\bin\vite.js preview
 if errorlevel 1 (
     echo.
     echo The server stopped. If port 4173 is already in use, close the other MangaView window first.

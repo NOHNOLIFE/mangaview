@@ -23,8 +23,10 @@ export default defineConfig(({ mode }) => {
     publicDir: 'public',
     plugins: [mvPlugin(version)],
     define: { __MV_VERSION__: JSON.stringify(version) },
-    server: { host: '127.0.0.1', port: 4173, strictPort: true, open: !process.env.MV_NO_BROWSER },
-    preview: { host: '127.0.0.1', port: 4174, strictPort: true },
+    // 开发服务器（4175）与本地版（vite preview，4173）分开：开发服务器会注销同源的 Service Worker 并清缓存，同源就会毁掉本地版的离线缓存；
+    // 4173 是 local_run.bat 一贯使用的地址，已装好的本地版 PWA 与它的数据都在这个源下，不要改。
+    server: { host: '127.0.0.1', port: 4175, strictPort: true, open: !process.env.MV_NO_BROWSER },
+    preview: { host: '127.0.0.1', port: 4173, strictPort: true, open: !process.env.MV_NO_BROWSER },
     worker: { format: 'es' },
     build: {
       outDir: 'build',
