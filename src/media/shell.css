@@ -545,6 +545,10 @@ body.mv-fullvideo #controlbar {
   flex-direction: row;
   padding: 0.5rem 0.75rem;
 }
+.media.audio > .mv-load .mv-spin-lines {
+  align-items: flex-start;
+  text-align: start;
+}
 .media.mv-loading .mv-big {
   visibility: hidden;
   transition: visibility 0s 0.3s;

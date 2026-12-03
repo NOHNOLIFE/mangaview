@@ -1,6 +1,6 @@
 {
   "name": "mangaview",
-  "version": "2.2.34",
+  "version": "2.2.35",
   "private": true,
   "type": "module",
   "description": "HiBako (mangaview): a local-first PWA reader for images, video and audio.",

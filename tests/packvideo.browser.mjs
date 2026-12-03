@@ -119,6 +119,11 @@ await browserTest({ name: 'packvideo', media: true, autoplay: true }, async ({ j
   await shot('packvideo-unpacking');
   const pct = Number(text.match(/\d+/)[0]);
   assert.ok(pct >= 1 && pct < 100, 'A percentage of the entry: ' + text);
+  assert.equal(
+    await js(`node('04 slow.webm').querySelector('.mv-load .mv-spin-sub:not([hidden])')?.textContent`),
+    '04 slow.webm',
+    'The file name under the unpacking progress',
+  );
   assert.ok(await js(`node('04 slow.webm').classList.contains('mv-loading')`));
   await wait(
     () => js(`center('04 slow.webm')&&el('04 slow.webm')?.duration>0`),

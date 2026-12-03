@@ -20,7 +20,7 @@ import { extend } from '../core/lang.ts';
 import { shownName } from '../core/model.ts';
 import { EDGE_PAD } from '../core/timeline.ts';
 import { midName } from '../ui/names.ts';
-import { setSpinText, spinner } from '../ui/spinner.ts';
+import { setSpinSub, setSpinText, spinner } from '../ui/spinner.ts';
 import { limits } from '../reader/limits.ts';
 import { POS_EVERY } from './position.ts';
 
@@ -127,8 +127,10 @@ export function install(ctx: Ctx, S: MediaState): void {
         if (performance.now() - at >= MEDIA_WAIT.stall) return fail(p, 'timeout');
         const s = spins.get(p),
           n = pack.unpacked();
-        if (s && n > 0 && pack.size > 0)
+        if (s && n > 0 && pack.size > 0) {
           setSpinText(s, ctx.fmt('mvUnpacking', { n: Math.min(99, Math.floor((n / pack.size) * 100)) }));
+          setSpinSub(s, shownName(p.page)); // 解压时下面写文件名：让人知道是哪个文件慢
+        }
       }
       p.timer = setTimeout(tick, WATCH);
     };

@@ -4,6 +4,8 @@
   inset: 0;
   margin: auto;
   width: max-content;
+  max-width: calc(100% - 1rem);
+  box-sizing: border-box;
   height: max-content;
   display: flex;
   flex-direction: column;
@@ -26,7 +28,27 @@
   border-top-color: var(--accent);
   animation: mv-spin-turn 0.8s linear infinite;
 }
-.mv-spin-text[hidden] {
+.mv-spin-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+  max-width: 24rem;
+  text-align: center;
+}
+.mv-spin-sub {
+  font-size: 0.75rem;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.mv-spin-text[hidden],
+.mv-spin-sub[hidden] {
   display: none;
 }
 @keyframes mv-spin-in {
