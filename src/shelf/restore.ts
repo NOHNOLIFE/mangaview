@@ -1,5 +1,5 @@
 // 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）。只接回已有记录，不新增书；配对规则见 pairing.ts，怎么恢复的决定见 restoreplan.ts，确认对话框见 restoredialog.ts。
-// 虚拟书没有文件夹可恢复（restoreOne 只说明原因）。
+// 虚拟书没有文件夹可恢复（restoreOne 只说明原因）。压缩包源按包指纹在所选文件夹里找回（pairing.ts packsBack），批量与单本恢复都一并接回所有失效的压缩包源。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type { ShelfState } from './state.ts';
@@ -12,7 +12,7 @@ import { books } from '../core/books.ts';
 import { expired, looseLost } from '../core/status.ts';
 import { $ as byId, safe, say, sayKey } from '../ui/dom.ts';
 import type { RestoreSlot } from './pairing.ts';
-import { candidates, prepare, slotsOf, allSlots, pairs, apply, installSizes } from './pairing.ts';
+import { candidates, prepare, slotsOf, allSlots, pairs, apply, installSizes, packsBack, lostPacks } from './pairing.ts';
 import { planRestore } from './restoreplan.ts';
 import { relink, relinkAll, rebuild } from './relink.ts';
 import { relocate, pick } from './pick.ts';
@@ -92,12 +92,13 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (left) parts.push(fmt('unmatchedN', { n: left }));
     say(parts.join(' · ') || t('noMatch'));
   }
-  const stillExpired = (slots: readonly RestoreSlot[]): number =>
+  const stillExpired = (slots: readonly Pick<RestoreSlot, 'book'>[]): number =>
     [...new Set(slots.map((x) => x.book))].filter((b) => books.has(b.id) && expired(b)).length;
   async function restoreBatch() {
     const dir = await pickRoot();
     if (!dir) return;
-    const slots = allSlots();
+    const slots = allSlots(),
+      packs = lostPacks(); // 失效的压缩包源（按包指纹找回）：恢复后仍过期的一并计入「仍未找到」
     say(fmt('scanningN', { n: 0 }), 120000);
     const cands = await candidates(dir, (n) => {
       if (n % 25 === 0) say(fmt('scanningN', { n }), 120000);
@@ -105,10 +106,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
     const matched = assign(await pairs(slots, cands)),
       sure = matched.filter((p) => p.level === 2),
       maybe = matched.filter((p) => p.level === 1);
-    const done = (await apply(sure)) + (await looseBack(dir));
+    const done = (await apply(sure)) + (await looseBack(dir)) + (await packsBack(dir)).size;
     draw();
     emit('books');
-    if (!maybe.length) return summary(done, 0, stillExpired(slots));
+    if (!maybe.length) return summary(done, 0, stillExpired([...slots, ...packs]));
     openRestore(ctx, {
       title: t('reviewTitle'),
       hint: t('reviewHint'),
@@ -118,7 +119,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
       async onGo(chosen) {
         const more = await apply(chosen);
         draw();
-        summary(done + more, 0, stillExpired(slots));
+        summary(done + more, 0, stillExpired([...slots, ...packs]));
       },
     });
     summary(done, new Set(maybe.map((p) => p.book)).size, 0);
@@ -140,6 +141,15 @@ export function install(ctx: Ctx, S: ShelfState): void {
       if (n + more) summary(n + more, 0, 0);
       else sayKey('noMatch');
       return;
+    }
+    // 压缩包源：按包指纹找回（连同其他书失效的压缩包源）；这本书因此不再缺源就不必再按文件夹匹配。
+    const packed = await packsBack(dir);
+    if (packed.has(b) && !b.sources.some((s: Source) => down(b, s))) {
+      await apply(assign(await pairs(allSlots(), await candidates(dir))).filter((p) => p.level === 2));
+      await looseBack(dir);
+      draw();
+      emit('books');
+      return summary(1, 0, 0);
     }
     const cands = await candidates(dir);
     let mine = slotsOf(b);
@@ -243,8 +253,13 @@ export function install(ctx: Ctx, S: ShelfState): void {
     const b = curBook();
     if (!b) return;
     const page = unavailable();
+    const src = page ? sourceOf(b, page) : undefined;
     const h: (DirRef | FileRef) | undefined =
-      (page && sourceOf(b, page)?.dir) || b.sources.find((s: Source) => s.dir)?.dir || page?.handle;
+      src?.dir ||
+      src?.file?.[0] ||
+      b.sources.find((s: Source) => s.dir)?.dir ||
+      b.sources.find((s: Source) => s.file?.length)?.file?.[0] ||
+      page?.handle;
     if (!h || isStuck(h)) return ctx.actions.locate();
     let ok = false; // 卡住的句柄授权也没用，直接重新指定文件夹 // 合并作品没有任何句柄时按卷匹配，不默认绑到第一卷
     for (const x of [...((b as { roots?: DirRef[] }).roots || []).filter((r: DirRef) => !isStuck(r)), h])

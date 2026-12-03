@@ -82,6 +82,8 @@ export interface Source {
   file?: FileRef[];
   /** @sync 压缩包源：用户勾选「记住密码」后保存的密码（明文，随备份导出）；不记住的密码只在内存里。 */
   pass?: string;
+  /** @derived 压缩包源：包里有加密条目（导入时由索引得出，不问密码；需要密码的书显示锁，打开时才问）。 */
+  enc?: true;
   /** @device 仅本次会话：刷新时找不到这个文件夹；normalize 与备份导出时清掉。 */
   missing?: true;
 }

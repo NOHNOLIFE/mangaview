@@ -1,8 +1,10 @@
 // 导入：把扫描到的文件夹建成书或并入引用它的书（add），添加为单个作品（addMerged），导入结果的提示。
+// 压缩包（zip / cbz 与分卷）：选入 / 拖入的包与文件夹里的包经 core/scan.ts 的 packs 选项（'pack' 数据源的 scanEntries）成组，包里每个直接含内容的目录是一组，
+// 与文件夹同样建书、问「多个作品 / 单个作品」；读不了的（缺卷、损坏、不支持）计数后在导入结果里提示（packIssues）。导入了压缩包而数据文件夹还没选时问一次（ctx.dataDir.ensure）。
 // 选择入口见 pick.ts、添加对话框见 add.ts、拖放见 drop.ts；把源接到文件夹上的做法见 relink.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FolderBook, FolderPage, Place, Source } from '../types/model.ts';
-import type { ScanGroup, SkippedCounter } from '../types/provider.ts';
+import type { PackIssue, ScanGroup, SkippedCounter } from '../types/provider.ts';
 import type { AddItem } from './addlist.ts';
 import { natural, clipEnd } from '../core/model.ts';
 import { mergeKeys, isLoose } from '../core/sources.ts';
@@ -15,7 +17,7 @@ import { newBook, folderSource } from '../core/normalize.ts';
 import { $, shelf, say, sayKey } from '../ui/dom.ts';
 import { current, select } from '../reader/session.ts';
 import { toolsState } from '../reader/shell.ts';
-import { sourceMatches, relink, linkBatch, findMerged, rebuild } from './relink.ts';
+import { sourceMatches, relink, linkBatch, findMerged, rebuild, isPackGroup } from './relink.ts';
 import { autoMatch } from './pairing.ts';
 import { split } from './addlist.ts';
 import { topRank } from './order.ts';
@@ -37,6 +39,18 @@ extend({
     '지원하지 않는 형식의 미디어 파일 {n}개는 가져오지 않았습니다 ({exts})',
   ],
   scanning: ['Indexing local files…', '正在索引本地文件…', 'ファイルを確認中…', '로컬 파일 목록을 읽는 중…'],
+  packImportFailed: [
+    "{n} archives couldn't be imported",
+    '有 {n} 个压缩包未能导入',
+    '{n} 個の圧縮ファイルを読み込めませんでした',
+    '압축 파일 {n}개를 가져오지 못했습니다',
+  ],
+  packImportMissing: [
+    'Missing volumes: {names}',
+    '缺少分卷：{names}',
+    '見つからない分割ファイル：{names}',
+    '빠진 분할 파일: {names}',
+  ],
 });
 export type ImportHow = 'many' | 'one' | 'loose';
 interface SourceHit {
@@ -70,7 +84,8 @@ async function refsTo(group: ScanGroup): Promise<Array<{ book: Book; source: Sou
 // single 是其中要并入的那本单文件夹书（一个文件夹只接回一本单文件夹书；引用它的书优先）。
 async function matchGroup(group: ScanGroup): Promise<{ hits: SourceHit[]; single: Book | undefined }> {
   const refs = await refsTo(group),
-    auto = (await autoMatch(group)) as Array<{ book: Book; source: Source; merged: boolean }>,
+    // 压缩包只认同一个包（包指纹或句柄），不按名称与封面接到过期的文件夹书上
+    auto = (isPackGroup(group) ? [] : await autoMatch(group)) as Array<{ book: Book; source: Source; merged: boolean }>,
     hits: SourceHit[] = [
       ...refs.map((r) => ({ book: r.book, source: r.source, merged: !!r.source.key })),
       ...auto.map((p) => ({ book: p.book, source: p.source, merged: p.merged })),
@@ -92,7 +107,7 @@ async function addGroup(
     await persist(book);
     return book;
   }
-  if (group.dir) {
+  if (group.dir || isPackGroup(group)) {
     // 引用它的书，以及过期书或合并作品中缺失的卷（同名同封面的接回）：一个文件夹只接回一本单文件夹书，但可同时接回多本合并作品中的卷。
     const { hits, single } = await matchGroup(group);
     book = single;
@@ -130,6 +145,24 @@ const shelfOpen = (): boolean => !!(shelf as HTMLDialogElement | null)?.open;
 // 书架页正显示「书库」时导入到书库，其他情况导入到书架。书架页开着时不切换正在读的书，只提示导入结果。
 export const importPlace = (): Place => (shelfOpen() && ctx.shelfView() === 'library' ? 'library' : 'shelf');
 // odd：导入时跳过的、浏览器播不了的媒体文件（sources.ts skipped），在导入结果里说明数量和扩展名；刷新不提示。
+// 导入时读不了的压缩包（缺卷、损坏、不支持）：个数，缺卷的列出缺的卷名。
+const packText = (issues: readonly PackIssue[] | null | undefined): string => {
+  if (!issues?.length) return '';
+  const missing = issues.flatMap((x) => x.missing ?? []);
+  return [
+    fmt('packImportFailed', { n: issues.length }),
+    missing.length ? fmt('packImportMissing', { names: missing.join(', ') }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+};
+// 导入了压缩包：数据文件夹还没选（'none'）时在这次操作里问一次（解压缓存要用）；取消也照常导入，导入不等它。
+function packDataDir(): void {
+  void ctx.host.data
+    .state()
+    .then((s) => (s === 'none' ? ctx.dataDir.ensure() : true))
+    .catch(() => false);
+}
 const oddText = (odd: SkippedCounter | null | undefined): string =>
   odd?.n
     ? fmt('unsupportedN', {
@@ -140,8 +173,8 @@ const oddText = (odd: SkippedCounter | null | undefined): string =>
           .join(' '),
       })
     : '';
-function imported(list: Book[], place: Place, odd?: SkippedCounter | null): void {
-  const bad = oddText(odd);
+function imported(list: Book[], place: Place, odd?: SkippedCounter | null, issues?: readonly PackIssue[] | null): void {
+  const bad = [oddText(odd), packText(issues)].filter(Boolean).join(' · ');
   if (!list.length) {
     say([t('noImages'), bad].filter(Boolean).join(' · '), bad ? 8000 : undefined);
     return;
@@ -161,19 +194,25 @@ export async function add(
   groups: Iterable<ScanGroup> | AsyncIterable<ScanGroup>,
   place: Place = importPlace(),
   odd: SkippedCounter | null = null,
+  issues: readonly PackIssue[] | null = null,
 ): Promise<Book[]> {
   const list: Book[] = [],
     quiet = shelfOpen() && !!current,
     later = linkBatch() as LinkBatch;
+  let packs = false;
   sayKey('scanning', undefined);
   for await (const group of groups) {
+    if (!packs && isPackGroup(group)) {
+      packs = true;
+      packDataDir();
+    }
     const book = await addGroup(group, place, later);
     if (!book) continue;
     if (!list.includes(book)) list.push(book);
-    if (list.length === 1 && !quiet && current !== book) select(book, undefined);
+    if (list.length === 1 && !quiet && current !== book) select(book, { quiet: true });
   }
   await later.flush();
-  imported(list, place, odd);
+  imported(list, place, odd, issues);
   return list;
 }
 async function* joined(
@@ -189,7 +228,8 @@ export async function importAs(
   place: Place = importPlace(),
   odd: SkippedCounter = skipped(),
 ): Promise<Book[] | void> {
-  const { handles, files, dirs } = split(items);
+  const { handles, files, dirs } = split(items),
+    packs = { issues: [] as PackIssue[] };
   if (how === 'loose') {
     sayKey('scanning', undefined);
     const groups = [
@@ -198,8 +238,13 @@ export async function importAs(
     ];
     return add(groups, place, odd);
   }
-  const groups = joined(handles.length && handleGroups(handles, odd), files.length && fileGroups(files, odd));
-  return how === 'one' ? addMerged(dirs.length ? dirs : null, groups, place, odd) : add(groups, place, odd);
+  const groups = joined(
+    handles.length && handleGroups(handles, odd, undefined, packs),
+    files.length && fileGroups(files, odd),
+  );
+  return how === 'one'
+    ? addMerged(dirs.length ? dirs : null, groups, place, odd, packs.issues)
+    : add(groups, place, odd, packs.issues);
 }
 // 添加为单个作品：所选的一个或多个文件夹（含其下所有带图片的子文件夹）合成一本书，每个文件夹是一个源。
 // 同一组所选文件夹（或同一组源）再次导入时更新已有的那本；只有一个带图片的文件夹时按普通导入处理。散图仍单独导入。
@@ -210,16 +255,22 @@ export async function addMerged(
   groups: Iterable<ScanGroup> | AsyncIterable<ScanGroup>,
   place: Place = importPlace(),
   odd: SkippedCounter | null = null,
+  issues: readonly PackIssue[] | null = null,
 ): Promise<void> {
   const folders: ScanGroup[] = [],
     loose: ScanGroup[] = [];
+  let packs = false;
   sayKey('scanning', undefined);
   for await (const g of groups) {
+    if (!packs && isPackGroup(g)) {
+      packs = true;
+      packDataDir();
+    }
     (g.path ? folders : loose).push(g);
     if (folders.length % 50 === 0 && folders.length) say(fmt('scanningN', { n: folders.length }), 120000);
   }
   if (folders.length < 2) {
-    const list = await add(folders.concat(loose), place, odd),
+    const list = await add(folders.concat(loose), place, odd, issues),
       root = folders[0]?.path?.split('/')[0],
       book = folders.length ? list[0] : null;
     if (book && root && root !== folders[0].title && !book.name) {
@@ -235,7 +286,8 @@ export async function addMerged(
   // 先按普通导入的规则更新引用这些文件夹的书、接回缺失的卷（单文件夹书与合并作品可以共用一个源）；每本书只排序保存一次。
   const links = linkBatch() as LinkBatch;
   for (const { group } of order)
-    if (group.dir) for (const h of (await matchGroup(group)).hits) links.add(h.book, group, h.source);
+    if (group.dir || isPackGroup(group))
+      for (const h of (await matchGroup(group)).hits) links.add(h.book, group, h.source);
   await links.flush();
   let book = (await findMerged(roots, folders)) as FolderBook | null;
   if (book) {
@@ -273,13 +325,13 @@ export async function addMerged(
     const b = await addGroup(g, place);
     if (b) list.push(b);
   }
-  if (!(shelfOpen() && current) && current !== book) select(book, undefined);
+  if (!(shelfOpen() && current) && current !== book) select(book, { quiet: true });
   imported(list, place);
   say(
-    [fmt('mergedDone', { name: clipEnd(title(book)), n: book.sources.length }), oddText(odd)]
+    [fmt('mergedDone', { name: clipEnd(title(book)), n: book.sources.length }), oddText(odd), packText(issues)]
       .filter(Boolean)
       .join(' · '),
-    odd?.n ? 8000 : undefined,
+    odd?.n || issues?.length ? 8000 : undefined,
   );
 }
 export function install(c: Ctx): void {

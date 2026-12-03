@@ -2,7 +2,16 @@
 // 数据结构版本 schemaVersion（2.3.0 起，冻结字段表见开发文档）：记录与备份各带一个，缺省按 1；转换链在 upgrade，现在只有 1 版所以是空链。
 // 高于本程序支持的版本：备份拒绝导入（core/backup.ts）；存储里读到的记录原样保留、不降级（normalize 不改它的 schemaVersion，保存时 books.ts 也不会往下写）。
 // 虚拟书（virtual）读入时只留可用的引用页、顺序固定为手动（normalizeVirtual）。
-import type { Book, BookBase, DirRef, SchemaVersion, Source, VirtualBook } from '../types/model.ts';
+import type {
+  Book,
+  BookBase,
+  DirRef,
+  FileRef,
+  SchemaVersion,
+  Source,
+  SourceLocator,
+  VirtualBook,
+} from '../types/model.ts';
 import { orderOf, sortedPages } from './model.ts';
 import { dirOf } from './sources.ts';
 import { MANUAL, fullOf } from './virtual.ts';
@@ -50,12 +59,38 @@ export function newBook(fields: Partial<Book> = {}): Book {
   } as Book; // 文件夹书的 title、虚拟书的 virtual 等由调用方经 fields 给出
 }
 // 导入的一组文件（sources.ts 的 scan / handleGroups 等产出的 group）对应的源：key 为卷的 key（单文件夹的书用 ''）。
-export const folderSource = (group: { title?: string | null; path?: string; dir?: DirRef }, key = ''): Source => ({
+// 压缩包里的组没有 dir：源只写 locator（包内目录前缀 + 包指纹）与 file（包文件句柄，按卷序），有加密条目的记 enc。
+export interface SourceGroup {
+  title?: string | null;
+  path?: string;
+  dir?: DirRef;
+  locator?: SourceLocator;
+  file?: FileRef[];
+  encrypted?: true;
+}
+export const folderSource = (group: SourceGroup, key = ''): Source => ({
   key,
   title: group.title ?? null,
   ...(group.path && { path: group.path }),
   ...(group.dir && { dir: group.dir }),
+  ...(group.locator && { locator: { ...group.locator } }),
+  ...(group.file?.length && { file: [...group.file] }),
+  ...(group.encrypted && { enc: true as const }),
 });
+// 源上压缩包的字段（类型不对的去掉）：locator 要有 provider 与 uri（fingerprint 可省）；file 是包文件句柄的数组（每项有 kind 'file' 与 name）；
+// enc 只能是 true；pass 是非空字符串。
+const isFileRef = (x: unknown): boolean => isRec(x) && x.kind === 'file' && isStr(x.name);
+function sourceFields(s: Record<string, unknown>): void {
+  const l = s.locator;
+  if (
+    l != null &&
+    !(isRec(l) && isStr(l.provider) && typeof l.uri === 'string' && (l.fingerprint == null || isStr(l.fingerprint)))
+  )
+    delete s.locator;
+  if (s.file != null && !(Array.isArray(s.file) && s.file.length && s.file.every(isFileRef))) delete s.file;
+  if (s.enc !== true) delete s.enc;
+  if (!isStr(s.pass)) delete s.pass;
+}
 // 读入存储中的记录时（启动、别的窗口新增的书、备份导入）：数组字段不是数组就置空，坏的源跳过，place 取不到认识的值就放书架；
 // 找不到的标记只在本次会话有效，载入时清掉并把暂存的页放回原位，由启动时的检查重新判断。
 // 虚拟书（virtual.ts）：没有源、页表只有手动顺序；页不是对象或引用（ref）不全的跳过，时间范围（a、b）不合理的去掉；暂存的页（失效的引用）按完整页序（order）放回。
@@ -98,7 +133,10 @@ export function normalize(raw: object): Book {
   const sources = arr(b.sources).filter((s): s is Record<string, unknown> => isRec(s) && typeof s.key === 'string');
   b.sources = sources;
   if (b.roots != null && !Array.isArray(b.roots)) delete b.roots;
-  for (const s of sources) delete s.missing;
+  for (const s of sources) {
+    delete s.missing;
+    sourceFields(s);
+  }
   if (b.virtual) return normalizeVirtual(b);
   const book: BookBase = trusted(b);
   if (book.parked?.length) {

@@ -24,7 +24,12 @@ type PendingTarget = Book | ((files: File[]) => void);
 let files: FileHost;
 
 extend({
-  imageTypes: ['Images, videos and audio', '图片、视频和音频', '画像・動画・音声', '이미지, 동영상, 오디오'],
+  imageTypes: [
+    'Images, videos, audio and archives',
+    '图片、视频、音频和压缩包',
+    '画像・動画・音声・圧縮ファイル',
+    '이미지, 동영상, 오디오, 압축 파일',
+  ],
 });
 // 回退的 <input>：pendingInput 为要重新指定文件夹的书，或接收所选 File 的函数（添加对话框）。
 let pendingInput: PendingTarget | null = null;

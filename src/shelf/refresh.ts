@@ -1,9 +1,11 @@
 // 刷新：按源（文件夹）列目录更新书（sync）；全部刷新（refreshAll：启动时的自动检查与手动刷新）；切回窗口时检查当前书。
+// 压缩包源（没有 dir，有 locator 与 file）经 'pack' 数据源的 listSource 列出它在包里的目录，同一个包里的同一个目录只列一次；
+// 包找不到按源找不到处理（过期规则不变）；包变了（包指纹不同）由 packChanged 更新记录里的包指纹（app.ts 接到 createPackProvider 的 changed）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, ReadingAnchor, Source } from '../types/model.ts';
 import type { DirListing } from '../types/provider.ts';
 import { queryAccess, requestAccess } from '../core/handles.ts';
-import { listDir } from '../core/scan.ts';
+import { listDir, packScanner } from '../core/scan.ts';
 import { applyNames } from '../core/rebind.ts';
 import { settle, down } from '../core/sources.ts';
 import { fmt } from '../core/locale.ts';
@@ -20,10 +22,16 @@ import { extend } from '../core/lang.ts';
 const curBook = () => current as Book | null;
 
 interface SyncUnit {
-  dir: DirRef;
+  /** 文件夹的源；压缩包的源为 null（按 pack 列）。 */
+  dir: DirRef | null;
+  /** 压缩包的源：列它用的那一个源（同一个包里的同一个目录合成一个单位）。 */
+  pack?: Source;
   refs: Array<{ book: Book; source: Source }>;
   result?: DirListing;
 }
+const isPackSource = (s: Source): boolean => s.locator?.provider === 'pack' && !!s.file?.length;
+// 同一个包里的同一个目录：包指纹 + 包内目录前缀。
+const packKey = (s: Source): string => (s.locator?.fingerprint ?? '') + '\n' + (s.locator?.uri ?? '');
 interface SyncResult {
   updated: number;
   gone: number;
@@ -64,9 +72,19 @@ let ctx: Ctx;
 async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
   await probeAll(list);
   const byTitle = new Map<string | null, SyncUnit[]>(),
+    byPack = new Map<string, SyncUnit>(),
     units: SyncUnit[] = [];
   for (const b of list)
     for (const s of b.sources) {
+      if (isPackSource(s)) {
+        let u = byPack.get(packKey(s));
+        if (!u) {
+          byPack.set(packKey(s), (u = { dir: null, pack: s, refs: [] }));
+          units.push(u);
+        }
+        u.refs.push({ book: b, source: s });
+        continue;
+      }
       if (!s.dir) continue;
       const group = byTitle.get(s.title) ?? [];
       byTitle.set(s.title, group);
@@ -84,7 +102,12 @@ async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
   const cur = curBook();
   if (ask && cur && 'roots' in cur && cur.roots && list.includes(cur))
     for (const r of cur.roots) if ((await queryAccess(r)) === 'prompt') await requestAccess(r);
-  for (const u of units) u.result = await listDir(u.dir, ask && u.refs.some((r) => r.book === cur));
+  const packs = packScanner();
+  for (const u of units) {
+    const asking = ask && u.refs.some((r) => r.book === cur);
+    if (u.dir) u.result = await listDir(u.dir, asking);
+    else if (u.pack) u.result = packs ? await packs.listSource(u.pack, asking) : 'gone';
+  }
   const per = new Map<Book, Array<[Source, DirListing]>>();
   for (const u of units)
     for (const r of u.refs) {
@@ -137,6 +160,21 @@ async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
   }
   ctx.pbf.check(list); // 配对的 PotPlayer 书签随文件夹检查一起看大小和修改时间，有变化才读（pbf.ts）
   return out;
+}
+// 包变了（'pack' 数据源打开时发现实际的包指纹与源上记的不同）：引用同一个包（记的是同一个旧指纹）的源一并改成新指纹并保存；
+// 页表由之后的刷新按新内容更新（listSource 已在用新的索引）。
+export function packChanged(src: Source, fingerprint: string): void {
+  const old = src.locator?.fingerprint;
+  for (const b of books.values()) {
+    let hit = false;
+    for (const s of b.sources)
+      if (s === src || (old && s.locator?.provider === 'pack' && s.locator.fingerprint === old)) {
+        if (s.locator) s.locator.fingerprint = fingerprint;
+        hit = true;
+      }
+    if (hit) void persist(b).catch((e: unknown) => console.warn(e));
+  }
+  if (src.locator) src.locator.fingerprint = fingerprint; // 不在书目里的源（临时书）也改
 }
 let refreshing: Promise<void> | null = null;
 function busy(on: boolean): void {
@@ -203,7 +241,7 @@ export function install(c: Ctx): void {
     'focus',
     safe(async () => {
       const book = curBook();
-      if (!book?.sources.some((s) => s.dir) || refreshing || Date.now() - focusCheck < 1500) return;
+      if (!book?.sources.some((s) => s.dir || isPackSource(s)) || refreshing || Date.now() - focusCheck < 1500) return;
       focusCheck = Date.now();
       const r = await sync([book], false);
       if (r.gone) {

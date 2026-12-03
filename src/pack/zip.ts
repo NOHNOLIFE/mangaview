@@ -2,7 +2,8 @@
 // - ZIP64（扩展字段 0x0001、EOCD64 与其定位记录）；自解压等带前缀数据的单卷包按中央目录的实际位置校正偏移。
 // - 分卷：parts 按卷序传入。文件尾记录的「本卷号」> 0 为 ZIP 跨卷包（.z01… + .zip），偏移按各卷起点换算；否则为按字节切的分卷（.zip.001…），直接拼接。
 //   都用 new Blob(parts) 拼成一个逻辑文件（不复制）。卷数不对时抛 NotFoundError（missingVolumes）。
-// - 文件名编码：有 UTF-8 标志或 Info-ZIP Unicode 路径字段（0x7075）的按 UTF-8；其余整包统一试 UTF-8（fatal）→ GBK → Shift_JIS。
+// - 文件名编码：有 UTF-8 标志或 Info-ZIP Unicode 路径字段（0x7075）的按 UTF-8；其余整包统一一种：UTF-8 严格解码全部成功即用，
+//   否则 GBK 与 Shift_JIS 都试，按字节的合理性打分选（nameScore：常用汉字、假名加分，GBK 扩展区的生僻字、半角片假名等扣分）。
 // - 过滤 __MACOSX/、Thumbs.db、.DS_Store、desktop.ini；目录条目不列出；其余文件不论类型全部保留（以后的 txt / pdf 也在索引里）。
 // - 取法（PackAccess）：仅存储且未加密 → direct；WinZip AES 加密的仅存储条目 → seekable；deflate、ZipCrypto、AES + deflate → stream。
 //   不支持的压缩方法（deflate64、bzip2、LZMA…）与强加密照样列出，取它时抛 NotReadableError。
@@ -26,11 +27,48 @@ const bytes = async (blob: Blob, a: number, b: number): Promise<Uint8Array> =>
 
 /** 文件名编码的候选（整包统一一种）。 */
 export const NAME_ENCODINGS = ['utf-8', 'gbk', 'shift_jis'] as const;
-/** 给一批没有 UTF-8 标志的原始文件名选编码：第一个能无错解出全部名字的候选；都不行时取解出最多的那个。 */
+type Legacy = 'gbk' | 'shift_jis';
+// 一个名字按 GBK / Shift_JIS 读时的合理性（只看字节，ASCII 不计分）。GBK：GB2312 一级汉字（最常用的 3755 个）+2，
+// 二级汉字与符号 0，GBK 扩展区（生僻字）−3；Shift_JIS：平假名、片假名 +3，JIS 第一水准汉字 +2，常用符号（「」・ー 等）+1，第二水准 0，
+// 半角片假名 −3（GBK 的汉字字节在 Shift_JIS 里多半落在这里），外字与扩展区 −3；不成字的 −10。
+export function nameScore(raw: Uint8Array, enc: Legacy): number {
+  let score = 0;
+  for (let i = 0; i < raw.length;) {
+    const a = raw[i];
+    if (a < 0x80) {
+      i++;
+      continue;
+    }
+    if (enc === 'shift_jis' && a >= 0xa1 && a <= 0xdf) {
+      score -= 3; // 半角片假名
+      i++;
+      continue;
+    }
+    const b = raw[i + 1];
+    if (b === undefined) return score - 10;
+    i += 2;
+    if (enc === 'gbk') {
+      if (a === 0x80 || a === 0xff || b < 0x40 || b === 0x7f || b === 0xff) score -= 10;
+      else if (b >= 0xa1 && a >= 0xb0 && a <= 0xd7) score += 2;
+      else if (b >= 0xa1 && ((a >= 0xd8 && a <= 0xf7) || (a >= 0xa1 && a <= 0xa9))) score += 0;
+      else score -= 3;
+      continue;
+    }
+    if (!((a >= 0x81 && a <= 0x9f) || (a >= 0xe0 && a <= 0xfc)) || b < 0x40 || b === 0x7f || b > 0xfc) score -= 10;
+    else if ((a === 0x82 && b >= 0x9f && b <= 0xf1) || (a === 0x83 && b <= 0x96)) score += 3;
+    else if ((a === 0x88 && b >= 0x9f) || (a >= 0x89 && a <= 0x97) || (a === 0x98 && b <= 0x72)) score += 2;
+    else if (a === 0x81) score += 1;
+    else if (a === 0x82 || a === 0x83 || (a >= 0x98 && a <= 0x9f) || (a >= 0xe0 && a <= 0xea)) score += 0;
+    else score -= 3;
+  }
+  return score;
+}
+/**
+ * 给一批没有 UTF-8 标志的原始文件名选编码（整包一种）：UTF-8 严格解码全部成功即用；否则 GBK 与 Shift_JIS 里先比能无错解出的个数，
+ * 再比合理性总分（nameScore；日文名常被 GBK 无错解出而成乱码，所以不能只看能否解码），相同时取 Shift_JIS。
+ */
 export function pickEncoding(raws: readonly Uint8Array[]): string {
-  let best: string = NAME_ENCODINGS[0],
-    most = -1;
-  for (const enc of NAME_ENCODINGS) {
+  const decodes = (enc: string): number => {
     const d = new TextDecoder(enc, { fatal: true });
     let ok = 0;
     for (const r of raws)
@@ -40,10 +78,13 @@ export function pickEncoding(raws: readonly Uint8Array[]): string {
       } catch {
         // 这个候选解不了它
       }
-    if (ok === raws.length) return enc;
-    if (ok > most) [best, most] = [enc, ok];
-  }
-  return best;
+    return ok;
+  };
+  if (decodes('utf-8') === raws.length) return 'utf-8';
+  const rate = (enc: Legacy): [number, number] => [decodes(enc), raws.reduce((n, r) => n + nameScore(r, enc), 0)],
+    [gOk, gScore] = rate('gbk'),
+    [sOk, sScore] = rate('shift_jis');
+  return gOk > sOk || (gOk === sOk && gScore > sScore) ? 'gbk' : 'shift_jis';
 }
 
 const JUNK_NAMES = new Set(['thumbs.db', '.ds_store', 'desktop.ini']);

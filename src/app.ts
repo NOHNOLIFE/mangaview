@@ -10,6 +10,8 @@ import {
   createStreamHost,
 } from './platform/web/index.ts';
 import { createPackProvider } from './pack/provider.ts';
+import { isPackName } from './pack/volumes.ts';
+import { usePacks } from './core/scan.ts';
 import { installSources } from './core/provider.ts';
 import { t, fmt, title, lang, initLocale } from './core/locale.ts';
 import { listeners, emit } from './core/events.ts';
@@ -27,7 +29,7 @@ import { current, view, createView, select, readingList, flush } from './reader/
 import { localize, accessState, markProbed } from './reader/shell.ts';
 import { actions } from './reader/actions.ts';
 import { bindBar } from './reader/toolbar.ts';
-import { refreshAll } from './shelf/refresh.ts';
+import { refreshAll, packChanged } from './shelf/refresh.ts';
 import { install as prefsSync } from './core/prefs.ts';
 import { install as bookStore } from './core/books.ts';
 import { install as session } from './reader/session.ts';
@@ -85,7 +87,9 @@ const packs = createPackProvider({
   cache: () => ctx.dataDir.cache(), // 用到时 ctx 已装配
   stream: createStreamHost(),
   password: async (src, fp) => ctx.packPass.candidates(src, fp), // 候选密码：本书与所有书记住的、本次输入过的（shelf/packpass.ts）
+  changed: (src, fp) => packChanged(src, fp), // 包变了：更新记录里的包指纹并保存（shelf/refresh.ts）
 });
+usePacks(packs, isPackName); // 导入时扫描压缩包、刷新时列压缩包源（core/scan.ts）
 const resolver = installSources({ fsa: createFsaProvider(), pack: packs });
 localize();
 installIcons();
