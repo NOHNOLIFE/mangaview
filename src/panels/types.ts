@@ -5,6 +5,7 @@
 import type { Ctx } from '../types/ctx.ts';
 import type { SettingItem } from '../types/runtime.ts';
 import type { SyncPrefKey, SyncPrefs } from '../types/prefs.ts';
+import type { PackCache } from '../types/pack.ts';
 
 /** 设置类偏好里值为布尔的键：可以用 toggle 登记成开关。 */
 export type ToggleKey = { [K in SyncPrefKey]: SyncPrefs[K] extends boolean ? K : never }[SyncPrefKey];
@@ -21,7 +22,20 @@ export interface ToggleOptions {
 /** toggle 用到的 ctx 成员。 */
 export type ToggleCtx = Pick<Ctx, 'prefs' | 'settings' | 'get' | 'put'>;
 
+/** 数据文件夹（panels/datadir.ts 安装）：给要写解压缓存等数据的功能用。 */
+export interface DataDirCtx {
+  /**
+   * 数据文件夹可用（含「暂用浏览器存储」）即真。未选时弹对话框「选择文件夹 / 暂用浏览器存储（C 盘）/ 取消」；
+   * 已选但本次会话还没授权（'prompt'）时请求恢复授权。要在用户手势里调用（选择框与授权请求需要）。
+   */
+  ensure(): Promise<boolean>;
+  /** 解压缓存：数据文件夹当前可用时为它，否则 null（不弹框、不请求授权）。 */
+  cache(): Promise<PackCache | null>;
+}
+
 export interface PanelsCtx {
+  /** 数据文件夹（panels/datadir.ts）。 */
+  dataDir: DataDirCtx;
   /** 设置面板条目：各模块在 install 里 push（toggle 辅助见 panels/settings.ts）；panels/settings.ts、panels/backup.ts、reader/shell.ts 读取。 */
   settings: SettingItem<Ctx>[];
 }
