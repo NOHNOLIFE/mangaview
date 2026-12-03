@@ -39,7 +39,9 @@ try {
     3,
   );
   assert.equal(
-    await js(`import('./src/core/store.ts').then(async({storage})=>(await storage().thumbs.get((await storage().thumbs.getAllKeys())[0])).blob.type)`),
+    await js(
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().thumbs.get((await storage().thumbs.getAllKeys())[0])).blob.type)`,
+    ),
     'image/webp',
   );
   const open = async () => {

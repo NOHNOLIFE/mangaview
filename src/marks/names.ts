@@ -46,7 +46,10 @@ export function numberOf(name: unknown): number {
 }
 // 同一个媒体文件里已有序号的最大值加一。
 export const nextNumber = (marks: readonly (BookmarkNameLike | null | undefined)[], page: PageName): number =>
-  marks.reduce((n, m) => (m?.page === page && isMedia(m) ? Math.max(n, numberOf((m as BookmarkNameLike).name)) : n), 0) + 1;
+  marks.reduce(
+    (n, m) => (m?.page === page && isMedia(m) ? Math.max(n, numberOf((m as BookmarkNameLike).name)) : n),
+    0,
+  ) + 1;
 export const autoName = (word: string, n: number): string => word + n;
 // 媒体书签的默认名称：有 .pbf 原名的为原名，否则按应用内规则编号（不算它自己）。
 export function defaultName(

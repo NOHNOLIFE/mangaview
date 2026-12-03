@@ -218,7 +218,12 @@ export function installFrames(ctx: Ctx): void {
     const opened: MediaResource[] = []; // 数组而非 let：闭包里的赋值 TS 不会收窄；最多一个
     const read = async (): Promise<MediaResource> => {
       if (!opened.length)
-        opened.push(await withTimeout(Promise.resolve().then(() => ctx.resolver.openMedia(book, page)), FRAME_MS));
+        opened.push(
+          await withTimeout(
+            Promise.resolve().then(() => ctx.resolver.openMedia(book, page)),
+            FRAME_MS,
+          ),
+        );
       return opened[0];
     };
     if (pos) {

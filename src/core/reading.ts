@@ -8,7 +8,11 @@ import type { ShelfView } from '../types/prefs.ts';
 const LISTS: readonly ShelfView[] = ['shelf', 'library', 'all'];
 // 页签 view 对应的列表；last：之前选中的书架 / 书库 / 全部页签。
 export const listOf = (view: unknown, last: unknown = 'shelf'): ShelfView =>
-  LISTS.includes(view as ShelfView) ? (view as ShelfView) : LISTS.includes(last as ShelfView) ? (last as ShelfView) : 'shelf';
+  LISTS.includes(view as ShelfView)
+    ? (view as ShelfView)
+    : LISTS.includes(last as ShelfView)
+      ? (last as ShelfView)
+      : 'shelf';
 // 书是否在列表 list 的范围里（与书架页各页签显示的书一致，过期另判）。
 export const inList = (book: { place: Place }, list: ShelfView): boolean => list === 'all' || book.place === list;
 // 上一本 / 下一本（d = -1 / 1），首尾循环；没有当前书时从列表的头 / 尾开始。

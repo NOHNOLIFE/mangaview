@@ -38,7 +38,11 @@ test('src/core/ 下的文件只 import src/core/ 与 src/types/', async () => {
   );
 });
 test('src/ui/ 下的文件只 import src/ui/、src/core/ 与 src/types/', async () => {
-  assert.deepEqual(await outside('ui', within('ui', 'core', 'types')), [], 'ui/ 引用了业务目录：把差异做成参数由调用方传入');
+  assert.deepEqual(
+    await outside('ui', within('ui', 'core', 'types')),
+    [],
+    'ui/ 引用了业务目录：把差异做成参数由调用方传入',
+  );
 });
 test('src/reader/ 不 import src/shelf/', async () => {
   assert.deepEqual(
@@ -49,7 +53,10 @@ test('src/reader/ 不 import src/shelf/', async () => {
 });
 test('src/types/ 下的文件只 import src/types/（ctx.ts 另可 import 各目录的 types.ts）', async () => {
   assert.deepEqual(
-    await outside('types', (spec, target) => within('types')(spec, target) || (target !== null && /^[a-z]+\/types\.ts$/.test(target))),
+    await outside(
+      'types',
+      (spec, target) => within('types')(spec, target) || (target !== null && /^[a-z]+\/types\.ts$/.test(target)),
+    ),
     [],
     'types/ 是类型契约，不依赖任何实现目录；ctx 切片只在 types/ctx.ts 里汇合',
   );

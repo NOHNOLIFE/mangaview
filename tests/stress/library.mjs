@@ -487,7 +487,10 @@ async function deleteCurrent() {
   const f = await mvStress.frames(async () => {
     H.press('Delete');
     await H.until(async () => mvCtx.current && mvCtx.current !== b && !(await storage().books.get(b.id)), 30000);
-    await H.until(async () => !(await storage().thumbs.getAllKeys()).filter((k) => k.startsWith(b.id + ':')).length, 30000);
+    await H.until(
+      async () => !(await storage().thumbs.getAllKeys()).filter((k) => k.startsWith(b.id + ':')).length,
+      30000,
+    );
     await H.frame();
   });
   const after = await mvStress.frames(() => H.sleep(2000));
@@ -603,7 +606,7 @@ await stress('library', async ({ js, cdp, startup, heap, procMem, row }) => {
     }
   }
   const lc = await run(loadCosts);
-  row('启动', "storage().books.getAll()", lc.getAll, 'ms', lc.n + ' 条，3 次取中位数');
+  row('启动', 'storage().books.getAll()', lc.getAll, 'ms', lc.n + ' 条，3 次取中位数');
   row('启动', 'probeAll（全部书的句柄探测）', lc.probe, 'ms', '3 次取中位数');
   row('启动', 'readingList()（切书、书签栏用的阅读列表）', lc.list, 'ms', '3 次取中位数');
   await js('new Promise(r=>setTimeout(r,2000))');

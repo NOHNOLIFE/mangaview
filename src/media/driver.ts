@@ -243,10 +243,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     if (!book) return null;
     const list = candidates(book).filter((i) => !ctx.fold.hidden(i)), // 被折叠的跳过
       p = S.current(),
-      cur =
-        p && p.book === book
-          ? pageList(book).indexOf(p.page)
-          : (S.focusFile()?.i ?? viewOf().position()?.i ?? 0); // 滑动中是正在滑向的那一页
+      cur = p && p.book === book ? pageList(book).indexOf(p.page) : (S.focusFile()?.i ?? viewOf().position()?.i ?? 0); // 滑动中是正在滑向的那一页
     return stepIn(list, cur, d);
   }
   const queueMode = (): boolean => !ctx.transport.running && !!S.track;

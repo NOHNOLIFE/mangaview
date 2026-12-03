@@ -11,10 +11,7 @@ export interface PlaylistFilter {
 }
 export type MarkKind = 'mark' | 'none';
 export type AfterEndResult =
-  | { type: 'replay' }
-  | { type: 'next'; next: number }
-  | { type: 'onward' }
-  | { type: 'stop' };
+  { type: 'replay' } | { type: 'next'; next: number } | { type: 'onward' } | { type: 'stop' };
 export type StepToResult = { type: 'item'; i: number } | { type: 'book' };
 export type ItemRun = [from: number, to: number];
 export type Edge = 'top' | 'bottom';

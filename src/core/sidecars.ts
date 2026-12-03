@@ -23,7 +23,11 @@ type PagePbfValue<K extends 'file' | 'handle'> = K extends 'file' ? string : Fil
 type Named = string | { name: string };
 const nameOf = (x: Named): string => (typeof x === 'string' ? x : x.name);
 // pages：同一目录（或同一批）的页；pbfs：.pbf 的文件名或句柄 / File；put(页, 配上的 .pbf)。
-export function attachPbf<P extends Named>(pages: readonly Page[], pbfs: readonly P[], put: (p: Page, pbf: P) => void): void {
+export function attachPbf<P extends Named>(
+  pages: readonly Page[],
+  pbfs: readonly P[],
+  put: (p: Page, pbf: P) => void,
+): void {
   if (!pbfs.length) return;
   const byName = new Map(pbfs.map((x): [string, P] => [nameOf(x), x])),
     map = pairPbf(pages.map(fileOf), [...byName.keys()]);
@@ -34,7 +38,11 @@ export function attachPbf<P extends Named>(pages: readonly Page[], pbfs: readonl
   }
 }
 // 按某个源的最新目录内容（Map(媒体文件名 → .pbf 文件名)）更新它各页的配对。
-export function pairSource(book: Pick<BookBase, 'pages' | 'parked'>, s: Source, map: ReadonlyMap<string, string>): void {
+export function pairSource(
+  book: Pick<BookBase, 'pages' | 'parked'>,
+  s: Source,
+  map: ReadonlyMap<string, string>,
+): void {
   for (const p of allPages(book)) if (keyOf(p) === s.key) bindPbf(p, 'file', map.get(fileOf(p)) ?? null);
 }
 // 读 .pbf 用的 File（只取元数据，内容由调用方按需读取）；没有配对时为 null。经源文件夹或句柄读取的都限时（timed）。
@@ -57,7 +65,9 @@ export function pairFrom(book: Pick<BookBase, 'pages' | 'parked'>, s: Source, pa
   pairSource(
     book,
     s,
-    new Map(pages.flatMap((p): Array<[string, string]> => (typeof p.pbf?.file === 'string' ? [[fileOf(p), p.pbf.file]] : []))),
+    new Map(
+      pages.flatMap((p): Array<[string, string]> => (typeof p.pbf?.file === 'string' ? [[fileOf(p), p.pbf.file]] : [])),
+    ),
   );
   pairSubsSource(book, s, new Map(pages.map((p): [string, string[]] => [fileOf(p), subEntries(p).map((e) => e.file)])));
 }
@@ -99,7 +109,11 @@ export function liveSubs(p: Page, files: Iterable<File>): void {
 }
 export const subOf = (h: FileRef): PageSub & { handle: FileRef } => ({ file: h.name, handle: h });
 // pages：同一目录（或同一批）的页；subs：字幕的文件名或句柄 / File；put(页, [配上的字幕])。返回没配上的字幕。
-export function attachSubs<P extends Named>(pages: readonly Page[], subs: readonly P[], put: (p: Page, list: P[]) => void): P[] {
+export function attachSubs<P extends Named>(
+  pages: readonly Page[],
+  subs: readonly P[],
+  put: (p: Page, list: P[]) => void,
+): P[] {
   if (!subs.length) return [];
   const byName = new Map(subs.map((x): [string, P] => [nameOf(x), x])),
     map = pairSubs(pages.map(fileOf), [...byName.keys()]),
@@ -116,7 +130,11 @@ export function attachSubs<P extends Named>(pages: readonly Page[], subs: readon
   return [...byName.values()].filter((x) => !used.has(nameOf(x)));
 }
 // 按某个源的最新目录内容（Map(媒体文件名 → [字幕文件名])）更新它各页的字幕。返回是否有变化。
-export function pairSubsSource(book: Pick<BookBase, 'pages' | 'parked'>, s: Source, map: ReadonlyMap<string, string[]>): boolean {
+export function pairSubsSource(
+  book: Pick<BookBase, 'pages' | 'parked'>,
+  s: Source,
+  map: ReadonlyMap<string, string[]>,
+): boolean {
   let changed = false;
   for (const p of allPages(book)) if (keyOf(p) === s.key && setSubs(p, map.get(fileOf(p)) ?? [])) changed = true;
   return changed;

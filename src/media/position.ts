@@ -23,12 +23,7 @@ export function upsertByPage<T extends { page: PageName }>(
   patch: Omit<T, 'page'> | null,
 ): T[] | null {
   const old = list.find((x) => x?.page === page),
-    same = patch
-      ? !!old &&
-        Object.keys(patch).every(
-          (k) => Reflect.get(old, k) === Reflect.get(patch, k),
-        )
-      : !old;
+    same = patch ? !!old && Object.keys(patch).every((k) => Reflect.get(old, k) === Reflect.get(patch, k)) : !old;
   if (same && list.every((x) => names.has(x?.page))) return null;
   const next = list.filter((x) => x?.page !== page && names.has(x?.page));
   if (patch) next.push({ page, ...patch } as T);

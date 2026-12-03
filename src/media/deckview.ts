@@ -129,7 +129,11 @@ const SORT_BOOKS: readonly (readonly [QueueBookArrange, string])[] = [
   ];
 // 循环范围（三态）的图标与文案 key：媒体功能面板（mediapanel.ts）共用。
 export const SCOPE_ICON: Record<PlayScope, string> = { file: 'loop-file', list: 'loop-book', books: 'loop-books' };
-export const SCOPE_LABEL: Record<PlayScope, string> = { file: 'cbLoopFile', list: 'deckLoopList', books: 'cbLoopBooks' };
+export const SCOPE_LABEL: Record<PlayScope, string> = {
+  file: 'cbLoopFile',
+  list: 'deckLoopList',
+  books: 'cbLoopBooks',
+};
 const PIN_ICON: Record<DeckPin, string> = { bar: 'pin-bar', all: 'pin-all', none: 'pin-none' },
   PIN_LABEL: Record<DeckPin, string> = { bar: 'deckPinBar', all: 'deckPinAll', none: 'deckPinNone' };
 // 播放速率：显示当前倍数的按钮与小面板，与总控栏的滚动速率按钮是同一个组件（controlbar-dial.ts dial）；本面板与媒体功能面板（mediapanel.ts）共用。

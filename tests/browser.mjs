@@ -274,7 +274,9 @@ try {
   await js(`document.querySelector('[data-view="expired"]').click()`);
   await wait(() => js(`document.querySelectorAll('#books .book.expired').length===1`));
   await js(`[...document.querySelectorAll('#bulkActions button')].at(-1).click()`);
-  await wait(() => js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length===1)`));
+  await wait(() =>
+    js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length===1)`),
+  );
   await js('shelf.close()');
   t.pass(
     'locale, import, virtual strip, floating toolbar geometry, long-image navigation, shelf, offline cold start, shuffle persistence, non-disruptive update, folder refresh',

@@ -154,7 +154,11 @@ export function looseMatch<P extends Page, C extends Page>(pages: readonly P[], 
   return out;
 }
 // 散图图集定位前：给与记录里已知大小的媒体页同名的候选补上大小（只读文件元数据，不读内容），looseMatch 据此要求大小一致。
-export async function mediaSizes(book: Pick<BookBase, 'pages' | 'parked'>, group: { pages?: Page[] } | null | undefined, io?: FsDriver): Promise<void> {
+export async function mediaSizes(
+  book: Pick<BookBase, 'pages' | 'parked'>,
+  group: { pages?: Page[] } | null | undefined,
+  io?: FsDriver,
+): Promise<void> {
   const want = new Set(
     allPages(book)
       .filter((p) => Number.isFinite(p.size) && isMediaName(fileOf(p)))

@@ -515,7 +515,8 @@ try {
   assert.equal(await js('shelfOverview.open'), false);
   await filterBy('');
   await wait(() => js(`document.querySelectorAll('#shelfmarks .bm-item').length===2`));
-  const total = () => js('import("./src/core/store.ts").then(async({storage})=>(await storage().books.getAll()).length)');
+  const total = () =>
+    js('import("./src/core/store.ts").then(async({storage})=>(await storage().books.getAll()).length)');
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
   await js(`document.querySelector('#views [data-view="shelf"][aria-selected="false"]')?.click()`); // 再点已激活的页签会关闭书架

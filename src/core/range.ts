@@ -49,12 +49,7 @@ function bounds(page: Page, d: Seconds | null | undefined): { s: Seconds; e: Sec
   return c ? { s: c.a, e: known(c.b) } : { s: 0, e: known(d) };
 }
 // 在页 page 上从 a 到 b（秒，省略为页范围的起点 / 终点）裁出的范围 {a?, b?}：吸附与不足 SNAP 秒的规则见文件开头；空对象表示整个文件。
-export function cut(
-  page: Page,
-  d: Seconds | null | undefined,
-  a?: Seconds | null,
-  b?: Seconds | null,
-): RangeCut {
+export function cut(page: Page, d: Seconds | null | undefined, a?: Seconds | null, b?: Seconds | null): RangeCut {
   const { s, e } = bounds(page, d);
   let from = a == null ? null : Math.max(a, s),
     to = b == null ? null : e == null ? b : Math.min(b, e);

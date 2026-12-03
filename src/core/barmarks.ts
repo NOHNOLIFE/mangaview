@@ -14,8 +14,7 @@ export interface BarMarkGroup {
   items: readonly BarMarkItem[];
 }
 export type BarMarkNode =
-  | { type: 'sep'; left: number }
-  | { type: 'mark'; left: number; t: Seconds; g: number; k: number };
+  { type: 'sep'; left: number } | { type: 'mark'; left: number; t: Seconds; g: number; k: number };
 export interface BarMarkLayout {
   L: Seconds;
   gaps: number[];

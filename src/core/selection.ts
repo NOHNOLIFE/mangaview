@@ -124,13 +124,7 @@ export function pickRange<T>(order: readonly T[], from: T, to: T): T[] {
 }
 // 点选一项：返回新的 {picked, anchor}（不改传入的集合）。shift 且有上一次点选的（anchor）：并入它到这一项的一段；否则这一项已选就取消、未选就选上。
 // 不在 order 里的项（折叠块、被搜索与类型筛选掉的）点不中，原样返回。
-export function pickAt<T>(
-  order: readonly T[],
-  picked: Set<T>,
-  anchor: T | null,
-  id: T,
-  shift = false,
-): PickState<T> {
+export function pickAt<T>(order: readonly T[], picked: Set<T>, anchor: T | null, id: T, shift = false): PickState<T> {
   if (!order.includes(id)) return { picked, anchor };
   const next = new Set(picked);
   if (shift && anchor != null) for (const x of pickRange(order, anchor, id)) next.add(x);

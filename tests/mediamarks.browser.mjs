@@ -36,7 +36,9 @@ try {
   await js(helpers);
 
   const record = () =>
-    js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Media'))`);
+    js(
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Media'))`,
+    );
   const thumbKeys = () => js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.getAllKeys())`);
   const text = () => js(`document.getElementById('notice').textContent`);
   const said = async (msg) => {
@@ -398,7 +400,9 @@ try {
     window.showDirectoryPicker=async()=>dir;document.querySelector('#bar [data-act="folder"]').click();await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   await wait(() => js(`bookTitle.textContent==='Broken'`), 'Broken imported');
   const broken = () =>
-    js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Broken'))`);
+    js(
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Broken'))`,
+    );
   await js(
     `import('./src/core/store.ts').then(async({storage})=>{const b=(await storage().books.getAll()).find(b=>b.title==='Broken');b.bookmarks=[{id:'bad',page:'02 bad.mp4',t:.5,created:1}];await storage().books.put(b);})`,
   );

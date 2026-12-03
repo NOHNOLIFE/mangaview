@@ -19,12 +19,13 @@ export const keyOf = (page: Page): string => page.src ?? '';
 export const sourceOf = (book: { sources?: Source[] }, page: Page): Source | undefined =>
   book.sources?.find((s) => s.key === keyOf(page));
 export const isMerged = (book: { sources?: Source[] }): boolean => !!book.sources?.some((s) => s.key);
-export const makePage = (key: string, name: string): FolderPage => (key ? { name: key + '/' + name, src: key } : { name });
+export const makePage = (key: string, name: string): FolderPage =>
+  key ? { name: key + '/' + name, src: key } : { name };
 export const isLoose = (book: Book): book is LooseBook => !isVirtual(book) && !book.sources?.length;
 // 页所在的目录，供「文件名」排序按路径比较（model.ts nameOrder）：合并作品为卷的相对路径，散图为页记下的相对目录，单文件夹书为空。
 export const dirOf = (book: { sources?: Source[] }): ((p: Page) => string) => {
   const m = new Map<string, string>((book.sources ?? []).map((s): [string, string] => [s.key, s.path ?? s.key]));
-  return (p) => (p.src != null ? (m.get(p.src) ?? p.src) : ('path' in p ? (p.path ?? '') : ''));
+  return (p) => (p.src != null ? (m.get(p.src) ?? p.src) : 'path' in p ? (p.path ?? '') : '');
 };
 
 // 取页的文件：本次会话持有的 File（live.ts），或经源文件夹 / 页上的句柄读取；虚拟书的页转到原书的原页（引用失效时找不到文件）。

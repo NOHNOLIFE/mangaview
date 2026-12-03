@@ -45,7 +45,16 @@ export function clockOf(s: string | null | undefined): number {
   if (!m) return NaN;
   return (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + (m[4] ? +('0.' + m[4]) : 0);
 }
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', lrm: '', rlm: '' };
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  lrm: '',
+  rlm: '',
+};
 const entities = (s: string): string =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all: string, k: string) => {
     if (k[0] === '#') {
@@ -187,7 +196,13 @@ function parseLrc(text: string): Cue[] {
   return out;
 }
 
-const PARSERS: Record<string, (text: string) => Cue[]> = { srt: parseCues, vtt: parseCues, ass: parseAss, ssa: parseAss, lrc: parseLrc };
+const PARSERS: Record<string, (text: string) => Cue[]> = {
+  srt: parseCues,
+  vtt: parseCues,
+  ass: parseAss,
+  ssa: parseAss,
+  lrc: parseLrc,
+};
 // 按扩展名选解析器；认不出的扩展名按内容判断。返回按开始时间排好序的 cue 列表。
 export function parseSubs(text: string, name = ''): Cue[] {
   if (typeof text !== 'string') return [];

@@ -7,17 +7,7 @@ import type { Lang } from './prefs.ts';
 
 /** 'media' 事件的键（media/ 派发，reader/、marks/ 监听）。 */
 export type MediaEventKey =
-  | 'volume'
-  | 'controls'
-  | 'full'
-  | 'display'
-  | 'track'
-  | 'focus'
-  | 'current'
-  | 'state'
-  | 'time'
-  | 'merge'
-  | 'deck';
+  'volume' | 'controls' | 'full' | 'display' | 'track' | 'focus' | 'current' | 'state' | 'time' | 'merge' | 'deck';
 /** 'queue' 事件的键（播放列表）。 */
 export type QueueEventKey = 'list' | 'scope' | 'types' | 'marked' | 'favorites';
 /** 'transport' 事件的字段（总控栏状态）。 */

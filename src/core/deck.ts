@@ -20,8 +20,7 @@ export interface DeckLastState {
   frame: WindowRect | null;
 }
 export type DeckListRow<T extends { book: unknown }> =
-  | { head: T['book']; item?: undefined; i?: undefined }
-  | { head?: undefined; item: T; i: number };
+  { head: T['book']; item?: undefined; i?: undefined } | { head?: undefined; item: T; i: number };
 export interface PinParts {
   dock: boolean;
   list: boolean;
@@ -169,7 +168,14 @@ export const sideRoom = (width: number, docked: boolean, stageMin = STAGE_MIN): 
 // 反之减去；列表由浮出变为停靠时宽度加上列表宽、反之减去（停靠只在内容区留得出 stageMin 时成立：切换之前看窗口宽，之后看内容区宽）。
 // width：窗口当前的内宽；side：列表的宽；dock：功能栏的高；stageMin：停靠时内容区的最小宽。
 // 返回 {dw, dh}（resizeBy 的参数）。
-export function pinResize({ from, to, width, side = SIDE, dock = 0, stageMin = STAGE_MIN }: PinResizeInput): PinResizeDelta {
+export function pinResize({
+  from,
+  to,
+  width,
+  side = SIDE,
+  dock = 0,
+  stageMin = STAGE_MIN,
+}: PinResizeInput): PinResizeDelta {
   const a = pinParts(from),
     b = pinParts(to),
     before = a.list && docks(width, side, stageMin), // 切换之前列表是否停靠

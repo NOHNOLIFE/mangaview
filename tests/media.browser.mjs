@@ -56,7 +56,9 @@ try {
   );
   assert.match(note, /^2 media files in unsupported formats were not imported \(\.avi \.wma\)$/, note);
   const record = () =>
-    js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Mixed'))`);
+    js(
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Mixed'))`,
+    );
   assert.deepEqual(
     (await record()).pages.map((p) => p.name),
     ['01.svg', '02 clip.webm', '03 tall.webm', '04 song.wav', '05 broken.mp4', '06.svg'],

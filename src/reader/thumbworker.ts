@@ -33,7 +33,8 @@ interface ThumbWorkerFailure {
 type ThumbWorkerResponse = ThumbWorkerSuccess | ThumbWorkerFailure;
 
 // 回复的消息形状在这里约束（worker 全局的 postMessage 收任意值）。
-const reply = (message: ThumbWorkerResponse, transfer: Transferable[] = []): void => self.postMessage(message, transfer);
+const reply = (message: ThumbWorkerResponse, transfer: Transferable[] = []): void =>
+  self.postMessage(message, transfer);
 
 self.onmessage = async ({
   data: { id, file, maxW, maxH = Infinity, crop = null, quality = 0.8, blobOnly },

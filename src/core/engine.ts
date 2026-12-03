@@ -180,7 +180,12 @@ export function pageAfter(plan: readonly PageAction[], i: number): PageStep {
 }
 
 // ---- 跨书循环：阅读列表 list 里 cur 之后第一本 ok 的书；到列表末尾时 loop 为真则从头接着找（可能回到 cur 自己），否则为 null。
-export function nextBook<T>(list: readonly T[], cur: T, loop: boolean, ok: (item: T) => boolean = () => true): T | null {
+export function nextBook<T>(
+  list: readonly T[],
+  cur: T,
+  loop: boolean,
+  ok: (item: T) => boolean = () => true,
+): T | null {
   const n = list.length,
     i = list.indexOf(cur);
   for (let k = 1; k <= n; k++) {

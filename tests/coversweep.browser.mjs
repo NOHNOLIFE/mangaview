@@ -14,7 +14,8 @@ await browserTest({ name: 'coversweep', media: true, lang: 'en-US' }, async ({ j
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});addMany.click();})()`);
   const store = `import('./src/core/store.ts')`;
   await wait(
-    () => js(`${store}.then(async({storage})=>(await storage().books.getAll()).some(b=>b.fp?.thumb&&b.fp.cover?.hash))`),
+    () =>
+      js(`${store}.then(async({storage})=>(await storage().books.getAll()).some(b=>b.fp?.thumb&&b.fp.cover?.hash))`),
     'the template book has its cover',
   );
   // 合成：N 本书各 PAGES 页（按文件名第一页是图片），指纹与封面都已是最新；另有一本排在最后、没有封面的书。

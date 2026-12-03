@@ -35,7 +35,9 @@ try {
     window.folder=()=>navigator.storage.getDirectory().then(r=>r.getDirectoryHandle('Pbf',{create:true}));`;
   await js(helpers);
   const record = () =>
-    js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Pbf'))`);
+    js(
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title==='Pbf'))`,
+    );
   const thumbKeys = () => js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.getAllKeys())`);
   const marks = async () =>
     (await record()).bookmarks.map((b) => [b.page, b.t, b.name ?? null, b.pbfName ?? null, b.from ?? null]);

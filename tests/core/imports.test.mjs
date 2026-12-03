@@ -29,7 +29,9 @@ function exportsOf(path, seen = new Set()) {
   seen.add(path);
   const lines = src[path].split(/\r?\n/);
   lines.forEach((line, i) => {
-    const m = line.match(new RegExp('^export\\s+(?:async\\s+)?(?:function\\*?|class|const|let|var|interface|type)\\s+(' + ID + ')'));
+    const m = line.match(
+      new RegExp('^export\\s+(?:async\\s+)?(?:function\\*?|class|const|let|var|interface|type)\\s+(' + ID + ')'),
+    );
     if (!m) return;
     out.add(m[1]);
     if (!/^export\s+(?:const|let|var)\b/.test(line)) return;

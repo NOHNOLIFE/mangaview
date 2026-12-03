@@ -43,7 +43,9 @@ try {
       `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>b.title===${JSON.stringify(title)}))`,
     );
   const atlas = () =>
-    js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>!b.sources?.length))`);
+    js(
+      `import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).find(b=>!b.sources?.length))`,
+    );
   // 显示总控栏（已显示就不动）、悬停文件行的播放键弹出媒体功能面板，等到它作用于 name：字幕按钮在面板里。
   const openPanel = async (name) => {
     if (await js('controlbar.hidden')) await key('t', 'KeyT', 84);

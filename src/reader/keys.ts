@@ -75,7 +75,12 @@ export function install(c: Ctx): void {
     const target = e.target instanceof Element ? e.target : null;
     if (e.isComposing || target?.closest('input,textarea,[contenteditable="true"]')) return;
     if (e.ctrlKey || e.metaKey) {
-      if (books.size && !byId<HTMLDialogElement>('help').open && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()) {
+      if (
+        books.size &&
+        !byId<HTMLDialogElement>('help').open &&
+        e.key.toLowerCase() === 'c' &&
+        !window.getSelection()?.toString()
+      ) {
         e.preventDefault();
         safe(actions.copy)();
       }

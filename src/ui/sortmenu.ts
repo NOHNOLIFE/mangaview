@@ -29,7 +29,11 @@ export const SORT_ICON: Record<string, string> = {
 };
 // 一个选项：<button class="sort-item" data-sort=种类>[图标][描述（sub 为小字的第二行，可带 id）][check 时末尾的对勾，按下时显示]。
 // label 为文案 key。按下状态由调用方设 aria-pressed。
-export function sortItem(kind: string, label: string, { sub = null, check = false }: SortItemOptions = {}): HTMLButtonElement {
+export function sortItem(
+  kind: string,
+  label: string,
+  { sub = null, check = false }: SortItemOptions = {},
+): HTMLButtonElement {
   const b = make('button', 'sort-item'),
     text = make('span', 'sort-label'),
     name = make('span', '', t(label));

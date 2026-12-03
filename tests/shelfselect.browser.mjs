@@ -462,7 +462,8 @@ await browserTest(
     ]);
     await js('setPop.hidePopover()');
     // 删除已选书籍：确认框写明数量、不删除原文件；取消则不变；确认后只删除这几本的记录并退出多选。
-    const total = () => js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length)`);
+    const total = () =>
+      js(`import('./src/core/store.ts').then(async({storage})=>(await storage().books.getAll()).length)`);
     const n0 = await total();
     const two = (
       await js(`[...document.querySelectorAll('#books .book .pick')].map(n=>n.getAttribute('aria-label')).sort()`)

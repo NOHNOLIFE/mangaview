@@ -16,8 +16,7 @@ export function install(ctx: Ctx, S: MediaState): void {
   // 其余（自动滚动、W / S、自动播放开始的）暂停并取消。
   ctx.on('fold', () => {
     const p = S.track;
-    if (!p || p.by === 'user' || p.book !== ctx.current || !ctx.fold.hidden(pageList(p.book).indexOf(p.page)))
-      return;
+    if (!p || p.by === 'user' || p.book !== ctx.current || !ctx.fold.hidden(pageList(p.book).indexOf(p.page))) return;
     if (p.state === 'ready' && !p.el.paused) p.el.pause();
     p.wantPlay = false;
     S.release(p);

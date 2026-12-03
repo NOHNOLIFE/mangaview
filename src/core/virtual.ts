@@ -79,7 +79,8 @@ export function origin(page: Page | null | undefined): PageOrigin | null {
   return orig ? { book, page: orig } : null;
 }
 // 页的来源：虚拟书的页是它的原页，别的书的页就是它自己。引用失效为 null。
-export const originOf = (book: Book, page: Page): PageOrigin | null => (isVirtual(book) ? origin(page) : { book, page });
+export const originOf = (book: Book, page: Page): PageOrigin | null =>
+  isVirtual(book) ? origin(page) : { book, page };
 
 // 完整的页序：可见的页与失效的页按 book.order 合在一起（没有记录的页保持原来的相对位置排在最后）。
 export function fullOf(book: VirtualBook): VirtualPage[] {

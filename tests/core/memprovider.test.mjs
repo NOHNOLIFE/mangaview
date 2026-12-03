@@ -130,7 +130,10 @@ test('内存驱动：扫描、列目录与旁挂文件配对，不打开任何�
   assert.deepEqual([stats.getFile, stats.child, stats.reads], [0, 0, 0], '扫描与列目录只列目录，不打开文件');
   // 拖入的一批引用：文件夹递归，零散文件合成一组散图；散图图集加入时只比较引用
   const entries = await Array.fromAsync(provider.scanEntries([root.kids[0], root.kids[1]]));
-  assert.deepEqual(entries.map((g) => [g.title, g.pages.map((p) => p.name)]), [[null, ['001.jpg', '002.jpg']]]);
+  assert.deepEqual(
+    entries.map((g) => [g.title, g.pages.map((p) => p.name)]),
+    [[null, ['001.jpg', '002.jpg']]],
+  );
   const loose = await provider.scanLoose([root]);
   assert.deepEqual(
     loose[0].pages.map((p) => p.name),
@@ -176,10 +179,15 @@ test('ResourceResolver：按源的 locator 分派；读盘一次、正文与缩�
   const sub = await resolver.openText(media, media.pages[0], { kind: 'sub', file: 'ep1.srt' });
   assert.equal(stats.reads, 0);
   const cues = parseSubs(decodeSubs(await sub.bytes(), 'zh'), 'ep1.srt');
-  assert.deepEqual(cues.map((c) => [c.start, c.end, c.text]), [[1, 2, 'hello']]);
+  assert.deepEqual(
+    cues.map((c) => [c.start, c.end, c.text]),
+    [[1, 2, 'hello']],
+  );
   assert.equal((await resolver.openText(media, media.pages[0], { kind: 'pbf' })).name, 'ep1.pbf');
   assert.equal(await resolver.openText(media, media.pages[1], { kind: 'pbf' }), null);
-  await assert.rejects(resolver.openText(media, media.pages[0], { kind: 'sub', file: 'nope.srt' }), { name: 'NotFoundError' });
+  await assert.rejects(resolver.openText(media, media.pages[0], { kind: 'sub', file: 'nope.srt' }), {
+    name: 'NotFoundError',
+  });
   // 文件头部：只读开头一段（slice 一次，不读整份），size 来自元数据
   stats.reads = 0;
   const head = await resolver.openHead(book, book.pages[0], 2);
@@ -198,13 +206,21 @@ test('会话内的 File 与虚拟页：不经 provider，虚拟页转到原书�
   Object.assign(orig, { id: 'A', title: null, sources: [] });
   const books = new Map([['A', orig]]);
   bind((id) => books.get(id));
-  const v = { id: 'V', virtual: true, title: 'V', sources: [], pages: [{ name: 'v1', file: '1.png', ref: { book: 'A', page: '1.png' } }] };
+  const v = {
+    id: 'V',
+    virtual: true,
+    title: 'V',
+    sources: [],
+    pages: [{ name: 'v1', file: '1.png', ref: { book: 'A', page: '1.png' } }],
+  };
   const f = await resolver.openImage(orig, orig.pages[0]);
   assert.equal(f.name, '1.png');
   assert.equal((await resolver.openImage(v, v.pages[0])).blob, f.blob, '虚拟页取到原页的同一个 File');
   assert.deepEqual(await resolver.stat(v, v.pages[0]), { size: 3, lastModified: 5 });
   assert.equal((await resolver.openMedia(v, v.pages[0])).stamp, '5:3');
-  await assert.rejects(resolver.stat(v, { name: 'v2', file: 'x.png', ref: { book: 'none', page: 'x.png' } }), { name: 'NotFoundError' });
+  await assert.rejects(resolver.stat(v, { name: 'v2', file: 'x.png', ref: { book: 'none', page: 'x.png' } }), {
+    name: 'NotFoundError',
+  });
 });
 
 test('散图图集：同一个引用只留一份（只比较引用，不读内容）', async () => {
@@ -256,14 +272,27 @@ test('卡住的句柄不重复等待；文件夹里的页按文件夹记卡住�
 });
 
 test('本组 core 文件不直接碰 File System Access / localStorage / indexedDB', async () => {
-  const files = ['sources', 'handles', 'scan', 'sidecars', 'loose', 'subtitles', 'status', 'live', 'match', 'provider', 'resource'];
+  const files = [
+    'sources',
+    'handles',
+    'scan',
+    'sidecars',
+    'loose',
+    'subtitles',
+    'status',
+    'live',
+    'match',
+    'provider',
+    'resource',
+  ];
   const bad = [];
   for (const f of files) {
     const code = (await readFile(new URL('../../src/core/' + f + '.ts', import.meta.url), 'utf8'))
       .split('\n')
       .filter((l) => !l.trim().startsWith('//'))
       .join('\n');
-    if (/FileSystem\w*Handle|localStorage|indexedDB|getFileHandle|showDirectoryPicker|\.getFile\(\)/.test(code)) bad.push(f);
+    if (/FileSystem\w*Handle|localStorage|indexedDB|getFileHandle|showDirectoryPicker|\.getFile\(\)/.test(code))
+      bad.push(f);
   }
   assert.deepEqual(bad, []);
 });

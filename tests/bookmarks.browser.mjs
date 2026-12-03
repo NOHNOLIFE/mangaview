@@ -263,7 +263,10 @@ try {
     ['10.svg', 0.25],
     ['20.svg', 0.75],
   ]);
-  assert.equal(await js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.get('${thumbKey}'))`), undefined);
+  assert.equal(
+    await js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.get('${thumbKey}'))`),
+    undefined,
+  );
   assert.equal(await js('document.querySelectorAll(".bm-item").length'), 2);
   assert.equal(await js('document.querySelector(".bm-panel").hidden'), false);
   await key('Escape', 'keyDown');

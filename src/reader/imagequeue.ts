@@ -112,7 +112,7 @@ function thumbLater(key: string, data: Blob, stamp: string): void {
 }
 async function makeLater(): Promise<void> {
   making = true;
-  for (let job: LaterJob | undefined; (job = later.shift()); ) {
+  for (let job: LaterJob | undefined; (job = later.shift());) {
     try {
       if (hasPageThumb(job.key)) continue;
       const out = await offThread(job.data, true);

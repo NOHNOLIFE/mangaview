@@ -35,12 +35,7 @@ interface NavigatorWithWco extends Navigator {
 export const EDGE = 48,
   EDGE_BOTTOM = 72,
   CONTROLS = 'button, a[href], input, select, textarea, [role="slider"], .mv-tbox';
-export const atEdge = (
-  side: EdgeSide,
-  e: PointerEvent | MouseEvent,
-  inset = 0,
-  box: EdgeBox | null = null,
-): boolean =>
+export const atEdge = (side: EdgeSide, e: PointerEvent | MouseEvent, inset = 0, box: EdgeBox | null = null): boolean =>
   !(e.target instanceof Element && e.target.closest(CONTROLS)) &&
   (side === 'left'
     ? e.clientX - (box?.left ?? 0) < EDGE

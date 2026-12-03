@@ -169,7 +169,11 @@ export function warnMark(label?: string): HTMLSpanElement {
   return el;
 }
 // tileButton(图标 id, 提示, {danger}) → 悬停按钮（.t-btn）；放进 slot(tile, 'tr')，顺序固定、个数不超过 ACTIONS_MAX[档]。
-export function tileButton(iconId: string, label: string, { danger = false }: TileButtonOptions = {}): HTMLButtonElement {
+export function tileButton(
+  iconId: string,
+  label: string,
+  { danger = false }: TileButtonOptions = {},
+): HTMLButtonElement {
   const el = h('button', 't-btn' + (danger ? ' t-danger' : ''));
   el.title = label;
   el.setAttribute('aria-label', label);

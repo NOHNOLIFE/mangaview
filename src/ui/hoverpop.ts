@@ -138,9 +138,11 @@ function popCore<T extends HTMLElement = HTMLElement>(
     }, CLOSE);
   }
   // 指针离开当前按钮或浮层时稍等收起；别的（共用浮层的）按钮的离开不算。
-  const leave = (el: HTMLElement) => (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse' && (el === pop || el === me.btn)) leaveSoon();
-  };
+  const leave =
+    (el: HTMLElement) =>
+    (e: PointerEvent): void => {
+      if (e.pointerType === 'mouse' && (el === pop || el === me.btn)) leaveSoon();
+    };
   const blur = (el: HTMLElement) => (): void =>
     queueMicrotask(() => (el === pop || el === me.btn) && !within() && leaveSoon());
   function bind(btn: T): void {

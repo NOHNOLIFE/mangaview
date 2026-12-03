@@ -17,7 +17,7 @@
     "test:core": "node --test \"tests/core/*.test.mjs\"",
     "test": "node tests/run.mjs",
     "check": "npm run typecheck && npm run test:core && npm run lint",
-    "format": "npx prettier@3 --write \"src/**/*.{ts,css}\" \"tests/**/*.mjs\" \"scripts/**/*.{mjs,ts}\" vite.config.ts"
+    "format": "npx prettier@3.10.2 --write \"src/**/*.{ts,css}\" \"tests/**/*.mjs\" \"scripts/**/*.{mjs,ts}\" vite.config.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
