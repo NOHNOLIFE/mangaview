@@ -1,9 +1,11 @@
 // 书的标签：标签芯片、标签统计（按使用次数）、标签编辑对话框（输入行下方的联想面板、最近用过的标签）；书名编辑对话框（同属「书的编辑对话框」）。
+// 书名输入框随输入把当前系统不允许用在文件名里的字符换成全角（core/filename.ts liveFix，规则按 ctx.host.system.platform()），保持光标位置、不弹提示；保存时去首尾空白。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
 import type { ChipOptions, ShelfState, TagCount } from './state.ts';
 import { natural } from '../core/model.ts';
 import { hue } from '../core/match.ts';
+import { liveFix, rulesFor } from '../core/filename.ts';
 import { extend } from '../core/lang.ts';
 import { tagsOf, normTag } from './criteria.ts';
 import { $ as byId } from '../ui/dom.ts';
@@ -244,6 +246,23 @@ export function install(ctx: Ctx, S: ShelfState): void {
     $<HTMLDialogElement>('renameBook').showModal();
     $<HTMLInputElement>('renameInput').select();
   }
+  // 随输入换全角：输入法组字期间不动（组字结束时再换），换完把光标放回原处（liveFix 逐字符映射，新位置 = 光标前文字换后的长度）。
+  const renameInput = $<HTMLInputElement>('renameInput');
+  function widen(): void {
+    const el = renameInput,
+      rules = rulesFor(ctx.host.system.platform()),
+      v = el.value,
+      next = liveFix(v, rules);
+    if (next === v) return;
+    const start = el.selectionStart ?? v.length,
+      end = el.selectionEnd ?? start;
+    el.value = next;
+    el.setSelectionRange(liveFix(v.slice(0, start), rules).length, liveFix(v.slice(0, end), rules).length);
+  }
+  renameInput.addEventListener('input', (e) => {
+    if (!(e as InputEvent).isComposing) widen();
+  });
+  renameInput.addEventListener('compositionend', widen);
   $('renameForm').onsubmit = (e) => {
     e.preventDefault();
     safe(async () => {

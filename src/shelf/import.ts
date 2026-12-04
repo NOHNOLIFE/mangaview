@@ -3,15 +3,27 @@
 // 与文件夹同样建书、问「多个作品 / 单个作品」；「添加到散图图集」里直接选入 / 拖入的包也照普通导入各自成书（包不并入图集）。
 // 导入结果里提示（packIssues）：读不了的逐个写包名与原因（缺哪些卷、可能缺卷或已损坏等），压缩存储的大视频（大于 5GB）提醒播放会很卡、建议先解压再添加，
 // 用了不支持的压缩方法的音视频写「无法播放，请先解压再添加」；一本也没添加时同样提示。
+// 随书存档（.hib，提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §4、§6、§7.5、§12）：扫描时找到存档的（core/scan.ts hibOf）按存档划定的边界成一本书
+// （含 hibako.hib 的文件夹及其下各组、带包旁存档的包），多组即合并作品，不再分成多本；按存档的 id：这个文件夹 / 包已是库里那本书 → 照常更新，存档较新时整份采用；
+// 库里同 id 的书已过期 → 接回那本书（换源），按 hibWins 决定是否整份采用；同 id 的书文件仍在 → 作为新书添加并提示「与《X》来自同一本书」；库里没有 → 新建（沿用存档的 id）并套用。
+// 添加为单个作品时，各卷原来的书签复制进新书（库里那本书的，不在库里的取它的 hibako.hib；core/hibapply.ts copyMarks）。
 // 选择入口见 pick.ts、添加对话框见 add.ts、拖放见 drop.ts；把源接到文件夹上的做法见 relink.ts。
 import type { Ctx } from '../types/ctx.ts';
-import type { Book, DirRef, FolderBook, FolderPage, Place, Source } from '../types/model.ts';
+import type { Book, Bookmark, DirRef, FolderBook, FolderPage, Place, ReadingAnchor, Source } from '../types/model.ts';
 import type { PackIssue, ScanGroup, SkippedCounter } from '../types/provider.ts';
+import type { ReadingPosKey } from '../types/prefs.ts';
 import type { AddItem } from './addlist.ts';
-import { natural, clipEnd } from '../core/model.ts';
-import { mergeKeys, isLoose } from '../core/sources.ts';
+import { natural, clipEnd, fileOf } from '../core/model.ts';
+import { mergeKeys, isLoose, isMerged, allPages } from '../core/sources.ts';
 import { addLooseSubs } from '../core/loose.ts';
-import { skipped, handleGroups, fileGroups, looseImages, looseFiles, isPackFile } from '../core/scan.ts';
+import { skipped, handleGroups, fileGroups, looseImages, looseFiles, isPackFile, hibOf, hibDir } from '../core/scan.ts';
+import type { ScanHib } from '../core/scan.ts';
+import { hibWins, isHib, readHib } from '../core/hib.ts';
+import { applyHib, copyMarks, pathMap } from '../core/hibapply.ts';
+import { fixName } from '../core/filename.ts';
+import type { NameRules } from '../core/filename.ts';
+import { expired } from '../core/status.ts';
+import { isVirtual } from '../core/virtual.ts';
 import { t, fmt, title } from '../core/locale.ts';
 import { emit } from '../core/events.ts';
 import { books, persist } from '../core/books.ts';
@@ -21,6 +33,7 @@ import { current, select } from '../reader/session.ts';
 import { toolsState } from '../reader/shell.ts';
 import { sourceMatches, relink, linkBatch, findMerged, rebuild, isPackGroup } from './relink.ts';
 import { samePack } from '../pack/fingerprint.ts';
+import { packTitle } from '../pack/volumes.ts';
 import { autoMatch } from './pairing.ts';
 import { split } from './addlist.ts';
 import { topRank } from './order.ts';
@@ -71,6 +84,18 @@ extend({
     '{names} には圧縮して格納された大きな動画が {n} 個あり、再生がかなり重くなります。展開してから追加してください',
     '{names}에 압축 저장된 큰 동영상이 {n}개 있어 재생이 매우 느립니다. 압축을 푼 뒤 추가하세요',
   ],
+  hibSameBook: [
+    'Added as a new book: it comes from the same book as {name}',
+    '已作为新书添加：与《{name}》来自同一本书',
+    '新しい本として追加しました：「{name}」と同じ本から書き出されたものです',
+    '새 책으로 추가했습니다: 「{name}」와 같은 책에서 내보낸 것입니다',
+  ],
+  hibUpdated: [
+    'Updated {name} from the archive saved with the book',
+    '已按随书存档更新《{name}》',
+    '本と一緒に保存されたデータで「{name}」を更新しました',
+    '책과 함께 저장된 데이터로 「{name}」을(를) 업데이트했습니다',
+  ],
   packImportUnsupported: [
     "{names}: {n} videos or audio files use a compression method that is not supported and can't be played. Unpack them before adding.",
     '{names} 里有 {n} 个音视频用了不支持的压缩方式，无法播放，请先解压再添加',
@@ -113,13 +138,18 @@ async function refsTo(group: ScanGroup): Promise<Array<{ book: Book; source: Sou
 }
 // 这个文件夹对应的已有记录：hits 是 { book, source, merged }（引用它的源，再加过期书、缺失的卷里同名同封面的）；
 // single 是其中要并入的那本单文件夹书（一个文件夹只接回一本单文件夹书；引用它的书优先）。
-async function matchGroup(group: ScanGroup): Promise<{ hits: SourceHit[]; single: Book | undefined }> {
+// auto 为 false 时不按名称与封面接回过期书（带随书存档的组按存档的 id 认书）。
+async function matchGroup(group: ScanGroup, auto = true): Promise<{ hits: SourceHit[]; single: Book | undefined }> {
   const refs = await refsTo(group),
     // 压缩包只认同一个包（包指纹或句柄），不按名称与封面接到过期的文件夹书上
-    auto = (isPackGroup(group) ? [] : await autoMatch(group)) as Array<{ book: Book; source: Source; merged: boolean }>,
+    autos = (isPackGroup(group) || !auto ? [] : await autoMatch(group)) as Array<{
+      book: Book;
+      source: Source;
+      merged: boolean;
+    }>,
     hits: SourceHit[] = [
       ...refs.map((r) => ({ book: r.book, source: r.source, merged: !!r.source.key })),
-      ...auto.map((p) => ({ book: p.book, source: p.source, merged: p.merged })),
+      ...autos.map((p) => ({ book: p.book, source: p.source, merged: p.merged })),
     ],
     single = hits.findLast((h, i) => !h.merged && i < refs.length) ?? hits.find((h) => !h.merged);
   return { hits, single: single?.book };
@@ -227,8 +257,15 @@ const oddText = (odd: SkippedCounter | null | undefined): string =>
           .join(' '),
       })
     : '';
-function imported(list: Book[], place: Place, odd?: SkippedCounter | null, issues?: readonly PackIssue[] | null): void {
-  const bad = [oddText(odd), packText(issues)].filter(Boolean).join(' · ');
+// notes：读回随书存档的提示（「与《X》来自同一本书」「已按随书存档更新《X》」），与跳过的文件一样总是显示。
+function imported(
+  list: Book[],
+  place: Place,
+  odd?: SkippedCounter | null,
+  issues?: readonly PackIssue[] | null,
+  notes: readonly string[] = [],
+): void {
+  const bad = [...notes, oddText(odd), packText(issues)].filter(Boolean).join(' · ');
   if (!list.length) {
     say([t('noImages'), bad].filter(Boolean).join(' · '), bad ? 8000 : undefined);
     return;
@@ -251,18 +288,211 @@ export async function add(
   issues: readonly PackIssue[] | null = null,
 ): Promise<Book[]> {
   const list: Book[] = [],
+    notes: string[] = [],
     quiet = shelfOpen() && !!current,
     later = linkBatch() as LinkBatch;
-  sayKey('scanning', undefined);
-  for await (const group of groups) {
-    const book = await addGroup(group, place, later);
-    if (!book) continue;
+  const took = (book: Book | null): void => {
+    if (!book) return;
     if (!list.includes(book)) list.push(book);
     if (list.length === 1 && !quiet && current !== book) select(book, { quiet: true });
+  };
+  // 同一个随书存档的组（扫描时连续产出）攒齐后作为一本书添加。
+  let pend = null as { found: ScanHib; groups: ScanGroup[] } | null;
+  const flush = async (): Promise<void> => {
+    if (!pend) return;
+    const { found, groups: gs } = pend;
+    pend = null;
+    took(await addBundle(gs, found, place, later, notes));
+  };
+  sayKey('scanning', undefined);
+  for await (const group of groups) {
+    const found = hibOf(group);
+    if (found && pend?.found === found) {
+      pend.groups.push(group);
+      continue;
+    }
+    await flush();
+    if (found) pend = { found, groups: [group] };
+    else took(await addGroup(group, place, later));
   }
+  await flush();
   await later.flush();
-  imported(list, place, odd, issues);
+  imported(list, place, odd, issues, notes);
   return list;
+}
+// ---- 随书存档（.hib）的读回 ----
+// 套用存档：页名按「相对书根的路径」换算（pathMap），阅读位置写回 mv2:pos:<id>。keepCover 见 core/hibapply.ts。
+function adopt(book: Book, found: ScanHib, keepCover: boolean): void {
+  const paths = pathMap(book, (s) => hibDir(s, found)),
+    pos = applyHib(book, found.hib, { pageOf: (f) => paths.get(f) ?? null, keepCover });
+  if (pos) (ctx.put as (key: ReadingPosKey, value: ReadingAnchor) => void)(`pos:${book.id}`, pos);
+}
+const RULES: NameRules[] = ['windows', 'mac', 'linux'];
+// 接回过期的合并作品：导出时每卷一个子文件夹，名取卷的 title（可能经 fixName 改写、重名加序号）。按名字认回原来的卷、沿用它的 key，
+// 页名因此不变（rebuild 按 key 接回），书签等即使不采用存档也仍对得上；认不出的卷按新卷处理。
+function keysFor(
+  book: Book,
+  order: ReadonlyArray<{ group: ScanGroup; key: string }>,
+): Array<{ group: ScanGroup; key: string }> {
+  const left = [...book.sources],
+    used = new Set<string>(),
+    named = (s: Source, t: string | null) =>
+      s.title === t || (!!s.title && RULES.some((r) => fixName(s.title!, r).name === t));
+  const out = order.map(({ group, key }) => {
+    const i = left.findIndex((s) => named(s, group.title));
+    if (i < 0) return { group, key, hit: false };
+    const k = left.splice(i, 1)[0].key;
+    used.add(k);
+    return { group, key: k, hit: true };
+  });
+  // 没认出的卷用 mergeKeys 的 key，与认回的卷重名时加序号让开。
+  return out.map(({ group, key, hit }) => {
+    let k = key;
+    for (let n = 2; !hit && used.has(k); n++) k = key + ' (' + n + ')';
+    used.add(k);
+    return { group, key: k };
+  });
+}
+// 按存档划定的一本书（groups 同属 found）：见文件开头。返回添加或更新的书。
+async function addBundle(
+  groups: ScanGroup[],
+  found: ScanHib,
+  place: Place,
+  later: LinkBatch,
+  notes: string[],
+): Promise<Book | null> {
+  const { hib } = found,
+    twin = hib.id ? books.get(hib.id) : undefined,
+    name = (b: Book) => clipEnd(title(b)),
+    order = groups.length > 1 ? mergeKeys(groups) : null;
+  // 1. 这个文件夹 / 包已经是库里的书（同一个文件夹句柄或同一个包）：照常更新；引用它的合并作品里的卷也照常更新。
+  //    多组时与「添加为单个作品」相同：各卷单独成书的、作为别的合并作品里一卷的都照常更新（这本书自己由 rebuild 更新）。
+  let book: Book | undefined;
+  const hits: Array<[ScanGroup, SourceHit]> = [];
+  for (const g of groups) {
+    const m = await matchGroup(g, false);
+    for (const h of m.hits) hits.push([g, h]);
+    if (!order) book = m.single;
+  }
+  if (order) book = (await findMerged(found.dir ? [found.dir] : null, groups)) ?? undefined;
+  for (const [g, h] of hits) if (h.book !== book && (h.merged || order)) later.add(h.book, g, h.source);
+  if (book) {
+    book.place = place;
+    book.rank = front();
+    if (order) {
+      if (found.dir) (book as FolderBook).roots = [found.dir];
+      await rebuild(book, order);
+    } else await relink(book, groups[0]);
+    if (book.id === hib.id && hibWins(book.updatedAt, hib.updatedAt)) {
+      const same = book.updatedAt === hib.updatedAt; // 同一份（重复添加同一个文件夹）不提示
+      adopt(book, found, true);
+      await persist(book);
+      if (!same) notes.push(fmt('hibUpdated', { name: name(book) }));
+    }
+    return book;
+  }
+  // 2. 库里同 id 的书已过期（找不到文件）：接回那本书（换源），存档较新、相同或无法比较时整份采用。
+  //    虚拟书、散图图集不接回（改用副本是第二期），与书的形状（单文件夹 / 合并作品）对不上的也不接回，都作为新书添加。
+  if (twin && !isVirtual(twin) && !isLoose(twin) && expired(twin) && isMerged(twin) === !!order) {
+    twin.place = place;
+    twin.rank = front();
+    if (order) {
+      if (found.dir) (twin as FolderBook).roots = [found.dir];
+      await rebuild(twin, keysFor(twin, order));
+    } else await relink(twin, groups[0]);
+    if (hibWins(twin.updatedAt, hib.updatedAt)) {
+      adopt(twin, found, true);
+      notes.push(fmt('hibUpdated', { name: name(twin) }));
+    }
+    await persist(twin);
+    return twin;
+  }
+  // 3. 新建：库里没有这本书时沿用存档的 id（以后再添加同一份能认回）；同 id 的书文件仍在时用新 id，并提示来自同一本书。
+  if (order) {
+    const t = found.at === 'pack' ? packTitle(found.name) : found.name;
+    book = newMerged(order, t, found.root, found.dir ? [found.dir] : null, place, !twin ? hib.id : undefined);
+  } else {
+    const g = groups[0];
+    book = newBook({
+      title: g.title!,
+      ...(g.path && { path: g.path }),
+      sources: [folderSource(g)],
+      pages: g.pages as FolderPage[],
+      place,
+      rank: front(),
+    });
+    if (!twin && hib.id) book.id = hib.id;
+  }
+  adopt(book, found, false);
+  if (hib.updatedAt != null) book.updatedAt = hib.updatedAt; // 新书第一次写入时沿用（books.ts stampNew 只补缺的）
+  books.set(book.id, book);
+  await persist(book);
+  if (twin) notes.push(fmt('hibSameBook', { name: name(twin) }));
+  return book;
+}
+// 新建合并作品：order 为 mergeKeys 的结果（各卷与 key），页名为「key/文件名」（保持页对象本身：回退模式下与本次会话的 File 绑定）。
+function newMerged(
+  order: ReadonlyArray<{ group: ScanGroup; key: string }>,
+  name: string,
+  path: string | null,
+  roots: DirRef[] | null,
+  place: Place,
+  id?: string,
+): FolderBook {
+  const pages = order.flatMap(({ group, key }) =>
+    group.pages.map((p) => {
+      const fp = p as FolderPage;
+      fp.src = key;
+      fp.name = key + '/' + fp.name;
+      return fp;
+    }),
+  );
+  const book = newBook({
+    title: name,
+    ...(path && { path }),
+    ...(roots?.length && { roots }),
+    place,
+    rank: front(),
+    sources: order.map(({ group, key }) => folderSource(group, key)) as [Source, ...Source[]],
+    pages,
+  }) as FolderBook;
+  if (id) book.id = id;
+  return book;
+}
+// 组成合并作品时复制书签（§6）：vols 为新加的卷（组与 key），singles 为各组在库里对应的单文件夹书；
+// 来源取库里那本书的书签，不在库里但它是随书存档里的一卷的，取存档里落在这一卷目录下的书签。返回复制的条数。
+function copyVolumeMarks(
+  book: Book,
+  vols: ReadonlyArray<{ group: ScanGroup; key: string }>,
+  singles: ReadonlyMap<ScanGroup, Book | undefined>,
+): number {
+  const has = new Set(allPages(book).map((p) => p.name)),
+    out: Bookmark[] = [];
+  for (const { group, key } of vols) {
+    const at = (file: string): string | null => {
+      const p = key ? key + '/' + file : file;
+      return has.has(p) ? p : null;
+    };
+    const lib = singles.get(group);
+    if (lib && !isMerged(lib)) {
+      const files = new Map(allPages(lib).map((p) => [p.name, fileOf(p)]));
+      out.push(...copyMarks(lib.bookmarks, (page) => (files.has(page) ? at(files.get(page)!) : null)));
+      continue;
+    }
+    const found = hibOf(group);
+    if (!found) continue;
+    const dir = hibDir(group, found),
+      marks =
+        readHib(found.hib, {
+          pageOf: (f) => {
+            const i = f.lastIndexOf('/');
+            return (i < 0 ? '' : f.slice(0, i)) === dir ? at(f.slice(i + 1)) : null;
+          },
+        }).patch.bookmarks ?? [];
+    out.push(...copyMarks(marks, (p) => p));
+  }
+  book.bookmarks.push(...out);
+  return out.length;
 }
 async function* joined(
   ...parts: Array<Iterable<ScanGroup> | AsyncIterable<ScanGroup> | 0 | false | null | undefined>
@@ -281,7 +511,8 @@ export async function importAs(
     packs = { issues: [] as PackIssue[] };
   if (how === 'loose') {
     // 压缩包不并入散图图集（provider 的 scanLoose 为空）：直接选入 / 拖入的包照普通导入各自成书，其余的进散图图集。
-    const zips = handles.filter((h) => h.kind === 'file' && isPackFile(h.name)),
+    // 一起选入的 .hib 跟着包走（包旁存档）。
+    const zips = handles.filter((h) => h.kind === 'file' && (isPackFile(h.name) || isHib(h.name))),
       rest = handles.filter((h) => !zips.includes(h));
     sayKey('scanning', undefined);
     const groups = [
@@ -329,41 +560,46 @@ export async function addMerged(
     }
     return;
   }
+  // 全部来自同一个随书存档（导出的合并作品）：按存档读回，与普通添加相同。
+  const one = hibOf(folders[0]);
+  if (one && folders.every((g) => hibOf(g) === one)) {
+    await add(folders.concat(loose), place, odd, issues);
+    return;
+  }
   const order = mergeKeys(folders);
   // 先按普通导入的规则更新引用这些文件夹的书、接回缺失的卷（单文件夹书与合并作品可以共用一个源）；每本书只排序保存一次。
-  const links = linkBatch() as LinkBatch;
+  // singles：各卷在库里对应的单文件夹书（复制书签的来源）。
+  const links = linkBatch() as LinkBatch,
+    singles = new Map<ScanGroup, Book | undefined>();
   for (const { group } of order)
-    if (group.dir || isPackGroup(group))
-      for (const h of (await matchGroup(group)).hits) links.add(h.book, group, h.source);
+    if (group.dir || isPackGroup(group)) {
+      const { hits, single } = await matchGroup(group);
+      singles.set(group, single);
+      for (const h of hits) links.add(h.book, group, h.source);
+    }
   await links.flush();
   let book = (await findMerged(roots, folders)) as FolderBook | null;
   if (book) {
+    const had = new Set(book.sources);
     book.place = place;
     book.rank = front();
     if (roots?.length) book.roots = roots;
     await rebuild(book, order);
+    // 新加的卷（rebuild 新建的源，key 可能因重名加了序号）：复制它原来的书签。
+    const vols = book.sources
+      .filter((s) => !had.has(s))
+      .flatMap((s) => {
+        const g = folders.find((x) => x.path === s.path && x.title === s.title);
+        return g ? [{ group: g, key: s.key }] : [];
+      });
+    if (vols.length && copyVolumeMarks(book, vols, singles)) await persist(book);
   } else {
     const names = roots?.length
       ? roots.map((r) => r.name)
       : [...new Set(folders.map((g) => (g.path ?? '').split('/')[0]))];
     const first = names.sort(natural)[0];
-    const pages = order.flatMap(({ group, key }) =>
-      group.pages.map((p) => {
-        const fp = p as FolderPage;
-        fp.src = key;
-        fp.name = key + '/' + fp.name;
-        return fp;
-      }),
-    ); // 保持页对象本身（回退模式下与本次会话的 File 绑定）
-    book = newBook({
-      title: first,
-      ...(names.length === 1 && { path: names[0] }),
-      ...(roots?.length && { roots }),
-      place,
-      rank: front(),
-      sources: order.map(({ group, key }) => folderSource(group, key)) as [Source, ...Source[]],
-      pages,
-    }) as FolderBook;
+    book = newMerged(order, first, names.length === 1 ? names[0] : null, roots, place);
+    copyVolumeMarks(book, order, singles);
     books.set(book.id, book);
     await persist(book);
   }
