@@ -71,8 +71,9 @@ export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSour
 }
 
 const notFound = (): DOMException => new DOMException('', 'NotFoundError');
-// 导出读原始字节（openRaw）：会话内的 File（core/live.ts）与文件夹源取到的磁盘支撑 File 都直接给它的流（每次 stream() 新开一条，不整读进内存）。
-const rawOf = (f: File): RawResource => ({ name: f.name, size: f.size, stream: () => f.stream() });
+// 导出读原始字节（openRaw）：会话内的 File（core/live.ts）与文件夹源取到的磁盘支撑 File 都直接给它的流（每次 stream() 新开一条，不整读进内存），
+// 并给出 File 本身（blob：无损剪切按位置读）。
+const rawOf = (f: File): RawResource => ({ name: f.name, size: f.size, stream: () => f.stream(), blob: f });
 
 // 上层唯一的读取入口：虚拟页转到原页；本次会话持有的 File 优先；其余按源的 locator.provider（缺省 'fsa'）交给对应 provider。
 export function createResolver(providers: CoreProviderRegistry): ResourceResolver {

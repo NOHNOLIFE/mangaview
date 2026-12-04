@@ -4,6 +4,7 @@
 //   book.json（HIB_BOOK，UTF-8 JSON，靠 app / kind 识别）+ thumbs/ 下这本书的记忆图（书签图、默认封面、自定义封面、视频的图，core/thumbkeys.ts），
 //   图按内容摘要命名（同一张只放一份），book.json 的 thumbs 按书签 id / 相对路径引用（keepsOf 列出要放的键，openHib 读回）。不兼容旧的纯 JSON 存档。
 // - 只放属于这本书、用户意图产生的数据（§7.2）；页一律以相对书根的路径（file，'/' 分隔）引用，不用内部页名：buildHib 经 pathOf 把页名换成路径，readHib 经 pageOf 换回。
+//   虚拟书里带时间范围的页上的书签与播放位置只放范围内的；导出时无损剪切了的页（cutOf），范围、书签、播放位置的时间都减去切点（§5.1，hibTime）。
 // - 读入：openHib 打开容器、parseHib 解析 book.json（校验 app / kind / format），坏字段跳过、不抛；format 或 schemaVersion 高于本版本的只读其中认得的字段（标 newer）。
 // - 与库里同一本书（同 id）比较：hibWins，较新者胜，相同或无法比较取存档（§7.5）。
 // - 包旁的存档记包的内容身份 pack（「摘要:大小」，同 core/match.ts packIdentity / samePack），包改名后按它配对（§12）；identityOf 由写出的包头部算出。
@@ -163,19 +164,42 @@ export interface BuildHibOptions {
   subOf?(page: PageName, sub: string): string | null;
   /** 随存档写进容器的记忆图（noteThumb 攒成）。 */
   thumbs?: HibThumbs;
+  /**
+   * 导出时无损剪切了的页（提案 §5.1）：页名 → 切点（秒，剪出的文件的 0 对应原文件的这一时刻）；没剪的为 null / undefined。
+   * 剪了的页上，时间范围、书签与播放位置的时间都减去切点。
+   */
+  cutOf?(page: PageName): Seconds | null | undefined;
 }
+
+/**
+ * 虚拟书里带时间范围的页上的时间换算（§5.1）：只保留落在范围 [a, b] 内的（书签、播放位置；范围外的返回 null），剪了的页再减去切点。
+ * page 为 undefined（不是这类页）且没剪时原样返回。
+ */
+export function hibTime(page: Page | undefined, cut: Seconds | null | undefined, t: Seconds): Seconds | null {
+  if (page && ((page.a != null && t < page.a) || (page.b != null && t > page.b))) return null;
+  return cut ? Math.max(0, minus(t, cut)) : t;
+}
+// 减去切点，取到毫秒（不带浮点误差的尾巴）。
+const minus = (t: Seconds, cut: Seconds): Seconds => Math.round((t - cut) * 1000) / 1000;
 
 /** 由书目记录生成存档（只放 §7.2 列出的字段）。 */
 export function buildHib(book: Book, opts: BuildHibOptions): HibFile {
   const { pathOf } = opts,
     subOf = opts.subOf ?? ((_: PageName, sub: string) => sub);
+  // 虚拟书里带时间范围的页：按页名找回范围，书签与播放位置只留范围内的；剪了的再减去切点。
+  const ranged = new Map<PageName, Page>();
+  for (const p of pageList(book)) if (p.ref && (p.a != null || p.b != null)) ranged.set(p.name, p);
+  const timeOf = (page: PageName, t: Seconds): Seconds | null => hibTime(ranged.get(page), opts.cutOf?.(page), t);
   const bookmarks: HibBookmark[] = [];
   for (const m of book.bookmarks) {
     const file = pathOf(m.page);
     if (file == null) continue;
     const x: HibBookmark = { id: m.id, file, created: m.created };
-    if (m.t != null && Number.isFinite(m.t)) x.t = m.t;
-    else if (m.f != null) x.f = m.f;
+    if (m.t != null && Number.isFinite(m.t)) {
+      const t = timeOf(m.page, m.t);
+      if (t == null) continue;
+      x.t = t;
+    } else if (m.f != null) x.f = m.f;
     else continue;
     if (m.name != null) x.name = m.name;
     if (m.named) x.named = true;
@@ -184,8 +208,9 @@ export function buildHib(book: Book, opts: BuildHibOptions): HibFile {
   }
   const mediaPos: HibMediaPos[] = [];
   for (const e of book.mediaPos) {
-    const file = pathOf(e.page);
-    if (file != null) mediaPos.push({ file, t: e.t });
+    const file = pathOf(e.page),
+      t = file == null ? null : timeOf(e.page, e.t);
+    if (file != null && t != null) mediaPos.push({ file, t });
   }
   const subPick: HibSubPick[] = [];
   for (const e of book.subPick) {
@@ -198,14 +223,20 @@ export function buildHib(book: Book, opts: BuildHibOptions): HibFile {
     if (p.a == null && p.b == null) continue;
     const file = pathOf(p.name);
     if (file == null) continue;
-    pages.push({ file, ...(p.a != null && { a: p.a }), ...(p.b != null && { b: p.b }) });
+    // 剪了的页：范围随切点平移（a 落在切点上即从头开始，不再记 a）。
+    const cut = opts.cutOf?.(p.name),
+      at = (t: Seconds): Seconds => (cut ? minus(t, cut) : t),
+      a = p.a != null && at(p.a) > 0 ? at(p.a) : undefined,
+      b = p.b != null ? at(p.b) : undefined;
+    if (a != null || b != null) pages.push({ file, ...(a != null && { a }), ...(b != null && { b }) });
   }
   const hb: HibBook = { title: book.title };
   if (book.name != null) hb.name = book.name;
   if (book.rating != null) hb.rating = book.rating;
   Object.assign(hb, { tags: [...book.tags], sort: book.sort, bookmarks, mediaPos, subPick, pages });
   const cc = book.customCover,
-    mark = cc?.bm != null ? book.bookmarks.find((m) => m.id === cc.bm) : undefined,
+    mark =
+      cc?.bm != null && bookmarks.some((m) => m.id === cc.bm) ? book.bookmarks.find((m) => m.id === cc.bm) : undefined, // 书签被范围筛掉时不靠它
     ccFile = mark ? pathOf(mark.page) : null;
   if (cc && mark && ccFile != null) hb.customCover = { file: ccFile, bm: mark.id, r: cc.r, at: cc.at };
   else if (cc && opts.thumbs?.custom) hb.customCover = { r: cc.r, at: cc.at }; // 图在容器里：不靠书签也能带出

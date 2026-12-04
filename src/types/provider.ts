@@ -123,6 +123,8 @@ export interface RawResource {
   readonly name: string;
   readonly size: number;
   stream(): ReadableStream<Uint8Array>;
+  /** （可选）能按位置随机读时的原文件（尚未读入内存的磁盘支撑 Blob：本地 File、压缩包里只存储的条目的切片）：无损剪切（media/slice.ts）只读要的部分。 */
+  readonly blob?: Blob;
 }
 /** 页上配对的旁挂文件：.pbf（PotPlayer 书签）或某个字幕文件名（page.subs[].file / subsOf(page)）。 */
 export type SidecarRef = { kind: 'pbf' } | { kind: 'sub'; file: string };

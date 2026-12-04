@@ -369,6 +369,113 @@ test('virtual book: numbered pages from the original books, ranges and renamed s
   bind(() => undefined);
 });
 
+test('virtual book with slicing: cut media, shifted subtitles, archive times minus the cut; uncut ones copied whole with the reason', async () => {
+  const S = base({ id: 'S', title: 'S', pages: [{ name: 'ep.mp4', subs: [{ file: 'ep.zh.srt' }] }] });
+  const books = new Map([['S', S]]);
+  bind((id) => books.get(id));
+  const srt =
+    '1\n00:00:03,000 --> 00:00:04,500\nbefore\n\n2\n00:00:06,000 --> 00:00:07,000\ninside\n\n3\n00:00:25,000 --> 00:00:26,000\nlater\n';
+  const V = base({
+    id: 'V',
+    virtual: true,
+    title: 'V',
+    sources: [],
+    ordered: 'manual',
+    pages: [
+      { name: 'v1', file: 'ep.mp4', ref: { book: 'S', page: 'ep.mp4' }, a: 5, b: 9 },
+      { name: 'v2', file: 'ep.mp4', ref: { book: 'S', page: 'ep.mp4' }, a: 20 },
+    ],
+    bookmarks: [
+      { id: 'in', page: 'v1', t: 6, name: 'in', created: 1 },
+      { id: 'out', page: 'v1', t: 12, name: 'out', created: 1 },
+      { id: 'two', page: 'v2', t: 25, name: 'two', created: 1 },
+      { id: 'early', page: 'v2', t: 3, name: 'early', created: 1 },
+    ],
+    mediaPos: [
+      { page: 'v1', t: 7 },
+      { page: 'v2', t: 3 },
+    ],
+  });
+  books.set('V', V);
+  for (const form of ['folder', 'cbz']) {
+    const calls = [],
+      dest = memFolder();
+    const slice = async (src, name, a, b) => {
+      calls.push([name, a, b, src.size]);
+      return a === 5 ? { data: new Blob([enc('CUT')]), start: 4 } : 'subtitles';
+    };
+    const res = await exportBooks(
+      [{ book: V, name: 'V' }],
+      deps(dest, { form, slice, reader: reader({ S: { 'ep.mp4': 'MOVIE-FULL' } }, { S: { 'ep.zh.srt': srt } }) }),
+    );
+    const o = res.outcomes[0];
+    assert.equal(o.ok, true, form);
+    assert.deepEqual(calls, [
+      ['ep.mp4', 5, 9, 10],
+      ['ep.mp4', 20, null, 10],
+    ]);
+    assert.deepEqual(o.uncut, [{ path: '0002 ep.mp4', reason: 'subtitles' }], form);
+    let files, hibBytes;
+    if (form === 'folder') {
+      const t = tree(dest);
+      files = Object.fromEntries(Object.entries(t).map(([k, v]) => [k.slice(2), v]));
+      hibBytes = t['V/hibako.hib'];
+    } else {
+      const z = zips.at(-2); // 包在前，存档容器在后
+      files = Object.fromEntries(z.entries.map((e) => [e.path, e.text]));
+      hibBytes = dest.items.get('V.zip.hib');
+    }
+    assert.equal(files['0001 ep.mp4'], 'CUT', form);
+    assert.equal(files['0002 ep.mp4'], 'MOVIE-FULL', form + ': uncut copied whole');
+    assert.equal(
+      files['0001 ep.zh.srt'],
+      '1\n00:00:00,000 --> 00:00:00,500\nbefore\n\n2\n00:00:02,000 --> 00:00:03,000\ninside\n\n',
+      form + ': shifted to the cut window [4, 9]',
+    );
+    assert.equal(files['0002 ep.zh.srt'], srt, form + ': whole copy keeps the subtitles as they are');
+    const { hib } = await hibOf(hibBytes);
+    assert.deepEqual(hib, o.hib, form + ': the outcome carries what was written');
+    assert.deepEqual(hib.book.pages, [
+      { file: '0001 ep.mp4', a: 1, b: 5 },
+      { file: '0002 ep.mp4', a: 20 },
+    ]);
+    assert.deepEqual(
+      hib.book.bookmarks.map((m) => [m.id, m.file, m.t]),
+      [
+        ['in', '0001 ep.mp4', 2],
+        ['two', '0002 ep.mp4', 25],
+      ],
+      form + ': only bookmarks in the range, minus the cut',
+    );
+    assert.deepEqual(hib.book.mediaPos, [{ file: '0001 ep.mp4', t: 3 }]);
+  }
+  // 没有 slice：整文件复制，不出现 uncut。
+  const dest = memFolder(),
+    res = await exportBooks(
+      [{ book: V, name: 'V' }],
+      deps(dest, { reader: reader({ S: { 'ep.mp4': 'MOVIE-FULL' } }) }),
+    );
+  assert.equal(res.outcomes[0].uncut, undefined);
+  assert.equal(tree(dest)['V/0001 ep.mp4'], 'MOVIE-FULL');
+  // 剪的时候取消：这本书记为取消、清掉。
+  const ac = new AbortController(),
+    dest2 = memFolder();
+  const r2 = await exportBooks(
+    [{ book: V, name: 'V' }],
+    deps(dest2, {
+      signal: ac.signal,
+      reader: reader({ S: { 'ep.mp4': 'MOVIE-FULL' } }),
+      slice: async () => {
+        ac.abort();
+        throw new DOMException('', 'AbortError');
+      },
+    }),
+  );
+  assert.deepEqual([r2.outcomes[0].ok, r2.outcomes[0].cancelled], [false, true]);
+  assert.deepEqual(tree(dest2), {});
+  bind(() => undefined);
+});
+
 test('the archive is a stored zip: book.json first, then the keepsake images (deduplicated) referenced from it', async () => {
   for (const form of ['folder', 'cbz']) {
     zips.length = 0;

@@ -400,3 +400,61 @@ test('keepsOf / vtKey / noteThumb / thumbPath：要放的记忆图、键与引�
   assert.match(await thumbPath(new Blob([new Uint8Array([1, 2])], { type: 'image/jpeg' })), /\.jpg$/);
   assert.notEqual(await thumbPath(new Blob([new Uint8Array([1, 3])], { type: 'image/webp' })), x);
 });
+
+test('virtual ranged pages: bookmarks and play positions only inside the range; cut pages shift the range and times by the cut', () => {
+  const V = {
+    id: 'V',
+    added: 1,
+    place: 'shelf',
+    title: 'V',
+    tags: [],
+    sort: null,
+    virtual: true,
+    sources: [],
+    pages: [
+      { name: 'v1', file: 'ep.mp4', ref: { book: 'S', page: 'ep.mp4' }, a: 5, b: 60 },
+      { name: 'v2', file: 'ep.mp4', ref: { book: 'S', page: 'ep.mp4' }, a: 4 },
+      { name: 'v3', file: 'whole.mp4', ref: { book: 'S', page: 'whole.mp4' } },
+    ],
+    bookmarks: [
+      { id: 'early', page: 'v1', t: 3, name: 'early', created: 1 },
+      { id: 'in', page: 'v1', t: 10, name: 'in', created: 1 },
+      { id: 'late', page: 'v1', t: 61, name: 'late', created: 1 },
+      { id: 'two', page: 'v2', t: 4, name: 'two', created: 1 },
+      { id: 'w', page: 'v3', t: 99, name: 'w', created: 1 },
+    ],
+    mediaPos: [
+      { page: 'v1', t: 70 },
+      { page: 'v2', t: 9 },
+      { page: 'v3', t: 1 },
+    ],
+    subPick: [],
+    customCover: { bm: 'late', r: 0.7, at: 5 },
+  };
+  const pathOf = (p) => ({ v1: '0001 ep.mp4', v2: '0002 ep.mp4', v3: '0003 whole.mp4' })[p];
+  const marks = (h) => h.book.bookmarks.map((m) => [m.id, m.t]);
+  // 没剪（整文件复制）：时间不变，范围外的书签、播放位置不放；被筛掉的书签不再作自定义封面的依据。
+  const whole = buildHib(V, { pathOf, version: 'x', now: 1 });
+  assert.deepEqual(marks(whole), [
+    ['in', 10],
+    ['two', 4],
+    ['w', 99],
+  ]);
+  assert.deepEqual(whole.book.mediaPos, [
+    { file: '0002 ep.mp4', t: 9 },
+    { file: '0003 whole.mp4', t: 1 },
+  ]);
+  assert.equal(whole.book.customCover, undefined);
+  // 剪了：v1 切在 4 秒，v2 切点正好是 a（从头开始，不再记 a）。
+  const cut = buildHib(V, { pathOf, version: 'x', now: 1, cutOf: (p) => ({ v1: 4, v2: 4 })[p] ?? null });
+  assert.deepEqual(cut.book.pages, [{ file: '0001 ep.mp4', a: 1, b: 56 }], 'v2 starts at its cut: no range left');
+  assert.deepEqual(marks(cut), [
+    ['in', 6],
+    ['two', 0],
+    ['w', 99],
+  ]);
+  assert.deepEqual(cut.book.mediaPos, [
+    { file: '0002 ep.mp4', t: 5 },
+    { file: '0003 whole.mp4', t: 1 },
+  ]);
+});
