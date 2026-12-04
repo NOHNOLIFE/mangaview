@@ -76,13 +76,15 @@
   width: 18px;
   height: 18px;
 }
-.bm-cover {
+.bm-cover,
+.bm-vart {
   flex: none;
   width: 32px;
   height: 32px;
   border-radius: 9px;
 }
-.bm-cover .i {
+.bm-cover .i,
+.bm-vart .i {
   width: 18px;
   height: 18px;
 }

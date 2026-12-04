@@ -65,8 +65,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
   const needsFp = (b: Book): boolean => staleFp(b).length > 0;
   // 识别用的指纹（book.fp.cover）：首个文件（不论类型）的文件名、精确大小、头部 64KB 摘要。
   // 默认封面的画面与它分开（fp.pic 记画面取自哪一页）：按「文件名」顺序第一个有画面的页，图片用图片本身，
-  // 视频用它的缩略图（ctx.frames：优先最早的书签画面，否则片长约 10% 处；fp.src 记来源，变了就重做）；播不了的视频（page.vfail / page.bad）跳过。
-  // 全书只有音频（没有任何画面）时 fp.text：卡片用作品名生成文字封面，不存图。视频截帧代价高：可见的卡片随时生成（ctx.frames 的「可见」档，
+  // 视频用视频的图（ctx.frames，定下来就不再变；fp.src 记它的来源标记）；播不了的视频（page.vfail / page.bad）跳过，已是封面所在的页除外。
+  // 封面是记忆图（{HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §13）：原文件改了、读不到、书过期都保留原有的图；
+  // 封面所在的页变了（如加入了文件名更靠前的图）才换。全书只有音频（从来没有画面）时 fp.text：卡片用作品名生成文字封面，不存图；
+  // 已有封面图的书之后没有画面了（只剩音频、视频都播不了）仍保留原来的图。视频截帧代价高：可见的卡片随时生成（ctx.frames 的「可见」档，
   // 正在播放时也做、两张之间留间隔），常规的后台检查（sweep）只补指纹和图片封面；看不见的含视频的书由 sweepFrames 在安静时补上（「后台」档，见下）。
   const sorted = new WeakMap<Book, { pages: readonly Page[]; n: number; src: readonly Source[]; list: Page[] }>();
   const byFileName = (b: Book): Page[] => {
@@ -82,10 +84,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
   const picPage = (b: Book): Page | null => {
     const first = coverPage(b);
     if (first && pageKind(first) === 'image') return first;
+    const pic = b.fp?.thumb ? b.fp.pic : undefined; // 已是封面所在的视频：之后播不了也不换
     return (
       byFileName(b).find((p) => {
         const k = pageKind(p);
-        return k === 'image' || (k === 'video' && !p.vfail && !p.bad);
+        return k === 'image' || (k === 'video' && ((!p.vfail && !p.bad) || p.name === pic));
       }) ?? null
     );
   };
@@ -95,8 +98,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
   };
   const picFresh = (b: Book): boolean => {
     const q = picPage(b);
-    if (!q) return !coverPage(b) || !!b.fp?.text;
-    return !!b.fp?.thumb && b.fp.pic === q.name && (pageKind(q) !== 'video' || b.fp.src === ctx.frames.src(b, q));
+    if (!q) return !coverPage(b) || !!b.fp?.text || !!b.fp?.thumb;
+    return !!b.fp?.thumb && b.fp.pic === q.name;
   };
   const needs = (b: Book, visible?: boolean): boolean =>
     !fpFresh(b) || needsFp(b) || (!picFresh(b) && (!!visible || pageKind(picPage(b) ?? { name: '' }) !== 'video'));
@@ -190,12 +193,9 @@ export function install(ctx: Ctx, S: ShelfState): void {
   // ---- 含视频的书的默认封面（看不见的也做，过期后照样显示）：每本一次（本次会话里同一本书、同一个画面来源只试一次），
   // 只在安静时（ctx.frames.quiet：空闲、没有媒体在播放、正文没在读图），由持有后台磁盘任务的窗口做，按时间片。
   // 等安静放在封面队列（queue）之外，不挡住可见卡片的封面；排上队后又不安静了（ensureCover 返回 'busy'）就再等再试。
-  // 截帧的结果（小图、播不了的标记）按文件的大小 + 修改时间复用（ctx.frames），不重复读盘。自定义封面的书不做（默认封面看不到）。
+  // 截帧的结果（视频的图、播不了的标记）由 ctx.frames 保存复用，不重复读盘。自定义封面的书不做（默认封面看不到）。
   const framed = new Set<string>();
-  const frameSig = (b: Book): string => {
-    const q = picPage(b);
-    return b.id + '|' + (q?.name ?? '') + '|' + (q ? ctx.frames.src(b, q) : '');
-  };
+  const frameSig = (b: Book): string => b.id + '|' + (picPage(b)?.name ?? '');
   const wantsFrame = (b: Book): boolean =>
     !!ctx.frames.quiet &&
     !expired(b) &&
@@ -237,7 +237,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
   }
   onSweep('frames', sweepFrames);
   ctx.on('books', () => wake('covers', 'frames'));
-  ctx.on('marks', () => wake('frames')); // 最早的书签变了：封面的画面来源随之变
   setTimeout(sweepFrames, 3000);
   S.queue = queue;
   S.needs = needs;

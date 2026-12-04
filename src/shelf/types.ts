@@ -100,6 +100,8 @@ export interface ShelfCtx {
   pickCover(book: Book | null | undefined): void;
   /** 播放器当前位置是否可设为封面。 */
   canSetCover(player?: unknown): boolean;
+  /** 播放器当前画面（或视窗中心的视频）是否可设为视频的图（shelf/cover.ts）。 */
+  canSetVideoArt?(player?: unknown): boolean;
   bookPeek: BookPeekApi;
   virtual: VirtualApi;
   // ---- shelf/packpass.ts

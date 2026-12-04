@@ -9,7 +9,8 @@
 //   右四格是「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换）与占两格的「播放器模式」
 //   （普通图标按钮，只是点击范围宽一倍；ctx.deck.entry：进入 / 退出播放器模式，在播放器模式里（面板盖住了阅读区，这里只在它退出后才能点到）按下）。
 // - 底部：左四格是标记组「添加书签」「标记范围」（media/trackbar.ts markKit，与文件行共用）「设置为封面」（音频时变暗占位）
-//   「在原书中显示」（markKit 的按钮，只在虚拟书的页上出现，排在标记组的末尾，data-id 为 mp-origin）；
+//   「设置为视频的图」（shelf/cover.ts，只有视频可用，音频时变暗占位）「在原书中显示」（markKit 的按钮，只在虚拟书的页上出现，排在标记组的末尾，
+//   data-id 为 mp-origin；这时标记组是五格，五个按钮平分四格的宽度）；
 //   右四格是播放方式组「播放速率」（显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件 controlbar-dial.ts 的 dial：悬停或键盘聚焦弹出滑杆与常用档位，
 //   点击回到 1.0×，滚轮或方向键逐档）「循环范围」（播放列表的 queue.scope 轮换按钮，与播放器面板同一个偏好）
 //   「合并进度条」（deckmerge.ts mergeButton，不登记读时长的许可）「字幕」（subtitles.ts 登记的控件，菜单按这个按钮定位）。
@@ -147,7 +148,12 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     after();
   });
   coverBtn.dataset.slot = 'cover';
-  marks.append(kit.buttons.bookmark, kit.buttons.section, coverBtn);
+  const artBtn = btn('vart', 'video-art', 'videoArtHere', () => {
+    ctx.actions.setVideoArt?.(file()?.player ?? undefined);
+    after();
+  });
+  artBtn.dataset.slot = 'vart';
+  marks.append(kit.buttons.bookmark, kit.buttons.section, coverBtn, artBtn);
   const scope = cycle({
     id: 'mp-scope',
     states: SCOPES.map((s) => ({ value: s, icon: SCOPE_ICON[s] })),
@@ -278,6 +284,8 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     if (origin.hidden !== !origin.isConnected) origin.hidden ? origin.remove() : marks.append(origin);
     coverBtn.disabled = off.has('cover');
     setLabel(coverBtn, t('coverHere'));
+    artBtn.disabled = f.kind !== 'video' || failed || !ctx.canSetVideoArt?.(p ?? undefined);
+    setLabel(artBtn, t('videoArtHere'));
     scope.sync();
     merge.refresh();
     const ctl = subsControl(),

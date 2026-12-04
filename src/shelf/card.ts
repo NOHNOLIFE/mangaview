@@ -69,7 +69,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
   };
   const coverOf = new WeakMap<Element, BookId>(); // 封面槽 → 书 id
   // 自定义封面（cover.ts）优先于默认封面；默认封面照常在后台生成，它的摘要用于识别，与自定义封面无关。
-  // 默认封面的画面过期（如视频最早的书签变了）时签名带 ~：卡片换一个封面槽，进入视窗时重新生成。
+  // 默认封面的画面过期（如封面所在的页变了）时签名带 ~：卡片换一个封面槽，进入视窗时重新生成；过期书不带（照常显示已有的封面）。
   const coverSig = (b: Book): string =>
     b.customCover
       ? shownSig(b)

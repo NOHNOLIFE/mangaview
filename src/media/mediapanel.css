@@ -33,6 +33,10 @@
   align-items: center;
   min-width: 0;
 }
+/* 标记组在虚拟书的页上多一个「在原书中显示」：五个按钮平分四格的宽度（mediapanel.ts）。 */
+.mp-marks:has(> :nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 .mp-sep {
   justify-self: center;
   width: 1px;

@@ -147,8 +147,15 @@ try {
   await wait(() => js('!!document.querySelector(".mp:popover-open")'), 'the media panel opens');
   assert.deepEqual(
     await js('[...document.querySelectorAll(".mp:popover-open .mp-marks > *")].map(b=>b.dataset.id)'),
-    ['mp-bookmark', 'mp-section', 'mp-cover', 'mp-origin'],
+    ['mp-bookmark', 'mp-section', 'mp-cover', 'mp-vart', 'mp-origin'],
     'The origin button ends the mark group',
+  );
+  assert.ok(
+    await js(
+      `(()=>{const p=document.querySelector('.mp').getBoundingClientRect(),bs=[...document.querySelectorAll('.mp:popover-open .mp-marks > *')].map(b=>b.getBoundingClientRect());
+      return bs.every((b,i)=>b.left>=p.left&&b.right<=p.right&&Math.abs(b.top-bs[0].top)<1&&(!i||b.left>=bs[i-1].right));})()`,
+    ),
+    'Five buttons share the four cells in one row',
   );
   assert.equal(
     await js('document.querySelector(".mp [data-id=mp-origin]").getAttribute("aria-label")'),

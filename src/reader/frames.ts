@@ -1,9 +1,9 @@
 import { storage } from '../core/store.ts';
 import { withTimeout, idle } from '../core/async.ts';
 import { getThumb, forget } from './thumbs.ts';
-import { FRAME_MS, frameOf, grabFrame, posterFrame } from './grab.ts';
+import { FRAME_MS, grabFrame, posterFrame } from './grab.ts';
 import { origin } from '../core/virtual.ts';
-import type { Book, MediaBookmark, Page } from '../types/model.ts';
+import type { Book, MediaBookmark, Page, ThumbRecord } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaResource } from '../types/provider.ts';
 import type { FrameBlob, FramePlayerLike, FrameTier, ThumbView } from './types.ts';
@@ -26,16 +26,11 @@ interface FrameJob<T = unknown> {
 interface ProduceOptions {
   tier?: FrameTier;
   signal?: AbortSignal | null;
-  pos?: boolean;
-}
-interface PosStamp {
-  at?: number;
-  t?: number;
 }
 type ProduceResult = string | null | typeof BUSY;
 
-// 视频画面的小图与调度（ctx.frames）：截取本身在 grab.ts，缓存与存取在 thumbs.ts。
-// 用哪个画面：该视频时间最早的媒体书签（{page,t}，t 为秒），没有时为 null。来源标记（src）变了就重新生成。
+// 视频的图与截帧的调度（ctx.frames）：截取本身在 grab.ts，缓存与存取在 thumbs.ts。
+// 首次截取用哪个画面：该视频时间最早的媒体书签（{page,t}，t 为秒），没有时为 null。
 function firstMark(book: Book, page: Page): MediaBookmark | null {
   let m: MediaBookmark | null = null;
   for (const x of book.bookmarks || [])
@@ -48,42 +43,40 @@ function firstMark(book: Book, page: Page): MediaBookmark | null {
       m = x as MediaBookmark;
   return m;
 }
-// 虚拟书里带时间范围的媒体（core/virtual.ts）的画面取范围起点（a）处，来源标记里带上它；
+// 首次截取的来源标记（记在 :vt: 记录的 src）：'bm:<书签 id>@<t>' | 'auto@<a>'（虚拟书里带时间范围的媒体取范围起点 a 处）| 'auto'；
+// 「设置为视频的图」写入的为 'set@<时间>'（shelf/cover.ts）。
 const frameSrc = (book: Book, page: Page): string => {
   const m = firstMark(book, page);
   return m ? 'bm:' + m.id + '@' + m.t : Number.isFinite(page.a) ? 'auto@' + page.a : 'auto';
 };
-// 虚拟书里整个文件的媒体用原页的键（同一个文件只截一次），带范围的用虚拟书自己的键。
-const frameKey = (book: Book, page: Page): string => {
+/** 视频的图的键：虚拟书里整个文件的媒体用原页的键（同一个文件只有一张），带范围的用虚拟书自己的键。 */
+export const frameKey = (book: Book, page: Page): string => {
   const o = page.ref && !Number.isFinite(page.a) && origin(page);
   return o ? o.book.id + ':vt:' + o.page.name : book.id + ':vt:' + page.name;
 };
-// 播放位置的画面（视频文件的小图跟随播放位置，见 installFrames 的 keep）：{blob,w,h,stamp,t（秒）,at（写入时间，毫秒）}。
-const posKey = (book: Book, page: Page): string => book.id + ':vp:' + page.name;
+// 已取消的播放位置的画面（`${书 id}:vp:${页名}`）：启动后空闲时删掉已有的记录。
+const isPosKey = (key: string): boolean => key.slice(key.indexOf(':') + 1).startsWith('vp:');
 
-// 视频页的缩略图（缩略图栏、全屏缩略图、播放器面板的列表的详情框）与封面共用截帧的实现（ctx.frames）：
-// - 文件的小图按优先级取：播放位置的画面（posKey，keep 写入）> 时间最早的书签的缩略图（书签模块生成，键为 ctx.marks.thumbKey；
-//   书签还没有缩略图时按书签时间自己截一张）> posterFrame（片长约 10% 处；虚拟书里带时间范围的页取范围起点 a 处）。书的封面不用播放位置的画面（get 只按书签 / 10% 处，
-//   fp.src 不因播放位置失效）。
-// - 截出的小图持久化在 thumbs（键 frameKey），记下生成时文件的大小 + 修改时间（stamp）和来源（src）；文件没变、来源没变就直接用。
-//   本次会话第一次显示（以及窗口重新获得焦点后）只读文件信息（不读内容）校验一次；播放位置的画面同样按 stamp 校验，文件变了即删掉。
-// - 播不了、没有画面的记下当时的大小 + 修改时间（page.vfail；播放器已记为播不了的 page.bad 同样对待），文件没变就不再尝试；
+// 视频的图（键 frameKey，记忆图，规则见 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §13）：缩略图栏、全屏缩略图、播放器面板的列表的详情框
+// 与书的默认封面（视频页）共用这一张。
+// - 定下来就不再变：首次截取时按现有规则取（时间最早的书签处；该书签已有缩略图时直接复制它，不读文件；否则片长约 10% 处，
+//   虚拟书里带时间范围的页取范围起点 a 处），之后不随新增更早的书签、原文件变化（stamp）、读不到、书过期而换或删除；
+//   只有「设置为视频的图」（shelf/cover.ts，以播放器的当前画面）会换掉它，删除书时随书删除。
+// - 记录：{blob,w,h,src}（src 见 frameSrc）。带 stamp 的是旧版本写下的记录（当时随文件与来源失效）：来源与现行规则相同的去掉 stamp 定下来，
+//   不同的按现行规则重新定一次，定不了（读不到、播不了）就沿用它。
+// - 还没有图时：播不了、没有画面的记下当时的大小 + 修改时间（page.vfail；播放器已记为播不了的 page.bad 同样对待），文件没变就不再尝试；
 //   读不到（找不到、超时）不记录，只在本次会话内不再重试。
 // - 截帧（打开视频文件、定位、截取）同一时间只做一个（slot），分三档排队，每次取最高档里最早的：
 //   'point' 指向的（播放器面板的列表里悬停 / 键盘选中的项的详情框，want）：立即、插队，正在播放也截；作废（signal）时没开始的丢掉；
 //   'show' 可见的（缩略图栏、全屏缩略图的格子 show，书架里可见的卡片封面）：正在播放时也截，但与上一张之间至少隔 GAP 毫秒；正文在读图时让路；
 //   'back' 后台补全（看不见的书的封面，shelf/covercache.ts）：只在安静时（空闲、没有媒体在播放、正文没在读图）；轮到时不安静就不等，
 //   返回 BUSY（调用方用 quiet() 等到安静再来，不占着自己的队列）。读文件、定位都有超时（FRAME_MS）。
-// - 当前曲目是视频时，在暂停、切到别的曲目、卸载源之前，播放器调用 keep(播放器)：从媒体元素当前的画面直接截一张（frameOf，不读文件）
-//   存为该文件播放位置的画面；同一文件两次写入至少隔 POS_EVERY 且位置变化超过 POS_MOVE 秒，接近纯黑的画面不存（保留原图）；播放过程中不定时写。
-// - 小图变了（截出新的、写入播放位置的画面）在本窗口也派发 ctx.emit('thumbs', [键])，与别的窗口写入时一样，已显示的格子、详情框随之更新。
+// - 图变了（截出新的、设置为视频的图）在本窗口也派发 ctx.emit('thumbs', [键])，与别的窗口写入时一样，已显示的格子、详情框随之更新。
 // - ctx.frames：show(格子, 书, 页, 可见)、want(书, 页, signal) → {url,w,h}|null（指向的，详情框用）、get(书, 页, {tier}) → {blob,w,h,src}|null|BUSY
-//   （封面用，必要时生成）、cached(书, 页)（只取已有的，不读文件）、keep(播放器)、quiet()（等到安静）、touches(书, 页, 键数组)（这些键的变化
-//   是否影响该文件的小图）、src(书, 页)、BUSY。
+//   （封面用，必要时生成；src 为记录里的来源标记）、cached(书, 页)（只取已有的，不读文件）、keep(播放器)（已不做任何事，见下）、quiet()（等到安静）、
+//   touches(书, 页, 键数组)（这些键的变化是否影响该文件的图）、src(书, 页)（首次截取的来源标记）、BUSY。
 export const BUSY = Symbol('busy');
-const GAP = 1500, // 可见的：正在播放时两张之间的间隔（毫秒）
-  POS_EVERY = 30000, // 播放位置的画面：同一文件两次写入的最短间隔（毫秒）
-  POS_MOVE = 5; // 播放位置的画面：两次写入之间位置至少变化（秒）
+const GAP = 1500; // 可见的：正在播放时两张之间的间隔（毫秒）
 const RANK: Record<FrameTier, number> = { point: 0, show: 1, back: 2 };
 export function installFrames(ctx: Ctx): void {
   const checked = new Set<string>(),
@@ -194,121 +187,109 @@ export function installFrames(ctx: Ctx): void {
     else ctx.safe(ctx.persist)(book);
   }
   const changed = (key: string): void => ctx.emit('thumbs', [key]);
-  // 取得（必要时生成）画面：返回所用缩略图的键，没有画面为 null，后台的轮到时不安静为 BUSY；signal 作废时抛出 AbortError。
-  // pos：先看播放位置的画面（列表用；封面不用）。
+  // 取得（必要时生成）视频的图：返回所用缩略图的键，没有图为 null，后台的轮到时不安静为 BUSY；signal 作废时抛出 AbortError。
   // 同一文件、同一档、同一种（没有 signal）的请求同时在途时合并：悬停、可见、封面几处先后要同一张时只查一次库、只截一次。
   const flights = new Map<string, Promise<ProduceResult>>();
   function produce(book: Book, page: Page, opts: ProduceOptions = {}): Promise<ProduceResult> {
     if (opts.signal) return produceOnce(book, page, opts); // 作废只对发起的那个有效，不合并
-    const id = frameKey(book, page) + '|' + (opts.tier ?? 'show') + '|' + (opts.pos ? 1 : 0);
+    const id = frameKey(book, page) + '|' + (opts.tier ?? 'show');
     let p = flights.get(id);
     if (!p) flights.set(id, (p = produceOnce(book, page, opts).finally(() => flights.delete(id))));
     return p;
   }
+  // 定下来的图（没有 stamp 的记录）：之后谁也不再改它，只有「设置为视频的图」换。
+  const fixed = (rec: ThumbRecord | undefined): boolean => !!rec?.blob && rec.stamp == null;
+  async function store(key: string, rec: ThumbRecord): Promise<void> {
+    await storage().thumbs.put(key, rec);
+    forget(key);
+    changed(key);
+  }
   async function produceOnce(
     book: Book,
     page: Page,
-    { tier = 'show', signal = null, pos = false }: ProduceOptions = {},
+    { tier = 'show', signal = null }: ProduceOptions = {},
   ): Promise<ProduceResult> {
     const src = frameSrc(book, page),
       m = firstMark(book, page),
       key = frameKey(book, page),
-      pk = posKey(book, page);
-    // 只取资源（stamp 等元数据，不读内容、不建对象 URL）；截取时 grabFrame 才 url()，关闭时 release()。
-    const opened: MediaResource[] = []; // 数组而非 let：闭包里的赋值 TS 不会收窄；最多一个
-    const read = async (): Promise<MediaResource> => {
-      if (!opened.length)
-        opened.push(
-          await withTimeout(
-            Promise.resolve().then(() => ctx.resolver.openMedia(book, page)),
-            FRAME_MS,
-          ),
-        );
-      return opened[0];
-    };
-    if (pos) {
-      const rec = await storage().thumbs.get(pk);
-      if (rec?.blob) {
-        if (checked.has(pk)) return pk;
-        let f: MediaResource;
-        try {
-          f = await read();
-        } catch {
-          return pk; // 读不到（如过期）：用已有的
-        }
-        if (rec.stamp === f.stamp) {
-          checked.add(pk);
-          return pk;
-        }
-        await storage().thumbs.delete(pk); // 文件变了：播放位置的画面作废
-        forget(pk);
-      }
+      old = await storage().thumbs.get(key);
+    if (fixed(old)) return key;
+    const had = old?.blob ? key : null; // 旧版本的记录：重新定不了就沿用它
+    if (old?.blob && old.src === src) {
+      // 旧记录的来源与现行规则相同：去掉 stamp 定下来（不读文件）
+      if (ctx.books.has(book.id)) await store(key, { blob: old.blob, w: old.w, h: old.h, src });
+      return key;
     }
-    if (m && (await storage().thumbs.get(markKey(book, m)))) return markKey(book, m);
-    if (missed.has(key + '|' + src)) return null;
-    if (page.vfail && checked.has(key)) return null; // 本次会话已确认过播不了
+    // 最早的书签已有缩略图：直接用它（不读文件）
+    const bm = m ? await storage().thumbs.get(markKey(book, m)) : undefined;
+    if (bm?.blob) {
+      if (!ctx.books.has(book.id)) return had;
+      if (!fixed(await storage().thumbs.get(key))) await store(key, { blob: bm.blob, w: bm.w, h: bm.h, src });
+      return key;
+    }
+    if (missed.has(key + '|' + src)) return had;
+    if (page.vfail && checked.has(key)) return had; // 本次会话已确认过播不了
+    // 只取资源（stamp 等元数据，不读内容、不建对象 URL）；截取时 grabFrame 才 url()，关闭时 release()。
     let f: MediaResource;
     try {
-      f = await read();
+      f = await withTimeout(
+        Promise.resolve().then(() => ctx.resolver.openMedia(book, page)),
+        FRAME_MS,
+      );
     } catch {
       missed.add(key + '|' + src);
-      return null;
+      return had;
     }
-    const stamp = f.stamp,
-      rec = await storage().thumbs.get(key);
+    const stamp = f.stamp;
     checked.add(key);
-    if (rec?.blob && rec.src === src && rec.stamp === stamp) return key;
     if (page.vfail === stamp || page.bad === stamp) {
       if (page.vfail !== stamp) {
         page.vfail = stamp;
         save(book);
       }
-      return null;
+      return had;
     }
     if (signal?.aborted) throw abortError();
     return slot<string | null>(
       tier,
       async () => {
         if (!ctx.books.has(book.id)) return null;
-        const done = await storage().thumbs.get(key); // 排队期间别的请求已经截好
-        if (done?.blob && done.src === src && done.stamp === stamp) return key;
+        if (fixed(await storage().thumbs.get(key))) return key; // 排队期间别的请求已经定下
         try {
           const shot = m
             ? await grabFrame(f, m.t)
             : Number.isFinite(page.a)
               ? await grabFrame(f, page.a!)
               : await posterFrame(f);
-          await storage().thumbs.put(key, { blob: shot.blob, w: shot.w, h: shot.h, stamp, src });
-          forget(key);
+          // 截取期间设置了视频的图、书被删除：不写
+          if (fixed(await storage().thumbs.get(key))) return key;
+          if (!ctx.books.has(book.id)) return null;
+          await store(key, { blob: shot.blob, w: shot.w, h: shot.h, src });
           if (page.vfail) {
             delete page.vfail;
             save(book);
           }
-          changed(key);
           return key;
         } catch (e) {
           if ((e as { name?: unknown } | null)?.name === 'TimeoutError') {
             missed.add(key + '|' + src);
-            return null;
+            return had;
           }
           page.vfail = stamp;
           save(book);
-          return null;
+          return had;
         }
       },
       signal,
     );
   }
-  // 已有的画面（不读文件、不生成；播放器面板开着时页内占位、详情框先用）：{url,w,h}，没有为 null。
+  // 已有的图（不读文件、不生成；播放器面板开着时页内占位、详情框先用）：{url,w,h}，没有为 null。
+  // 还没有视频的图时先用最早的书签的缩略图（首次截取时就是它）。
   async function cached(book: Book, page: Page): Promise<ThumbView | null> {
     const m = firstMark(book, page);
-    return (
-      (await getThumb(posKey(book, page))) ||
-      (m && (await getThumb(markKey(book, m)))) ||
-      (await getThumb(frameKey(book, page)))
-    );
+    return (await getThumb(frameKey(book, page))) || (m && (await getThumb(markKey(book, m)))) || null;
   }
-  // 封面用：{blob,w,h,src}，没有画面为 null，后台的轮到时不安静为 BUSY。不用播放位置的画面。
+  // 封面用：{blob,w,h,src}，没有图为 null，后台的轮到时不安静为 BUSY。
   async function get(
     book: Book,
     page: Page,
@@ -318,46 +299,31 @@ export function installFrames(ctx: Ctx): void {
     if (key === BUSY) return BUSY;
     if (!key) return null;
     const rec = await storage().thumbs.get(key);
-    return rec?.blob ? { blob: rec.blob, w: rec.w, h: rec.h, src: frameSrc(book, page) } : null;
+    return rec?.blob ? { blob: rec.blob, w: rec.w, h: rec.h, src: rec.src ?? frameSrc(book, page) } : null;
   }
-  // 指向的（详情框）：{url,w,h}，没有画面为 null；signal 作废时没开始的请求丢掉（AbortError）。
+  // 指向的（详情框）：{url,w,h}，没有图为 null；signal 作废时没开始的请求丢掉（AbortError）。
   async function want(book: Book, page: Page, signal: AbortSignal | null = null): Promise<ThumbView | null> {
-    const key = await produce(book, page, { tier: 'point', signal, pos: true });
+    const key = await produce(book, page, { tier: 'point', signal });
     return key && key !== BUSY ? getThumb(key) : null;
   }
-  // 这些键的变化是否影响该文件的小图。
-  const touches = (book: Book, page: Page, keys: readonly string[]): boolean =>
-    keys.some((k) => k === frameKey(book, page) || k === posKey(book, page) || k.startsWith(book.id + ':bm:'));
-  // ---- 播放位置的画面（见上）：posAt 记着各文件最近一次写入 {at, t}（本窗口），不必每次读记录。
-  const posAt = new Map<string, PosStamp>();
-  const soon = (last: PosStamp | undefined, at: number, t: number): boolean =>
-    !!last && ((last.at != null && at - last.at < POS_EVERY) || (last.t != null && Math.abs(t - last.t) <= POS_MOVE));
-  function keep(p: FramePlayerLike | null | undefined): void {
-    const el = p?.el;
-    if (p?.kind !== 'video' || p.state !== 'ready' || !p.stamp || !el || el.ended || el.readyState < 2) return;
-    const { book, page, stamp } = p,
-      t = el.currentTime,
-      at = Date.now(),
-      pk = posKey(book, page);
-    if (!ctx.books.has(book.id) || !Number.isFinite(t) || soon(posAt.get(pk), at, t)) return;
-    // frameOf 在调用时同步画下当前画面（之后卸载源也不影响），压缩在后面异步完成。
-    frameOf(el as HTMLVideoElement)
-      .then(async (shot) => {
-        if (shot.dark) return; // 接近纯黑：保留原图
-        const rec = await storage().thumbs.get(pk);
-        if (rec?.blob && rec.stamp === stamp && soon(rec, at, t)) {
-          posAt.set(pk, { at: rec.at, t: rec.t });
-          return;
+  // 这些键的变化是否影响该文件的图。
+  const touches = (book: Book, page: Page, keys: readonly string[]): boolean => keys.includes(frameKey(book, page));
+  // 播放位置的画面已取消（视频的图定下来就不再随播放变）：播放器仍在暂停、切换曲目时调用，这里什么也不做。
+  const keep = (_p: FramePlayerLike | null | undefined): void => {};
+  // 启动后空闲时删掉已取消的播放位置的画面（只列键、不读内容；多个窗口时由持有后台磁盘任务的窗口做）。
+  setTimeout(async () => {
+    try {
+      await idle(5000, 1000);
+      await ctx.disk.turn();
+      for (const k of await storage().thumbs.getAllKeys())
+        if (isPosKey(k)) {
+          await storage().thumbs.delete(k);
+          forget(k);
         }
-        if (!ctx.books.has(book.id)) return;
-        await storage().thumbs.put(pk, { blob: shot.blob, w: shot.w, h: shot.h, stamp, t, at });
-        posAt.set(pk, { at, t });
-        forget(pk);
-        checked.add(pk);
-        changed(pk);
-      })
-      .catch(() => {});
-  }
+    } catch (e) {
+      console.warn(e);
+    }
+  }, 3000);
   function put(slot: FrameSlotEl, th: ThumbView): void {
     const tile = slot.querySelector('.mv-tile');
     if (!tile) return;
@@ -386,7 +352,7 @@ export function installFrames(ctx: Ctx): void {
         const s = [...queue].find((s) => s.visible);
         if (!s) break;
         queue.delete(s);
-        const key = await produce(s.book, s.page, { tier: 'show', pos: true }).catch(() => null);
+        const key = await produce(s.book, s.page, { tier: 'show' }).catch(() => null);
         if (s.slot._vf !== s) continue;
         const th = key && key !== BUSY ? await getThumb(key).catch(() => null) : null;
         if (s.slot._vf !== s) continue;
@@ -402,9 +368,9 @@ export function installFrames(ctx: Ctx): void {
       pumping = false;
     }
   }
-  // slot：含 .mv-tile 占位的元素；visible：与视窗相交。每次重画都可以调用，来源没变时不做任何事。
+  // slot：含 .mv-tile 占位的元素；visible：与视窗相交。每次重画都可以调用，同一个文件时不做任何事。
   function show(slot: FrameSlotEl, book: Book, page: Page, visible: boolean): void {
-    const src = frameSrc(book, page);
+    const src = frameKey(book, page);
     let s = slot._vf;
     if (
       s &&
@@ -423,33 +389,20 @@ export function installFrames(ctx: Ctx): void {
     const old = slot._vf;
     s = slot._vf = { slot, book, page, src, visible, state: 'load' };
     slots.add(slot);
-    // 同一个文件换了小图（播放位置、书签）时先留着原来的画面，新的到了再换，不闪成占位。
+    // 同一个文件换了图（设置为视频的图）时先留着原来的画面，新的到了再换，不闪成占位。
     if (!old || old.book !== book || old.page !== page) clear(slot);
     (async () => {
       const m = firstMark(book, page),
-        key = frameKey(book, page),
-        pk = posKey(book, page);
-      let th: ThumbView | null = null,
-        fresh = false;
-      if ((await storage().thumbs.get(pk))?.blob) {
-        th = await getThumb(pk);
-        fresh = !!th && checked.has(pk);
-      }
-      if (!th && m) {
-        th = await getThumb(markKey(book, m));
-        fresh = !!th;
-      }
-      if (!th) {
-        const rec = await storage().thumbs.get(key);
-        if (rec?.blob && rec.src === src) {
-          th = await getThumb(key);
-          fresh = checked.has(key);
-        }
-      }
+        key = src,
+        rec = await storage().thumbs.get(key);
+      let th: ThumbView | null = null;
+      if (rec?.blob) th = await getThumb(key);
+      // 还没有视频的图：先显示最早的书签的缩略图（随后复制成视频的图）
+      if (!th && m) th = await getThumb(markKey(book, m));
       if (slot._vf !== s) return;
       if (th) put(slot, th);
       else if (page.vfail && checked.has(key)) clear(slot);
-      if (fresh || (!th && page.vfail && checked.has(key))) {
+      if (fixed(rec) || (!th && page.vfail && checked.has(key))) {
         s.state = th ? 'shown' : 'none';
         return;
       }
@@ -460,7 +413,7 @@ export function installFrames(ctx: Ctx): void {
       }
     })().catch((e) => console.warn(e));
   }
-  // 书签变化、小图变了（本窗口或别的窗口）：重新确定受影响的格子。
+  // 视频的图变了（本窗口或别的窗口）：重新确定受影响的格子。
   function again(test: (s: FrameSlotState) => boolean): void {
     for (const slot of [...slots]) {
       if (!slot.isConnected) {
@@ -474,7 +427,6 @@ export function installFrames(ctx: Ctx): void {
       }
     }
   }
-  ctx.on('marks', (book) => again((s) => s.book === book));
   ctx.on('thumbs', (keys) => again((s) => touches(s.book, s.page, keys)));
   ctx.frames = { show, want, get, cached, keep, quiet, touches, src: frameSrc, BUSY };
   ctx.view.hooks.frame = show;
