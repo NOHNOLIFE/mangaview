@@ -157,7 +157,7 @@ function createFileHost(): FileHost {
 // FSA 的写入句柄方法（getFileHandle / getDirectoryHandle 的 create、createWritable、removeEntry）只在这里调用。
 const errName = (e: unknown): string | undefined => (e as { name?: string } | null)?.name;
 const gone = (e: unknown): boolean => errName(e) === 'NotFoundError';
-// 可写文件流：写、提交、放弃依次进行（可写流在写入期间是锁住的，abort 要等进行中的写结束）；提交或放弃之后再调用都无效。
+// 可写文件流：写、回填（writeAt：按位置写后 seek 回末尾）、提交、放弃依次进行（可写流在写入期间是锁住的，abort 要等进行中的写结束）；提交或放弃之后再调用都无效。
 // 放弃时可写流的临时文件随之丢弃；目标文件是这次新建的（之前没有）就一并删掉，原有的文件保持原样。
 function writeSink(
   dir: FileSystemDirectoryHandle,
@@ -166,7 +166,9 @@ function writeSink(
   made: boolean,
 ): WriteSink {
   let chain: Promise<unknown> = Promise.resolve(),
-    ended = false;
+    ended = false,
+    end = 0, // 已顺序写到的位置：writeAt 之后 seek 回这里
+    queued = 0; // 连同排队中的写入算到的末尾：writeAt 的范围按它查
   const queue = <T>(run: () => Promise<T>): Promise<T> => {
     const p = chain.then(run);
     chain = p.catch(() => {});
@@ -176,7 +178,20 @@ function writeSink(
     write(chunk) {
       if (ended) return Promise.reject(new DOMException('write after close', 'InvalidStateError'));
       // lib.dom 的写入只收 ArrayBuffer 支撑的视图（BufferSource）；导出的块都来自文件流与 zipWriter，不会是 SharedArrayBuffer
-      return queue(() => w.write(chunk as Uint8Array<ArrayBuffer>));
+      queued += chunk.length;
+      return queue(async () => {
+        await w.write(chunk as Uint8Array<ArrayBuffer>);
+        end += chunk.length;
+      });
+    },
+    writeAt(position, data) {
+      if (ended) return Promise.reject(new DOMException('write after close', 'InvalidStateError'));
+      if (position < 0 || position + data.length > queued)
+        return Promise.reject(new RangeError('writeAt past the end'));
+      return queue(async () => {
+        await w.write({ type: 'write', position, data: data as Uint8Array<ArrayBuffer> });
+        await w.seek(end);
+      });
     },
     close() {
       if (ended) return Promise.resolve();

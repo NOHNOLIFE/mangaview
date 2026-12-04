@@ -1,6 +1,6 @@
 // 导出书籍的写出（platform/web/webHost.ts 的 writeFolderOf / pickWriteFolder，src/pack/zipwrite.ts 写到真实的可写流）：
 // 目标用 OPFS 里测试自己建的临时目录，不碰真实目录。has / folder / create / remove；可写流 close 才替换、abort 不留文件（新建的删掉、原有的保持原样）、
-// 写入进行中 abort、close 之后再写被拒；名字不合法原样抛错；zipWriter 写出的包读回逐字节相等、全部 direct；
+// 写入进行中 abort、close 之后再写被拒；writeAt 改写已写的一段后接着在末尾写；名字不合法原样抛错；zipWriter 写出的包读回逐字节相等、全部 direct；
 // pickWriteFolder 以 { mode: 'readwrite', id } 调用选择框、取消为 null（选择框用替身）。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -46,6 +46,14 @@ await browserTest({ name: 'exportwrite' }, async ({ js, wait }) => {
     const c=await f.create('keep.txt');
     await c.write(enc('NEW'));await c.close();
     out.replaced=await text(top,'keep.txt');
+    // writeAt：改写已写过的一段，之后的 write 仍接在末尾；越过末尾被拒
+    const q=await f.create('at.bin');
+    await q.write(enc('ABCDEF'));
+    out.atPast=await q.writeAt(5,enc('xy')).then(()=>'ok',e=>e.name);
+    await q.writeAt(1,enc('xy'));
+    await q.write(enc('GH'));
+    await q.close();
+    out.atText=await text(top,'at.bin');
     // 名字不合法：原样抛错
     out.badName=await f.create('a/b').then(()=>'ok',e=>e.name);
     out.badFolder=await f.folder('a/b').then(()=>'ok',e=>e.name);
@@ -72,6 +80,8 @@ await browserTest({ name: 'exportwrite' }, async ({ js, wait }) => {
     badFolder: 'TypeError',
     removed: true,
     removeMissing: 'ok',
+    atPast: 'RangeError',
+    atText: 'AxyDEFGH',
   });
 
   // zipWriter 写到真实的可写流，读回
@@ -88,8 +98,14 @@ await browserTest({ name: 'exportwrite' }, async ({ js, wait }) => {
     const file=await (await top.getFileHandle('作品.cbz')).getFile(), r=await openZip([file]), out=[];
     for(const e of r.index.entries){const s=await r.open(e),got=new Uint8Array(await s.read(0,s.size)),want=e.path.endsWith('.mp4')?big:small;
       out.push([e.path,e.access,got.length===want.length&&got.every((x,i)=>x===want[i])]);}
-    const h=new Uint8Array(await file.slice(0,65536).arrayBuffer());
-    return {size:size===file.size,head:head.length===65536&&head.every((x,i)=>x===h[i]),out};
+    const h=new Uint8Array(await file.slice(0,65536).arrayBuffer()), dv=new DataView(await file.arrayBuffer());
+    // 回填写法：本地头的标志、CRC（与中央目录一致）、大小，数据之后紧接下一个本地头 / 中央目录（没有数据描述符）
+    const cdAt=dv.getUint32(file.size-22+16,true), locals=[];
+    for(let p=cdAt;dv.getUint32(p,true)===0x02014b50;p+=46+dv.getUint16(p+28,true)+dv.getUint16(p+30,true)+dv.getUint16(p+32,true)){
+      const at=dv.getUint32(p+42,true), sz=dv.getUint32(p+24,true), start=at+30+dv.getUint16(at+26,true)+dv.getUint16(at+28,true);
+      locals.push([dv.getUint16(at+6,true), dv.getUint32(at+14,true)===dv.getUint32(p+16,true)&&dv.getUint32(p+16,true)!==0, dv.getUint32(at+22,true)===sz, [0x04034b50,0x02014b50].includes(dv.getUint32(start+sz,true))]);
+    }
+    return {size:size===file.size,head:head.length===65536&&head.every((x,i)=>x===h[i]),out,locals};
   })()`);
   assert.deepEqual(z, {
     size: true,
@@ -97,6 +113,10 @@ await browserTest({ name: 'exportwrite' }, async ({ js, wait }) => {
     out: [
       ['作品/001.jpg', 'direct', true],
       ['作品/视频.mp4', 'direct', true],
+    ],
+    locals: [
+      [0x0800, true, true, true],
+      [0x0800, true, true, true],
     ],
   });
 
