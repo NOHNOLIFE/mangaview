@@ -63,6 +63,12 @@ extend({
   restoredN: ['{n} restored', '已恢复 {n} 本', '{n} 冊を復元', '{n}권 복원'],
   pendingN: ['{n} need confirmation', '{n} 本待确认', '{n} 冊は確認が必要', '{n}권 확인 필요'],
   unmatchedN: ['{n} still missing', '{n} 本仍未找到', '{n} 冊は見つかりません', '{n}권 여전히 없음'],
+  packRestoreBroken: [
+    "Damaged archive couldn't be restored: {names}",
+    '压缩包已损坏，无法恢复：{names}',
+    '壊れているため復元できませんでした：{names}',
+    '손상된 압축 파일은 복원할 수 없습니다: {names}',
+  ],
   needFsa: [
     "This browser can't reconnect folders. Use the latest Chrome or Edge.",
     '当前浏览器无法重新关联文件夹，请使用最新版 Chrome 或 Edge。',
@@ -85,12 +91,22 @@ export function install(ctx: Ctx, S: ShelfState): void {
     const picked = await ctx.host.files.pickFolder({ id: 'mv-restore' });
     return picked && 'handles' in picked ? ((picked.handles[0] as DirRef | undefined) ?? null) : null;
   } // id：选择框开在上次恢复时选的位置；取消为 null
-  function summary(done: number, pending: number, left: number): void {
+  const brokenText = (broken: readonly string[]): string => {
+    const uniq = [...new Set(broken)];
+    if (!uniq.length) return '';
+    const list =
+      uniq.slice(0, 5).join(t('packImportSep')) +
+      (uniq.length > 5 ? fmt('packImportMore', { n: uniq.length - 5 }) : '');
+    return fmt('packRestoreBroken', { names: list });
+  };
+  function summary(done: number, pending: number, left: number, broken: readonly string[] = []): void {
     const parts: string[] = [];
     if (done) parts.push(fmt('restoredN', { n: done }));
     if (pending) parts.push(fmt('pendingN', { n: pending }));
     if (left) parts.push(fmt('unmatchedN', { n: left }));
-    say(parts.join(' · ') || t('noMatch'));
+    const bad = brokenText(broken);
+    if (bad) parts.push(bad);
+    say(parts.join(' · ') || t('noMatch'), bad ? 8000 : undefined);
   }
   const stillExpired = (slots: readonly Pick<RestoreSlot, 'book'>[]): number =>
     [...new Set(slots.map((x) => x.book))].filter((b) => books.has(b.id) && expired(b)).length;
@@ -98,7 +114,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
     const dir = await pickRoot();
     if (!dir) return;
     const slots = allSlots(),
-      packs = lostPacks(); // 失效的压缩包源（按包指纹找回）：恢复后仍过期的一并计入「仍未找到」
+      packs = lostPacks(), // 失效的压缩包源（按包指纹找回）：恢复后仍过期的一并计入「仍未找到」
+      broken: string[] = [];
     say(fmt('scanningN', { n: 0 }), 120000);
     const cands = await candidates(dir, (n) => {
       if (n % 25 === 0) say(fmt('scanningN', { n }), 120000);
@@ -106,10 +123,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
     const matched = assign(await pairs(slots, cands)),
       sure = matched.filter((p) => p.level === 2),
       maybe = matched.filter((p) => p.level === 1);
-    const done = (await apply(sure)) + (await looseBack(dir)) + (await packsBack(dir)).size;
+    const done = (await apply(sure)) + (await looseBack(dir)) + (await packsBack(dir, broken)).size;
     draw();
     emit('books');
-    if (!maybe.length) return summary(done, 0, stillExpired([...slots, ...packs]));
+    if (!maybe.length) return summary(done, 0, stillExpired([...slots, ...packs]), broken);
     openRestore(ctx, {
       title: t('reviewTitle'),
       hint: t('reviewHint'),
@@ -119,10 +136,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
       async onGo(chosen) {
         const more = await apply(chosen);
         draw();
-        summary(done + more, 0, stillExpired([...slots, ...packs]));
+        summary(done + more, 0, stillExpired([...slots, ...packs]), broken);
       },
     });
-    summary(done, new Set(maybe.map((p) => p.book)).size, 0);
+    summary(done, new Set(maybe.map((p) => p.book)).size, 0, broken);
   }
   // 恢复只接回已有的记录，不新增书：所选文件夹里对不上任何记录的文件夹一律忽略。散图图集按相对目录 + 文件名逐页找回。
   async function looseBack(dir: DirRef): Promise<number> {
@@ -143,13 +160,14 @@ export function install(ctx: Ctx, S: ShelfState): void {
       return;
     }
     // 压缩包源：按包指纹找回（连同其他书失效的压缩包源）；这本书因此不再缺源就不必再按文件夹匹配。
-    const packed = await packsBack(dir);
+    const broken: string[] = [],
+      packed = await packsBack(dir, broken);
     if (packed.has(b) && !b.sources.some((s: Source) => down(b, s))) {
       await apply(assign(await pairs(allSlots(), await candidates(dir))).filter((p) => p.level === 2));
       await looseBack(dir);
       draw();
       emit('books');
-      return summary(1, 0, 0);
+      return summary(1, 0, 0, broken);
     }
     const cands = await candidates(dir);
     let mine = slotsOf(b);
@@ -178,7 +196,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
       expired: expired(b),
       lost: b.sources.filter((s: Source) => down(b, s)),
     });
-    if (plan.kind === 'none') return sayKey(plan.note);
+    if (plan.kind === 'none') {
+      const bad = brokenText(broken);
+      if (bad) return say(bad, 8000);
+      return sayKey(plan.note);
+    }
     // 同一个文件夹也可能是其他过期书或缺失的卷：完全匹配的一并接回。
     const extra = async () => {
       await apply(assign(await pairs(others, cands)).filter((p) => p.level === 2));

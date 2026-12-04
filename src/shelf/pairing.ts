@@ -18,7 +18,9 @@ import { expired } from '../core/status.ts';
 import { kindsOf } from './criteria.ts';
 import { linkBatch, regain } from './relink.ts';
 import { isPackName, packVolumes } from '../pack/volumes.ts';
-import { joinParts, packFingerprint, packSize, pickPack } from '../pack/fingerprint.ts';
+import { joinParts, packFingerprint, packName, packSize, pickPack, samePack } from '../pack/fingerprint.ts';
+import { openZip } from '../pack/zip.ts';
+import { errName } from '../pack/errors.ts';
 import { slicer, queue, onSweep, wake } from './sweep.ts';
 import { packChanged } from './refresh.ts';
 
@@ -198,18 +200,34 @@ export const lostPacks = (list: Iterable<Book> = books.values()): Array<{ book: 
   );
 /**
  * 在所选文件夹里（递归）按包的身份（摘要 + 大小，src/pack/fingerprint.ts samePack）找回失效的压缩包源（全部书，不只当前这本），接回 source.file（分卷按卷序）；
- * 同一文件夹里的分卷成组（名称取 volumes.ts 的逻辑名），缺卷的不算。只读文件元数据，大小对上的才读头部 64KB 算摘要；改了名的包同样找回，
- * 多个都对上时取文件名相同的（pickPack）。找回的包指纹与记的不同（改了名）时经 packChanged 写回新指纹。返回接回了的书（已整理保存）。
+ * 同一文件夹里的分卷成组（名称取 volumes.ts 的逻辑名），缺卷的不算。只读文件元数据，大小对上的才读头部 64KB 算摘要，命中后经 openZip 校验包结构完好再接回；
+ * 改了名的包同样找回，多个都对上时取文件名相同的（pickPack）。找回的包指纹与记的不同（改了名）时经 packChanged 写回新指纹。
+ * 遇到损坏的候选包（身份匹配但校验失败，或与失效包同名但校验失败）不接回，并把包名记入 broken。返回接回了的书（已整理保存）。
  */
-export async function packsBack(dir: DirRef): Promise<Set<Book>> {
+export async function packsBack(dir: DirRef, broken?: string[]): Promise<Set<Book>> {
   const lost = lostPacks(),
     done = new Set<Book>();
   if (!lost.length) return done;
-  const want = new Set<number>(); // 大小
+  const want = new Set<number>(), // 大小
+    wantNames = new Set<string>(); // 失效包的文件名（小写），用于识别同名的损坏包并给出提示
   for (const x of lost) {
-    const n = packSize(x.source.locator!.fingerprint!);
+    const fp = x.source.locator!.fingerprint!,
+      n = packSize(fp),
+      name = packName(fp) ?? x.source.file?.[0]?.name;
     if (n != null) want.add(n);
+    if (name) wantNames.add(name.toLowerCase());
   }
+  const verify = async (parts: readonly File[], name: string): Promise<boolean> => {
+    try {
+      const r = await openZip(parts);
+      r.close();
+      return true;
+    } catch (e) {
+      const en = errName(e);
+      if (en === 'NotReadableError' || en === 'NotFoundError') broken?.push(name);
+      return false;
+    }
+  };
   const found: Array<{ fp: string; refs: FileRef[] }> = []; // 包指纹与包文件（按卷序）
   const io = fsOf();
   async function walk(d: DirRef): Promise<void> {
@@ -228,9 +246,16 @@ export async function packsBack(dir: DirRef): Promise<Set<Book>> {
       try {
         const refs = set.parts.map((n) => byName.get(n)!),
           parts = await Promise.all(refs.map((r) => io.getFile(r))),
-          size = parts.reduce((n, f) => n + f.size, 0);
-        if (!want.has(size)) continue;
-        found.push({ fp: await packFingerprint(set.name, joinParts(parts)), refs });
+          size = parts.reduce((n, f) => n + f.size, 0),
+          named = wantNames.has(set.name.toLowerCase());
+        if (want.has(size)) {
+          const fp = await packFingerprint(set.name, joinParts(parts));
+          if (lost.some((x) => samePack(fp, x.source.locator!.fingerprint!))) {
+            if (await verify(parts, set.name)) found.push({ fp, refs });
+            continue;
+          }
+        }
+        if (named) await verify(parts, set.name);
       } catch {
         // 读不了的包跳过
       }

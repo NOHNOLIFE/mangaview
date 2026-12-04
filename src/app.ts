@@ -29,7 +29,7 @@ import { current, view, createView, select, readingList, flush } from './reader/
 import { localize, accessState, markProbed } from './reader/shell.ts';
 import { actions } from './reader/actions.ts';
 import { bindBar } from './reader/toolbar.ts';
-import { refreshAll, packChanged } from './shelf/refresh.ts';
+import { refreshAll, packBroken, packChanged } from './shelf/refresh.ts';
 import { install as prefsSync } from './core/prefs.ts';
 import { install as bookStore } from './core/books.ts';
 import { install as session } from './reader/session.ts';
@@ -91,6 +91,7 @@ const packs = createPackProvider({
   stream: createStreamHost(),
   password: async (src, fp) => ctx.packPass.candidates(src, fp), // 候选密码：本书与所有书记住的、本次输入过的（shelf/packpass.ts）
   changed: (src, fp) => packChanged(src, fp), // 包变了：更新记录里的包指纹并保存（shelf/refresh.ts）
+  broken: (src) => packBroken(src), // 包损坏或丢失：标记源失效、归入过期书籍，保留原包指纹（shelf/refresh.ts）
 });
 usePacks(packs, isPackName); // 导入时扫描压缩包、刷新时列压缩包源（core/scan.ts）
 const resolver = installSources({ fsa: createFsaProvider(), pack: packs });

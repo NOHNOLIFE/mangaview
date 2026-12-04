@@ -14,6 +14,8 @@ export const packSize = (fp: string): number | null => {
   const m = /^[^:]*:(\d+)(?::|$)/.exec(fp);
   return m ? +m[1] : null;
 };
+/** 包指纹里的文件名（恢复时用来核对同名损坏包）；格式不对为 null。 */
+export const packName = (fp: string): string | null => /^[^:]*:\d+:(.+)$/.exec(fp)?.[1] ?? null;
 /** 在 list 里找与 fp 同一个包的（samePack）：多个都对上时取包指纹完全相同（文件名也相同）的，再不行取第一个。 */
 export function pickPack<T>(fp: string, list: readonly T[], fpOf: (x: T) => string): T | undefined {
   const hits = list.filter((x) => samePack(fpOf(x), fp));

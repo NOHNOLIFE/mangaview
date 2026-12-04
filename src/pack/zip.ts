@@ -1,4 +1,5 @@
-// ZIP / CBZ 读取（OpenPack 的 ZIP 实现）。只读文件尾的中央目录建索引，不读条目内容；取条目时才读它的本地头（30 字节 + 名字与扩展字段）。
+// ZIP / CBZ 读取（OpenPack 的 ZIP 实现）。只读文件尾的中央目录建索引，不解条目内容；建好索引后抽检少量条目的本地头（30 字节 + 文件名）以拦住
+// 「中央目录尚存但内容已覆写或截断」的损坏包，其余条目在首次打开时核对本地头。
 // - ZIP64（扩展字段 0x0001、EOCD64 与其定位记录）；自解压等带前缀数据的单卷包按中央目录的实际位置校正偏移。
 // - 分卷：parts 按卷序传入。文件尾记录的「本卷号」> 0 为 ZIP 跨卷包（.z01… + .zip），偏移按各卷起点换算；否则为按字节切的分卷（.zip.001…），直接拼接。
 //   都用 new Blob(parts) 拼成一个逻辑文件（不复制）。卷数不对时抛 NotFoundError（missingVolumes）。
@@ -124,10 +125,25 @@ interface Raw {
   offset: number;
   packed: number;
   size: number;
+  /** 中央目录里的原始文件名（用来核对本地头）。 */
+  name: Uint8Array;
   aes?: { strength: number; method: number };
   /** 数据起点（读过本地头后才知道）。 */
   start?: number;
 }
+const CHECK_SAMPLES = 16;
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+const sampleIndices = (n: number): number[] => {
+  if (n <= CHECK_SAMPLES) return Array.from({ length: n }, (_, i) => i);
+  const ids = new Set<number>([0, 1, n - 1]),
+    mid = CHECK_SAMPLES - ids.size;
+  for (let k = 0; k < mid; k++) ids.add(Math.round(2 + (k * (n - 4)) / (mid - 1)));
+  return [...ids].sort((a, b) => a - b);
+};
 
 // 解不了的：强加密（标志位 6）、仅存储与 deflate 之外的压缩方法、方法 99 却没有 AES 扩展字段。
 const unsupported = (r: Raw): boolean => {
@@ -188,12 +204,15 @@ export const openZip: OpenPack = async (parts, opts) => {
     dir: boolean;
   }
   const items: Item[] = [];
-  for (let p = 0, n = 0; n < count && p + 46 <= cd.length && u32(cd, p) === SIG_CENTRAL; n++) {
+  let p = 0,
+    n = 0;
+  for (; n < count && p + 46 <= cd.length && u32(cd, p) === SIG_CENTRAL; n++) {
     const flags = u16(cd, p + 8),
       nameLen = u16(cd, p + 28),
       extraLen = u16(cd, p + 30),
-      commentLen = u16(cd, p + 32),
-      name = cd.subarray(p + 46, p + 46 + nameLen),
+      commentLen = u16(cd, p + 32);
+    if (p + 46 + nameLen + extraLen + commentLen > cd.length) throw notReadable('bad central directory');
+    const name = cd.subarray(p + 46, p + 46 + nameLen),
       extra = cd.subarray(p + 46 + nameLen, p + 46 + nameLen + extraLen);
     let packed = u32(cd, p + 20),
       size = u32(cd, p + 24),
@@ -242,6 +261,7 @@ export const openZip: OpenPack = async (parts, opts) => {
         offset: abs(disk, offset) + delta,
         packed,
         size,
+        name,
         ...(aes ? { aes } : {}),
       },
       name,
@@ -253,6 +273,7 @@ export const openZip: OpenPack = async (parts, opts) => {
     });
     p += 46 + nameLen + extraLen + commentLen;
   }
+  if (count > 0 && (!items.length || (n < count && p + 46 <= cd.length))) throw notReadable('bad central directory');
   const legacy = items.filter((it) => !it.utf8 && it.unicode === undefined).map((it) => it.name),
     dec = new TextDecoder(legacy.length ? pickEncoding(legacy) : 'utf-8'),
     utf8 = new TextDecoder();
@@ -265,8 +286,10 @@ export const openZip: OpenPack = async (parts, opts) => {
     const path = cleanPath(it.unicode ?? (it.utf8 ? utf8 : dec).decode(it.name));
     if (!path || isJunk(path) || seen.has(path)) continue;
     seen.add(path);
-    const r = it.raw,
-      method = r.aes ? r.aes.method : r.method,
+    const r = it.raw;
+    if (!Number.isFinite(r.offset) || r.offset < 0 || r.offset + 30 + r.name.length + r.packed > total)
+      throw notReadable('entry data out of range');
+    const method = r.aes ? r.aes.method : r.method,
       stored = method === 0,
       access: PackAccess = !it.encrypted ? (stored ? 'direct' : 'stream') : r.aes && stored ? 'seekable' : 'stream';
     const entry: PackEntry = {
@@ -297,10 +320,31 @@ export const openZip: OpenPack = async (parts, opts) => {
   };
   async function start(r: Raw): Promise<number> {
     if (r.start !== undefined) return r.start;
-    const h = await bytes(all, r.offset, r.offset + 30);
-    if (h.length < 30 || u32(h, 0) !== SIG_LOCAL) throw notReadable('bad local header');
-    return (r.start = r.offset + 30 + u16(h, 26) + u16(h, 28));
+    const need = 30 + r.name.length,
+      h = await bytes(all, r.offset, r.offset + need);
+    if (h.length < need || u32(h, 0) !== SIG_LOCAL) throw notReadable('bad local header');
+    const lFlags = u16(h, 6),
+      lMethod = u16(h, 8),
+      lCrc = u32(h, 14),
+      lPacked = u32(h, 18),
+      lSize = u32(h, 22),
+      lNameLen = u16(h, 26),
+      lExtraLen = u16(h, 28),
+      dd = !!((lFlags | r.flags) & 8);
+    if (
+      lMethod !== r.method ||
+      lNameLen !== r.name.length ||
+      !sameBytes(h.subarray(30, need), r.name) ||
+      (lPacked !== 0xffffffff && !(dd && lPacked === 0) && lPacked !== r.packed) ||
+      (lSize !== 0xffffffff && !(dd && lSize === 0) && lSize !== r.size) ||
+      (!(dd && lCrc === 0) && lCrc !== r.crc)
+    )
+      throw notReadable('bad local header');
+    const at = r.offset + need + lExtraLen;
+    if (at + r.packed > total) throw notReadable('entry data out of range');
+    return (r.start = at);
   }
+  for (const i of sampleIndices(entries.length)) await start(info.get(entries[i])!);
   async function open(entry: PackEntry, password = opts?.password): Promise<ByteSource> {
     const r = info.get(entry);
     if (!r) throw notFound('not an entry of this pack');

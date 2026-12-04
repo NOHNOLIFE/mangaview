@@ -46,7 +46,7 @@ function memCache({ max = Infinity } = {}) {
 }
 // open 包一层：数出每个条目新开顺序流（解码器）的次数；broken 为真时顺序流交出第一块后出错（解码出错）。
 function setup({ cache = memCache(), stream = true, passwords = [], getFile } = {}) {
-  const log = { urls: 0, released: 0, asked: 0, changed: [], srcs: [], streams: 0 },
+  const log = { urls: 0, released: 0, asked: 0, changed: [], broken: [], srcs: [], streams: 0 },
     on = { stream, broken: false };
   const p = createPackProvider({
     getFile: getFile ?? (async (r) => new File([r.buf], r.name, { lastModified: r.mtime })),
@@ -61,6 +61,7 @@ function setup({ cache = memCache(), stream = true, passwords = [], getFile } = 
     },
     password: async () => (log.asked++, passwords),
     changed: (src, fp) => log.changed.push(fp),
+    broken: (src) => log.broken.push(src),
     async open(parts, o) {
       const r = await openZip(parts, o);
       return {
@@ -495,4 +496,50 @@ test('打开的包按 LRU 关闭（释放 hold），正在流式播放的不关�
   playing.release();
   p.close();
   assert.equal(cache.log.released, cache.log.holds);
+});
+
+test('半路损坏：listSource 返回 gone 且不改写原健康指纹；openImage 触发 broken 且不带 pack；单图条目不支持压缩方式时带 pack、不触发 broken', async (t) => {
+  const recheck = PACK_LIMITS.recheck;
+  PACK_LIMITS.recheck = 0;
+  t.after(() => (PACK_LIMITS.recheck = recheck));
+  const good = makeZip([
+      { name: '01.jpg', data: 'IMG1'.repeat(40), method: 'deflate' },
+      { name: '02.jpg', data: 'IMG2'.repeat(40), method: 'deflate' },
+    ]),
+    r = ref('Halfway.zip', good, 1000),
+    { p, log } = setup(),
+    [g] = await scanAll(p, [r]),
+    book = bookOf(g),
+    goodFp = g.locator.fingerprint;
+  assert.equal((await bytesOf((await p.openImage(book, page(book, '01.jpg'))).blob)).toString(), 'IMG1'.repeat(40));
+
+  // 半路损坏：前段被覆写、文件尾中央目录仍在
+  const damaged = Buffer.from(good);
+  Buffer.from('CORRUPTED-LOCAL-HEADER').copy(damaged, 0);
+  r.buf = damaged;
+  r.mtime = 2000;
+  assert.equal(await p.listSource(book.sources[0], false), 'gone');
+  assert.deepEqual(log.changed, [], '损坏的包不覆写原健康指纹');
+  assert.equal(book.sources[0].locator.fingerprint, goodFp);
+  assert.equal(log.broken.length, 0, 'listSource 交给刷新流程处理，不重复触发 broken');
+
+  // 直接读图遇到损坏包：抛不带 pack 的 NotReadableError，并触发 broken 通知统筹标失效
+  await assert.rejects(p.openImage(book, page(book, '01.jpg')), (e) => {
+    assert.equal(e.name, 'NotReadableError');
+    assert.equal(e.pack, undefined);
+    return true;
+  });
+  assert.equal(log.broken.length, 1);
+  assert.deepEqual(log.changed, []);
+
+  // 包完好但单张图片用了不支持的压缩方式：openImage 抛带 pack 的 NotReadableError，不触发 broken（不误弹源文件丢失提示）
+  const u = setup(),
+    [ug] = await scanAll(u.p, [ref('Unsup.zip', makeZip([{ name: 'u.jpg', data: 'raw', method: 'bzip2' }]))]),
+    ub = bookOf(ug);
+  await assert.rejects(u.p.openImage(ub, page(ub, 'u.jpg')), (e) => {
+    assert.equal(e.name, 'NotReadableError');
+    assert.equal(e.pack?.unsupported, true);
+    return true;
+  });
+  assert.equal(u.log.broken.length, 0);
 });

@@ -303,3 +303,37 @@ test('不支持的压缩方法照样列出，取它时抛 NotReadableError', asy
   await assert.rejects(r.open(r.index.entries[0]), { name: 'NotReadableError' });
   await assert.rejects(openZip([blob(Buffer.from('not a zip at all'))]), { name: 'NotReadableError' });
 });
+
+test('中央目录尚存但本地头被覆写或越界：openZip 直接判损坏；大包里未抽检到的损坏条目在打开时也判损坏', async () => {
+  // 1. 类似「覆写未截断」：前段被另一个小包覆盖，文件尾仍留着旧包的中央目录
+  const big = makeZip([
+    { name: '001.jpg', data: 'A'.repeat(200), method: 'deflate' },
+    { name: '002.jpg', data: 'B'.repeat(200), method: 'deflate' },
+    { name: '003.jpg', data: 'C'.repeat(200), method: 'deflate' },
+  ]);
+  const small = makeZip([{ name: '001.jpg', data: 'Z'.repeat(50), method: 'deflate' }]);
+  const overwritten = Buffer.from(big);
+  small.copy(overwritten, 0, 0, Math.min(small.length, overwritten.length - 200));
+  await assert.rejects(openZip([blob(overwritten)]), { name: 'NotReadableError' });
+
+  // 2. 偏移 0 的本地头签名仍在但文件名与中央目录不符
+  const mismatch = Buffer.from(big);
+  const wrongName = makeZip([{ name: 'x.jpg', data: '12345' }]);
+  wrongName.copy(mismatch, 0, 0, 40);
+  await assert.rejects(openZip([blob(mismatch)]), { name: 'NotReadableError' });
+
+  // 3. 大包（超过 16 项）：未落入抽检点的中间条目本地头损坏，打开该条目时立即抛 NotReadableError
+  const many = makeZip(
+    Array.from({ length: 40 }, (_, i) => ({
+      name: String(i + 1).padStart(3, '0') + '.jpg',
+      data: 'P' + String(i).padStart(3, '0') + 'x'.repeat(20),
+    })),
+  );
+  // 40 项时的抽检不会包含索引 3（0, 1, 2, 5, 8, ...）；改坏第 4 项（004.jpg）的本地头 CRC
+  const local4 = many.indexOf(Buffer.from('004.jpg')) - 30;
+  many.writeUInt32LE((many.readUInt32LE(local4 + 14) ^ 0xffffffff) >>> 0, local4 + 14);
+  const r = await openZip([blob(many)]);
+  assert.equal(r.index.entries.length, 40);
+  await assert.rejects(r.open(byPath(r).get('004.jpg')), { name: 'NotReadableError' });
+  assert.equal(text(await (await r.open(byPath(r).get('001.jpg'))).read(0, 4)), 'P000');
+});

@@ -176,6 +176,31 @@ export function packChanged(src: Source, fingerprint: string): void {
   }
   if (src.locator) src.locator.fingerprint = fingerprint; // 不在书目里的源（临时书）也改
 }
+// 包读不出了（读取时发现原包已损坏、缺失或分卷不全）：把引用同一个包的源标为缺失并更新书目状态（整本归入「过期书籍」，合并作品暂存该卷），
+// 保留原包指纹不变，以便之后用完好的包恢复。
+export function packBroken(src: Source): void {
+  const fp = src.locator?.fingerprint;
+  let any = false;
+  for (const b of books.values()) {
+    let hit = false;
+    for (const s of b.sources)
+      if (s === src || (fp && s.locator?.provider === 'pack' && s.locator.fingerprint === fp)) {
+        if (!s.missing) {
+          s.missing = true;
+          hit = true;
+        }
+      }
+    if (hit) {
+      any = true;
+      if (settle(b)) void arrange(b, false, b === curBook() ? here() : null);
+    }
+  }
+  if (!src.missing) src.missing = true;
+  if (any && ctx) {
+    ctx.redrawShelf();
+    emit('books');
+  }
+}
 let refreshing: Promise<void> | null = null;
 function busy(on: boolean): void {
   for (const el of document.querySelectorAll<HTMLButtonElement>('[data-act="refresh"]')) {

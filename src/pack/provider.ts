@@ -63,6 +63,8 @@ export interface PackDeps {
   open?: OpenPack;
   /** 包变了：实际的包指纹与 source.locator.fingerprint 不同（由统筹更新记录并保存）。 */
   changed?(src: Source, fingerprint: string): void;
+  /** 包读不出（文件已损坏、找不到或分卷不全）：由统筹标为缺失并归入「过期书籍」，不改写原包指纹。 */
+  broken?(src: Source): void;
   /** 包文件句柄的权限（FSA 的 query / requestPermission）；缺省一律 'granted'。 */
   permission?(ref: FileRef, ask: boolean): Promise<RefPermission>;
 }
@@ -211,8 +213,8 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       return load(refs, files, fp, set?.title ?? refs[0].name);
     });
   }
-  // 读取：按源找回包；隔 recheck 毫秒以上才再核对一次包文件。
-  function sessionOf(src: Source): Promise<Session> {
+  // 读取：按源找回包；隔 recheck 毫秒以上才再核对一次包文件。report 为真时，包文件丢失或损坏立即经 deps.broken 通知统筹标记失效（listSource 由刷新流程自行处理）。
+  function sessionOf(src: Source, report = true): Promise<Session> {
     const refs = src.file,
       stored = src.locator?.fingerprint;
     if (src.locator?.provider !== 'pack' || !refs?.length) return Promise.reject(notFound('not a pack source'));
@@ -226,6 +228,7 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       } catch (e) {
         // 打开着的包再核对时超时（磁盘很忙）：照用打开着的，下次再核对
         if (s && !s.closed && errName(e) === 'TimeoutError') return touch(s);
+        if (report && errName(e) === 'NotFoundError') deps.broken?.(src);
         throw e;
       }
       const stamp = stampOf(files);
@@ -238,14 +241,23 @@ export function createPackProvider(deps: PackDeps): PackProvider {
         await drop(s.fp);
       }
       const set = packVolumes(refs.map((r) => r.name))[0],
-        fp = await packFingerprint(set?.name ?? refs[0].name, joinParts(files));
+        fp = await packFingerprint(set?.name ?? refs[0].name, joinParts(files)),
+        have = sessions.get(fp);
+      let next: Session;
+      try {
+        // 先确认包本身能打开，再更新包指纹与别名：原文件半路损坏时不覆写原健康指纹，保留恢复线索。
+        next = have && have.stamp === stamp ? touch(have) : await load(refs, files, fp, set?.title ?? refs[0].name);
+      } catch (e) {
+        const n = errName(e);
+        if (report && (n === 'NotReadableError' || n === 'NotFoundError')) deps.broken?.(src);
+        throw e;
+      }
       if (stored && fp !== stored) {
         if (!s && !samePack(fp, stored)) await drop(stored); // 只是改了名（摘要 + 大小相同）：缓存照用
         alias.set(stored, fp);
         deps.changed?.(src, fp);
       }
-      const have = sessions.get(fp);
-      return have && have.stamp === stamp ? touch(have) : load(refs, files, fp, set?.title ?? refs[0].name);
+      return next;
     });
   }
 
@@ -396,7 +408,7 @@ export function createPackProvider(deps: PackDeps): PackProvider {
     async listSource(src, ask) {
       for (let tries = 0; ; tries++) {
         try {
-          const s = await sessionOf(src),
+          const s = await sessionOf(src, false),
             d = s.tree.dir(src.locator?.uri ?? '');
           return d ? await listDir(d, false, driver) : 'gone';
         } catch (e) {
@@ -436,13 +448,22 @@ export function createPackProvider(deps: PackDeps): PackProvider {
     },
 
     async openImage(book, page, opts): Promise<ImageBlobResource> {
-      const { s, src, f } = await locate(book, page),
-        info = infoOf(s, f),
-        bs = await byteSource(s, src, f.entry);
-      const blob = bs.blob
-        ? typed(bs.blob, info.mime)
-        : new Blob([toBuffer(await inMemory(bs, bs.size, opts?.signal))], info.mime ? { type: info.mime } : {});
-      return { ...info, kind: 'blob', blob };
+      const { s, src, f } = await locate(book, page), // 到这里为止的失败是包文件本身读不到：不带 pack
+        info = infoOf(s, f);
+      // 包文件本身已打开，仅单条目损坏或压缩方式不支持时标注 pack，不触发「找不到源文件」的提示条。
+      try {
+        const bs = await byteSource(s, src, f.entry);
+        const blob = bs.blob
+          ? typed(bs.blob, info.mime)
+          : new Blob([toBuffer(await inMemory(bs, bs.size, opts?.signal))], info.mime ? { type: info.mime } : {});
+        return { ...info, kind: 'blob', blob };
+      } catch (e) {
+        if (errName(e) === 'NotReadableError' && e && typeof e === 'object')
+          Object.assign(e, {
+            pack: { size: f.entry.size, ...(f.entry.unsupported ? { unsupported: true as const } : {}) },
+          });
+        throw e;
+      }
     },
     async openText(book, page, sidecar, opts): Promise<TextResource | null> {
       const name = sidecar.kind === 'pbf' ? page.pbf?.file : sidecar.file;

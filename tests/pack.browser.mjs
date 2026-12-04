@@ -181,9 +181,58 @@ await browserTest({ name: 'pack', media: true, autoplay: true }, async ({ js, wa
     await js(`(async()=>{const b=book('D'),r=await mvCtx.resolver.openImage(b,b.pages[1]);return r.blob.size;})()`),
     svg(401, 'navy').length,
   );
+
+  // ---- 6. 损坏包兼容：中央目录完好但内容被覆写的包导入时拦截；原本完好的包半路损坏后自动失效且保留原指纹；重新拖入或用坏包恢复均拒绝并提示损坏；换回好包可恢复 ----
+  const intactC = makeZip(pages(4, 'purple', 'deflate'));
+  await put('in/Corrupt.zip', intactC);
+  await js(`dropFiles(['in/Corrupt.zip'])`);
+  await wait(async () => !!(await js(`byTitle('Corrupt')`)), 'the healthy archive is imported');
+  const origFp = await js(`book('Corrupt').sources[0].locator.fingerprint`);
+  // 构造「文件尾中央目录完好、前段本地头已被覆写」的损坏包
+  const ruined = Buffer.from(intactC);
+  makeZip([{ name: 'other.svg', data: 'broken' }]).copy(ruined, 0, 0, Math.min(80, ruined.length));
+  await put('bad/Ruined.zip', ruined);
+  await js('notes.length=0');
+  await js(`dropFiles(['bad/Ruined.zip'])`);
+  await wait(
+    () => js(`notes.some(n=>n.includes('有 1 个压缩包未能导入')&&n.includes('Ruined.zip')&&n.includes('已损坏'))`),
+    'a damaged archive with intact central directory is rejected on import',
+  );
+  assert.equal(await js(`!!book('Ruined')`), false, 'Damaged archive is not added');
+  // 原完好书的包半路损坏 → 读取 / 刷新后书失效，且保留原健康指纹
+  await delay(2200);
+  await put('in/Corrupt.zip', ruined);
+  await js(`(async()=>{const b=book('Corrupt');await mvCtx.resolver.openImage(b,b.pages[0]).catch(()=>{});return 1;})()`);
+  await wait(() => js('mvCtx.expired(book("Corrupt"))'), 'a archive damaged mid-way expires immediately on read');
+  assert.equal(await js(`book('Corrupt').sources[0].locator.fingerprint`), origFp, 'Original healthy fingerprint kept');
+  // 重新拖入损坏的包：不恢复、提示文件损坏
+  await js('notes.length=0');
+  await js(`dropFiles(['in/Corrupt.zip'])`);
+  await wait(
+    () => js(`notes.some(n=>n.includes('Corrupt.zip')&&n.includes('已损坏'))`),
+    're-adding the damaged archive tells it is damaged',
+  );
+  assert.equal(await js('mvCtx.expired(book("Corrupt"))'), true, 'Still expired after re-adding damaged archive');
+  // 恢复时指向仅含损坏包的目录：不恢复并提示损坏
+  await js('notes.length=0');
+  await put('badrestore/Corrupt.zip', ruined);
+  await js(`(async()=>{const d=await dirOf('badrestore');window.showDirectoryPicker=async()=>d;restoreAllBtn.click();})()`);
+  await wait(
+    () => js(`notes.some(n=>n.includes('压缩包已损坏，无法恢复')&&n.includes('Corrupt.zip'))`),
+    'restoring from a damaged archive tells it is damaged',
+  );
+  assert.equal(await js('mvCtx.expired(book("Corrupt"))'), true, 'Still expired when restore sees only damaged archive');
+  // 换成完好备份目录恢复：凭保留的原健康指纹接回并正常读图
+  await put('goodrestore/Corrupt.zip', intactC);
+  await js(`(async()=>{const d=await dirOf('goodrestore');window.showDirectoryPicker=async()=>d;restoreAllBtn.click();})()`);
+  await wait(() => js('!mvCtx.expired(book("Corrupt"))'), 'restored cleanly once a healthy backup is chosen');
+  assert.equal(
+    await js(`(async()=>{const b=book('Corrupt'),r=await mvCtx.resolver.openImage(b,b.pages[3]);return r.blob.size;})()`),
+    svg(403, 'purple').length,
+  );
   return (
     'a dropped ZIP becomes a book showing its pages (the data folder is asked once, cancel still imports); stored and deflated videos in a ZIP play (' +
     paths.join(' / ') +
-    '); two archives in a folder become two books with the broken and missing-volume ones told; refresh keeps, re-reads a replaced archive and saves its new fingerprint; a missing archive expires and is found again by fingerprint'
+    '); two archives in a folder become two books with the broken and missing-volume ones told; refresh keeps, re-reads a replaced archive and saves its new fingerprint; a missing archive expires and is found again by fingerprint; a damaged archive is rejected on import, mid-way corruption expires the book while keeping its fingerprint, re-adding or restoring the damaged copy warns it is damaged, and a healthy copy restores it'
   );
 });
