@@ -33,7 +33,7 @@ const VOLUMES = Array.from({ length: 99 }, (_, i) => String(i + 1).padStart(2, '
   '.0' + n,
   '.z' + n,
 ]);
-// 文件选择框接受的类型：图片、视频、音频，PotPlayer 书签，外挂字幕（字幕按原样交给导入流程），以及压缩包（zip / cbz 与分卷）。
+// 文件选择框接受的类型：图片、视频、音频，PotPlayer 书签，外挂字幕（字幕按原样交给导入流程），压缩包（zip / cbz 与分卷），以及包旁的随书存档（.hib，与包一起选入时读回）。
 export const PICK_TYPES: Record<string, string[]> = {
   'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif', '.bmp', '.svg'],
   'video/*': ['.mp4', '.m4v', '.webm', '.mkv', '.mov', '.ogv'],
@@ -41,6 +41,7 @@ export const PICK_TYPES: Record<string, string[]> = {
   'application/x-potplayer-bookmark': ['.pbf'],
   'text/plain': ['.srt', '.vtt', '.ass', '.ssa', '.lrc'],
   'application/zip': ['.zip', '.cbz', ...VOLUMES],
+  'application/x-hibako-book': ['.hib'],
 };
 // 回退的 <input accept> 用同一张表。
 export const ACCEPT: string = Object.entries(PICK_TYPES)
