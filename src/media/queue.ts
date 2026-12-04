@@ -4,6 +4,7 @@
 //   文件栏的播放键、空格，play 一个不在列表里的项）；跨书接续或切换进入一本不在列表里的书；载入收藏列表（换成收藏的内容）。
 //   开始播放已在列表里的文件、切换循环范围、过滤、暂停 / 继续、列表内切换都不改列表；自动滚动播放的媒体不读写列表，自动播放的视频只在播完接续时并入（不在列表里就换成它所在的书）。
 // - 追加：addBook(书) 把这本书可播放的视频、音频按页序接到列表末尾，已在列表里的不重复；不播放、不改变当前曲目。
+// - 书被删除（单本、批量、清空、别的窗口删除）：列表与收藏列表里这本书的项一并去掉；正在播放它的内容（含虚拟书里来自它的页）时停止并释放。
 // - 移除：remove(项) 从列表删掉它；移除的是当前曲目时切到它后面最近的可接续项（后面没有时从头找；保持播放或暂停），
 //   没有可接续项时停止播放并取消当前曲目（文件栏回到阅读焦点所在的页）。
 // - 整理顺序与置顶 / 置底（一次性，同书架的「整理顺序」；之后顺序保持）在 queuesort.ts：整理书的顺序、整理文件顺序（按时间的先读盘）、置顶 / 置底，
@@ -38,6 +39,8 @@
 //   省略时从记住的位置开始；成为当前曲目，画面留在原来的显示位置。toggle()：当前曲目的播放 / 暂停。
 // - step(d) / prev() / next()：上一个 / 下一个（见上）；canStep(d) 有没有可切换的项（跨书范围在列表一端时，阅读列表里有别的书即为真，不逐本查找）。
 // - remove(item)：从列表移除（见上）。addBook(book) → 追加的项数（见上；都已在列表里时为 0）。
+// - remap(书 id, Map(旧页名 → 新页名 | null))：启用新文件包后的页名换算：列表与收藏列表里这本书的项换成新页名，换算为 null 的去掉，表里没有的不变；
+//   正在播的是这本书的文件时，播放器换到新页上照常播放。
 // - toEdge(item, 'top' | 'bottom')：置顶 / 置底（在它所在的一段之内）；bookToEdge(item, 'top' | 'bottom')：item 所在的一段整个移到列表最前 / 最后。
 // - arrangeBooks('nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'shelf')、arrangeFiles('nameAsc' | 'nameDesc' | 'timeAsc' | 'timeDesc' | 'pages')：
 //   整理顺序（见上）。以上都返回是否改了顺序（arrangeBooks / arrangeFiles 返回 Promise：按时间的先读盘）。
@@ -48,7 +51,7 @@
 // 事件：ctx.emit('queue', key)：'list' 列表的内容、顺序或项的状态变了（替换、追加、移除、整理顺序、清空、过滤变化、列表里的书的书签或页变化、书被删除）；
 // 'scope' / 'types' / 'marked' 偏好变了；'favorites' 收藏列表或当前收藏变了（本窗口或别的窗口）。
 // 当前曲目变了是 ctx.emit('media', 'track')，播放 / 暂停 'state'，当前曲目的时间 'time'（当前曲目不一定是文件栏显示的文件，见 core/selection.ts fileTarget），画面的显示位置 'display'。
-import type { Book, MediaKind, Page, PageName, Seconds } from '../types/model.ts';
+import type { Book, BookId, MediaKind, Page, PageName, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { QueueEventKey } from '../types/events.ts';
 import type { PlayScope } from '../types/prefs.ts';
@@ -366,13 +369,79 @@ export function install(ctx: Ctx, S: MediaState): void {
     return had;
   }
 
-  // ---- 列表里的书变了：被删除的书的项移除；书签、页变了时各项的状态随之变化。
-  const touches = (book: Book): boolean => Q.items.some((e) => e.book === book);
+  // ---- 列表里的书变了。
+  // 按 fit 换算各项（返回 null 的去掉，换算后重复的只留第一个）；没有变化时返回原数组。
+  function mapItems(items: QueueEntry[], fit: (e: QueueEntry) => QueueEntry | null): QueueEntry[] {
+    const seen = new Set<string>(),
+      out: QueueEntry[] = [];
+    let changed = false;
+    for (const e of items) {
+      const x = fit(e);
+      if (x !== e) changed = true;
+      if (!x) continue;
+      const k = keyOf(x);
+      if (seen.has(k)) {
+        changed = true;
+        continue;
+      }
+      seen.add(k);
+      out.push(x);
+    }
+    return changed ? out : items;
+  }
+  // 当前曲目是不是已删除的书的内容：它所在的书没了，或它是虚拟书里来自一本已删除的书的页。
+  const lost = (p: MediaPlayer): boolean =>
+    !ctx.books.has(p.book.id) || (!!p.page.ref && !ctx.books.has(p.page.ref.book));
+  // 'books'（本窗口删除单本 / 批量 / 清空、别的窗口删除时都会派发，shelf/remove.ts、core/books.ts）：被删除的书的项移除，
+  // 同一 id 换了书目对象的项跟上新对象；收藏列表里被删除的书的项一并去掉（queuefav.ts sync）；
+  // 当前曲目是被删除的书的内容时停止播放、取消当前曲目（停放的播放器随之释放，track.ts）。
+  let known = new Set(ctx.books.keys());
   ctx.on('books', () => {
-    const keep = Q.items.filter((e) => ctx.books.get(e.book.id) === e.book);
-    if (keep.length === Q.items.length) return;
-    setItems(keep);
+    const gone = new Set([...known].filter((id) => !ctx.books.has(id)));
+    known = new Set(ctx.books.keys());
+    const fit = (e: QueueEntry): QueueEntry | null => {
+      const b = ctx.books.get(e.book.id);
+      return !b ? null : b === e.book ? e : { book: b, name: e.name };
+    };
+    fav.sync((list) => mapItems(list, fit), gone.size ? (id) => (gone.has(id) ? null : undefined) : null);
+    const items = mapItems(Q.items, fit);
+    if (items !== Q.items) setItems(items);
+    const p = S.track;
+    if (p && lost(p)) end(p);
   });
+  // 页名换算（启用新文件包后，ctx.media.queue.remap）：这本书的项换成新页名（换算为 null 的去掉，表里没有的不变），并跟上同 id 的新书目对象；
+  // 收藏列表同样换算。正在播的项：播放器换到新书目里新页名的页上，照常播放（之后正文按新页表重开时由 stage.ts host 接回）。
+  function remap(id: BookId, map: ReadonlyMap<PageName, PageName | null>): void {
+    const book = ctx.books.get(id);
+    const to = (name: PageName): PageName | null => (map.has(name) ? (map.get(name) ?? null) : name);
+    const fit = (e: QueueEntry): QueueEntry | null => {
+      if (e.book.id !== id) return e;
+      const name = to(e.name),
+        b = book ?? e.book;
+      return name == null ? null : name === e.name && b === e.book ? e : { book: b, name };
+    };
+    fav.sync(
+      (list) => mapItems(list, fit),
+      (b) => (b === id ? map : undefined),
+    );
+    const items = mapItems(Q.items, fit),
+      p = S.track;
+    let moved = false;
+    if (p && p.book.id === id) {
+      const name = to(p.page.name),
+        b = book ?? p.book,
+        page = name == null ? null : b.pages.find((x) => x.name === name);
+      if (page && (page !== p.page || b !== p.book)) {
+        p.book = b;
+        p.page = page;
+        p._line = null;
+        moved = true;
+      }
+    }
+    if (items !== Q.items) setItems(items);
+    if (moved) ctx.emit('media', 'track');
+  }
+  const touches = (book: Book): boolean => Q.items.some((e) => e.book === book);
   ctx.on('marks', (book) => touches(book) && emit('list'));
   ctx.on('synced', (book, keys) => {
     if (touches(book) && keys.some((k) => k === 'bookmarks' || k === 'pages')) emit('list');
@@ -438,7 +507,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     arrangeBooks,
     arrangeFiles,
     clear,
-    remap: () => {}, // 基础提交的空实现：页名换算由播放列表组落地
+    remap,
     get scope() {
       return pref.scope;
     },
