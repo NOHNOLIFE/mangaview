@@ -36,12 +36,13 @@ export interface BackupData {
   thumbs: Array<{ key: string; value: ThumbRecord }>;
   books: Book[];
 }
-// 去掉不能序列化或只在本次会话有效的字段：根文件夹句柄、源的目录句柄、压缩包源的包文件句柄（file，@device：恢复时按包指纹接回）与失效标记。
+// 去掉不能序列化或只在本次会话有效的字段：根文件夹句柄、源的目录句柄、压缩包源的包文件句柄（file，@device：恢复时按包指纹接回）、
+// 包所在文件夹的句柄（parent，@device：随书存档写包旁的 .hib 用）与失效标记。
 // 压缩包记住的密码（pass，@sync）照常导出。页上的句柄（页、.pbf、字幕）由 noHandles 在序列化时丢掉。
 export function strip(book: object): RawBook {
   const raw = book as RawBook, // 内存里的书或备份里读出的记录：只按键处理
     { roots, ...out } = raw;
-  if (Array.isArray(raw.sources)) out.sources = raw.sources.map(({ dir, file, missing, ...s }: RawBook) => s);
+  if (Array.isArray(raw.sources)) out.sources = raw.sources.map(({ dir, file, parent, missing, ...s }: RawBook) => s);
   return out;
 }
 // 不带记住的压缩包密码（自动备份）。

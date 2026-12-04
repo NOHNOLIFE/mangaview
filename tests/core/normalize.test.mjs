@@ -62,6 +62,25 @@ test('坏的源和字段跳过；暂存的页放回原位并按书的排序排�
     ['V1/1.png', 'V2/1.png'],
   );
 });
+test('随书存档：hibSync 只能是 true，虚拟书不带；源的 parent 要像目录句柄', () => {
+  const dir = { kind: 'directory', name: 'lib' };
+  const b = normalize({
+    id: 'b',
+    hibSync: true,
+    sources: [
+      { key: 'a', title: 'a', parent: dir },
+      { key: 'b', title: 'b', parent: { kind: 'file', name: 'x' } },
+      { key: 'c', title: 'c', parent: 'lib' },
+    ],
+    pages: [],
+  });
+  assert.equal(b.hibSync, true);
+  assert.equal(b.sources[0].parent, dir);
+  assert.equal('parent' in b.sources[1], false);
+  assert.equal('parent' in b.sources[2], false);
+  assert.equal('hibSync' in normalize({ id: 'c', hibSync: 1, sources: [], pages: [] }), false);
+  assert.equal('hibSync' in normalize({ id: 'v', virtual: true, hibSync: true, title: 'V', pages: [] }), false);
+});
 test('虚拟书：没有源、只有手动顺序；坏的页跳过，时间范围不合理的去掉，暂存的页按完整页序放回', () => {
   const page = (name, extra) => ({ name, file: name + '.png', ref: { book: 'A', page: name + '.png' }, ...extra });
   const b = normalize({

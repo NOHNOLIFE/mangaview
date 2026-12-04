@@ -38,6 +38,7 @@ const SYNC = new Set([
   'subPick',
   'sort',
   'customCover',
+  'hibSync',
   'order',
   'virtual',
 ]);

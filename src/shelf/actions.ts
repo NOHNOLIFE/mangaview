@@ -5,7 +5,9 @@
 // 含视频、音频的书（未失效时）的「添加到播放列表」在「更多」菜单里：把整本书的视频、音频追加到播放列表
 // （ctx.media.queue.addBook：不替换、不播放），提示追加了几项（都已在列表里时也提示）。
 // 「更多」菜单（书架里共用一个弹出层 #cardMenu，经 ui/hoverpop.ts 的 sharedPop：悬停、键盘聚焦或点击即在按钮上方弹出，移开稍等收起；
-// 弹出时按书生成菜单项）：[收进来的按钮]、重命名、设置封面、复制书名、添加到播放列表、导出…（export.ts 的导出对话框）、删除（危险色，排最后，remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
+// 弹出时按书生成菜单项）：[收进来的按钮]、重命名、设置封面、复制书名、添加到播放列表、导出…（export.ts 的导出对话框）、
+// 随书存档（可勾选的项 menuitemcheckbox，勾着时显示对勾；只对 core/bookhib.ts canHib 的书，过期的书只能关掉；bookhib.ts setBookHib）、
+// 补写随书存档…（上次没写成时，bookhib.ts retryBookHib）、删除（危险色，排最后，remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
 // 已失效的书只有重命名、设置封面、删除。菜单打开时钉住这张卡片的悬停（S.hot 的 pin），关闭后 S.unpin() 回到指针所在的卡片。在「更多」上按回车 / 空格 / ↓ 时焦点进入菜单；菜单里方向键、Home / End、回车操作，
 // Esc 关闭后焦点回到「更多」（不因此再弹出）。
 // 虚拟书（ctx.virtual.is）没有「恢复」：过期时第一个按钮仍是「编辑标签」。
@@ -22,6 +24,8 @@ import { tileButton, ACTIONS_MAX } from '../ui/tilekit.ts';
 import { sharedPop, menuKeys } from '../ui/hoverpop.ts';
 import { install as rating } from './rating.ts';
 import { openExport } from './export.ts';
+import { hibWaiting, retryBookHib, setBookHib } from './bookhib.ts';
+import { canHib } from '../core/bookhib.ts';
 
 extend({
   qAddBook: ['Add to the play list', '添加到播放列表', '再生リストに追加', '재생 목록에 추가'],
@@ -48,6 +52,8 @@ interface MenuItem {
   label: string;
   fn: () => unknown;
   danger?: boolean;
+  /** 可勾选的项（menuitemcheckbox）：勾着时显示对勾。 */
+  checked?: boolean;
 }
 interface SharedPopApi {
   attach(btn: HTMLElement): void;
@@ -96,8 +102,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
   }
   function items(b: Book, ex: boolean, lost: number, anchor: HTMLElement): MenuItem[] {
     const list: MenuItem[] = [];
-    const add = (name: string, label: string, fn: () => unknown, danger?: boolean) =>
-      list.push({ name, label, fn, danger });
+    const add = (name: string, label: string, fn: () => unknown, danger?: boolean, checked?: boolean) =>
+      list.push({ name, label, fn, danger, checked });
     for (const x of plan(b, ex, lost).slice(keepOf()))
       if (x) add(x.icon, x.label, x.id === 'rate' ? () => S.openRate(live(b), anchor) : x.run!);
     if (lost && !ex) add('tag', t('editTags'), () => S.editTags(live(b)));
@@ -106,6 +112,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (!ex) add('copy', t('titleCopy'), () => copy(ctx.title(live(b))));
     if (queueable(b, ex)) add('list-plus', t('qAddBook'), () => addToQueue([b]));
     if (!ex) add('export', t('exportMenu'), () => openExport([live(b)]));
+    // 随书存档（bookhib.ts）：可勾选；过期的书只能关掉。上次没写成的另有「补写」。
+    if (canHib(b) && (!ex || b.hibSync))
+      add('check', t('bookHib'), () => setBookHib([live(b)], !live(b).hibSync), false, !!b.hibSync);
+    if (!ex && hibWaiting(b)) add('download', t('bookHibRetry'), () => retryBookHib(live(b)));
     add('trash', t('remove'), () => remove(live(b)), true);
     return list;
   }
@@ -115,12 +125,17 @@ export function install(ctx: Ctx, S: ShelfState): void {
     menuFor = b.id;
     menu.setAttribute('aria-label', t('more'));
     menu.replaceChildren(
-      ...items(b, ex, lost, anchor).map(({ name, label, fn, danger }) => {
-        const it = make('button', 'cm-item' + (danger ? ' danger' : ''));
+      ...items(b, ex, lost, anchor).map(({ name, label, fn, danger, checked }) => {
+        const it = make('button', 'cm-item' + (danger ? ' danger' : '')),
+          ic = icon(name);
         it.type = 'button';
-        it.setAttribute('role', 'menuitem');
+        it.setAttribute('role', checked === undefined ? 'menuitem' : 'menuitemcheckbox');
+        if (checked !== undefined) {
+          it.setAttribute('aria-checked', String(checked));
+          if (!checked) ic.style.visibility = 'hidden'; // 不勾时对勾不显示，位置照留
+        }
         it.tabIndex = -1;
-        it.append(icon(name), make('span', '', label));
+        it.append(ic, make('span', '', label));
         it.onclick = safe(() => {
           close(true);
           return fn();
@@ -148,7 +163,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     },
   }) as SharedPopApi;
   const close = (refocus?: boolean) => pop.hide(refocus);
-  const intoMenu = () => menu.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
+  const intoMenu = () => menu.querySelector<HTMLElement>('[role^=menuitem]')?.focus({ preventScroll: true });
   menu.addEventListener('beforetoggle', (e) => {
     if ((e as ToggleEvent).newState === 'open') return;
     markMenu(null);
@@ -161,7 +176,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (menu.contains(document.activeElement) || document.activeElement === document.body) close(true);
     S.unpin?.(); // 钉住的悬停放开（先还焦点，再回到指针所在的卡片）
   });
-  menuKeys(menu, '[role=menuitem]');
+  menuKeys(menu, '[role^=menuitem]');
   // Esc 只关闭菜单并回到「更多」，不关闭书架（先于书架里其他弹出层的 Esc 处理）。
   S.onEscape(() => {
     if (!pop.open()) return false;

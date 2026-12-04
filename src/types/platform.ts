@@ -1,10 +1,12 @@
 // 宿主能力的契约：PlatformHost。把与运行环境强相关的浏览器 API 收口，由启动入口注入（Web：platform/web/webHost.ts；以后 Tauri 另给一份）。只放类型，零运行时代码。
 // 业务代码经 ctx.host（core/windows.ts、media/deck.ts、reader/{toolbar,update,shell}.ts、media/fullscreen.ts、shelf/{pick,restore,addlist,drop,shelf}.ts、panels/backup.ts 等）使用，
 // 不再直接调用浏览器 API；Web 实现把原来散在各处的代码原样收到 platform/web/webHost.ts（行为等价，不增加读盘）。
-// 导出书籍的写出（FileHost.pickWriteFolder → WriteFolder / WriteSink）与导出名按哪个系统的规则判定（SystemHost.platform）也在这里。
+// 导出书籍的写出（FileHost.pickWriteFolder → WriteFolder / WriteSink）、随书存档对已保存的文件夹的读写（FileHost.writeAccess / writeFolderAt）
+// 与导出名按哪个系统的规则判定（SystemHost.platform）也在这里。
 // 本文件范围保守：只收「宿主」能力；文件读写在 provider.ts，持久化在 storage.ts，偏好与事件在 prefs.ts / events.ts。DOM 事件（pointer、键盘、drop 的坐标等）不在这里。
 // 低频能力（显示模式探测、reduced-motion）没有列入，需要时再补。
 import type { DirRef, FileRef } from './model.ts';
+import type { RefPermission } from './provider.ts';
 import type { Unsubscribe } from './storage.ts';
 
 /** 选择器的结果：有句柄的（可持久化，存进书目）或只有本次会话的 File（<input> 回退，不入库，见 core/live.ts）。 */
@@ -51,6 +53,13 @@ export interface FileHost {
    * id 同 PickOptions.id（选择器记住上次位置）。不支持时抛 NotSupportedError。
    */
   pickWriteFolder(opts?: { id?: string }): Promise<WriteFolder | null>;
+  /**
+   * 随书存档（shelf/bookhib.ts）：已保存的文件夹引用的读写权限。ask 为 false 只查询（不碰磁盘）；为 true 时申请（要在用户手势里，
+   * 没有手势、申请不了时为 'prompt'）。没有权限概念的引用为 'granted'。
+   */
+  writeAccess(dir: DirRef, ask: boolean): Promise<RefPermission>;
+  /** 随书存档：已保存的文件夹引用 → WriteFolder（不申请权限，写之前先经 writeAccess 确认）。 */
+  writeFolderAt(dir: DirRef): WriteFolder;
 }
 
 /**
