@@ -177,6 +177,11 @@ export interface DataDirHost {
   dir(path: readonly string[]): Promise<DirRef | null>;
   /** 自动备份所在的 backups/auto/（没有则创建）；不可用时为 null。 */
   backups(): Promise<BackupFolder | null>;
+  /**
+   * 自动备份的图所在的 backups/images/（没有则创建）：按内容摘要命名的记忆图与索引 index.json（core/autobackup.ts）；不可用时为 null。
+   * 图可能上千张：按名字 read / write / remove，不调用 list（它逐个取文件信息）。
+   */
+  images(): Promise<BackupFolder | null>;
   /** 状态或位置变化（本窗口或别的窗口改了）。 */
   onChange(fn: () => void): Unsubscribe;
 }

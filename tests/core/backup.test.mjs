@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeMarks, unionById, BY_ID, parse, merge, replace, strip, BackupError } from '../../src/core/backup.ts';
+import {
+  mergeMarks,
+  unionById,
+  BY_ID,
+  parse,
+  merge,
+  replace,
+  strip,
+  build,
+  inline,
+  imageName,
+  imageSum,
+  BackupError,
+} from '../../src/core/backup.ts';
 
 test('合并备份：书签按 id 取并集，本机的保留', () => {
   const mine = [
@@ -189,4 +202,122 @@ test('替换导入：先清空再各用一个事务写入', async () => {
   assert.equal(ls.has('mv2:custom'), false);
   assert.equal(ls.get('other'), '1');
   assert.equal(ls.get('mv2:fit'), 'true');
+});
+
+// ---- 记忆图：手动导出内嵌全部记忆图；自动备份按摘要引用，parse 经 image 读回；inline 把引用转成内嵌。
+function thumbEnv(recs) {
+  const env = {
+    flush() {},
+    select() {},
+    books: new Map([['a', { id: 'a', tags: [], bookmarks: [], pages: [] }]]),
+    storage: {
+      books: {},
+      thumbs: { getAllKeys: async () => Object.keys(recs), get: async (k) => recs[k] },
+      kv: { keys: () => [], get: () => null },
+    },
+  };
+  return env;
+}
+const webp = (text) => new Blob([text], { type: 'image/webp' });
+test('手动导出：内嵌全部记忆图（base64），不带停用的 :vp:；自动备份的 images 写在最后', async () => {
+  const env = thumbEnv({
+    'a:cover': { blob: webp('cover'), w: 4, h: 6 },
+    'a:bm:1': { blob: webp('mark'), w: 4, h: 6 },
+    'a:vt:v.mp4': { blob: webp('video'), w: 8, h: 6 },
+    'a:vp:v.mp4': { blob: webp('pos'), w: 8, h: 6 },
+  });
+  const out = await build(env);
+  const data = JSON.parse(await out.blob.text());
+  assert.deepEqual(data.thumbs.map((x) => x.key).sort(), ['a:bm:1', 'a:cover', 'a:vt:v.mp4']);
+  assert.equal(atob(data.thumbs.find((x) => x.key === 'a:cover').data), 'cover');
+  assert.equal('images' in data, false);
+  const sum = await imageSum(webp('cover'));
+  const ref = { key: 'a:cover', sum, w: 4, h: 6, type: 'image/webp' };
+  const auto = JSON.parse(await (await build(env, { thumbs: () => false, images: [ref], version: '1' })).blob.text());
+  assert.deepEqual(auto.thumbs, []);
+  assert.deepEqual(auto.images, [ref]);
+  assert.deepEqual(Object.keys(auto).slice(-3), ['books', 'thumbs', 'images']);
+});
+test('摘要与文件名：同内容同摘要，32 位十六进制；扩展名按类型', async () => {
+  const a = await imageSum(webp('x')),
+    b = await imageSum(new Blob(['x']));
+  assert.equal(a, b);
+  assert.match(a, /^[0-9a-f]{32}$/);
+  assert.notEqual(a, await imageSum(webp('y')));
+  assert.equal(imageName(a, 'image/webp'), a + '.webp');
+  assert.equal(imageName(a, 'image/png'), a + '.png');
+  assert.equal(imageName(a, ''), a + '.webp');
+});
+test('导入按摘要引用的图：经 image 读回，读不到的跳过，已内嵌的同键不再读；摘要不合法拒绝；:vp: 丢掉', async () => {
+  const one = webp('one'),
+    sum = await imageSum(one),
+    missing = await imageSum(webp('gone'));
+  const store = new Map([[imageName(sum, 'image/webp'), new Blob(['one'])]]),
+    asked = [];
+  const image = async (name) => {
+    asked.push(name);
+    return store.get(name) ?? null;
+  };
+  const images = [
+    { key: 'a:custom', sum, w: 4, h: 6, type: 'image/webp' },
+    { key: 'a:bm:9', sum: missing, w: 4, h: 6, type: 'image/webp' },
+    { key: 'a:cover', sum, w: 4, h: 6, type: 'image/webp' },
+  ];
+  const thumbs = [
+    { key: 'a:cover', w: 1, h: 1, type: 'image/webp', data: btoa('inline') },
+    { key: 'a:vp:v.mp4', w: 1, h: 1, type: 'image/webp', data: btoa('pos') },
+  ];
+  const data = await parse(backup({ thumbs, images }), image);
+  assert.deepEqual(
+    data.thumbs.map((x) => x.key),
+    ['a:cover', 'a:custom'],
+  );
+  const custom = data.thumbs.find((x) => x.key === 'a:custom').value;
+  assert.deepEqual([await custom.blob.text(), custom.blob.type, custom.w, custom.h], ['one', 'image/webp', 4, 6]);
+  assert.equal(await data.thumbs[0].value.blob.text(), 'inline', 'The inline one wins');
+  assert.equal(asked.length, 2);
+  // 没给 image：引用照样校验，图不读
+  assert.deepEqual((await parse(backup({ images }))).thumbs, []);
+  await assert.rejects(parse(backup({ images: [{ key: 'a:cover', sum: '../x', w: 1, h: 1 }] }), image), {
+    key: 'bakInvalid',
+  });
+  await assert.rejects(parse(backup({ images: {} })), { key: 'bakInvalid' });
+});
+test('另存为文件（inline）：引用转成内嵌，开头摘要不变；没有 images 的原样返回', async () => {
+  const sum = await imageSum(webp('pic'));
+  const file = new Blob([
+    JSON.stringify({
+      app: 'MangaView',
+      format: 2,
+      exported: '2026-01-01T00:00:00Z',
+      version: '1',
+      count: 1,
+      storage: {},
+      books: [{ id: 'a', pages: [] }],
+      thumbs: [{ key: 'a:cover', w: 1, h: 1, type: 'image/webp', data: btoa('c') }],
+      images: [
+        { key: 'a:bm:1', sum, w: 4, h: 6, type: 'image/webp' },
+        { key: 'a:bm:2', sum: '0'.repeat(32), w: 4, h: 6, type: 'image/webp' },
+      ],
+    }),
+  ]);
+  const out = await inline(file, async (name) => (name === imageName(sum, 'image/webp') ? new Blob(['pic']) : null));
+  const text = await out.text(),
+    data = JSON.parse(text);
+  assert.match(text, /^\{"app":"MangaView","format":2,"exported":"[^"]+","version":"1","count":1,"storage"/);
+  assert.equal('images' in data, false);
+  assert.deepEqual(
+    data.thumbs.map((x) => [x.key, atob(x.data)]),
+    [
+      ['a:cover', 'c'],
+      ['a:bm:1', 'pic'],
+    ],
+  );
+  const back = await parse(out);
+  assert.deepEqual(
+    back.thumbs.map((x) => x.key),
+    ['a:cover', 'a:bm:1'],
+  );
+  const plain = new Blob(['{"app":"MangaView"}']);
+  assert.equal(await inline(plain, async () => null), plain);
 });

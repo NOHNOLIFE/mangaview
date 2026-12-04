@@ -7,7 +7,7 @@
 // - state 只 queryPermission（限时，不碰磁盘内容）；restore 要用户手势（requestPermission）；canChoose 看有没有 showDirectoryPicker（手机与部分浏览器没有）。
 // - 更换位置（含从浏览器存储换走）与 reset（改回浏览器存储）时删掉旧位置的 cache/（派生数据），backups/ 等用户数据留在原处；界面负责提示。
 // - dir(路径) 按需创建子目录，返回的 DirRef 就是 FileSystemDirectoryHandle（dirHandle 转回）；没有读写权限、未选或布局更新时为 null。
-// - backups() 是 backups/auto/ 的文件读写（BackupFolder，自动备份用，core/autobackup.ts）。
+// - backups() 是 backups/auto/ 的文件读写（BackupFolder，自动备份用，core/autobackup.ts）；images() 是 backups/images/（自动备份按摘要存的记忆图与 index.json）。
 // - 变化经 BroadcastChannel（'mv-datadir'）通知别的窗口：它们丢掉内存里的记录、重读 meta，再调用 onChange 的监听。
 import type { DirRef } from '../../types/model.ts';
 import type { BackupFolder, DataDirHost, DataDirState, MessageChannelHost } from '../../types/platform.ts';
@@ -206,6 +206,17 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
     return r;
   }
 
+  // backups/ 下的一个文件夹（auto/、images/），没有则创建。
+  async function sub(name: string): Promise<BackupFolder | null> {
+    let h = await rootDir();
+    try {
+      for (const n of ['backups', name]) h = h && (await h.getDirectoryHandle(n, { create: true }));
+    } catch {
+      return null;
+    }
+    return h && folder(h);
+  }
+
   const host: DataDirHost = {
     async state(): Promise<DataDirState> {
       const s = await effective();
@@ -253,15 +264,8 @@ export function createDataDir({ meta, channel: open }: DataDirDeps): DataDirHost
       }
       return h && refOf(h);
     },
-    async backups() {
-      let h = await rootDir();
-      try {
-        for (const name of ['backups', 'auto']) h = h && (await h.getDirectoryHandle(name, { create: true }));
-      } catch {
-        return null;
-      }
-      return h && folder(h);
-    },
+    backups: () => sub('auto'),
+    images: () => sub('images'),
     onChange(fn): Unsubscribe {
       fns.add(fn);
       return () => void fns.delete(fn);

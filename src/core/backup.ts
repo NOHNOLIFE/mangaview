@@ -1,12 +1,15 @@
 // 备份的数据逻辑（不含界面，界面在 panels/backup.ts）：导出 build、校验并解码 parse、合并 merge、替换 replace。
-// 备份只含书目记录、localStorage 中的 mv2: 键和缩略图；文件句柄无法序列化，导入后需重新关联文件夹。
+// 备份只含书目记录、localStorage 中的 mv2: 键和记忆图（书签、封面、视频的图，core/thumbkeys.ts）；文件句柄无法序列化，导入后需重新关联文件夹。
+// 记忆图两种带法：手动导出（与「另存为文件」，inline）直接以 base64 写在 thumbs 里；自动备份只在 images 里按摘要引用（图在存储位置的
+// backups/images/，core/autobackup.ts 写），parse 经调用方给的 image(文件名) 读回，读不到的跳过。
 // 依赖会话状态与界面的部分（flush、当前书目、选书）和存储（StorageAdapter 的 books / thumbs / kv）经 env 传入：
 // { flush, books（Map）, select, storage }，所以这个文件可以在 node 里单测（只有 build 里的 base64 用到 FileReader）。
 // 备份文件：format 是容器版本（现为 2，更高的拒绝导入）；schemaVersion 是数据结构版本（2.3.0 起写入，缺省按 1；高于本程序支持的拒绝导入，同样提示 bakNewer）。
-import type { Book, BookId, Bookmark, ThumbRecord } from '../types/model.ts';
+import type { BackupImageEntry, Book, BookId, Bookmark, ThumbRecord } from '../types/model.ts';
 import type { StorageAdapter } from '../types/storage.ts';
 import type { RawBook } from './normalize.ts';
 import { normalize, SCHEMA_VERSION } from './normalize.ts';
+import { isKeepsake } from './thumbkeys.ts';
 const APP = 'MangaView',
   FORMAT = 2,
   PREFIX = 'mv2:';
@@ -60,13 +63,59 @@ const noHandles = (_k: string, v: unknown) => (isHandle(v) || v instanceof Blob 
 // 'deckLast' 是本机应用窗口关闭时的样子（media/deck.ts），不是用户数据：不进备份，导入也不动它。
 const mv2Keys = (kv: StorageAdapter['kv']) =>
   kv.keys().filter((k) => k.startsWith(PREFIX) && k !== PREFIX + 'deckLast');
-function base64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve((r.result as string).slice((r.result as string).indexOf(',') + 1));
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
+// 缩略图只有几十 KB：读进内存转 base64（不用 FileReader，Node 里也能跑）。
+async function base64(blob: Blob): Promise<string> {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const thumbJson = (key: string, w: number, h: number, blob: Blob, data: string) =>
+  JSON.stringify({ key, w, h, type: blob.type, data });
+
+// ---- 按摘要引用的图（自动备份；随书存档 .hib 也可用同一套命名）
+/** 图内容的摘要：SHA-256 的前 16 字节，32 位小写十六进制。 */
+export async function imageSum(blob: Blob): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+  return Array.from(d.subarray(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+const EXT: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg' };
+/** 按摘要存的图的文件名：`<摘要>.webp`（不是 WebP 的按类型取扩展名）。 */
+export const imageName = (sum: string, type: string): string => sum + '.' + (EXT[type] ?? 'webp');
+const SUM = /^[0-9a-f]{32}$/;
+/** 读回按摘要存的图（文件名 → 内容；没有或读不出为 null）。 */
+export type ImageReader = (name: string) => Promise<Blob | null>;
+// 校验 images 引用：摘要必须是 32 位十六进制（它会拼成文件名）。不合法抛 bakInvalid。
+function imageRefs(list: unknown): BackupImageEntry[] {
+  if (list == null) return [];
+  if (!Array.isArray(list)) throw new BackupError('bakInvalid');
+  return list.map((x: unknown) => {
+    if (!isObj(x) || typeof x.key !== 'string' || typeof x.sum !== 'string' || !SUM.test(x.sum))
+      throw new BackupError('bakInvalid');
+    return {
+      key: x.key,
+      sum: x.sum,
+      w: x.w as number,
+      h: x.h as number,
+      type: (typeof x.type === 'string' && x.type) || 'image/webp',
+    };
   });
+}
+// 把引用读成缩略图记录，每批 32 个并发读；读不到的跳过。
+async function readRefs(
+  refs: BackupImageEntry[],
+  image: ImageReader,
+): Promise<Array<{ ref: BackupImageEntry; blob: Blob }>> {
+  const out: Array<{ ref: BackupImageEntry; blob: Blob }> = [];
+  for (let i = 0; i < refs.length; i += 32) {
+    const batch = refs.slice(i, i + 32),
+      blobs = await Promise.all(batch.map((r) => image(imageName(r.sum, r.type)).catch(() => null)));
+    batch.forEach((ref, j) => {
+      const blob = blobs[j];
+      if (blob) out.push({ ref, blob: blob.type === ref.type ? blob : new Blob([blob], { type: ref.type }) });
+    });
+  }
+  return out;
 }
 function bytes(text: string): Uint8Array<ArrayBuffer> {
   const bin = atob(text),
@@ -77,10 +126,12 @@ function bytes(text: string): Uint8Array<ArrayBuffer> {
 
 // 逐本书、逐张缩略图转成 JSON 片段，每 64 段合成一个 Blob，不在内存里拼一个巨大字符串（书目和缩略图都可能上千）。
 // 缩略图每 64 张并发读一批。
-// opts：thumbs 只导出键符合的缩略图（自动备份只带自定义封面）；pass 为 false 时不带记住的压缩包密码；version 写进开头（自动备份据此判断升级）。
+// opts：thumbs 只导出键符合的缩略图（缺省为全部记忆图，isKeepsake；自动备份不带）；images 是按摘要引用的记忆图（自动备份），写在最后；
+// pass 为 false 时不带记住的压缩包密码；version 写进开头（自动备份据此判断升级）。
 // 给了 version 时（自动备份）开头另写 version 与 count（书的数量），在 storage 之前，读文件前 2KB 就能列出摘要（core/autobackup.ts 的 peek）。
 export interface BuildOptions {
   thumbs?: (key: string) => boolean;
+  images?: readonly BackupImageEntry[];
   pass?: boolean;
   version?: string;
 }
@@ -117,18 +168,20 @@ export async function build(
   for (const book of env.books.values())
     push((books++ ? ',' : '') + JSON.stringify(opts.pass === false ? noPass(strip(book)) : strip(book), noHandles));
   push('],"thumbs":[');
-  const keys = (await cache.getAllKeys()).filter(opts.thumbs ?? (() => true));
+  const keys = (await cache.getAllKeys()).filter(opts.thumbs ?? isKeepsake);
   for (let i = 0; i < keys.length; i += 64) {
     const batch = keys.slice(i, i + 64),
       recs = await Promise.all(batch.map((key) => cache.get(key)));
     for (let j = 0; j < batch.length; j++) {
       const rec = recs[j];
       if (!(rec?.blob instanceof Blob)) continue;
-      push(
-        (thumbs++ ? ',' : '') +
-          JSON.stringify({ key: batch[j], w: rec.w, h: rec.h, type: rec.blob.type, data: await base64(rec.blob) }),
-      );
+      push((thumbs++ ? ',' : '') + thumbJson(batch[j], rec.w, rec.h, rec.blob, await base64(rec.blob)));
     }
+  }
+  if (opts.images) {
+    push('],"images":[');
+    opts.images.forEach((r, i) => push((i ? ',' : '') + JSON.stringify(r)));
+    thumbs += opts.images.length;
   }
   push(']}');
   chunks.push(new Blob(parts));
@@ -136,7 +189,8 @@ export async function build(
 }
 
 // 完整校验并解码后才返回；任何一处不对都抛出 BackupError，此时尚未写入任何数据。
-export async function parse(file: { text(): Promise<string> }): Promise<BackupData> {
+// 只收记忆图（isKeepsake：旧备份里停用的 :vp: 等丢掉）。images 里按摘要引用的图经 image 读回（没给 image 或读不到的跳过），同键已内嵌的不再读。
+export async function parse(file: { text(): Promise<string> }, image?: ImageReader): Promise<BackupData> {
   let data: unknown;
   try {
     data = JSON.parse(await file.text());
@@ -174,7 +228,8 @@ export async function parse(file: { text(): Promise<string> }): Promise<BackupDa
   const storage = Object.entries(data.storage).filter(
     (e): e is [string, string] => e[0].startsWith(PREFIX) && typeof e[1] === 'string',
   );
-  const thumbs = list.map((x: unknown) => {
+  const refs = imageRefs(data.images);
+  const thumbs: BackupData['thumbs'] = list.map((x: unknown) => {
     if (!isObj(x) || typeof x.key !== 'string' || typeof x.data !== 'string') throw new BackupError('bakInvalid');
     try {
       return {
@@ -189,10 +244,18 @@ export async function parse(file: { text(): Promise<string> }): Promise<BackupDa
       throw new BackupError('bakInvalid');
     }
   });
+  if (image && refs.length) {
+    const have = new Set(thumbs.map((x) => x.key));
+    for (const { ref, blob } of await readRefs(
+      refs.filter((r) => isKeepsake(r.key) && !have.has(r.key)),
+      image,
+    ))
+      thumbs.push({ key: ref.key, value: { blob, w: ref.w, h: ref.h } });
+  }
   return {
     exported: data.exported as string, // 不校验：面板只拿它 new Date()，读不出来显示 '?'
     storage,
-    thumbs,
+    thumbs: thumbs.filter((x) => isKeepsake(x.key)),
     books: (data.books as RawBook[]).map((b) =>
       normalize({
         ...strip(b),
@@ -201,6 +264,34 @@ export async function parse(file: { text(): Promise<string> }): Promise<BackupDa
       }),
     ),
   };
+}
+
+// 把自动备份（图按摘要引用）转成自带图的单个文件（「另存为文件」）：images 里的图读回后以 base64 写进 thumbs，去掉 images；
+// 读不到的图跳过。不是这种格式（没有 images）的原样返回。其余字段原样保留，开头的摘要（exported、version、count）仍在 storage 之前。
+export async function inline(file: Blob, image: ImageReader): Promise<Blob> {
+  let data: unknown;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    return file;
+  }
+  if (!isObj(data) || !Array.isArray(data.images)) return file;
+  const { thumbs, images, ...rest } = data,
+    refs = imageRefs(images),
+    parts: Array<string | Blob> = [JSON.stringify(rest).slice(0, -1) + ',"thumbs":['];
+  let n = 0;
+  const have = new Set<unknown>();
+  for (const x of Array.isArray(thumbs) ? thumbs : []) {
+    parts.push((n++ ? ',' : '') + JSON.stringify(x));
+    if (isObj(x)) have.add(x.key);
+  }
+  for (const { ref, blob } of await readRefs(
+    refs.filter((r) => !have.has(r.key)),
+    image,
+  ))
+    parts.push((n++ ? ',' : '') + thumbJson(ref.key, ref.w, ref.h, blob, await base64(blob)));
+  parts.push(']}');
+  return new Blob(parts, { type: 'application/json' });
 }
 
 // 书签按 id 取并集，本机已有的一律保留。

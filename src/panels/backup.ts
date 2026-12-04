@@ -1,14 +1,16 @@
 // 应用数据导入 / 导出的界面（「存储与备份」面板的「导入与导出」组与存储占用、清除全部数据，导入时的合并 / 替换对话框）；数据逻辑在 core/backup.ts。
 // 导入（合并或替换）之前经 ctx.autoBackup.snapshot('restore') 另存一份自动备份；从自动备份恢复（panels/autobackup.ts）也走 importBackup。
+// 导入的文件里按摘要引用的记忆图（自动备份的格式）从存储位置的 backups/images/ 读回（imageReader，限时；读不到的跳过）。
 import { extend } from '../core/lang.ts';
 import { storage } from '../core/store.ts';
 import { build, parse, merge, replace, BackupError } from '../core/backup.ts';
+import { withTimeout } from '../core/async.ts';
 import { dialogHeader, onClosed } from '../ui/dialog.ts';
 import { say, sayKey } from '../ui/dom.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { SessionSchema } from '../types/prefs.ts';
 import type { FileTypeFilter, QuotaInfo } from '../types/platform.ts';
-import type { BackupData, BackupEnv } from '../core/backup.ts';
+import type { BackupData, BackupEnv, ImageReader } from '../core/backup.ts';
 
 extend({
   bakPackPass: [
@@ -240,10 +242,19 @@ function ask(ctx: Ctx, data: BackupData): Promise<ImportMode | null> {
     d.showModal();
   });
 }
-// 读备份文件：格式不对时提示并返回 null（未改动任何数据）。
-export async function readBackup(file: File): Promise<BackupData | null> {
+// 按摘要读存储位置 backups/images/ 里的图（自动备份引用的记忆图）：位置不可用、没有或读不出（限时）都为 null。
+const READ = 5000;
+export function imageReader(ctx: Ctx): ImageReader {
+  let dir: ReturnType<Ctx['host']['data']['images']> | null = null;
+  return async (name) => {
+    const imgs = await (dir ??= ctx.host.data.images().catch(() => null));
+    return imgs ? withTimeout(imgs.read(name), READ).catch(() => null) : null;
+  };
+}
+// 读备份文件：格式不对时提示并返回 null（未改动任何数据）。image：读回按摘要引用的图。
+export async function readBackup(file: File, image?: ImageReader): Promise<BackupData | null> {
   try {
-    return await parse(file);
+    return await parse(file, image);
   } catch (e) {
     if (e instanceof BackupError) {
       sayKey(e.key, 8000);
@@ -254,7 +265,7 @@ export async function readBackup(file: File): Promise<BackupData | null> {
 }
 async function importData(ctx: Ctx): Promise<void> {
   const file = await ctx.host.files.openFile(types);
-  const data = file && (await readBackup(file));
+  const data = file && (await readBackup(file, imageReader(ctx)));
   if (data) await importBackup(ctx, data);
 }
 /** 问合并 / 替换，先另存一份自动备份，再导入并重新载入。 */

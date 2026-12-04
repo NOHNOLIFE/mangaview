@@ -1,7 +1,7 @@
 // 自动备份（core/autobackup.ts、panels/autobackup.ts、panels/storage.ts）：独立临时配置，书目直接写进 IndexedDB 后重新载入。
 // 覆盖：「存储与备份」面板的自动备份组（开关默认开、最近一次、浏览器存储的说明）；立即备份写 latest 与当天的快照，内容同导出格式，
-// 开头带版本与书数，缩略图只带自定义封面、不带记住的密码；恢复列表（种类与时间、书数、另存为文件）；清除全部数据之前另存 clear-*，
-// 从它恢复（走导入的合并对话框）；换了版本后启动先另存 upgrade-*；换到已有自动备份的文件夹时问要不要恢复；关掉后不再另存。
+// 开头带版本与书数，记忆图按摘要写在 backups/images/、备份里只引用（不内嵌），不带记住的密码；恢复列表（种类与时间、书数、另存为文件：图内嵌进去）；
+// 清除全部数据之前另存 clear-*，从它恢复（走导入的合并对话框，图一并恢复）；换了版本后启动先另存 upgrade-*；换到已有自动备份的文件夹时问要不要恢复；关掉后不再另存。
 import assert from 'node:assert/strict';
 import { browserTest, answerConfirm } from './harness.mjs';
 
@@ -49,7 +49,7 @@ await browserTest({ name: 'autobackup', lang: 'zh-CN' }, async ({ js, wait, cdp,
     /备份在浏览器存储里.*换到其他文件夹/,
   );
 
-  // 2. 立即备份：latest 与当天的快照；格式同导出，开头带版本与书数；只带自定义封面、不带密码。
+  // 2. 立即备份：latest 与当天的快照；格式同导出，开头带版本与书数；记忆图按摘要引用（同一张图只写一个文件）、不带密码。
   await tap('#storage .ab-now');
   await wait(() => js(`${S}.querySelector('.ab-status').textContent.includes('2 本书')`), 'the latest backup');
   const list = await names();
@@ -66,12 +66,20 @@ await browserTest({ name: 'autobackup', lang: 'zh-CN' }, async ({ js, wait, cdp,
     'storage',
     'books',
     'thumbs',
+    'images',
   ]);
   assert.equal(latest.count, 2);
   assert.match(latest.version, /^\d+\.\d+\.\d+/);
+  assert.deepEqual(latest.thumbs, [], 'Pictures are not inlined');
   assert.deepEqual(
-    latest.thumbs.map((x) => x.key),
-    ['a:custom'],
+    latest.images.map((x) => x.key),
+    ['a:cover', 'a:custom'],
+  );
+  assert.equal(latest.images[0].sum, latest.images[1].sum, 'The same picture');
+  assert.deepEqual(
+    await js(`__h.names(['HiBako','backups','images'])`),
+    [latest.images[0].sum + '.png', 'index.json'].sort(),
+    'The test pictures are PNG',
   );
   assert.equal(latest.books.find((b) => b.id === 'a').sources[0].pass, undefined, 'No remembered password');
   assert.equal(latest.books.find((b) => b.id === 'a').sources[0].enc, true);
@@ -97,6 +105,13 @@ await browserTest({ name: 'autobackup', lang: 'zh-CN' }, async ({ js, wait, cdp,
   await js(`document.querySelector('.ab-list .ab-item[data-name="latest.json"] .ab-save').click()`);
   await wait(() => js('window.savedDone===true'), 'saved');
   assert.equal(await js('savedName'), 'mangaview-backup-latest.json');
+  const saved = JSON.parse(await js('saved.text()'));
+  assert.equal('images' in saved, false, 'The saved file carries its pictures');
+  assert.deepEqual(
+    saved.thumbs.map((x) => x.key),
+    ['a:cover', 'a:custom'],
+  );
+  assert.ok(saved.thumbs.every((x) => x.data.length > 0 && x.w === 4 && x.h === 6));
   await shot('autobackup-list');
   await js(`document.querySelector('dialog.ab-list').close()`);
   await js(`${S}.close();settings.close()`);
@@ -121,6 +136,15 @@ await browserTest({ name: 'autobackup', lang: 'zh-CN' }, async ({ js, wait, cdp,
     () => js('document.readyState==="complete"&&!!window.mvCtx?.started&&mvCtx.books.size===2'),
     'restored',
     20000,
+  );
+  assert.deepEqual(
+    await js(`(async()=>{const {storage}=await import('./src/core/store.ts');const t=storage().thumbs;
+      return Promise.all(['a:custom','a:cover'].map(async k=>{const r=await t.get(k);return [k,r?.blob?.size>0,r?.w,r?.h];}));})()`),
+    [
+      ['a:custom', true, 4, 6],
+      ['a:cover', true, 4, 6],
+    ],
+    'The pictures come back with the restore',
   );
   assert.equal(
     (await names()).some((n) => n.startsWith('restore-')),
@@ -167,5 +191,5 @@ await browserTest({ name: 'autobackup', lang: 'zh-CN' }, async ({ js, wait, cdp,
   await js('mvCtx.actions.clear()');
   await wait(() => js('mvCtx.books.size===0'), 'cleared again');
   assert.deepEqual(await js(`__h.names(['user','pick','HiBako','backups','auto'])`), before, 'No clear-* while off');
-  return 'auto backup: panel group, run now (latest + day, head, custom covers only, no passwords), list with counts and save-as, clear-* before clearing and restoring from it, upgrade-* after a version change, offer on a folder with backups, off stops snapshots';
+  return 'auto backup: panel group, run now (latest + day, head, pictures by digest in images/, no passwords), list with counts and save-as (pictures inlined), clear-* before clearing and restoring from it (pictures too), upgrade-* after a version change, offer on a folder with backups, off stops snapshots';
 });
