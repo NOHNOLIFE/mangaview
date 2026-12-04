@@ -285,11 +285,12 @@ try {
   await js(`${card('A')}.querySelector('.more').focus()`);
   await press('enter');
   await wait(() => js(`cardMenu.matches(':popover-open')`));
-  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-copy', '#i-trash']);
+  assert.deepEqual(await menuIcons(), ['#i-pencil', '#i-cover', '#i-copy', '#i-export', '#i-trash']);
   assert.deepEqual(await js(`[...cardMenu.querySelectorAll('[role=menuitem]')].map(x=>x.textContent)`), [
     '编辑书名',
     '设置封面',
     '复制书名',
+    '导出…',
     '删除记录',
   ]);
   assert.equal(
@@ -401,7 +402,7 @@ try {
   assert.deepEqual(await icons('S2'), ['#i-to-top', '#i-link', '#i-archive', '#i-star', '#i-more']);
   assert.deepEqual(await slots('S2'), normal, 'Same positions as a normal book');
   await js(`__hover(${card('S2')}).querySelector('.more').click()`);
-  assert.deepEqual(await menuIcons(), ['#i-tag', '#i-pencil', '#i-cover', '#i-copy', '#i-trash']);
+  assert.deepEqual(await menuIcons(), ['#i-tag', '#i-pencil', '#i-cover', '#i-copy', '#i-export', '#i-trash']);
   await shot('card-lost');
   await js(`cardMenu.querySelector('[role=menuitem]').click()`);
   await wait(() => js('tagEditor.open'));

@@ -84,6 +84,8 @@ export interface LayoutPrefs {
   deckPin: DeckPin | null;
   /** 播放列表宽度（px，160..420）。默认 220（core/deck.ts SIDE）。media/decklist.ts:52 */
   deckSide: number;
+  /** 导出书籍的形式：文件夹 / 只存储的压缩包（core/exportplan.ts ExportForm）。默认 'folder'。shelf/export.ts */
+  exportForm: 'folder' | 'cbz';
 }
 
 /**

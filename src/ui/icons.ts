@@ -43,6 +43,9 @@ export const ICONS = {
   deck: '<rect x="2" y="4" width="20" height="16" rx="2.5"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   exit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  // 导出书籍：文件右侧伸出一支箭头。
+  export:
+    '<path d="M19 10V8l-5-5H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M14 3v5h5M10 13h12M19 10l3 3-3 3"/>',
   'fast-forward': '<path d="m13 19 9-7-9-7zM2 19l9-7-9-7z"/>',
   'file-plus':
     '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M9 15h6M12 12v6"/>',

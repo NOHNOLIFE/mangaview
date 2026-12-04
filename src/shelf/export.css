@@ -1,0 +1,242 @@
+/* 导出对话框（export.ts）：设置（书名列表、形式、提醒）→ 改写表 → 进度 → 结果，宽度固定，各步只换中间与底部的内容。 */
+#exportDialog {
+  width: min(34rem, 94vw);
+}
+#exportDialog > header {
+  padding-bottom: 8px;
+}
+.ex-body {
+  display: grid;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  padding: 4px 22px 0;
+  overflow: auto;
+}
+.ex-books {
+  max-height: 8.5rem;
+  margin: 0;
+  padding: 6px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raise);
+  list-style: none;
+}
+.ex-books li {
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.75;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+.ex-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ex-form > span {
+  margin-right: auto;
+}
+.ex-form button {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.ex-form button[aria-checked='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.ex-notes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  list-style: none;
+}
+.ex-notes li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+}
+.ex-notes .i {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--warn);
+}
+.ex-notes small {
+  grid-column: 2;
+  color: var(--faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ex-hint {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ex-hint .i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+/* 改写表：原名 → 改写后，改动的字符高亮。 */
+.ex-renames {
+  display: grid;
+  gap: 6px;
+  max-height: min(40vh, 18rem);
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raise);
+  font-size: 13px;
+  list-style: none;
+}
+.ex-renames li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+.ex-renames .ex-old,
+.ex-renames .ex-new {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ex-renames .ex-old {
+  color: var(--muted);
+}
+.ex-arrow {
+  color: var(--faint);
+}
+.ex-renames mark {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* 进度：当前书名、文件名（中间省略）、按字节的进度条、数字。 */
+.ex-now {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ex-book,
+.ex-file,
+.ex-nums {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ex-book {
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.ex-file {
+  height: 1.5em;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.ex-file > .mid-name {
+  justify-content: flex-start;
+}
+.ex-bar {
+  height: 8px;
+  margin: 4px 0 2px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--s2);
+}
+.ex-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+.ex-nums {
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* 结果 */
+.ex-sum {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ex-report {
+  display: grid;
+  gap: 10px;
+}
+.ex-report:empty {
+  display: none;
+}
+.ex-report h3 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ex-report ul {
+  display: grid;
+  gap: 2px;
+  max-height: 9rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  font-size: 13px;
+  list-style: none;
+}
+.ex-report li {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  min-width: 0;
+}
+.ex-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+.ex-why {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+.ex-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 22px 18px;
+}
+.ex-actions button {
+  min-width: 5.5rem;
+}

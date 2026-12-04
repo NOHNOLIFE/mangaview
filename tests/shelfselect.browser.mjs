@@ -85,6 +85,7 @@ await browserTest(
       'Move to top (8)',
       'Move to library (8)',
       'Add to the play list (2)',
+      'Export… (8)',
       'Clear shelf (8)',
     ]);
     assert.equal(await js('!!bulkActions.querySelector(".bulk-exit")'), false, 'No exit button without a selection');
@@ -130,7 +131,14 @@ await browserTest(
     assert.deepEqual(await toolRow(), row0, 'The count badge does not move the toolbar');
     assert.deepEqual(
       await menu(),
-      ['Selected books: 3', 'Copy titles (3)', 'Move to top (3)', 'Move to library (3)', 'Delete selected books (3)'],
+      [
+        'Selected books: 3',
+        'Copy titles (3)',
+        'Move to top (3)',
+        'Move to library (3)',
+        'Export… (3)',
+        'Delete selected books (3)',
+      ],
       'No clear-shelf item while selecting',
     );
     assert.equal(await js(`[...bulkActions.querySelectorAll('button')].at(-1).className`), 'danger');
@@ -142,6 +150,7 @@ await browserTest(
       'Move to top (4)',
       'Move to library (4)',
       'Add to the play list (1)',
+      'Export… (4)',
       'Delete selected books (4)',
     ]);
     // 「退出多选」在顶部一行的右端（与「已选书籍 N 本」同一行）。
