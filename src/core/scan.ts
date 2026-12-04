@@ -3,9 +3,10 @@
 // 压缩包（'pack' 数据源，src/pack/）：导入时（scan / handleGroups 给了 packs 选项）把包文件交给 app.ts 装配时注入的 PackScanner（usePacks）成组，
 // 单独选 / 拖入的包与文件夹里的包都一样：一个包按其中直接含内容的目录各出一组（规则同文件夹），分卷按同一文件夹里的文件名成组；读不了的记进 packs.issues。
 // 读盘（列目录、权限）经 FsDriver（io 省略时用 handles.ts useFs 装配的驱动）；fileGroups / looseFiles 只处理会话内的 File（file-input 回退），没有句柄依赖，留在 core 作纯函数，不进 provider。
-// 随书存档（.hib，core/hib.ts）：不是页、不计入 skipped，包旁的 X.cbz.hib 不当压缩包。扫描时读出找到的存档并划定书的边界（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §4、§12）：
+// 随书存档（.hib，core/hib.ts）：不是页、不计入 skipped，包旁的 X.zip.hib（旧的 X.cbz.hib 同样）不当压缩包。扫描时读出找到的存档并划定书的边界（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §4、§12、§13）：
 // 含 hibako.hib 的文件夹连同其下所有含内容的子目录是一本书，带包旁存档的包的全部组是一本书；同一本书的各组经 hibOf 取到同一个 ScanHib。
-// 包旁存档先按名字配（包名 + .hib），同一文件夹里没有同名包的孤立存档再按其中的 pack 与包的身份配（samePack）。只有存在 .hib 时才读它（小文件，读一次）；
+// 包旁存档先按名字配（包名 + .hib），同一文件夹里没有同名包的孤立存档再按其中的 pack 与包的身份配（samePack）。只有存在 .hib 时才读它：
+// 存档是 zip 容器，经 useHibOpen 注入的读取（pack/zip.ts openZip，shelf/import.ts 装配）只读目录与 book.json，记忆图到读回时才取（ScanHib.image）；没注入时不认存档；
 // 回退的 File（fileGroups）与「添加到散图图集」不划边界。
 import type { DirRef, FileRef, FolderPage, LoosePage, Page, Source } from '../types/model.ts';
 import type {
@@ -22,8 +23,9 @@ import { isContent, unplayable, extOf, nameOrder, isPbf, isSub } from './model.t
 import { timed, errName, fsOf } from './handles.ts';
 import { live, pbfLive } from './live.ts';
 import { attachPbf, attachSubs, setSubs, addSubs, liveSubs, subOf, bindPbf } from './sidecars.ts';
+import type { OpenPack } from '../types/pack.ts';
 import type { HibFile } from './hib.ts';
-import { HIB_NAME, isHib, parseHib } from './hib.ts';
+import { HIB_NAME, isHib, openHib } from './hib.ts';
 import { samePack } from './match.ts';
 
 /** 压缩包的扫描与刷新（app.ts 装配时注入 'pack' 数据源，src/pack/provider.ts）：core 不引用 src/pack/，经它接触压缩包。 */
@@ -40,6 +42,11 @@ export function usePacks(p: PackScanner | null, isPack: (name: string) => boolea
   packer = p;
   packName = p ? isPack : () => false;
 }
+let hibOpen: OpenPack | null = null;
+/** 装配：注入读 .hib 容器用的 zip 读取（pack/zip.ts openZip）；null 为不认存档。 */
+export function useHibOpen(open: OpenPack | null): void {
+  hibOpen = open;
+}
 /** 注入的压缩包扫描（没有时为 null）。 */
 export const packScanner = (): PackScanner | null => packer;
 /** 是不是压缩包或它的一卷（按文件名；没有注入时一律否）。 */
@@ -52,6 +59,8 @@ export interface PackScan {
 /** 扫描时找到的随书存档：同一本书（含它的文件夹及其下各组，或带它的包的全部组）共用这一个对象。 */
 export interface ScanHib {
   hib: HibFile;
+  /** 取容器里的一张记忆图（hib.thumbs 引用的路径）；没有或读不出为 null。 */
+  image(path: string): Promise<Blob | null>;
   /** 存档所在：'folder' 为文件夹根的 hibako.hib，'pack' 为包旁的 <包名>.hib。 */
   at: 'folder' | 'pack';
   /** 书根相对所选根目录的路径：文件夹为含 hibako.hib 的文件夹的 path；压缩包为包的组路径的那一段（包名去扩展名）。 */
@@ -70,12 +79,14 @@ export function hibDir(g: Pick<ScanGroup, 'path' | 'locator'>, h: Pick<ScanHib, 
   const p = g.path ?? '';
   return p === h.root ? '' : p.startsWith(h.root + '/') ? p.slice(h.root.length + 1) : p;
 }
-// 读一个 .hib：不是 HiBako 的书籍存档、读不了或过大的为 null（不报错，按普通文件夹 / 包添加）。
-const HIB_MAX = 16 * 1024 * 1024;
-async function readHibRef(ref: FileRef, io?: FsDriver): Promise<HibFile | null> {
+// 读一个 .hib：不是 HiBako 的书籍存档容器、读不了的为 null（不报错，按普通文件夹 / 包添加）。
+type HibRead = Pick<ScanHib, 'hib' | 'image'>;
+async function readHibRef(ref: FileRef, io?: FsDriver): Promise<HibRead | null> {
+  const open = hibOpen;
+  if (!open) return null;
   try {
     const f = await timed(ref, () => fsOf(io).getFile(ref));
-    return f.size > HIB_MAX ? null : parseHib(await timed(ref, () => f.text()));
+    return await timed(ref, () => openHib(open, f));
   } catch {
     return null;
   }
@@ -98,22 +109,22 @@ async function* packGroups(
     named = new Map(sides.map((h): [string, FileRef] => [low(h.name), h])),
     present = new Set(files.map((f) => low(f.name))),
     orphans = sides.filter((h) => !present.has(low(h.name.slice(0, -4)))),
-    read = new Map<FileRef, Promise<HibFile | null>>(),
+    read = new Map<FileRef, Promise<HibRead | null>>(),
     hibAt = (h: FileRef) => read.get(h) ?? read.set(h, readHibRef(h, io)).get(h)!,
     used = new Set<FileRef>();
   async function besides(g: ScanGroup): Promise<ScanHib | null> {
     const name = packFileName(g),
       root = (prefix ? prefix + '/' : '') + (g.path ?? '').split('/')[0],
-      mk = (hib: HibFile, ref: FileRef): ScanHib => (used.add(ref), { hib, at: 'pack', root, name }),
+      mk = (box: HibRead, ref: FileRef): ScanHib => (used.add(ref), { ...box, at: 'pack', root, name }),
       same = named.get(low(name + '.hib'));
     if (same && !used.has(same)) {
-      const hib = await hibAt(same);
-      if (hib) return mk(hib, same);
+      const box = await hibAt(same);
+      if (box) return mk(box, same);
     }
     for (const ref of orphans) {
       if (used.has(ref)) continue;
-      const hib = await hibAt(ref);
-      if (hib && samePack(hib.pack, g.locator?.fingerprint)) return mk(hib, ref);
+      const box = await hibAt(ref);
+      if (box && samePack(box.hib.pack, g.locator?.fingerprint)) return mk(box, ref);
     }
     return null;
   }
@@ -192,8 +203,8 @@ async function* walk(
   attachSubs(pages, subs, setSubs);
   let found = within;
   if (!found && mine) {
-    const hib = await readHibRef(mine, io);
-    if (hib) found = { hib, at: 'folder', root: path, name: dir.name, dir };
+    const box = await readHibRef(mine, io);
+    if (box) found = { ...box, at: 'folder', root: path, name: dir.name, dir };
   }
   if (pages.length) {
     const g: ScanGroup = { title: dir.name, dir, path, pages: ordered(pages) };

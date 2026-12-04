@@ -1,7 +1,7 @@
-// core/hibapply.ts：读回随书存档时的页名换算、整份套用、组成合并作品时复制书签。
+// core/hibapply.ts：读回随书存档时的页名换算、整份套用、组成合并作品时复制书签、记忆图换成新书的键。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pathMap, applyHib, copyMarks } from '../../src/core/hibapply.ts';
+import { pathMap, applyHib, copyKeys, copyMarks, thumbsFor } from '../../src/core/hibapply.ts';
 import { buildHib, parseHib } from '../../src/core/hib.ts';
 import { newBook } from '../../src/core/normalize.ts';
 
@@ -132,6 +132,7 @@ test('applyHib: display name, cleared fields and the custom cover kept only when
 
 test('copyMarks: new ids, renamed pages, unmatched and .pbf bookmarks dropped', () => {
   let n = 0;
+  const seen = [];
   const out = copyMarks(
     [
       { id: 'a', page: '1.jpg', f: 0.2, created: 1 },
@@ -141,10 +142,77 @@ test('copyMarks: new ids, renamed pages, unmatched and .pbf bookmarks dropped', 
     ],
     (p) => (p === 'gone.jpg' ? null : 'K/' + p),
     () => 'new' + ++n,
+    (m, c) => seen.push(m.id + '>' + c.id),
   );
   assert.deepEqual(out, [
     { id: 'new1', page: 'K/1.jpg', f: 0.2, created: 1 },
     { id: 'new2', page: 'K/v.mp4', t: 9, name: 'mine', named: true, created: 4 },
   ]);
+  assert.deepEqual(seen, ['a>new1', 'd>new2'], 'each copy is reported with its source (thumbnails follow)');
   assert.match(copyMarks([{ id: 'a', page: 'p', f: 0, created: 1 }], (p) => p)[0].id, /^[0-9a-f-]{36}$/);
+});
+
+const IMG = (n) => ({ img: 'thumbs/' + n + '.webp', w: 320, h: 400 });
+
+test('thumbsFor: archive images onto the keys of the book they are applied to', () => {
+  const b = single();
+  b.id = 'NEW';
+  b.bookmarks = [{ id: 'k1', page: '1.jpg', f: 0, created: 1 }];
+  const hib = {
+    app: 'HiBako',
+    kind: 'book',
+    format: 1,
+    book: {},
+    thumbs: {
+      cover: IMG('c'),
+      custom: IMG('u'),
+      bm: { k1: IMG('b1'), gone: IMG('b2') },
+      vt: { 'x/2.mp4': IMG('v'), 'x/1.jpg': IMG('i'), 'x/none.mp4': IMG('n') },
+    },
+  };
+  const pageOf = (f) => ({ 'x/2.mp4': '2.mp4', 'x/1.jpg': '1.jpg' })[f] ?? null;
+  assert.deepEqual(
+    thumbsFor(b, hib, pageOf).map((t) => [t.key, t.kind, t.img.img]),
+    [
+      ['NEW:cover', 'cover', 'thumbs/c.webp'],
+      ['NEW:bm:k1', 'bm', 'thumbs/b1.webp'],
+      ['NEW:vt:2.mp4', 'vt', 'thumbs/v.webp'],
+    ],
+    'no custom cover on the book: its image is not taken; bookmarks and videos that are not there are skipped',
+  );
+  b.customCover = { bm: null, r: 1, at: 1 };
+  assert.ok(thumbsFor(b, hib, pageOf).some((t) => t.key === 'NEW:custom'));
+  assert.deepEqual(thumbsFor(b, { ...hib, thumbs: undefined }, pageOf), []);
+});
+
+test('copyKeys: from the library copy of the same book onto the new one', () => {
+  const from = single(),
+    to = single();
+  from.id = 'OLD';
+  to.id = 'NEW';
+  from.bookmarks = [
+    { id: 'k1', page: '1.jpg', f: 0, created: 1 },
+    { id: 'k2', page: '1.jpg', f: 0.5, created: 2 },
+  ];
+  to.bookmarks = [{ id: 'k1', page: '1.jpg', f: 0, created: 1 }];
+  from.customCover = { bm: 'k1', r: 1, at: 1 };
+  to.customCover = { bm: 'k1', r: 1, at: 9 };
+  const opts = { pathOf: (p) => 'r/' + p, pageOf: (f) => f.slice(2) };
+  assert.deepEqual(copyKeys(from, to, opts), [
+    { from: 'OLD:cover', to: 'NEW:cover', kind: 'cover' },
+    { from: 'OLD:custom', to: 'NEW:custom', kind: 'custom' },
+    { from: 'OLD:bm:k1', to: 'NEW:bm:k1', kind: 'bm' },
+    { from: 'OLD:vt:2.mp4', to: 'NEW:vt:2.mp4', kind: 'vt' },
+  ]);
+  to.customCover = { bm: 'k2', r: 1, at: 1 };
+  assert.ok(!copyKeys(from, to, opts).some((c) => c.kind === 'custom'), 'another cover: not copied');
+  from.customCover = { bm: null, r: 1, at: 4 };
+  to.customCover = { bm: null, r: 1, at: 4 };
+  assert.ok(
+    copyKeys(from, to, opts).some((c) => c.kind === 'custom'),
+    'the same frame cover (same time)',
+  );
+  to.customCover = { bm: null, r: 1, at: 5 };
+  assert.ok(!copyKeys(from, to, opts).some((c) => c.kind === 'custom'));
+  assert.ok(!copyKeys(from, to, { ...opts, pageOf: () => null }).some((c) => c.kind === 'vt'));
 });

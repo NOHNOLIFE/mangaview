@@ -1,10 +1,10 @@
 // 导出书籍的端到端（不替换任何接口，只把浏览器的文件夹选择框 showDirectoryPicker 换成返回 OPFS 里测试自己建的目录）：
 // 走真实的对话框、platform/web/webHost.ts 的 pickWriteFolder / writeFolderOf、各数据源的 openRaw、pack/zipwrite.ts zipWriter 与 core/exportrun.ts。
 // 1. 文件夹书（带字幕的音频）、压缩包书（仅存储与 deflate 的条目）、合并作品、虚拟书（含带时间范围的媒体页，同一个文件切成两段）
-//    经批量菜单各导出为文件夹与 .cbz：目录结构、虚拟书的序号前缀与字幕改名、hibako.hib / .cbz.hib 的内容（pack 与写出的包的身份一致），
-//    .cbz 用 openZip 读回全部条目为 direct、内容与文件夹导出的逐字节相等；
+//    经批量菜单各导出为文件夹与 .zip：目录结构、虚拟书的序号前缀与字幕改名、hibako.hib / .zip.hib（zip 容器）的内容（pack 与写出的包的身份一致）
+//    与其中的记忆图（书签图、默认封面、自定义封面、视频的图，与库里的逐字节相等），.zip 用 openZip 读回全部条目为 direct、内容与文件夹导出的逐字节相等；
 // 2. 把导出的文件夹添加回来（原书都还在）：每本各成一本书（合并作品不拆）、新 id 并提示「与《X》来自同一本书」，书签、时间范围、阅读位置、显示名、
-//    字幕配对与自定义封面（按书签重新截取缩略图）都带回来；删掉全部书后添加 .cbz：沿用存档的 id；
+//    字幕配对、自定义封面与全部记忆图（用存档里的图，换成新书的键）都带回来；删掉全部书后添加 .zip：沿用存档的 id，记忆图同样回来；
 // 3. 自定义封面的缩略图还没有时卡片先显示默认封面，截好后换上；
 // 4. 取消：文件夹与压缩包各在写到第 3 个文件时取消，目标里不留这本书的任何部分。
 // 只用测试生成的临时数据（OPFS），不碰真实目录。
@@ -19,6 +19,18 @@ const svg = (h, color) =>
   color +
   '"/></svg>';
 const b64 = (buf) => Buffer.from(buf).toString('base64');
+// 存档里的记忆图换成书 id 的键：键 → [内容摘要, w, h]（同页面里的 snap）。
+const keepsOf = (h, id) => {
+  const t = h.thumbs ?? {},
+    out = {},
+    one = (k, r) => (out[k] = [h.imgs[r.img], r.w, r.h]);
+  if (t.cover) one(id + ':cover', t.cover);
+  if (t.custom) one(id + ':custom', t.custom);
+  for (const [b, r] of Object.entries(t.bm ?? {})) one(id + ':bm:' + b, r);
+  for (const [f, r] of Object.entries(t.vt ?? {})) one(id + ':vt:' + f, r);
+  return out;
+};
+const rekey = (o, from, to) => Object.fromEntries(Object.entries(o).map(([k, v]) => [to + k.slice(from.length), v]));
 const SRT = '1\n00:00:00,000 --> 00:00:01,000\nhello\n';
 
 const HELPERS = `(()=>{
@@ -35,6 +47,17 @@ const HELPERS = `(()=>{
   window.bytesOf=async f=>new Uint8Array(await f.arrayBuffer());
   window.byTitle=t=>[...mvCtx.books.values()].filter(b=>b.title===t);
   window.notes=[];new MutationObserver(()=>notes.push(notice.textContent)).observe(notice,{childList:true,characterData:true,subtree:true});
+  window.dig=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('');
+  window.store=()=>import('./src/core/store.ts').then(m=>m.storage().thumbs);
+  window.putThumb=async(k,s,w,h)=>(await store()).put(k,{blob:new Blob([s],{type:'image/webp'}),w,h});
+  // 缩略图库里的记录：键 → [内容摘要, w, h]（没有为 null）。
+  window.snap=async keys=>{const s=await store(),out={};for(const k of keys){const r=await s.get(k);out[k]=r?[await dig(r.blob),r.w,r.h]:null;}return out;};
+  // 读存档容器：book.json 的内容，另带 imgs（容器内路径 → 内容摘要）。
+  window.hibAt=async(path,file)=>{const {openHib}=await import('./src/core/hib.ts'),{openZip}=await import('./src/pack/zip.ts');
+    if(!file){const parts=path.split('/'),name=parts.pop();file=await (await (await dirOf(parts.join('/'))).getFileHandle(name)).getFile();}
+    const box=await openHib(openZip,file);if(!box)return null;const t=box.hib.thumbs??{},imgs={};
+    for(const r of [t.cover,t.custom,...Object.values(t.bm??{}),...Object.values(t.vt??{})].filter(Boolean))imgs[r.img]=await dig(await box.image(r.img));
+    return {...box.hib,imgs};};
   window.pick=async(path,how)=>{const d=await dirOf(path);window.showDirectoryPicker=async()=>d;document.querySelector('#shelf [data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});(how==='one'?addOne:addMany).click();return 1;};
   return 1;})()`;
@@ -47,10 +70,10 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   const count = () => js('mvCtx.books.size');
 
   // ---- 书 ----
-  // Folio：两张图与一个 3 秒的音频（两份字幕）；Packed：压缩包（p1 仅存储、p2 deflate）；Duo：两卷的合并作品；Mix：虚拟书。
+  // Folio：两张图、一个 3 秒的音频（两份字幕）与一个视频；Packed：压缩包（p1 仅存储、p2 deflate）；Duo：两卷的合并作品；Mix：虚拟书。
   await js(`(async()=>{
     await put('src/Folio/1.svg',svg(420,'#a33'));await put('src/Folio/2.svg',svg(900,'#33a'));
-    const d=await dirOf('src/Folio');await mvMedia.write(d,'song.wav',mvMedia.wav({seconds:3}));
+    const d=await dirOf('src/Folio');await mvMedia.write(d,'song.wav',mvMedia.wav({seconds:3}));await mvMedia.write(d,'clip.webm',await mvMedia.webm({seconds:1}));
     await put('src/Folio/song.srt',${JSON.stringify(SRT)});await put('src/Folio/song.zh.srt',${JSON.stringify(SRT.replace('hello', '你好'))});
     await put('src/Duo/Vol 1/1.svg',svg(430,'#3a3'));await put('src/Duo/Vol 1/2.svg',svg(440,'#3aa'));await put('src/Duo/Vol 2/1.svg',svg(450,'#aa3'));
   })()`);
@@ -90,6 +113,17 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   await js('document.querySelector(".cover-pick .cp-item").click()');
   await wait(() => js(`mvCtx.books.get('${ids.F}').customCover?.bm==='bf1'`), 'the custom cover');
   const cover = await js(`mvCtx.books.get('${ids.F}').customCover`);
+  // 记忆图：默认封面由封面缓存生成、自定义封面上面已设；书签图与视频的图直接写进缩略图库（导出只取库里有的，不补截）。
+  await wait(async () => !!(await js(`snap(['${ids.F}:cover'])`))[ids.F + ':cover'], 'the default cover of Folio');
+  await js(`(async()=>{await putThumb('${ids.F}:bm:bf1','F-bf1',320,450);await putThumb('${ids.F}:vt:clip.webm','F-clip',320,180);
+    await putThumb('${ids.D}:bm:bd1','D-bd1',320,451);await putThumb('${ids.M}:bm:bm2','M-bm2',320,452);})()`);
+  const KEEP = {
+    F: ['cover', 'custom', 'bm:bf1', 'vt:clip.webm'].map((k) => ids.F + ':' + k),
+    D: [ids.D + ':bm:bd1'],
+    M: [ids.M + ':bm:bm2'],
+  };
+  const before = await js(`snap(${JSON.stringify([...KEEP.F, ...KEEP.D, ...KEEP.M])})`);
+  assert.ok(Object.values(before).every(Boolean), 'all keepsakes are in the library');
 
   // ---- 1. 导出：批量菜单（4 本）→ 形式 → 选择位置并导出 → 结果 ----
   const exportAll = async (form, dest) => {
@@ -115,6 +149,7 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
     'Duo/hibako.hib',
     'Folio Shown/1.svg',
     'Folio Shown/2.svg',
+    'Folio Shown/clip.webm',
     'Folio Shown/hibako.hib',
     'Folio Shown/song.srt',
     'Folio Shown/song.wav',
@@ -146,7 +181,15 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   );
   const hibs = {};
   for (const n of ['Folio Shown', 'Packed', 'Duo', 'Mix'])
-    hibs[n] = JSON.parse(await js(`text(${JSON.stringify('outF/' + n + '/hibako.hib')})`));
+    hibs[n] = await js(`hibAt(${JSON.stringify('outF/' + n + '/hibako.hib')})`);
+  // 记忆图：书签图按书签、视频的图按相对路径，与库里的逐字节相等；默认封面记下取自哪个文件。
+  const sub = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+  const fk = keepsOf(hibs['Folio Shown'], ids.F);
+  assert.deepEqual(Object.keys(fk).sort(), [...KEEP.F].sort(), 'Folio keepsakes');
+  assert.deepEqual(fk, sub(before, KEEP.F));
+  assert.equal(hibs['Folio Shown'].thumbs.cover.pic, '1.svg');
+  assert.deepEqual(sub(keepsOf(hibs.Duo, ids.D), KEEP.D), sub(before, KEEP.D));
+  assert.deepEqual(sub(keepsOf(hibs.Mix, ids.M), KEEP.M), sub(before, KEEP.M));
   const { version } = JSON.parse(
     await (await import('node:fs/promises')).readFile(new URL('../package.json', import.meta.url), 'utf8'),
   );
@@ -203,17 +246,17 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   const outZ = await js(`tree('outZ')`);
   assert.deepEqual(
     Object.keys(outZ).sort(),
-    ['Duo', 'Folio Shown', 'Mix', 'Packed'].flatMap((n) => [n + '.cbz', n + '.cbz.hib']),
+    ['Duo', 'Folio Shown', 'Mix', 'Packed'].flatMap((n) => [n + '.zip', n + '.zip.hib']),
   );
-  // 读回：条目与文件夹导出的相同（不含 hibako.hib）、全部 direct、逐字节相等；.cbz.hib 的 pack 是写出的包的身份。
+  // 读回：条目与文件夹导出的相同（不含 hibako.hib）、全部 direct、逐字节相等；.zip.hib 的 pack 是写出的包的身份，记忆图与文件夹导出的相同。
   const zips = await js(`(async()=>{
     const {openZip}=await import('./src/pack/zip.ts'),{packFingerprint,packIdentity}=await import('./src/pack/fingerprint.ts');
     await tree('outF');const folder=window.files;await tree('outZ');const out={};
     for(const n of ['Duo','Folio Shown','Mix','Packed']){
-      const f=files[n+'.cbz'],z=await openZip([f]),hib=JSON.parse(await files[n+'.cbz.hib'].text()),ents=[];
+      const f=files[n+'.zip'],z=await openZip([f]),hib=await hibAt('',files[n+'.zip.hib']),ents=[];
       for(const e of z.index.entries){const s=await z.open(e),got=new Uint8Array(await s.read(0,s.size)),want=await bytesOf(folder[n+'/'+e.path]);
         ents.push([e.path,e.access,got.length===want.length&&got.every((x,i)=>x===want[i])]);}
-      out[n]={ents:ents.sort((a,b)=>a[0]<b[0]?-1:1),pack:hib.pack===packIdentity(await packFingerprint(f.name,f)),id:hib.id,book:hib.book,pos:hib.pos??null};}
+      out[n]={ents:ents.sort((a,b)=>a[0]<b[0]?-1:1),pack:hib.pack===packIdentity(await packFingerprint(f.name,f)),id:hib.id,book:hib.book,pos:hib.pos??null,thumbs:hib.thumbs??null,imgs:hib.imgs};}
     return out;})()`);
   for (const n of ['Duo', 'Folio Shown', 'Mix', 'Packed']) {
     const z = zips[n];
@@ -223,10 +266,13 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
         .filter((p) => p.startsWith(n + '/') && !p.endsWith('/hibako.hib'))
         .map((p) => [p.slice(n.length + 1), 'direct', true])
         .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-      n + '.cbz entries',
+      n + '.zip entries',
     );
-    assert.equal(z.pack, true, n + '.cbz.hib pack');
-    assert.deepEqual([z.id, z.book, z.pos], [hibs[n].id, hibs[n].book, hibs[n].pos ?? null], n + '.cbz.hib');
+    assert.equal(z.pack, true, n + '.zip.hib pack');
+    assert.deepEqual([z.id, z.book, z.pos], [hibs[n].id, hibs[n].book, hibs[n].pos ?? null], n + '.zip.hib');
+    // 记忆图：与库里的相同（封面缓存在后台生成的默认封面不比，两次导出之间可能才生成）。
+    const mine = KEEP[{ 'Folio Shown': 'F', Duo: 'D', Mix: 'M' }[n]] ?? [];
+    assert.deepEqual(sub(keepsOf(z, z.id), mine), sub(before, mine), n + '.zip.hib keepsakes');
   }
 
   // ---- 2. 添加回来：原书都在 → 各成一本新书（新 id），提示来自同一本书 ----
@@ -246,6 +292,7 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   assert.deepEqual(fc.pages, [
     ['1.svg', null, null, []],
     ['2.svg', null, null, []],
+    ['clip.webm', null, null, []],
     ['song.wav', null, null, ['song.srt', 'song.zh.srt']],
   ]);
   assert.deepEqual(fc.marks, [
@@ -275,8 +322,17 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
     ['bm2', '0004 p2.svg', 0.2, null],
   ]);
   assert.deepEqual(mc.pos, { name: '0005 1.svg', f: 0.7 });
+  // 记忆图：存档里的图换成新书的键写进缩略图库（与原书的逐字节相等）。
+  for (const [k, c] of [
+    ['F', fc],
+    ['D', dc],
+    ['M', mc],
+  ]) {
+    const want = rekey(sub(before, KEEP[k]), ids[k], c.id);
+    assert.deepEqual(await js(`snap(${JSON.stringify(Object.keys(want))})`), want, k + ' copy keepsakes');
+  }
 
-  // 自定义封面：按书签重新截取（与原书的封面同一个比例），卡片换上它。
+  // 自定义封面：用存档里的图（与原书的封面同一个比例），卡片换上它。
   const cardImg = (id) =>
     js(`(async()=>{const c=document.querySelector('#books .book[data-id="${id}"]');c?.scrollIntoView({block:'nearest'});
       const img=c?.querySelector('.cover img'),th=await mvCtx.getThumb('${id}:custom');return !!img&&!!th&&img.src===th.url;})()`);
@@ -299,13 +355,18 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   assert.equal(await js(`import('./src/shelf/cover.ts').then(m=>m.recoverCover(mvCtx.books.get('${pc.id}')))`), true);
   await wait(() => pcCard('custom'), 'the grabbed cover replaces it');
 
-  // ---- 删掉全部书，添加 .cbz：沿用存档的 id ----
+  // ---- 删掉全部书，添加 .zip：沿用存档的 id，记忆图回到原来的键 ----
   await js(
     `import('./src/shelf/remove.ts').then(m=>m.discardAll([...mvCtx.books.values()])).then(()=>mvCtx.redrawShelf())`,
   );
   await wait(async () => (await count()) === 0, 'all books removed');
   await js(`pick('outZ','many')`);
   await wait(async () => (await count()) === 4, 'four archives added', 15000);
+  assert.deepEqual(
+    await js(`snap(${JSON.stringify([...KEEP.F, ...KEEP.D, ...KEEP.M])})`),
+    before,
+    'the keepsakes come back from the archives',
+  );
   const got =
     await js(`[...mvCtx.books.values()].map(b=>[mvCtx.title(b),b.id,b.sources.map(s=>s.key),b.pages.map(p=>[p.name,p.a??null,p.b??null]),
     b.bookmarks.map(m=>[m.id,m.page]),mvCtx.get('pos:'+b.id)]).sort((a,b)=>a[0]<b[0]?-1:1)`);
@@ -329,6 +390,7 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
       [
         ['1.svg', null, null],
         ['2.svg', null, null],
+        ['clip.webm', null, null],
         ['song.wav', null, null],
       ],
       [
@@ -388,7 +450,7 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
     await wait(() => js('exportDialog.open'), 'the export dialog');
     await js(`exportDialog.querySelector('[data-form="${form}"]').click()`);
     await js(
-      `(()=>{window.__cut=0;new MutationObserver((_,o)=>{if(document.getElementById('exportFile')?.textContent==='03.svg'){o.disconnect();window.__cut=1;exportCancel.click();}}).observe(exportBody,{subtree:true,childList:true,characterData:true});})()`,
+      `(()=>{window.__cut=0;new MutationObserver((_,o)=>{if(/^(0[3-9]|1[0-2])\\.svg$/.test(document.getElementById('exportFile')?.textContent??'')){o.disconnect();window.__cut=1;exportCancel.click();}}).observe(exportBody,{subtree:true,childList:true,characterData:true});})()`,
     );
     await js('exportGo.click()');
     await wait(() => js('!!document.getElementById("exportFinish")'), form + ' export cancelled', 30000);
@@ -398,5 +460,5 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
     await js('exportFinish.click()');
     await wait(() => js('!exportDialog.open'), 'the dialog closes');
   }
-  return 'folder, archive, merged and virtual books exported as folders and .cbz, read back as copies and by id with bookmarks, ranges, positions, names, subtitles and the custom cover; cancel leaves nothing';
+  return 'folder, archive, merged and virtual books exported as folders and .zip with keepsake images in the .hib container, read back as copies and by id with bookmarks, ranges, positions, names, subtitles, the custom cover and every keepsake image; cancel leaves nothing';
 });

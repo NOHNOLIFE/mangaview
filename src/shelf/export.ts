@@ -1,6 +1,6 @@
 // 导出书籍的对话框（#exportDialog；书卡片「更多」菜单与批量操作菜单的「导出…」经 openExport 打开）。提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md。
 // 四步，都在这一个对话框里：
-// 1. 设置：标题「导出 N 本书」、书名列表；形式二选一「文件夹」「压缩包（.cbz，不压缩）」（首次默认压缩包，之后记住上次的选择：布局类偏好 exportForm）；
+// 1. 设置：标题「导出 N 本书」、书名列表；形式二选一「文件夹」「压缩包（.zip，不压缩）」（首次默认压缩包，之后记住上次的选择：布局类偏好 exportForm，值沿用 'cbz'）；
 //    按书的情况列出提醒（找不到的书将跳过、加密包导出后没有密码、锁着的先问密码、压缩包超过 4GB、含大的媒体、虚拟书整文件复制、找不到的文件跳过）；
 //    「选择位置并导出」「取消」。
 // 2. 点「选择位置并导出」：同一次点击里调用 ctx.host.files.pickWriteFolder（保住用户手势）；按 rulesFor(ctx.host.system.platform()) 检查全部导出名，
@@ -8,7 +8,8 @@
 // 3. 进度：先经 ctx.packPass 解锁加密包（放弃的书跳过）；整批一个按字节的进度条、当前书名与文件名、「取消」；逐本、逐文件串行（core/exportrun.ts）。
 //    进行中 Esc、关闭按钮等同「取消」（中止当前写入并清掉这本书已写出的部分，已完成的书保留），点背景不关闭。
 // 4. 结果：成功几本；失败的书与原因；没导出的书（找不到、没解锁、已取消）；改写过名字的；跳过的文件；压缩包另提示「包与同名 .hib 要一起移动、改名」。按钮「完成」。
-// 计划与写出的规则在 core/exportplan.ts、core/exportrun.ts；这里只做界面与装配（读经 ctx.resolver.openRaw / openText，压缩包经 pack/zipwrite.ts zipWriter）。
+// 计划与写出的规则在 core/exportplan.ts、core/exportrun.ts；这里只做界面与装配（读经 ctx.resolver.openRaw / openText，压缩包与存档容器经 pack/zipwrite.ts zipWriter，
+// 随存档带出的记忆图从缩略图库取：storage().thumbs）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, ReadingAnchor } from '../types/model.ts';
 import type { ReadingPosKey } from '../types/prefs.ts';
@@ -18,7 +19,8 @@ import type { ExportJob, ExportOutcome, ExportProgress, ExportResult } from '../
 import type { FixedName, NameRules } from '../core/filename.ts';
 import { extend } from '../core/lang.ts';
 import { t, fmt } from '../core/locale.ts';
-import { CBZ_EXT, notesOf, originBooks, planBook, sizeText } from '../core/exportplan.ts';
+import { PACK_EXT, notesOf, originBooks, planBook, sizeText } from '../core/exportplan.ts';
+import { storage } from '../core/store.ts';
 import { exportBooks } from '../core/exportrun.ts';
 import { fixName, rulesFor } from '../core/filename.ts';
 import { make, icon, say } from '../ui/dom.ts';
@@ -36,10 +38,10 @@ extend({
   exportTitle: ['Export {n} books', '导出 {n} 本书', '{n} 冊をエクスポート', '책 {n}권 내보내기'],
   exportAs: ['Export as', '导出为', 'エクスポート形式', '내보내기 형식'],
   exportCbz: [
-    'Archive (.cbz, uncompressed)',
-    '压缩包（.cbz，不压缩）',
-    'アーカイブ（.cbz、無圧縮）',
-    '압축 파일(.cbz, 무압축)',
+    'Archive (.zip, uncompressed)',
+    '压缩包（.zip，不压缩）',
+    'アーカイブ（.zip、無圧縮）',
+    '압축 파일(.zip, 무압축)',
   ],
   exportGo: ['Choose location and export', '选择位置并导出', '保存先を選んでエクスポート', '위치를 선택하고 내보내기'],
   exportNoteMissing: [
@@ -122,10 +124,10 @@ extend({
   ],
   exportSkippedN: ['{n} files', '{n} 个文件', '{n} 個', '파일 {n}개'],
   exportPackHint: [
-    'Keep each .cbz together with the .hib file of the same name when moving or renaming it.',
+    'Keep each .zip together with the .hib file of the same name when moving or renaming it.',
     '压缩包与同名的 .hib 文件要一起移动、一起改名。',
-    '.cbz と同じ名前の .hib ファイルは、移動・名前の変更をいっしょに行ってください。',
-    '.cbz와 같은 이름의 .hib 파일은 함께 옮기고 함께 이름을 바꾸세요.',
+    '.zip と同じ名前の .hib ファイルは、移動・名前の変更をいっしょに行ってください。',
+    '.zip와 같은 이름의 .hib 파일은 함께 옮기고 함께 이름을 바꾸세요.',
   ],
   exportFinish: ['Done', '完成', '完了', '완료'],
   exportWhyMissing: ['Cannot be found', '找不到', '見つかりません', '찾을 수 없음'],
@@ -483,6 +485,7 @@ async function run(dest: WriteFolder, form: ExportForm, pending: Pending[]): Pro
       rules,
       reader: ctx!.resolver,
       zip: zipWriter,
+      thumb: (key) => storage().thumbs.get(key),
       version: __MV_VERSION__,
       pos: (b) => getPos(`pos:${b.id}`),
       now: () => Date.now(),
@@ -577,8 +580,8 @@ function drawDone(
   foot.replaceChildren(fin);
   fin.focus();
 }
-// 写出的名字（压缩包带 .cbz）。
-const nameOut = (o: ExportOutcome, form: ExportForm): string => (o.name ?? '') + (form === 'cbz' ? CBZ_EXT : '');
+// 写出的名字（压缩包带 .zip）。
+const nameOut = (o: ExportOutcome, form: ExportForm): string => (o.name ?? '') + (form === 'cbz' ? PACK_EXT : '');
 
 /** 打开导出对话框（书卡片的「更多」菜单与批量操作菜单）：list 为要导出的书（按显示顺序）。导出进行中再调用只把对话框带到前面。 */
 export function openExport(list: readonly Book[]): void {

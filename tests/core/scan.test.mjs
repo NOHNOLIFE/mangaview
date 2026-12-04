@@ -1,7 +1,11 @@
 // core/scan.ts：随书存档（.hib）的识别与书的边界（提案 book-export §4、§12）。用内存目录树驱动 FsDriver，不碰真实文件系统。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scan, handleGroups, listDir, skipped, usePacks, hibOf, hibDir } from '../../src/core/scan.ts';
+import { scan, handleGroups, listDir, skipped, usePacks, useHibOpen, hibOf, hibDir } from '../../src/core/scan.ts';
+import { openZip } from '../../src/pack/zip.ts';
+import { makeZip } from '../packfix.mjs';
+
+useHibOpen(openZip); // 存档是 zip 容器（装配时 shelf/import.ts 注入）
 
 class MemFile {
   kind = 'file';
@@ -36,8 +40,14 @@ function memDriver() {
   };
   return { io, stats };
 }
-const hibText = (fields = {}) =>
+const hibJson = (fields = {}) =>
   JSON.stringify({ app: 'HiBako', kind: 'book', format: 1, id: 'b1', updatedAt: 5, book: { title: 'T' }, ...fields });
+// 存档容器：book.json 与 thumbs/ 下的图。
+const hibText = (fields = {}, images = {}) =>
+  makeZip([
+    { name: 'book.json', data: hibJson(fields) },
+    ...Object.entries(images).map(([name, data]) => ({ name, data: Buffer.from(data) })),
+  ]);
 const pics = (...names) => names.map((n) => new MemFile(n, 'x'));
 const all = async (gen) => {
   const out = [];
@@ -85,9 +95,15 @@ test('a single folder book with hibako.hib; damaged or foreign archives are igno
   const [g] = await all(scan(one, '', null, io));
   assert.equal(hibOf(g).root, 'Book');
   assert.equal(hibDir(g, hibOf(g)), '');
-  for (const text of ['{oops', JSON.stringify({ app: 'Other', kind: 'book', format: 1 }), '']) {
+  for (const text of [
+    '{oops',
+    hibJson(), // 旧的纯 JSON 存档不认
+    makeZip([{ name: 'book.json', data: JSON.stringify({ app: 'Other', kind: 'book', format: 1 }) }]),
+    makeZip([{ name: 'book.json', data: '{oops' }]),
+    '',
+  ]) {
     const [x] = await all(scan(new MemDir('B', [new MemFile('hibako.hib', text), ...pics('1.jpg')]), '', null, io));
-    assert.equal(hibOf(x), undefined, text);
+    assert.equal(hibOf(x), undefined, String(text));
   }
   stats.getFile = 0;
   await all(scan(new MemDir('N', [new MemDir('S', pics('1.jpg')), ...pics('2.jpg')]), '', null, io));
@@ -165,5 +181,31 @@ test('a pack picked together with its .hib pairs with it', async () => {
     assert.equal(odd.n, 0);
   } finally {
     usePacks(null);
+  }
+});
+
+test('the archive images are read only when asked for; without the injected reader no archive is recognised', async () => {
+  const { io } = memDriver();
+  const dir = () =>
+    new MemDir('Book', [
+      new MemFile(
+        'hibako.hib',
+        hibText({ thumbs: { cover: { img: 'thumbs/a.webp', w: 2, h: 3 } } }, { 'thumbs/a.webp': [7, 8] }),
+      ),
+      ...pics('1.jpg'),
+    ]);
+  const [g] = await all(scan(dir(), '', null, io));
+  const h = hibOf(g);
+  assert.deepEqual(h.hib.thumbs, { cover: { img: 'thumbs/a.webp', w: 2, h: 3 } });
+  const blob = await h.image('thumbs/a.webp');
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [7, 8]);
+  assert.equal(blob.type, 'image/webp');
+  assert.equal(await h.image('thumbs/b.webp'), null);
+  useHibOpen(null);
+  try {
+    const [x] = await all(scan(dir(), '', null, io));
+    assert.equal(hibOf(x), undefined);
+  } finally {
+    useHibOpen(openZip);
   }
 });

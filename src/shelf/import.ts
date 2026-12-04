@@ -6,22 +6,39 @@
 // 随书存档（.hib，提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §4、§6、§7.5、§12）：扫描时找到存档的（core/scan.ts hibOf）按存档划定的边界成一本书
 // （含 hibako.hib 的文件夹及其下各组、带包旁存档的包），多组即合并作品，不再分成多本；按存档的 id：这个文件夹 / 包已是库里那本书 → 照常更新，存档较新时整份采用；
 // 库里同 id 的书已过期 → 接回那本书（换源），按 hibWins 决定是否整份采用；同 id 的书文件仍在 → 作为新书添加并提示「与《X》来自同一本书」；库里没有 → 新建（沿用存档的 id）并套用。
-// 存档里的自定义封面：记录照套，缩略图按书签重新截取（cover.ts recoverCover，整批添加完后在后台逐本截取），截好前卡片用默认封面。
-// 添加为单个作品时，各卷原来的书签复制进新书（库里那本书的，不在库里的取它的 hibako.hib；core/hibapply.ts copyMarks）。
+// 存档是 zip 容器（core/hib.ts），读它用的 openZip 在 install 时经 core/scan.ts useHibOpen 注入。
+// 记忆图（书签图、默认封面、自定义封面、视频的图，提案 §13「读回」）：先用 .hib 里的图（换成这本书的键写入缩略图库），作为新书添加时没有的从库里同一本原书复制，
+// 都没有的按现有规则懒截；已在库里的书（同 id）套用存档时只补库里还没有的。新书写入了默认封面时记下它取自哪页（fp.pic），封面缓存不再重做。
+// 存档里的自定义封面：记录照套，没有图的按书签重新截取（cover.ts recoverCover，整批添加完后在后台逐本截取），截好前卡片用默认封面。
+// 添加为单个作品时，各卷原来的书签复制进新书（库里那本书的，不在库里的取它的 hibako.hib；core/hibapply.ts copyMarks），书签图随之复制到新书签的键。
 // 选择入口见 pick.ts、添加对话框见 add.ts、拖放见 drop.ts；把源接到文件夹上的做法见 relink.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Bookmark, DirRef, FolderBook, FolderPage, Place, ReadingAnchor, Source } from '../types/model.ts';
+import type { HibImage } from '../core/hib.ts';
+import type { KeepKind } from '../core/thumbkeys.ts';
 import type { PackIssue, ScanGroup, SkippedCounter } from '../types/provider.ts';
 import type { ReadingPosKey } from '../types/prefs.ts';
 import type { AddItem } from './addlist.ts';
 import { natural, clipEnd, fileOf } from '../core/model.ts';
 import { mergeKeys, isLoose, isMerged, allPages } from '../core/sources.ts';
 import { addLooseSubs } from '../core/loose.ts';
-import { skipped, handleGroups, fileGroups, looseImages, looseFiles, isPackFile, hibOf, hibDir } from '../core/scan.ts';
+import {
+  skipped,
+  handleGroups,
+  fileGroups,
+  looseImages,
+  looseFiles,
+  isPackFile,
+  hibOf,
+  hibDir,
+  useHibOpen,
+} from '../core/scan.ts';
 import type { ScanHib } from '../core/scan.ts';
 import { hibWins, isHib, readHib } from '../core/hib.ts';
-import { applyHib, copyMarks, pathMap } from '../core/hibapply.ts';
-import { fixName } from '../core/filename.ts';
+import { applyHib, copyKeys, copyMarks, pathMap, thumbsFor } from '../core/hibapply.ts';
+import { planBook } from '../core/exportplan.ts';
+import { fixName, rulesFor } from '../core/filename.ts';
+import { storage } from '../core/store.ts';
 import type { NameRules } from '../core/filename.ts';
 import { expired } from '../core/status.ts';
 import { isVirtual } from '../core/virtual.ts';
@@ -34,8 +51,10 @@ import { current, select } from '../reader/session.ts';
 import { toolsState } from '../reader/shell.ts';
 import { sourceMatches, relink, linkBatch, findMerged, rebuild, isPackGroup } from './relink.ts';
 import { samePack } from '../pack/fingerprint.ts';
+import { openZip } from '../pack/zip.ts';
 import { packTitle } from '../pack/volumes.ts';
 import { recoverCover } from './cover.ts';
+import { customKey, defaultKey } from './bookcover.ts';
 import { autoMatch } from './pairing.ts';
 import { split } from './addlist.ts';
 import { topRank } from './order.ts';
@@ -329,15 +348,72 @@ async function regrab(list: readonly Book[]): Promise<void> {
   for (const b of list) await recoverCover(b).catch(() => false);
 }
 // ---- 随书存档（.hib）的读回 ----
-// 套用存档：页名按「相对书根的路径」换算（pathMap），阅读位置写回 mv2:pos:<id>。keepCover 见 core/hibapply.ts；
-// 换上了存档里的自定义封面（缩略图还没有）时把书记进 covers，添加完后按书签截取。
-function adopt(book: Book, found: ScanHib, keepCover: boolean, covers: Book[]): void {
+// 套用存档：页名按「相对书根的路径」换算（pathMap），阅读位置写回 mv2:pos:<id>。keepCover 见 core/hibapply.ts。
+// 返回是否换上了存档里的自定义封面（它的图由 keepsakes 写入，没有图的添加完后按书签截取）。
+function adopt(book: Book, found: ScanHib, keepCover: boolean): boolean {
   const paths = pathMap(book, (s) => hibDir(s, found)),
     had = book.customCover,
     pos = applyHib(book, found.hib, { pageOf: (f) => paths.get(f) ?? null, keepCover });
   if (pos) (ctx.put as (key: ReadingPosKey, value: ReadingAnchor) => void)(`pos:${book.id}`, pos);
-  if (book.customCover && book.customCover !== had && !covers.includes(book)) covers.push(book);
+  return !!book.customCover && book.customCover !== had;
 }
+// 套用存档之后写记忆图（见文件开头）：fresh 为新书，图一律写入；否则只补库里还没有的（custom 为 true 时自定义封面的图也覆盖：存档换了封面）。
+// twin：库里同一本原书（新书时），存档里没有的从它复制。返回这本书的自定义封面的图有没有了。读写出错不挡住添加（按没有处理）。
+interface ThumbRec {
+  blob: Blob;
+  w: number;
+  h: number;
+}
+async function keepsakes(
+  book: Book,
+  found: ScanHib,
+  opts: { fresh: boolean; custom?: boolean; twin?: Book },
+): Promise<boolean> {
+  const store = storage().thumbs,
+    paths = pathMap(book, (s) => hibDir(s, found)),
+    pageOf = (f: string) => paths.get(f) ?? null,
+    items: Array<{ key: string; value: ThumbRec }> = [],
+    done = new Set<string>();
+  let pic: { name: string; src?: string; r: number } | null = null;
+  const free = async (key: string, kind: KeepKind): Promise<boolean> =>
+    opts.fresh || (kind === 'custom' && !!opts.custom) || !(await store.get(key));
+  for (const t of thumbsFor(book, found.hib, pageOf)) {
+    if (!(await free(t.key, t.kind))) {
+      done.add(t.key);
+      continue;
+    }
+    const blob = await found.image(t.img.img);
+    if (!blob) continue;
+    items.push({ key: t.key, value: { blob, w: t.img.w, h: t.img.h } });
+    done.add(t.key);
+    const c = found.hib.thumbs?.cover,
+      name = t.kind === 'cover' && c?.pic != null ? pageOf(c.pic) : null;
+    if (name != null) pic = { name, ...(c?.src && { src: c.src }), r: t.img.h / t.img.w };
+  }
+  const tw = opts.fresh ? opts.twin : undefined;
+  if (tw) {
+    const plan = planBook(tw, { rules: rulesFor(ctx.host.system.platform()) });
+    for (const c of copyKeys(tw, book, { pathOf: plan.pathOf, pageOf })) {
+      if (done.has(c.to)) continue;
+      const rec = await store.get(c.from);
+      if (!rec?.blob) continue;
+      items.push({ key: c.to, value: { blob: rec.blob, w: rec.w, h: rec.h } });
+      done.add(c.to);
+      const f = c.kind === 'cover' && tw.fp?.thumb && tw.fp.pic != null ? plan.pathOf(tw.fp.pic) : null,
+        name = f != null ? pageOf(f) : null;
+      if (name != null) pic = { name, ...(tw.fp?.src && { src: tw.fp.src }), r: rec.h / rec.w };
+    }
+  }
+  if (items.length) await store.putMany(items);
+  // 新书的默认封面：记下画面取自哪页（同 covercache.ts），封面缓存只补指纹、不重做这张图。
+  if (opts.fresh && pic && done.has(defaultKey(book.id))) {
+    book.fp = { cover: book.fp?.cover, thumb: true, pic: pic.name, ...(pic.src && { src: pic.src }) };
+    book.coverRatio = pic.r;
+  }
+  if (items.some((x) => x.key === defaultKey(book.id) || x.key === customKey(book.id))) ctx.coverChanged(book.id);
+  return done.has(customKey(book.id));
+}
+const keepOr = (p: Promise<boolean>): Promise<boolean> => p.catch(() => false);
 const RULES: NameRules[] = ['windows', 'mac', 'linux'];
 // 接回过期的合并作品：导出时每卷一个子文件夹，名取卷的 title（可能经 fixName 改写、重名加序号）。按名字认回原来的卷、沿用它的 key，
 // 页名因此不变（rebuild 按 key 接回），书签等即使不采用存档也仍对得上；认不出的卷按新卷处理。
@@ -408,8 +484,9 @@ async function addBundle(
       await rebuild(book, order);
     } else await relink(book, groups[0]);
     if (book.id === hib.id && hibWins(book.updatedAt, hib.updatedAt)) {
-      const same = book.updatedAt === hib.updatedAt; // 同一份（重复添加同一个文件夹）不提示
-      adopt(book, found, true, covers);
+      const same = book.updatedAt === hib.updatedAt, // 同一份（重复添加同一个文件夹）不提示
+        changed = adopt(book, found, true);
+      if (!(await keepOr(keepsakes(book, found, { fresh: false, custom: changed }))) && changed) covers.push(book);
       await persist(book);
       if (!same) notes.push(fmt('hibUpdated', { name: name(book) }));
     }
@@ -425,7 +502,8 @@ async function addBundle(
       await rebuild(twin, keysFor(twin, order));
     } else await relink(twin, groups[0]);
     if (hibWins(twin.updatedAt, hib.updatedAt)) {
-      adopt(twin, found, true, covers);
+      const changed = adopt(twin, found, true);
+      if (!(await keepOr(keepsakes(twin, found, { fresh: false, custom: changed }))) && changed) covers.push(twin);
       notes.push(fmt('hibUpdated', { name: name(twin) }));
     }
     await persist(twin);
@@ -447,7 +525,8 @@ async function addBundle(
     });
     if (!twin && hib.id) book.id = hib.id;
   }
-  adopt(book, found, false, covers);
+  const changed = adopt(book, found, false);
+  if (!(await keepOr(keepsakes(book, found, { fresh: true, twin }))) && changed) covers.push(book);
   if (hib.updatedAt != null) book.updatedAt = hib.updatedAt; // 新书第一次写入时沿用（books.ts stampNew 只补缺的）
   books.set(book.id, book);
   await persist(book);
@@ -485,10 +564,13 @@ function newMerged(
 }
 // 组成合并作品时复制书签（§6）：vols 为新加的卷（组与 key），singles 为各组在库里对应的单文件夹书；
 // 来源取库里那本书的书签，不在库里但它是随书存档里的一卷的，取存档里落在这一卷目录下的书签。返回复制的条数。
+// 书签图随之复制到新书签的键（库里的从原书签的键，存档里的从容器）：记进 thumbs，书写入后由 copyThumbs 写。
+type ThumbCopy = { to: string; from: string } | { to: string; img: HibImage; box: ScanHib };
 function copyVolumeMarks(
   book: Book,
   vols: ReadonlyArray<{ group: ScanGroup; key: string }>,
   singles: ReadonlyMap<ScanGroup, Book | undefined>,
+  thumbs: ThumbCopy[],
 ): number {
   const has = new Set(allPages(book).map((p) => p.name)),
     out: Bookmark[] = [];
@@ -500,7 +582,14 @@ function copyVolumeMarks(
     const lib = singles.get(group);
     if (lib && !isMerged(lib)) {
       const files = new Map(allPages(lib).map((p) => [p.name, fileOf(p)]));
-      out.push(...copyMarks(lib.bookmarks, (page) => (files.has(page) ? at(files.get(page)!) : null)));
+      out.push(
+        ...copyMarks(
+          lib.bookmarks,
+          (page) => (files.has(page) ? at(files.get(page)!) : null),
+          undefined,
+          (m, c) => thumbs.push({ from: lib.id + ':bm:' + m.id, to: book.id + ':bm:' + c.id }),
+        ),
+      );
       continue;
     }
     const found = hibOf(group);
@@ -513,10 +602,35 @@ function copyVolumeMarks(
             return (i < 0 ? '' : f.slice(0, i)) === dir ? at(f.slice(i + 1)) : null;
           },
         }).patch.bookmarks ?? [];
-    out.push(...copyMarks(marks, (p) => p));
+    out.push(
+      ...copyMarks(
+        marks,
+        (p) => p,
+        undefined,
+        (m, c) => {
+          const img = found.hib.thumbs?.bm?.[m.id];
+          if (img) thumbs.push({ to: book.id + ':bm:' + c.id, img, box: found });
+        },
+      ),
+    );
   }
   book.bookmarks.push(...out);
   return out.length;
+}
+// 写复制来的书签图（读不到的跳过）。
+async function copyThumbs(list: readonly ThumbCopy[]): Promise<void> {
+  const store = storage().thumbs,
+    items: Array<{ key: string; value: ThumbRec }> = [];
+  for (const c of list) {
+    if ('from' in c) {
+      const rec = await store.get(c.from);
+      if (rec?.blob) items.push({ key: c.to, value: { blob: rec.blob, w: rec.w, h: rec.h } });
+    } else {
+      const blob = await c.box.image(c.img.img);
+      if (blob) items.push({ key: c.to, value: { blob, w: c.img.w, h: c.img.h } });
+    }
+  }
+  if (items.length) await store.putMany(items);
 }
 async function* joined(
   ...parts: Array<Iterable<ScanGroup> | AsyncIterable<ScanGroup> | 0 | false | null | undefined>
@@ -616,16 +730,20 @@ export async function addMerged(
         const g = folders.find((x) => x.path === s.path && x.title === s.title);
         return g ? [{ group: g, key: s.key }] : [];
       });
-    if (vols.length && copyVolumeMarks(book, vols, singles)) await persist(book);
+    const thumbs: ThumbCopy[] = [];
+    if (vols.length && copyVolumeMarks(book, vols, singles, thumbs)) await persist(book);
+    await copyThumbs(thumbs).catch(() => {});
   } else {
     const names = roots?.length
       ? roots.map((r) => r.name)
       : [...new Set(folders.map((g) => (g.path ?? '').split('/')[0]))];
     const first = names.sort(natural)[0];
     book = newMerged(order, first, names.length === 1 ? names[0] : null, roots, place);
-    copyVolumeMarks(book, order, singles);
+    const thumbs: ThumbCopy[] = [];
+    copyVolumeMarks(book, order, singles, thumbs);
     books.set(book.id, book);
     await persist(book);
+    await copyThumbs(thumbs).catch(() => {});
   }
   const list: Book[] = [book];
   for (const g of loose) {
@@ -643,4 +761,5 @@ export async function addMerged(
 }
 export function install(c: Ctx): void {
   ctx = c;
+  useHibOpen(openZip); // 随书存档是 zip 容器（core/hib.ts openHib）
 }
