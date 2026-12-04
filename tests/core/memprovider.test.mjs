@@ -221,6 +221,11 @@ test('会话内的 File 与虚拟页：不经 provider，虚拟页转到原书�
   await assert.rejects(resolver.stat(v, { name: 'v2', file: 'x.png', ref: { book: 'none', page: 'x.png' } }), {
     name: 'NotFoundError',
   });
+  // 导出读原始字节（openRaw）：同样经虚拟页转原页、会话内的 File 直接给流
+  const raw = await resolver.openRaw(v, v.pages[0]);
+  assert.deepEqual([raw.name, raw.size], ['1.png', 3]);
+  assert.equal(await new Response(raw.stream()).text(), 'abc');
+  assert.equal(await new Response(raw.stream()).text(), 'abc', '每次 stream() 新开一条流');
 });
 
 test('散图图集：同一个引用只留一份（只比较引用，不读内容）', async () => {

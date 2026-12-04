@@ -1,6 +1,7 @@
 // 宿主能力的契约：PlatformHost。把与运行环境强相关的浏览器 API 收口，由启动入口注入（Web：platform/web/webHost.ts；以后 Tauri 另给一份）。只放类型，零运行时代码。
 // 业务代码经 ctx.host（core/windows.ts、media/deck.ts、reader/{toolbar,update,shell}.ts、media/fullscreen.ts、shelf/{pick,restore,addlist,drop,shelf}.ts、panels/backup.ts 等）使用，
 // 不再直接调用浏览器 API；Web 实现把原来散在各处的代码原样收到 platform/web/webHost.ts（行为等价，不增加读盘）。
+// 导出书籍的写出（FileHost.pickWriteFolder → WriteFolder / WriteSink）与导出名按哪个系统的规则判定（SystemHost.platform）也在这里。
 // 本文件范围保守：只收「宿主」能力；文件读写在 provider.ts，持久化在 storage.ts，偏好与事件在 prefs.ts / events.ts。DOM 事件（pointer、键盘、drop 的坐标等）不在这里。
 // 低频能力（显示模式探测、reduced-motion）没有列入，需要时再补。
 import type { DirRef, FileRef } from './model.ts';
@@ -45,6 +46,33 @@ export interface FileHost {
   saveFile(blob: Blob, suggestedName: string, types?: FileTypeFilter[]): Promise<boolean>;
   /** 选一个单独的文件（备份导入）。用户取消为 null。 */
   openFile(types?: FileTypeFilter[]): Promise<File | null>;
+  /**
+   * 导出书籍：选一个目标文件夹并申请读写权限（Web：showDirectoryPicker({ mode: 'readwrite', id })）。要在用户手势里调用；用户取消为 null。
+   * id 同 PickOptions.id（选择器记住上次位置）。不支持时抛 NotSupportedError。
+   */
+  pickWriteFolder(opts?: { id?: string }): Promise<WriteFolder | null>;
+}
+
+/**
+ * 可写的文件夹（导出书籍用，pickWriteFolder 的结果与它的子文件夹）。名字按原样使用：合法性由调用方先经 core/filename.ts 处理；
+ * 系统仍拒绝的名字抛错（name 多为 TypeError / NotAllowedError，调用方按 windows 规则改写后重试一次）。
+ */
+export interface WriteFolder {
+  readonly name: string;
+  /** 这一层里是否已有这个名字（文件或文件夹）：导出前判断重名。 */
+  has(name: string): Promise<boolean>;
+  /** 新建子文件夹并返回（已存在时打开同一个；调用方先用 has + uniqueName 避开重名）。 */
+  folder(name: string): Promise<WriteFolder>;
+  /** 新建文件，返回写入口：close() 之前目标文件不出现或不完整也不留（Web：createWritable，不 keepExistingData）。 */
+  create(name: string): Promise<WriteSink>;
+  /** 删掉这一层里的一项（文件夹递归）：只用于清理本次导出自己建的东西。 */
+  remove(name: string): Promise<void>;
+}
+/** 一个正在写的文件：顺序写入，close() 提交，abort() 放弃（不留文件）。close / abort 之后再调用任何方法都无效。 */
+export interface WriteSink {
+  write(chunk: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
 }
 
 /** 应用窗口的外框（屏幕坐标，CSS 像素）。 */
@@ -91,6 +119,9 @@ export interface WindowHost {
   fullscreen: { active(): boolean; toggle(): Promise<void>; onChange(fn: () => void): Unsubscribe };
 }
 
+/** 当前系统（导出名的合法性规则按它选，core/filename.ts rulesFor）：判定不了为 'unknown'。 */
+export type HostPlatform = 'windows' | 'mac' | 'linux' | 'chromeos' | 'android' | 'unknown';
+
 export interface QuotaInfo {
   usage?: number;
   quota?: number;
@@ -105,6 +136,8 @@ export interface SystemHost {
   languages(): readonly string[];
   /** 浏览器主版本号（现状 reader/shell.ts 解析 userAgent，说明句柄失效是哪次更新之后的事）。 */
   browserVersion(): string | null;
+  /** 当前系统（Web：navigator.userAgentData?.platform，取不到为 'unknown'，不从 userAgent 猜）。 */
+  platform(): HostPlatform;
 }
 
 /** 应用更新（Web：Service Worker 的等待 / 接管；Tauri：Updater）。 */

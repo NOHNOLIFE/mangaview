@@ -38,7 +38,8 @@ export type SourceErrorName =
   | 'NotReadableError' // 被占用 / 读不出
   | 'TimeoutError' // 限时到了（句柄卡住也按此处理）
   | 'EncodingError' // 媒体 / 图片无法解码（由消费者抛）
-  | 'AbortError';
+  | 'AbortError'
+  | 'NotSupportedError'; // 这个数据源（还）不支持这项能力（如尚未实现 openRaw）
 export interface SourceError extends Error {
   name: SourceErrorName;
 }
@@ -114,6 +115,15 @@ export interface HeadResource extends ResourceInfo {
   readonly size: number;
   bytes(): Promise<ArrayBuffer>;
 }
+/**
+ * 页文件的原始字节（导出书籍用，ResourceReader.openRaw）：name 为原文件名，size 为字节数（压缩包条目为解压后的大小）。
+ * stream() 每次调用新开一条流、边读边给，不把整份读进内存；压缩包里压缩或加密的条目边解压边给（不经解压缓存、不写切片）。
+ */
+export interface RawResource {
+  readonly name: string;
+  readonly size: number;
+  stream(): ReadableStream<Uint8Array>;
+}
 /** 页上配对的旁挂文件：.pbf（PotPlayer 书签）或某个字幕文件名（page.subs[].file / subsOf(page)）。 */
 export type SidecarRef = { kind: 'pbf' } | { kind: 'sub'; file: string };
 export interface FileStat {
@@ -141,6 +151,7 @@ export interface ImageOpenOptions extends OpenOptions {
  * - openText：旁挂文件 → TextResource；.pbf 没有配对时为 null（现状 pbfFile 返回 null），配上了却读不到则抛错；字幕读不到抛 NotFoundError。
  * - stat：只取 size / lastModified（读取缺失的修改时间、恢复时核对大小）；不读内容。
  * - openHead：只读文件开头的至多 bytes 字节（封面指纹，不论文件类型：图片、视频、音频都可以），不读整份。
+ * - openRaw：页文件的原始字节（见 RawResource），只给导出书籍用；加密的压缩包条目要先解锁，未解锁抛 PasswordError。
  * 抛错见 SourceErrorName。
  */
 export interface ResourceReader {
@@ -150,6 +161,8 @@ export interface ResourceReader {
   stat(book: Book, page: Page, opts?: OpenOptions): Promise<FileStat>;
   /** （补全）文件头部：见 HeadResource。 */
   openHead(book: Book, page: Page, bytes: number, opts?: OpenOptions): Promise<HeadResource>;
+  /** （导出）页文件的原始字节：见 RawResource。 */
+  openRaw(book: Book, page: Page, opts?: OpenOptions): Promise<RawResource>;
 }
 
 /**

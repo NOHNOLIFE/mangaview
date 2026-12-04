@@ -10,6 +10,7 @@ import type {
   ImageResource,
   MediaResource,
   OpenOptions,
+  RawResource,
   ResourceResolver,
   SidecarRef,
   SourceProvider,
@@ -63,10 +64,16 @@ export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSour
     async openHead(book, page, bytes) {
       return headResource(await file(book, page), bytes);
     },
+    async openRaw() {
+      throw notSupported('openRaw');
+    },
   };
 }
 
 const notFound = (): DOMException => new DOMException('', 'NotFoundError');
+const notSupported = (what: string): DOMException => new DOMException(what, 'NotSupportedError');
+// 会话内的 File（core/live.ts）直接给它的流。
+const rawOf = (f: File): RawResource => ({ name: f.name, size: f.size, stream: () => f.stream() });
 
 // 上层唯一的读取入口：虚拟页转到原页；本次会话持有的 File 优先；其余按源的 locator.provider（缺省 'fsa'）交给对应 provider。
 export function createResolver(providers: CoreProviderRegistry): ResourceResolver {
@@ -108,6 +115,11 @@ export function createResolver(providers: CoreProviderRegistry): ResourceResolve
       const o = real(book, page),
         f = live.get(o.page);
       return f ? headResource(f, bytes) : providerOf(o.book, o.page).openHead(o.book, o.page, bytes, opts);
+    },
+    async openRaw(book, page, opts?: OpenOptions): Promise<RawResource> {
+      const o = real(book, page),
+        f = live.get(o.page);
+      return f ? rawOf(f) : providerOf(o.book, o.page).openRaw(o.book, o.page, opts);
     },
   };
 }

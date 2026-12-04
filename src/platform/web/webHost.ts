@@ -1,10 +1,12 @@
-// PlatformHost 的 Web 实现：文件选择、窗口与跨窗口通道 / 锁、系统能力、版本更新。接口见 types/platform.ts。
+// PlatformHost 的 Web 实现：文件选择、窗口与跨窗口通道 / 锁、系统能力（含当前系统 platform()）、版本更新。接口见 types/platform.ts。
+// 导出书籍的写出（pickWriteFolder）目前是抛 NotSupportedError 的骨架。
 // 把原来散在各目录的浏览器 API 调用原样收口；行为与旧调用点一致（选择器参数、取消的处理、下载回退、窗口副本的 window.open 参数等）。
 import type { DirRef, FileRef } from '../../types/model.ts';
 import type {
   FileHost,
   FileTypeFilter,
   FrameRect,
+  HostPlatform,
   LockHost,
   MessageChannelHost,
   Picked,
@@ -15,6 +17,7 @@ import type {
   SystemHost,
   UpdateHost,
   WindowHost,
+  WriteFolder,
 } from '../../types/platform.ts';
 import type { Unsubscribe } from '../../types/storage.ts';
 import { maximized, screenArea } from '../../core/deck.ts';
@@ -138,6 +141,10 @@ function createFileHost(): FileHost {
       }
       return (await inputFiles({ accept: acceptOf(types) }))?.[0] ?? null;
     },
+    // 导出书籍的目标文件夹：骨架，尚未实现。
+    async pickWriteFolder(): Promise<WriteFolder | null> {
+      throw new DOMException('pickWriteFolder', 'NotSupportedError');
+    },
   };
   return host;
 }
@@ -251,6 +258,22 @@ function createWindowHost(): WindowHost {
 }
 
 // ---- 系统 ----------------------------------------------------------------------------------------------
+// navigator.userAgentData（User-Agent Client Hints）不在 lib.dom 里，只声明用到的 platform。
+interface UaNavigator {
+  userAgentData?: { platform?: string };
+}
+// userAgentData.platform → HostPlatform（Chromium 的取值：Windows、macOS、Linux、Chrome OS、Android 等）；取不到或认不出为 'unknown'，不从 userAgent 猜。
+const PLATFORMS: Record<string, HostPlatform> = {
+  windows: 'windows',
+  macos: 'mac',
+  linux: 'linux',
+  chromeos: 'chromeos',
+  'chrome os': 'chromeos',
+  android: 'android',
+};
+export function platformOf(name: string | null | undefined): HostPlatform {
+  return PLATFORMS[(name ?? '').trim().toLowerCase()] ?? 'unknown';
+}
 function createSystemHost(): SystemHost {
   return {
     clipboard: { writeText: (text) => navigator.clipboard.writeText(text) },
@@ -269,6 +292,7 @@ function createSystemHost(): SystemHost {
     languages: () => navigator.languages || [navigator.language],
     // 句柄失效是哪次浏览器更新之后的事（旧 reader/shell.ts browserVer）。
     browserVersion: () => /(?:Chrome|Firefox|Version)\/(\d+)/.exec(navigator.userAgent)?.[1] || null,
+    platform: () => platformOf((navigator as Navigator & UaNavigator).userAgentData?.platform),
   };
 }
 

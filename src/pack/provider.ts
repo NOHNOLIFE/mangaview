@@ -467,6 +467,10 @@ export function createPackProvider(deps: PackDeps): PackProvider {
           bs.blob ? bs.blob.slice(0, n).arrayBuffer() : toBuffer(await inMemory(bs, n, opts?.signal)),
       };
     },
+    // 导出书籍读原始字节：骨架，尚未实现。
+    async openRaw() {
+      throw new DOMException('openRaw', 'NotSupportedError');
+    },
     async openMedia(book, page, opts?: OpenOptions): Promise<MediaResource> {
       const { s, src, f } = await locate(book, page), // 到这里为止的失败是包文件本身读不到：不带 pack
         info = infoOf(s, f),
