@@ -29,7 +29,9 @@ const HELPERS = `(()=>{
   window.fileAt=async path=>{const parts=path.split('/'),name=parts.pop();return (await dirOf(parts.join('/'))).getFileHandle(name);};
   window.book=t=>[...mvCtx.books.values()].find(b=>b.title===t);
   window.fpOf=t=>book(t).sources[0].locator.fingerprint;
-  window.cached=(t,name)=>mvCtx.dataDir.cache().then(c=>c&&c.get(fpOf(t),name,0)).then(f=>f?f.size:null); // 小视频只有一片（偏移 0）
+  // 解压缓存按包的身份（摘要:大小，src/pack/fingerprint.ts packIdentity）作键，不含文件名
+  window.idOf=t=>/^[^:]*:\\d+/.exec(fpOf(t))[0];
+  window.cached=(t,name)=>mvCtx.dataDir.cache().then(c=>c&&c.get(idOf(t),name,0)).then(f=>f?f.size:null); // 小视频只有一片（偏移 0）
   window.packs=()=>mvCtx.dataDir.cache().then(c=>c?c.packs():[]);
   window.queue=[];DataTransferItem.prototype.getAsFileSystemHandle=function(){return Promise.resolve(window.queue.shift()??null);};
   window.dropFiles=async paths=>{window.queue=await Promise.all(paths.map(fileAt));
@@ -185,8 +187,9 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
   assert.match(await playInReader('03.webm'), /\/__pack\//);
   await wait(async () => (await js(`cached('S','03.webm')`)) === clip.length, 'the encrypted video is cached');
   const fpS = await js(`fpOf('S')`),
-    fpM = await js(`fpOf('M')`);
-  assert.deepEqual((await js('packs()')).sort(), [fpM, fpS].sort());
+    idS = await js(`idOf('S')`),
+    idM = await js(`idOf('M')`);
+  assert.deepEqual((await js('packs()')).sort(), [idM, idS].sort());
 
   // ---- 2 / 3. 刷新：密码没记住 → 启动时再问（取消）、仍是锁、封面照常显示；它的解压缓存被清掉，不加密的包的留着 ----
   await reload();
@@ -195,7 +198,7 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
   await wait(async () => !(await dialogOpen()), 'closed');
   await shelfShowsLock(true, true);
   await wait(
-    async () => (await js('packs()')).join() === fpM,
+    async () => (await js('packs()')).join() === idM,
     'the cache of the unremembered encrypted pack is dropped',
   );
   assert.equal(await js(`cached('M','03.webm')`), clip.length, 'The plain pack keeps its cache');
@@ -248,7 +251,7 @@ await browserTest({ name: 'packflow', media: true, autoplay: true }, async ({ js
   await seek('long.webm', 'el("long.webm").duration*0.75', 'forward');
   await seek('long.webm', '0.3', 'backward');
   assert.equal(await js(`cached('L','long.webm')`), null, 'Not cached');
-  assert.ok(!(await js('packs()')).includes(await js(`fpOf('L')`)), 'No cache folder for it');
+  assert.ok(!(await js('packs()')).includes(await js(`idOf('L')`)), 'No cache folder for it');
   await js(`el('long.webm').pause();1`);
 
   return 'a data folder in a chosen directory; a ZIP shows its pages and its deflated video plays while unpacking and is kept as slices, then is read whole from the slices; an AES ZIP shows a lock, asks (wrong / right), stays locked with its cover after reloading unless remembered, its cache is dropped at startup, remembered it opens without asking and the backup holds the password but no file handle; a video larger than the whole cache still streams and seeks back';
