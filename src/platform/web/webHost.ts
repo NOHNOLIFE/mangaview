@@ -1,5 +1,5 @@
 // PlatformHost 的 Web 实现：文件选择、窗口与跨窗口通道 / 锁、系统能力（含当前系统 platform()）、版本更新。接口见 types/platform.ts。
-// 导出书籍的写出（pickWriteFolder）目前是抛 NotSupportedError 的骨架。
+// 导出书籍的写出：pickWriteFolder（读写权限的文件夹选择框）与 WriteFolder / WriteSink 的 FSA 实现（writeFolderOf，可写流 createWritable）。
 // 把原来散在各目录的浏览器 API 调用原样收口；行为与旧调用点一致（选择器参数、取消的处理、下载回退、窗口副本的 window.open 参数等）。
 import type { DirRef, FileRef } from '../../types/model.ts';
 import type {
@@ -18,6 +18,7 @@ import type {
   UpdateHost,
   WindowHost,
   WriteFolder,
+  WriteSink,
 } from '../../types/platform.ts';
 import type { Unsubscribe } from '../../types/storage.ts';
 import { maximized, screenArea } from '../../core/deck.ts';
@@ -27,7 +28,7 @@ import type { MetaStore } from './idbStore.ts';
 // ---- 文件选择 ------------------------------------------------------------------------------------------
 // File System Access 的入口不在 TypeScript 自带的 DOM 类型里：在这里声明一次。
 interface FsaPickerOptions {
-  mode?: 'read';
+  mode?: 'read' | 'readwrite';
   id?: string;
   multiple?: boolean;
   suggestedName?: string;
@@ -141,12 +142,100 @@ function createFileHost(): FileHost {
       }
       return (await inputFiles({ accept: acceptOf(types) }))?.[0] ?? null;
     },
-    // 导出书籍的目标文件夹：骨架，尚未实现。
-    async pickWriteFolder(): Promise<WriteFolder | null> {
-      throw new DOMException('pickWriteFolder', 'NotSupportedError');
+    // 导出书籍的目标文件夹：申请读写权限的选择框（要在用户手势里调用）；取消为 null；没有 showDirectoryPicker 抛 NotSupportedError。
+    async pickWriteFolder(opts?: { id?: string }): Promise<WriteFolder | null> {
+      const pick = fsa().showDirectoryPicker;
+      if (!pick) throw new DOMException('pickWriteFolder', 'NotSupportedError');
+      const dir = await cancellable(() => pick.call(window, { mode: 'readwrite', ...(opts?.id && { id: opts.id }) }));
+      return dir && writeFolderOf(dir);
     },
   };
   return host;
+}
+
+// ---- 导出书籍的写出 --------------------------------------------------------------------------------------
+// FSA 的写入句柄方法（getFileHandle / getDirectoryHandle 的 create、createWritable、removeEntry）只在这里调用。
+const errName = (e: unknown): string | undefined => (e as { name?: string } | null)?.name;
+const gone = (e: unknown): boolean => errName(e) === 'NotFoundError';
+// 可写文件流：写、提交、放弃依次进行（可写流在写入期间是锁住的，abort 要等进行中的写结束）；提交或放弃之后再调用都无效。
+// 放弃时可写流的临时文件随之丢弃；目标文件是这次新建的（之前没有）就一并删掉，原有的文件保持原样。
+function writeSink(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+  w: FileSystemWritableFileStream,
+  made: boolean,
+): WriteSink {
+  let chain: Promise<unknown> = Promise.resolve(),
+    ended = false;
+  const queue = <T>(run: () => Promise<T>): Promise<T> => {
+    const p = chain.then(run);
+    chain = p.catch(() => {});
+    return p;
+  };
+  return {
+    write(chunk) {
+      if (ended) return Promise.reject(new DOMException('write after close', 'InvalidStateError'));
+      // lib.dom 的写入只收 ArrayBuffer 支撑的视图（BufferSource）；导出的块都来自文件流与 zipWriter，不会是 SharedArrayBuffer
+      return queue(() => w.write(chunk as Uint8Array<ArrayBuffer>));
+    },
+    close() {
+      if (ended) return Promise.resolve();
+      ended = true;
+      return queue(() => w.close());
+    },
+    abort() {
+      if (ended) return Promise.resolve();
+      ended = true;
+      return queue(async () => {
+        await w.abort().catch(() => {});
+        if (made) await dir.removeEntry(name).catch(() => {});
+      });
+    },
+  };
+}
+/** 句柄 → WriteFolder（pickWriteFolder 与子文件夹；测试用 OPFS 的目录句柄直接调用）。名字不合法或被系统拒绝时原样抛出（多为 TypeError / NotAllowedError）。 */
+export function writeFolderOf(dir: FileSystemDirectoryHandle): WriteFolder {
+  return {
+    name: dir.name,
+    async has(name) {
+      try {
+        await dir.getFileHandle(name);
+        return true;
+      } catch (e) {
+        if (errName(e) === 'TypeMismatchError') return true; // 同名的是文件夹
+        if (gone(e)) return false;
+        throw e;
+      }
+    },
+    async folder(name) {
+      return writeFolderOf(await dir.getDirectoryHandle(name, { create: true }));
+    },
+    async create(name) {
+      const made = !(await dir.getFileHandle(name).then(
+          () => true,
+          (e) => {
+            if (gone(e)) return false;
+            throw e;
+          },
+        )),
+        file = await dir.getFileHandle(name, { create: true });
+      let w: FileSystemWritableFileStream;
+      try {
+        w = await file.createWritable(); // 不 keepExistingData：从空文件写起，close 时才替换
+      } catch (e) {
+        if (made) await dir.removeEntry(name).catch(() => {});
+        throw e;
+      }
+      return writeSink(dir, name, w, made);
+    },
+    async remove(name) {
+      try {
+        await dir.removeEntry(name, { recursive: true });
+      } catch (e) {
+        if (!gone(e)) throw e;
+      }
+    },
+  };
 }
 
 // ---- 窗口 ----------------------------------------------------------------------------------------------
