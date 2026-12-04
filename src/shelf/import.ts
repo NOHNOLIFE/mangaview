@@ -493,7 +493,7 @@ async function addBundle(
     return book;
   }
   // 2. 库里同 id 的书已过期（找不到文件）：接回那本书（换源），存档较新、相同或无法比较时整份采用。
-  //    虚拟书、散图图集不接回（改用副本是第二期），与书的形状（单文件夹 / 合并作品）对不上的也不接回，都作为新书添加。
+  //    虚拟书、散图图集不接回（启用新文件包见 shelf/export.ts），与书的形状（单文件夹 / 合并作品）对不上的也不接回，都作为新书添加。
   if (twin && !isVirtual(twin) && !isLoose(twin) && expired(twin) && isMerged(twin) === !!order) {
     twin.place = place;
     twin.rank = front();

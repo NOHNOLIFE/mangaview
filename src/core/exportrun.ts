@@ -7,14 +7,14 @@
 // 重名（目标里已有，或同批已用）经 core/filename.ts uniqueName 加「 (2)」，压缩包与它的 .hib 一起加；建顶层的文件夹 / 包被系统拒绝时，按 windows 规则改写后重试一次。
 // 单本失败（读不到、写入被拒）：清掉这本书已写出的部分，记下原因，继续下一本；取消（signal）：中止当前写入并清掉这本书，余下的书记为取消。只删本次自己建的东西。
 // 进度按字节：总量先按页记录里的大小估计（没有的按 GUESS_SIZE），打开文件得到实际大小后修正。不碰 DOM。
-import type { Book, EpochMs, ReadingAnchor } from '../types/model.ts';
+import type { Book, EpochMs, ReadingAnchor, Seconds } from '../types/model.ts';
 import type { WriteFolder, WriteSink } from '../types/platform.ts';
 import type { ResourceReader } from '../types/provider.ts';
 import type { BookPlan, ExportEntry, ExportForm } from './exportplan.ts';
 import type { NameRules } from './filename.ts';
 import { PACK_EXT, GUESS_SIZE, planBook, planSize } from './exportplan.ts';
 import { fixName, uniqueName } from './filename.ts';
-import type { HibThumbs } from './hib.ts';
+import type { HibFile, HibThumbs } from './hib.ts';
 import { buildHib, hibBeside, HIB_BOOK, HIB_NAME, identityOf, keepsOf, noteThumb, thumbPath } from './hib.ts';
 
 /** 压缩包写入（pack/zipwrite.ts ZipWriter 的形状；core 不 import pack/）。 */
@@ -22,6 +22,16 @@ export interface ZipOut {
   add(path: string, size: number, mtime: number, data: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<void>;
   finish(): Promise<{ size: number; head: Uint8Array }>;
 }
+/** 无损剪切的结果：data 为剪好的新文件，start 为切点（新文件的 0 对应原文件的这一时刻，秒）。 */
+export interface SliceOut {
+  data: Blob;
+  start: Seconds;
+}
+/**
+ * 无损剪切带时间范围的媒体（提案 §5 方案 B；实现在 media/slice.ts sliceMedia，第三期定形状）：src 为原文件，[a, b) 为范围（b 为 null 到结尾）。
+ * 不支持的格式、带不全轨道时返回 null（退回整文件复制）。
+ */
+export type SliceMedia = (src: Blob, name: string, a: Seconds, b: Seconds | null, signal?: AbortSignal) => Promise<SliceOut | null>;
 export interface ExportJob {
   book: Book;
   /** 导出名（已按规则判定、改写过，不含扩展名）。 */
@@ -56,6 +66,8 @@ export interface ExportDeps {
   progress?(p: ExportProgress): void;
   /** 已算好的计划（对话框第一步算过的），缺省现算。 */
   plan?(book: Book): BookPlan;
+  /** 无损剪切（缺省：带时间范围的媒体整文件复制）。 */
+  slice?: SliceMedia;
 }
 export interface ExportOutcome {
   book: Book;
@@ -70,6 +82,14 @@ export interface ExportOutcome {
   cancelled?: true;
   /** 跳过的页数（找不到的）。 */
   skipped: number;
+  /**
+   * 成功时写出的位置与内容（启用新文件包用）：folder 为书的文件夹（文件夹形式）或包所在的目标文件夹（压缩包形式），
+   * pack 为写出的包文件名（含 .zip，仅压缩包形式）；plan 为这本书的计划（pathOf：旧页名 → 导出后的相对路径）；hib 为写进存档的内容。
+   */
+  folder?: WriteFolder;
+  pack?: string;
+  plan?: BookPlan;
+  hib?: HibFile;
 }
 export interface ExportResult {
   outcomes: ExportOutcome[];
@@ -119,7 +139,17 @@ export async function exportBooks(jobs: readonly ExportJob[], deps: ExportDeps):
     };
     try {
       const out = await writeBook(jobs[index], plan, deps, used, step);
-      outcomes.push({ book, ok: true, name: out.name, ...(out.retried && { retried: true as const }), skipped });
+      outcomes.push({
+        book,
+        ok: true,
+        name: out.name,
+        ...(out.retried && { retried: true as const }),
+        skipped,
+        folder: out.folder,
+        ...(out.pack && { pack: out.pack }),
+        plan,
+        hib: out.hib,
+      });
     } catch (e) {
       const cancelled = aborted() || nameOf(e) === 'AbortError';
       outcomes.push({ book, ok: false, skipped, ...(cancelled ? { cancelled: true as const } : { error: nameOf(e) }) });
@@ -168,7 +198,7 @@ async function writeBook(
   deps: ExportDeps,
   used: Set<string>,
   step: Step,
-): Promise<{ name: string; retried: boolean }> {
+): Promise<{ name: string; retried: boolean; folder: WriteFolder; pack?: string; hib: HibFile }> {
   const { dest, form } = deps;
   let name = await freeName(job.name, form, dest, used),
     retried = false;
@@ -188,7 +218,8 @@ async function writeBook(
     const root = await top((n) => dest.folder(n));
     used.add(name.toLowerCase());
     try {
-      await writeFolder(job.book, plan, root, deps, step);
+      const hib = await writeFolder(job.book, plan, root, deps, step);
+      return { name, retried, folder: root, hib };
     } catch (e) {
       await dest.remove(name).catch(() => {});
       throw e;
@@ -211,7 +242,8 @@ async function writeBook(
       const pack = await identityOf(out.head, out.size);
       step.file(hibBeside(full));
       hib = true;
-      await writeHib(dest, hibBeside(full), job.book, plan, deps, pack);
+      const written = await writeHib(dest, hibBeside(full), job.book, plan, deps, pack);
+      return { name, retried, folder: dest, pack: full, hib: written };
     } catch (e) {
       if (!closed) await sink.abort().catch(() => {});
       else await dest.remove(full).catch(() => {});
@@ -219,7 +251,6 @@ async function writeBook(
       throw e;
     }
   }
-  return { name, retried };
 }
 
 const checkAbort = (signal?: AbortSignal): void => {
@@ -289,7 +320,7 @@ async function pump(data: ReadableStream<Uint8Array>, sink: WriteSink, signal?: 
   await sink.close();
 }
 
-function hibText(book: Book, plan: BookPlan, deps: ExportDeps, thumbs: HibThumbs, pack?: string): string {
+function hibOf(book: Book, plan: HibPlan, deps: HibDeps, thumbs: HibThumbs, pack?: string): HibFile {
   const hib = buildHib(book, {
     pathOf: plan.pathOf,
     subOf: plan.subOf,
@@ -299,14 +330,14 @@ function hibText(book: Book, plan: BookPlan, deps: ExportDeps, thumbs: HibThumbs
     thumbs,
     ...(pack && { pack }),
   });
-  return JSON.stringify(hib, null, 2);
+  return hib;
 }
 
 // 这本书的记忆图：容器内路径 → 图，以及 book.json 里的引用。
 async function keepsakes(
   book: Book,
-  plan: BookPlan,
-  deps: ExportDeps,
+  plan: HibPlan,
+  deps: HibDeps,
 ): Promise<{ thumbs: HibThumbs; files: Map<string, Blob> }> {
   const thumbs: HibThumbs = {},
     files = new Map<string, Blob>();
@@ -322,33 +353,42 @@ async function keepsakes(
   return { thumbs, files };
 }
 
-// 写存档容器（book.json 在前，记忆图在后）：出错或中止时 abort sink，不留半截文件。
-async function writeHib(
+/** writeHib 用到的计划部分：页名 → 相对书根的路径，字幕改名。 */
+export type HibPlan = Pick<BookPlan, 'pathOf' | 'subOf'>;
+/** writeHib 用到的依赖。 */
+export type HibDeps = Pick<ExportDeps, 'zip' | 'thumb' | 'pos' | 'version' | 'now' | 'signal'>;
+/**
+ * 写存档容器（book.json 在前，记忆图在后）到 dir 下的 name，返回写进去的内容；出错或中止时 abort sink，不留半截文件。
+ * 导出与随书存档（shelf/bookhib.ts）共用；pack 仅包旁的存档。
+ */
+export async function writeHib(
   dir: WriteFolder,
   name: string,
   book: Book,
-  plan: BookPlan,
-  deps: ExportDeps,
+  plan: HibPlan,
+  deps: HibDeps,
   pack?: string,
-): Promise<void> {
+): Promise<HibFile> {
   const { thumbs, files } = await keepsakes(book, plan, deps);
   checkAbort(deps.signal);
   const sink = await dir.create(name);
   try {
     const zip = deps.zip(sink),
       now = deps.now(),
-      json = encode(hibText(book, plan, deps, thumbs, pack));
+      hib = hibOf(book, plan, deps, thumbs, pack),
+      json = encode(JSON.stringify(hib, null, 2));
     await zip.add(HIB_BOOK, json.byteLength, now, new Blob([json]).stream(), deps.signal);
     for (const [path, blob] of files) await zip.add(path, blob.size, now, blob.stream(), deps.signal);
     checkAbort(deps.signal);
     await zip.finish();
+    return hib;
   } catch (e) {
     await sink.abort().catch(() => {});
     throw e;
   }
 }
 
-async function writeFolder(book: Book, plan: BookPlan, root: WriteFolder, deps: ExportDeps, step: Step): Promise<void> {
+async function writeFolder(book: Book, plan: BookPlan, root: WriteFolder, deps: ExportDeps, step: Step): Promise<HibFile> {
   const dirs = new Map<string, Promise<WriteFolder>>([['', Promise.resolve(root)]]);
   const dirOf = (path: string): Promise<WriteFolder> => {
     let d = dirs.get(path);
@@ -368,5 +408,5 @@ async function writeFolder(book: Book, plan: BookPlan, root: WriteFolder, deps: 
     await pump(count(got.data, step), sink, deps.signal);
   }
   step.file(HIB_NAME);
-  await writeHib(root, HIB_NAME, book, plan, deps);
+  return writeHib(root, HIB_NAME, book, plan, deps);
 }

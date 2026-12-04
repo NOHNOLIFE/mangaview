@@ -1,7 +1,7 @@
 // media/ 在 ctx 上的成员契约（切片）：播放器、播放列表、播放器模式、文件详情框。
 // 只放类型，零运行时代码；只能 import type 自 ../types/*.ts。成员按「谁在 install / app.ts 里把它放上 ctx」划分，ctx.ts 把各目录切片拼成完整 Ctx。
 // 成员签名按各目录的实际实现写全（数据形状在本文件或 ../types/）；新增 ctx 成员先加进本切片，不要直接往 types/ctx.ts 加。
-import type { Book, MediaKind, Page, PageKind, PageName, Seconds } from '../types/model.ts';
+import type { Book, BookId, MediaKind, Page, PageKind, PageName, Seconds } from '../types/model.ts';
 import type { PlayMerge, PlayScope, WindowRect } from '../types/prefs.ts';
 import type { MediaResource } from '../types/provider.ts';
 
@@ -287,6 +287,11 @@ export interface MediaQueueApi {
   arrangeBooks(kind: QueueBookArrange): Promise<boolean>;
   arrangeFiles(kind: QueueFileArrange): Promise<boolean>;
   clear(): boolean;
+  /**
+   * 页名换算（启用新文件包后，shelf/export.ts 调用）：当前播放列表与收藏列表里这本书的项换成新页名，换算为 null 的去掉；
+   * 正在播的项随之换成新页名。
+   */
+  remap(book: BookId, map: ReadonlyMap<PageName, PageName | null>): void;
   readonly scope: PlayScope;
   readonly types: MediaKind[];
   readonly marked: boolean;

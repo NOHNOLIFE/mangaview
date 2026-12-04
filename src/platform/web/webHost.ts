@@ -250,6 +250,8 @@ export function writeFolderOf(dir: FileSystemDirectoryHandle): WriteFolder {
         if (!gone(e)) throw e;
       }
     },
+    ref: () => dir,
+    fileRef: (name) => dir.getFileHandle(name),
   };
 }
 

@@ -80,6 +80,8 @@ export interface Source {
   locator?: SourceLocator;
   /** @device 压缩包源：包文件的句柄，按卷序排列（单卷一项）；备份导出时剔除，恢复时按包指纹重新接回。 */
   file?: FileRef[];
+  /** @device 压缩包源：包所在文件夹的句柄（随书存档写包旁的 .hib 用；启用新文件包时即导出的目标文件夹）；备份导出时剔除。 */
+  parent?: DirRef;
   /** @sync 压缩包源：用户勾选「记住密码」后保存的密码（明文，随备份导出）；不记住的密码只在内存里。 */
   pass?: string;
   /** @derived 压缩包源：包里有加密条目（导入时由索引得出，不问密码；需要密码的书显示锁，打开时才问）。 */
@@ -289,6 +291,8 @@ export interface BookBase {
   coverRatio?: number;
   /** @sync 用户指定的封面。 */
   customCover?: CustomCover;
+  /** @sync 随书存档开着（shelf/bookhib.ts）：书目改动时镜像写到书根的 hibako.hib 或包旁的 <包名>.hib。只对单文件夹书、单压缩包书（及以导出的文件夹 / 包为根的合并作品）有效。 */
+  hibSync?: true;
   /** 源列表：文件夹书 ≥ 1 项，散图图集与虚拟书为空。 */
   sources: Source[];
   /** 当前可见的页。 */

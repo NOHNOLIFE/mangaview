@@ -28,6 +28,7 @@ import { backdropClose, dialogHeader, onClosed } from '../ui/dialog.ts';
 import { midName } from '../ui/names.ts';
 import { bookName } from '../ui/virtmark.ts';
 import { zipWriter } from '../pack/zipwrite.ts';
+import { sliceMedia } from '../media/slice.ts';
 
 declare const __MV_VERSION__: string; // 构建时注入的应用版本（vite.config.ts 的 define，类型另见 vite-env.d.ts）
 
@@ -75,10 +76,10 @@ extend({
     '큰 미디어 파일 포함: 다른 프로그램으로 압축을 풀면 같은 크기의 여유 공간이 더 필요합니다. 이 앱에서만 보면 영향이 없습니다.',
   ],
   exportNoteRange: [
-    'Virtual books: clipped media are copied as whole files; the time ranges are kept in the book’s .hib file.',
-    '虚拟书：截取了时间范围的媒体整个文件复制，范围记在书的 .hib 存档里。',
-    '仮想本：時間範囲を切り出したメディアはファイル全体をコピーし、範囲は本の .hib ファイルに記録します。',
-    '가상 책: 시간 범위를 자른 미디어는 파일 전체를 복사하고, 범위는 책의 .hib 파일에 기록합니다.',
+    'Virtual books: clipped media are cut without re-encoding at the nearest keyframes (in other players they may start or end a few seconds early or late); formats that can’t be cut are copied whole, with the time ranges kept in the book’s .hib file.',
+    '虚拟书：截取了时间范围的媒体不转码剪成新文件，起止落在最近的关键帧（在其他播放器里可能多出几秒）；不能剪的格式整个文件复制，范围记在书的 .hib 存档里。',
+    '仮想本：時間範囲を切り出したメディアは再エンコードせず最寄りのキーフレームで切り出します（他のプレーヤーでは前後に数秒はみ出すことがあります）。切り出せない形式はファイル全体をコピーし、範囲は本の .hib ファイルに記録します。',
+    '가상 책: 시간 범위를 자른 미디어는 재인코딩 없이 가장 가까운 키프레임에서 잘라 새 파일로 만듭니다(다른 플레이어에서는 앞뒤로 몇 초 더 재생될 수 있음). 자를 수 없는 형식은 파일 전체를 복사하고, 범위는 책의 .hib 파일에 기록합니다.',
   ],
   exportNotePages: [
     '{n} files cannot be found and will be skipped.',
@@ -493,6 +494,7 @@ async function run(dest: WriteFolder, form: ExportForm, pending: Pending[]): Pro
       turn: () => (ctx!.disk.owner ? ctx!.disk.turn() : Promise.resolve()),
       signal,
       plan: (b) => plans.get(b)!,
+      slice: sliceMedia,
       progress(p) {
         last = p;
         frame ||= requestAnimationFrame(paint);

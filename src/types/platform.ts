@@ -67,6 +67,10 @@ export interface WriteFolder {
   create(name: string): Promise<WriteSink>;
   /** 删掉这一层里的一项（文件夹递归）：只用于清理本次导出自己建的东西。 */
   remove(name: string): Promise<void>;
+  /** （可选）这个文件夹的持久句柄（Web：FileSystemDirectoryHandle）：启用新文件包时作为书的源目录句柄。 */
+  ref?(): DirRef;
+  /** （可选）这一层里一个已写好的文件的持久句柄：启用新文件包时作为压缩包书的包句柄。 */
+  fileRef?(name: string): Promise<FileRef>;
 }
 /** 一个正在写的文件：顺序写入，close() 提交，abort() 放弃（不留文件）。close / abort 之后再调用任何方法都无效。 */
 export interface WriteSink {

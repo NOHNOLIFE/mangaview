@@ -438,6 +438,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     arrangeBooks,
     arrangeFiles,
     clear,
+    remap: () => {}, // 基础提交的空实现：页名换算由播放列表组落地
     get scope() {
       return pref.scope;
     },
