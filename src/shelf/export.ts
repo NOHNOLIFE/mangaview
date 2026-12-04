@@ -18,7 +18,7 @@ import type { Book, ReadingAnchor } from '../types/model.ts';
 import type { ReadingPosKey } from '../types/prefs.ts';
 import type { WriteFolder } from '../types/platform.ts';
 import type { BookPlan, ExportForm } from '../core/exportplan.ts';
-import type { ExportJob, ExportOutcome, ExportProgress, ExportResult } from '../core/exportrun.ts';
+import type { ExportJob, ExportOutcome, ExportProgress, ExportResult, SliceReason } from '../core/exportrun.ts';
 import type { FixedName, NameRules } from '../core/filename.ts';
 import { extend } from '../core/lang.ts';
 import { t, fmt } from '../core/locale.ts';
@@ -129,6 +129,38 @@ extend({
     '찾을 수 없는 파일 건너뜀',
   ],
   exportSkippedN: ['{n} files', '{n} 个文件', '{n} 個', '파일 {n}개'],
+  exportUncut: [
+    'Clipped media copied whole (not cut)',
+    '截取了范围的媒体整个复制（没有剪切）',
+    '範囲を指定したメディアはそのままコピー（カットなし）',
+    '구간을 지정한 미디어는 통째로 복사함(자르지 않음)',
+  ],
+  exportUncutRow: ['{file}: {why}', '{file}：{why}', '{file}: {why}', '{file}: {why}'],
+  exportUncutFormat: [
+    'format can’t be cut without re-encoding',
+    '格式不支持无损剪切',
+    'この形式は再エンコードなしでカットできません',
+    '재인코딩 없이는 자를 수 없는 형식',
+  ],
+  exportUncutSubtitles: [
+    'has embedded subtitle tracks',
+    '带内挂字幕轨',
+    '内蔵字幕トラックがあります',
+    '내장 자막 트랙이 있음',
+  ],
+  exportUncutChapters: ['has chapters', '带章节', 'チャプターがあります', '챕터가 있음'],
+  exportUncutTracks: [
+    'has tracks that can’t be carried over',
+    '有带不上的轨道',
+    '引き継げないトラックがあります',
+    '옮길 수 없는 트랙이 있음',
+  ],
+  exportUncutError: [
+    'couldn’t be read or cut',
+    '读不出或剪切出错',
+    '読み込みまたはカットに失敗しました',
+    '읽거나 자르지 못함',
+  ],
   exportPackHint: [
     'Keep each .zip together with the .hib file of the same name when moving or renaming it.',
     '压缩包与同名的 .hib 文件要一起移动、一起改名。',
@@ -650,6 +682,15 @@ function drawDone(
     'exportSkipped',
     ok.filter((o) => o.skipped).map((o) => [o.book, fmt('exportSkippedN', { n: o.skipped })]),
   );
+  group(
+    'exportUncut',
+    ok.flatMap((o) =>
+      (o.uncut ?? []).map((u): [Book, string] => [
+        o.book,
+        fmt('exportUncutRow', { file: u.path, why: t(UNCUT[u.reason]) }),
+      ]),
+    ),
+  );
   if (swapped) {
     group(
       'exportRepointed',
@@ -687,6 +728,14 @@ const KEPT: Record<RepointReport['kept'][number]['why'], string> = {
   loose: 'exportKeptLoose',
   partial: 'exportKeptPartial',
   failed: 'exportKeptFail',
+};
+// 退回整文件复制的原因（core/exportrun.ts SliceReason）→ 文案 key。
+const UNCUT: Record<SliceReason, string> = {
+  format: 'exportUncutFormat',
+  subtitles: 'exportUncutSubtitles',
+  chapters: 'exportUncutChapters',
+  tracks: 'exportUncutTracks',
+  error: 'exportUncutError',
 };
 // 写出的名字（压缩包带 .zip）。
 const nameOut = (o: ExportOutcome, form: ExportForm): string => (o.name ?? '') + (form === 'cbz' ? PACK_EXT : '');

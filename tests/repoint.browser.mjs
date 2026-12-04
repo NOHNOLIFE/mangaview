@@ -1,5 +1,5 @@
-// 导出后启用新文件包（shelf/export.ts 的勾选项 → shelf/repoint.ts → core/repoint.ts）：只把浏览器的文件夹选择框换成 OPFS 里测试自己建的目录，
-// 播放列表的换算（ctx.media.queue.remap，播放列表组实现）换成记录调用的替身。
+// 导出后启用新文件包（shelf/export.ts 的勾选项 → shelf/repoint.ts → core/repoint.ts）：
+// 只把浏览器的文件夹选择框换成 OPFS 里测试自己建的目录，播放列表的换算（ctx.media.queue.remap）与随书存档（enableBookHib）都走真实的实现。
 // 虚拟书 Mix 引用单文件夹书 Alpha、合并作品 Duo（两卷同名 a/Vol、b/Vol，导出后成为 Vol、Vol (2)，页名随之改变）与压缩包书 Packed：
 // 1. 勾选项：首次不勾，勾上后记住；
 // 2. 三本原书逐本导出并启用新文件包（Alpha、Duo 为文件夹，Packed 为压缩包），之后删掉原文件：书 id 不变，源指向写出的位置（压缩包另记 parent），
@@ -35,7 +35,6 @@ const HELPERS = `(()=>{
     const h=name?await d.getFileHandle(name).catch(()=>d.getDirectoryHandle(name)):d;return !!a&&a.isSameEntry(h);};
   window.pick=async(path,how)=>{const d=await dirOf(path);window.showDirectoryPicker=async()=>d;document.querySelector('#shelf [data-act="folder"]').click();
     await new Promise(r=>{const w=()=>addDialog.open?r():setTimeout(w,10);w();});(how==='one'?addOne:addMany).click();return 1;};
-  window.__remaps=[];mvCtx.media.queue.remap=(id,map)=>__remaps.push([id,[...map]]);
   return 1;})()`;
 
 await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) => {
@@ -44,12 +43,14 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
   await js('barTitle.click()');
   await wait(() => js('shelf.open'), 'the shelf');
   const count = () => js('mvCtx.books.size');
+  const hibSync = (id) => js(`mvCtx.books.get('${id}').hibSync===true`);
   const thumbText = (k) => js(`thumbText(${JSON.stringify(k)})`);
 
   // ---- 书 ----
   await js(`(async()=>{
     await put('src/Alpha/1.svg',svg(420,'#a33'));await put('src/Alpha/2.svg',svg(430,'#a53'));
     await mvMedia.write(await dirOf('src/Alpha'),'clip.webm',await mvMedia.webm({seconds:1}));
+    await mvMedia.write(await dirOf('src/Alpha'),'song.wav',mvMedia.wav({seconds:3}));
     await put('src/Duo/a/Vol/1.svg',svg(440,'#3a3'));await put('src/Duo/b/Vol/1.svg',svg(450,'#3aa'));
     await mvMedia.write(await dirOf('src/Duo/b/Vol'),'v.webm',await mvMedia.webm({seconds:1}));
   })()`);
@@ -72,10 +73,10 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
   const ids = await js(`(async()=>{
     const A=byTitle('Alpha'),D=byTitle('Duo'),P=byTitle('Packed'),pg=(b,n)=>b.pages.find(p=>p.name===n);
     const M=mvCtx.virtual.create({title:'Mix',items:[{book:A,page:pg(A,'2.svg')},{book:A,page:pg(A,'clip.webm')},{book:D,page:pg(D,'b/Vol/1.svg')},
-      {book:D,page:pg(D,'b/Vol/v.webm')},{book:P,page:pg(P,'p2.svg')},{book:D,page:pg(D,'b/Vol/v.webm'),a:.2,b:.6}]});
+      {book:D,page:pg(D,'b/Vol/v.webm')},{book:P,page:pg(P,'p2.svg')},{book:D,page:pg(D,'b/Vol/v.webm'),a:.2,b:.6},{book:A,page:pg(A,'song.wav'),a:.5,b:1.5}]});
     A.bookmarks=[{id:'ba',page:'2.svg',f:.4,created:1}];
     D.bookmarks=[{id:'bd',page:'b/Vol/1.svg',f:.5,created:2}];
-    M.bookmarks=[{id:'bm',page:M.pages[4].name,f:.2,created:3},{id:'bt',page:M.pages[5].name,t:.3,name:'t',created:4}];
+    M.bookmarks=[{id:'bm',page:M.pages[4].name,f:.2,created:3},{id:'bt',page:M.pages[5].name,t:.3,name:'t',created:4},{id:'bw',page:M.pages[6].name,t:.8,name:'w',created:5}];
     for(const b of [A,D,M])await mvCtx.persist(b);
     mvCtx.put('pos:'+M.id,{name:M.pages[2].name,f:.25});
     await putThumb(A.id+':vt:clip.webm','A-clip');await putThumb(D.id+':vt:b/Vol/v.webm','D-v');await putThumb(M.id+':vt:'+M.pages[5].name,'M-range');
@@ -92,6 +93,7 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
     [ids.D, 'b/Vol/v.webm'],
     [ids.P, 'p2.svg'],
     [ids.D, 'b/Vol/v.webm'],
+    [ids.A, 'song.wav'],
   ]);
 
   // ---- 1. 勾选项：首次不勾，勾上后记住 ----
@@ -151,18 +153,21 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
     await js(`(async()=>{const b=mvCtx.books.get('${ids.A}');return {pages:b.pages.map(p=>p.name),marks:b.bookmarks.map(m=>[m.id,m.page]),
     dir:await same(b.sources[0].dir,'outF/Alpha'),path:b.sources[0].path,title:b.title};})()`);
   assert.deepEqual(A, {
-    pages: ['1.svg', '2.svg', 'clip.webm'],
+    pages: ['1.svg', '2.svg', 'clip.webm', 'song.wav'],
     marks: [['ba', '2.svg']],
     dir: true,
     path: 'Alpha',
     title: 'Alpha',
   });
   assert.equal(await thumbText(ids.A + ':vt:clip.webm'), 'A-clip');
+  assert.equal(await hibSync(ids.A), true, 'the folder book now keeps its archive with the book');
   await js(`drop('src/Alpha')`);
   assert.equal(await js(`readPage(mvCtx.books.get('${ids.M}'),'${ids.mp[0]}')`), svg(430, '#a53'));
 
   // Duo：文件夹；两卷改名为 Vol、Vol (2)，引用、书签、阅读位置、视频的图、播放列表都换到新页名；当前书留在原处。
-  await js('__remaps.length=0');
+  await js(`mvCtx.media.queue.addBook(mvCtx.books.get('${ids.D}'))`);
+  const queued = () => js(`mvCtx.media.queue.items().map(i=>[i.book.id,i.page.name])`);
+  assert.deepEqual(await queued(), [[ids.D, 'b/Vol/v.webm']], 'the real play list holds the old page name');
   assert.deepEqual(await run('Duo', 'folder', 'outF'), [
     '已导出 1 本书。',
     [['exportRepointed', [['Duo', '原位置：Duo']]]],
@@ -189,22 +194,15 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
     [ids.D, 'Vol (2)/v.webm'],
     [ids.P, 'p2.svg'],
     [ids.D, 'Vol (2)/v.webm'],
+    [ids.A, 'song.wav'],
   ]);
-  assert.deepEqual(await js('__remaps'), [
-    [
-      ids.D,
-      [
-        ['a/Vol/1.svg', 'Vol/1.svg'],
-        ['b/Vol/1.svg', 'Vol (2)/1.svg'],
-        ['b/Vol/v.webm', 'Vol (2)/v.webm'],
-      ],
-    ],
-  ]);
+  assert.deepEqual(await queued(), [[ids.D, 'Vol (2)/v.webm']], 'the play list follows to the new page name');
   assert.deepEqual(
     [await thumbText(ids.D + ':vt:Vol (2)/v.webm'), await thumbText(ids.D + ':vt:b/Vol/v.webm')],
     ['D-v', null],
     'the video image moves to the new key',
   );
+  assert.equal(await hibSync(ids.D), false, 'a merged work is not offered the book archive');
   await js(`drop('src/Duo')`);
   assert.equal(await js(`readPage(mvCtx.books.get('${ids.M}'),'${ids.mp[2]}')`), svg(450, '#3aa'));
 
@@ -217,6 +215,7 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
   const P = await js(`(async()=>{const s=mvCtx.books.get('${ids.P}').sources[0];
     return {file:await same(s.file?.[0],'outZ/Packed.zip'),parent:await same(s.parent,'outZ'),pack:s.locator?.provider,dir:!!s.dir};})()`);
   assert.deepEqual(P, { file: true, parent: true, pack: 'pack', dir: false });
+  assert.equal(await hibSync(ids.P), true, 'the archive book keeps its archive with the book');
   await js(`drop('pk/Packed.zip')`);
   assert.equal(await js(`readPage(mvCtx.books.get('${ids.M}'),'${ids.mp[4]}')`), svg(470, '#333'));
 
@@ -229,6 +228,14 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
   const M =
     await js(`(()=>{const b=mvCtx.books.get('${ids.M}');return {virtual:!!b.virtual,sort:b.sort,keys:b.sources.map(s=>s.key),
     pages:b.pages.map(p=>[p.name,p.a??null,p.b??null]),marks:b.bookmarks.map(m=>[m.id,m.page]),pos:mvCtx.get('pos:'+b.id),hasRefs:b.pages.some(p=>p.ref)};})()`);
+  // 带范围的音频已无损剪切：范围、书签的时间都减去同一个切点（切点在范围起点之前），并按新页名挂在新书目上。
+  const [wp, wm] = [M.pages.pop(), M.marks.pop()],
+    wa = wp[1] ?? 0,
+    wt = await js(`mvCtx.books.get('${ids.M}').bookmarks.find(m=>m.id==='bw').t`);
+  assert.equal(wp[0], '0007 song.wav');
+  assert.ok(wa >= 0 && wa <= 0.5 && Math.abs(wp[2] - wa - 1) < 0.002, 'range shifted by one cut: ' + wp);
+  assert.ok(Math.abs(wt - wa - 0.3) < 0.002, 'the bookmark moves by the same cut: ' + [wt, wa]);
+  assert.deepEqual(wm, ['bw', '0007 song.wav']);
   assert.deepEqual(M, {
     virtual: false,
     sort: 'nameAsc',
@@ -255,6 +262,7 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
   );
   assert.equal(await thumbText(ids.A + ':vt:clip.webm'), 'A-clip', "the original book's image stays");
   assert.equal(await js(`readPage(mvCtx.books.get('${ids.M}'),'0003 1.svg')`), svg(450, '#3aa'));
+  assert.equal(await hibSync(ids.M), true, 'the former virtual book keeps its archive with the book');
   assert.equal(await count(), 4, 'no book was added or removed');
   return 'the option is remembered; a folder book, a merged work with renamed volumes and an archive book switch to their exported packages with refs, bookmarks, positions, video images and play lists following; a virtual book becomes an ordinary book';
 });

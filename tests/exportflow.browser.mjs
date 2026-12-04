@@ -171,13 +171,17 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   // 内容：压缩包里 deflate 的条目写出解压后的原文，虚拟书的页与原页逐字节相等。
   assert.equal(await js(`text('outF/Packed/p2.svg')`), svg(470, '#333'));
   assert.equal(await js(`text('outF/Mix/0004 p2.svg')`), svg(470, '#333'));
-  assert.equal(await js(`text('outF/Mix/0002 song.zh.srt')`), SRT.replace('hello', '你好'));
-  assert.equal(
-    await js(
-      `(async()=>{const [a,b]=await Promise.all([bytesOf(files['Mix/0003 song.wav']),bytesOf(await (await (await dirOf('src/Folio')).getFileHandle('song.wav')).getFile())]);return a.length===b.length&&a.every((x,i)=>x===b[i]);})()`,
-    ),
-    true,
-    'the clipped media is copied whole',
+  // 带时间范围的音频无损剪切：两段都比原文件小（不再整文件复制），切点与字幕的平移见下面存档里的范围。
+  const wavSize = await js(
+    `(async()=>(await (await (await dirOf('src/Folio')).getFileHandle('song.wav')).getFile()).size)()`,
+  );
+  assert.ok(
+    outF['Mix/0002 song.wav'] > 0 && outF['Mix/0002 song.wav'] < wavSize,
+    'the clipped audio is cut, not copied whole',
+  );
+  assert.ok(
+    outF['Mix/0003 song.wav'] > 0 && outF['Mix/0003 song.wav'] < outF['Mix/0002 song.wav'],
+    'the second cut is shorter',
   );
   const hibs = {};
   for (const n of ['Folio Shown', 'Packed', 'Duo', 'Mix'])
@@ -229,17 +233,37 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   );
   assert.deepEqual(hibs.Duo.pos, { file: 'Vol 1/2.svg', f: 0.1 });
   const mb = hibs.Mix.book;
-  assert.deepEqual(mb.pages, [
-    { file: '0002 song.wav', a: 0.5, b: 1.5 },
-    { file: '0003 song.wav', a: 2 },
-  ]);
+  // 切点落在范围起点之前最近的关键帧：存档里的范围、书签与字幕都减去切点（a 落在切点上则不记 a）。
+  const rd = (x) => Math.round(x * 1000) / 1000,
+    pageOf = (file) => mb.pages.find((p) => p.file === file),
+    cut2 = rd(0.5 - (pageOf('0002 song.wav')?.a ?? 0.5)),
+    cut3 = rd(2 - (pageOf('0003 song.wav')?.a ?? 2)),
+    at = (t, cut) => (rd(t - cut) > 0 ? rd(t - cut) : null);
+  assert.ok(
+    cut2 >= 0 && cut2 <= 0.5 && cut3 >= 0 && cut3 <= 2,
+    'the cuts lie before the range starts: ' + cut2 + ', ' + cut3,
+  );
+  const ranges = [
+    ['0002 song.wav', at(0.5, cut2), rd(1.5 - cut2)],
+    ['0003 song.wav', at(2, cut3), null],
+  ];
   assert.deepEqual(
-    mb.bookmarks.map((m) => [m.id, m.file, m.f ?? m.t]),
+    mb.pages,
+    ranges
+      .filter(([, a, b]) => a != null || b != null)
+      .map(([file, a, b]) => ({ file, ...(a != null && { a }), ...(b != null && { b }) })),
+  );
+  assert.deepEqual(
+    mb.bookmarks.map((m) => [m.id, m.file, m.f ?? rd(m.t)]),
     [
-      ['bm1', '0002 song.wav', 0.8],
+      ['bm1', '0002 song.wav', rd(0.8 - cut2)],
       ['bm2', '0004 p2.svg', 0.2],
     ],
   );
+  // 配对的字幕随切点平移（1 秒的一条，起点截到 0）；没有字幕被范围挡掉的另说。
+  const ms = rd(1 - cut2) * 1000,
+    shifted = `1\n00:00:00,000 --> 00:00:00,${String(Math.round(ms)).padStart(3, '0')}\n你好\n`;
+  assert.equal(await js(`text('outF/Mix/0002 song.zh.srt')`), ms >= 1000 ? SRT.replace('hello', '你好') : shifted);
   assert.deepEqual(hibs.Mix.pos, { file: '0005 1.svg', f: 0.7 });
 
   assert.equal(await exportAll('cbz', 'outZ'), '已导出 4 本书。');
@@ -312,13 +336,13 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
   assert.equal(mc.virtual, false, 'a virtual book comes back as a plain folder book');
   assert.deepEqual(mc.pages, [
     ['0001 1.svg', null, null, []],
-    ['0002 song.wav', 0.5, 1.5, ['0002 song.srt', '0002 song.zh.srt']],
-    ['0003 song.wav', 2, null, ['0003 song.srt', '0003 song.zh.srt']],
+    ['0002 song.wav', ranges[0][1], ranges[0][2], ['0002 song.srt', '0002 song.zh.srt']],
+    ['0003 song.wav', ranges[1][1], ranges[1][2], ['0003 song.srt', '0003 song.zh.srt']],
     ['0004 p2.svg', null, null, []],
     ['0005 1.svg', null, null, []],
   ]);
   assert.deepEqual(mc.marks, [
-    ['bm1', '0002 song.wav', 0.8, 'clip'],
+    ['bm1', '0002 song.wav', rd(0.8 - cut2), 'clip'],
     ['bm2', '0004 p2.svg', 0.2, null],
   ]);
   assert.deepEqual(mc.pos, { name: '0005 1.svg', f: 0.7 });
@@ -405,8 +429,8 @@ await browserTest({ name: 'exportflow', media: true }, async ({ js, wait }) => {
       [''],
       [
         ['0001 1.svg', null, null],
-        ['0002 song.wav', 0.5, 1.5],
-        ['0003 song.wav', 2, null],
+        ['0002 song.wav', ranges[0][1], ranges[0][2]],
+        ['0003 song.wav', ranges[1][1], ranges[1][2]],
         ['0004 p2.svg', null, null],
         ['0005 1.svg', null, null],
       ],
