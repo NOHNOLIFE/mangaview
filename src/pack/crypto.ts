@@ -1,5 +1,6 @@
 // ZIP 的两种加密：传统 ZipCrypto（流密码，状态随明文推进，只能从头顺序解）与 WinZip AES（PBKDF2-HMAC-SHA1 派生密钥，CTR 模式见 aes.ts）。
 // 密码按 UTF-8 编码（现代压缩工具的默认）。只做解密与密码校验，不校验 AES 尾部的 HMAC（随机读时无从校验）。
+// 另有 CRC-32（可增量计算）：读时校验 Unicode 路径字段，写包（zipwrite.ts）时边写边算。
 import type { AesKey } from './aes.ts';
 import { aesKey } from './aes.ts';
 
@@ -10,10 +11,36 @@ for (let n = 0; n < 256; n++) {
   CRC[n] = c >>> 0;
 }
 const crcByte = (crc: number, b: number): number => (CRC[(crc ^ b) & 255] ^ (crc >>> 8)) >>> 0;
-/** CRC-32（Info-ZIP Unicode 路径扩展字段的校验用）。 */
-export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < data.length; i++) c = crcByte(c, data[i]);
+// 按 8 字节一组查表（slicing-by-8）：T[k][n] 为字节 n 之后再跟 k 个零字节的 CRC 贡献。导出写包时要对整个文件算，比逐字节快数倍。
+const T8: Uint32Array[] = [CRC];
+for (let k = 1; k < 8; k++) {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) t[n] = (CRC[T8[k - 1][n] & 255] ^ (T8[k - 1][n] >>> 8)) >>> 0;
+  T8.push(t);
+}
+/**
+ * CRC-32（Info-ZIP Unicode 路径扩展字段的校验、写 ZIP 条目）。增量计算：crc 传上一段的结果（缺省 0 即从头），
+ * crc32(b, crc32(a)) === crc32(a + b)。
+ */
+export function crc32(data: Uint8Array, crc = 0): number {
+  const [t0, t1, t2, t3, t4, t5, t6, t7] = T8,
+    n = data.length,
+    end = n - (n & 7);
+  let c = (crc ^ 0xffffffff) >>> 0,
+    i = 0;
+  for (; i < end; i += 8) {
+    const lo = (c ^ (data[i] | (data[i + 1] << 8) | (data[i + 2] << 16) | (data[i + 3] << 24))) >>> 0;
+    c =
+      t7[lo & 255] ^
+      t6[(lo >>> 8) & 255] ^
+      t5[(lo >>> 16) & 255] ^
+      t4[lo >>> 24] ^
+      t3[data[i + 4]] ^
+      t2[data[i + 5]] ^
+      t1[data[i + 6]] ^
+      t0[data[i + 7]];
+  }
+  for (; i < n; i++) c = crcByte(c, data[i]);
   return (c ^ 0xffffffff) >>> 0;
 }
 

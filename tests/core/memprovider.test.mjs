@@ -228,6 +228,22 @@ test('会话内的 File 与虚拟页：不经 provider，虚拟页转到原书�
   assert.equal(await new Response(raw.stream()).text(), 'abc', '每次 stream() 新开一条流');
 });
 
+test('openRaw（导出）：文件夹源给原文件的流，打开一次、stream() 之前不读内容；找不到抛 NotFoundError', async () => {
+  const { root, vol2 } = fixture();
+  const { io, stats } = memDriver();
+  const provider = createSourceProvider(KIND, io);
+  const resolver = createResolver({ [KIND]: provider });
+  const [, g2] = await Array.fromAsync(provider.scanDir(root));
+  const media = bookOf(vol2, g2.pages);
+  const raw = await resolver.openRaw(media, media.pages[0]);
+  assert.deepEqual([raw.name, raw.size], ['ep1.mp4', 11]);
+  assert.deepEqual([stats.getFile, stats.reads], [1, 0], '只打开，不读内容');
+  assert.equal(await new Response(raw.stream()).text(), 'VIDEO-BYTES');
+  assert.equal(await new Response(raw.stream()).text(), 'VIDEO-BYTES', '每次 stream() 新开一条流');
+  assert.equal(stats.getFile, 1);
+  await assert.rejects(resolver.openRaw(media, { name: 'none.mp4' }), { name: 'NotFoundError' });
+});
+
 test('散图图集：同一个引用只留一份（只比较引用，不读内容）', async () => {
   const { root } = fixture();
   const { io, stats } = memDriver();

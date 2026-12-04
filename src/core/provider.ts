@@ -64,15 +64,14 @@ export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSour
     async openHead(book, page, bytes) {
       return headResource(await file(book, page), bytes);
     },
-    async openRaw() {
-      throw notSupported('openRaw');
+    async openRaw(book, page) {
+      return rawOf(await file(book, page));
     },
   };
 }
 
 const notFound = (): DOMException => new DOMException('', 'NotFoundError');
-const notSupported = (what: string): DOMException => new DOMException(what, 'NotSupportedError');
-// 会话内的 File（core/live.ts）直接给它的流。
+// 导出读原始字节（openRaw）：会话内的 File（core/live.ts）与文件夹源取到的磁盘支撑 File 都直接给它的流（每次 stream() 新开一条，不整读进内存）。
 const rawOf = (f: File): RawResource => ({ name: f.name, size: f.size, stream: () => f.stream() });
 
 // 上层唯一的读取入口：虚拟页转到原页；本次会话持有的 File 优先；其余按源的 locator.provider（缺省 'fsa'）交给对应 provider。

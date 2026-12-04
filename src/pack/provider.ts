@@ -7,6 +7,7 @@
 //   解压缓存的键是包的身份（摘要 + 大小，fingerprint.ts packIdentity，不含文件名）：包只是改了名时经 alias 改用新指纹，缓存照用、不作废。
 //   已打开的包再核对时取文件超时（磁盘很忙）照用打开着的，不因此报找不到。
 // - openImage / openText / openHead：direct 条目给包文件的切片（不读盘）；其余按范围读进内存（限时）。
+// - openRaw（导出书籍）：条目解压后的整份内容的顺序流（direct 为切片的流，其余边解边给），不读进内存、不经解压缓存。
 // - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 包文件切片的对象 URL；其余一律边解压边播放，经流式地址：
 //   'stream' 型交出 pack/slices.ts 的切片来源（一个条目一条前沿解码器，解出的切片写进解压缓存、已缓存的切片直接回应），'seekable' 型直接按范围读。
 //   只有为播放而打开（opts.play，media/player.ts）才写切片；不为播放而打开的（截帧、读时长、预览）只读已有的切片，要解压的条目大于 PACK_LIMITS.peek
@@ -26,6 +27,7 @@ import type {
   OpenOptions,
   PackIssue,
   PackMediaInfo,
+  RawResource,
   RefPermission,
   ResourceInfo,
   ScanGroup,
@@ -467,9 +469,13 @@ export function createPackProvider(deps: PackDeps): PackProvider {
           bs.blob ? bs.blob.slice(0, n).arrayBuffer() : toBuffer(await inMemory(bs, n, opts?.signal)),
       };
     },
-    // 导出书籍读原始字节：骨架，尚未实现。
-    async openRaw() {
-      throw new DOMException('openRaw', 'NotSupportedError');
+    // 导出书籍读原始字节：解压后的内容，每次 stream() 新开一条顺序流（direct 为包文件的切片；seekable 按块解密；stream 从头边解边给，
+    // 不经解压缓存、不写切片）。加密条目同其他读取按会话里试对的、source.pass 与候选密码解锁，都不对抛 PasswordError；不支持的压缩方法抛 NotReadableError。
+    async openRaw(book, page, opts?: OpenOptions): Promise<RawResource> {
+      const { s, src, f } = await locate(book, page),
+        bs = await byteSource(s, src, f.entry);
+      if (opts?.signal?.aborted) throw aborted();
+      return { name: f.name, size: f.entry.size, stream: () => bs.stream(0, opts?.signal) };
     },
     async openMedia(book, page, opts?: OpenOptions): Promise<MediaResource> {
       const { s, src, f } = await locate(book, page), // 到这里为止的失败是包文件本身读不到：不带 pack
