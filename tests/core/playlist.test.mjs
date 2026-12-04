@@ -283,7 +283,7 @@ test('按时间整理：时间未知的排在最后，正序从旧到新、反�
   );
 });
 
-test('remapFavorites: a deleted book leaves every favorite, renamed pages follow, emptied favorites go', () => {
+test('remapFavorites: a deleted book leaves every favorite, renamed pages follow, emptied favorites stay', () => {
   const list = [
     {
       id: 'f1',
@@ -312,16 +312,18 @@ test('remapFavorites: a deleted book leaves every favorite, renamed pages follow
     [
       { id: 'f1', name: 'mix', runs: [{ book: 'A', pages: ['a1', 'a2', 'a3'] }] },
       { id: 'f2', name: 'only A', runs: [{ book: 'A', pages: ['a1'] }] },
+      { id: 'f3', name: 'only B', runs: [], updatedAt: 5 },
     ],
-    'Deleting B: its items go, the runs of A around them merge, the favorite left empty goes',
+    'Deleting B: its items go, the runs of A around them merge, the favorite left empty stays (empty)',
   );
   const same = remapFavorites(list, (b) => (b === 'A' ? null : undefined));
   assert.deepEqual(same[0], { id: 'f1', name: 'mix', runs: [{ book: 'B', pages: ['b1'] }] }, 'Deleting A');
   assert.deepEqual(
     same.map((f) => f.id),
-    ['f1', 'f3'],
+    ['f1', 'f2', 'f3'],
   );
-  assert.equal(same[1], list[2], 'Untouched favorites are kept as they are');
+  assert.deepEqual(same[1].runs, [], 'A favorite left empty stays');
+  assert.equal(same[2], list[2], 'Untouched favorites are kept as they are');
   assert.deepEqual(
     remapFavorites(list, (b) =>
       b === 'A'

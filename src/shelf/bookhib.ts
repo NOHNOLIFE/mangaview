@@ -24,7 +24,7 @@ import { buildHib } from '../core/hib.ts';
 import { keepBook, keepKind } from '../core/thumbkeys.ts';
 import { normalize } from '../core/normalize.ts';
 import { storage } from '../core/store.ts';
-import { fileIn, timed } from '../core/handles.ts';
+import { fileIn, hasSubdir, timed } from '../core/handles.ts';
 import { digest, samePack } from '../core/match.ts';
 import { extend } from '../core/lang.ts';
 import { say } from '../ui/dom.ts';
@@ -70,6 +70,12 @@ extend({
     '没有得到写入权限，{n} 本书未开启随书存档',
     '書き込みの許可がないため、{n} 冊はオンにしませんでした',
     '쓰기 권한이 없어 책 {n}권은 켜지 않았습니다',
+  ],
+  bookHibNested: [
+    'Not turned on for {n} book(s) whose folder contains subfolders',
+    '{n} 本书的文件夹里有子文件夹，未开启随书存档',
+    'フォルダー内にサブフォルダーがある {n} 冊はオンにしませんでした',
+    '폴더 안에 하위 폴더가 있는 책 {n}권은 켜지 않았습니다',
   ],
   bookHibAsk: [
     'To save data with “{name}”, allow writing to its folder.',
@@ -276,7 +282,8 @@ export async function setBookHib(list: readonly Book[], on: boolean): Promise<vo
     return;
   }
   const done: Book[] = [];
-  let denied = 0;
+  let denied = 0,
+    nested = 0;
   for (const b of list) {
     if (b.hibSync || !canHib(b) || c.expired(b)) continue;
     const ok = await grant(b);
@@ -284,12 +291,18 @@ export async function setBookHib(list: readonly Book[], on: boolean): Promise<vo
       if (ok === false) denied++;
       continue;
     }
+    const root = hibRoot(b);
+    if (root?.at === 'folder' && (await hasSubdir(root.dir).catch(() => true))) {
+      nested++;
+      continue;
+    }
     b.hibSync = true;
     await c.persist(b);
     done.push(b);
   }
   // 提示：有被拒的说被拒的，否则说开了几本（取消的不提示，选错文件夹的已提示过）。
-  if (denied) say(c.fmt('bookHibDenied', { n: denied }));
+  if (nested) say(c.fmt('bookHibNested', { n: nested }));
+  else if (denied) say(c.fmt('bookHibDenied', { n: denied }));
   else if (done.length)
     say(done.length === 1 ? c.fmt('bookHibOn', { name: c.title(done[0]) }) : c.fmt('bookHibOnN', { n: done.length }));
   await writeNow(done.map((b) => b.id));

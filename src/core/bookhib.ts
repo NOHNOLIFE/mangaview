@@ -40,17 +40,13 @@ const isPackSource = (s: Source): boolean => s.locator?.provider === 'pack' && !
 // 包指纹「摘要:大小:文件名」里的文件名（同 core/scan.ts packFileName；分卷为逻辑名）。
 const packName = (s: Source): string =>
   /^[^:]*:\d+:(.+)$/.exec(s.locator?.fingerprint ?? '')?.[1] ?? s.file?.[0]?.name ?? '';
-const under = (path: string | undefined, root: string): boolean => path === root || !!path?.startsWith(root + '/');
 
 /** 这本书的存档写在哪里；不提供随书存档的书为 null。 */
 export function hibRoot(book: Book): HibRoot | null {
   if (isVirtual(book) || isLoose(book)) return null;
   const list = book.sources;
   if (!list.length) return null;
-  // 以一个根文件夹为根、源都在它下面的合并作品（源里可以有它下面的压缩包）。
-  const roots = 'roots' in book ? book.roots : undefined;
-  if (isMerged(book) && roots?.length === 1 && book.path && list.every((s) => under(s.path, book.path!)))
-    return { at: 'folder', dir: roots[0] };
+  // 合并作品不提供：书根下有子文件夹，存档会让上一层文件夹再添加时连同子文件夹并成一本书（文件夹书开启时另查有没有子文件夹，见 shelf/bookhib.ts）。
   // 单压缩包书（包里多个目录成的合并作品也是一个包）。
   const first = list[0];
   if (list.every(isPackSource)) {

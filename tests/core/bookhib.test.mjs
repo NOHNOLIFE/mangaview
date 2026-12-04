@@ -32,7 +32,7 @@ const packSrc = (key, uri, extra) => ({
   ...extra,
 });
 
-test('hibRoot: single folder, single pack (also with several folders inside), merged work under one root', () => {
+test('hibRoot: single folder, single pack (also with several folders inside), merged works have none', () => {
   const folder = base({ sources: [{ key: '', title: 'T', dir: dir('T') }], pages: [{ name: '1.jpg' }] });
   assert.deepEqual(hibRoot(folder), { at: 'folder', dir: folder.sources[0].dir });
   const pack = base({ sources: [packSrc('', '')], pages: [{ name: '1.jpg' }] });
@@ -62,7 +62,7 @@ test('hibRoot: single folder, single pack (also with several folders inside), me
     ],
     pages: [{ name: 'Vol 1/1.jpg', src: 'Vol 1' }],
   });
-  assert.deepEqual(hibRoot(merged), { at: 'folder', dir: root });
+  assert.equal(hibRoot(merged), null, 'Merged works (subfolders under the root) have none');
 });
 
 test('hibRoot: virtual books, the loose book, scattered merged works and mixed packs have none', () => {
@@ -121,7 +121,7 @@ test('hibPlan: paths relative to the root read back to the same pages (pathMap w
     ],
     parked: [{ name: 'x/Sub/2.jpg', src: 'x/Sub' }],
   });
-  const plan = hibPlan(merged, hibRoot(merged));
+  const plan = hibPlan(merged, { at: 'folder', dir: root }); // 合并作品不再提供随书存档，页名换算仍按书根算
   assert.equal(plan.pathOf('Duo/cover.jpg'), 'cover.jpg');
   assert.equal(plan.pathOf('Vol 1/1.jpg'), 'Vol 1/1.jpg');
   assert.equal(plan.pathOf('x/Sub/2.jpg'), 'x/Sub/2.jpg', 'Pages of a source that is missing for now keep their path');

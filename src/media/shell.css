@@ -20,12 +20,14 @@
 /* 未选中：压暗（音频卡片连同右侧小图一起）。视频压得更暗，避免干扰相邻正在播放的画面；阅读焦点所在的、键盘聚焦的视频恢复到普通的压暗程度。 */
 .page.media.video:not(.selected) video,
 .page.media.video:not(.selected) > .mv-poster {
-  filter: brightness(0.22);
+  filter: blur(var(--mv-poster-blur)) brightness(0.22);
 }
 .page.media.video:not(.selected):is(.mv-focus, :focus-within) video,
-.page.media.video:not(.selected):is(.mv-focus, :focus-within) > .mv-poster,
 .page.media.audio:not(.selected) .mv-card {
   filter: brightness(0.55);
+}
+.page.media.video:not(.selected):is(.mv-focus, :focus-within) > .mv-poster {
+  filter: blur(var(--mv-poster-blur)) brightness(0.55);
 }
 /* 视频全屏（fullscreen.mjs）：页面全屏，该视频铺满窗口；阅读区提到侧栏之上，总控栏（文件栏）仍在最上层、从底缘弹出。 */
 body.mv-fullvideo #reader {
@@ -128,6 +130,9 @@ body.mv-fullvideo #controlbar {
 /* 视频未播放时的画面（shell.ts poster）：视频的图按 contain 铺满、与画面同一个框，盖在画面上，字幕、大播放键、加载动画在它之上；
    画面在播放器面板里（.mv-out）、播不了时不显示。 */
 .media.video > .mv-poster {
+  /* 视频的图是 320px 的小图，放大后适当模糊，比放大出的方块好看。 */
+  --mv-poster-blur: 6px;
+  filter: blur(var(--mv-poster-blur));
   position: absolute;
   z-index: 1;
   left: 0;
