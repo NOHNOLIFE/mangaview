@@ -137,6 +137,7 @@ await browserTest(
         'Move to top (3)',
         'Move to library (3)',
         'Export… (3)',
+        'Save data with the books (3)',
         'Delete selected books (3)',
       ],
       'No clear-shelf item while selecting',
@@ -151,6 +152,7 @@ await browserTest(
       'Move to library (4)',
       'Add to the play list (1)',
       'Export… (4)',
+      'Save data with the books (4)',
       'Delete selected books (4)',
     ]);
     // 「退出多选」在顶部一行的右端（与「已选书籍 N 本」同一行）。

@@ -1,7 +1,9 @@
 // PlatformHost 的 Web 实现：文件选择、窗口与跨窗口通道 / 锁、系统能力（含当前系统 platform()）、版本更新。接口见 types/platform.ts。
 // 导出书籍的写出：pickWriteFolder（读写权限的文件夹选择框）与 WriteFolder / WriteSink 的 FSA 实现（writeFolderOf，可写流 createWritable）。
+// 随书存档：writeAccess（已保存的目录句柄的读写权限：查询 / 申请）与 writeFolderAt（句柄 → WriteFolder）。
 // 把原来散在各目录的浏览器 API 调用原样收口；行为与旧调用点一致（选择器参数、取消的处理、下载回退、窗口副本的 window.open 参数等）。
 import type { DirRef, FileRef } from '../../types/model.ts';
+import type { RefPermission } from '../../types/provider.ts';
 import type {
   FileHost,
   FileTypeFilter,
@@ -41,6 +43,11 @@ interface FsaWindow {
 }
 interface DroppedItem extends DataTransferItem {
   getAsFileSystemHandle?(): Promise<(FileSystemHandle & (DirRef | FileRef)) | null>;
+}
+// 目录句柄的读写权限（lib.dom 里没有 queryPermission / requestPermission）。
+interface WritePermission {
+  queryPermission?(desc: { mode: 'readwrite' }): Promise<RefPermission>;
+  requestPermission?(desc: { mode: 'readwrite' }): Promise<RefPermission>;
 }
 const fsa = () => window as unknown as FsaWindow; // lib.dom 里没有 File System Access 的 show*Picker，FsaWindow 只声明用到的那几个
 const aborted = (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError';
@@ -149,6 +156,18 @@ function createFileHost(): FileHost {
       const dir = await cancellable(() => pick.call(window, { mode: 'readwrite', ...(opts?.id && { id: opts.id }) }));
       return dir && writeFolderOf(dir);
     },
+    async writeAccess(dir, ask) {
+      const h = dir as unknown as WritePermission; // DirRef 在 Web 实现里就是目录句柄
+      if (!h.queryPermission) return 'granted';
+      const now = await h.queryPermission({ mode: 'readwrite' });
+      if (now === 'granted' || !ask || !h.requestPermission) return now;
+      try {
+        return await h.requestPermission({ mode: 'readwrite' });
+      } catch {
+        return 'prompt'; // 没有用户手势（SecurityError）等：这次申请不了
+      }
+    },
+    writeFolderAt: (dir) => writeFolderOf(dir as unknown as FileSystemDirectoryHandle),
   };
   return host;
 }

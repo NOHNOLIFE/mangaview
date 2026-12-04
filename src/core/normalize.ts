@@ -78,7 +78,7 @@ export const folderSource = (group: SourceGroup, key = ''): Source => ({
   ...(group.encrypted && { enc: true as const }),
 });
 // 源上压缩包的字段（类型不对的去掉）：locator 要有 provider 与 uri（fingerprint 可省）；file 是包文件句柄的数组（每项有 kind 'file' 与 name）；
-// enc 只能是 true；pass 是非空字符串。
+// enc 只能是 true；pass 是非空字符串；parent（包所在文件夹的句柄）要有 kind 'directory' 与 name。
 const isFileRef = (x: unknown): boolean => isRec(x) && x.kind === 'file' && isStr(x.name);
 function sourceFields(s: Record<string, unknown>): void {
   const l = s.locator;
@@ -90,6 +90,7 @@ function sourceFields(s: Record<string, unknown>): void {
   if (s.file != null && !(Array.isArray(s.file) && s.file.length && s.file.every(isFileRef))) delete s.file;
   if (s.enc !== true) delete s.enc;
   if (!isStr(s.pass)) delete s.pass;
+  if (s.parent != null && !(isRec(s.parent) && s.parent.kind === 'directory' && isStr(s.parent.name))) delete s.parent;
 }
 // 读入存储中的记录时（启动、别的窗口新增的书、备份导入）：数组字段不是数组就置空，坏的源跳过，place 取不到认识的值就放书架；
 // 找不到的标记只在本次会话有效，载入时清掉并把暂存的页放回原位，由启动时的检查重新判断。
@@ -108,6 +109,7 @@ function normalizeVirtual(b: RawBook): Book {
   b.sort = null;
   b.sources = [];
   delete b.roots;
+  delete b.hibSync; // 虚拟书不提供随书存档
   if (!Array.isArray(b.order)) delete b.order;
   const good = (p: unknown): p is Record<string, unknown> =>
     isRec(p) && isStr(p.name) && isStr(p.file) && isRec(p.ref) && isStr(p.ref.book) && isStr(p.ref.page);
@@ -133,6 +135,7 @@ export function normalize(raw: object): Book {
   const sources = arr(b.sources).filter((s): s is Record<string, unknown> => isRec(s) && typeof s.key === 'string');
   b.sources = sources;
   if (b.roots != null && !Array.isArray(b.roots)) delete b.roots;
+  if (b.hibSync !== true) delete b.hibSync;
   for (const s of sources) {
     delete s.missing;
     sourceFields(s);

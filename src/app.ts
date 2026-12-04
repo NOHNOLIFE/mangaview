@@ -54,6 +54,7 @@ import { install as settingsPanel } from './panels/settings.ts';
 import { install as backup } from './panels/backup.ts';
 import { install as dataDir } from './panels/datadir.ts';
 import { install as autoBackup } from './panels/autobackup.ts';
+import { install as bookHib } from './shelf/bookhib.ts';
 import { install as storagePanel } from './panels/storage.ts';
 import { install as packPass } from './shelf/packpass.ts';
 import { install as fileCard } from './media/filecard.ts';
@@ -243,6 +244,7 @@ settingsPanel(ctx);
 dataDir(ctx, (max) => createPackCache(platform.host.data, max)); // 「存储与备份」面板各组的行按登记顺序：位置在前
 backup(ctx);
 autoBackup(ctx);
+bookHib(ctx); // 随书存档：书目改动时镜像写到书旁的 .hib（持锁的窗口写）
 storagePanel(ctx);
 packPass(ctx, packs);
 fileCard(ctx);

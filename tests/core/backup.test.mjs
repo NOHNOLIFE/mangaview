@@ -109,6 +109,20 @@ test('导出前去掉句柄与会话标记', () => {
   const out = strip({ id: 'a', roots: [1], sources: [{ key: 'k', title: 'T', dir: {}, missing: true }], pages: [] });
   assert.deepEqual(out, { id: 'a', sources: [{ key: 'k', title: 'T' }], pages: [] });
 });
+test('随书存档：hibSync（@sync）随备份导出，包所在文件夹的句柄 parent（@device）去掉', () => {
+  const out = strip({
+    id: 'a',
+    hibSync: true,
+    sources: [{ key: '', title: 'P', locator: { provider: 'pack', uri: '' }, file: [{}], parent: {} }],
+    pages: [],
+  });
+  assert.deepEqual(out, {
+    id: 'a',
+    hibSync: true,
+    sources: [{ key: '', title: 'P', locator: { provider: 'pack', uri: '' } }],
+    pages: [],
+  });
+});
 function fake() {
   // 与真正的 localStorage 一样：键是对象自己的可枚举属性，方法不可枚举。
   const store = {},
