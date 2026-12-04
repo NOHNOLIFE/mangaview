@@ -1,9 +1,12 @@
-// 导出书籍的执行（core/exportrun.ts）：用内存里的 WriteFolder、返回测试数据的读取器与压缩包替身，验证写出的文件与存档、重名、失败清理、取消、系统拒绝名字时的重试、进度。
+// 导出书籍的执行（core/exportrun.ts）：用内存里的 WriteFolder、返回测试数据的读取器与记下条目的压缩包写入（真的 zipWriter），
+// 验证写出的文件与存档容器（book.json + 记忆图）、重名、失败清理、取消、系统拒绝名字时的重试、进度。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportBooks } from '../../src/core/exportrun.ts';
-import { identityOf, parseHib } from '../../src/core/hib.ts';
+import { identityOf, openHib } from '../../src/core/hib.ts';
 import { bind } from '../../src/core/virtual.ts';
+import { zipWriter } from '../../src/pack/zipwrite.ts';
+import { openZip } from '../../src/pack/zip.ts';
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
@@ -52,15 +55,17 @@ function memFolder(name = 'root', opts = {}) {
   };
   return f;
 }
-// 树 → { 路径: 文本 }（文件夹以 / 结尾的路径展开）。
+// 树 → { 路径: 文本 }（文件夹以 / 结尾的路径展开；存档容器留原字节）。
 function tree(folder, prefix = '') {
   const out = {};
   for (const [n, x] of folder.items) {
-    if (x instanceof Uint8Array) out[prefix + n] = dec(x);
+    if (x instanceof Uint8Array) out[prefix + n] = n.endsWith('.hib') ? x : dec(x);
     else Object.assign(out, tree(x, prefix + n + '/'));
   }
   return out;
 }
+// 读存档容器：{ hib, image }（同 core/hib.ts openHib）。
+const hibOf = (bytes) => openHib(openZip, new Blob([bytes]));
 const streamOf = (bytes, chunk = 4) =>
   new ReadableStream({
     start(c) {
@@ -89,12 +94,12 @@ function reader(files, subs = {}, hooks = {}) {
     },
   };
 }
-// 压缩包替身：条目依次写进 sink（「路径=内容;」），finish 时 close 并返回大小与头部。
+// 压缩包写入：先把条目读完（中止时抛 AbortError）记下来，再交给真的 zipWriter（压缩包与存档容器都经它）。
 const zips = [];
-function fakeZip(sink) {
-  const z = { entries: [], size: 0, head: new Uint8Array(0) };
+function spyZip(sink) {
+  const z = { entries: [] },
+    w = zipWriter(sink);
   zips.push(z);
-  const parts = [];
   return {
     async add(path, size, mtime, data, signal) {
       const chunks = [],
@@ -108,15 +113,9 @@ function fakeZip(sink) {
       const body = concat(chunks);
       assert.equal(body.length, size, 'size matches the data');
       z.entries.push({ path, text: dec(body), mtime });
-      const part = enc(path + '=' + dec(body) + ';');
-      parts.push(part);
-      await sink.write(part);
+      await w.add(path, size, mtime, streamOf(body), signal);
     },
-    async finish() {
-      await sink.close();
-      const all = concat(parts);
-      return { size: all.length, head: all.slice(0, 65536) };
-    },
+    finish: () => w.finish(),
   };
 }
 const base = (over) => ({
@@ -139,7 +138,7 @@ const deps = (dest, over = {}) => ({
   form: 'folder',
   rules: 'windows',
   reader: reader({}),
-  zip: fakeZip,
+  zip: spyZip,
   version: '9.9.9',
   pos: (b) => (b.id === 'A' ? { name: '2.jpg', f: 0.5 } : null),
   now: () => 1000,
@@ -187,14 +186,14 @@ test('folder: writes the files, the paired subtitles and hibako.hib; same names 
   );
   assert.equal(out['A (2)/2.jpg'], 'two!');
   assert.equal(out['A (2)/ep.srt'], 'S1');
-  const hib = parseHib(out['A (2)/hibako.hib']);
+  const { hib } = await hibOf(out['A (2)/hibako.hib']);
   assert.equal(hib.id, 'A');
   assert.equal(hib.version, '9.9.9');
   assert.equal(hib.saved, 1000);
   assert.deepEqual(hib.pos, { file: '2.jpg', f: 0.5 });
   assert.deepEqual(hib.book.bookmarks, [{ id: 'm', file: '2.jpg', f: 0.1, created: 3 }]);
   assert.equal(hib.pack, undefined);
-  assert.ok(parseHib(out['A (3)/hibako.hib']), 'every book gets its archive');
+  assert.ok(await hibOf(out['A (3)/hibako.hib']), 'every book gets its archive');
   // 进度：不倒退，最后到达总量（总量按实际大小修正）。
   for (let i = 1; i < seen.length; i++) assert.ok(seen[i].done >= seen[i - 1].done, 'progress never goes back');
   const last = seen.at(-1);
@@ -203,10 +202,10 @@ test('folder: writes the files, the paired subtitles and hibako.hib; same names 
   assert.ok(seen.some((p) => p.file === 'ep.mp4' && p.index === 0));
 });
 
-test('cbz: writes <name>.cbz with every entry and <name>.cbz.hib with the pack identity; names are kept free together', async () => {
+test('pack: writes <name>.zip with every entry and <name>.zip.hib with the pack identity; names are kept free together', async () => {
   zips.length = 0;
   const dest = memFolder();
-  dest.items.set('A.cbz.hib', enc('old')); // 只有 .hib 占着名字也要避开
+  dest.items.set('A.zip.hib', enc('old')); // 只有 .hib 占着名字也要避开
   const res = await exportBooks([{ book: A(), name: 'A' }], deps(dest, { form: 'cbz', reader: reader(files, subs) }));
   assert.deepEqual(
     res.outcomes.map((o) => [o.ok, o.name]),
@@ -222,10 +221,16 @@ test('cbz: writes <name>.cbz with every entry and <name>.cbz.hib with the pack i
     ],
   );
   assert.equal(zips[0].entries[1].mtime, 77, 'the page modification time is kept');
-  const packBytes = dest.items.get('A (2).cbz');
-  const hib = parseHib(dec(dest.items.get('A (2).cbz.hib')));
+  const packBytes = dest.items.get('A (2).zip');
+  const { hib } = await hibOf(dest.items.get('A (2).zip.hib'));
   assert.equal(hib.pack, await identityOf(packBytes.slice(0, 65536), packBytes.length));
-  assert.equal(dec(dest.items.get('A.cbz.hib')), 'old', 'existing files are untouched');
+  assert.equal(dec(dest.items.get('A.zip.hib')), 'old', 'existing files are untouched');
+  const z = await openZip([new Blob([packBytes])]);
+  assert.deepEqual(
+    z.index.entries.map((e) => [e.path, e.access]),
+    zips[0].entries.map((e) => [e.path, 'direct']),
+    'a stored zip',
+  );
 });
 
 test('a failing book is cleaned up and skipped; the next one still exports', async () => {
@@ -247,7 +252,7 @@ test('a failing book is cleaned up and skipped; the next one still exports', asy
       ],
       form,
     );
-    assert.deepEqual([...dest.items.keys()], form === 'folder' ? ['C'] : ['C.cbz', 'C.cbz.hib'], form);
+    assert.deepEqual([...dest.items.keys()], form === 'folder' ? ['C'] : ['C.zip', 'C.zip.hib'], form);
   }
 });
 
@@ -296,7 +301,7 @@ test('cancel: the current book is removed, finished books stay, the rest are lis
       ],
       form,
     );
-    assert.deepEqual([...dest.items.keys()], form === 'folder' ? ['C'] : ['C.cbz', 'C.cbz.hib'], form);
+    assert.deepEqual([...dest.items.keys()], form === 'folder' ? ['C'] : ['C.zip', 'C.zip.hib'], form);
   }
 });
 
@@ -358,8 +363,81 @@ test('virtual book: numbered pages from the original books, ranges and renamed s
   );
   const out = tree(dest);
   assert.deepEqual(Object.keys(out), ['V/0001 ep.mp4', 'V/0002 a.jpg', 'V/0001 ep.zh.srt', 'V/hibako.hib']);
-  const hib = parseHib(out['V/hibako.hib']);
+  const { hib } = await hibOf(out['V/hibako.hib']);
   assert.deepEqual(hib.book.pages, [{ file: '0001 ep.mp4', a: 5, b: 9 }]);
   assert.deepEqual(hib.book.subPick, [{ file: '0001 ep.mp4', f: '0001 ep.zh.srt' }]);
   bind(() => undefined);
+});
+
+test('the archive is a stored zip: book.json first, then the keepsake images (deduplicated) referenced from it', async () => {
+  for (const form of ['folder', 'cbz']) {
+    zips.length = 0;
+    const dest = memFolder(),
+      img = (s) => new Blob([enc(s)], { type: 'image/webp' }),
+      store = {
+        'A:cover': { blob: img('cover'), w: 320, h: 450 },
+        'A:bm:m': { blob: img('mark'), w: 320, h: 450 },
+        'A:bm:x': { blob: img('cover'), w: 1, h: 1 }, // 书签不在：不取
+        'A:vt:ep.mp4': { blob: img('cover'), w: 320, h: 180 }, // 与封面同一张：只放一份
+      },
+      asked = [];
+    const book = A();
+    book.fp = { pic: '1.jpg', thumb: true };
+    const res = await exportBooks(
+      [{ book, name: 'A' }],
+      deps(dest, {
+        form,
+        reader: reader(files, subs),
+        thumb: async (key) => {
+          asked.push(key);
+          if (key === 'A:bm:m') throw new Error('broken store'); // 读不到的跳过，不算失败
+          return store[key];
+        },
+      }),
+    );
+    assert.equal(res.outcomes[0].ok, true, form);
+    assert.deepEqual(asked, ['A:cover', 'A:bm:m', 'A:vt:ep.mp4'], form + ': only the keepsakes of this book');
+    const bytes = form === 'folder' ? tree(dest)['A/hibako.hib'] : dest.items.get('A.zip.hib'),
+      z = await openZip([new Blob([bytes])]),
+      box = await hibOf(bytes);
+    assert.deepEqual(
+      z.index.entries.map((e) => [e.path.replace(/[0-9a-f]{32}/, '#'), e.access]),
+      [
+        ['book.json', 'direct'],
+        ['thumbs/#.webp', 'direct'],
+      ],
+      form,
+    );
+    const ref = box.hib.thumbs.cover.img;
+    assert.deepEqual(box.hib.thumbs, {
+      cover: { img: ref, w: 320, h: 450, pic: '1.jpg' },
+      vt: { 'ep.mp4': { img: ref, w: 320, h: 180 } },
+    });
+    assert.equal(await (await box.image(ref)).text(), 'cover');
+  }
+});
+
+test('cancelling while the archive is written leaves nothing of the book', async () => {
+  for (const form of ['folder', 'cbz']) {
+    const dest = memFolder(),
+      ctl = new AbortController();
+    const res = await exportBooks(
+      [{ book: base({ id: 'C', title: 'C', pages: [{ name: 'c.jpg' }] }), name: 'C' }],
+      deps(dest, {
+        form,
+        signal: ctl.signal,
+        reader: reader(files),
+        thumb: async () => {
+          ctl.abort();
+          return { blob: new Blob([enc('x')]), w: 1, h: 1 };
+        },
+      }),
+    );
+    assert.deepEqual(
+      res.outcomes.map((o) => [o.ok, !!o.cancelled]),
+      [[false, true]],
+      form,
+    );
+    assert.deepEqual([...dest.items.keys()], [], form);
+  }
 });

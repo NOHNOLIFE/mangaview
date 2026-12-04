@@ -1,7 +1,9 @@
 // 导出书籍的执行（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §2、§3、§7.1、§11）：按 exportplan.ts 的计划逐本、逐文件串行写到目标文件夹。
 // 读经 ResourceReader（openRaw 给页的原始字节，字幕经 openText），写经 types/platform.ts 的 WriteFolder / WriteSink，压缩包经注入的 zip（pack/zipwrite.ts zipWriter）：
 // - 文件夹：在目标下建「名字/」，写各文件，最后写 hibako.hib；
-// - 压缩包：写「名字.cbz」（只存储），再写「名字.cbz.hib」（pack 取写出的包头部与大小的 identityOf）。
+// - 压缩包：写「名字.zip」（只存储），再写「名字.zip.hib」（pack 取写出的包头部与大小的 identityOf）。
+// 存档是不压缩的 zip 容器（core/hib.ts，同样经注入的 zip 写）：book.json 在前，再是这本书的记忆图（deps.thumb 从缩略图库取，没有的不补截，
+// 按内容摘要命名、同一张只放一份；读不到的跳过，不算这本书失败）。
 // 重名（目标里已有，或同批已用）经 core/filename.ts uniqueName 加「 (2)」，压缩包与它的 .hib 一起加；建顶层的文件夹 / 包被系统拒绝时，按 windows 规则改写后重试一次。
 // 单本失败（读不到、写入被拒）：清掉这本书已写出的部分，记下原因，继续下一本；取消（signal）：中止当前写入并清掉这本书，余下的书记为取消。只删本次自己建的东西。
 // 进度按字节：总量先按页记录里的大小估计（没有的按 GUESS_SIZE），打开文件得到实际大小后修正。不碰 DOM。
@@ -10,9 +12,10 @@ import type { WriteFolder, WriteSink } from '../types/platform.ts';
 import type { ResourceReader } from '../types/provider.ts';
 import type { BookPlan, ExportEntry, ExportForm } from './exportplan.ts';
 import type { NameRules } from './filename.ts';
-import { CBZ_EXT, GUESS_SIZE, planBook, planSize } from './exportplan.ts';
+import { PACK_EXT, GUESS_SIZE, planBook, planSize } from './exportplan.ts';
 import { fixName, uniqueName } from './filename.ts';
-import { buildHib, hibBeside, HIB_NAME, identityOf } from './hib.ts';
+import type { HibThumbs } from './hib.ts';
+import { buildHib, hibBeside, HIB_BOOK, HIB_NAME, identityOf, keepsOf, noteThumb, thumbPath } from './hib.ts';
 
 /** 压缩包写入（pack/zipwrite.ts ZipWriter 的形状；core 不 import pack/）。 */
 export interface ZipOut {
@@ -38,8 +41,10 @@ export interface ExportDeps {
   form: ExportForm;
   rules: NameRules;
   reader: Pick<ResourceReader, 'openRaw' | 'openText'>;
-  /** 压缩包写入器（form 为 'cbz' 时用）。 */
+  /** 压缩包写入器（压缩包与存档容器都用）。 */
   zip(sink: WriteSink): ZipOut;
+  /** 从缩略图库取一张记忆图（键见 core/thumbkeys.ts）；没有为 null / undefined。缺省不带图。 */
+  thumb?(key: string): Promise<{ blob: Blob; w: number; h: number } | null | undefined>;
   /** 应用版本（__MV_VERSION__）。 */
   version: string;
   /** 书的阅读位置（mv2:pos:<id>）。 */
@@ -55,7 +60,7 @@ export interface ExportDeps {
 export interface ExportOutcome {
   book: Book;
   ok: boolean;
-  /** 实际写出的顶层名字（文件夹名，或不带 .cbz 的包名）。 */
+  /** 实际写出的顶层名字（文件夹名，或不带 .zip 的包名）。 */
   name?: string;
   /** 系统拒绝了原来的名字，按 windows 规则改写后重试成功。 */
   retried?: true;
@@ -135,7 +140,7 @@ interface Step {
 
 // 不被占用的顶层名字：同批已用的与目标里已有的都跳过；压缩包与它的 .hib 一起看。按 uniqueName 的顺序逐个试（每轮只问一个新的候选）。
 async function freeName(name: string, form: ExportForm, dest: WriteFolder, used: ReadonlySet<string>): Promise<string> {
-  const ext = form === 'cbz' ? CBZ_EXT : '',
+  const ext = form === 'cbz' ? PACK_EXT : '',
     known = new Map<string, boolean>();
   const busy = async (full: string): Promise<boolean> =>
     used.has(full.toLowerCase()) ||
@@ -189,8 +194,8 @@ async function writeBook(
       throw e;
     }
   } else {
-    const sink = await top((n) => dest.create(n + CBZ_EXT)),
-      full = name + CBZ_EXT;
+    const sink = await top((n) => dest.create(n + PACK_EXT)),
+      full = name + PACK_EXT;
     used.add(full.toLowerCase()).add(hibBeside(full).toLowerCase());
     let closed = false,
       hib = false;
@@ -206,7 +211,7 @@ async function writeBook(
       const pack = await identityOf(out.head, out.size);
       step.file(hibBeside(full));
       hib = true;
-      await writeText(dest, hibBeside(full), hibText(job.book, plan, deps, pack), deps.signal);
+      await writeHib(dest, hibBeside(full), job.book, plan, deps, pack);
     } catch (e) {
       if (!closed) await sink.abort().catch(() => {});
       else await dest.remove(full).catch(() => {});
@@ -284,22 +289,63 @@ async function pump(data: ReadableStream<Uint8Array>, sink: WriteSink, signal?: 
   await sink.close();
 }
 
-async function writeText(dir: WriteFolder, name: string, text: string, signal?: AbortSignal): Promise<void> {
-  checkAbort(signal);
-  const sink = await dir.create(name);
-  await pump(new Blob([encode(text)]).stream(), sink, signal);
-}
-
-function hibText(book: Book, plan: BookPlan, deps: ExportDeps, pack?: string): string {
+function hibText(book: Book, plan: BookPlan, deps: ExportDeps, thumbs: HibThumbs, pack?: string): string {
   const hib = buildHib(book, {
     pathOf: plan.pathOf,
     subOf: plan.subOf,
     pos: deps.pos(book),
     version: deps.version,
     now: deps.now(),
+    thumbs,
     ...(pack && { pack }),
   });
   return JSON.stringify(hib, null, 2);
+}
+
+// 这本书的记忆图：容器内路径 → 图，以及 book.json 里的引用。
+async function keepsakes(
+  book: Book,
+  plan: BookPlan,
+  deps: ExportDeps,
+): Promise<{ thumbs: HibThumbs; files: Map<string, Blob> }> {
+  const thumbs: HibThumbs = {},
+    files = new Map<string, Blob>();
+  if (!deps.thumb) return { thumbs, files };
+  for (const ref of keepsOf(book, plan.pathOf)) {
+    checkAbort(deps.signal);
+    const rec = await deps.thumb(ref.key).catch(() => null);
+    if (!rec?.blob || !(rec.w > 0) || !(rec.h > 0)) continue;
+    const img = await thumbPath(rec.blob);
+    if (!files.has(img)) files.set(img, rec.blob);
+    noteThumb(thumbs, ref, { img, w: rec.w, h: rec.h }, book, plan.pathOf);
+  }
+  return { thumbs, files };
+}
+
+// 写存档容器（book.json 在前，记忆图在后）：出错或中止时 abort sink，不留半截文件。
+async function writeHib(
+  dir: WriteFolder,
+  name: string,
+  book: Book,
+  plan: BookPlan,
+  deps: ExportDeps,
+  pack?: string,
+): Promise<void> {
+  const { thumbs, files } = await keepsakes(book, plan, deps);
+  checkAbort(deps.signal);
+  const sink = await dir.create(name);
+  try {
+    const zip = deps.zip(sink),
+      now = deps.now(),
+      json = encode(hibText(book, plan, deps, thumbs, pack));
+    await zip.add(HIB_BOOK, json.byteLength, now, new Blob([json]).stream(), deps.signal);
+    for (const [path, blob] of files) await zip.add(path, blob.size, now, blob.stream(), deps.signal);
+    checkAbort(deps.signal);
+    await zip.finish();
+  } catch (e) {
+    await sink.abort().catch(() => {});
+    throw e;
+  }
 }
 
 async function writeFolder(book: Book, plan: BookPlan, root: WriteFolder, deps: ExportDeps, step: Step): Promise<void> {
@@ -322,5 +368,5 @@ async function writeFolder(book: Book, plan: BookPlan, root: WriteFolder, deps: 
     await pump(count(got.data, step), sink, deps.signal);
   }
   step.file(HIB_NAME);
-  await writeText(root, HIB_NAME, hibText(book, plan, deps), deps.signal);
+  await writeHib(root, HIB_NAME, book, plan, deps);
 }

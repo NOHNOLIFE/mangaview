@@ -57,17 +57,17 @@ await browserTest({ name: 'export', media: true, lang: 'en-US' }, async ({ js, w
   assert.deepEqual(await js(`[...exportBooks.children].map(x=>x.textContent)`), ['Alpha']);
   const radios = () =>
     js(`[...exportDialog.querySelectorAll('[role=radio]')].map(b=>b.textContent+':'+b.getAttribute('aria-checked'))`);
-  assert.deepEqual(await radios(), ['Folder:false', 'Archive (.cbz, uncompressed):true'], 'Archive by default');
+  assert.deepEqual(await radios(), ['Folder:false', 'Archive (.zip, uncompressed):true'], 'Archive by default');
   assert.equal(await js('exportNotes.hidden'), true, 'No notes for a plain folder book');
   const setupBox = await box();
   await js(`exportDialog.querySelector('[data-form="folder"]').click()`);
-  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.cbz, uncompressed):false']);
+  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.zip, uncompressed):false']);
   assert.equal(await js(`localStorage.getItem('mv2:exportForm')`), '"folder"', 'The choice is remembered');
   await js(`exportDialog.querySelector('[data-form="folder"]').focus()`);
   await key('ArrowRight');
-  assert.deepEqual(await radios(), ['Folder:false', 'Archive (.cbz, uncompressed):true'], 'Arrow keys switch the form');
+  assert.deepEqual(await radios(), ['Folder:false', 'Archive (.zip, uncompressed):true'], 'Arrow keys switch the form');
   await key('ArrowLeft');
-  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.cbz, uncompressed):false']);
+  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.zip, uncompressed):false']);
   assert.equal(await js('document.activeElement.dataset.form'), 'folder');
   await shot('export-setup');
   await js('exportGo.click()');
@@ -76,7 +76,10 @@ await browserTest({ name: 'export', media: true, lang: 'en-US' }, async ({ js, w
   const out1 = await js('__tree(__dest)');
   assert.deepEqual(Object.keys(out1).sort(), ['Alpha/1.svg', 'Alpha/2.svg', 'Alpha/hibako.hib']);
   assert.match(out1['Alpha/1.svg'], /<svg/);
-  const hib = JSON.parse(out1['Alpha/hibako.hib']);
+  // 存档是 zip 容器（book.json + 记忆图）。
+  const hib =
+    await js(`(async()=>{const {openHib}=await import('./src/core/hib.ts'),{openZip}=await import('./src/pack/zip.ts');
+    return (await openHib(openZip,__dest.items.get('Alpha').items.get('hibako.hib'))).hib})()`);
   assert.deepEqual(
     [hib.app, hib.kind, hib.version, hib.id],
     ['HiBako', 'book', version, await js(`[...mvCtx.books.values()].find(b=>b.title==='Alpha').id`)],

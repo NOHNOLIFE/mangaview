@@ -14,9 +14,10 @@ import { isLoose, isMerged, keyOf } from './sources.ts';
 import { subsOf } from './sidecars.ts';
 import { isVirtual, origin } from './virtual.ts';
 
-/** 导出形式：文件夹，或只存储（不压缩）的压缩包。 */
+/** 导出形式：文件夹，或只存储（不压缩）的压缩包（'cbz' 是沿用的偏好值，写出的包是 .zip，见 PACK_EXT）。 */
 export type ExportForm = 'folder' | 'cbz';
-export const CBZ_EXT = '.cbz';
+/** 导出的压缩包的扩展名（Windows 能直接打开；读入仍认 .cbz）。 */
+export const PACK_EXT = '.zip';
 /** FAT32 的单文件上限（4GB - 1）：包超过它时提醒。 */
 export const FAT32_MAX = 4 * 1024 ** 3 - 1;
 /** 「大的媒体」：选压缩包时提醒其他软件解压要同样大的额外空间。 */

@@ -1,9 +1,27 @@
 // 书籍小存档（core/hib.ts）：写出只放约定的字段、页名换成相对路径；往返；坏字段跳过；高版本只读；换回页名时对不上的丢弃；
-// 采用存档的新旧判定；包的内容身份与 packFingerprint 一致。
+// 采用存档的新旧判定；包的内容身份与 packFingerprint 一致；容器（zip：book.json + thumbs/ 下的记忆图）的读出与记忆图的引用。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HIB_NAME, buildHib, hibBeside, hibWins, identityOf, isHib, parseHib, readHib } from '../../src/core/hib.ts';
+import {
+  HIB_BOOK,
+  HIB_NAME,
+  buildHib,
+  hibBeside,
+  hibWins,
+  identityOf,
+  isHib,
+  keepsOf,
+  noteThumb,
+  openHib,
+  parseHib,
+  readHib,
+  thumbPath,
+  vtKey,
+} from '../../src/core/hib.ts';
+import { bind } from '../../src/core/virtual.ts';
 import { packFingerprint, packIdentity, samePack } from '../../src/pack/fingerprint.ts';
+import { openZip } from '../../src/pack/zip.ts';
+import { makeZip } from '../packfix.mjs';
 
 // 合并作品：页名为「源 key/文件名」，导出后每个源一个子文件夹（名取源的 title）。
 const book = () => ({
@@ -259,4 +277,126 @@ test('identityOf：与 packFingerprint 的身份部分相同（头部 64KB 摘�
   assert.equal(samePack(id, fp), true);
   assert.equal(await identityOf(bytes.subarray(0, 65536), bytes.length), id, '只看前 64KB');
   assert.notEqual(await identityOf(bytes, bytes.length + 1), id);
+});
+
+// ---- 容器与记忆图（§13）----
+const IMG = { img: 'thumbs/aa.webp', w: 320, h: 450 };
+
+test('openHib：读 zip 容器里的 book.json，记忆图用到时才取（带 MIME）；不是容器、没有 book.json、不是存档的为 null', async () => {
+  const json = JSON.stringify({ app: 'HiBako', kind: 'book', format: 1, id: 'X', book: {}, thumbs: { cover: IMG } });
+  const box = await openHib(
+    openZip,
+    new Blob([
+      makeZip([
+        { name: HIB_BOOK, data: json },
+        { name: 'thumbs/aa.webp', data: Buffer.from([1, 2, 3]) },
+        { name: 'thumbs/bb.jpg', data: Buffer.from([4]), method: 'deflate' },
+        { name: 'other.webp', data: Buffer.from([5]) },
+      ]),
+    ]),
+  );
+  assert.equal(box.hib.id, 'X');
+  assert.deepEqual(box.hib.thumbs, { cover: IMG });
+  const a = await box.image('thumbs/aa.webp');
+  assert.deepEqual([...new Uint8Array(await a.arrayBuffer())], [1, 2, 3]);
+  assert.equal(a.type, 'image/webp');
+  const b = await box.image('thumbs/bb.jpg');
+  assert.deepEqual([b.type, b.size], ['image/jpeg', 1], '压缩存储的条目也能读');
+  assert.equal(await box.image('thumbs/none.webp'), null);
+  assert.equal(await box.image('other.webp'), null, '只取 thumbs/ 下的');
+  for (const bad of [
+    new Blob([json]), // 旧的纯 JSON 存档不认
+    new Blob([makeZip([{ name: 'thumbs/aa.webp', data: 'x' }])]),
+    new Blob([makeZip([{ name: HIB_BOOK, data: '{"app":"Other","kind":"book","format":1}' }])]),
+    new Blob([]),
+  ])
+    assert.equal(await openHib(openZip, bad), null);
+});
+
+test('thumbs：book.json 里的引用往返；坏的条目跳过；直接取画面的自定义封面只在带着图时写出与读回', () => {
+  const b = book(),
+    thumbs = {
+      cover: { ...IMG, pic: 'Vol 1/1.jpg' },
+      custom: { img: 'thumbs/cc.webp', w: 320, h: 180 },
+      bm: { m1: IMG },
+      vt: { 'Vol 2/ep.mp4': { img: 'thumbs/dd.webp', w: 320, h: 180 } },
+    };
+  const hib = buildHib(b, { pathOf, version: 'v', now: 1, thumbs });
+  assert.deepEqual(parseHib(JSON.stringify(hib)).thumbs, thumbs);
+  assert.equal('thumbs' in buildHib(b, { pathOf, version: 'v', now: 1, thumbs: {} }), false, '空的不写');
+  // 坏的条目跳过（路径不在 thumbs/ 下、尺寸不对、键为空）
+  const p = parseHib(
+    JSON.stringify({
+      app: 'HiBako',
+      kind: 'book',
+      format: 1,
+      book: {},
+      thumbs: {
+        cover: { img: '../x.webp', w: 1, h: 1 },
+        custom: { img: 'thumbs/c.webp', w: 0, h: 1 },
+        bm: { a: IMG, b: { img: 'thumbs/b.webp' }, '': IMG },
+        vt: 'x',
+      },
+    }),
+  );
+  assert.deepEqual(p.thumbs, { bm: { a: IMG } });
+  assert.equal('thumbs' in parseHib('{"app":"HiBako","kind":"book","format":1,"thumbs":{"bm":{}}}'), false);
+  // 直接取画面的自定义封面
+  b.customCover = { bm: null, r: 0.5, at: 7 };
+  assert.equal('customCover' in buildHib(b, { pathOf, version: 'v', now: 1 }).book, false, '没有图不写');
+  const withImg = parseHib(JSON.stringify(buildHib(b, { pathOf, version: 'v', now: 1, thumbs })));
+  assert.deepEqual(withImg.book.customCover, { r: 0.5, at: 7 });
+  assert.deepEqual(readHib(withImg, { pageOf: (f) => f }).patch.customCover, { bm: null, r: 0.5, at: 7 });
+  delete withImg.thumbs.custom;
+  assert.equal('customCover' in readHib(withImg, { pageOf: (f) => f }).patch, false, '图不在就不读回');
+  // 来自书签、书签没导出时：有图就按直接取画面的写出
+  b.customCover = { bm: 'm4', r: 0.5, at: 8 };
+  assert.deepEqual(buildHib(b, { pathOf, version: 'v', now: 1, thumbs }).book.customCover, { r: 0.5, at: 8 });
+});
+
+test('keepsOf / vtKey / noteThumb / thumbPath：要放的记忆图、键与引用；同样的内容同一个名字', async () => {
+  const b = book();
+  b.fp = { pic: 'v1/1.jpg', thumb: true };
+  assert.deepEqual(keepsOf(b, pathOf), [
+    { key: 'B1:cover', kind: 'cover' },
+    { key: 'B1:custom', kind: 'custom' },
+    { key: 'B1:bm:m1', kind: 'bm', ref: 'm1' },
+    { key: 'B1:bm:m2', kind: 'bm', ref: 'm2' },
+    { key: 'B1:bm:m3', kind: 'bm', ref: 'm3' },
+    { key: 'B1:vt:v2/ep.mp4', kind: 'vt', ref: 'Vol 2/ep.mp4' },
+  ]);
+  const into = {};
+  for (const ref of keepsOf(b, pathOf)) noteThumb(into, ref, IMG, b, pathOf);
+  assert.deepEqual(into, {
+    cover: { ...IMG, pic: 'Vol 1/1.jpg' },
+    custom: IMG,
+    bm: { m1: IMG, m2: IMG, m3: IMG },
+    vt: { 'Vol 2/ep.mp4': IMG },
+  });
+  // 虚拟书：整个文件的视频用原页的键，带时间范围的用虚拟书自己的
+  const S = { ...book(), id: 'S', pages: [{ name: 'a.mp4' }], sources: [{ key: '' }] };
+  bind((id) => (id === 'S' ? S : undefined));
+  try {
+    const V = {
+      ...book(),
+      id: 'V',
+      virtual: true,
+      sources: [],
+      pages: [
+        { name: 'v1', file: 'a.mp4', ref: { book: 'S', page: 'a.mp4' } },
+        { name: 'v2', file: 'a.mp4', ref: { book: 'S', page: 'a.mp4' }, a: 3 },
+      ],
+    };
+    assert.deepEqual(
+      V.pages.map((p) => vtKey(V, p)),
+      ['S:vt:a.mp4', 'V:vt:v2'],
+    );
+  } finally {
+    bind(() => undefined);
+  }
+  const x = await thumbPath(new Blob([new Uint8Array([1, 2])], { type: 'image/webp' }));
+  assert.match(x, /^thumbs\/[0-9a-f]{32}\.webp$/);
+  assert.equal(await thumbPath(new Blob([new Uint8Array([1, 2])], { type: 'image/webp' })), x);
+  assert.match(await thumbPath(new Blob([new Uint8Array([1, 2])], { type: 'image/jpeg' })), /\.jpg$/);
+  assert.notEqual(await thumbPath(new Blob([new Uint8Array([1, 3])], { type: 'image/webp' })), x);
 });
