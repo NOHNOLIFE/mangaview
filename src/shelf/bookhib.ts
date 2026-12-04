@@ -1,5 +1,5 @@
 // 随书存档（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §7.4、§7.5、§12；规则与调度的纯逻辑在 core/bookhib.ts）：
-// 对单文件夹书、单压缩包书（及以一个根文件夹为根的合并作品）开启后（Book.hibSync），书目改动时把存档（core/exportrun.ts writeHib，与导出同一份内容）
+// 对单文件夹书、单压缩包书（及以一个根为根、各卷都在它下面的合并作品）开启后（Book.hibSync），书目改动时把存档（core/exportrun.ts writeHib，与导出同一份内容）
 // 镜像写到书根的 hibako.hib 或包旁的 <包名>.hib。应用自己的存档仍是主存档，这里只是镜像；关掉后不再写，已有的文件留着。
 // - 开关：书的「更多」菜单里可勾选的「随书存档」（shelf/actions.ts）、批量菜单里对选中的书一次开 / 关（shelf/bulk.ts），都经 setBookHib。
 //   开启时申请写权限（FileHost.writeAccess）：文件夹书为书根，压缩包书为包所在文件夹（source.parent）；没有 parent 时请用户选一次包所在的文件夹

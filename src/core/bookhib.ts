@@ -1,6 +1,6 @@
 // 随书存档的纯逻辑（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §7.4、§7.5、§12；接线与界面在 shelf/bookhib.ts）：
-// - 适用范围（hibRoot）：单文件夹书、单压缩包书（包里多个目录成的合并作品也算，根是包），以一个根文件夹为根、源都在它下面的合并作品
-//   （导出的合并作品、添加为单个作品的文件夹）；虚拟书、散图图集、分散文件夹组成的合并作品不提供（null）。
+// - 适用范围（hibRoot）：单文件夹书、单压缩包书；以一个根（文件夹或包）为根、各卷都在它下面的合并作品（导出的合并作品、添加为单个作品的文件夹）。
+//   有多个根文件夹、根上直接有文件（根本身也是一卷）的合并作品，以及虚拟书、散图图集不提供（null）。
 // - 写到哪里（hibTarget）：文件夹书写在书根的 hibako.hib，压缩包书写在包旁的 <包名>.hib（带包的内容身份 pack，§12），要包所在文件夹的句柄（source.parent）。
 // - 页名 → 相对书根的路径（hibPlan）：与读回时（core/hibapply.ts pathMap、core/scan.ts hibDir）同一套目录规则，写出的存档添加回来能对上；
 //   字幕在原处、原名（subOf 原样）。暂时找不到的页（parked）照样有路径，书签不因盘没连而丢。
@@ -46,13 +46,21 @@ export function hibRoot(book: Book): HibRoot | null {
   if (isVirtual(book) || isLoose(book)) return null;
   const list = book.sources;
   if (!list.length) return null;
-  // 由多个文件夹组成的书（合并作品，含包里多个目录成的）不提供。
-  if (isMerged(book)) return null;
-  // 单压缩包书。
+  const merged = isMerged(book);
+  // 合并作品：只有一个根文件夹、各卷都在它下面（根上不能直接有文件，即没有一卷就是根本身）。
+  const roots = 'roots' in book ? book.roots : undefined;
+  if (merged && !list.every(isPackSource)) {
+    const base = book.path;
+    return roots?.length === 1 && base && list.every((s) => !!s.path?.startsWith(base + '/'))
+      ? { at: 'folder', dir: roots[0] }
+      : null;
+  }
+  // 单压缩包书；包里多个目录成的合并作品同样要求包根上没有文件（没有 uri 为包根的卷）。
   const first = list[0];
   if (list.every(isPackSource)) {
     const fp = first.locator!.fingerprint;
     if (!fp || !list.every((s) => samePack(s.locator!.fingerprint, fp))) return null;
+    if (merged && list.some((s) => !(s.locator?.uri ?? '').replace(/^\/+|\/+$/g, ''))) return null;
     const parent = list.find((s) => s.parent)?.parent;
     return {
       at: 'pack',
