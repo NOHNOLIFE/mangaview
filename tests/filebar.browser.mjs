@@ -168,13 +168,13 @@ try {
   assert.ok(s.bar.width > s.row.width * 0.5, 'The progress bar takes most of the row: ' + s.bar.width);
   assert.equal(s.play, 'Play');
   assert.match(s.time, /^0:00 \/ 0:04$/);
-  // 视频画面内没有浮动控件：只有画面、字幕容器和大播放键。
+  // 视频画面内没有浮动控件：只有画面、未播放时的视频的图（mv-poster）、字幕容器和大播放键。
   await settled();
   let v = await js(`look(${JSON.stringify(LONG)})`);
   assert.deepEqual([v.shell, v.title, v.controls], [false, false, 0], 'No controls inside the video picture');
   assert.deepEqual(
     await js(`[...node(${JSON.stringify(LONG)}).children].map(c=>c.className||c.tagName.toLowerCase())`),
-    ['video', 'mv-subs', 'mv-big', 'mv-fail'],
+    ['video', 'mv-poster', 'mv-subs', 'mv-big', 'mv-fail'],
   );
   // 未选中：压暗 + 大播放键；阅读焦点所在的视频是普通的压暗程度，大播放键是强调色。没有强调色外框。
   await wait(() => js(`dimOf(${JSON.stringify(LONG)})==='brightness(0.55)'`), 'focused video: usual dimming');

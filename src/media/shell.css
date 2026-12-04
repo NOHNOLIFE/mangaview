@@ -18,7 +18,9 @@
   transition: filter 0.2s;
 } /* --vh：拖动缩放期间视窗变矮时临时等比缩小，不改变占位 */
 /* 未选中：压暗（音频卡片连同右侧小图一起）。视频压得更暗，避免干扰相邻正在播放的画面；阅读焦点所在的、键盘聚焦的视频恢复到普通的压暗程度。 */
-.page.media.video:not(.selected) video,
+.page.media.video:not(.selected) video {
+  filter: brightness(0.22);
+}
 .page.media.video:not(.selected) > .mv-poster {
   filter: blur(var(--mv-poster-blur)) brightness(0.22);
 }

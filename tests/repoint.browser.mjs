@@ -202,7 +202,7 @@ await browserTest({ name: 'repoint', media: true }, async ({ js, wait, shot }) =
     ['D-v', null],
     'the video image moves to the new key',
   );
-  assert.equal(await hibSync(ids.D), false, 'a merged work is not offered the book archive');
+  assert.equal(await hibSync(ids.D), true, 'a merged work under one root keeps its archive with the book');
   await js(`drop('src/Duo')`);
   assert.equal(await js(`readPage(mvCtx.books.get('${ids.M}'),'${ids.mp[2]}')`), svg(450, '#3aa'));
 

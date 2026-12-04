@@ -16,6 +16,8 @@ export function launch(binary, profile, { size = '800,900', autoplay = false } =
       '--disable-background-networking',
       // 并行跑多个浏览器时不让后台 / 被遮挡的窗口降速，音频走空输出（不占用系统的音频设备）：
       // 没有这几项时 8 个并行会有成批的时序超时，有了之后 12 个并行也稳定。
+      // Windows 无头模式下带 GPU 合成时 canvas.captureStream + MediaRecorder 可能录不出帧，禁用 GPU 后稳定。
+      '--disable-gpu',
       '--disable-audio-output',
       '--disable-renderer-backgrounding',
       '--disable-background-timer-throttling',
