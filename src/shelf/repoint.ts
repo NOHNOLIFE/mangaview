@@ -136,7 +136,7 @@ export async function repoint(outs: readonly ExportOutcome[]): Promise<RepointRe
       await enableBookHib(report.done.map((d) => d.book)).catch(() => {});
     }
   } finally {
-    ctx.reloadOthers('merge');
+    ctx.reloadOthers('repoint');
   }
   return report;
 }

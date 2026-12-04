@@ -17,7 +17,7 @@ export interface DiskTurn {
   /** 全量检查做完了（通知其他窗口）。 */
   done(): void;
 }
-export type ReloadReason = 'reset' | 'merge' | 'replace' | 'clear';
+export type ReloadReason = 'reset' | 'merge' | 'replace' | 'clear' | 'repoint';
 
 export interface CoreCtx {
   /** 内存里的全部书（id → 书，原地修改的 Map，core/books.ts 导出；P1 草案误写为数组，已按代码改正）。 */

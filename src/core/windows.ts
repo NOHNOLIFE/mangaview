@@ -30,6 +30,12 @@ extend({
     '別のウィンドウでデータを読み込んだため、再読み込みしました',
     '다른 창에서 데이터를 가져와 다시 불러왔습니다',
   ],
+  reloadedRepoint: [
+    'Books were switched to their new packages in another window; reloaded',
+    '另一个窗口启用了新文件包，已重新载入',
+    '別のウィンドウで新しいファイルパッケージに切り替えたため、再読み込みしました',
+    '다른 창에서 새 파일 패키지로 전환하여 다시 불러왔습니다',
+  ],
   reloadedClear: [
     'All data was cleared in another window; reloaded',
     '另一个窗口清除了全部数据，已重新载入',
@@ -61,6 +67,7 @@ const why: Record<string, string> = {
   merge: 'reloadedImport',
   replace: 'reloadedImport',
   clear: 'reloadedClear',
+  repoint: 'reloadedRepoint',
 };
 // 通道里的消息（别的窗口发来的，字段不可信）。
 interface Message {

@@ -192,7 +192,7 @@ export interface SessionSchema {
   /** 播放器模式下重新载入时保留进入前的外框（media/deck.ts）。 */
   'mv2:deckMode': { before: WindowRect | null };
   /** 别的窗口发起的全局操作后重新载入的原因（core/windows.ts；注意没有 mv2: 前缀）。 */
-  'mv-reloaded': 'reset' | 'merge' | 'replace' | 'clear';
+  'mv-reloaded': 'reset' | 'merge' | 'replace' | 'clear' | 'repoint';
   /** 备份导入后重新载入时显示的结果（panels/backup.ts；没有 mv2: 前缀）。 */
   'mv-backup-result': [key: string, vars: Record<string, string | number>, relink: boolean];
 }
