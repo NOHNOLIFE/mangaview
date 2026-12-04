@@ -33,6 +33,7 @@ type FoldTileEl = HTMLElement & { release?: () => void };
 // 书签缩略图：添加书签时截取（图片截视口区域、视频截当前画面），列表里绘制缩略图与媒体占位，视频书签画面的懒生成队列；
 // 截好后经 S.thumbed（bookmarks.ts）只重建列表里用到这张图的格子。
 // 视频书签的缩略图是书签时间点的画面：在播放器里添加时直接截当前画面，否则在列表里可见时排队截取（懒生成、串行、持久化）；音频没有画面，显示音频的图（书的封面或占位图，media/art.ts）。
+// 书签缩略图是记忆图（core/thumbkeys.ts）：截好后不随原文件变化、读不到、书过期而重截或删除，只在删除书签（actions.ts drop）、删除书时删除。
 const THUMB_W = 240,
   READ = 20000; // READ：截取书签画面时取文件的时限（毫秒）
 export function install(ctx: Ctx, S: MarksShared): void {

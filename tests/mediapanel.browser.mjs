@@ -162,7 +162,7 @@ try {
     'Footer buttons are 32px: ' + JSON.stringify(parts.foot32),
   );
   assert.deepEqual(parts.groups, ['mp-group mp-marks', 'mp-sep', 'mp-group mp-modes']);
-  assert.deepEqual(parts.marks, ['mp-bookmark', 'mp-section', 'mp-cover']);
+  assert.deepEqual(parts.marks, ['mp-bookmark', 'mp-section', 'mp-cover', 'mp-vart']);
   assert.deepEqual(parts.modes, ['mp-rate', 'mp-scope', 'mp-merge', 'mp-subs']);
   assert.deepEqual(parts.head3, ['mp-name', 'mp-full']);
   // 上下行逐列对齐：主区与底部的按钮左缘逐格相同，两道分隔线在同一处；播放器模式是占两格的普通按钮，右缘与全屏、字幕对齐；
@@ -170,7 +170,7 @@ try {
   const cols = await js(
     `(()=>{const P=document.querySelector('.mp'),p=P.getBoundingClientRect(),r=id=>{const b=P.querySelector('[data-id="mp-'+id+'"]').getBoundingClientRect();return [Math.round(b.left-p.left),Math.round(b.right-p.left),Math.round(b.height)];},
       seps=[...P.querySelectorAll('.mp-sep')].map(s=>Math.round(s.getBoundingClientRect().left-p.left)),name=P.querySelector('.mp-name').getBoundingClientRect(),deck=P.querySelector('.mp-deck');
-      return {mute:r('mute'),volume:r('volume'),prev:r('prev'),next:r('next'),deck:r('deck'),full:r('full'),bookmark:r('bookmark'),cover:r('cover'),rate:r('rate'),scope:r('scope'),merge:r('merge'),subs:r('subs'),seps,
+      return {mute:r('mute'),volume:r('volume'),prev:r('prev'),next:r('next'),deck:r('deck'),full:r('full'),bookmark:r('bookmark'),section:r('section'),cover:r('cover'),vart:r('vart'),rate:r('rate'),scope:r('scope'),merge:r('merge'),subs:r('subs'),seps,
         name:[Math.round(name.left-p.left),Math.round(name.right-p.left)],value:!!P.querySelector('.mp-main .dial-value'),
         lines:[...P.querySelectorAll('.mp-head,.mp-main,.mp-foot,.mp-group')].map(e=>getComputedStyle(e)).filter(s=>parseFloat(s.borderTopWidth)||parseFloat(s.borderBottomWidth)||parseFloat(s.borderRightWidth)).length,
         deckLook:[getComputedStyle(deck).backgroundColor,getComputedStyle(deck).borderTopColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).backgroundColor,getComputedStyle(P.querySelector('[data-id="mp-prev"]')).borderTopColor],
@@ -186,7 +186,11 @@ try {
   assert.equal(cols.name[0], L('bookmark'), 'The name block starts at the first column');
   assert.ok(cols.name[1] < L('full'), 'The name block ends before the fullscreen button');
   assert.ok(cols.seps.length === 2 && cols.seps[0] === cols.seps[1], 'One separator position: ' + cols.seps);
-  assert.ok(R('cover') < cols.seps[0] && cols.seps[0] < L('rate'), 'The separator sits between the two groups');
+  assert.ok(R('vart') < cols.seps[0] && cols.seps[0] < L('rate'), 'The separator sits between the two groups');
+  assert.ok(
+    R('bookmark') < L('section') && R('section') < L('cover') && R('cover') < L('vart'),
+    'Set as video thumbnail sits right of Set as cover',
+  );
   assert.ok(R('volume') < cols.seps[0] && L('volume') >= R('mute'), 'A short slider inside the left group');
   assert.ok(R('volume') - L('volume') <= 100, 'The slider is short: ' + cols.volume);
   assert.equal(R('deck') - L('deck'), 66, 'Player mode spans two cells (a larger target)');
@@ -343,6 +347,23 @@ try {
     () => js(`import('./src/reader/session.ts').then(s=>!!s.current.customCover)`),
     'cover set from the panel',
   );
+  await closePanel();
+  // 设置为视频的图：以当前画面写入这个视频的图（:vt:），完成后提示。
+  await openPanel();
+  assert.deepEqual(
+    [(await btnState('vart')).disabled, (await btnState('vart')).label],
+    [false, 'Set as video thumbnail'],
+    'A video can set its thumbnail',
+  );
+  await tap('.mp [data-slot="vart"]');
+  await wait(
+    () =>
+      js(
+        `import('./src/reader/session.ts').then(async s=>{const {storage}=await import('./src/core/store.ts'),r=await storage().thumbs.get(s.current.id+':vt:'+${JSON.stringify(LONG)});return /^set@\\d+$/.test(r?.src??'')&&!r.stamp&&r.w===320;})`,
+      ),
+    'video thumbnail set from the panel',
+  );
+  await wait(() => js(`document.getElementById('notice').textContent==='Video thumbnail set'`), 'notice');
   await closePanel();
 
   // ---- 循环范围（播放列表的 queue.scope 轮换，与播放器面板同一个偏好）。

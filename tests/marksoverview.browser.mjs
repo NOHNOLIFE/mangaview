@@ -154,8 +154,10 @@ try {
       ['', 'Add bookmark', 'Add bookmark (Hold F / Enter)'],
       ['', 'Mark range', 'Mark range (Hold Shift+F / Shift+Enter)'],
       ['', 'Set as cover', 'Set as cover'],
+      ['', 'Set as video thumbnail', 'Set as video thumbnail'],
     ],
   );
+  assert.equal(await js(`document.querySelector('.bm-vart').disabled`), true, 'An image page has no video thumbnail');
   const sec = await rect('.bm-range');
   await click(sec.x, sec.y);
   await wait(() => js('window.__ranged===2'));

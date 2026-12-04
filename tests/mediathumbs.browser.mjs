@@ -98,14 +98,14 @@ try {
     'Only the cover pictures are grabbed in the background',
   );
   assert.equal(await js('grabs'), 2, 'One grab per video book');
-  // 打开缩略图栏：视频页是真实画面（开头接近纯黑，改取 30% 处的亮色画面），持久化，记下文件的大小 + 修改时间和来源。
+  // 打开缩略图栏：视频页是真实画面（开头接近纯黑，改取 30% 处的亮色画面），持久化，记下来源；视频的图定下来就不再变，不记文件的大小 + 修改时间。
   await js(`document.querySelector('#bar [data-act="preview"]').click()`);
   await wait(() => js(`stripFrame('01 dark.webm')?.naturalWidth>0`), 'strip video frame');
   const vt = await js(
     `thumbRec(${JSON.stringify(clipsId + ':vt:01 dark.webm')}).then(async r=>({src:r.src,stamp:r.stamp,w:r.w,h:r.h,light:await light(r.blob)}))`,
   );
   assert.equal(vt.src, 'auto');
-  assert.match(vt.stamp, /^\d+:\d+$/);
+  assert.equal(vt.stamp, undefined);
   assert.deepEqual([vt.w, vt.h], [320, 180]);
   assert.ok(vt.light > 100, 'A near-black frame at 10% is retried at 30%: ' + vt.light);
   assert.ok(
@@ -183,40 +183,64 @@ try {
   await key('Escape', 'Escape', 27);
   await wait(() => js(`!document.querySelector('dialog[open]')`));
 
-  // 持久化：重新打开后直接用存下的画面，只校验文件信息，不再截帧；播不了的文件没变也不再尝试。
+  // 持久化：重新打开后直接用存下的画面，不再截帧；播不了的文件没变也不再尝试。
   await open();
   await wait(() => js(`bookTitle.textContent==='Clips'`));
   await wait(() => js(`stripFrame('01 dark.webm')?.naturalWidth>0`), 'frame from storage');
   await delay(2000);
   assert.equal(await js('grabs'), 0, 'No grab for a stored frame or a known failure');
-  // 文件变了（大小 + 修改时间）：下次显示时重新生成。
+  // 文件变了（大小 + 修改时间）：视频的图是记忆图，保留原来的，不重新截。
+  const vtKey = JSON.stringify(clipsId + ':vt:01 dark.webm'),
+    vtSize = await js(`thumbRec(${vtKey}).then(r=>r.blob.size)`);
   await js(
     `(async()=>{const d=await (await root()).getDirectoryHandle('Clips');await mvMedia.write(d,'01 dark.webm',await darkWebm(1.4,0,'#3c78ff'));})()`,
   );
   await open();
   await wait(() => js(`bookTitle.textContent==='Clips'`));
-  await wait(
-    async () => (await js(`thumbRec(${JSON.stringify(clipsId + ':vt:01 dark.webm')}).then(r=>r.stamp)`)) !== vt.stamp,
-    'regenerated after the file changed',
+  await wait(() => js(`stripFrame('01 dark.webm')?.naturalWidth>0`), 'the kept frame');
+  await delay(1500);
+  assert.deepEqual(
+    await js(`thumbRec(${vtKey}).then(r=>[r.src,r.blob.size])`),
+    ['auto', vtSize],
+    'Kept after the file changed',
   );
-  assert.ok((await js('grabs')) >= 1);
+  assert.equal(await js('grabs'), 0, 'No grab after the file changed');
 
-  // 优先用时间最早的书签：没有书签缩略图时按书签时间截一张（来源记为该书签）；书签缩略图存在时直接用它。
+  // 首次截取（还没有视频的图）优先用时间最早的书签：没有书签缩略图时按书签时间截一张（来源记为该书签）；书签缩略图存在时直接复制它。
+  // 已有视频的图时，新增的书签不换它。
   await js(
     `record('Clips').then(b=>{b.bookmarks=[{id:'m2',page:'01 dark.webm',t:1.1,created:2},{id:'m1',page:'01 dark.webm',t:.7,created:1},{id:'i1',page:'02.svg',f:.5,created:3}];return putRec(b);})`,
   );
   await open();
   await wait(() => js(`bookTitle.textContent==='Clips'`));
+  await wait(() => js(`stripFrame('01 dark.webm')?.naturalWidth>0`), 'the kept frame');
+  await delay(1000);
+  assert.equal(await js(`thumbRec(${vtKey}).then(r=>r.src)`), 'auto', 'New bookmarks do not change it');
+  await js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.delete(${vtKey}))`);
+  await open();
+  await wait(() => js(`bookTitle.textContent==='Clips'`));
   await wait(
-    async () => (await js(`thumbRec(${JSON.stringify(clipsId + ':vt:01 dark.webm')}).then(r=>r.src)`)) === 'bm:m1@0.7',
+    async () => (await js(`thumbRec(${vtKey}).then(r=>r?.src)`)) === 'bm:m1@0.7',
     'frame from the earliest bookmark',
   );
+  await js(`import('./src/core/store.ts').then(({storage})=>storage().thumbs.delete(${vtKey}))`);
   await js(`solid(40,30,'red').then(b=>putThumb(${JSON.stringify(clipsId + ':bm:m1')},{blob:b,w:40,h:30}))`);
   await open();
   await wait(() => js(`bookTitle.textContent==='Clips'`));
   await wait(() => js(`stripFrame('01 dark.webm')?.naturalWidth===40`), 'bookmark thumbnail used');
   await delay(1000);
   assert.equal(await js('grabs'), 0, 'Using the bookmark thumbnail needs no grab');
+  assert.deepEqual(await js(`thumbRec(${vtKey}).then(r=>[r.src,r.w,r.stamp??null])`), ['bm:m1@0.7', 40, null]);
+  // 旧版本的记录（带 stamp）：来源与现行规则不同就按现行规则重新定一次（这里复制最早的书签的缩略图），之后不再变。
+  await js(`solid(50,30,'blue').then(b=>putThumb(${vtKey},{blob:b,w:50,h:30,stamp:'1:1',src:'auto'}))`);
+  await open();
+  await wait(() => js(`bookTitle.textContent==='Clips'`));
+  await wait(
+    async () =>
+      JSON.stringify(await js(`thumbRec(${vtKey}).then(r=>[r.src,r.w,r.stamp??null])`)) === '["bm:m1@0.7",40,null]',
+    'an old record is settled once',
+  );
+  assert.equal(await js('grabs'), 0);
   await shot('mthumbs-strip');
   // 全屏书架书签：类型开关按书签所在页的类型过滤（媒体书签即所在的视频）。
   await key('c', 'KeyC', 67);
@@ -245,7 +269,7 @@ try {
   await key('Escape', 'Escape', 27);
   await wait(() => js(`!document.querySelector('dialog[open]')`));
 
-  // 封面：默认封面取文件名顺序第一个有画面的页（视频用它的缩略图，优先最早的书签画面）；识别用的指纹仍是首个文件（不论类型）。
+  // 封面：默认封面取文件名顺序第一个有画面的页（视频用视频的图）；识别用的指纹仍是首个文件（不论类型）；视频的图之后换了来源，封面也保留原来的。
   // 全书只有音频时用作品名生成文字封面；含视频 / 音频的书在封面上有类型角标。
   await js(`barTitle.click()`);
   await wait(() => js('shelf.open'));
@@ -270,14 +294,10 @@ try {
   );
   assert.deepEqual(
     [clips.fp.pic, clips.fp.src],
-    ['01 dark.webm', 'bm:m1@0.7'],
-    'Video cover prefers the earliest bookmark',
+    ['01 dark.webm', 'auto'],
+    'The cover keeps the picture it was made from',
   );
-  assert.equal(
-    await js(`card('Clips').querySelector('.cover img').naturalWidth`),
-    40,
-    'The bookmark thumbnail is the cover',
-  );
+  assert.equal(await js(`card('Clips').querySelector('.cover img').naturalWidth`), 320, 'The cover is kept');
   await wait(
     () => js(`card(${JSON.stringify(songs)})?.querySelector('.text-cover')?.textContent===${JSON.stringify(songs)}`),
     'text cover',

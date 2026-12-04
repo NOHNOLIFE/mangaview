@@ -3,11 +3,12 @@ import type { Book, Bookmark, Page } from '../types/model.ts';
 import type { MarkItem } from '../marks/types.ts';
 import { extend } from '../core/lang.ts';
 import { forget } from '../reader/thumbs.ts';
+import { frameKey } from '../reader/frames.ts';
 import { grabFrame, frameOf } from '../reader/grab.ts';
 import { pageKind, at } from '../core/model.ts';
 import { expired } from '../core/status.ts';
 import { storage } from '../core/store.ts';
-import { install as bookCover, COVER_RATIO, customKey } from './bookcover.ts';
+import { install as bookCover, COVER_RATIO, customKey, defaultKey } from './bookcover.ts';
 import { dialogHeader, onClosed } from '../ui/dialog.ts';
 import { sayKey } from '../ui/dom.ts';
 import { bookName } from '../ui/virtmark.ts';
@@ -15,6 +16,9 @@ import { setCur, hotTracker, setTier } from '../ui/tilekit.ts';
 import { columns } from '../core/tilegrid.ts';
 // 自定义封面：书架卡片的「设置封面」列出这本书的全部书签缩略图，点选其一即设为封面；「重置封面」恢复默认封面。对所有书可用。
 // 「设置为封面」（ctx.actions.setCover，书签面板的小按钮；可用与否见 ctx.canSetCover）：不必先有书签，直接以当前画面作自定义封面。
+// 「设置为视频的图」（ctx.actions.setVideoArt，紧挨「设置为封面」：书签面板顶部、媒体功能面板；可用与否见 ctx.canSetVideoArt：对象是视频时）：
+// 以播放器的当前画面换掉这个视频的图（reader/frames.ts 的 frameKey：虚拟书里整个文件的媒体写到原页的键），默认封面取自这个视频的书
+// （原书、引用它的虚拟书）封面随之换上；完成后提示。
 // 书的当前封面（音频的图用）见 bookcover.ts，在这里一并安装。
 // 列表是图片化列表的格子（规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md，full 轮廓）：.cp-item 同时是 .tile（格子内容见 marks/tile.ts 的 face，没有悬停按钮）；
 // hot = 悬停 / 键盘聚焦（hotTracker 一份委托）；cur = 当前封面所用的书签（强调色环，aria-current）；档位按对话框里的列宽在打开与窗口缩放时切一次 .cp-grid 的 data-tier。
@@ -33,6 +37,13 @@ extend({
   coverReset: ['Reset cover', '重置封面', '表紙をリセット', '표지 초기화'],
   coverDone: ['Cover set', '已设置封面', '表紙を設定しました', '표지를 설정했습니다'],
   coverHere: ['Set as cover', '设置为封面', '表紙に設定', '표지로 설정'],
+  videoArtHere: ['Set as video thumbnail', '设置为视频的图', '動画のサムネイルに設定', '동영상 썸네일로 설정'],
+  videoArtDone: [
+    'Video thumbnail set',
+    '已设置为视频的图',
+    '動画のサムネイルを設定しました',
+    '동영상 썸네일을 설정했습니다',
+  ],
   coverResetDone: [
     'Cover reset to the default',
     '已恢复默认封面',
@@ -217,25 +228,26 @@ export function install(ctx: Ctx): void {
           : null,
     };
   }
-  // 以当前画面作封面：图片按封面比例、以视窗中心为准截取（与用书签设封面同一套截取，cropFor）；视频取当前帧（播放器还没画面时按它的播放位置从文件截取）。
+  // 视频的当前画面：播放器有画面时直接截（frameOf），还没画面时按它的播放位置从文件截取。
+  async function frameNow({ b, page, player: p }: CoverTarget): Promise<ThumbData> {
+    const v = p?.el;
+    if (v && p.state === 'ready' && v.readyState >= 2 && !v.seeking) return frameOf(v, { width: 320 });
+    return grabFrame(
+      await ctx.resolver.openMedia(b, page),
+      // VideoPlayer 是本文件用到的最小形状，api.time 声明要完整的 MediaPlayer（运行时是同一个对象）
+      (p && (ctx.player.api as unknown as { time(p: VideoPlayer): number }).time(p)) || 0,
+      { width: 320 },
+    );
+  }
+  // 以当前画面作封面：图片按封面比例、以视窗中心为准截取（与用书签设封面同一套截取，cropFor）；视频取当前帧（frameNow）。
   async function setCover(player?: unknown): Promise<void> {
     const h = here(player);
     if (!h) return;
     const { b, page } = h;
     let th: ThumbData | null = null;
     try {
-      if (pageKind(page) === 'video') {
-        const p = h.player,
-          v = p?.el;
-        if (v && p.state === 'ready' && v.readyState >= 2 && !v.seeking) th = await frameOf(v, { width: 320 });
-        else
-          th = await grabFrame(
-            await ctx.resolver.openMedia(b, page),
-            // VideoPlayer 是本文件用到的最小形状，api.time 声明要完整的 MediaPlayer（运行时是同一个对象）
-            (p && (ctx.player.api as unknown as { time(p: VideoPlayer): number }).time(p)) || 0,
-            { width: 320 },
-          );
-      } else
+      if (pageKind(page) === 'video') th = await frameNow(h);
+      else
         th = await ctx.makeThumb(await ctx.resolver.openImage(b, page), {
           width: 320,
           crop: cropFor(page, h.f ?? 0.5),
@@ -246,6 +258,44 @@ export function install(ctx: Ctx): void {
       return;
     }
     await apply(b, th, null);
+  }
+  // 「设置为视频的图」的对象：「设置为封面」的对象（here）是视频时。
+  const videoHere = (player?: unknown): CoverTarget | null => {
+    const h = here(player);
+    return h && pageKind(h.page) === 'video' ? h : null;
+  };
+  // 设置为视频的图（见文件开头）：截不到画面时提示失败，原有的图不动。
+  async function setVideoArt(player?: unknown): Promise<void> {
+    const h = videoHere(player);
+    if (!h) return;
+    const { b, page } = h;
+    let th: ThumbData | null = null;
+    try {
+      th = await frameNow(h);
+    } catch {}
+    if (!th) {
+      sayKey('failed', undefined);
+      return;
+    }
+    if (!ctx.books.has(b.id)) return; // 期间这本书已被删除
+    const key = frameKey(b, page),
+      src = 'set@' + Date.now();
+    await storage().thumbs.put(key, { blob: th.blob, w: th.w, h: th.h, src });
+    forget(key);
+    ctx.emit('thumbs', [key]);
+    // 默认封面取自这个视频的书：封面跟着换（fp.src 记新的来源，卡片据此换图）。
+    for (const x of ctx.books.values()) {
+      const pic = x.fp?.thumb ? x.fp.pic : undefined,
+        p = pic != null ? x.pages.find((q) => q.name === pic) : undefined;
+      if (!p || pageKind(p) !== 'video' || frameKey(x, p) !== key) continue;
+      await ctx.saveThumb(defaultKey(x.id), th);
+      x.fp = { ...x.fp, src };
+      x.coverRatio = th.h / th.w;
+      await ctx.persist(x);
+      ctx.coverChanged(x.id);
+      ctx.refreshCard(x);
+    }
+    sayKey('videoArtDone', undefined);
   }
   async function reset(b: Book): Promise<void> {
     if (!b.customCover) return;
@@ -288,4 +338,6 @@ export function install(ctx: Ctx): void {
   ctx.pickCover = open;
   ctx.actions.setCover = setCover;
   ctx.canSetCover = (player) => !!here(player);
+  ctx.actions.setVideoArt = setVideoArt;
+  ctx.canSetVideoArt = (player) => !!videoHere(player);
 }

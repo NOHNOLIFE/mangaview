@@ -30,6 +30,7 @@ export interface ReadyPageThumbEntry extends PageThumbEntry {
 // 缩略图的存取与会话缓存：封面 / 书签缩略图（getThumb，存 IndexedDB）与页面小图（pageThumb，只在内存）；
 // 解码与缩小在 shrink.ts（Worker），视频画面在 grab.ts / frames.ts，正文图的读取队列在 imagequeue.ts。
 // 缩略图只存压缩后的 WebP（默认宽 320px），不复制原图：书架瀑布流、过期书和书签都不必再读原图。
+// 存进 IndexedDB 的封面、书签缩略图、视频的图是记忆图（core/thumbkeys.ts）：不随原文件失效，只在删除对应的书签 / 书时删除（dropThumbs）；页面小图仍是缓存。
 // 先在 Worker 里做；Worker 解不了的（SVG：createImageBitmap 在 Chrome 中不支持 SVG Blob）退回主线程用 <img> 解码。
 // 图片来源：本地文件的 blob（尚未读入内存，ImageResource.kind 'blob'），或可直接显示的地址（kind 'url'，本地 Web 不会出现：取回字节再缩小）。
 async function blobOf(src: Blob | ImageResource): Promise<Blob> {

@@ -9,7 +9,8 @@ import { setLabel } from '../ui/dom.ts';
 import { addToolButton } from '../reader/toolbar.ts';
 import { lit, rangePop } from './rangepop.ts';
 
-// 书签面板（右键或快捷键呼出）：顶部是「添加书签」「标记范围」两个图标按钮（有前置标记时「标记范围」的图标左半边亮起，悬停弹出「跳到前置标记」「取消标记」，rangepop.ts）和小的「设置为封面」按钮，下面是当前书的书签列表，点击跳转。
+// 书签面板（右键或快捷键呼出）：顶部是「添加书签」「标记范围」两个图标按钮（有前置标记时「标记范围」的图标左半边亮起，悬停弹出「跳到前置标记」「取消标记」，rangepop.ts）
+// 和小的「设置为封面」「设置为视频的图」按钮（shelf/cover.ts；后者在视窗中心是视频时可用），下面是当前书的书签列表，点击跳转。
 // 列表每行 COLS 格，只为可见范围建格子（ui/vgrid.ts，排布 core/tilegrid.ts；书签再多节点数也有上限），关闭时释放。
 // 最近书签（当前标记）随阅读位置更新（节流与触发见 dock.ts），打开时与它变化后不在可见范围时列表滚到它居中（用户正在浏览列表时不抢）。
 // 折叠生效时所在页被折叠的书签合成折叠块（占一格，tile.ts 的 foldItem），随 'fold' 重排，点击跳到这一串的第一个书签。
@@ -25,6 +26,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     addBtn = make('button', 'bm-add'),
     secBtn = make('button', 'bm-add bm-range'),
     coverBtn = make('button', 'icon-btn bm-cover'),
+    artBtn = make('button', 'icon-btn bm-vart'),
     head = make('div', 'bm-head'),
     grid = make('div', 'bm-grid'),
     cells = make('div', 'bm-cells');
@@ -36,7 +38,8 @@ export function install(ctx: Ctx, S: MarksShared): void {
   ctx.on('range', () => lit(ctx, secBtn));
   ctx.on('select', () => lit(ctx, secBtn));
   coverBtn.append(icon('cover'));
-  topRow.append(addBtn, secBtn, coverBtn);
+  artBtn.append(icon('video-art'));
+  topRow.append(addBtn, secBtn, coverBtn, artBtn);
   panel.append(topRow, head, grid);
   document.body.append(panel);
   S.cards(grid);
@@ -61,6 +64,8 @@ export function install(ctx: Ctx, S: MarksShared): void {
     lit(ctx, secBtn);
     label(coverBtn, t('coverHere'));
     coverBtn.disabled = !ctx.canSetCover(undefined); // 视窗中心是音频时没有画面可取
+    label(artBtn, t('videoArtHere'));
+    artBtn.disabled = !ctx.canSetVideoArt?.(undefined); // 视窗中心不是视频
     const items = list(b);
     head.replaceChildren(
       make('span', '', t('bookmarks')),
@@ -169,6 +174,12 @@ export function install(ctx: Ctx, S: MarksShared): void {
     if (target?.closest('.bm-cover')) {
       close();
       ctx.safe(ctx.actions.setCover!)();
+      main.focus();
+      return;
+    }
+    if (target?.closest('.bm-vart')) {
+      close();
+      ctx.safe(ctx.actions.setVideoArt!)();
       main.focus();
       return;
     }

@@ -189,7 +189,7 @@ try {
       mark.badge.bottom <= mark.thumb.bottom,
     'Type chip bottom right',
   );
-  // 面板顶部：「添加书签」「标记范围」两个等大的图标按钮在一行，右边是小的「设置为封面」；「添加书签」正好在鼠标下。
+  // 面板顶部：「添加书签」「标记范围」两个等大的图标按钮在一行，右边是小的「设置为封面」「设置为视频的图」；「添加书签」正好在鼠标下。
   const top = await js(
     `[...document.querySelectorAll('.bm-top button')].map(b=>({...box(b),text:b.textContent,label:b.getAttribute('aria-label'),disabled:b.disabled}))`,
   );
@@ -199,9 +199,10 @@ try {
       ['', 'Add bookmark'],
       ['', 'Mark range'],
       ['', 'Set as cover'],
+      ['', 'Set as video thumbnail'],
     ],
   );
-  const [addB, secB, coverB] = top;
+  const [addB, secB, coverB, artB] = top;
   assert.ok(
     near(addB.left + addB.width / 2, 400) && near(addB.top + addB.height / 2, 300),
     'Add bookmark under the cursor',
@@ -215,8 +216,13 @@ try {
     coverB.width < addB.width && coverB.height < addB.height && coverB.left > secB.right,
     'Small cover button beside',
   );
-  // 视窗中心是音频：没有画面可作封面，按钮禁用。
+  assert.ok(
+    near(artB.width, coverB.width) && near(artB.top, coverB.top) && artB.left >= coverB.right,
+    'Video thumbnail button right of the cover button',
+  );
+  // 视窗中心是音频：没有画面可作封面，也不是视频，两个按钮禁用。
   assert.equal(coverB.disabled, true, 'No cover from audio');
+  assert.equal(artB.disabled, true, 'No video thumbnail from audio');
   await shot('audiocard-panel');
   await closePanel();
 
@@ -281,6 +287,35 @@ try {
   await wait(
     async () => (await js(`art('03 b.wav').style.getPropertyValue('--cover')`)).includes(fromVideo),
     'follows',
+  );
+  // 「设置为视频的图」（书签面板顶部，视窗中心是视频时可用）：以当前画面写入这个视频的图，完成后提示；书的封面不变。
+  await js(`toPage('06 v.webm')`);
+  await menuAt(400, 300);
+  assert.equal(await js(`document.querySelector('.bm-vart').disabled`), false, 'A video can set its thumbnail');
+  await js('notice.textContent=""');
+  await tap('.bm-vart');
+  await wait(
+    () =>
+      js(
+        `${store}.then(async({storage})=>/^set@\\d+$/.test((await storage().thumbs.get(${JSON.stringify(album.id + ':vt:06 v.webm')}))?.src??''))`,
+      ),
+    'video thumbnail set from the view',
+  );
+  await wait(() => js(`document.querySelector('.bm-panel').hidden`), 'panel closes');
+  await wait(() => js(`document.getElementById('notice').textContent==='Video thumbnail set'`), 'notice');
+  assert.equal(await customUrl(), fromVideo, 'The cover is not touched');
+  // 重置封面：音频的图回到默认封面。
+  await js(`mvCtx.pickCover([...mvCtx.books.values()].find(b=>b.title==='Album'))`);
+  await wait(() => js(`document.querySelector('.cover-pick')?.open`), 'picker');
+  await js(`document.querySelector('.cover-pick .cp-foot button').click()`);
+  await wait(async () => !(await record('Album')).customCover, 'cover reset');
+  await js(`toPage('03 b.wav')`);
+  const def = await js(
+    `import('./src/reader/thumbs.ts').then(async({getThumb})=>(await getThumb(${JSON.stringify(album.id + ':cover')})).url)`,
+  );
+  await wait(
+    async () => (await js(`art('03 b.wav').style.getPropertyValue('--cover')`)).includes(def),
+    'art back to the default cover',
   );
 
   // ---- 没有封面的书（只有音频，文字封面）：浅色占位图（按文件名配色，同名同色），播放中照样一眼可辨。

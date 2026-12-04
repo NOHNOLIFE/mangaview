@@ -1,8 +1,8 @@
 // 视频的小图与封面（reader/thumbs.ts 的 ctx.frames、shelf/covercache.ts 的 sweepFrames）：
 // - 截帧分三档：播放器面板列表的详情框（指向的）正在播放也立即生成、作废的请求不做；缩略图栏（可见的）正在播放也生成、两张之间留间隔；
 //   看不见的含视频的书的封面（后台）只在没有媒体播放时生成；
-// - 当前曲目是视频时暂停、切换曲目时把当前画面存为该文件的小图（接近纯黑的不存、30 秒内不重复写），缩略图栏与详情框随之换上，书的封面不变；
-//   过期后封面照常显示；
+// - 视频的图定下来就不再变：暂停、切换曲目不写播放位置的画面（:vp: 已取消），新增更早的书签也不换；「设置为视频的图」以播放器的当前画面换掉它，
+//   默认封面取自它的书封面跟着换；过期后封面与视频的图都保留、照常显示；启动后空闲时删掉旧版本留下的 :vp: 记录；
 // 独立临时配置 + OPFS 测试数据，音频、视频由 tests/media-fixtures.mjs 现场生成，不使用任何真实文件。
 import assert from 'node:assert/strict';
 import { browserTest } from './harness.mjs';
@@ -114,51 +114,28 @@ await browserTest(
     assert.equal(gaps.length, 1, 'Two new grabs (02 is stored)');
     assert.ok(gaps[0] >= 1400, 'A gap between two grabs while playing: ' + gaps[0]);
 
-    // 播放位置的画面：视频暂停时把当前画面存为它的小图，缩略图栏、详情框随之换上。
+    // 视频的图不随播放位置变（已取消播放位置的画面 :vp:）：暂停、切到别的曲目都不写，缩略图栏照旧是视频的图。
     await js(`Q().play({book:book('Clips'),page:pg('Clips','02 v.webm')})`);
     await wait(() => js('track()==="02 v.webm"&&el("02 v.webm")?.currentTime>1.6'), 'the video plays');
     await js('Q().toggle()');
-    await wait(() => js(`(async()=>!!(await rec('${clips}:vp:02 v.webm')))()`), 'position frame saved');
-    const vp = await js(
-      `(async()=>{const r=await rec('${clips}:vp:02 v.webm');return {t:r.t,stamp:r.stamp,at:r.at,w:r.w,now:el('02 v.webm').currentTime};})()`,
+    await js(`Q().play({book:book('Clips'),page:pg('Clips','03 w.webm')})`);
+    await wait(() => js('track()==="03 w.webm"&&el("03 w.webm")?.currentTime>1.2&&Q().playing()'), '03 plays');
+    await js('Q().toggle()');
+    await delay(1500);
+    assert.deepEqual(
+      await js(`store().then(({storage})=>storage().thumbs.getAllKeys()).then(k=>k.filter(x=>x.includes(':vp:')))`),
+      [],
+      'No play-position frames',
     );
-    assert.ok(Math.abs(vp.t - vp.now) < 0.3 && vp.t > 1.5, 'At the paused position: ' + JSON.stringify(vp));
-    assert.match(vp.stamp, /^\d+:\d+$/);
-    assert.equal(vp.w, 320);
-    await wait(
-      async () => (await js(`stripFrame('02 v.webm')?.src`)) === (await js(`thumbUrl('${clips}:vp:02 v.webm')`)),
-      'the strip shows the position frame',
+    assert.equal(
+      await js(`stripFrame('02 v.webm')?.src`),
+      await js(`thumbUrl('${clips}:vt:02 v.webm')`),
+      'The strip keeps the video thumbnail',
     );
     assert.equal(
       await js(`mvCtx.frames.cached(book('Clips'),pg('Clips','02 v.webm')).then(t=>t.url)`),
-      await js(`thumbUrl('${clips}:vp:02 v.webm')`),
-      'The position frame comes first',
+      await js(`thumbUrl('${clips}:vt:02 v.webm')`),
     );
-    await js('over("02 v.webm")');
-    await wait(
-      async () => (await js(`cardImg()?.src`)) === (await js(`thumbUrl('${clips}:vp:02 v.webm')`)),
-      'the file card shows the position frame',
-    );
-    await js(
-      `D().querySelector('.deck-list').dispatchEvent(new (W().PointerEvent)('pointerleave',{pointerType:'mouse'}))`,
-    );
-    // 30 秒内再暂停不再写入。
-    await js('Q().toggle()');
-    await wait(() => js('Q().playing()&&el("02 v.webm").currentTime<2.6'), 'plays again');
-    await delay(300);
-    await js('Q().playing()&&Q().toggle()');
-    await delay(1200);
-    assert.equal(await js(`rec('${clips}:vp:02 v.webm').then(r=>r.at)`), vp.at, 'No second write within 30 s');
-    // 切到别的曲目时（原曲目还在播放）存下原曲目的画面；接近纯黑的画面不存。
-    await js(`Q().play({book:book('Clips'),page:pg('Clips','03 w.webm')})`);
-    await wait(() => js('track()==="03 w.webm"&&el("03 w.webm")?.currentTime>1.2&&Q().playing()'), '03 plays');
-    await js(`Q().play({book:book('Clips'),page:pg('Clips','04 dark.webm')})`);
-    await wait(() => js(`(async()=>!!(await rec('${clips}:vp:03 w.webm')))()`), 'saved on switching tracks');
-    await wait(() => js('track()==="04 dark.webm"&&el("04 dark.webm")?.currentTime>1.2'), 'the black video plays');
-    await js('Q().toggle()');
-    await delay(1500);
-    assert.equal(await js(`rec('${clips}:vp:04 dark.webm').then(r=>!!r)`), false, 'A near-black frame is not kept');
-    assert.ok(await js(`stripFrame('04 dark.webm')?.naturalWidth>0`), 'The black video keeps its frame');
 
     // 后台：没有媒体在播放时补上看不见的书的封面（视频片长约 10% 处），持久化。
     assert.equal(await js('Q().playing()'), false);
@@ -167,17 +144,48 @@ await browserTest(
     assert.deepEqual([fp.pic, fp.src], ['01 c.webm', 'auto'], 'Cover from the video');
     const cover = await js(`rec('${vids}:cover').then(r=>r.blob.size)`);
     assert.ok(cover > 0);
-    // 封面不随播放位置变。
+    // 封面、视频的图都不随播放位置变；新增更早的书签也不换（定下来就不再变）。
+    const vt0 = await js(
+      `rec('${vids}:vt:01 c.webm').then(async r=>({src:r.src,size:r.blob.size,stamp:r.stamp??null}))`,
+    );
+    assert.deepEqual([vt0.src, vt0.stamp], ['auto', null], 'Fixed records carry no file stamp');
+    await js(`openBook('Vids')`);
+    await wait(() => js(`bookTitle.textContent==='Vids'`), 'Vids');
     await js(`Q().play({book:book('Vids'),page:pg('Vids','01 c.webm')})`);
     await wait(() => js('track()==="01 c.webm"&&el("01 c.webm")?.currentTime>1.4'), 'Vids plays');
     await js('Q().toggle()');
-    await wait(() => js(`(async()=>!!(await rec('${vids}:vp:01 c.webm')))()`), 'position frame of Vids');
+    await js(
+      `(b=>{b.bookmarks.push({id:'early',page:'01 c.webm',t:0.2,created:Date.now()});mvCtx.emit('marks',b);})(book('Vids'))`,
+    );
     await delay(1500);
     assert.deepEqual(
-      [await js(`book('Vids').fp.src`), await js(`rec('${vids}:cover').then(r=>r.blob.size)`)],
-      ['auto', cover],
-      'The cover does not follow the play position',
+      [
+        await js(`book('Vids').fp.src`),
+        await js(`rec('${vids}:cover').then(r=>r.blob.size)`),
+        await js(`rec('${vids}:vt:01 c.webm').then(r=>r.src)`),
+      ],
+      ['auto', cover, 'auto'],
+      'Neither the play position nor an earlier bookmark changes them',
     );
+    // 「设置为视频的图」：以播放器的当前画面写入这个视频的图；默认封面取自它的书封面跟着换；完成后提示。
+    await js('notice.textContent=""');
+    await js(`mvCtx.actions.setVideoArt(mvCtx.player.list().find(p=>p.page.name==='01 c.webm'))`);
+    await wait(() => js(`rec('${vids}:vt:01 c.webm').then(r=>/^set@\\d+$/.test(r.src))`), 'video thumbnail set');
+    const vt1 = await js(`rec('${vids}:vt:01 c.webm').then(r=>({src:r.src,w:r.w,stamp:r.stamp??null}))`);
+    assert.deepEqual([vt1.w, vt1.stamp], [320, null]);
+    await wait(() => js(`book('Vids').fp.src===${JSON.stringify(vt1.src)}`), 'the default cover follows');
+    assert.notEqual(await js(`rec('${vids}:cover').then(r=>r.blob.size)`), cover, 'A new cover picture');
+    await wait(() => js(`notice.textContent==='Video thumbnail set'`), 'notice');
+    // 音频不能设置视频的图。
+    assert.equal(await js(`mvCtx.canSetVideoArt(mvCtx.player.list().find(p=>p.page.name==='01 c.webm'))`), true);
+    await js(`Q().play({book:book('Vids'),page:pg('Vids','02 d.wav')})`);
+    await wait(() => js('track()==="02 d.wav"'), 'the audio is the track');
+    assert.equal(
+      await js(`mvCtx.canSetVideoArt(mvCtx.player.list().find(p=>p.page.name==='02 d.wav'))`),
+      false,
+      'Audio has no video thumbnail',
+    );
+    await js('Q().playing()&&Q().toggle()');
 
     await js('view.destroy();box.remove()');
 
@@ -201,6 +209,21 @@ await browserTest(
       'the expired book keeps its cover',
     );
     await shot('thumbkeep-expired');
-    return 'frames: pointed (now, while playing; cancelled requests dropped), visible (while playing, spaced), background covers only when quiet; position frames on pause / switch (not dark, not twice in 30 s) shown in the strip and file card, covers unchanged and kept when expired';
+    assert.deepEqual(
+      [!!(await js(`rec('${vids}:cover')`)), await js(`rec('${vids}:vt:01 c.webm').then(r=>r?.src??null)`)],
+      [true, vt1.src],
+      'An expired book keeps its cover and video thumbnail',
+    );
+
+    // 旧版本留下的播放位置的画面（:vp:）：启动后空闲时删掉，视频的图不动。
+    await js(
+      `rec('${clips}:vt:02 v.webm').then(r=>store().then(({storage})=>storage().thumbs.put('${clips}:vp:02 v.webm',{blob:r.blob,w:r.w,h:r.h,stamp:'1:1',t:1,at:1})))`,
+    );
+    await cdp('Page.reload');
+    await wait(() => js('!!window.mvCtx&&!window.rec'), 'reloaded');
+    await js(`window.rec=k=>import('./src/core/store.ts').then(({storage})=>storage().thumbs.get(k));`);
+    await wait(() => js(`rec('${clips}:vp:02 v.webm').then(r=>!r)`), 'old play-position frames are removed', 20000);
+    assert.ok(await js(`rec('${clips}:vt:02 v.webm').then(r=>!!r?.blob)`), 'The video thumbnail stays');
+    return 'frames: pointed (now, while playing; cancelled requests dropped), visible (while playing, spaced), background covers only when quiet; video thumbnails fixed (no play-position frames, not changed by an earlier bookmark), set as video thumbnail (the default cover follows), covers and video thumbnails kept when expired, old :vp: records removed after start';
   },
 );

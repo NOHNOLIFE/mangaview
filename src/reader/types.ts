@@ -232,8 +232,11 @@ export interface ActionTable {
   preview: () => void;
   [name: string]: ActionFn;
 }
-/** 设为封面由 shelf/cover.ts 装上（参数是当前媒体播放器，可省略）。 */
-export type Actions = ActionTable & { setCover?: (player?: unknown) => unknown };
+/** 设为封面、设置为视频的图由 shelf/cover.ts 装上（参数是当前媒体播放器，可省略）。 */
+export type Actions = ActionTable & {
+  setCover?: (player?: unknown) => unknown;
+  setVideoArt?: (player?: unknown) => unknown;
+};
 
 /** 总控驱动器（reader/engine.ts、media/driver.ts）。 */
 export interface TransportDriver {
