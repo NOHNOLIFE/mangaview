@@ -86,6 +86,8 @@ export interface LayoutPrefs {
   deckSide: number;
   /** 导出书籍的形式：文件夹 / 只存储的压缩包（core/exportplan.ts ExportForm）。默认 'folder'。shelf/export.ts */
   exportForm: 'folder' | 'cbz';
+  /** 导出后启用新文件包（shelf/repoint.ts）。默认 false。shelf/export.ts */
+  exportRepoint: boolean;
 }
 
 /**

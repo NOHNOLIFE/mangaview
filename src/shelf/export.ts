@@ -1,13 +1,16 @@
 // 导出书籍的对话框（#exportDialog；书卡片「更多」菜单与批量操作菜单的「导出…」经 openExport 打开）。提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md。
 // 四步，都在这一个对话框里：
 // 1. 设置：标题「导出 N 本书」、书名列表；形式二选一「文件夹」「压缩包（.zip，不压缩）」（首次默认压缩包，之后记住上次的选择：布局类偏好 exportForm，值沿用 'cbz'）；
+//    勾选项「导出后启用新文件包」与一句说明（首次不勾，之后记住上次的选择：布局类偏好 exportRepoint）；
 //    按书的情况列出提醒（找不到的书将跳过、加密包导出后没有密码、锁着的先问密码、压缩包超过 4GB、含大的媒体、虚拟书整文件复制、找不到的文件跳过）；
 //    「选择位置并导出」「取消」。
 // 2. 点「选择位置并导出」：同一次点击里调用 ctx.host.files.pickWriteFolder（保住用户手势）；按 rulesFor(ctx.host.system.platform()) 检查全部导出名，
 //    有不合法的就换成改写表（每行「原名 → 改写后」，改动的字符高亮），按钮只有「全部改写并继续」「取消」；整批都合法时不出现。
 // 3. 进度：先经 ctx.packPass 解锁加密包（放弃的书跳过）；整批一个按字节的进度条、当前书名与文件名、「取消」；逐本、逐文件串行（core/exportrun.ts）。
 //    进行中 Esc、关闭按钮等同「取消」（中止当前写入并清掉这本书已写出的部分，已完成的书保留），点背景不关闭。
-// 4. 结果：成功几本；失败的书与原因；没导出的书（找不到、没解锁、已取消）；改写过名字的；跳过的文件；压缩包另提示「包与同名 .hib 要一起移动、改名」。按钮「完成」。
+//    勾了「导出后启用新文件包」时，写完后对能启用的书逐本启用（shelf/repoint.ts repoint；进度里写「正在启用新文件包…」）。
+// 4. 结果：成功几本；失败的书与原因；没导出的书（找不到、没解锁、已取消）；改写过名字的；跳过的文件；启用了新文件包的书与原位置（供用户自行清理）、
+//    没有启用的书与原因（散图图集、有找不到的文件、读不了新文件包）；压缩包另提示「包与同名 .hib 要一起移动、改名」。按钮「完成」。
 // 计划与写出的规则在 core/exportplan.ts、core/exportrun.ts；这里只做界面与装配（读经 ctx.resolver.openRaw / openText，压缩包与存档容器经 pack/zipwrite.ts zipWriter，
 // 随存档带出的记忆图从缩略图库取：storage().thumbs）。
 import type { Ctx } from '../types/ctx.ts';
@@ -29,6 +32,8 @@ import { midName } from '../ui/names.ts';
 import { bookName } from '../ui/virtmark.ts';
 import { zipWriter } from '../pack/zipwrite.ts';
 import { sliceMedia } from '../media/slice.ts';
+import type { RepointReport } from './repoint.ts';
+import { install as installRepoint, repoint } from './repoint.ts';
 
 declare const __MV_VERSION__: string; // 构建时注入的应用版本（vite.config.ts 的 define，类型另见 vite-env.d.ts）
 
@@ -131,6 +136,57 @@ extend({
     '.zip와 같은 이름의 .hib 파일은 함께 옮기고 함께 이름을 바꾸세요.',
   ],
   exportFinish: ['Done', '完成', '完了', '완료'],
+  exportRepoint: [
+    'Use the new package after export',
+    '导出后启用新文件包',
+    'エクスポート後に新しいパッケージを使う',
+    '내보낸 후 새 패키지 사용',
+  ],
+  exportRepointHint: [
+    'The book in your library switches to the exported folder or archive (its .hib goes with it); bookmarks, tags and progress are kept. The original files are left untouched; delete them yourself if you like.',
+    '库里的这本书改为使用导出的文件夹 / 压缩包（存档随它一起），书签、标签、进度都保留；原文件不动，可自行删除。',
+    'ライブラリの本はエクスポートしたフォルダー / アーカイブ（.hib も一緒）を使うようになり、しおり・タグ・進行状況はそのまま残ります。元のファイルは変更しません。不要なら自分で削除できます。',
+    '서고의 책이 내보낸 폴더 / 압축 파일(.hib 포함)을 사용하도록 바뀌며, 책갈피·태그·진행 상황은 그대로 유지됩니다. 원본 파일은 건드리지 않으니 필요 없으면 직접 삭제하세요.',
+  ],
+  exportRepointing: [
+    'Switching to the new packages…',
+    '正在启用新文件包…',
+    '新しいパッケージに切り替えています…',
+    '새 패키지로 전환하는 중…',
+  ],
+  exportRepointed: ['Now using the new package', '已启用新文件包', '新しいパッケージを使用中', '새 패키지 사용 중'],
+  exportWasAt: ['Was: {at}', '原位置：{at}', '元の場所：{at}', '원래 위치: {at}'],
+  exportWasVirtual: ['Now an ordinary book', '已成为普通书', '通常の本になりました', '일반 책이 되었습니다'],
+  exportRepointKept: [
+    'Kept as before',
+    '没有启用新文件包，保持原样',
+    '新しいパッケージを使わず、そのままです',
+    '새 패키지를 사용하지 않고 그대로 둠',
+  ],
+  exportKeptLoose: [
+    'Loose images are shared by the whole app',
+    '散图图集是全局的',
+    '個別の画像はアプリ全体で共有されています',
+    '낱장 이미지는 앱 전체에서 공유됩니다',
+  ],
+  exportKeptPartial: [
+    'Some files were missing',
+    '有找不到的文件',
+    '見つからないファイルがありました',
+    '찾을 수 없는 파일이 있음',
+  ],
+  exportKeptFail: [
+    'The new package could not be read',
+    '读不了新文件包',
+    '新しいパッケージを読み込めませんでした',
+    '새 패키지를 읽을 수 없음',
+  ],
+  exportCleanHint: [
+    'The original files are still where they were; delete them yourself if you no longer need them.',
+    '原文件仍在原位置，不再需要的可自行删除。',
+    '元のファイルは元の場所に残っています。不要なら自分で削除してください。',
+    '원본 파일은 원래 위치에 그대로 있습니다. 필요 없으면 직접 삭제하세요.',
+  ],
   exportWhyMissing: ['Cannot be found', '找不到', '見つかりません', '찾을 수 없음'],
   exportWhyLocked: ['Not unlocked', '没有解锁', 'ロック解除されていません', '잠금 해제 안 됨'],
   exportWhyCancel: ['Cancelled', '已取消', 'キャンセル', '취소됨'],
@@ -190,6 +246,7 @@ let stage: Stage = 'setup',
   choose: ((ok: boolean) => void) | null = null;
 
 const formNow = (): ExportForm => (ctx?.get('exportForm') === 'folder' ? 'folder' : 'cbz');
+const repointNow = (): boolean => ctx?.get('exportRepoint') === true;
 const titleOf = (b: Book): string => ctx!.title(b);
 const isVirtualBook = (b: Book): boolean => ctx!.virtual.is(b);
 
@@ -313,7 +370,20 @@ function drawSetup(): void {
     drawNotes(notes, f);
   }
   sync();
-  body.replaceChildren(list, form, notes);
+  // 勾选项「导出后启用新文件包」与一句说明。
+  const swap = make('label', 'ex-repoint'),
+    check = make('input'),
+    hint = make('p', 'ex-repoint-hint', t('exportRepointHint'));
+  check.type = 'checkbox';
+  check.id = 'exportRepoint';
+  check.checked = repointNow();
+  hint.id = 'exportRepointHint';
+  check.setAttribute('aria-describedby', hint.id);
+  check.onchange = () => ctx!.put('exportRepoint', check.checked);
+  swap.append(check, make('span', '', t('exportRepoint')));
+  const opt = make('div', 'ex-opt');
+  opt.append(swap, hint);
+  body.replaceChildren(list, form, opt, notes);
   const go = button(t('exportGo'), start, 'primary');
   go.id = 'exportGo';
   foot.replaceChildren(button(t('cancel'), requestClose), go);
@@ -363,6 +433,7 @@ async function start(): Promise<void> {
   }
   if (!dest || stage !== 'setup' || !ui!.dlg.open) return;
   const form = formNow(),
+    swap = repointNow(),
     live = books.filter((b) => !ctx!.expired(b)),
     jobs: Pending[] = live.map((book) => {
       const raw = titleOf(book);
@@ -370,7 +441,7 @@ async function start(): Promise<void> {
     });
   const bad = jobs.filter((j) => !j.fixed.ok);
   if (bad.length && !(await askRename(bad))) return;
-  await run(dest, form, jobs);
+  await run(dest, form, jobs, swap);
 }
 
 // 改写表：每行「原名 → 改写后」，改动的字符用 <mark> 标出；「全部改写并继续」→ true，「取消」/ 关闭 → false。
@@ -412,7 +483,7 @@ function askRename(list: Pending[]): Promise<boolean> {
 }
 
 // ---- 3. 进度 -------------------------------------------------------------------------------------------
-async function run(dest: WriteFolder, form: ExportForm, pending: Pending[]): Promise<void> {
+async function run(dest: WriteFolder, form: ExportForm, pending: Pending[], swap: boolean): Promise<void> {
   const { body, foot } = ui!;
   setStage('run');
   ctl = new AbortController();
@@ -502,9 +573,18 @@ async function run(dest: WriteFolder, form: ExportForm, pending: Pending[]): Pro
     });
   }
   if (frame) cancelAnimationFrame(frame);
+  // 启用新文件包（导出成功的书照常启用，取消时已完成的也算）：不可取消，进行中「取消」按钮不可用。
+  let swapped: RepointReport | null = null;
+  if (swap && result.outcomes.some((o) => o.ok)) {
+    cancel.disabled = true;
+    bookName(book, t('exportRepointing'), false);
+    book.removeAttribute('title');
+    file.replaceChildren();
+    swapped = await repoint(result.outcomes);
+  }
   ctl = null;
   if (!ui!.dlg.open) return;
-  drawDone(form, pending, result, locked, signal.aborted);
+  drawDone(form, pending, result, locked, signal.aborted, swapped);
 }
 
 // ---- 4. 结果 -------------------------------------------------------------------------------------------
@@ -514,6 +594,7 @@ function drawDone(
   result: ExportResult,
   locked: Book[],
   cancelled: boolean,
+  swapped: RepointReport | null,
 ): void {
   const { body, foot } = ui!;
   setStage('done');
@@ -569,7 +650,26 @@ function drawDone(
     'exportSkipped',
     ok.filter((o) => o.skipped).map((o) => [o.book, fmt('exportSkippedN', { n: o.skipped })]),
   );
+  if (swapped) {
+    group(
+      'exportRepointed',
+      swapped.done.map((d) => [
+        d.book,
+        d.virtual ? t('exportWasVirtual') : fmt('exportWasAt', { at: d.was.join(t('packImportSep')) }),
+      ]),
+    );
+    group(
+      'exportRepointKept',
+      swapped.kept.map((k) => [k.book, t(KEPT[k.why])]),
+    );
+  }
   const nodes: HTMLElement[] = [sum, report];
+  if (swapped?.done.some((d) => !d.virtual)) {
+    const hint = make('p', 'ex-hint');
+    hint.id = 'exportCleanHint';
+    hint.append(icon('info'), make('span', '', t('exportCleanHint')));
+    nodes.push(hint);
+  }
   if (form === 'cbz' && ok.length) {
     const hint = make('p', 'ex-hint');
     hint.id = 'exportPackHint';
@@ -582,6 +682,12 @@ function drawDone(
   foot.replaceChildren(fin);
   fin.focus();
 }
+// 没有启用新文件包的原因 → 文案 key。
+const KEPT: Record<RepointReport['kept'][number]['why'], string> = {
+  loose: 'exportKeptLoose',
+  partial: 'exportKeptPartial',
+  failed: 'exportKeptFail',
+};
 // 写出的名字（压缩包带 .zip）。
 const nameOut = (o: ExportOutcome, form: ExportForm): string => (o.name ?? '') + (form === 'cbz' ? PACK_EXT : '');
 
@@ -605,4 +711,6 @@ export function openExport(list: readonly Book[]): void {
 export function install(c: Ctx): void {
   ctx = c;
   c.prefs.add('exportForm', 'cbz'); // 上次选的导出形式（布局类；首次默认压缩包）
+  c.prefs.add('exportRepoint', false); // 上次是否勾了「导出后启用新文件包」（布局类；首次不勾）
+  installRepoint(c);
 }
