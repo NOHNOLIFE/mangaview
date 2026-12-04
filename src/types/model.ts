@@ -387,18 +387,19 @@ export interface DefaultSort {
 
 // ---- 缩略图 ---------------------------------------------------------------------------------------------
 /**
- * IndexedDB 'thumbs' 里的记录（键约定：`${bookId}:cover` | :custom | :bm:${bookmarkId} | :vt:${pageName}（视频静态画面）| :vp:${pageName}（播放位置画面））。
- * 全部是压缩后的 WebP（宽 ≤ 320px，书签 ≤ 240px）。stamp 为 `${lastModified}:${size}`（源文件变了即作废）。
+ * IndexedDB 'thumbs' 里的记录（键约定：`${bookId}:cover`（默认封面）| :custom（自定义封面）| :bm:${bookmarkId}（书签）| :vt:${pageName}（视频的图））。
+ * 这四类都是记忆图（core/thumbkeys.ts）：用户数据，不随源文件变化作废，随自动备份（按摘要引用）、手动备份与随书存档保存。
+ * 全部是压缩后的 WebP（宽 ≤ 320px，书签 ≤ 240px）。stamp 为 `${lastModified}:${size}`（截取时的源文件）。
  */
 export interface ThumbRecord {
   blob: Blob;
   w: number;
   h: number;
-  /** :vt: / :vp: 记录：源文件的 stamp。 */
+  /** :vt: 记录：截取时源文件的 stamp（只作记录，记忆图不因它不同而作废）。 */
   stamp?: string;
   /** :vt: 记录：画面来源键（frames.src：'bm:<id>@<t>' | 'auto@<a>' | 'auto'）。 */
   src?: string;
-  /** :vp: 记录：画面所在的时间与记下的时间。 */
+  /** 只有已停用的 :vp:（播放位置画面）记录有：画面所在的时间与记下的时间。不进备份；:vp: 记录启动后清掉，之后删去这两个字段。 */
   t?: Seconds;
   at?: EpochMs;
 }
@@ -412,6 +413,19 @@ export interface BackupThumbEntry {
   type: string;
   /** base64 的 Blob 内容。stamp / src / t / at 不进备份（缩略图按记录的 key 补缺）。 */
   data: string;
+}
+/**
+ * 自动备份里按摘要引用的记忆图（图本身在存储位置的 backups/images/<sum>.<扩展名>，core/backup.ts imageName）。
+ * 导入时按摘要读回成缩略图记录；读不到的跳过。手动导出与「另存为文件」不用它，图直接写在 thumbs 里。
+ */
+export interface BackupImageEntry {
+  key: string;
+  /** 图内容的 SHA-256 前 16 字节（32 位小写十六进制，core/backup.ts imageSum）。 */
+  sum: string;
+  w: number;
+  h: number;
+  /** MIME（缺省按 'image/webp'），决定文件的扩展名。 */
+  type: string;
 }
 /**
  * 备份文件的 JSON。format 是容器版本（现为 2；更高的拒绝导入 bakNewer）；2.3.0 另加 schemaVersion（数据结构版本，类型位）：
@@ -429,6 +443,8 @@ export interface BackupFile {
   count?: number;
   storage: Record<string, string>;
   books: Book[];
-  /** 解析时可缺省。 */
+  /** 解析时可缺省。手动导出带全部记忆图；自动备份为空，图按摘要放在 images 里。 */
   thumbs?: BackupThumbEntry[];
+  /** 自动备份：记忆图按摘要引用（解析时可缺省）。 */
+  images?: BackupImageEntry[];
 }

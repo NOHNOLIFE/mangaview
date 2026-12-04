@@ -2,27 +2,30 @@
 // 从自动备份恢复的列表，以及 ctx.autoBackup（导入、清除全部数据之前另存一份；换到已有自动备份的文件夹时问要不要恢复）。
 // - 多个窗口只由一个写：取得锁 'mv-autobackup' 的窗口（关掉后由下一个接手）；别的窗口的改动、切到后台经通道 'mv-autobackup' 转告它。没有锁时每个窗口各自写。
 // - 改动的级别：书目集合、书签、标签、设置、自定义封面等为 'soon'；书目记录的其余写入（阅读 / 播放位置、扫描得到的派生数据）与阅读位置等键为 'late'。
-// - 备份内容同手动导出（core/backup.ts 的 build），只是缩略图只带自定义封面、不带记住的压缩包密码；开头写应用版本，换版本后第一次启动先另存 upgrade-*。
+// - 备份内容同手动导出（core/backup.ts 的 build），只是记忆图不内嵌、按摘要引用（图在 backups/images/，core/autobackup.ts 写），不带记住的压缩包密码；
+//   开头写应用版本，换版本后第一次启动先另存 upgrade-*。写过的记忆图键经 engine.changed 告诉引擎（别的窗口经通道转告），下次备份重算它的摘要。
+// - 恢复与「另存为文件」经 panels/backup.ts 的 imageReader 读回按摘要存的图；另存的文件把图内嵌进去（core/backup.ts inline），单独拿走也完整。
 // 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「自动备份」。
 import { extend } from '../core/lang.ts';
 import { storage } from '../core/store.ts';
-import { build } from '../core/backup.ts';
+import { build, inline } from '../core/backup.ts';
+import { keepKind } from '../core/thumbkeys.ts';
 import { createAutoBackup } from '../core/autobackup.ts';
 import type { AutoEntry, AutoKind, AutoLevel } from '../core/autobackup.ts';
 import { dialogHeader, onClosed } from '../ui/dialog.ts';
 import { sayKey } from '../ui/dom.ts';
 import { toggle } from './settings.ts';
-import { env, importBackup, readBackup, types } from './backup.ts';
+import { env, imageReader, importBackup, readBackup, types } from './backup.ts';
 import type { Ctx } from '../types/ctx.ts';
 declare const __MV_VERSION__: string; // 构建时注入的应用版本（vite.config.ts 的 define，类型另见 vite-env.d.ts）
 
 extend({
   autoBackup: ['Back up automatically', '自动备份', '自動でバックアップ', '자동으로 백업'],
   autoBackupHint: [
-    'Saves a backup to the storage location shortly after changes: books, bookmarks, tags, settings and reading positions. Keeps one per day for the last 14 days, plus the last 5 before each update, import or clearing all data. Thumbnails (except custom covers) and remembered archive passwords are left out.',
-    '有改动后自动保存一份到存储位置：书目、书签、标签、设置和阅读位置。保留最近 14 天每天一份，以及升级、导入、清除全部数据之前的各最近 5 份。不含缩略图（自定义封面除外）和记住的压缩包密码。',
-    '変更のあと、保存場所にバックアップを自動で保存します（本・しおり・タグ・設定・読書位置）。直近 14 日分を 1 日 1 つ、さらに更新・読み込み・全データ消去の前のものを各 5 つまで残します。サムネイル（カスタム表紙を除く）と記憶した圧縮ファイルのパスワードは含みません。',
-    '변경 후 저장 위치에 백업을 자동으로 저장합니다(책, 책갈피, 태그, 설정, 읽기 위치). 최근 14일 동안 하루 하나씩, 그리고 업데이트·가져오기·모든 데이터 지우기 전의 것을 각각 최근 5개까지 남깁니다. 썸네일(사용자 지정 표지 제외)과 기억한 압축 파일 비밀번호는 포함하지 않습니다.',
+    'Saves a backup to the storage location shortly after changes: books, bookmarks, tags, settings, reading positions, and the pictures of bookmarks, covers and videos. Keeps one per day for the last 14 days, plus the last 5 before each update, import or clearing all data. Remembered archive passwords are left out.',
+    '有改动后自动保存一份到存储位置：书目、书签、标签、设置、阅读位置，以及书签、封面和视频的图。保留最近 14 天每天一份，以及升级、导入、清除全部数据之前的各最近 5 份。不含记住的压缩包密码。',
+    '変更のあと、保存場所にバックアップを自動で保存します（本・しおり・タグ・設定・読書位置と、しおり・表紙・動画の画像）。直近 14 日分を 1 日 1 つ、さらに更新・読み込み・全データ消去の前のものを各 5 つまで残します。記憶した圧縮ファイルのパスワードは含みません。',
+    '변경 후 저장 위치에 백업을 자동으로 저장합니다(책, 책갈피, 태그, 설정, 읽기 위치와 책갈피·표지·동영상의 이미지). 최근 14일 동안 하루 하나씩, 그리고 업데이트·가져오기·모든 데이터 지우기 전의 것을 각각 최근 5개까지 남깁니다. 기억한 압축 파일 비밀번호는 포함하지 않습니다.',
   ],
   autoBakLast: ['Latest backup', '最近一次', '最新のバックアップ', '최근 백업'],
   autoBakAt: ['{date} · {books} books', '{date} · {books} 本书', '{date} · {books} 冊', '{date} · 책 {books}권'],
@@ -69,10 +72,10 @@ extend({
     '가끔 백업을 내보내 두세요.',
   ],
   autoBakWhere: [
-    'Backups are in HiBako/backups/auto in the chosen folder.',
-    '备份在所选文件夹的 HiBako/backups/auto 里。',
-    'バックアップは選んだフォルダーの HiBako/backups/auto にあります。',
-    '백업은 선택한 폴더의 HiBako/backups/auto에 있습니다.',
+    'Backups are in HiBako/backups/auto in the chosen folder, their pictures in HiBako/backups/images.',
+    '备份在所选文件夹的 HiBako/backups/auto 里，其中的图在 HiBako/backups/images 里。',
+    'バックアップは選んだフォルダーの HiBako/backups/auto に、その画像は HiBako/backups/images にあります。',
+    '백업은 선택한 폴더의 HiBako/backups/auto에, 그 이미지는 HiBako/backups/images에 있습니다.',
   ],
   autoBakListTitle: ['Restore from a backup', '从自动备份恢复', '自動バックアップから復元', '자동 백업에서 복원'],
   autoBakEmpty: [
@@ -110,7 +113,12 @@ const LOCK = 'mv-autobackup',
 const mb = (n: number) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 // 阅读 / 播放位置、最近打开的书、播放设置、播放器窗口：只记 'late'。
 const lateKey = (key: string) => key.startsWith('pos:') || key === 'last' || key === 'play' || key === 'deckLast';
-type Note = { type: 'touch'; level: AutoLevel } | { type: 'flush' };
+// 记忆图的改动：用户的操作（自定义封面、书签）为 'soon'，自动截取的（默认封面、视频的图）为 'late'。
+const thumbLevel = (key: string): AutoLevel | null => {
+  const k = keepKind(key);
+  return k === 'custom' || k === 'bm' ? 'soon' : k ? 'late' : null;
+};
+type Note = { type: 'touch'; level: AutoLevel; key?: string } | { type: 'flush' };
 
 export function install(ctx: Ctx): void {
   const { make, icon, t } = ctx,
@@ -122,9 +130,12 @@ export function install(ctx: Ctx): void {
   };
   const engine = createAutoBackup({
     folder: () => host.backups(),
-    async build() {
+    images: () => host.images(),
+    thumbs: storage().thumbs,
+    async build(images) {
       const out = await build(env(ctx), {
-        thumbs: (key) => key.endsWith(':custom'),
+        thumbs: () => false,
+        images: images ?? [],
         pass: false,
         version: __MV_VERSION__,
       });
@@ -138,10 +149,12 @@ export function install(ctx: Ctx): void {
   const locks = ctx.host.windows.locks,
     channel = ctx.host.windows.channel(LOCK);
   let leader = !locks;
-  const touch = (level: AutoLevel) => {
+  const touch = (level: AutoLevel, key?: string) => {
     if (!on()) return;
-    if (leader) engine.touch(level);
-    else channel?.post({ type: 'touch', level } satisfies Note);
+    if (leader) {
+      if (key) engine.changed(key);
+      engine.touch(level);
+    } else channel?.post({ type: 'touch', level, key } satisfies Note);
   };
   const flush = () => {
     if (leader) void engine.flush();
@@ -150,8 +163,10 @@ export function install(ctx: Ctx): void {
   channel?.onMessage((m) => {
     const n = m as Note;
     if (!leader || !n || typeof n !== 'object') return;
-    if (n.type === 'touch') engine.touch(n.level === 'soon' ? 'soon' : 'late');
-    else if (n.type === 'flush') void engine.flush();
+    if (n.type === 'touch') {
+      if (typeof n.key === 'string') engine.changed(n.key);
+      engine.touch(n.level === 'soon' ? 'soon' : 'late');
+    } else if (n.type === 'flush') void engine.flush();
   });
   // 启动检查：换了版本先另存 latest；还没有备份而有书时排定一次。
   const start = () =>
@@ -175,7 +190,12 @@ export function install(ctx: Ctx): void {
   // ---- 改动
   storage().onWrite((store, method, key) => {
     if (store === 'books') touch(method === 'put' ? 'late' : 'soon');
-    else if (method === 'clear' || (typeof key === 'string' && key.endsWith(':custom'))) touch('soon');
+    else if (store !== 'thumbs') return;
+    else if (method === 'clear') touch('soon');
+    else if (typeof key === 'string') {
+      const level = thumbLevel(key);
+      if (level) touch(level, key);
+    }
   });
   ctx.on('books', () => touch('soon'));
   ctx.on('marks', () => touch('soon'));
@@ -303,13 +323,15 @@ export function install(ctx: Ctx): void {
       save.title = t('autoBakSave');
       save.setAttribute('aria-label', save.title);
       save.append(icon('download'));
+      // 先弹保存框（把图内嵌进去可能要几秒，晚弹会失去用户手势），再写自带图的单个文件。
       save.onclick = ctx.safe(async () => {
-        const f = await engine.read(e.name);
-        if (f) await ctx.host.files.saveFile(f, 'mangaview-backup-' + e.name, types);
+        const target = await ctx.host.files.beginSave('mangaview-backup-' + e.name, types),
+          f = target && (await engine.read(e.name));
+        if (f) await target.write(await inline(f, imageReader(ctx)));
       });
       const go = button('ab-go', 'autoBakRestore', 'history', async () => {
         const f = await engine.read(e.name),
-          data = f && (await readBackup(f));
+          data = f && (await readBackup(f, imageReader(ctx)));
         if (!data) return;
         d.close();
         await importBackup(ctx, data);
