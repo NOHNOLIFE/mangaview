@@ -1,5 +1,5 @@
 // 导出书籍的 ZIP 写入（src/pack/zipwrite.ts）与增量 CRC-32（src/pack/crypto.ts）：写出的包用 openZip 读回逐字节相等、全部条目为 direct；
-// UTF-8 文件名与修改时间；CRC 与数据描述符；ZIP64（把 ZIP_LIMITS 改小覆盖，不造 4GB 文件）；中止、长短不符、读写出错后 writer 作废、不 close sink；并发调用被拒。
+// UTF-8 文件名与修改时间；两种写法（sink 有 writeAt 时回填本地头的 CRC、没有数据描述符；没有时用数据描述符）；ZIP64（把 ZIP_LIMITS 改小覆盖，不造 4GB 文件）；中止、长短不符、读写出错后 writer 作废、不 close sink；并发调用被拒。
 // 'pack' 数据源的 openRaw 接到 zipWriter 的整条路（压缩包书 → 导出为只存储的包）也在这里。样本由 tests/packfix.mjs 现场生成。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,18 +12,15 @@ import { createPackProvider } from '../../src/pack/provider.ts';
 import { HEAD_BYTES } from '../../src/core/match.ts';
 import { makeZip, lines } from '../packfix.mjs';
 
-// 内存里的 WriteSink：记下写入的字节与 close / abort。
-function memSink() {
-  const parts = [],
-    log = { writes: 0, closed: false, aborted: false };
-  return {
-    log,
-    bytes: () => Buffer.concat(parts),
-    sink: {
+// 内存里的 WriteSink：记下写入的字节与 close / abort；at 为真时带 writeAt（回填写法），否则只能顺序写（数据描述符写法）。
+function memSink({ at = false } = {}) {
+  let buf = Buffer.alloc(0);
+  const log = { writes: 0, patches: [], closed: false, aborted: false },
+    sink = {
       async write(chunk) {
         assert.ok(!log.closed && !log.aborted, 'no write after close / abort');
         log.writes++;
-        parts.push(Buffer.from(chunk));
+        buf = Buffer.concat([buf, Buffer.from(chunk)]);
       },
       async close() {
         log.closed = true;
@@ -31,9 +28,19 @@ function memSink() {
       async abort() {
         log.aborted = true;
       },
-    },
-  };
+    };
+  if (at)
+    sink.writeAt = async (position, data) => {
+      assert.ok(!log.closed && !log.aborted && position + data.length <= buf.length, 'writeAt inside what was written');
+      log.patches.push([position, data.length]);
+      buf.set(data, position);
+    };
+  return { log, sink, bytes: () => buf };
 }
+const MODES = [
+  ['数据描述符', false],
+  ['回填 CRC', true],
+];
 // 按 size 字节一块交出 buf 的流；记下是否被取消。
 function chunked(buf, size = 1000) {
   const state = { cancelled: false, pulls: 0 };
@@ -104,114 +111,133 @@ test('crc32：与 zlib 一致；可分段增量计算', () => {
   }
 });
 
-test('写出只存储的包：openZip 读回逐字节相等、全部 direct；中文名、子目录、空文件、多块流；UTF-8 标志、CRC、修改时间；size 与 head', async () => {
-  const big = lines(300000), // 3MB，分多块交出
-    mtime = new Date(2024, 5, 7, 8, 9, 11, 500).getTime();
-  const items = [
-    ['作品/第1话/001.jpg', randomBytes(5000)],
-    ['作品/第1话/002 空.png', Buffer.alloc(0)],
-    ['作品/视频.mp4', big],
-    ['作品/视频.ja.srt', Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n')],
-  ];
-  const { sink, log, bytes } = memSink(),
-    w = zipWriter(sink);
-  for (const [path, data] of items) await w.add(path, data.length, mtime, chunked(data, 64 * 1024).stream);
-  assert.equal(log.closed, false, 'finish 之前不 close');
-  const { size, head } = await w.finish();
-  assert.ok(log.closed && !log.aborted);
-  const buf = bytes();
-  assert.equal(size, buf.length);
-  assert.deepEqual(Buffer.from(head), buf.subarray(0, HEAD_BYTES), 'head 为写出的前 64KB');
-  assert.equal(head.length, HEAD_BYTES);
-  const back = await readBack(buf);
-  assert.deepEqual(
-    [...back.keys()],
-    items.map(([p]) => p),
-  );
-  for (const [path, data] of items) {
-    const { entry, data: got } = back.get(path);
-    assert.equal(entry.access, 'direct', path);
-    assert.equal(entry.encrypted, false);
-    assert.equal(entry.size, data.length);
-    assert.deepEqual(got, data, path);
-    assert.equal(entry.lastModified, Math.floor(mtime / 1000) * 1000, '扩展时间戳：精确到秒');
-  }
-  const cd = central(buf);
-  for (const [i, c] of cd.entries()) {
-    assert.equal(c.method, 0);
-    assert.equal(c.flags, 0x0808, '数据描述符 + UTF-8');
-    assert.equal(c.crc, zcrc(items[i][1]), c.path);
-    assert.equal(c.need, 20);
-    assert.deepEqual(c.ids, [0x5455]);
-    // 本地头：CRC 与大小为 0，数据之后是带签名的 16 字节数据描述符
-    const at = c.offset,
-      data = items[i][1],
-      start = at + 30 + u16(buf, at + 26) + u16(buf, at + 28),
-      d = start + data.length;
-    assert.deepEqual([u32(buf, at), u32(buf, at + 14), u32(buf, at + 18), u32(buf, at + 22)], [0x04034b50, 0, 0, 0]);
+for (const [mode, at] of MODES)
+  test(`写出只存储的包（${mode}）：openZip 读回逐字节相等、全部 direct；中文名、子目录、空文件、多块流；UTF-8 标志、CRC、修改时间；size 与 head`, async () => {
+    const big = lines(300000), // 3MB，分多块交出
+      mtime = new Date(2024, 5, 7, 8, 9, 11, 500).getTime();
+    const items = [
+      ['作品/第1话/001.jpg', randomBytes(5000)],
+      ['作品/第1话/002 空.png', Buffer.alloc(0)],
+      ['作品/视频.mp4', big],
+      ['作品/视频.ja.srt', Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n')],
+    ];
+    const { sink, log, bytes } = memSink({ at }),
+      w = zipWriter(sink);
+    for (const [path, data] of items) await w.add(path, data.length, mtime, chunked(data, 64 * 1024).stream);
+    assert.equal(log.closed, false, 'finish 之前不 close');
+    const { size, head } = await w.finish();
+    assert.ok(log.closed && !log.aborted);
+    const buf = bytes();
+    assert.equal(size, buf.length);
+    assert.deepEqual(Buffer.from(head), buf.subarray(0, HEAD_BYTES), 'head 为写出的前 64KB');
+    assert.equal(head.length, HEAD_BYTES);
+    const back = await readBack(buf);
     assert.deepEqual(
-      [u32(buf, d), u32(buf, d + 4), u32(buf, d + 8), u32(buf, d + 12)],
-      [0x08074b50, c.crc, data.length, data.length],
+      [...back.keys()],
+      items.map(([p]) => p),
     );
-  }
-  // 空包也合法
-  const empty = memSink(),
-    e = await zipWriter(empty.sink).finish();
-  assert.equal(e.size, 22);
-  assert.equal((await openZip([new Blob([empty.bytes()])])).index.entries.length, 0);
-});
+    for (const [path, data] of items) {
+      const { entry, data: got } = back.get(path);
+      assert.equal(entry.access, 'direct', path);
+      assert.equal(entry.encrypted, false);
+      assert.equal(entry.size, data.length);
+      assert.deepEqual(got, data, path);
+      assert.equal(entry.lastModified, Math.floor(mtime / 1000) * 1000, '扩展时间戳：精确到秒');
+    }
+    const cd = central(buf);
+    for (const [i, c] of cd.entries()) {
+      assert.equal(c.method, 0);
+      assert.equal(c.flags, at ? 0x0800 : 0x0808, at ? 'UTF-8，不置标志位 3' : '数据描述符 + UTF-8');
+      assert.equal(c.crc, zcrc(items[i][1]), c.path);
+      assert.equal(c.need, 20);
+      assert.deepEqual(c.ids, [0x5455]);
+      const at0 = c.offset,
+        data = items[i][1],
+        start = at0 + 30 + u16(buf, at0 + 26) + u16(buf, at0 + 28),
+        d = start + data.length,
+        local = [u32(buf, at0), u16(buf, at0 + 6), u32(buf, at0 + 14), u32(buf, at0 + 18), u32(buf, at0 + 22)];
+      if (at) {
+        // 本地头：已知的大小与回填的 CRC；数据之后紧接下一个本地头（或中央目录），没有数据描述符
+        assert.deepEqual(local, [0x04034b50, 0x0800, c.crc, data.length, data.length], c.path);
+        assert.ok([0x04034b50, 0x02014b50].includes(u32(buf, d)), '没有数据描述符');
+      } else {
+        // 本地头：CRC 与大小为 0，数据之后是带签名的 16 字节数据描述符
+        assert.deepEqual(local, [0x04034b50, 0x0808, 0, 0, 0]);
+        assert.deepEqual(
+          [u32(buf, d), u32(buf, d + 4), u32(buf, d + 8), u32(buf, d + 12)],
+          [0x08074b50, c.crc, data.length, data.length],
+        );
+      }
+    }
+    if (at) assert.equal(log.patches.length, items.length, '每个条目回填一次 CRC');
+    // 空包也合法
+    const empty = memSink(),
+      e = await zipWriter(empty.sink).finish();
+    assert.equal(e.size, 22);
+    assert.equal((await openZip([new Blob([empty.bytes()])])).index.entries.length, 0);
+  });
 
-test('ZIP64：条目大小、偏移、条目数超过界限时写 ZIP64 字段与结束记录，openZip 照样读回', async (t) => {
-  const saved = { ...ZIP_LIMITS };
-  t.after(() => Object.assign(ZIP_LIMITS, saved));
-  assert.deepEqual(saved, { zip64: 0xffffffff, entries: 0xffff });
-  Object.assign(ZIP_LIMITS, { zip64: 1000, entries: 3 });
-  const items = [
-    ['a.jpg', randomBytes(200)], // 小、偏移 0
-    ['b.mp4', randomBytes(3000)], // 大小超界
-    ['c.jpg', randomBytes(10)], // 偏移超界
-    ['d.jpg', randomBytes(20)],
-  ];
-  const { sink, bytes } = memSink(),
-    w = zipWriter(sink);
-  for (const [path, data] of items) await w.add(path, data.length, Date.now(), chunked(data, 700).stream);
-  const { size } = await w.finish(),
-    buf = bytes();
-  assert.equal(size, buf.length);
-  const back = await readBack(buf);
-  for (const [path, data] of items) {
-    assert.equal(back.get(path).entry.access, 'direct');
-    assert.deepEqual(back.get(path).data, data, path);
-  }
-  const cd = central(buf);
-  assert.deepEqual(
-    cd.map((c) => [c.path, c.need, c.ids, c.offset === 0xffffffff]),
-    [
-      ['a.jpg', 20, [0x5455], false],
-      ['b.mp4', 45, [0x0001, 0x5455], false],
-      ['c.jpg', 45, [0x0001, 0x5455], true],
-      ['d.jpg', 45, [0x0001, 0x5455], true],
-    ],
-  );
-  // 大条目的本地头：版本 45、大小字段全 1、带 0x0001；数据描述符的大小为 8 字节
-  const b = buf.indexOf(Buffer.from('b.mp4')) - 30;
-  assert.deepEqual(
-    [u32(buf, b), u16(buf, b + 4), u32(buf, b + 18), u32(buf, b + 22)],
-    [0x04034b50, 45, 0xffffffff, 0xffffffff],
-  );
-  const bStart = b + 30 + u16(buf, b + 26) + u16(buf, b + 28),
-    bd = bStart + 3000;
-  assert.equal(u16(buf, b + 30 + 5), 0x0001);
-  assert.deepEqual(
-    [u32(buf, bd), Number(buf.readBigUInt64LE(bd + 8)), Number(buf.readBigUInt64LE(bd + 16))],
-    [0x08074b50, 3000, 3000],
-  );
-  // 结束记录：EOCD64 + 定位记录 + EOCD（条目数、中央目录偏移为全 1）
-  const e = buf.length - 22;
-  assert.equal(u32(buf, e - 20), 0x07064b50);
-  assert.equal(u32(buf, e - 20 - 56), 0x06064b50);
-  assert.deepEqual([u16(buf, e + 10), u32(buf, e + 16)], [0xffff, 0xffffffff]);
-});
+for (const [mode, at] of MODES)
+  test(`ZIP64（${mode}）：条目大小、偏移、条目数超过界限时写 ZIP64 字段与结束记录，openZip 照样读回`, async (t) => {
+    const saved = { ...ZIP_LIMITS };
+    t.after(() => Object.assign(ZIP_LIMITS, saved));
+    assert.deepEqual(saved, { zip64: 0xffffffff, entries: 0xffff });
+    Object.assign(ZIP_LIMITS, { zip64: 1000, entries: 3 });
+    const items = [
+      ['a.jpg', randomBytes(200)], // 小、偏移 0
+      ['b.mp4', randomBytes(3000)], // 大小超界
+      ['c.jpg', randomBytes(10)], // 偏移超界
+      ['d.jpg', randomBytes(20)],
+    ];
+    const { sink, bytes } = memSink({ at }),
+      w = zipWriter(sink);
+    for (const [path, data] of items) await w.add(path, data.length, Date.now(), chunked(data, 700).stream);
+    const { size } = await w.finish(),
+      buf = bytes();
+    assert.equal(size, buf.length);
+    const back = await readBack(buf);
+    for (const [path, data] of items) {
+      assert.equal(back.get(path).entry.access, 'direct');
+      assert.deepEqual(back.get(path).data, data, path);
+    }
+    const cd = central(buf);
+    assert.deepEqual(
+      cd.map((c) => [c.path, c.need, c.ids, c.offset === 0xffffffff]),
+      [
+        ['a.jpg', 20, [0x5455], false],
+        ['b.mp4', 45, [0x0001, 0x5455], false],
+        ['c.jpg', 45, [0x0001, 0x5455], true],
+        ['d.jpg', 45, [0x0001, 0x5455], true],
+      ],
+    );
+    // 大条目的本地头：版本 45、大小字段全 1、带 0x0001；描述符写法里数据描述符的大小为 8 字节
+    const b = buf.indexOf(Buffer.from('b.mp4')) - 30;
+    assert.deepEqual(
+      [u32(buf, b), u16(buf, b + 4), u32(buf, b + 18), u32(buf, b + 22)],
+      [0x04034b50, 45, 0xffffffff, 0xffffffff],
+    );
+    const bStart = b + 30 + u16(buf, b + 26) + u16(buf, b + 28),
+      bd = bStart + 3000;
+    assert.equal(u16(buf, b + 30 + 5), 0x0001);
+    const x = b + 30 + 5 + 4; // 0x0001 里的两个 8 字节大小
+    if (at) {
+      // 回填写法：0x0001 里是真实大小，本地头 CRC 已回填，没有数据描述符
+      assert.deepEqual([Number(buf.readBigUInt64LE(x)), Number(buf.readBigUInt64LE(x + 8))], [3000, 3000]);
+      assert.equal(u32(buf, b + 14), cd[1].crc);
+      assert.equal(u32(buf, bd), 0x04034b50, '紧接下一个本地头');
+    } else {
+      assert.deepEqual([Number(buf.readBigUInt64LE(x)), Number(buf.readBigUInt64LE(x + 8))], [0, 0]);
+      assert.deepEqual(
+        [u32(buf, bd), Number(buf.readBigUInt64LE(bd + 8)), Number(buf.readBigUInt64LE(bd + 16))],
+        [0x08074b50, 3000, 3000],
+      );
+    }
+    // 结束记录：EOCD64 + 定位记录 + EOCD（条目数、中央目录偏移为全 1）
+    const e = buf.length - 22;
+    assert.equal(u32(buf, e - 20), 0x07064b50);
+    assert.equal(u32(buf, e - 20 - 56), 0x06064b50);
+    assert.deepEqual([u16(buf, e + 10), u32(buf, e + 16)], [0xffff, 0xffffffff]);
+  });
 
 test('中止与失败：抛 AbortError / NotReadableError，取消源流，之后的 add / finish 抛 InvalidStateError，不 close sink；并发的 add 被拒', async () => {
   // 读到一半中止
@@ -259,9 +285,13 @@ test('中止与失败：抛 AbortError / NotReadableError，取消源流，之�
     [10, Buffer.from('short')],
     [3, Buffer.from('longer')],
   ]) {
-    const w = zipWriter(memSink().sink);
-    await assert.rejects(w.add('a.jpg', size, 0, chunked(data, 2).stream), { name: 'NotReadableError' });
-    await assert.rejects(w.finish(), { name: 'InvalidStateError' });
+    for (const at of [false, true]) {
+      const m = memSink({ at }),
+        w = zipWriter(m.sink);
+      await assert.rejects(w.add('a.jpg', size, 0, chunked(data, 2).stream), { name: 'NotReadableError' });
+      assert.deepEqual(m.log.patches, [], '不回填');
+      await assert.rejects(w.finish(), { name: 'InvalidStateError' });
+    }
   }
   // 源流出错：原样抛出
   {

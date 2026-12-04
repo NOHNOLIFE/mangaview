@@ -1,7 +1,11 @@
 // ZIP 写入（导出书籍为压缩包用）：只存储（method 0，不压缩）、UTF-8 文件名（标志位 11）、按需 ZIP64；边读边算 CRC32 边写，不把整个文件读进内存。
-// 写到 FileHost.pickWriteFolder 得到的 WriteSink（types/platform.ts）：只顺序写、不回头改，所以每个条目用数据描述符（标志位 3：本地头的 CRC 与大小为 0，
-// 数据之后再写 CRC 与大小），中央目录里是完整的值。另带扩展时间戳（0x5455，UTC 秒），读回（zip.ts）时修改时间精确到秒。
-// ZIP64（ZIP_LIMITS 可在测试里改小）：条目大小达到上限时本地头带 0x0001 扩展字段、数据描述符用 8 字节大小；中央目录里只把放不下的字段（大小 / 偏移）移进 0x0001；
+// 写到 FileHost.pickWriteFolder 得到的 WriteSink（types/platform.ts）。两种写法：
+// - sink 有 writeAt（Web 的可写流都有）：本地头直接写已知的大小（size 参数），CRC 先写 0，数据写完后用 writeAt 回填本地头的 CRC；
+//   不置标志位 3、不写数据描述符，按本地头顺序读的工具（如 Java 的 ZipInputStream）也能读。
+// - 没有 writeAt：只能顺序写，每个条目用数据描述符（标志位 3：本地头的 CRC 与大小为 0，数据之后再写 CRC 与大小）。
+// 两种写法中央目录里都是完整的值。另带扩展时间戳（0x5455，UTC 秒），读回（zip.ts）时修改时间精确到秒。
+// ZIP64（ZIP_LIMITS 可在测试里改小）：条目大小达到上限时本地头的大小字段为全 1、带 0x0001 扩展字段（回填写法里是真实大小，描述符写法里为 0，
+// 描述符的大小用 8 字节）；中央目录里只把放不下的字段（大小 / 偏移）移进 0x0001；
 // 条目数、中央目录的大小或偏移放不下时写 ZIP64 结束记录与定位记录。
 // 失败与中止：add 读出错、写出错、数据长短与 size 不符（NotReadableError）或 signal 中止（AbortError）后这个 writer 作废（之后的 add / finish 抛 InvalidStateError），
 // 不再写任何东西；由调用方 abort 这个 sink（不留半截文件）。finish 成功即已 close sink。
@@ -30,7 +34,8 @@ const SIG_LOCAL = 0x04034b50,
   SIG_EOCD = 0x06054b50,
   SIG_EOCD64 = 0x06064b50,
   SIG_LOC64 = 0x07064b50;
-const FLAGS = 0x0808, // 标志位 3（数据描述符）+ 11（UTF-8 文件名）
+const UTF8 = 0x0800, // 标志位 11：UTF-8 文件名
+  DESC = 0x0008, // 标志位 3：数据描述符
   V20 = 20,
   V45 = 45; // ZIP64 需要的版本
 
@@ -82,6 +87,7 @@ const invalid = (what: string): DOMException => new DOMException(what, 'InvalidS
 
 interface Written {
   name: Uint8Array;
+  flags: number;
   stamp: Uint8Array;
   time: number;
   date: number;
@@ -101,6 +107,11 @@ export function zipWriter(sink: WriteSink): ZipWriter {
     if (pos < HEAD_BYTES) head.set(b.subarray(0, HEAD_BYTES - pos), pos);
     await sink.write(b);
     pos += b.length;
+  }
+  // 回填已写过的位置（只在 sink 有 writeAt 时调用），head 里的副本一并改。
+  async function patch(at: number, b: Uint8Array, writeAt: NonNullable<WriteSink['writeAt']>): Promise<void> {
+    if (at < HEAD_BYTES) head.set(b.subarray(0, HEAD_BYTES - at), at);
+    await writeAt.call(sink, at, b);
   }
   // 一段写操作：同一时刻只有一个；出错即作废。
   async function step<T>(run: () => Promise<T>, next: 'idle' | 'finished'): Promise<T> {
@@ -142,21 +153,24 @@ export function zipWriter(sink: WriteSink): ZipWriter {
     const name = utf8.encode(path);
     if (!name.length || name.length > 0xffff) throw new TypeError('bad zip entry path');
     if (!(Number.isSafeInteger(size) && size >= 0)) throw new TypeError('bad zip entry size');
-    const big = size >= ZIP_LIMITS.zip64,
+    const writeAt = sink.writeAt, // 有它就回填本地头的 CRC，否则用数据描述符
+      known = writeAt ? size : 0, // 本地头里的大小
+      flags = writeAt ? UTF8 : UTF8 | DESC,
+      big = size >= ZIP_LIMITS.zip64,
       { time, date } = dos(mtime),
       stamp = stampExtra(mtime),
       offset = pos,
-      z64 = big ? new Bytes().u16(0x0001).u16(16).u64(0).u64(0).done() : new Uint8Array(0);
+      z64 = big ? new Bytes().u16(0x0001).u16(16).u64(known).u64(known).done() : new Uint8Array(0);
     const local = new Bytes()
       .u32(SIG_LOCAL)
       .u16(big ? V45 : V20)
-      .u16(FLAGS)
+      .u16(flags)
       .u16(0) // 只存储
       .u16(time)
       .u16(date)
-      .u32(0) // CRC 与大小在数据描述符里
-      .u32(big ? 0xffffffff : 0)
-      .u32(big ? 0xffffffff : 0)
+      .u32(0) // CRC：回填，或在数据描述符里
+      .u32(big ? 0xffffffff : known)
+      .u32(big ? 0xffffffff : known)
       .u16(name.length)
       .u16(z64.length + stamp.length)
       .raw(name)
@@ -183,11 +197,14 @@ export function zipWriter(sink: WriteSink): ZipWriter {
       throw e;
     }
     if (n !== size) throw notReadable('zip entry data is shorter than its size');
-    const desc = new Bytes().u32(SIG_DESC).u32(crc);
-    if (big) desc.u64(size).u64(size);
-    else desc.u32(size).u32(size);
-    await put(desc.done());
-    done.push({ name, stamp, time, date, crc, size, offset });
+    if (writeAt) await patch(offset + 14, new Bytes().u32(crc).done(), writeAt);
+    else {
+      const desc = new Bytes().u32(SIG_DESC).u32(crc);
+      if (big) desc.u64(size).u64(size);
+      else desc.u32(size).u32(size);
+      await put(desc.done());
+    }
+    done.push({ name, flags, stamp, time, date, crc, size, offset });
   }
 
   async function finishNow(): Promise<{ size: number; head: Uint8Array }> {
@@ -205,7 +222,7 @@ export function zipWriter(sink: WriteSink): ZipWriter {
       cd.u32(SIG_CENTRAL)
         .u16(V45) // 生成者版本（高字节 0：MS-DOS 属性）
         .u16(v)
-        .u16(FLAGS)
+        .u16(w.flags)
         .u16(0)
         .u16(w.time)
         .u16(w.date)

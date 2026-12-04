@@ -71,6 +71,11 @@ export interface WriteFolder {
 /** 一个正在写的文件：顺序写入，close() 提交，abort() 放弃（不留文件）。close / abort 之后再调用任何方法都无效。 */
 export interface WriteSink {
   write(chunk: Uint8Array): Promise<void>;
+  /**
+   * （可选）改写已写过的一段：position 为文件内的字节位置，data 不越过已写的末尾；之后的 write 仍接在末尾。
+   * pack/zipwrite.ts 用它回填本地头的 CRC（没有时退回数据描述符写法）。Web：可写流的 write({ type: 'write', position, data }) 后 seek 回末尾。
+   */
+  writeAt?(position: number, data: Uint8Array): Promise<void>;
   close(): Promise<void>;
   abort(): Promise<void>;
 }
