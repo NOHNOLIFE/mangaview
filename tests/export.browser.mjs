@@ -57,15 +57,17 @@ await browserTest({ name: 'export', media: true, lang: 'en-US' }, async ({ js, w
   assert.deepEqual(await js(`[...exportBooks.children].map(x=>x.textContent)`), ['Alpha']);
   const radios = () =>
     js(`[...exportDialog.querySelectorAll('[role=radio]')].map(b=>b.textContent+':'+b.getAttribute('aria-checked'))`);
-  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.cbz, uncompressed):false'], 'Folder by default');
+  assert.deepEqual(await radios(), ['Folder:false', 'Archive (.cbz, uncompressed):true'], 'Archive by default');
   assert.equal(await js('exportNotes.hidden'), true, 'No notes for a plain folder book');
   const setupBox = await box();
-  await js(`exportDialog.querySelector('[data-form="cbz"]').click()`);
-  assert.deepEqual(await radios(), ['Folder:false', 'Archive (.cbz, uncompressed):true']);
-  assert.equal(await js(`localStorage.getItem('mv2:exportForm')`), '"cbz"', 'The choice is remembered');
-  await js(`exportDialog.querySelector('[data-form="cbz"]').focus()`);
+  await js(`exportDialog.querySelector('[data-form="folder"]').click()`);
+  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.cbz, uncompressed):false']);
+  assert.equal(await js(`localStorage.getItem('mv2:exportForm')`), '"folder"', 'The choice is remembered');
+  await js(`exportDialog.querySelector('[data-form="folder"]').focus()`);
   await key('ArrowRight');
-  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.cbz, uncompressed):false'], 'Arrow keys switch the form');
+  assert.deepEqual(await radios(), ['Folder:false', 'Archive (.cbz, uncompressed):true'], 'Arrow keys switch the form');
+  await key('ArrowLeft');
+  assert.deepEqual(await radios(), ['Folder:true', 'Archive (.cbz, uncompressed):false']);
   assert.equal(await js('document.activeElement.dataset.form'), 'folder');
   await shot('export-setup');
   await js('exportGo.click()');

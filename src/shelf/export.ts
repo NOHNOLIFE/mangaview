@@ -1,6 +1,6 @@
 // 导出书籍的对话框（#exportDialog；书卡片「更多」菜单与批量操作菜单的「导出…」经 openExport 打开）。提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md。
 // 四步，都在这一个对话框里：
-// 1. 设置：标题「导出 N 本书」、书名列表；形式二选一「文件夹」「压缩包（.cbz，不压缩）」（记住上次的选择：布局类偏好 exportForm）；
+// 1. 设置：标题「导出 N 本书」、书名列表；形式二选一「文件夹」「压缩包（.cbz，不压缩）」（首次默认压缩包，之后记住上次的选择：布局类偏好 exportForm）；
 //    按书的情况列出提醒（找不到的书将跳过、加密包导出后没有密码、锁着的先问密码、压缩包超过 4GB、含大的媒体、虚拟书整文件复制、找不到的文件跳过）；
 //    「选择位置并导出」「取消」。
 // 2. 点「选择位置并导出」：同一次点击里调用 ctx.host.files.pickWriteFolder（保住用户手势）；按 rulesFor(ctx.host.system.platform()) 检查全部导出名，
@@ -186,7 +186,7 @@ let stage: Stage = 'setup',
   busy = false,
   choose: ((ok: boolean) => void) | null = null;
 
-const formNow = (): ExportForm => (ctx?.get('exportForm') === 'cbz' ? 'cbz' : 'folder');
+const formNow = (): ExportForm => (ctx?.get('exportForm') === 'folder' ? 'folder' : 'cbz');
 const titleOf = (b: Book): string => ctx!.title(b);
 const isVirtualBook = (b: Book): boolean => ctx!.virtual.is(b);
 
@@ -599,5 +599,5 @@ export function openExport(list: readonly Book[]): void {
 
 export function install(c: Ctx): void {
   ctx = c;
-  c.prefs.add('exportForm', 'folder'); // 上次选的导出形式（布局类）
+  c.prefs.add('exportForm', 'cbz'); // 上次选的导出形式（布局类；首次默认压缩包）
 }

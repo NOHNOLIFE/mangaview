@@ -31,7 +31,7 @@ const HELPERS = `(()=>{
       window.dispatchEvent(new DragEvent(type,{dataTransfer:dt,clientX:5,clientY:5,bubbles:true,cancelable:true}));};
     ev('dragenter');ev('drop');};
   window.book=t=>[...mvCtx.books.values()].find(b=>b.title===t);
-  window.sliceOf=(t,name)=>mvCtx.dataDir.cache().then(c=>c&&c.get(book(t).sources[0].locator.fingerprint,name,0)).then(f=>f?f.size:null);
+  window.sliceOf=(t,name)=>mvCtx.dataDir.cache().then(c=>c&&c.get(/^[^:]*:\\d+/.exec(book(t).sources[0].locator.fingerprint)[0],name,0)).then(f=>f?f.size:null);
   window.node=n=>document.querySelector('#reader .page[data-name="'+n+'"]');
   window.el=n=>node(n)?.querySelector('video');
   // 把页放到视窗中央（尺寸读到后会重排，轮询里每次都重新放）。
