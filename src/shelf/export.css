@@ -53,6 +53,29 @@
   background: var(--accent-soft);
   color: var(--text);
 }
+/* 勾选项「导出后启用新文件包」与说明（说明与勾选框后的文字对齐）。 */
+.ex-opt {
+  display: grid;
+  gap: 4px;
+}
+.ex-repoint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.ex-repoint input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ex-repoint-hint {
+  margin: 0 0 0 21px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
 .ex-notes {
   display: grid;
   gap: 8px;
