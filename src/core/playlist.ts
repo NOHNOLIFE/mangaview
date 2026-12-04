@@ -262,6 +262,36 @@ export function favoriteRuns(items: readonly FavoriteItemRef[]): PlaylistRun[] {
   }
   return runs;
 }
+// 收藏里的项换算（书被删除、启用新文件包后页名变了；media/queuefav.ts）：to(书 id) 为 null 时这本书的项全部去掉，
+// 为 Map（页名 → 新页名）时按它换算（换成 null 的去掉、表里没有的不变），为 undefined 时不变。换算后同一收藏里重复的项只留第一个，
+// 相邻的同书段合并；原来有项、换算后一项不剩的收藏整个去掉。返回新的收藏列表，没有变化时为 null。
+export function remapFavorites(
+  list: readonly FavoritePlaylist[],
+  to: (book: BookId) => ReadonlyMap<PageName, PageName | null> | null | undefined,
+): FavoritePlaylist[] | null {
+  let changed = false;
+  const out: FavoritePlaylist[] = [];
+  for (const f of list) {
+    const before = favoriteItems(f),
+      mapped: FavoriteItemRef[] = [];
+    for (const x of before) {
+      const m = to(x.book);
+      if (m === undefined) mapped.push(x);
+      else if (m) {
+        const page = m.has(x.page) ? m.get(x.page) : x.page;
+        if (page != null) mapped.push(page === x.page ? x : { book: x.book, page });
+      }
+    }
+    const items = append([], mapped, (x) => x.book + '\n' + x.page).list;
+    if (items.length === before.length && items.every((x, i) => x === before[i])) {
+      out.push(f);
+      continue;
+    }
+    changed = true;
+    if (items.length) out.push({ ...f, runs: favoriteRuns(items) });
+  }
+  return changed ? out : null;
+}
 // 收藏的默认名：base（列表第一项所在的书名），与已有的名称重复时加上序号「base (2)」「base (3)」…
 export function defaultName(base: string, taken: Iterable<string> = []): string {
   const names = new Set(taken);

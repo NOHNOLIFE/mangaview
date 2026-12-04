@@ -22,6 +22,7 @@ import {
   favoriteRuns,
   favoriteCount,
   defaultName,
+  remapFavorites,
   runOf,
   runsOf,
   moveItem,
@@ -279,5 +280,75 @@ test('按时间整理：时间未知的排在最后，正序从旧到新、反�
   assert.deepEqual(
     [...xs].sort(timeOrder((x) => x.t, true, tie)).map((x) => x.n),
     ['b', 'd', 'c', 'a', 'e'],
+  );
+});
+
+test('remapFavorites: a deleted book leaves every favorite, renamed pages follow, emptied favorites go', () => {
+  const list = [
+    {
+      id: 'f1',
+      name: 'mix',
+      runs: [
+        { book: 'A', pages: ['a1', 'a2'] },
+        { book: 'B', pages: ['b1'] },
+        { book: 'A', pages: ['a3'] },
+      ],
+    },
+    { id: 'f2', name: 'only A', runs: [{ book: 'A', pages: ['a1'] }] },
+    { id: 'f3', name: 'only B', runs: [{ book: 'B', pages: ['b1', 'b2'] }], updatedAt: 5 },
+  ];
+  assert.equal(
+    remapFavorites(list, () => undefined),
+    null,
+    'Nothing to do: null',
+  );
+  assert.equal(
+    remapFavorites(list, (b) => (b === 'C' ? null : undefined)),
+    null,
+    'A book not in any favorite: null',
+  );
+  assert.deepEqual(
+    remapFavorites(list, (b) => (b === 'B' ? null : undefined)),
+    [
+      { id: 'f1', name: 'mix', runs: [{ book: 'A', pages: ['a1', 'a2', 'a3'] }] },
+      { id: 'f2', name: 'only A', runs: [{ book: 'A', pages: ['a1'] }] },
+    ],
+    'Deleting B: its items go, the runs of A around them merge, the favorite left empty goes',
+  );
+  const same = remapFavorites(list, (b) => (b === 'A' ? null : undefined));
+  assert.deepEqual(same[0], { id: 'f1', name: 'mix', runs: [{ book: 'B', pages: ['b1'] }] }, 'Deleting A');
+  assert.deepEqual(
+    same.map((f) => f.id),
+    ['f1', 'f3'],
+  );
+  assert.equal(same[1], list[2], 'Untouched favorites are kept as they are');
+  assert.deepEqual(
+    remapFavorites(list, (b) =>
+      b === 'A'
+        ? new Map([
+            ['a1', 'x/a1'],
+            ['a2', null],
+            ['a3', 'x/a1'],
+          ])
+        : undefined,
+    ),
+    [
+      {
+        id: 'f1',
+        name: 'mix',
+        runs: [
+          { book: 'A', pages: ['x/a1'] },
+          { book: 'B', pages: ['b1'] },
+        ],
+      },
+      { id: 'f2', name: 'only A', runs: [{ book: 'A', pages: ['x/a1'] }] },
+      list[2],
+    ],
+    'Renaming: mapped to null goes, duplicates after renaming keep the first',
+  );
+  assert.deepEqual(
+    remapFavorites(list, (b) => (b === 'B' ? new Map([['b9', 'zz']]) : undefined)),
+    null,
+    'Names missing from the map stay',
   );
 });

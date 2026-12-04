@@ -11,6 +11,10 @@
 // 没有字幕可显示（.mv-nosubs，subtitles.ts）的音频选中时显示、横向铺满字幕区，播放中按真实音频（取不到时随机波形）跳动（wave.ts，render 时通知它）。
 // 只有按钮、进度条、可选中的文件名带 data-nodrag，面板的空白处可以拖动滚动正文。
 // 音频卡片：纯色底，右侧一张方形小图（像内嵌的专辑图，art.ts：书的当前封面，没有封面时按文件名配色的占位图；封面换了已显示的卡片跟着变）。
+// 视频未播放时的画面（poster）：视频的图（记忆图 :vt:，键规则 reader/frames.ts frameKey；经 ctx.frames.cached 只取已有的，不读文件、不生成）
+// 叠在画面上（img.mv-poster，按 contain 铺满，压暗同画面），不显示首帧；开始播放、或被定位到起播位置以外（拖进度条等）即收起，
+// 卸载源后再挂上时重新显示（挂源后定位到记住的位置不算）。没有图时照旧显示画面；图后来才有（截好、设置为视频的图、别的窗口写入）时，
+// 还没收起的跟着换上（'thumbs' 事件）。画面在播放器面板里（.mv-out）、播不了（.mv-failed）时不显示（shell.css）。
 import type { Book, MediaKind, Page } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState, PlayerControl, PageNode } from './types.ts';
@@ -107,7 +111,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     p.big = make('span', 'mv-big');
     p.big.setAttribute('aria-hidden', 'true');
     p.big.append(icon('play'));
-    if (kind === 'video') host.replaceChildren(el, p.subs, p.big);
+    if (kind === 'video') host.replaceChildren(el, poster(p), p.subs, p.big);
     else {
       shell(p);
       // 文件名只显示最末一段（不带路径和扩展名），完整路径放悬停提示；可选中复制。
@@ -141,6 +145,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     el.muted = S.muted;
     el.defaultPlaybackRate = el.playbackRate = ctx.transport.playRate;
     S.events(p);
+    posterEvents(p);
     if (node) {
       node._dispose = () => S.letGo(p); // 正文回收这一页：当前曲目停放，其余释放（stage.ts）
       players.set(node, p);
@@ -149,6 +154,68 @@ export function install(ctx: Ctx, S: MediaState): void {
     render(p);
     return p;
   }
+  // ---- 视频未播放时的画面（见文件开头）。fresh：挂上源以来还没有播放、没有被定位过；shown：图已载入。
+  interface Poster {
+    img: HTMLImageElement;
+    fresh: boolean;
+    shown: boolean;
+  }
+  const posters = new WeakMap<MediaPlayer, Poster>();
+  const showPoster = (s: Poster): void => void (s.img.hidden = !(s.fresh && s.shown));
+  function fetchPoster(p: MediaPlayer, s: Poster): void {
+    void ctx.frames
+      .cached(p.book, p.page)
+      .then((th) => {
+        if (!th || !s.fresh || s.img.src === th.url) return;
+        s.img.onload = () => {
+          s.shown = true;
+          showPoster(s);
+        };
+        s.img.src = th.url;
+      })
+      .catch(() => {});
+  }
+  function poster(p: MediaPlayer): HTMLImageElement {
+    const img = make('img', 'mv-poster');
+    img.alt = '';
+    img.draggable = false;
+    img.hidden = true;
+    const s: Poster = { img, fresh: true, shown: false };
+    posters.set(p, s);
+    fetchPoster(p, s);
+    return img;
+  }
+  // 媒体元素的事件：在 S.events(p) 之后登记（loadedmetadata 要排在 player.ts 定位到记住的位置之后）。
+  function posterEvents(p: MediaPlayer): void {
+    const s = posters.get(p),
+      { el } = p;
+    if (!s) return;
+    const done = (): void => {
+      s.fresh = false;
+      showPoster(s);
+    };
+    // 挂源后定位到记住的位置（player.ts 的 loadedmetadata，先于这里登记）引起的那一次 seeking 不算。
+    let resumed = false;
+    el.addEventListener('loadedmetadata', () => (resumed = el.seeking));
+    el.addEventListener('seeking', () => {
+      if (resumed) resumed = false;
+      else done();
+    });
+    el.addEventListener('play', done);
+    // 卸载源（player.ts unload：之后状态为 idle）：下次挂上源时重新显示。
+    el.addEventListener('emptied', () => {
+      if (p.state !== 'idle' || s.fresh) return;
+      s.fresh = true;
+      showPoster(s);
+      if (!s.shown) fetchPoster(p, s);
+    });
+  }
+  ctx.on('thumbs', (keys) => {
+    for (const p of S.all()) {
+      const s = posters.get(p);
+      if (s?.fresh && ctx.frames.touches(p.book, p.page, keys)) fetchPoster(p, s);
+    }
+  });
   // 音频卡片上的一行控件（视频没有）：播放键、进度条、时间（悬停换成快退 / 快进）、登记的按钮、「⋯」。
   function shell(p: MediaPlayer): void {
     const s = make('div', 'mv-shell'),
