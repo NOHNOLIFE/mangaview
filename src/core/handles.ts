@@ -83,11 +83,6 @@ export async function fileNames(dir: DirRef, io?: FsDriver): Promise<string[]> {
   for await (const h of fsOf(io).values(dir)) if (h.kind === 'file') names.push(h.name);
   return names;
 }
-// 文件夹里有没有子文件夹（找到第一个即停）：随书存档只对没有子文件夹的文件夹书开放（shelf/bookhib.ts）。
-export async function hasSubdir(dir: DirRef, io?: FsDriver): Promise<boolean> {
-  for await (const h of fsOf(io).values(dir)) if (h.kind === 'directory') return true;
-  return false;
-}
 // 是否同一个文件夹 / 文件：驱动的 isSameEntry（经 timed 限时，卡住按不同处理）。
 export const sameEntry = async (a: Ref, b: Ref, io?: FsDriver): Promise<boolean> =>
   a === b || (await timed(a, () => fsOf(io).isSameEntry(a, b)).catch(() => false));

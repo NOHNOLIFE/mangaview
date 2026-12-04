@@ -50,7 +50,7 @@ test('hibRoot: single folder, single pack (also with several folders inside), me
       { name: 'b/1.jpg', src: 'b' },
     ],
   });
-  assert.equal(hibRoot(packMerged).parent, parent, 'The parent folder of the pack is taken from any source');
+  assert.equal(hibRoot(packMerged), null, 'A pack whose folders make a merged work has none');
   const root = dir('Duo');
   const merged = base({
     title: 'Duo',
@@ -135,7 +135,7 @@ test('hibPlan: paths relative to the root read back to the same pages (pathMap w
     sources: [packSrc('a', '/a/'), packSrc('', '')],
     pages: [{ name: 'a/1.jpg', src: 'a' }, { name: '2.jpg' }],
   });
-  const pp = hibPlan(pack, hibRoot(pack));
+  const pp = hibPlan(pack, { at: 'pack', files: [], name: 'Work.cbz', pack: 'x:1' }); // 包里多个目录成的合并作品不再提供，页名换算仍按包根算
   assert.equal(pp.pathOf('a/1.jpg'), 'a/1.jpg');
   assert.equal(pp.pathOf('2.jpg'), '2.jpg');
   const one = base({ sources: [{ key: '', title: 'T', dir: dir('T') }], pages: [{ name: '1.jpg' }] });

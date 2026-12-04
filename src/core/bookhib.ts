@@ -46,8 +46,9 @@ export function hibRoot(book: Book): HibRoot | null {
   if (isVirtual(book) || isLoose(book)) return null;
   const list = book.sources;
   if (!list.length) return null;
-  // 合并作品不提供：书根下有子文件夹，存档会让上一层文件夹再添加时连同子文件夹并成一本书（文件夹书开启时另查有没有子文件夹，见 shelf/bookhib.ts）。
-  // 单压缩包书（包里多个目录成的合并作品也是一个包）。
+  // 由多个文件夹组成的书（合并作品，含包里多个目录成的）不提供。
+  if (isMerged(book)) return null;
+  // 单压缩包书。
   const first = list[0];
   if (list.every(isPackSource)) {
     const fp = first.locator!.fingerprint;
