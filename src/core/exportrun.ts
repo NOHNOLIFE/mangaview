@@ -1,0 +1,326 @@
+// 导出书籍的执行（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §2、§3、§7.1、§11）：按 exportplan.ts 的计划逐本、逐文件串行写到目标文件夹。
+// 读经 ResourceReader（openRaw 给页的原始字节，字幕经 openText），写经 types/platform.ts 的 WriteFolder / WriteSink，压缩包经注入的 zip（pack/zipwrite.ts zipWriter）：
+// - 文件夹：在目标下建「名字/」，写各文件，最后写 hibako.hib；
+// - 压缩包：写「名字.cbz」（只存储），再写「名字.cbz.hib」（pack 取写出的包头部与大小的 identityOf）。
+// 重名（目标里已有，或同批已用）经 core/filename.ts uniqueName 加「 (2)」，压缩包与它的 .hib 一起加；建顶层的文件夹 / 包被系统拒绝时，按 windows 规则改写后重试一次。
+// 单本失败（读不到、写入被拒）：清掉这本书已写出的部分，记下原因，继续下一本；取消（signal）：中止当前写入并清掉这本书，余下的书记为取消。只删本次自己建的东西。
+// 进度按字节：总量先按页记录里的大小估计（没有的按 GUESS_SIZE），打开文件得到实际大小后修正。不碰 DOM。
+import type { Book, EpochMs, ReadingAnchor } from '../types/model.ts';
+import type { WriteFolder, WriteSink } from '../types/platform.ts';
+import type { ResourceReader } from '../types/provider.ts';
+import type { BookPlan, ExportEntry, ExportForm } from './exportplan.ts';
+import type { NameRules } from './filename.ts';
+import { CBZ_EXT, GUESS_SIZE, planBook, planSize } from './exportplan.ts';
+import { fixName, uniqueName } from './filename.ts';
+import { buildHib, hibBeside, HIB_NAME, identityOf } from './hib.ts';
+
+/** 压缩包写入（pack/zipwrite.ts ZipWriter 的形状；core 不 import pack/）。 */
+export interface ZipOut {
+  add(path: string, size: number, mtime: number, data: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<void>;
+  finish(): Promise<{ size: number; head: Uint8Array }>;
+}
+export interface ExportJob {
+  book: Book;
+  /** 导出名（已按规则判定、改写过，不含扩展名）。 */
+  name: string;
+}
+export interface ExportProgress {
+  /** 已写的字节与估计的总量。 */
+  done: number;
+  total: number;
+  /** 当前的书（jobs 里的序号）与文件（相对书根的路径；写存档时为存档名）。 */
+  index: number;
+  book: Book;
+  file: string;
+}
+export interface ExportDeps {
+  dest: WriteFolder;
+  form: ExportForm;
+  rules: NameRules;
+  reader: Pick<ResourceReader, 'openRaw' | 'openText'>;
+  /** 压缩包写入器（form 为 'cbz' 时用）。 */
+  zip(sink: WriteSink): ZipOut;
+  /** 应用版本（__MV_VERSION__）。 */
+  version: string;
+  /** 书的阅读位置（mv2:pos:<id>）。 */
+  pos(book: Book): ReadingAnchor | null;
+  now(): EpochMs;
+  /** 每个文件开始前等一下（ctx.disk.turn：让位于正文读图）。 */
+  turn?(): Promise<void>;
+  signal?: AbortSignal;
+  progress?(p: ExportProgress): void;
+  /** 已算好的计划（对话框第一步算过的），缺省现算。 */
+  plan?(book: Book): BookPlan;
+}
+export interface ExportOutcome {
+  book: Book;
+  ok: boolean;
+  /** 实际写出的顶层名字（文件夹名，或不带 .cbz 的包名）。 */
+  name?: string;
+  /** 系统拒绝了原来的名字，按 windows 规则改写后重试成功。 */
+  retried?: true;
+  /** 失败的原因（错误的 name，如 NotFoundError、NotAllowedError、PasswordError）。 */
+  error?: string;
+  /** 取消时还没写完（已清掉）或还没开始。 */
+  cancelled?: true;
+  /** 跳过的页数（找不到的）。 */
+  skipped: number;
+}
+export interface ExportResult {
+  outcomes: ExportOutcome[];
+  cancelled: boolean;
+}
+
+const abortError = (): DOMException => new DOMException('', 'AbortError');
+const nameOf = (e: unknown): string => (e instanceof Error || e instanceof DOMException ? e.name : 'Error') || 'Error';
+const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
+
+/** 逐本导出。不抛错（除了调用方传错参数）：每本的结果在 outcomes 里。 */
+export async function exportBooks(jobs: readonly ExportJob[], deps: ExportDeps): Promise<ExportResult> {
+  const { signal } = deps,
+    plans = jobs.map((j) => deps.plan?.(j.book) ?? planBook(j.book, { rules: deps.rules })),
+    used = new Set<string>(), // 本批已用的顶层名字（不分大小写，含扩展名）
+    outcomes: ExportOutcome[] = [];
+  let total = plans.reduce((n, p) => n + planSize(p), 0),
+    done = 0;
+  const aborted = (): boolean => !!signal?.aborted;
+  for (let index = 0; index < jobs.length; index++) {
+    const { book } = jobs[index],
+      plan = plans[index],
+      skipped = plan.skipped,
+      base = done;
+    let share = planSize(plan); // 这本书的份额：随实际大小修正
+    if (aborted()) {
+      outcomes.push({ book, ok: false, cancelled: true, skipped });
+      continue;
+    }
+    let file = '';
+    const tell = (): void => deps.progress?.({ done, total, index, book, file });
+    const step = {
+      file(path: string, entry?: ExportEntry, size?: number): void {
+        file = path;
+        // 估计换成实际大小：总量与这本书的份额随之修正（字幕的估计为 0）。
+        if (entry && size != null) {
+          const fix = size - (entry.sub != null ? 0 : (entry.size ?? GUESS_SIZE));
+          total += fix;
+          share += fix;
+        }
+        tell();
+      },
+      bytes(n: number): void {
+        done += n;
+        tell();
+      },
+    };
+    try {
+      const out = await writeBook(jobs[index], plan, deps, used, step);
+      outcomes.push({ book, ok: true, name: out.name, ...(out.retried && { retried: true as const }), skipped });
+    } catch (e) {
+      const cancelled = aborted() || nameOf(e) === 'AbortError';
+      outcomes.push({ book, ok: false, skipped, ...(cancelled ? { cancelled: true as const } : { error: nameOf(e) }) });
+    }
+    // 这本书的进度按它的份额结清（失败、取消时跳过余下的部分）。
+    if (done < base + share) {
+      done = base + share;
+      tell();
+    }
+  }
+  return { outcomes, cancelled: aborted() };
+}
+
+interface Step {
+  file(path: string, entry?: ExportEntry, size?: number): void;
+  bytes(n: number): void;
+}
+
+// 不被占用的顶层名字：同批已用的与目标里已有的都跳过；压缩包与它的 .hib 一起看。按 uniqueName 的顺序逐个试（每轮只问一个新的候选）。
+async function freeName(name: string, form: ExportForm, dest: WriteFolder, used: ReadonlySet<string>): Promise<string> {
+  const ext = form === 'cbz' ? CBZ_EXT : '',
+    known = new Map<string, boolean>();
+  const busy = async (full: string): Promise<boolean> =>
+    used.has(full.toLowerCase()) ||
+    (await dest.has(full)) ||
+    (form === 'cbz' && (used.has(hibBeside(full).toLowerCase()) || (await dest.has(hibBeside(full)))));
+  for (;;) {
+    let ask: string | null = null;
+    const pick = uniqueName(
+      name,
+      (n) => {
+        if (known.has(n)) return known.get(n)!;
+        ask ??= n;
+        return ask === n; // 只问第一个没问过的候选；之后的先当作空闲，让 uniqueName 结束
+      },
+      ext,
+    );
+    if (ask == null) return pick.slice(0, pick.length - ext.length);
+    known.set(ask, await busy(ask));
+  }
+}
+
+async function writeBook(
+  job: ExportJob,
+  plan: BookPlan,
+  deps: ExportDeps,
+  used: Set<string>,
+  step: Step,
+): Promise<{ name: string; retried: boolean }> {
+  const { dest, form } = deps;
+  let name = await freeName(job.name, form, dest, used),
+    retried = false;
+  // 建顶层：被系统拒绝（名字不合法）时按 windows 规则改写后重试一次。
+  const top = async <T>(make: (n: string) => Promise<T>): Promise<T> => {
+    try {
+      return await make(name);
+    } catch (e) {
+      const fixed = fixName(job.name, 'windows').name;
+      if (deps.signal?.aborted || nameOf(e) === 'AbortError' || fixed === job.name) throw e;
+      name = await freeName(fixed, form, dest, used);
+      retried = true;
+      return make(name);
+    }
+  };
+  if (form === 'folder') {
+    const root = await top((n) => dest.folder(n));
+    used.add(name.toLowerCase());
+    try {
+      await writeFolder(job.book, plan, root, deps, step);
+    } catch (e) {
+      await dest.remove(name).catch(() => {});
+      throw e;
+    }
+  } else {
+    const sink = await top((n) => dest.create(n + CBZ_EXT)),
+      full = name + CBZ_EXT;
+    used.add(full.toLowerCase()).add(hibBeside(full).toLowerCase());
+    let closed = false,
+      hib = false;
+    try {
+      const zip = deps.zip(sink);
+      for (const e of plan.entries) {
+        const got = await open(job.book, e, deps, step);
+        if (got) await zip.add(e.path, got.size, got.mtime, count(got.data, step), deps.signal);
+      }
+      checkAbort(deps.signal);
+      const out = await zip.finish();
+      closed = true;
+      const pack = await identityOf(out.head, out.size);
+      step.file(hibBeside(full));
+      hib = true;
+      await writeText(dest, hibBeside(full), hibText(job.book, plan, deps, pack), deps.signal);
+    } catch (e) {
+      if (!closed) await sink.abort().catch(() => {});
+      else await dest.remove(full).catch(() => {});
+      if (hib) await dest.remove(hibBeside(full)).catch(() => {});
+      throw e;
+    }
+  }
+  return { name, retried };
+}
+
+const checkAbort = (signal?: AbortSignal): void => {
+  if (signal?.aborted) throw abortError();
+};
+
+// 打开一条：页给原始字节的流，字幕读成字节（小文件）。找不到的字幕为 null（跳过，不算这本书失败）。
+async function open(
+  book: Book,
+  e: ExportEntry,
+  deps: ExportDeps,
+  step: Step,
+): Promise<{ data: ReadableStream<Uint8Array>; size: number; mtime: number } | null> {
+  checkAbort(deps.signal);
+  await deps.turn?.();
+  checkAbort(deps.signal);
+  const mtime = e.page.lastModified ?? deps.now();
+  if (e.sub != null) {
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      const text = await deps.reader.openText(book, e.page, { kind: 'sub', file: e.sub }, { signal: deps.signal });
+      if (!text) return null;
+      bytes = new Uint8Array(await text.bytes());
+    } catch (err) {
+      if (nameOf(err) === 'NotFoundError') return null;
+      throw err;
+    }
+    step.file(e.path, e, bytes.byteLength);
+    return { data: new Blob([bytes]).stream(), size: bytes.byteLength, mtime };
+  }
+  const raw = await deps.reader.openRaw(book, e.page, { signal: deps.signal });
+  step.file(e.path, e, raw.size);
+  return { data: raw.stream(), size: raw.size, mtime };
+}
+
+// 数着流过的字节（进度）。
+const count = (data: ReadableStream<Uint8Array>, step: Step): ReadableStream<Uint8Array> =>
+  data.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, c) {
+        step.bytes(chunk.byteLength);
+        c.enqueue(chunk);
+      },
+    }),
+  );
+
+// 把流写进 sink：中止或出错时 abort sink（不留半截文件）并取消读取；全部写完才 close。
+async function pump(data: ReadableStream<Uint8Array>, sink: WriteSink, signal?: AbortSignal): Promise<void> {
+  const reader = data.getReader();
+  const stop = (): void => void reader.cancel().catch(() => {});
+  signal?.addEventListener('abort', stop);
+  try {
+    for (;;) {
+      checkAbort(signal);
+      const { done, value } = await reader.read();
+      checkAbort(signal); // 中止时 cancel 让 read 以 done 结束：不能当作写完
+      if (done) break;
+      await sink.write(value);
+    }
+  } catch (e) {
+    await sink.abort().catch(() => {});
+    stop();
+    throw e;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
+  await sink.close();
+}
+
+async function writeText(dir: WriteFolder, name: string, text: string, signal?: AbortSignal): Promise<void> {
+  checkAbort(signal);
+  const sink = await dir.create(name);
+  await pump(new Blob([encode(text)]).stream(), sink, signal);
+}
+
+function hibText(book: Book, plan: BookPlan, deps: ExportDeps, pack?: string): string {
+  const hib = buildHib(book, {
+    pathOf: plan.pathOf,
+    subOf: plan.subOf,
+    pos: deps.pos(book),
+    version: deps.version,
+    now: deps.now(),
+    ...(pack && { pack }),
+  });
+  return JSON.stringify(hib, null, 2);
+}
+
+async function writeFolder(book: Book, plan: BookPlan, root: WriteFolder, deps: ExportDeps, step: Step): Promise<void> {
+  const dirs = new Map<string, Promise<WriteFolder>>([['', Promise.resolve(root)]]);
+  const dirOf = (path: string): Promise<WriteFolder> => {
+    let d = dirs.get(path);
+    if (!d) {
+      const i = path.lastIndexOf('/');
+      d = dirOf(i < 0 ? '' : path.slice(0, i)).then((up) => up.folder(i < 0 ? path : path.slice(i + 1)));
+      dirs.set(path, d);
+    }
+    return d;
+  };
+  for (const e of plan.entries) {
+    const i = e.path.lastIndexOf('/'),
+      dir = await dirOf(i < 0 ? '' : e.path.slice(0, i)),
+      got = await open(book, e, deps, step);
+    if (!got) continue;
+    const sink = await dir.create(i < 0 ? e.path : e.path.slice(i + 1));
+    await pump(count(got.data, step), sink, deps.signal);
+  }
+  step.file(HIB_NAME);
+  await writeText(root, HIB_NAME, hibText(book, plan, deps), deps.signal);
+}

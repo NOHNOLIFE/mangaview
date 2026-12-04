@@ -5,7 +5,7 @@
 // 含视频、音频的书（未失效时）的「添加到播放列表」在「更多」菜单里：把整本书的视频、音频追加到播放列表
 // （ctx.media.queue.addBook：不替换、不播放），提示追加了几项（都已在列表里时也提示）。
 // 「更多」菜单（书架里共用一个弹出层 #cardMenu，经 ui/hoverpop.ts 的 sharedPop：悬停、键盘聚焦或点击即在按钮上方弹出，移开稍等收起；
-// 弹出时按书生成菜单项）：[收进来的按钮]、重命名、设置封面、复制书名、添加到播放列表、删除（危险色，排最后，remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
+// 弹出时按书生成菜单项）：[收进来的按钮]、重命名、设置封面、复制书名、添加到播放列表、导出…（export.ts 的导出对话框）、删除（危险色，排最后，remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
 // 已失效的书只有重命名、设置封面、删除。菜单打开时钉住这张卡片的悬停（S.hot 的 pin），关闭后 S.unpin() 回到指针所在的卡片。在「更多」上按回车 / 空格 / ↓ 时焦点进入菜单；菜单里方向键、Home / End、回车操作，
 // Esc 关闭后焦点回到「更多」（不因此再弹出）。
 // 虚拟书（ctx.virtual.is）没有「恢复」：过期时第一个按钮仍是「编辑标签」。
@@ -21,6 +21,7 @@ import { kindsOf } from './criteria.ts';
 import { tileButton, ACTIONS_MAX } from '../ui/tilekit.ts';
 import { sharedPop, menuKeys } from '../ui/hoverpop.ts';
 import { install as rating } from './rating.ts';
+import { openExport } from './export.ts';
 
 extend({
   qAddBook: ['Add to the play list', '添加到播放列表', '再生リストに追加', '재생 목록에 추가'],
@@ -104,6 +105,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     add('cover', t('coverSet'), () => ctx.pickCover(live(b)));
     if (!ex) add('copy', t('titleCopy'), () => copy(ctx.title(live(b))));
     if (queueable(b, ex)) add('list-plus', t('qAddBook'), () => addToQueue([b]));
+    if (!ex) add('export', t('exportMenu'), () => openExport([live(b)]));
     add('trash', t('remove'), () => remove(live(b)), true);
     return list;
   }

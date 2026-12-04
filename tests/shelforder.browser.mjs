@@ -142,7 +142,7 @@ await browserTest({ name: 'shelforder', media: true, lang: 'en-US' }, async ({ j
     await js(
       `[...cardMenu.querySelectorAll('[role=menuitem]')].map(x=>x.textContent+' '+x.querySelector('use').getAttribute('href'))`,
     ),
-    ['Edit title #i-pencil', 'Set cover #i-cover', 'Copy title #i-copy', 'Delete record #i-trash'],
+    ['Edit title #i-pencil', 'Set cover #i-cover', 'Copy title #i-copy', 'Export… #i-export', 'Delete record #i-trash'],
   );
   await js(`cardMenu.hidePopover()`);
   assert.deepEqual(
