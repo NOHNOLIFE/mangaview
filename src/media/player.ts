@@ -8,7 +8,6 @@
 // 它们失败时不记录播放失败记号、不调用 hooks.error（不弹 #access：只有包文件本身读不到、错误上不带 pack 时才按原规则走），失败画面写原因与办法：
 // 首先建议先解压再添加（不支持的压缩方法写「无法播放，请先解压再添加」）；解压缓存不可用时说明并给「存储与备份」按钮（ctx.actions.storage）。
 // 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
-// 当前曲目是视频时，暂停、卸载源之前把当前画面存为该文件的小图（ctx.frames.keep，不读文件；切到别的曲目时由 track.ts 调用）。
 // 视频读到元数据时交给 audiofix.ts 异步判定要不要老音轨兜底（S.fix.meta），卸载时 S.fix.release。
 // 所有「设置当前时间」都经 moveTo（含时间范围的吸附，sections.ts）。壳的 DOM 与状态显示在 shell.ts；播完之后做什么在 driver.ts（finished）。
 import type { Seconds } from '../types/model.ts';
@@ -252,7 +251,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     });
     el.addEventListener('pause', () => {
       clearInterval(p.posEvery);
-      if (p === S.track) ctx.frames.keep(p);
       if (p.state === 'ready' && !p.done) {
         S.rest(page, el.currentTime);
         S.remember(p, el.currentTime);
@@ -325,7 +323,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     spinOff(p);
     if (p.state === 'idle') return;
     clearInterval(p.posEvery);
-    if (p === S.track) ctx.frames.keep(p); // 卸载前截下当前画面（之后元素就没有画面了）
     if (p.state === 'ready') {
       if (!p.el.paused) p.el.pause();
       if (!p.done) {

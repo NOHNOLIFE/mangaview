@@ -44,10 +44,8 @@ export interface FramesApi {
   want(book: Book, page: Page, signal?: AbortSignal | null): Promise<ThumbView | null>;
   get(book: Book, page: Page, opts?: { tier?: FrameTier }): Promise<FrameBlob | null | symbol>;
   cached(book: Book, page: Page): Promise<ThumbView | null>;
-  keep(p: FramePlayerLike | null | undefined): void;
   quiet(): Promise<void>;
   touches(book: Book, page: Page, keys: readonly string[]): boolean;
-  src(book: Book, page: Page): string;
   readonly BUSY: symbol;
 }
 export interface SheetBulkHandle {

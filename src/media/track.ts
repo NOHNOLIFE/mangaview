@@ -1,8 +1,6 @@
 // 当前曲目（选中媒体，规则见 core/selection.ts）与当前文件、书签作用的对象。画面的显示位置与后台播放的停放在 stage.ts，阅读焦点在 readfocus.ts。
 // - 当前曲目 S.track：带 .selected 类（不压暗、没有大播放键，shell.css）。select(播放器, 原因, {stay, page}) 换成别的，release(播放器) 被释放或打不开、
-//   stop() 结束后台播放（播放列表没有可接续的项时，queue.ts）时取消；离开视窗、切书都不取消（由自动播放开始、用户尚未接手的除外，见 autoplay.ts）。变化时派发 ctx.emit('media', 'track')。
-//   换成别的之前，原曲目是视频时把它当前的画面存为该文件的小图（ctx.frames.keep，不读文件）。
-// - 当前文件（target，规则见 core/selection.ts fileTarget：有当前曲目时就是它——播放或暂停、在不在视窗里、在不在本书都一样；
+//   stop() 结束后台播放（播放列表没有可接续的项时，queue.ts）时取消；离开视窗、切书都不取消（由自动播放开始、用户尚未接手的除外，见 autoplay.ts）。变化时派发 ctx.emit('media', 'track')。// - 当前文件（target，规则见 core/selection.ts fileTarget：有当前曲目时就是它——播放或暂停、在不在视窗里、在不在本书都一样；
 //   没有当前曲目时是阅读焦点所在的页，含图片）：文件栏、长按 A / D 作用的对象，{book, page, i, kind, player}；
 //   current 是其中的媒体播放器（播不了的、图片为 null）。书签作用的对象（here：当前曲目在本书且中线在视窗内时是它，
 //   否则阅读焦点所在的页的播放器）：书签快捷键、右键书签面板。
@@ -21,7 +19,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     const next = p ?? null;
     if (next === old) return;
     old?.node.classList.remove('selected');
-    if (old) ctx.frames.keep(old);
     S.track = next;
     next?.node.classList.add('selected');
     const wasOut = S.stage.where() === 'out';

@@ -73,8 +73,8 @@ const isPosKey = (key: string): boolean => key.slice(key.indexOf(':') + 1).start
 //   返回 BUSY（调用方用 quiet() 等到安静再来，不占着自己的队列）。读文件、定位都有超时（FRAME_MS）。
 // - 图变了（截出新的、设置为视频的图）在本窗口也派发 ctx.emit('thumbs', [键])，与别的窗口写入时一样，已显示的格子、详情框随之更新。
 // - ctx.frames：show(格子, 书, 页, 可见)、want(书, 页, signal) → {url,w,h}|null（指向的，详情框用）、get(书, 页, {tier}) → {blob,w,h,src}|null|BUSY
-//   （封面用，必要时生成；src 为记录里的来源标记）、cached(书, 页)（只取已有的，不读文件）、keep(播放器)（已不做任何事，见下）、quiet()（等到安静）、
-//   touches(书, 页, 键数组)（这些键的变化是否影响该文件的图）、src(书, 页)（首次截取的来源标记）、BUSY。
+//   （封面用，必要时生成；src 为记录里的来源标记）、cached(书, 页)（只取已有的，不读文件）、quiet()（等到安静）、
+//   touches(书, 页, 键数组)（这些键的变化是否影响该文件的图）、BUSY。
 export const BUSY = Symbol('busy');
 const GAP = 1500; // 可见的：正在播放时两张之间的间隔（毫秒）
 const RANK: Record<FrameTier, number> = { point: 0, show: 1, back: 2 };
@@ -309,7 +309,6 @@ export function installFrames(ctx: Ctx): void {
   // 这些键的变化是否影响该文件的图。
   const touches = (book: Book, page: Page, keys: readonly string[]): boolean => keys.includes(frameKey(book, page));
   // 播放位置的画面已取消（视频的图定下来就不再随播放变）：播放器仍在暂停、切换曲目时调用，这里什么也不做。
-  const keep = (_p: FramePlayerLike | null | undefined): void => {};
   // 启动后空闲时删掉已取消的播放位置的画面（只列键、不读内容；多个窗口时由持有后台磁盘任务的窗口做）。
   setTimeout(async () => {
     try {
@@ -428,6 +427,6 @@ export function installFrames(ctx: Ctx): void {
     }
   }
   ctx.on('thumbs', (keys) => again((s) => touches(s.book, s.page, keys)));
-  ctx.frames = { show, want, get, cached, keep, quiet, touches, src: frameSrc, BUSY };
+  ctx.frames = { show, want, get, cached, quiet, touches, BUSY };
   ctx.view.hooks.frame = show;
 }

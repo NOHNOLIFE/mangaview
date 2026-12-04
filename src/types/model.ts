@@ -231,7 +231,7 @@ export interface BookFingerprint {
   thumb?: true;
   /** 画出默认封面的页名。 */
   pic?: PageName;
-  /** pic 是视频时的画面来源键（frames.src）。 */
+  /** pic 是视频时的画面来源（同 ThumbRecord.src）。 */
   src?: string;
   /** 只有音频：用文字封面，不存缩略图。 */
   text?: true;
@@ -395,9 +395,9 @@ export interface ThumbRecord {
   blob: Blob;
   w: number;
   h: number;
-  /** :vt: 记录：截取时源文件的 stamp（只作记录，记忆图不因它不同而作废）。 */
+  /** 旧版本写的 :vt: 记录才有（截取时源文件的 stamp）：带它的记录按现行规则定一次图，之后不再写、不因它作废。 */
   stamp?: string;
-  /** :vt: 记录：画面来源键（frames.src：'bm:<id>@<t>' | 'auto@<a>' | 'auto'）。 */
+  /** :vt: 记录：画面来源（'bm:<id>@<t>' | 'auto@<a>' | 'auto' | 'set@<ms>'（「设置为视频的图」））。 */
   src?: string;
   /** 只有已停用的 :vp:（播放位置画面）记录有：画面所在的时间与记下的时间。不进备份；:vp: 记录启动后清掉，之后删去这两个字段。 */
   t?: Seconds;
