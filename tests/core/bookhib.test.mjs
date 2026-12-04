@@ -52,7 +52,7 @@ test('hibRoot: single folder, single pack (also with several folders inside), me
   });
   assert.equal(hibRoot(packMerged).parent, parent, 'The parent folder of the pack is taken from any source');
   const packRootFiles = base({ sources: [packSrc('a', 'a/'), packSrc('', '')], pages: [] });
-  assert.equal(hibRoot(packRootFiles), null, 'A merged pack with files right at the pack root has none');
+  assert.equal(hibRoot(packRootFiles).at, 'pack', 'A merged pack with files right at the pack root too');
   const root = dir('Duo');
   const merged = base({
     title: 'Duo',
@@ -69,7 +69,11 @@ test('hibRoot: single folder, single pack (also with several folders inside), me
     ...merged,
     sources: [{ key: 'Duo', title: 'Duo', path: 'Duo', dir: root }, ...merged.sources],
   };
-  assert.equal(hibRoot(rootFiles), null, 'Files right in the root folder: none');
+  assert.deepEqual(
+    hibRoot(rootFiles),
+    { at: 'folder', dir: root },
+    'Files right in the root folder too (the root is a volume)',
+  );
 });
 
 test('hibRoot: virtual books, the loose book, scattered merged works and mixed packs have none', () => {
