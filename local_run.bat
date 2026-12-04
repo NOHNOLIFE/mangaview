@@ -37,10 +37,17 @@ if not exist "node_modules\vite" (
 )
 
 echo Building MangaView ^(a few seconds^)...
-node node_modules\vite\bin\vite.js build
+node "%~dp0node_modules\vite\bin\vite.js" build
 if errorlevel 1 (
     echo.
     echo Build failed. Fix the errors above and run this file again.
+    pause
+    exit /b 1
+)
+
+node "%~dp0scripts\prepare-preview.ts"
+if errorlevel 1 (
+    echo.
     pause
     exit /b 1
 )
@@ -50,10 +57,10 @@ echo MangaView: http://127.0.0.1:4173/
 echo After the first visit the app is cached for offline use ^(install it from the browser's address bar if you like^).
 echo You may close this window once the page has loaded: the installed app keeps working offline.
 echo Run this file again after the code changes; the app then offers to refresh to the new version.
-node node_modules\vite\bin\vite.js preview
+node "%~dp0node_modules\vite\bin\vite.js" preview
 if errorlevel 1 (
     echo.
-    echo The server stopped. If port 4173 is already in use, close the other MangaView window first.
+    echo The server stopped. If another program is using port 4173, close it and run local_run.bat again.
     pause
     exit /b 1
 )
