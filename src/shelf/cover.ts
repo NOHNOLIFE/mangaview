@@ -24,7 +24,7 @@ import { columns } from '../core/tilegrid.ts';
 // hot = 悬停 / 键盘聚焦（hotTracker 一份委托）；cur = 当前封面所用的书签（强调色环，aria-current）；档位按对话框里的列宽在打开与窗口缩放时切一次 .cp-grid 的 data-tier。
 // 自定义封面是一份独立的压缩小图，存在 thumbs 的 `${book.id}:custom`，记录为 book.customCover={bm,r,at}（r：高宽比，瀑布流按它排版；at：设置时间，卡片据此判断要不要换图）。
 // 之后删除该书签、刷新、恢复、重新导入都不改变它；随书目和缩略图进入备份。它不参与识别：恢复用的指纹（book.fp）只来自默认封面。
-// 随书存档（.hib）只带 customCover 的记录、不带缩略图：添加时读回的书由 import.ts 调 recoverCover 按书签重新截取（截取方法同「设置封面」），
+// 随书存档（.hib）带着封面图（core/hib.ts 的容器），读回时直接写入；.hib 与库里都没有图时，import.ts 调 recoverCover 按书签重新截取（截取方法同「设置封面」），
 // 截好前卡片先显示默认封面或文字封面（card.ts），截好后经 refreshCard 换上。
 extend({
   coverSet: ['Set cover', '设置封面', '表紙を設定', '표지 설정'],
