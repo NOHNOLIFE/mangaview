@@ -16,6 +16,12 @@ export async function digestHead(head: ArrayBuffer, size: number): Promise<strin
 export async function digest(file: Blob): Promise<string> {
   return digestHead(await file.slice(0, HEAD_BYTES).arrayBuffer(), file.size);
 }
+// 包指纹（pack/fingerprint.ts：`${摘要}:${大小}:${名称}`）的身份部分「摘要:大小」，即 digest 的结果；不是这个格式的原样返回。
+// 放在 core 是为了 core/keyring.ts 也能用（core 不引用 pack/）；pack/fingerprint.ts 原样导出，其余模块经它用。
+export const packIdentity = (fp: string): string => /^[^:]*:\d+(?=:|$)/.exec(fp)?.[0] ?? fp;
+/** 是不是同一个包：只比「摘要 + 大小」，不看文件名（改了名的包仍是同一个）；任一方为空不算。 */
+export const samePack = (a: string | null | undefined, b: string | null | undefined): boolean =>
+  !!a && !!b && packIdentity(a) === packIdentity(b);
 export const coverName = (names: readonly string[]): string | null =>
   names.reduce<string | null>((a, b) => (a == null || natural(b, a) < 0 ? b : a), null);
 export function overlap<T>(a: Iterable<T>, b: Iterable<T>): number {

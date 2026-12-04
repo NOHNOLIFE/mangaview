@@ -82,7 +82,7 @@ export type OpenPack = (
 
 /**
  * 解压缓存（数据文件夹的 cache/pack/，没选数据文件夹时退回 OPFS；总上限默认 10GB）：边解压边播放时解出的内容按固定大小的切片存（pack/slices.ts 决定切片大小与偏移）。
- * 键：pack 为包指纹（文件名 + 大小 + 头部 64KB 摘要），entry 为包内路径，offset 为切片在条目里的起点。单个条目不设上限，只受总上限约束：
+ * 键：pack 为包的身份（头部 64KB 摘要 + 大小，不含文件名：pack/provider.ts 经 fingerprint.ts packIdentity 传入，包改名后缓存照用），entry 为包内路径，offset 为切片在条目里的起点。单个条目不设上限，只受总上限约束：
  * 超过上限的 90% 按最近访问（切片为单位）淘汰到 70%；guard 守护的切片与别的窗口打开中（hold）的包不淘汰。
  */
 export interface PackCache {
@@ -99,7 +99,7 @@ export interface PackCache {
   hold(pack: string): () => void;
   /** 删除一个包的全部切片（包变了、启动时清掉不记密码的加密包）。 */
   drop(pack: string): Promise<void>;
-  /** 列出有缓存的包指纹（启动清理用）。 */
+  /** 列出有缓存的包（键，启动清理用）。 */
   packs(): Promise<string[]>;
   usage(): Promise<number>;
   clear(): Promise<void>;

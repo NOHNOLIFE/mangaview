@@ -4,6 +4,7 @@
 //   （big，大于 PACK_LIMITS.bigMedia）、用了不支持的压缩方法的音视频（unsupported）。
 // - 读取：按源的 locator 与 file 找回包（会话内按包指纹复用打开的 PackReader，至多 PACK_LIMITS.sessions 个，LRU 关闭；打开期间 cache.hold），
 //   包的大小或修改时间变了即重建索引、作废缓存（cache.drop）；包指纹与源上记的不同时经 deps.changed 告知统筹。
+//   解压缓存的键是包的身份（摘要 + 大小，fingerprint.ts packIdentity，不含文件名）：包只是改了名时经 alias 改用新指纹，缓存照用、不作废。
 //   已打开的包再核对时取文件超时（磁盘很忙）照用打开着的，不因此报找不到。
 // - openImage / openText / openHead：direct 条目给包文件的切片（不读盘）；其余按范围读进内存（限时）。
 // - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 包文件切片的对象 URL；其余一律边解压边播放，经流式地址：
@@ -41,7 +42,7 @@ import { isDead, isStuck, timed } from '../core/handles.ts';
 import { listDir, scan } from '../core/scan.ts';
 import { aborted, errName, notFound, notReadable, passwordError } from './errors.ts';
 import { createSlices } from './slices.ts';
-import { joinParts, packFingerprint } from './fingerprint.ts';
+import { joinParts, packFingerprint, packIdentity, samePack } from './fingerprint.ts';
 import { mimeOf } from './mime.ts';
 import { isPackDir, isPackRef, joinPath, packDriver, packTree } from './tree.ts';
 import type { PackDir, PackFile, PackTree } from './tree.ts';
@@ -113,6 +114,17 @@ const toBuffer = (u8: Uint8Array): ArrayBuffer =>
   u8.buffer instanceof ArrayBuffer && u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength
     ? u8.buffer
     : u8.slice().buffer;
+// 解压缓存按包的身份（摘要 + 大小）存取，不按含文件名的包指纹：包改名后沿用原来的缓存（旧版按完整包指纹存的缓存不再命中，由总上限淘汰）。
+const byIdentity = (c: PackCache): PackCache => ({
+  get: (p, e, o) => c.get(packIdentity(p), e, o),
+  put: (p, e, o, d, signal) => c.put(packIdentity(p), e, o, d, signal),
+  guard: (p, e, near) => c.guard(packIdentity(p), e, near),
+  hold: (p) => c.hold(packIdentity(p)),
+  drop: (p) => c.drop(packIdentity(p)),
+  packs: () => c.packs(),
+  usage: () => c.usage(),
+  clear: () => c.clear(),
+});
 const once = (fn: () => void): (() => void) => {
   let done = false;
   return () => {
@@ -122,11 +134,15 @@ const once = (fn: () => void): (() => void) => {
 
 export function createPackProvider(deps: PackDeps): PackProvider {
   const sessions = new Map<string, Session>(), // 包指纹 → 打开的包
-    alias = new Map<string, string>(), // 源上记的指纹 → 实际的（包变了之后）
+    alias = new Map<string, string>(), // 源上记的指纹 → 实际的（包变了或改了名之后）
     opening = new Map<string, Promise<Session>>(),
     slices = createSlices(); // 边解压边播放：每个条目的前沿解码器与切片
   const openPack = deps.open ?? openZip;
-  const cacheOf = (): Promise<PackCache | null> => deps.cache().catch(() => null);
+  const cacheOf = (): Promise<PackCache | null> =>
+    deps
+      .cache()
+      .then((c) => c && byIdentity(c))
+      .catch(() => null);
   const touch = (s: Session): Session => ((s.used = performance.now()), s);
   const filesOf = (refs: readonly FileRef[]): Promise<File[]> =>
     Promise.all(refs.map((r) => timed(r, () => deps.getFile(r))));
@@ -222,7 +238,7 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       const set = packVolumes(refs.map((r) => r.name))[0],
         fp = await packFingerprint(set?.name ?? refs[0].name, joinParts(files));
       if (stored && fp !== stored) {
-        if (!s) await drop(stored);
+        if (!s && !samePack(fp, stored)) await drop(stored); // 只是改了名（摘要 + 大小相同）：缓存照用
         alias.set(stored, fp);
         deps.changed?.(src, fp);
       }

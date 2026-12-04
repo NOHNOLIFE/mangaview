@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createPackProvider, PACK_LIMITS } from '../../src/pack/provider.ts';
 import { SLICES } from '../../src/pack/slices.ts';
 import { openZip } from '../../src/pack/zip.ts';
-import { packFingerprint } from '../../src/pack/fingerprint.ts';
+import { packFingerprint, packIdentity } from '../../src/pack/fingerprint.ts';
 import { makeZip, split, lines } from '../packfix.mjs';
 
 const ref = (name, buf, mtime = 5000) => ({ kind: 'file', name, buf, mtime });
@@ -340,7 +340,7 @@ test('切片：往后前沿续解并写切片；往回由切片回应、不重�
   assert.equal(log.streams, 1, '往回拖由切片回应，不重开解码器');
   assert.ok(cache.log.gets > gets, '从缓存里的切片读');
   // 切片被淘汰了：才从开头新开一条
-  cache.files.delete(fp + '\n' + key + '\n' + 8000);
+  cache.files.delete(packIdentity(fp) + '\n' + key + '\n' + 8000);
   assert.deepEqual(Buffer.from(await src.read(8100, 8200)), video.subarray(8100, 8200));
   assert.equal(log.streams, 2, '切片没了才重开');
   // 读到结尾
@@ -468,7 +468,7 @@ test('包变了（大小 / 修改时间）：重建索引、drop 旧缓存、经
   r.buf = makeZip([{ name: '1.jpg', data: 'NEW!' }]);
   r.mtime = 2000;
   assert.equal((await bytesOf((await p.openImage(book, page(book, '1.jpg'))).blob)).toString(), 'NEW!');
-  assert.deepEqual(cache.log.drop, [oldFp]);
+  assert.deepEqual(cache.log.drop, [packIdentity(oldFp)], '解压缓存按内容身份（摘要 + 大小）作键');
   assert.equal(log.changed.length, 1);
   assert.notEqual(log.changed[0], oldFp);
   assert.equal(cache.log.holds, 2);

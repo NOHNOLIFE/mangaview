@@ -1,6 +1,6 @@
 // 把书的源接到文件夹上（导入、刷新、恢复共用）：link / relink / relinkAll，
 // 合并作品的查找（findMerged，按句柄或相对路径）与按新的扫描结果重建（rebuild）。
-// 压缩包里的组（没有 dir，带 locator 与 file）同样接到源上：同一个包（包指纹相同，或包文件句柄相同）里同一个目录（locator.uri）即同一个源；
+// 压缩包里的组（没有 dir，带 locator 与 file）同样接到源上：同一个包（摘要 + 大小相同，不看文件名，见 pack/fingerprint.ts samePack；或包文件句柄相同）里同一个目录（locator.uri）即同一个源；
 // 接上时写 locator / file / enc，去掉 dir（反之接到文件夹上时去掉压缩包的字段）。
 import type { Book, BookBase, DirRef, FileRef, FolderBook, Page, ReadingAnchor, Source } from '../types/model.ts';
 import type { ScanGroup } from '../types/provider.ts';
@@ -15,6 +15,7 @@ import { folderSource } from '../core/normalize.ts';
 import { forgetPages } from '../reader/thumbs.ts';
 import { current, here } from '../reader/session.ts';
 import { arrange } from '../reader/sort.ts';
+import { samePack } from '../pack/fingerprint.ts';
 
 const curBook = () => current as Book | null;
 
@@ -37,17 +38,18 @@ const sameFiles = async (a: readonly FileRef[] | undefined, b: readonly FileRef[
   (await Promise.all(a.map((x, i) => x.name === b[i].name && sameEntry(x, b[i])))).every(Boolean);
 /** 扫描到的组是不是压缩包里的（没有 dir，带 locator）。 */
 export const isPackGroup = (g: Pick<ScanGroup, 'locator'>): boolean => g.locator?.provider === 'pack';
-// 记录里的源是否就是这个扫描到的文件夹：标题相同且是同一个目录；压缩包：同一个包（包指纹相同或包文件句柄相同）里的同一个目录。
+// 记录里的源是否就是这个扫描到的文件夹：标题相同且是同一个目录；压缩包：同一个包里的同一个目录（locator.uri），
+// 同一个包指摘要 + 大小相同（samePack，改了名的包标题不同也算），或标题相同且包文件句柄相同（包的内容变了）。
 export const sourceMatches = (
   source: Pick<Source, 'title' | 'dir' | 'locator' | 'file'>,
   group: Pick<ScanGroup, 'title' | 'dir' | 'locator' | 'file'>,
 ): false | Promise<boolean> => {
-  if (source.title !== group.title) return false;
-  if (!isPackGroup(group)) return sameDir(source.dir, group.dir);
+  if (!isPackGroup(group)) return source.title === group.title && sameDir(source.dir, group.dir);
   const a = source.locator,
     b = group.locator!;
   if (a?.provider !== 'pack' || a.uri !== b.uri) return false;
-  return a.fingerprint === b.fingerprint ? Promise.resolve(true) : sameFiles(source.file, group.file);
+  if (samePack(a.fingerprint, b.fingerprint)) return Promise.resolve(true);
+  return source.title === group.title && sameFiles(source.file, group.file);
 };
 // 源接到扫描到的组上：文件夹写 dir；压缩包写 locator / file / enc（没有 dir）。
 function bind(s: Source, cand: ScanGroup): void {

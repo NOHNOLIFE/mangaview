@@ -20,6 +20,7 @@ import { $, shelf, say, sayKey } from '../ui/dom.ts';
 import { current, select } from '../reader/session.ts';
 import { toolsState } from '../reader/shell.ts';
 import { sourceMatches, relink, linkBatch, findMerged, rebuild, isPackGroup } from './relink.ts';
+import { samePack } from '../pack/fingerprint.ts';
 import { autoMatch } from './pairing.ts';
 import { split } from './addlist.ts';
 import { topRank } from './order.ts';
@@ -103,6 +104,11 @@ async function refsTo(group: ScanGroup): Promise<Array<{ book: Book; source: Sou
       const same = sourceMatches(s, group); // 标题不同时同步得到 false，不为每本书的每个源都 await 一次
       if (same && (await same)) out.push({ book: b, source: s });
     }
+  // 压缩包按「摘要 + 大小」认同一个包（改了名的也算）：有包指纹完全相同（文件名也相同）的，就不再接只是内容相同、文件名不同的
+  const fp = group.locator?.fingerprint,
+    exact = (r: { source: Source }): boolean => !!fp && r.source.locator?.fingerprint === fp;
+  if (isPackGroup(group) && out.some(exact))
+    return out.filter((r) => exact(r) || !samePack(r.source.locator?.fingerprint, fp));
   return out;
 }
 // 这个文件夹对应的已有记录：hits 是 { book, source, merged }（引用它的源，再加过期书、缺失的卷里同名同封面的）；

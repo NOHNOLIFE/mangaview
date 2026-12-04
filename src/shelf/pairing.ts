@@ -1,6 +1,6 @@
 // 恢复的配对：扫描所选文件夹得到候选，与待恢复的槽（过期书的源、暂时找不到的卷）按名称、封面摘要、媒体文件大小配对，
 // 并把配对接回原记录；普通「添加文件夹」时的自动接回（autoMatch）；含媒体的书在后台记下各媒体文件的精确大小（installSizes）。
-// 压缩包源不按名称与封面配对：恢复时在所选文件夹里按包指纹（文件名 + 大小 + 头部 64KB 摘要）找回包文件，接回 source.file（packsBack）。
+// 压缩包源不按名称与封面配对：恢复时在所选文件夹里按包的身份（头部 64KB 摘要 + 大小，不看文件名）找回包文件，接回 source.file（packsBack）。
 // 不含界面，流程与对话框见 restore.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
@@ -18,8 +18,9 @@ import { expired } from '../core/status.ts';
 import { kindsOf } from './criteria.ts';
 import { linkBatch, regain } from './relink.ts';
 import { isPackName, packVolumes } from '../pack/volumes.ts';
-import { joinParts, packFingerprint } from '../pack/fingerprint.ts';
+import { joinParts, packFingerprint, packSize, pickPack } from '../pack/fingerprint.ts';
 import { slicer, queue, onSweep, wake } from './sweep.ts';
+import { packChanged } from './refresh.ts';
 
 export interface Candidate extends ScanGroup {
   names: string[];
@@ -195,25 +196,21 @@ export const lostPacks = (list: Iterable<Book> = books.values()): Array<{ book: 
       .filter((s) => isPackSource(s) && (!s.file?.length || !!s.missing || s.file.some(isStuck)))
       .map((source) => ({ book: b, source })),
   );
-// 包指纹 `${摘要}:${大小}:${名称}`（src/pack/fingerprint.ts）里的名称与大小：先按它们筛，对上了才读头部算摘要。
-const fpParts = (fp: string): { size: number; name: string } | null => {
-  const m = /^[^:]*:(\d+):(.*)$/s.exec(fp);
-  return m ? { size: +m[1], name: m[2] } : null;
-};
 /**
- * 在所选文件夹里（递归）按包指纹找回失效的压缩包源（全部书，不只当前这本），接回 source.file（分卷按卷序）；同一文件夹里的分卷成组，缺卷的不算。
- * 只读文件元数据，名称与大小都对上的才读头部 64KB 算摘要。返回接回了的书（已整理保存）。
+ * 在所选文件夹里（递归）按包的身份（摘要 + 大小，src/pack/fingerprint.ts samePack）找回失效的压缩包源（全部书，不只当前这本），接回 source.file（分卷按卷序）；
+ * 同一文件夹里的分卷成组（名称取 volumes.ts 的逻辑名），缺卷的不算。只读文件元数据，大小对上的才读头部 64KB 算摘要；改了名的包同样找回，
+ * 多个都对上时取文件名相同的（pickPack）。找回的包指纹与记的不同（改了名）时经 packChanged 写回新指纹。返回接回了的书（已整理保存）。
  */
 export async function packsBack(dir: DirRef): Promise<Set<Book>> {
   const lost = lostPacks(),
     done = new Set<Book>();
   if (!lost.length) return done;
-  const want = new Set<string>(); // 名称 + 大小
+  const want = new Set<number>(); // 大小
   for (const x of lost) {
-    const p = fpParts(x.source.locator!.fingerprint!);
-    if (p) want.add(p.name + '\n' + p.size);
+    const n = packSize(x.source.locator!.fingerprint!);
+    if (n != null) want.add(n);
   }
-  const found = new Map<string, FileRef[]>(); // 包指纹 → 包文件（按卷序）
+  const found: Array<{ fp: string; refs: FileRef[] }> = []; // 包指纹与包文件（按卷序）
   const io = fsOf();
   async function walk(d: DirRef): Promise<void> {
     const files: FileRef[] = [],
@@ -232,8 +229,8 @@ export async function packsBack(dir: DirRef): Promise<Set<Book>> {
         const refs = set.parts.map((n) => byName.get(n)!),
           parts = await Promise.all(refs.map((r) => io.getFile(r))),
           size = parts.reduce((n, f) => n + f.size, 0);
-        if (!want.has(set.name + '\n' + size)) continue;
-        found.set(await packFingerprint(set.name, joinParts(parts)), refs);
+        if (!want.has(size)) continue;
+        found.push({ fp: await packFingerprint(set.name, joinParts(parts)), refs });
       } catch {
         // 读不了的包跳过
       }
@@ -242,10 +239,11 @@ export async function packsBack(dir: DirRef): Promise<Set<Book>> {
   }
   await walk(dir);
   for (const { book, source } of lost) {
-    const refs = found.get(source.locator!.fingerprint!);
-    if (!refs) continue;
-    source.file = [...refs];
+    const hit = pickPack(source.locator!.fingerprint!, found, (f) => f.fp);
+    if (!hit) continue;
+    source.file = [...hit.refs];
     delete source.missing;
+    if (hit.fp !== source.locator!.fingerprint) packChanged(source, hit.fp); // 改了名：写回新指纹（含新文件名）
     done.add(book);
   }
   for (const b of done) if (books.has(b.id)) await regain(b);
