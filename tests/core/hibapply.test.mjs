@@ -86,7 +86,11 @@ test('applyHib: an exported book round-trips onto a new book (marks, positions, 
       [2, undefined],
     ],
   );
-  assert.equal(dst.customCover, undefined, 'a new book has no cover thumbnail: not taken over');
+  assert.deepEqual(
+    dst.customCover,
+    { bm: 'm1', r: 1.4, at: 9 },
+    'not kept: the archive cover is taken over (its thumbnail is grabbed again from the bookmark)',
+  );
 });
 
 test('applyHib: display name, cleared fields and the custom cover kept only when it is the same bookmark', () => {
@@ -115,8 +119,15 @@ test('applyHib: display name, cleared fields and the custom cover kept only when
   );
   const e = single();
   e.customCover = { bm: 'other', r: 1, at: 3 };
+  e.bookmarks = [{ id: 'other', page: '1.jpg', f: 0, created: 1 }];
+  const old = e.customCover;
   applyHib(e, hibOf(withCover), { pageOf: (f) => f, keepCover: true });
-  assert.equal(e.customCover, undefined);
+  assert.deepEqual(e.customCover, { bm: 'k', r: 2, at: 5 }, 'another bookmark: the archive cover replaces it');
+  assert.notEqual(e.customCover, old, 'a new object: the caller grabs its thumbnail');
+  const f = single();
+  f.customCover = { bm: 'k', r: 1, at: 3 };
+  applyHib(f, hibOf(single()), { pageOf: (x) => x, keepCover: true });
+  assert.equal(f.customCover, undefined, 'no cover in the archive: cleared');
 });
 
 test('copyMarks: new ids, renamed pages, unmatched and .pbf bookmarks dropped', () => {

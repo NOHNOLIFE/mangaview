@@ -29,7 +29,7 @@ import {
 import { nameOf } from '../core/tilespec.ts';
 import { lostSources } from '../core/status.ts';
 import { kindIcon } from '../core/model.ts';
-import { COVER_RATIO, coverKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.ts';
+import { COVER_RATIO, customKey, defaultKey, coverSig as shownSig, bookOfKey } from './bookcover.ts';
 import { readRatio as readOf } from '../reader/session.ts';
 
 extend({
@@ -113,12 +113,17 @@ export function install(ctx: Ctx, S: ShelfState): void {
       nameBar(el, null);
     }
   }
+  // 顶替自定义封面的封面槽：记录里有自定义封面而缩略图还没有（读回随书存档后正按书签重新截取，cover.ts recoverCover），先显示默认封面或文字封面；
+  // 截好后 refreshCard 换掉这样的槽（签名没变，不换槽就一直是顶替的）。
+  const standIns = new WeakSet<Element>();
   async function showCover(slotEl: HTMLElement, b: Book): Promise<void> {
+    const custom = b.customCover ? await getThumb(customKey(b.id)) : null,
+      plain = !custom; // 显示默认封面（没有自定义封面，或它的缩略图还没有）
+    if (b.customCover && plain) standIns.add(slotEl);
     // 带锁的书（加密压缩包、还没解开）不读盘：已有的封面照常显示，没有的用文字封面占位，解锁后打开时补上。
-    if (!b.customCover && !ctx.expired(b) && !ctx.packPass.locked(b) && needs(b, true))
-      await queue(() => ensureCover(b, true));
-    if (b.fp?.text && !b.customCover) return textCover(slotEl, b);
-    const th = (await getThumb(coverKey(b))) ?? (b.customCover ? await getThumb(defaultKey(b.id)) : null);
+    if (plain && !ctx.expired(b) && !ctx.packPass.locked(b) && needs(b, true)) await queue(() => ensureCover(b, true));
+    if (b.fp?.text && plain) return textCover(slotEl, b);
+    const th = custom ?? (await getThumb(defaultKey(b.id)));
     if (!th) return textCover(slotEl, b); // 取不到缩略图（过期且没有封面图、媒体封面还没有画面、旧记录）：作品名文字封面，不留空白
     if (slotEl.querySelector('img')) return;
     const img = new Image();
@@ -127,6 +132,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     img.src = th.url;
     slotEl.append(img);
     loaded(slotEl);
+    if (b.customCover && plain) return; // 顶替的默认封面不改自定义封面的比例
     if (Math.abs(ratioOf(b) - th.h / th.w) > 0.01) {
       if (b.customCover) b.customCover.r = th.h / th.w;
       else b.coverRatio = th.h / th.w;
@@ -136,6 +142,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
   // 设置 / 重置封面后只更新这一张卡片（cover.ts），其余卡片不动；瀑布流里比例变了才重排。
   ctx.refreshCard = (b) => {
     const el = nodes.get(b.id);
+    if (el?._cover && standIns.has(el._cover)) el._hash = ''; // 顶替的封面槽换成截好的自定义封面
     if (el) fill(el, b);
     if (S.viewMode === 'masonry' && shelf.open && S.shown.includes(b)) relayoutSoon();
   };

@@ -1,5 +1,5 @@
 import type { Ctx } from '../types/ctx.ts';
-import type { Book, Page } from '../types/model.ts';
+import type { Book, Bookmark, Page } from '../types/model.ts';
 import type { MarkItem } from '../marks/types.ts';
 import { extend } from '../core/lang.ts';
 import { forget } from '../reader/thumbs.ts';
@@ -20,6 +20,8 @@ import { columns } from '../core/tilegrid.ts';
 // hot = 悬停 / 键盘聚焦（hotTracker 一份委托）；cur = 当前封面所用的书签（强调色环，aria-current）；档位按对话框里的列宽在打开与窗口缩放时切一次 .cp-grid 的 data-tier。
 // 自定义封面是一份独立的压缩小图，存在 thumbs 的 `${book.id}:custom`，记录为 book.customCover={bm,r,at}（r：高宽比，瀑布流按它排版；at：设置时间，卡片据此判断要不要换图）。
 // 之后删除该书签、刷新、恢复、重新导入都不改变它；随书目和缩略图进入备份。它不参与识别：恢复用的指纹（book.fp）只来自默认封面。
+// 随书存档（.hib）只带 customCover 的记录、不带缩略图：添加时读回的书由 import.ts 调 recoverCover 按书签重新截取（截取方法同「设置封面」），
+// 截好前卡片先显示默认封面或文字封面（card.ts），截好后经 refreshCard 换上。
 extend({
   coverSet: ['Set cover', '设置封面', '表紙を設定', '표지 설정'],
   coverNone: [
@@ -68,6 +70,12 @@ function cropFor(page: Page | null | undefined, f: number): CropRect | null {
   const h = Math.min(page.h, Math.round(page.w * COVER_RATIO));
   return { x: 0, y: Math.round(Math.min(page.h - h, Math.max(0, f * page.h - h / 2))), w: page.w, h };
 }
+let regrab: ((b: Book) => Promise<boolean>) | null = null;
+/**
+ * 按 book.customCover 所指的书签重新截取自定义封面的缩略图（读回随书存档后，记录里有封面而缩略图还没有）：截好后存进 `${id}:custom`，
+ * 按截得的比例更新 r，通知卡片与各处换上；书签不在、页读不到、期间封面被改掉或书被删除时为 false（记录不动，卡片继续用默认封面）。
+ */
+export const recoverCover = (b: Book): Promise<boolean> => regrab?.(b) ?? Promise.resolve(false);
 export function install(ctx: Ctx): void {
   const { t, make } = ctx;
   bookCover(ctx);
@@ -142,19 +150,31 @@ export function install(ctx: Ctx): void {
     ctx.refreshCard(b);
     sayKey('coverDone', undefined);
   }
+  // 从书签位置截取封面：视频取书签时间点的画面，图片按封面尺寸截取（页的尺寸还没测得时先读一次图片得到尺寸）。读不到为 null。
+  async function grab(b: Book, page: Page, bm: Bookmark): Promise<ThumbData | null> {
+    try {
+      if (ctx.marks.isMedia(bm))
+        return await grabFrame(await ctx.resolver.openMedia(b, page), bm.t ?? 0, { width: 320 });
+      if (!page.w || !page.h) {
+        const probe = await ctx.makeThumb(await ctx.resolver.openImage(b, page), { width: 1 });
+        if (probe.iw && probe.ih) {
+          page.w = probe.iw;
+          page.h = probe.ih;
+        }
+      }
+      return await ctx.makeThumb(await ctx.resolver.openImage(b, page), {
+        width: 320,
+        crop: cropFor(page, bm.f ?? 0),
+      });
+    } catch {
+      return null;
+    }
+  }
   // 源文件可读时按封面尺寸从书签位置重新截取，读不到（过期、句柄失效、图片已不存在）时用现有的书签缩略图。
   async function choose(b: Book, x: MarkItem): Promise<void> {
     let th: ThumbData | null = null;
     const page = x.i >= 0 ? b.pages[x.i] : null;
-    if (page && !expired(b))
-      try {
-        th = ctx.marks.isMedia(x.bm)
-          ? await grabFrame(await ctx.resolver.openMedia(b, page), x.bm.t ?? 0, { width: 320 })
-          : await ctx.makeThumb(await ctx.resolver.openImage(b, page), {
-              width: 320,
-              crop: cropFor(page, x.bm.f ?? 0),
-            });
-      } catch {}
+    if (page && !expired(b)) th = await grab(b, page, x.bm);
     if (!th) {
       const rec = await storage().thumbs.get(ctx.marks.thumbKey(b, x.bm));
       if (rec?.blob) th = { blob: rec.blob, w: rec.w, h: rec.h };
@@ -247,6 +267,24 @@ export function install(ctx: Ctx): void {
     book = null;
     grid.replaceChildren();
   });
+  // recoverCover（见文件开头）：截取期间封面被改掉（设置 / 重置）、书被删除的，不写。
+  regrab = async (b) => {
+    const cc = b.customCover,
+      bm = cc?.bm != null ? b.bookmarks.find((m) => m.id === cc.bm) : undefined,
+      page = bm ? b.pages.find((p) => p.name === bm.page) : undefined;
+    if (!cc || !bm || !page || expired(b)) return false;
+    const th = await grab(b, page, bm);
+    if (!th || b.customCover !== cc || !ctx.books.has(b.id)) return false;
+    await ctx.saveThumb(customKey(b.id), th);
+    // 比例与存档里的不同（页换了）才改记录：customCover 是用户意图的字段，改了会记 updatedAt。
+    if (Math.abs(cc.r - th.h / th.w) > 0.01) {
+      cc.r = th.h / th.w;
+      await ctx.persist(b);
+    }
+    ctx.coverChanged(b.id);
+    ctx.refreshCard(b);
+    return true;
+  };
   ctx.pickCover = open;
   ctx.actions.setCover = setCover;
   ctx.canSetCover = (player) => !!here(player);

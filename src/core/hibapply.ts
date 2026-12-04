@@ -24,7 +24,7 @@ export interface ApplyHibOptions {
   pageOf(file: HibPath): PageName | null;
   /**
    * 书已有的自定义封面能否沿用：存档里的封面与书上的是同一个书签时沿用（缩略图仍在）。
-   * 新建的书没有封面缩略图，存档里的封面不套用（按书签重新截取另做）。
+   * 不沿用（新建的书、换了书签）时记下存档里的封面（新的对象），缩略图由调用方按书签重新截取（shelf/cover.ts recoverCover）。
    */
   keepCover: boolean;
 }
@@ -56,7 +56,8 @@ export function applyHib(book: Book, hib: HibFile, opts: ApplyHibOptions): Readi
     }
   }
   const cc = patch.customCover;
-  if (!cc || !opts.keepCover || book.customCover?.bm !== cc.bm) delete book.customCover;
+  if (!cc) delete book.customCover;
+  else if (!opts.keepCover || book.customCover?.bm !== cc.bm) book.customCover = { ...cc };
   return pos;
 }
 

@@ -6,6 +6,7 @@
 // 随书存档（.hib，提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §4、§6、§7.5、§12）：扫描时找到存档的（core/scan.ts hibOf）按存档划定的边界成一本书
 // （含 hibako.hib 的文件夹及其下各组、带包旁存档的包），多组即合并作品，不再分成多本；按存档的 id：这个文件夹 / 包已是库里那本书 → 照常更新，存档较新时整份采用；
 // 库里同 id 的书已过期 → 接回那本书（换源），按 hibWins 决定是否整份采用；同 id 的书文件仍在 → 作为新书添加并提示「与《X》来自同一本书」；库里没有 → 新建（沿用存档的 id）并套用。
+// 存档里的自定义封面：记录照套，缩略图按书签重新截取（cover.ts recoverCover，整批添加完后在后台逐本截取），截好前卡片用默认封面。
 // 添加为单个作品时，各卷原来的书签复制进新书（库里那本书的，不在库里的取它的 hibako.hib；core/hibapply.ts copyMarks）。
 // 选择入口见 pick.ts、添加对话框见 add.ts、拖放见 drop.ts；把源接到文件夹上的做法见 relink.ts。
 import type { Ctx } from '../types/ctx.ts';
@@ -34,6 +35,7 @@ import { toolsState } from '../reader/shell.ts';
 import { sourceMatches, relink, linkBatch, findMerged, rebuild, isPackGroup } from './relink.ts';
 import { samePack } from '../pack/fingerprint.ts';
 import { packTitle } from '../pack/volumes.ts';
+import { recoverCover } from './cover.ts';
 import { autoMatch } from './pairing.ts';
 import { split } from './addlist.ts';
 import { topRank } from './order.ts';
@@ -290,7 +292,8 @@ export async function add(
   const list: Book[] = [],
     notes: string[] = [],
     quiet = shelfOpen() && !!current,
-    later = linkBatch() as LinkBatch;
+    later = linkBatch() as LinkBatch,
+    covers: Book[] = []; // 读回了自定义封面、要按书签重新截取缩略图的书
   const took = (book: Book | null): void => {
     if (!book) return;
     if (!list.includes(book)) list.push(book);
@@ -302,7 +305,7 @@ export async function add(
     if (!pend) return;
     const { found, groups: gs } = pend;
     pend = null;
-    took(await addBundle(gs, found, place, later, notes));
+    took(await addBundle(gs, found, place, later, notes, covers));
   };
   sayKey('scanning', undefined);
   for await (const group of groups) {
@@ -318,14 +321,22 @@ export async function add(
   await flush();
   await later.flush();
   imported(list, place, odd, issues, notes);
+  if (covers.length) void regrab(covers);
   return list;
 }
+// 读回的自定义封面逐本截取（不挡住添加的结果）。
+async function regrab(list: readonly Book[]): Promise<void> {
+  for (const b of list) await recoverCover(b).catch(() => false);
+}
 // ---- 随书存档（.hib）的读回 ----
-// 套用存档：页名按「相对书根的路径」换算（pathMap），阅读位置写回 mv2:pos:<id>。keepCover 见 core/hibapply.ts。
-function adopt(book: Book, found: ScanHib, keepCover: boolean): void {
+// 套用存档：页名按「相对书根的路径」换算（pathMap），阅读位置写回 mv2:pos:<id>。keepCover 见 core/hibapply.ts；
+// 换上了存档里的自定义封面（缩略图还没有）时把书记进 covers，添加完后按书签截取。
+function adopt(book: Book, found: ScanHib, keepCover: boolean, covers: Book[]): void {
   const paths = pathMap(book, (s) => hibDir(s, found)),
+    had = book.customCover,
     pos = applyHib(book, found.hib, { pageOf: (f) => paths.get(f) ?? null, keepCover });
   if (pos) (ctx.put as (key: ReadingPosKey, value: ReadingAnchor) => void)(`pos:${book.id}`, pos);
+  if (book.customCover && book.customCover !== had && !covers.includes(book)) covers.push(book);
 }
 const RULES: NameRules[] = ['windows', 'mac', 'linux'];
 // 接回过期的合并作品：导出时每卷一个子文件夹，名取卷的 title（可能经 fixName 改写、重名加序号）。按名字认回原来的卷、沿用它的 key，
@@ -353,6 +364,18 @@ function keysFor(
     return { group, key: k };
   });
 }
+// 存档划定的合并作品的各卷：key 取卷相对书根的目录（与存档里的路径、导出时的子文件夹一致），不随选入的是书本身还是它的上级文件夹而变；
+// 书根上直接的内容（目录为 ''）沿用 mergeKeys 的 key。重名加序号。
+function bundleKeys(groups: readonly ScanGroup[], found: ScanHib): Array<{ group: ScanGroup; key: string }> {
+  const seen = new Set<string>();
+  return mergeKeys(groups).map(({ group, key }) => {
+    const base = hibDir(group, found) || key;
+    let k = base;
+    for (let n = 2; seen.has(k); n++) k = base + ' (' + n + ')';
+    seen.add(k);
+    return { group, key: k };
+  });
+}
 // 按存档划定的一本书（groups 同属 found）：见文件开头。返回添加或更新的书。
 async function addBundle(
   groups: ScanGroup[],
@@ -360,11 +383,12 @@ async function addBundle(
   place: Place,
   later: LinkBatch,
   notes: string[],
+  covers: Book[],
 ): Promise<Book | null> {
   const { hib } = found,
     twin = hib.id ? books.get(hib.id) : undefined,
     name = (b: Book) => clipEnd(title(b)),
-    order = groups.length > 1 ? mergeKeys(groups) : null;
+    order = groups.length > 1 ? bundleKeys(groups, found) : null;
   // 1. 这个文件夹 / 包已经是库里的书（同一个文件夹句柄或同一个包）：照常更新；引用它的合并作品里的卷也照常更新。
   //    多组时与「添加为单个作品」相同：各卷单独成书的、作为别的合并作品里一卷的都照常更新（这本书自己由 rebuild 更新）。
   let book: Book | undefined;
@@ -385,7 +409,7 @@ async function addBundle(
     } else await relink(book, groups[0]);
     if (book.id === hib.id && hibWins(book.updatedAt, hib.updatedAt)) {
       const same = book.updatedAt === hib.updatedAt; // 同一份（重复添加同一个文件夹）不提示
-      adopt(book, found, true);
+      adopt(book, found, true, covers);
       await persist(book);
       if (!same) notes.push(fmt('hibUpdated', { name: name(book) }));
     }
@@ -401,7 +425,7 @@ async function addBundle(
       await rebuild(twin, keysFor(twin, order));
     } else await relink(twin, groups[0]);
     if (hibWins(twin.updatedAt, hib.updatedAt)) {
-      adopt(twin, found, true);
+      adopt(twin, found, true, covers);
       notes.push(fmt('hibUpdated', { name: name(twin) }));
     }
     await persist(twin);
@@ -423,7 +447,7 @@ async function addBundle(
     });
     if (!twin && hib.id) book.id = hib.id;
   }
-  adopt(book, found, false);
+  adopt(book, found, false, covers);
   if (hib.updatedAt != null) book.updatedAt = hib.updatedAt; // 新书第一次写入时沿用（books.ts stampNew 只补缺的）
   books.set(book.id, book);
   await persist(book);
