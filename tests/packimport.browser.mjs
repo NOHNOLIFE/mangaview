@@ -1,5 +1,6 @@
 // 压缩包导入（一次多个、缺卷、大视频）：拖入 / 选入 2 个与 5 个包（含按字节切的分卷与 ZIP 跨卷包）每本书都能翻页显示、重新载入后仍能打开；
-// 「添加到散图图集」里选入的包照普通导入各自成书；拖到「添加为单个作品」的多个包合成一本、各包的页都能显示；
+// 「添加到散图图集」里选入的包照普通导入各自成书；拖到「添加为单个作品」的多个包合成一本、各包的页都能显示（其中一个与已有的书 A 的包内容相同、
+// 文件名不同而 A.zip 仍在：是另一份拷贝，不并到 A 上）；改了名的包（原文件已不在）再拖入认回原书，不新建；
 // 缺卷的各种缺法（.zip.001… 缺中间 / 缺最后一卷、.z01… + .zip 缺 .zip / 缺中间 / 缺最后的 .zNN、只拖入部分卷）在导入结果里写出包名与缺的卷（看不出的写「可能缺卷或已损坏」），
 // 一本也没添加时同样提示；压缩存储的大视频（大于 PACK_LIMITS.bigMedia，测试改小）提醒先解压再添加，仅存储（direct）的不论多大都不提醒；
 // 用了不支持的压缩方法的音视频写「无法播放，请先解压再添加」。
@@ -100,7 +101,8 @@ await browserTest({ name: 'packimport', media: true }, async ({ js, wait, cdp })
 
   // ---- 3. 「添加到散图图集」里选入 2 个包：照普通导入各自成书 ----
   await put('in/H.zip', makeZip(pages(2, 'gold')));
-  await put('in/I.zip', makeZip(pages(2, 'gray', 'deflate')));
+  const iZip = makeZip(pages(2, 'gray', 'deflate'));
+  await put('in/I.zip', iZip);
   await js(`pickFiles(['in/H.zip','in/I.zip'])`);
   assert.equal(await js('addLoose.hidden'), false, 'The loose dialog');
   await js('addLoose.click();1');
@@ -116,6 +118,21 @@ await browserTest({ name: 'packimport', media: true }, async ({ js, wait, cdp })
   assert.deepEqual(await js("book('P').sources.map(s=>s.file.map(f=>f.name))"), [['P.zip'], ['Q.zip']]);
   await shows('P', 'P/01.svg', 400);
   await shows('P', 'Q/03.svg', 402);
+  assert.deepEqual(
+    await js("book('A').sources.map(s=>s.file.map(f=>f.name))"),
+    [['A.zip']],
+    'A copy of A.zip under another name is not A',
+  );
+
+  // ---- 4b. 改了名的包（原文件已不在）再拖入：认回原书（换成新文件名），不新建 ----
+  const idI = await js("book('I').id");
+  await put('in/I2.zip', iZip);
+  await js("dirOf('in').then(d=>d.removeEntry('I.zip')).then(()=>1)");
+  await js(`dropFiles(['in/I2.zip'])`);
+  await wait(() => js(`book('I2')?.id===${JSON.stringify(idI)}`), 'the renamed archive rejoins its book');
+  assert.equal(await count(), 10, 'No new book');
+  assert.deepEqual(await js("book('I2').sources.map(s=>s.file.map(f=>f.name))"), [['I2.zip']]);
+  await shows('I2', '02.svg', 401);
 
   // ---- 5. 缺卷：各种缺法都在导入结果里写出包名与缺的卷；一本也没添加时也提示 ----
   const s = split(makeZip(pages(6, 'red', 'store', 30000)), 60000); // 4 卷
@@ -211,5 +228,5 @@ await browserTest({ name: 'packimport', media: true }, async ({ js, wait, cdp })
   await js(HELPERS);
   for (const t of ['A', 'B', 'C', 'E', 'F', 'G', 'H', 'OK']) await shows(t, '02.svg', 401);
   await shows('P', 'Q/02.svg', 401);
-  return 'two and five archives (split and spanned among them) dropped or picked at once all show their pages, also after reloading; archives picked for Loose images become books; archives dropped as one book show the pages of each; every way of missing volumes names the archive and the volumes (or "may be missing or damaged"), also when nothing is added; big compressed videos are told, stored ones are not';
+  return 'two and five archives (split and spanned among them) dropped or picked at once all show their pages, also after reloading; archives picked for Loose images become books; archives dropped as one book show the pages of each; every way of missing volumes names the archive and the volumes (or "may be missing or damaged"), also when nothing is added; big compressed videos are told, stored ones are not; a renamed archive rejoins its book, a copy under another name with the original still there does not';
 });
