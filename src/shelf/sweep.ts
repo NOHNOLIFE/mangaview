@@ -1,6 +1,4 @@
-// 书架的后台逐本检查（封面与指纹、含视频的书的封面画面、媒体文件的大小）共用的调度与读盘队列。
-// 时间片：连续占用主线程约 SLICE 毫秒就让出、空闲时继续（ctx.disk.turn() 常立即返回，不让出的话上万本书的一轮检查会在一个任务里跑完）。
-// 触发：books / marks 等事件只登记「该跑哪几项」（wake），约 DELAY 毫秒内的多次变化合并成一轮；各项自己保证同一时间只有一轮在跑。
+// 书架后台巡检共用的时间片调度与串行读盘队列。
 import { idle } from '../core/async.ts';
 const SLICE = 10,
   DELAY = 1000;
@@ -8,7 +6,7 @@ export interface Slicer {
   tick(): Promise<void>;
   rest(): void;
 }
-// 每个扫描一个；tick() 在本片用满时等到空闲再继续，rest() 在等过真正的异步操作（读盘）之后重新计时。
+// ctx.disk.turn() 常立即返回，大书库须按 SLICE 时间片主动让出主线程；rest() 扣除异步读盘时间。
 export const slicer = (): Slicer => {
   let at = performance.now();
   return {

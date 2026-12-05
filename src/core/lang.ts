@@ -96,7 +96,6 @@ const strings = {
   bookmarks: ['Bookmarks', '书签', 'しおり', '책갈피'],
   shelfmarks: ['Shelf bookmarks', '书架书签', '本棚のしおり', '책장 책갈피'],
   autoCheck: ['Check folders on startup', '启动时检查文件夹', '起動時にフォルダーを確認', '시작할 때 폴더 확인'],
-  // 书架 / 书库 / 过期书籍 / 标签 / 恢复
   views: ['Book lists', '书的列表', '本の一覧', '책 목록'],
   viewShelf: ['Shelf', '书架', '本棚', '책장'],
   viewLibrary: ['Library', '书库', 'ライブラリ', '서고'],
@@ -155,7 +154,6 @@ export function detect(list: readonly string[]): Lang {
   }
   return 'en';
 }
-// 功能模块用 extend 注册自己的文案，格式与上方相同：key:[en,zh,ja,ko]。
 export function extend(table: Record<string, LangEntry>): void {
   Object.assign(strings, table);
 }

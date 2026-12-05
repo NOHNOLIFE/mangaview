@@ -1,5 +1,3 @@
-/* 阅读区外壳（reader/shell.mjs）：页码浮标、授权提示。 */
-/* 页码浮标 */
 #hud {
   position: fixed;
   z-index: 3;
@@ -48,7 +46,6 @@
   transition: stroke-dashoffset 0.25s;
 }
 
-/* 授权提示 */
 #access {
   position: fixed;
   z-index: 6;
@@ -58,12 +55,11 @@
   backdrop-filter: blur(16px);
   animation: drop-mid 0.25s var(--ease);
 }
-/* 顶部工具栏显示时（#toolbar.open，toolbar.mjs）排到工具栏面板（离顶 --bar-gap、高 --bar-h）下方，收起时回到原位；用兄弟选择器，不用盯着整个 body 的 :has()（正文不断插入节点）。 */
+/* 工具栏显示时让到其下方；用兄弟选择器替代 :has()，避免正文频繁插删节点时全树重算。 */
 #toolbar.open ~ #access {
   top: calc(var(--top) + var(--bar-gap) + var(--bar-h) + 12px);
 }
 
-/* 没有内容的虚拟书：阅读区居中的空状态与「标记范围」的用法提示（reader/shell.mjs 的 virtualEmpty）；不挡操作。 */
 #virtualEmpty {
   position: fixed;
   inset: 0;

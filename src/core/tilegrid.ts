@@ -1,10 +1,3 @@
-// 分组格子列表的排布（纯计算，不碰界面；tests/core/tilegrid.test.mjs 覆盖）：书签面板、书架书签栏、全屏书架书签共用，
-// 界面按它只为可见范围建格子（ui/vgrid.ts），列表总高、滚动定位、键盘导航都按这份数据算，不读元素的矩形。
-// 列表由若干组组成（书架书签按书分组，书签面板只有一组），每组是一个盒子：上内边距 + 组头（head）+ 格子区 + 下内边距，组与组之间隔 space。
-// 格子区两种排法：等大的格子（列数与 CSS 的 repeat(auto-fill, minmax(min, 1fr)) 或固定 cols 列相同，行高 = 列宽 × ratio）；
-// 瀑布流（masonry(k) 给出第 k 项的高宽比，没有时用 ratio；高度取整，每项放进当前最短的一列）。
-// 坐标：组的 y、h 是在列表里的位置与高度；格子的 x、y 是在所在组盒子里的位置（含内边距与组头），top 是在列表里的上沿。
-
 export interface ColumnOptions {
   min?: number;
   cols?: number;
@@ -60,21 +53,15 @@ export interface TileRange {
   items: number[];
 }
 
-// 书签格子的最小宽度（书架书签栏、缩略图栏的单列格子）与左右两侧栏拖宽度的共同下限：刚好放下一列最窄的格子——
-// 格子 CELL_MIN + 列表右侧给调宽手柄留的 5px（bookmarks.css .sm-list）+ 细滚动条（约 10–11px）+ 右边框 1px（共 123px）。
-// 已保存的更小的宽度读入时夹到它（marks/dock.ts 的 width、reader/panel.ts 的 setWidth）。
+// SIDE_MIN 同时容纳：最窄格子 CELL_MIN + 5px 调宽手柄 + 约 11px 细滚动条 + 1px 右边框
 export const CELL_MIN = 106,
   SIDE_MIN = CELL_MIN + 5 + 11 + 1;
 
-// 列数与列宽：cols 固定列数；否则按最小列宽 min 尽量多排（至少 1 列），各列等宽。
 export function columns(width: number, { min = 0, cols = 0, gap = 0 }: ColumnOptions = {}): ColumnsResult {
   const n = cols > 0 ? cols : Math.max(1, Math.floor((width + gap) / (min + gap)));
   return { n, w: Math.max(0, (width - gap * (n - 1)) / n) };
 }
 
-// counts：每组的项数；o：{width 列表内容宽度, min | cols, gap 格子间距, ratio 格子的高宽比, pad [上, 右, 下, 左] 组的内边距,
-// head 组头高度（数，或 (g) => 第 g 组的组头高度：没有书名小标题的组为 0）, space 组间距, masonry 瀑布流时为 (k) => 第 k 项的高宽比}。
-// 项按组依次编号（k 从 0 起，跨组连续）。有瀑布流时逐项记下位置（m），否则按行列算。
 export function layout(counts: readonly number[], o: TileGridOptions): TileLayout {
   const gap = o.gap ?? 0,
     [pt, pr, pb, pl] = o.pad ?? [0, 0, 0, 0],
@@ -97,7 +84,6 @@ export function layout(counts: readonly number[], o: TileGridOptions): TileLayou
   counts.forEach((c, g) => {
     let ih = 0;
     if (m && o.masonry) {
-      // hs：各列已排到的高度（下一项的上沿）。
       const hs = new Float64Array(n);
       let bottom = 0;
       for (let j = 0; j < c; j++) {
@@ -125,7 +111,6 @@ export function layout(counts: readonly number[], o: TileGridOptions): TileLayou
   return { n, w, h, gap, m, groups, total, height: groups.length ? y - space : 0 };
 }
 
-// 第 k 项所在的组（二分）。
 export function groupOf(L: TileLayout, k: number): number {
   let a = 0,
     b = L.groups.length - 1;
@@ -137,7 +122,6 @@ export function groupOf(L: TileLayout, k: number): number {
   return a;
 }
 
-// 第 k 项：{g 所在组, j 组内序号, x, y（在组盒子里）, w, h, top（在列表里的上沿）}。
 export function cell(L: TileLayout, k: number, g: number = groupOf(L, k)): TileCell {
   const G = L.groups[g],
     j = k - G.start;
@@ -156,7 +140,6 @@ export function cell(L: TileLayout, k: number, g: number = groupOf(L, k)): TileC
   return { g, j, x: x + G.left, y: y + G.top, w, h, top: G.y + G.top + y };
 }
 
-// 与 [lo, hi]（列表坐标）相交的组与项：{groups, items}，都按顺序。等大格子按行算，不逐项比较。
 export function range(L: TileLayout, lo: number, hi: number): TileRange {
   const groups: number[] = [],
     items: number[] = [];
@@ -188,8 +171,6 @@ export function range(L: TileLayout, lo: number, hi: number): TileRange {
   return { groups, items };
 }
 
-// 上 / 下（d = -1 / 1）：方向上最近的一行里横向最近的一格；瀑布流优先同一列（中心横向相差不到半格）里最近的一格。
-// far（Page Up / Down）：先找离约 0.9 屏（view 为视窗高度）处最近的一行。都按格子中心比较；方向上没有格子时停在原处。
 export function near(L: TileLayout, k: number, d: number, far = false, view = 0): number {
   if (!L.total || k < 0 || k >= L.total) return k;
   const c = cell(L, k),

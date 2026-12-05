@@ -4,13 +4,6 @@ import { extend } from './lang.ts';
 import { get } from './prefs.ts';
 import { emit } from './events.ts';
 import { storage } from './store.ts';
-// 多个窗口（包括同一本书）同时打开时的协调。各窗口各自持有内存中的书目，通过跨窗口通道（WindowHost.channel，Web 为 BroadcastChannel）互相通知：
-// - 书目、缩略图的写入（StorageAdapter.onWrite）合并成批转告其他窗口；收到的窗口按书重读，只更新受影响的项（core/books.ts 的 pull）。
-// - 偏好经 kv 的外部变化通知同步（core/prefs.ts，设置类 / 布局类 / 运行时类的登记见 ctx.prefs）：只有设置类跨窗口同步；
-//   布局类与运行时类（播放设置）各窗口独立、互不暂停播放，最后写入的整套作为下次启动（任何窗口，含窗口副本）读到的值。
-// - 后台磁盘任务（启动时检查全部文件夹、生成封面等）用跨窗口锁（WindowHost.locks，Web 为 Web Locks）保证同时只有一个窗口执行：ctx.disk。
-// - 全局操作（还原默认设置、导入备份、清空）：ctx.hold() 先让其他窗口停止写入，完成后 ctx.reloadOthers() 让它们重新载入。
-// - 存储结构升级：本窗口让出连接（StorageAdapter.onVersionChange）并提示重新载入。
 extend({
   removedElsewhere: [
     'This book was removed in another window',
@@ -69,14 +62,12 @@ const why: Record<string, string> = {
   clear: 'reloadedClear',
   repoint: 'reloadedRepoint',
 };
-// 通道里的消息（别的窗口发来的，字段不可信）。
 interface Message {
   type?: unknown;
   books?: string[];
   thumbs?: string[];
   reason?: string;
 }
-// 本模块用到的 ctx 成员（切片）：提示条、启动是否完成，以及本模块装上去的 hold / reloadOthers / disk。
 type WindowsCtx = Pick<Ctx, 'sayKey' | 'started' | 'hold' | 'reloadOthers' | 'disk'>;
 export function install(ctx: WindowsCtx, host: WindowHost) {
   const store = storage(),
@@ -90,7 +81,6 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
     }
   } catch {}
 
-  // ---- 写入通知：约 50ms 合并一批。缩略图按键（删除一本书时按前缀）通知；清空由全局操作处理，不逐条通知。
   let batch: { books: Set<string>; thumbs: Set<string>; timer?: ReturnType<typeof setTimeout> } | null = null;
   store.onWrite((storeName, method, key) => {
     if (method === 'clear') return;
@@ -106,7 +96,6 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
       post({ type: 'write', books: [...b.books], thumbs: [...b.thumbs] });
     }, BATCH);
   });
-  // 收到其他窗口的写入：先换掉缩略图缓存（键或前缀），再重读书目（封面随书目记录的变化重新显示）。
   function received({ books = [], thumbs = [] }: Message) {
     if (store.isFrozen()) return;
     if (thumbs.length) {
@@ -116,7 +105,6 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
     if (books.length) emit('remoteBooks', books);
   }
 
-  // ---- 全局操作
   let failsafe: ReturnType<typeof setTimeout> | undefined;
   function reload(reason?: string) {
     try {
@@ -130,8 +118,6 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
   };
   ctx.reloadOthers = (reason) => post({ type: 'reload', reason });
 
-  // ---- 后台磁盘任务：持有锁的窗口执行，其他窗口不读盘。只有可见的窗口排队等锁；持有者转到后台而有可见的窗口在等时，把锁交给它。
-  // 持有者关闭后锁自动交给排在最前的窗口；若启动时的全量检查还没有任何窗口完成过，接手的窗口补做（checked 由 hello / checked 消息在窗口间传递）。
   const locks = host.locks,
     disk = { owner: !locks, checked: false };
   let release: (() => void) | null = null,
@@ -148,7 +134,7 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
     if (ctx.started && !disk.checked && get('autoCheck')) emit('checkAll', () => disk.owner && !disk.checked);
   }
   function wait() {
-    // 排队等锁；窗口转到后台时撤回
+    // 排队等锁；窗口转到后台时需撤回等待
     if (!locks || disk.owner || pending) return;
     const ctrl = new AbortController();
     pending = ctrl;
@@ -156,14 +142,13 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
       .request(LOCK, { signal: ctrl.signal })
       .then((rel) => {
         pending = null;
-        release = rel; // 持有到 handoff 释放（或窗口关闭）
+        release = rel; // 持有直到 handoff 释放或窗口关闭
         gained();
       })
       .catch(() => {
         if (pending === ctrl) pending = null;
       });
   }
-  // 先试一次立即可得的锁：启动时马上知道本窗口是否负责后台任务。
   function claim() {
     return new Promise<void>((done) => {
       if (!locks || disk.owner || pending || host.isHidden()) {
@@ -215,7 +200,6 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
     get owner() {
       return disk.owner;
     },
-    // 轮到本窗口做后台读盘：持有锁且窗口可见时返回（后台任务每一项开始前等它）。
     turn: () =>
       new Promise<void>((r) => {
         const go = () => {
@@ -224,7 +208,6 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
         };
         go();
       }),
-    // 启动时的全量检查是否由本窗口来做。
     check: async () => {
       await ready;
       return disk.owner && !disk.checked;
@@ -246,7 +229,7 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
         store.freeze();
         clearTimeout(failsafe);
         failsafe = setTimeout(() => reload(), FAILSAFE);
-        break; // 发起的窗口中途出错也不会一直冻结
+        break; // 防止发起窗口异常导致永久冻结
       case 'reload':
         reload(m.reason);
         break;
@@ -263,7 +246,6 @@ export function install(ctx: WindowsCtx, host: WindowHost) {
   });
   post({ type: 'hello' });
 
-  // ---- 存储结构升级：连接已让出（StorageAdapter 内部），之后不能再保存，常驻提示重新载入；本窗口的升级被旧窗口挡住时提示关闭它们。
-  store.onVersionChange(() => emit('dbUpgraded')); // 提示条由 reader/update.ts 显示
+  store.onVersionChange(() => emit('dbUpgraded'));
   store.onBlocked(() => ctx.sayKey('dbBlocked', 15000));
 }

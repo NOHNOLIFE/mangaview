@@ -1,22 +1,4 @@
-// 全应用统一的鼠标拖动滚动与惯性：在 document 上委托，按下时分别找横向、纵向最近的可滚动祖先，新界面无需另接。
-// 只对鼠标主键（右键只用于横向定位手势，见下）；位移超过 SLOP 像素才算拖动，拖动后这一下不再触发点击（click 在捕获阶段被拦下，包括正文的点击翻屏和列表项的点击）；没有拖动的点击不受影响。
-// 不参与拖动（按下处，或从它到滚动容器之间的元素）：
-// - 需要自己按住拖动或输入的控件：输入框、下拉框、可编辑区、滑杆、进度条、分隔条（调宽手柄）及其他 resize 光标的元素、带 data-nodrag 的元素；
-// - 原生可拖放的元素（draggable，包括带 href 的链接和没有关掉 draggable 的图片）、滚动条本身；
-// - 按在可选中的文字上（user-select 不为 none 的文本，保持可选可复制）；按下事件已被控件自己 preventDefault 的。
-// 按钮和列表项（button、[role=option] 等）照常可拖动，与触屏的系统滚动一致；拖动后不触发它们的点击。
-// 松手后按松手前的速度带惯性（core/fling.ts）；再次按下、滚轮、按键、程序性跳转（stop()）立即停止。
-// 滑行未停时在同一个列表里按住再同方向甩出（CHAIN 毫秒内松手），新速度叠加上被按住时剩下的速度（core/fling.ts 的 stack）；反方向照常只按新速度。
-// 惯性滑行快时（START 以上）在滑行的列表里按下，这一下只用来停住，不触发点击。
-// 每帧至多写一次滚动位置：拖动时每帧按指针轨迹重采样到这一帧的时间（core/fling.ts 的 resample：鼠标回报率与刷新率不同步时每帧位移仍然均匀），
-// 再经防抖滤波（core/fling.ts 的 steady：慢拖时滤掉手的抖动，拖得快时几乎不滞后），指针停下后追到最后的位置；
-// 松手时还没写入的部分（画面落后指针的那一小段）在惯性的头几帧里补上，不在一帧里跳过去。
-// 横向定位手势（sideways，媒体画面的横向拖动快进 / 快退，media/surface.ts）：按下处有接手者时，位移超过 core/scrub.ts 的 DECIDE 后一次判定方向并锁定：
-// 明显横向交给接手者（不滚动、不触发点击、没有惯性，Esc 取消），否则与普通的拖动滚动完全一样；判定之前不滚动。
-// 右键也交给接手者（grab 收到的按下事件带 button，由接手者区分，如右键是跳字幕）：右键从不滚动（竖向什么也不做）；
-// 判定为横向后，松手时紧接着的右键菜单事件（contextmenu，Windows 上在右键松开时触发）在窗口的捕获阶段拦下，不再触发右键的其他动作
-// （阅读界面不弹书签面板）；没有拖动、或判定为竖向的右键照常。在按下时就触发 contextmenu 的系统（macOS、Linux）上，右键手势进行中的
-// contextmenu 先扣下，松手时不是横向定位才在原处补发一次。
+// 全局鼠标拖动滚动、惯性滑行与横向定位手势分发（document 级事件委托）。
 import { SLOP, START, END, velocity, glide, stack, resample, steady } from '../core/fling.ts';
 import type { PointerSample, SteadyState } from '../core/fling.ts';
 import { direction } from '../core/scrub.ts';
@@ -102,21 +84,19 @@ const BLOCK = [
 const SCROLLS = /^(auto|scroll|overlay)$/;
 let gesture: Gesture | null = null,
   flight: Flight | null = null,
-  caught: CaughtFlight | null = null; // 被按住停下的滑行：{x, y, vx, vy, t}，供紧接着的同方向再甩叠加速度
-// 横向定位的接手者：grab(按下事件，左键或右键，看 e.button) → 会话 {el（捕获指针的元素）, fixed?（判定为竖向时不滚动）, move(dx, dy), end(), cancel()} 或 null。
+  caught: CaughtFlight | null = null; // 被按住停下的滑行，供紧接着同方向再甩叠加速度
 const sides: SidewaysHandler[] = [];
 export function sideways(handler: SidewaysHandler): void {
   sides.push(handler);
 }
 
-// 停止惯性滑行（程序性跳转、切书前调用）。
 export function stop(): void {
   if (!flight) return;
   cancelAnimationFrame(flight.frame);
   flight = null;
 }
 const isMoving = (): boolean => !!flight && Math.hypot(flight.vx, flight.vy) >= START;
-// 正在拖动或惯性滑行（缩略图据此推迟补齐尺寸的重排，见 reader/view.ts）；pressing：正按着拖动（不含松手后的滑行）。
+// dragging 含惯性滑行（调用方据此推迟重排）；pressing 仅指按住拖动中
 export const dragging = (): boolean => !!flight || !!gesture?.moved;
 export const pressing = (): boolean => !!gesture?.moved;
 // 拖动期间不给文档加类（那会让整份文档重算样式，书架这样的大列表每次按下、松手各卡一帧）：
@@ -127,7 +107,6 @@ const unpress = (g: Gesture): void => {
 };
 
 const css = (el: Element): CSSStyleDeclaration => getComputedStyle(el);
-// 从 el 往上分别找纵向、横向可滚动的最近祖先。
 function scrollers(el: Element | null): { x: Element | null; y: Element | null } {
   let x: Element | null = null,
     y: Element | null = null;
@@ -138,7 +117,6 @@ function scrollers(el: Element | null): { x: Element | null; y: Element | null }
   }
   return { x, y };
 }
-// 按在滚动容器自己的滚动条（或边框）上。
 function onScrollbar(el: Element, x: number, y: number): boolean {
   const s = css(el);
   if (!SCROLLS.test(s.overflowX) && !SCROLLS.test(s.overflowY)) return false;
@@ -147,7 +125,6 @@ function onScrollbar(el: Element, x: number, y: number): boolean {
     top = r.top + el.clientTop;
   return x < left || y < top || x >= left + el.clientWidth || y >= top + el.clientHeight;
 }
-// 文字是否可选：从元素往上第一个不是 auto 的 user-select 决定。
 function selectable(el: Element | null): boolean {
   for (; el; el = el.parentElement) {
     const s = css(el),
@@ -156,7 +133,7 @@ function selectable(el: Element | null): boolean {
   }
   return true;
 }
-// 指针确实落在 el 自己的可选文字上（而不是文字旁边的空白）。
+// 仅当指针落在实际文本字形矩形内才视为点中文字，空白处仍可拖动
 function onText(el: Element, x: number, y: number): boolean {
   const texts = [...el.childNodes].filter((n): n is Text => n.nodeType === 3 && (n as Text).data.trim().length > 0);
   if (!texts.length || !selectable(el)) return false;
@@ -166,7 +143,6 @@ function onText(el: Element, x: number, y: number): boolean {
     return [...range.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom);
   });
 }
-// 这次按下能否开始拖动；能则返回要滚动的容器。
 function start(e: PointerEvent): { x: Element | null; y: Element | null } | null {
   const t = e.target;
   if (!(t instanceof Element) || t.closest(BLOCK)) return null;
@@ -179,7 +155,7 @@ function start(e: PointerEvent): { x: Element | null; y: Element | null } | null
   if (onScrollbar(t, e.clientX, e.clientY) || onText(t, e.clientX, e.clientY)) return null;
   return { x, y };
 }
-// 按 d 像素滚动一个方向，累计到不了一像素的余数；返回实际滚动的距离。
+// 累计不足 1px 的亚像素余数，避免慢拖丢失位移
 function scroll(
   el: Element | null,
   prop: 'scrollLeft' | 'scrollTop',
@@ -299,9 +275,6 @@ function end(e: PointerEvent, glideOn: boolean, commit = glideOn): void {
   if (glideOn && (!g.side || g.mode === 'scroll')) fling(g, e.timeStamp);
 }
 
-// 容器上的"点按"（正文翻屏、缩略图栏定位）：主键按下后没有拖动就松开，回调收到 click 事件和按下事件（target、pointerType 以按下时为准）。
-// 按在 data-nodrag 区域或滚动条上的不算；拖动、按下只为停住惯性，或按下事件被上层拦下（stopPropagation）时都不触发。
-// 返回注销函数。
 export function tap(el: HTMLElement, fn: (e: MouseEvent, down: PointerEvent) => void): () => void {
   let down: PointerEvent | null = null;
   // 每次按下先清掉上一次（拖动后的 click 被拦下，记录会留着）；按下被上层拦下时就不会误用旧记录。
@@ -404,17 +377,17 @@ export function install(): void {
       x: s?.x ?? null,
       y: s?.y ?? null,
       side,
-      mask: right ? 2 : 1, // 按着的键（buttons 的位）：主键 1、右键 2
-      menu: null, // 右键手势中扣下的 contextmenu：{target, init}
+      mask: right ? 2 : 1, // e.buttons 位掩码：左键 1、右键 2
+      menu: null,
       target: e.target,
-      btn: null, // 按下处所在的按钮（拖动期间带 .dragged）
-      mode: null, // 有接手者时判定后的方向：'seek' 定位、'scroll' 滚动、'idle' 什么也不做（fixed）
+      btn: null,
+      mode: null,
       cancelled: false,
       x0: e.clientX,
       y0: e.clientY,
-      ax: e.clientX, // 已经写进滚动位置的指针位置
+      ax: e.clientX, // 已写入滚动位置的坐标
       ay: e.clientY,
-      sx: steady(null, e.clientX, e.timeStamp), // 防抖滤波的状态
+      sx: steady(null, e.clientX, e.timeStamp),
       sy: steady(null, e.clientY, e.timeStamp),
       moved: false,
       held: null,

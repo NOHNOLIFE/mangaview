@@ -13,13 +13,9 @@ interface PageMarksView {
   hooks: { page?: (node: PageSlotEl, i: number, page: Page) => void };
 }
 
-// 页上的书签标记：缩略图的角标（缩略图栏、全屏缩略图共用的 badge），以及缩略图栏里画在页格子上的书签数、页内位置的刻线与前置标记（标记范围）。
-// 每页的标记汇总见 list.ts 的 pageMarks。
 export function install(ctx: Ctx, S: MarksShared): void {
   const { view, make, icon } = ctx;
   const rview: PageMarksView = view;
-  // 角标：一个书签图标，书签多于一个时带数量。绝对定位叠在缩略图一角，不改变排布。全屏缩略图（overview-pages.ts）、播放列表（decklist.ts）用；
-  // 缩略图栏已改为格子的 BL 槽（见下），不再用它。
   function badge(m: Pick<PageMarkSummary, 'n'>): HTMLSpanElement {
     const el = make('span', 'mk'),
       i = icon('bookmark');
@@ -29,18 +25,11 @@ export function install(ctx: Ctx, S: MarksShared): void {
     return el;
   }
 
-  // 缩略图栏（图片化列表，规格 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：页节点就是格子根（view.ts 的 paint 建，.page.tile），本文件给它画三样东西，都直接画在格子根上：
-  // - BL 槽：书签数（书签图标 + 数字，s 档只留数字）；
-  // - .t-tk：页内位置的刻线（左缘 12×3 的横线）——一个元素、多层渐变，不论一页里有几个书签都只占一个节点；
-  // - .t-el：前置标记（标记范围，ctx.range.front()）：落点处一道 --virt 的横线（图片按页内位置，媒体在页的上沿）。
-  // 页节点由 view.ts 随滚动建出和回收（只为可见范围及前后各一项建节点）：新建时经 view.hooks.page 画一次，之后书签、前置标记、排版变了只重画窗口里已有的页
-  // （不遍历全书的页；每页比较签名，没变就什么都不做）。标记不再放在长条之外的另一层里。
-  // 悬停：整个栏一份委托监听（hotTracker），指针所在的页（或折叠块）加 .is-hot；滚动中不更新，停下后核对一次。
   const nav = byId('preview');
-  let cache: { book: Book | null; map: Map<number, PageMarkSummary> } = { book: null, map: new Map() }; // 当前书每页的标记汇总（drawBar 更新）
-  const LINE = 3, // 刻线的粗细（px）
-    LEN = 12; // 刻线的长度（px）
-  // 一页的刻线：每条两层渐变（强调色的 12×3 与外圈 1px 的深色），写在一个元素的 background 上；h 是页高。
+  let cache: { book: Book | null; map: Map<number, PageMarkSummary> } = { book: null, map: new Map() };
+  const LINE = 3,
+    LEN = 12;
+  // 用单元素多层渐变绘出全部刻线，避免按书签数量增建 DOM 节点
   function ticks(m: PageMarkSummary, h: number): string {
     const at = (t: { f: number }): number => Math.round((t.f * h - LINE / 2) * 10) / 10,
       acc = m.ticks.map(
@@ -51,13 +40,11 @@ export function install(ctx: Ctx, S: MarksShared): void {
       );
     return [...acc, ...ring].join(',');
   }
-  // 画一页（node：页格子，i：页序号，page：页对象）。每项都带签名，没变不动 DOM。
   function decorate(node: PageSlotEl, i: number, page: Page): void {
     const book = ctx.current,
       m = book && cache.book === book ? cache.map.get(i) : undefined,
       s = rview.panes[1].starts,
       h = s.length === (book?.pages.length ?? -1) + 1 ? s[i + 1] - s[i] : 0;
-    // 书签数
     const n = m ? m.n : 0;
     if (node.mvN !== n) {
       node.mvN = n;
@@ -65,7 +52,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
       if (n) bl!.replaceChildren(chip('bookmark', String(n), { tone: 'accent', fill: true, keep: 'text' }));
       else bl?.remove();
     }
-    // 页内刻线
     const tk = m?.ticks.length && h ? m.ticks.map((t) => t.f).join() + '@' + h : '';
     if (node.mvTk !== tk) {
       node.mvTk = tk;
@@ -80,7 +66,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
         el.style.background = ticks(m!, h);
       }
     }
-    // 前置标记
     const f = ctx.range?.front(),
       on = !!f && f.book === book && f.page === page,
       key = on ? String(f?.f ?? 0) : '';
@@ -94,7 +79,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
       }
     }
   }
-  // 重算汇总，并重画窗口里已有的页。reset：换书（清掉上一本的缓存）。
   function drawBar(reset = false): void {
     const book = ctx.current,
       s = rview.panes[1].starts,

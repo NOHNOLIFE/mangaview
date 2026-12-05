@@ -1,4 +1,4 @@
-// shelf/ 子模块之间共享的内部状态 S（shelf.ts 建立，各子模块 install(ctx, S) 读写）：只放类型，不属于 ctx 切片，所以不在 types.ts 里（切片只能 import ../types/）。
+// shelf/ 子模块共享的内部状态类型（不属于 ctx 切片，故独立于 types.ts）。
 import type { Book, BookId, Place, SearchPreset, ShelfFilter } from '../types/model.ts';
 import type { TileMode } from '../types/prefs.ts';
 import type { HotTrackerHandle } from '../ui/tilekit.ts';

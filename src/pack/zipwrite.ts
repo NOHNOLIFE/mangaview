@@ -1,31 +1,17 @@
-// ZIP 写入（导出书籍为压缩包用）：只存储（method 0，不压缩）、UTF-8 文件名（标志位 11）、按需 ZIP64；边读边算 CRC32 边写，不把整个文件读进内存。
-// 写到 FileHost.pickWriteFolder 得到的 WriteSink（types/platform.ts）。两种写法：
-// - sink 有 writeAt（Web 的可写流都有）：本地头直接写已知的大小（size 参数），CRC 先写 0，数据写完后用 writeAt 回填本地头的 CRC；
-//   不置标志位 3、不写数据描述符，按本地头顺序读的工具（如 Java 的 ZipInputStream）也能读。
-// - 没有 writeAt：只能顺序写，每个条目用数据描述符（标志位 3：本地头的 CRC 与大小为 0，数据之后再写 CRC 与大小）。
-// 两种写法中央目录里都是完整的值。另带扩展时间戳（0x5455，UTC 秒），读回（zip.ts）时修改时间精确到秒。
-// ZIP64（ZIP_LIMITS 可在测试里改小）：条目大小达到上限时本地头的大小字段为全 1、带 0x0001 扩展字段（回填写法里是真实大小，描述符写法里为 0，
-// 描述符的大小用 8 字节）；中央目录里只把放不下的字段（大小 / 偏移）移进 0x0001；
-// 条目数、中央目录的大小或偏移放不下时写 ZIP64 结束记录与定位记录。
-// 失败与中止：add 读出错、写出错、数据长短与 size 不符（NotReadableError）或 signal 中止（AbortError）后这个 writer 作废（之后的 add / finish 抛 InvalidStateError），
-// 不再写任何东西；由调用方 abort 这个 sink（不留半截文件）。finish 成功即已 close sink。
-// 规格见 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §2。
+// 仅存储（method 0）、UTF-8 文件名、按需 ZIP64 写出；有 writeAt 时回填本地头，否则用数据描述符。
 import type { WriteSink } from '../types/platform.ts';
 import { HEAD_BYTES } from '../core/match.ts';
 import { crc32 } from './crypto.ts';
 import { aborted, notReadable } from './errors.ts';
 
 export interface ZipWriter {
-  /**
-   * 写一个条目：path 为包内路径（'/' 分隔），size 为字节数（与 data 的总长一致），mtime 为修改时间（毫秒）。
-   * 条目逐个写（前一个的 Promise 结束后再调用下一个）；signal 中止时抛 AbortError、不再写。
-   */
+  /** 须等前一个条目结束后再调用下一个。 */
   add(path: string, size: number, mtime: number, data: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<void>;
-  /** 写中央目录与结束记录（需要时含 ZIP64 记录与定位）并 close sink：返回包的总大小与写出的前 64KB（core/hib.ts identityOf 用）。 */
+  /** 写中央目录与结束记录并 close sink，返回总大小与前 64KB 供算包身份。 */
   finish(): Promise<{ size: number; head: Uint8Array }>;
 }
 
-/** 达到即改用 ZIP64 的界限：zip64 管大小与偏移（4 字节字段），entries 管条目数（2 字节字段）。只为测试可改小（不造 4GB 的文件）。 */
+/** 测试可改小以触发 ZIP64 而无需构造 4GB 数据。 */
 export const ZIP_LIMITS = { zip64: 0xffffffff, entries: 0xffff };
 
 const SIG_LOCAL = 0x04034b50,
@@ -39,7 +25,6 @@ const UTF8 = 0x0800, // 标志位 11：UTF-8 文件名
   V20 = 20,
   V45 = 45; // ZIP64 需要的版本
 
-/** 小端字节的拼装。 */
 class Bytes {
   private parts: number[] = [];
   u16(n: number): this {
@@ -153,8 +138,8 @@ export function zipWriter(sink: WriteSink): ZipWriter {
     const name = utf8.encode(path);
     if (!name.length || name.length > 0xffff) throw new TypeError('bad zip entry path');
     if (!(Number.isSafeInteger(size) && size >= 0)) throw new TypeError('bad zip entry size');
-    const writeAt = sink.writeAt, // 有它就回填本地头的 CRC，否则用数据描述符
-      known = writeAt ? size : 0, // 本地头里的大小
+    const writeAt = sink.writeAt,
+      known = writeAt ? size : 0,
       flags = writeAt ? UTF8 : UTF8 | DESC,
       big = size >= ZIP_LIMITS.zip64,
       { time, date } = dos(mtime),
@@ -165,10 +150,10 @@ export function zipWriter(sink: WriteSink): ZipWriter {
       .u32(SIG_LOCAL)
       .u16(big ? V45 : V20)
       .u16(flags)
-      .u16(0) // 只存储
+      .u16(0)
       .u16(time)
       .u16(date)
-      .u32(0) // CRC：回填，或在数据描述符里
+      .u32(0)
       .u32(big ? 0xffffffff : known)
       .u32(big ? 0xffffffff : known)
       .u16(name.length)
@@ -231,10 +216,10 @@ export function zipWriter(sink: WriteSink): ZipWriter {
         .u32(bigSize ? 0xffffffff : w.size)
         .u16(w.name.length)
         .u16(z64.length + w.stamp.length)
-        .u16(0) // 注释
-        .u16(0) // 起始卷
-        .u16(0) // 内部属性
-        .u32(0) // 外部属性
+        .u16(0)
+        .u16(0)
+        .u16(0)
+        .u32(0)
         .u32(bigOff ? 0xffffffff : w.offset)
         .raw(w.name)
         .raw(z64)

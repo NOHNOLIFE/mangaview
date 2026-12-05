@@ -1,14 +1,4 @@
-// 导出书籍的执行（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §2、§3、§7.1、§11）：按 exportplan.ts 的计划逐本、逐文件串行写到目标文件夹。
-// 读经 ResourceReader（openRaw 给页的原始字节，字幕经 openText），写经 types/platform.ts 的 WriteFolder / WriteSink，压缩包经注入的 zip（pack/zipwrite.ts zipWriter）：
-// - 文件夹：在目标下建「名字/」，写各文件，最后写 hibako.hib；
-// - 压缩包：写「名字.zip」（只存储），再写「名字.zip.hib」（pack 取写出的包头部与大小的 identityOf）。
-// 存档是不压缩的 zip 容器（core/hib.ts，同样经注入的 zip 写）：book.json 在前，再是这本书的记忆图（deps.thumb 从缩略图库取，没有的不补截，
-// 按内容摘要命名、同一张只放一份；读不到的跳过，不算这本书失败）。
-// 重名（目标里已有，或同批已用）经 core/filename.ts uniqueName 加「 (2)」，压缩包与它的 .hib 一起加；建顶层的文件夹 / 包被系统拒绝时，按 windows 规则改写后重试一次。
-// 单本失败（读不到、写入被拒）：清掉这本书已写出的部分，记下原因，继续下一本；取消（signal）：中止当前写入并清掉这本书，余下的书记为取消。只删本次自己建的东西。
-// 进度按字节：总量先按页记录里的大小估计（没有的按 GUESS_SIZE），打开文件得到实际大小后修正。不碰 DOM。
-// 虚拟书里带时间范围的音视频（§5 方案 B、§5.1）：有 deps.slice 时无损剪切成只含范围的新文件（切点为范围起点之前最近的关键帧），配对的字幕经 core/subshift.ts
-// 平移后写出，存档里的范围、书签与播放位置减去切点（core/hib.ts cutOf）；剪不了的（格式不支持、带不上的轨道等）退回整文件复制，原因记在 outcome.uncut。
+// 导出书籍执行（串行写盘、单本失败仅清理本次自建文件并继续下一本，不碰 DOM）。
 import type { Book, EpochMs, Page, PageName, ReadingAnchor, Seconds } from '../types/model.ts';
 import type { WriteFolder, WriteSink } from '../types/platform.ts';
 import type { ResourceReader } from '../types/provider.ts';
@@ -21,34 +11,21 @@ import { buildHib, hibBeside, HIB_BOOK, HIB_NAME, identityOf, keepsOf, noteThumb
 import { isAvPage } from './model.ts';
 import { shiftSubFile } from './subshift.ts';
 
-/** 压缩包写入（pack/zipwrite.ts ZipWriter 的形状；core 不 import pack/）。 */
+/** core 不 import pack/，由调用方注入 zipWriter。 */
 export interface ZipOut {
   add(path: string, size: number, mtime: number, data: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<void>;
   finish(): Promise<{ size: number; head: Uint8Array }>;
 }
-/** 无损剪切的结果：data 为剪好的新文件，start 为切点（新文件的 0 对应原文件的这一时刻，秒）。 */
 export interface SliceOut {
   data: Blob;
   start: Seconds;
 }
-/**
- * 要剪的原文件（形状同 types/provider.ts RawResource）：有 blob（磁盘支撑的 File、包里只存储的条目）时按位置随机读，
- * 没有时经 stream() 的顺序流读（往回读时重开一条），都不整份读进内存。
- */
 export interface SliceSource {
   readonly size: number;
   readonly blob?: Blob;
   stream(): ReadableStream<Uint8Array>;
 }
-/**
- * 剪不了、退回整文件复制的原因：'format' 格式不支持；'subtitles' 带内挂字幕轨；'chapters' 带章节；
- * 'tracks' 有带不上的轨道（音轨的编码不认识、时间码轨等）；'error' 读不出或剪切出错。
- */
 export type SliceReason = 'format' | 'subtitles' | 'chapters' | 'tracks' | 'error';
-/**
- * 无损剪切带时间范围的媒体（提案 §5 方案 B；实现在 media/slice.ts sliceMedia）：src 为原文件，[a, b] 为范围（b 为 null 到结尾）。
- * 剪不了时返回原因（退回整文件复制）；中止时抛 AbortError，其余错误不抛（返回 'error'）。
- */
 export type SliceMedia = (
   src: SliceSource,
   name: string,
@@ -56,21 +33,17 @@ export type SliceMedia = (
   b: Seconds | null,
   signal?: AbortSignal,
 ) => Promise<SliceOut | SliceReason>;
-/** 退回整文件复制的媒体：path 为相对书根的路径。 */
 export interface Uncut {
   path: string;
   reason: SliceReason;
 }
 export interface ExportJob {
   book: Book;
-  /** 导出名（已按规则判定、改写过，不含扩展名）。 */
   name: string;
 }
 export interface ExportProgress {
-  /** 已写的字节与估计的总量。 */
   done: number;
   total: number;
-  /** 当前的书（jobs 里的序号）与文件（相对书根的路径；写存档时为存档名）。 */
   index: number;
   book: Book;
   file: string;
@@ -80,46 +53,29 @@ export interface ExportDeps {
   form: ExportForm;
   rules: NameRules;
   reader: Pick<ResourceReader, 'openRaw' | 'openText'>;
-  /** 压缩包写入器（压缩包与存档容器都用）。 */
   zip(sink: WriteSink): ZipOut;
-  /** 从缩略图库取一张记忆图（键见 core/thumbkeys.ts）；没有为 null / undefined。缺省不带图。 */
   thumb?(key: string): Promise<{ blob: Blob; w: number; h: number } | null | undefined>;
-  /** 应用版本（__MV_VERSION__）。 */
   version: string;
-  /** 书的阅读位置（mv2:pos:<id>）。 */
   pos(book: Book): ReadingAnchor | null;
   now(): EpochMs;
-  /** 每个文件开始前等一下（ctx.disk.turn：让位于正文读图）。 */
   turn?(): Promise<void>;
   signal?: AbortSignal;
   progress?(p: ExportProgress): void;
-  /** 已算好的计划（对话框第一步算过的），缺省现算。 */
   plan?(book: Book): BookPlan;
-  /** 无损剪切（缺省：带时间范围的媒体整文件复制）。 */
   slice?: SliceMedia;
 }
 export interface ExportOutcome {
   book: Book;
   ok: boolean;
-  /** 实际写出的顶层名字（文件夹名，或不带 .zip 的包名）。 */
   name?: string;
-  /** 系统拒绝了原来的名字，按 windows 规则改写后重试成功。 */
   retried?: true;
-  /** 失败的原因（错误的 name，如 NotFoundError、NotAllowedError、PasswordError）。 */
   error?: string;
-  /** 取消时还没写完（已清掉）或还没开始。 */
   cancelled?: true;
-  /** 跳过的页数（找不到的）。 */
   skipped: number;
-  /**
-   * 成功时写出的位置与内容（启用新文件包用）：folder 为书的文件夹（文件夹形式）或包所在的目标文件夹（压缩包形式），
-   * pack 为写出的包文件名（含 .zip，仅压缩包形式）；plan 为这本书的计划（pathOf：旧页名 → 导出后的相对路径）；hib 为写进存档的内容。
-   */
   folder?: WriteFolder;
   pack?: string;
   plan?: BookPlan;
   hib?: HibFile;
-  /** 有 deps.slice 时，带时间范围却退回整文件复制的媒体与原因（结果里说明；没有这类文件时不出现）。 */
   uncut?: Uncut[];
 }
 export interface ExportResult {
@@ -131,11 +87,10 @@ const abortError = (): DOMException => new DOMException('', 'AbortError');
 const nameOf = (e: unknown): string => (e instanceof Error || e instanceof DOMException ? e.name : 'Error') || 'Error';
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
-/** 逐本导出。不抛错（除了调用方传错参数）：每本的结果在 outcomes 里。 */
 export async function exportBooks(jobs: readonly ExportJob[], deps: ExportDeps): Promise<ExportResult> {
   const { signal } = deps,
     plans = jobs.map((j) => deps.plan?.(j.book) ?? planBook(j.book, { rules: deps.rules })),
-    used = new Set<string>(), // 本批已用的顶层名字（不分大小写，含扩展名）
+    used = new Set<string>(),
     outcomes: ExportOutcome[] = [];
   let total = plans.reduce((n, p) => n + planSize(p), 0),
     done = 0;
@@ -145,7 +100,7 @@ export async function exportBooks(jobs: readonly ExportJob[], deps: ExportDeps):
       plan = plans[index],
       skipped = plan.skipped,
       base = done;
-    let share = planSize(plan); // 这本书的份额：随实际大小修正
+    let share = planSize(plan);
     if (aborted()) {
       outcomes.push({ book, ok: false, cancelled: true, skipped });
       continue;
@@ -155,7 +110,7 @@ export async function exportBooks(jobs: readonly ExportJob[], deps: ExportDeps):
     const step = {
       file(path: string, entry?: ExportEntry, size?: number): void {
         file = path;
-        // 估计换成实际大小：总量与这本书的份额随之修正（字幕的估计为 0）。
+        // 估计字节替换为实际字节（字幕估计为 0）
         if (entry && size != null) {
           const fix = size - (entry.sub != null ? 0 : (entry.size ?? GUESS_SIZE));
           total += fix;
@@ -186,7 +141,7 @@ export async function exportBooks(jobs: readonly ExportJob[], deps: ExportDeps):
       const cancelled = aborted() || nameOf(e) === 'AbortError';
       outcomes.push({ book, ok: false, skipped, ...(cancelled ? { cancelled: true as const } : { error: nameOf(e) }) });
     }
-    // 这本书的进度按它的份额结清（失败、取消时跳过余下的部分）。
+    // 失败或取消时将本书剩余估计进度结清，避免后续书进度条偏移
     if (done < base + share) {
       done = base + share;
       tell();
@@ -200,7 +155,6 @@ interface Step {
   bytes(n: number): void;
 }
 
-// 不被占用的顶层名字：同批已用的与目标里已有的都跳过；压缩包与它的 .hib 一起看。按 uniqueName 的顺序逐个试（每轮只问一个新的候选）。
 async function freeName(name: string, form: ExportForm, dest: WriteFolder, used: ReadonlySet<string>): Promise<string> {
   const ext = form === 'cbz' ? PACK_EXT : '',
     known = new Map<string, boolean>();
@@ -215,7 +169,7 @@ async function freeName(name: string, form: ExportForm, dest: WriteFolder, used:
       (n) => {
         if (known.has(n)) return known.get(n)!;
         ask ??= n;
-        return ask === n; // 只问第一个没问过的候选；之后的先当作空闲，让 uniqueName 结束
+        return ask === n; // 仅拦截第一个未知候选并异步探测，其余先视为可用使 uniqueName 立即返回
       },
       ext,
     );
@@ -236,7 +190,7 @@ async function writeBook(
     hibPlan: HibPlan = { pathOf: plan.pathOf, subOf: plan.subOf, cutOf: (p) => cuts.at.get(p) };
   let name = await freeName(job.name, form, dest, used),
     retried = false;
-  // 建顶层：被系统拒绝（名字不合法）时按 windows 规则改写后重试一次。
+  // 顶层创建被系统拒绝时按最严的 windows 规则改写后重试一次
   const top = async <T>(make: (n: string) => Promise<T>): Promise<T> => {
     try {
       return await make(name);
@@ -291,15 +245,12 @@ const checkAbort = (signal?: AbortSignal): void => {
   if (signal?.aborted) throw abortError();
 };
 
-// 一本书里剪了的页（页名 → 切点）与退回整文件复制的媒体。
 interface Cuts {
   at: Map<PageName, Seconds>;
   uncut: Uncut[];
 }
-/** 要剪的页：虚拟书里带时间范围的音视频。 */
 export const isRanged = (p: Page): boolean => !!p.ref && (p.a != null || p.b != null) && isAvPage(p);
 
-// 打开一条：页给原始字节的流（带时间范围的音视频先试无损剪切），字幕读成字节（小文件；页剪了时平移）。找不到的字幕为 null（跳过，不算这本书失败）。
 async function open(
   book: Book,
   e: ExportEntry,
@@ -342,7 +293,6 @@ async function open(
   return { data: raw.stream(), size: raw.size, mtime };
 }
 
-// 数着流过的字节（进度）。
 const count = (data: ReadableStream<Uint8Array>, step: Step): ReadableStream<Uint8Array> =>
   data.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -353,7 +303,6 @@ const count = (data: ReadableStream<Uint8Array>, step: Step): ReadableStream<Uin
     }),
   );
 
-// 把流写进 sink：中止或出错时 abort sink（不留半截文件）并取消读取；全部写完才 close。
 async function pump(data: ReadableStream<Uint8Array>, sink: WriteSink, signal?: AbortSignal): Promise<void> {
   const reader = data.getReader();
   const stop = (): void => void reader.cancel().catch(() => {});
@@ -390,7 +339,6 @@ function hibOf(book: Book, plan: HibPlan, deps: HibDeps, thumbs: HibThumbs, pack
   return hib;
 }
 
-// 这本书的记忆图：容器内路径 → 图，以及 book.json 里的引用。
 async function keepsakes(
   book: Book,
   plan: HibPlan,
@@ -410,14 +358,8 @@ async function keepsakes(
   return { thumbs, files };
 }
 
-/** writeHib 用到的计划部分：页名 → 相对书根的路径，字幕改名；导出时剪了的页的切点（core/hib.ts BuildHibOptions.cutOf，缺省都没剪）。 */
 export type HibPlan = Pick<BookPlan, 'pathOf' | 'subOf'> & { cutOf?(page: PageName): Seconds | null | undefined };
-/** writeHib 用到的依赖。 */
 export type HibDeps = Pick<ExportDeps, 'zip' | 'thumb' | 'pos' | 'version' | 'now' | 'signal'>;
-/**
- * 写存档容器（book.json 在前，记忆图在后）到 dir 下的 name，返回写进去的内容；出错或中止时 abort sink，不留半截文件。
- * 导出与随书存档（shelf/bookhib.ts）共用；pack 仅包旁的存档。
- */
 export async function writeHib(
   dir: WriteFolder,
   name: string,

@@ -1,14 +1,4 @@
-// ZIP / CBZ 读取（OpenPack 的 ZIP 实现）。只读文件尾的中央目录建索引，不解条目内容；建好索引后抽检少量条目的本地头（30 字节 + 文件名）以拦住
-// 「中央目录尚存但内容已覆写或截断」的损坏包，其余条目在首次打开时核对本地头。
-// - ZIP64（扩展字段 0x0001、EOCD64 与其定位记录）；自解压等带前缀数据的单卷包按中央目录的实际位置校正偏移。
-// - 分卷：parts 按卷序传入。文件尾记录的「本卷号」> 0 为 ZIP 跨卷包（.z01… + .zip），偏移按各卷起点换算；否则为按字节切的分卷（.zip.001…），直接拼接。
-//   都用 new Blob(parts) 拼成一个逻辑文件（不复制）。卷数不对时抛 NotFoundError（missingVolumes）。
-// - 文件名编码：有 UTF-8 标志或 Info-ZIP Unicode 路径字段（0x7075）的按 UTF-8；其余整包统一一种：UTF-8 严格解码全部成功即用，
-//   否则 GBK 与 Shift_JIS 都试，按字节的合理性打分选（nameScore：常用汉字、假名加分，GBK 扩展区的生僻字、半角片假名等扣分）。
-// - 过滤 __MACOSX/、Thumbs.db、.DS_Store、desktop.ini；目录条目不列出；其余文件不论类型全部保留（以后的 txt / pdf 也在索引里）。
-// - 取法（PackAccess）：仅存储且未加密 → direct；WinZip AES 加密的仅存储条目 → seekable；deflate、ZipCrypto、AES + deflate → stream。
-//   不支持的压缩方法（deflate64、bzip2、LZMA…）与强加密照样列出（索引里标 unsupported），取它时抛 NotReadableError。
-// - 密码：加密条目缺密码或不对抛 PasswordError，只读开头校验（ZipCrypto 的 12 字节头、AES 的 2 字节校验值），不解整个条目。
+// 仅读中央目录建索引并抽检本地头（防中央目录残存但内容截断的损坏包），不解条目内容。
 import type { ByteSource, OpenPack, PackAccess, PackEntry, PackIndex, PackReader } from '../types/pack.ts';
 import { aesDerive, crc32, ZipCrypto } from './crypto.ts';
 import { missingVolumes, notFound, notReadable, passwordError, errName } from './errors.ts';
@@ -26,7 +16,6 @@ const u64 = (b: Uint8Array, i: number): number => u32(b, i) + u32(b, i + 4) * 0x
 const bytes = async (blob: Blob, a: number, b: number): Promise<Uint8Array> =>
   new Uint8Array(await blob.slice(a, b).arrayBuffer());
 
-/** 文件名编码的候选（整包统一一种）。 */
 export const NAME_ENCODINGS = ['utf-8', 'gbk', 'shift_jis'] as const;
 type Legacy = 'gbk' | 'shift_jis';
 // 一个名字按 GBK / Shift_JIS 读时的合理性（只看字节，ASCII 不计分）。GBK：GB2312 一级汉字（最常用的 3755 个）+2，
@@ -65,8 +54,7 @@ export function nameScore(raw: Uint8Array, enc: Legacy): number {
   return score;
 }
 /**
- * 给一批没有 UTF-8 标志的原始文件名选编码（整包一种）：UTF-8 严格解码全部成功即用；否则 GBK 与 Shift_JIS 里先比能无错解出的个数，
- * 再比合理性总分（nameScore；日文名常被 GBK 无错解出而成乱码，所以不能只看能否解码），相同时取 Shift_JIS。
+ * 日文 Shift_JIS 常被 GBK 无错解出而呈乱码，不能只看能否解码，需比较字符合理性总分；同分取 Shift_JIS。
  */
 export function pickEncoding(raws: readonly Uint8Array[]): string {
   const decodes = (enc: string): number => {
@@ -77,7 +65,6 @@ export function pickEncoding(raws: readonly Uint8Array[]): string {
         d.decode(r);
         ok++;
       } catch {
-        // 这个候选解不了它
       }
     return ok;
   };
@@ -89,12 +76,10 @@ export function pickEncoding(raws: readonly Uint8Array[]): string {
 }
 
 const JUNK_NAMES = new Set(['thumbs.db', '.ds_store', 'desktop.ini']);
-/** 系统生成的垃圾条目（不列出）。path 为已规范化的包内路径。 */
 export function isJunk(path: string): boolean {
   const parts = path.toLowerCase().split('/');
   return parts.includes('__macosx') || JUNK_NAMES.has(parts[parts.length - 1]);
 }
-/** 包内路径规范化：'\\' 当作 '/'，去掉空段、'.' 与 '..'。 */
 export const cleanPath = (name: string): string =>
   name
     .replaceAll('\\', '/')
@@ -115,20 +100,16 @@ function dosTime(date: number, time: number): number | undefined {
   return Number.isFinite(t) ? t : undefined;
 }
 
-/** 条目在包里的位置与解法（索引之外、reader 内部用）。 */
 interface Raw {
   method: number;
   flags: number;
   crc: number;
   time: number;
-  /** 本地头的绝对偏移（拼接后的逻辑文件里）。 */
   offset: number;
   packed: number;
   size: number;
-  /** 中央目录里的原始文件名（用来核对本地头）。 */
   name: Uint8Array;
   aes?: { strength: number; method: number };
-  /** 数据起点（读过本地头后才知道）。 */
   start?: number;
 }
 const CHECK_SAMPLES = 16;
@@ -193,7 +174,6 @@ export const openZip: OpenPack = async (parts, opts) => {
   if (!Number.isFinite(cdAt) || cdAt + cdSize > total) throw notReadable('bad central directory');
   const cd = await bytes(all, cdAt, cdAt + cdSize);
 
-  // 中央目录逐项解析。
   interface Item {
     raw: Raw;
     name: Uint8Array;

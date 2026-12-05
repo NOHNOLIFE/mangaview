@@ -1,4 +1,3 @@
-/* 阅读区（reader/view.mjs 的 Reader）：正文与缩略图栏的滚动区、长条与页、首尾的保险区（内容在 zones.mjs）。 */
 #reader,
 #preview {
   overflow-y: auto;
@@ -7,8 +6,7 @@
   scrollbar-gutter: stable;
   user-select: none;
 }
-/* 隐藏正文滚动条：右缘留给缩略图栏触发，进度由页码与缩略图栏显示 */
-/* 总控栏固定在底部时（reader/controlbar.mjs）阅读区让出它的高度（--cbpin）。 */
+/* 隐藏正文滚动条，右缘留给缩略图栏触发。 */
 #reader {
   position: fixed;
   inset: 0;
@@ -44,9 +42,6 @@ body.docked {
   color: var(--faint);
   background: var(--page-bg);
 }
-/* 保险区（view.mjs 的「保险区」，高 ZONE_H = BAR_H + 2 × BAR_GAP）：正文首页之前、末页之后，随正文滚动，没有背景。
-   一整行书的封面（zones.mjs）：高 BAR_H、上下各留 BAR_GAP，与浮出的栏上下对齐；当前书在正中，缩小并描上强调色边，其余的点击即切书。
-   当前书的「已看完」标签（.zone-done）在封面的上沿。封面图在子元素 .zone-cover 上（按钮悬停时的背景不会盖住它）；没有封面图时显示书名。 */
 .edge-zone {
   position: absolute;
   inset-inline: 0;
@@ -103,7 +98,7 @@ body.docked {
   position: absolute;
   z-index: var(--t-z-top); /* 在当前环之上 */
   left: 50%;
-  top: 6px; /* 封面的上沿内侧（当前环 4px 之内）：底部居中的页码浮标（#hud）盖不到 */
+  top: 6px; /* 封面上沿内侧，避开底部居中的页码浮标（#hud） */
   max-width: 100%;
   padding: 1px 9px;
   border-radius: 999px;
@@ -123,7 +118,6 @@ body.docked {
   object-fit: contain;
   pointer-events: none;
 }
-/* 正文的图片页读取中（.is-load，view.ts）：占位扫光 + 淡淡的页序号，上面叠加载动画（ui/spinner.ts 的 .mv-spin，绝对定位、延迟约 0.3 秒出现）。 */
 .page:empty,
 #reader .page.is-load {
   background: linear-gradient(100deg, var(--page-bg) 35%, var(--page-hi) 50%, var(--page-bg) 65%) 0 0/300% 100%;
@@ -147,8 +141,7 @@ body.docked {
   overflow-wrap: anywhere;
   background: repeating-linear-gradient(-45deg, var(--page-bg) 0 12px, var(--page-hi) 12px 24px);
 }
-/* 缩略图栏（图片化列表，{HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：页节点同时是格子根（.page.tile，view.mjs 的 paint 建），无格距、无圆角；
-   画面在 .t-bk 里（读图的槽位）；页间 1px 暗线用下边框（伪元素让给 tilekit 的环层与罩层）；加载中 = .is-load（tilekit.css 的扫光），不再用 :empty。 */
+/* 页间 1px 暗线改用下边框以将伪元素让给 tilekit 环层与罩层；加载状态用 .is-load 而非 :empty。 */
 #preview {
   --t-r: 0px;
 }
@@ -159,7 +152,7 @@ body.docked {
   display: grid;
   place-items: center;
 }
-/* 读不出的页：斜条纹底 + 文件名（画面里没有图可灰化，条纹与文字保持原样；TR 的警示标记由 tilekit 的 setBad 建） */
+/* 画面里没有图可灰化，保留斜条纹与文字（警示标记仍由 tilekit 的 setBad 建） */
 #preview .page.failed {
   display: block;
   padding: 0;
@@ -177,14 +170,13 @@ body.docked {
   filter: none;
   opacity: 1;
 }
-/* 页内位置的书签刻线：.t-tk 一个元素，刻线是它的多层渐变（marks/pagemarks.mjs 写 background）。 */
 #preview .t-tk {
   position: absolute;
   inset: 0;
   z-index: var(--t-z-chip);
   pointer-events: none;
 }
-/* 前置标记（标记范围）：缩略图栏里是落点处的一条 --virt 横线（左端带方括号的前半），位置 --f 是页内的比例；不是左缘竖条。 */
+/* 前置标记在缩略图栏中表现为 --f 比例处的 --virt 横线，而非左缘竖条。 */
 #preview .t-el {
   left: 0;
   right: 0;

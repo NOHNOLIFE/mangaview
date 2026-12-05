@@ -30,17 +30,13 @@ interface QueuedShot extends ShotJob {
 type ShotEl = HTMLElement & { _shot?: ShotJob | null };
 type FoldTileEl = HTMLElement & { release?: () => void };
 
-// 书签缩略图：添加书签时截取（图片截视口区域、视频截当前画面），列表里绘制缩略图与媒体占位，视频书签画面的懒生成队列；
-// 截好后经 S.thumbed（bookmarks.ts）只重建列表里用到这张图的格子。
-// 视频书签的缩略图是书签时间点的画面：在播放器里添加时直接截当前画面，否则在列表里可见时排队截取（懒生成、串行、持久化）；音频没有画面，显示音频的图（书的封面或占位图，media/art.ts）。
-// 书签缩略图是记忆图（core/thumbkeys.ts）：截好后不随原文件变化、读不到、书过期而重截或删除，只在删除书签（actions.ts drop）、删除书时删除。
+// 书签缩略图为记忆图：截好后不随原文件变更重截，仅随删书签或删书清理
 const THUMB_W = 240,
-  READ = 20000; // READ：截取书签画面时取文件的时限（毫秒）
+  READ = 20000; // 截取视频书签画面时打开文件的超时（ms）
 export function install(ctx: Ctx, S: MarksShared): void {
   const { make, icon } = ctx;
   const getThumb = (k: string): Promise<ThumbView | null> => ctx.getThumb(k);
   const makeThumb = ctx.makeThumb;
-  // 缩略图：截取屏幕中心所在那张图、以中心为准、与视口等比例的区域，换算到原图像素。
   async function snap(book: Book, bm: ImageBookmark, page: Page, p: HerePos, vw: number, vh: number): Promise<void> {
     let crop: CropRect | null = null;
     if (page.w && page.h) {
@@ -61,12 +57,11 @@ export function install(ctx: Ctx, S: MarksShared): void {
     await ctx.saveThumb(k, thumb);
     S.thumbed([k]);
   }
-  // 删除一张书签缩略图（内存缓存与存储）。
   async function dropThumb(k: string): Promise<void> {
     forget(k);
     await storage().thumbs.delete(k);
   }
-  // 媒体书签的缩略图：视频在播放器里正停在书签时间时直接截当前画面；截不到就删掉旧图，等它在列表里可见时再截。音频没有画面。
+  // 实时截不到时清掉旧图，交由列表进入可见范围后懒截取
   async function shoot(book: Book, bm: MediaBookmark, player: MediaPlayer): Promise<void> {
     const k = key(book, bm),
       v = player.el as HTMLVideoElement;
@@ -80,10 +75,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
     else await dropThumb(k);
     S.thumbed([k]);
   }
-  // ---- 书签缩略图（书签面板、书架书签、全屏书架书签、设置封面共用）：holder 为缩略图容器，img 为其中的 <img>。
-  // 图片书签：保存的缩略图，没有时显示空白占位。视频书签：书签时间点的画面，还没有时先显示占位，进入可见范围后排队截取；
-  // 音频书签：音频的图（media/art.ts：书的当前封面，没有时按文件名配色的占位图；封面换了跟着变），不压暗、没有大图标。
-  // 名称和时间点另叠在格子上（tile.ts）。settled(th)：图片书签的缩略图查过之后调用一次（没有为 null），格子据此清掉「加载中」。
   function paint(
     holder: ShotEl,
     img: HTMLImageElement,
@@ -140,9 +131,8 @@ export function install(ctx: Ctx, S: MarksShared): void {
       () => {},
     );
   }
-  // 懒生成：缩略图进入可见范围才排队；串行、空闲时进行，同一个视频的多个书签一次打开截完；截好即保存（别的窗口经 'thumbs' 同步）。
-  // 文件打不开（播不了、没有画面）：连同文件的大小和修改时间记入页记录（page.vfail，与视频缩略图共用，见 reader/frames.ts），文件没变就不再尝试；
-  // 暂时读不到（找不到、超时）和个别时间点截不到的只在本次会话内不再重试。
+  // 无法解码的文件记入 page.vfail（与视频缩略图共用），文件未变不再重试；
+  // 暂时超时与单时间点失败仅记在 failedShots，本次会话内不再重试
   const seen = new IntersectionObserver((es) => {
     for (const e of es)
       if (e.isIntersecting) {
@@ -185,7 +175,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
           if (th) {
             for (const f of j.shows) f(th);
             continue;
-          } // 别的窗口已经截好
+          } // 别的窗口已截好则直接复用
           todo.push(j);
         }
         if (!todo.length) continue;
@@ -229,8 +219,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
       shooting = false;
     }
   }
-  // 格子被列表摘下（滚出可见范围、列表关闭）：不再等它进入可见范围截画面，免得观察器拉住摘下的格子；
-  // 折叠块（tile.ts foldItem）停止它的小图读取（reader/fold.ts tile 的 release）。
+  // 摘下时取消观察并释放折叠块读取，避免 IntersectionObserver 持有已移除节点
   function release(el: HTMLElement): void {
     for (const h of [el, ...el.querySelectorAll<HTMLElement>('.bm-media')] as ShotEl[])
       if (h._shot) {

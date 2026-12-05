@@ -1,9 +1,4 @@
-// 添加对话框（#addDialog）。浏览器的系统选择框不能同时多选文件夹和文件，所以「添加」先开文件夹选择框、
-// 「添加到散图图集」先开文件选择框，选完进入对话框：列出待添加项（名称、类型图标，可逐项移除），
-// 可用「＋文件夹」「＋文件」继续追加，也可以把多个文件夹和文件一起拖进对话框；同一个文件夹 / 文件只列一次。
-// 待添加项只记句柄（回退的 <input> 为本次会话的 File），确认后才扫描（纯逻辑见 addlist.ts）：
-// 添加为多个作品：文件夹按现有规则各自成书，零散文件进散图图集；添加为单个作品：并成一本（import.ts addMerged）；
-// 添加到散图图集：文件夹里的文件（含子文件夹）也全部并入图集；选入的压缩包不并入图集，照普通导入各自成书（import.ts importAs）。拖放到窗口的三块区域不经过这里（drop.ts）。
+// 添加对话框：因系统选择框不能同时多选文件夹和文件，先选一类再在此汇总后统一扫描导入。
 import type { Ctx } from '../types/ctx.ts';
 import type { FileHost } from '../types/platform.ts';
 import type { AddItem, AddItemType } from './addlist.ts';
@@ -17,7 +12,7 @@ import { importAs, importPlace } from './import.ts';
 import { choose } from './pick.ts';
 import { append, typeOf, hasFolder, hasFiles, dragCounter, itemsOfDrop } from './addlist.ts';
 
-let files: FileHost; // 拖放取句柄（install 时记下 ctx.host.files）
+let files: FileHost;
 
 modal({
   id: 'addDialog',
@@ -74,7 +69,7 @@ let dlg: HTMLDialogElement,
   list: AddItem[] = [],
   busy = false;
 const drag = dragCounter();
-const rows = new WeakMap<AddItem, HTMLLIElement>(); // 待添加项 → 列表行
+const rows = new WeakMap<AddItem, HTMLLIElement>();
 function draw(): void {
   const ul = byId<HTMLUListElement>('addList');
   ul.replaceChildren(
@@ -108,7 +103,6 @@ function removeAt(i: number): void {
   const xs = byId('addList').querySelectorAll<HTMLButtonElement>('.add-x');
   (xs[i] ?? xs[i - 1] ?? byId<HTMLButtonElement>('addFolder')).focus();
 }
-// 重复选入的：不再加一行，列表里已有的那一行闪一下。
 function flash(items: readonly AddItem[]): void {
   for (const it of items) {
     const li = rows.get(it);
@@ -145,7 +139,7 @@ async function confirm(how: ImportHow): Promise<void> {
   dlg.close();
   await importAs(how, items, place, odd);
 }
-// 拖放到对话框：一次可以拖入多个文件夹和文件，追加进列表；拖放事件不再传到窗口（不弹出窗口的拖入覆盖层）。
+// 阻止冒泡，避免同时触发窗口级拖放覆盖层（drop.ts）。
 function dropping(): void {
   dlg.addEventListener('dragenter', (e) => {
     e.stopPropagation();
@@ -190,13 +184,11 @@ function setup(): void {
   });
   dropping();
 }
-// 装配：「添加」「添加到散图图集」按钮（data-act）的动作。
 export function install(ctx: Ctx): void {
   files = ctx.host.files;
   ctx.actions.folder = () => openAdd('add');
   ctx.actions.files = () => openAdd('loose');
 }
-// 入口：「添加」（mode 'add'）与「添加到散图图集」（'loose'）。取消系统选择框且列表为空时不弹出对话框。
 export async function openAdd(how: 'add' | 'loose'): Promise<void> {
   setup();
   if (dlg.open || busy) return;

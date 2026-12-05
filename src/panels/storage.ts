@@ -1,6 +1,3 @@
-// 「存储与备份」面板（#storage）：存储位置与存储占用、自动备份、导入与导出、解压缓存。条目由各模块登记到 ctx.settings（panel: 'storage'），
-// 用 panels/settings.ts 的 createPanel 渲染，与设置面板同一套行；设置面板的「数据」组里只有一行「存储与备份」打开它（ctx.actions.storage）。
-// 各组的条目：存储位置 panels/datadir.ts、存储占用与清除全部数据 panels/backup.ts、自动备份 panels/autobackup.ts、导入与导出 panels/backup.ts、解压缓存 panels/datadir.ts。
 import { extend } from '../core/lang.ts';
 import { createPanel } from './settings.ts';
 import type { Ctx } from '../types/ctx.ts';

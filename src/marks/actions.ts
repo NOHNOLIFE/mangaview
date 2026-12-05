@@ -31,13 +31,9 @@ interface KeyPress {
   add?: ReturnType<typeof setTimeout>;
 }
 
-// 书签的数据操作：按阅读位置添加书签、删除、
-// 跳转（F / Enter 短按、长按添加；总控栏的循环不是跨书循环时只在本书内；跳过去即落焦到那一页，ctx.media.land；所在页被折叠的书签跳过），
-// 以及最近书签（规则见 core/recent.ts）。「标记范围」（长按 Shift+F / Shift+Enter 与各入口）经 markRange 交给 ctx.range；
-// 标记位置（target，同「添加书签」）、跳转（seat）也给 ctx.range 与「在原书中显示」（origin.ts）用。
 const SHOW = 150,
   ADD = 550,
-  NEAR = 2; // NEAR：同一媒体这么多秒内已有书签即视为已存在
+  NEAR = 2; // 同一媒体这么多秒内已有书签即视为已存在
 export function install(ctx: Ctx, S: MarksShared): void {
   const { main, view, t, fmt } = ctx;
   const rview: MarksReaderView = view;
@@ -62,9 +58,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
     const { i, f } = at(s, rview.top + main.clientHeight / 2);
     return { i, f, page: book.pages[i].name, h: s[i + 1] - s[i] };
   }
-  // 添加书签的位置：有书签作用的媒体（ctx.media.here：当前曲目在本书且中线在视窗内时是它，否则阅读焦点所在的媒体；
-  // 从壳上的按钮添加时是那个播放器）时为它的当前播放时间；否则阅读焦点是图片时为屏幕中央的图片位置（视窗中线），
-  // 焦点是播放不了的媒体、中央不是图片时不添加。
   function target(
     player: MediaPlayer | null = ctx.media.here() as MediaPlayer | null,
   ): HerePos | (MediaTargetPos & { player: MediaPlayer }) | null {
@@ -79,7 +72,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
       f = ctx.media.focus();
     return h && pageKind(book.pages[h.i]) === 'image' && (!f || f.kind === 'image') ? h : null;
   }
-  // 书签作用的媒体所在的页与播放时间（媒体书签按时间比较前后）。
   function mediaNow(): { i: number; t: Seconds } | null {
     const p = ctx.media.here() as MediaPlayer | null,
       b = ctx.current;
@@ -87,7 +79,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
     const i = pageList(b).indexOf(p.page);
     return i < 0 ? null : { i, t: playerApi().time(p) || 0 };
   }
-  // 书签相对阅读位置的前后：返回比较函数，>0 在后，<0 在前，0 视为就在这里。当前媒体里的书签按播放时间比较，其余按画面位置（媒体页取其中线）。
   function cursor(): ((x: MarkItem) => number) | null {
     const s = starts();
     if (!s) return null;
@@ -101,9 +92,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
       return py > y + 2 ? 1 : py < y - 2 ? -1 : 0;
     };
   }
-  S.last = null; // 最近一次跳到的书签：滚动位置被夹住（书首 / 书尾）时仍能接着跳下一个。
-  // 跳到书签并落焦到那一页。媒体书签：把该媒体滚到视窗中央，定位到书签时间，不改变播放状态（见 media/media.ts goto）。
-  // 经运动器滑过去（ctx.motion，先落焦再滑动；跨书时直接到位），返回目标的视窗顶部。
+  S.last = null; // 最近一次跳到的书签：滚动位置被夹住（书首 / 书尾）时仍能接着跳下一个
   function seat(i: number, m: MarkPos | Bookmark): number {
     const book = ctx.current,
       y = motion().to(isMedia(m) ? { i, f: 0.5 } : { i, f: m.f }, { focus: i, owner: 'mark' }) ?? rview.top;
@@ -116,20 +105,17 @@ export function install(ctx: Ctx, S: MarksShared): void {
     S.markDock();
     S.reveal();
   }
-  // 刚跳到的书签：滚动位置没变，媒体书签还要求播放时间仍在它附近（播放了一会儿就按当前时间重新找）。
+  // 播放了一会儿后按当前时间重新找，不沿用刚跳到的书签
   const repeat = (book: Book): boolean =>
     !!S.last &&
     S.last.book === book &&
     Math.abs((motion().goal ?? rview.top) - S.last.top) < 2 &&
     (S.last.t == null || Math.abs((mediaNow()?.t ?? S.last.t) - S.last.t) < 1.5);
-  // 跳到某本书的某个书签；不是当前书时先打开那本书（select 会先恢复它的阅读位置，同一帧内再跳转）。
+  // 跨书时 select 会先恢复原阅读位置，同一帧内再跳转
   function goTo(book: Book, x: MarkItem): void {
     if (book !== ctx.current) ctx.select(book);
     if (ctx.current === book && starts()) go(x);
   }
-  // d=1：下一个书签，到末尾回到第一个；d=-1（Shift）：上一个，到开头回到最后一个。所在页被折叠的书签跳过。
-  // order：参与的书，按阅读列表的顺序（书架书签栏常驻且循环为跨书时用；当前书不在其中、或只在本书内跳转时是 [当前书]）；
-  // 当前书里位于屏幕中心之后（前）的书签，没有则依次是后面（前面）各书的书签，最后回到开头（末尾）；empty：都没有书签时提示的文案 key。
   function step(order: Book[], d: 1 | -1, empty: string): void {
     const book = ctx.current;
     if (!book) return;
@@ -191,8 +177,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
       S.snap(book, bm, page, p, main.clientWidth, main.clientHeight).catch((e) => console.warn(e)); // 读图失败只缺缩略图，书签照常可用
     return true;
   }
-  // 标记范围（长按 Shift+F / Shift+Enter、书签面板、文件行与标题行的按钮、媒体功能面板）：交给 ctx.range.mark(播放器?)（marks/range.ts：前置标记、
-  // 后置标记后按 core/range.ts 的规则取出范围并打开「添加到虚拟书」）。返回它的结果，没有标记（取消）时为假。
   const markRange = (player?: MediaPlayer): Promise<boolean> | undefined => ctx.range?.mark?.(player);
   async function drop(book: Book, bm: Bookmark): Promise<void> {
     book.bookmarks = book.bookmarks.filter((b) => b !== bm);
@@ -201,8 +185,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     await S.dropThumb(key(book, bm));
     changed(book);
   }
-  // 书签增删改后：面板、书架书签列表、缩略图栏和全屏界面（ctx.on('marks')）只更新受影响的部分。先派发（折叠等据此重算），再重画两个列表。
-  // 别处派发的 'marks'（如页面排序变了，reader/sort.ts）同样重画两个列表。
+  // 先派发事件让折叠等重算后再重画；own 防止自发事件触发二次重画
   let own = false;
   function changed(book: Book): void {
     own = true;
@@ -225,8 +208,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
       x = book && cached(book).items.find((x) => x.bm.id === id);
     if (x && x.i >= 0) go(x);
   }
-  // 阅读位置（最近书签用）：视窗中心所在的页与页内位置，这一页是视频、音频时取它的当前播放时间（还没有播放器时为 0）。
-  // 容差：图片加 2 像素，媒体加半秒；单文件模式下这一页上的图片书签都算。还没有版面时为 null。
+  // 容差（图片 +2px、媒体 +0.5s）；单文件模式下整页图片书签都视为已读到
   function reading(): Here | null {
     const s = starts(),
       book = ctx.current;
@@ -249,9 +231,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     }
     return { i, v: rview.single ? Infinity : f + 2 / Math.max(1, h) };
   }
-  // 最近书签（core/recent.ts）：当前阅读位置之前最近的一项，本书前面没有时取阅读列表里前面最近一本有书签的书的最后一项。
-  // order：返回参与的书（阅读列表的顺序）的函数，只在本书前面没有时才调用（跟随阅读位置时每 200ms 一次，不必每次都取全部书）；省略时只看本书（书签面板）。
-  // 刚跳到的书签被夹在书首 / 书尾（滚动位置没变）时仍是它。返回 {book, id}，没有或还没有版面时为 null。
+  // order 延迟求值：跟随位置每 200ms 触发一次，仅在本书前面无书签时才取全部书
   const lineOf = (book: Book) => (book.bookmarks?.length ? cached(book).line : []);
   function nearest(order?: () => Book[]): MarkRef | null {
     const book = ctx.current;
@@ -260,7 +240,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
     const here = reading();
     return here && (recent([book], book, lineOf, here) ?? (order ? recent(order(), book, lineOf, here) : null));
   }
-  // F / Enter：短按跳到下一个书签（按住 Shift 为上一个）；长按 150ms 后显示进度环，满 550ms 添加书签，按住 Shift 时标记范围。
   let press: KeyPress | null = null;
   const showHold = (state: 'fill' | 'done', sec?: boolean): void =>
     state === 'done'
@@ -296,7 +275,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
       if (!press || e.code !== press.code) return;
       const p = press;
       cancel();
-      // 总控栏的循环是跨书循环、且书架书签常驻时跨书跳（dock.ts nextShelf）；其余只在本书的书签之间跳。
       if (p.done) return;
       const shelf = S.pinned() && ctx.transport.loop === 'books';
       step(shelf ? S.shelfBooks() : ctx.current ? [ctx.current] : [], p.d, shelf ? S.emptyKey() : 'bmNone');

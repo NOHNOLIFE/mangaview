@@ -1,4 +1,3 @@
-/* 全屏缩略图 / 全屏书架书签（overview.mjs）：铺满窗口的规整网格，右侧是加宽的滚动条。 */
 .overview {
   position: fixed;
   inset: 0;
@@ -54,7 +53,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* 名称长短不改变搜索框和按钮的尺寸与位置：只有书名（和全屏书签里带书名的位置）收缩并末尾省略。 */
 .ov-head > .icon-btn {
   flex: none;
 }
@@ -93,18 +91,17 @@
   background-color: var(--accent);
 }
 .ov-grid {
-  --t-r: 4px; /* 格子圆角（全屏 4，tile-ui 第 7.2 节）；折叠块里的 .fold-tile 继承 */
+  --t-r: 4px; /* 折叠块里的 .fold-tile 继承 */
   position: relative;
 }
 .ov-item {
   position: absolute;
   cursor: pointer;
 }
-/* 格子样式（.tile，ui/tilekit.css）：圆角、底、环与罩层都由它画，这里只管绝对定位；状态不缩放。 */
 .ov-item.tile {
   position: absolute;
 }
-/* 画面（.t-bk）：图片、视频画面与占位小块。object-fit 要盖过 tilekit.css 对 .t-bk 里图片的 cover。 */
+/* object-fit 需覆盖 tilekit.css 对 .t-bk 图片的 cover。 */
 .ov-img,
 .ov-img > canvas,
 .ov-img > img {
@@ -115,11 +112,10 @@
 .ov-grid .ov-img > :is(canvas, img) {
   object-fit: contain;
 }
-/* 显示模式「填充」（dialog 的 data-view，overview-sheet.mjs）：等比放大铺满格子，超出的裁掉；视频画面同样。 */
 .overview[data-view='fill'] .ov-img :is(canvas, img) {
   object-fit: cover;
 }
-/* 长条页：只显示顶部，底部渐隐提示还有内容（画在画面的 ::before 上，根的两个伪元素归 tilekit）。 */
+/* 渐隐遮罩画在画面 ::before 上，将根的两个伪元素让给 tilekit。 */
 .ov-item.tall .ov-img > canvas,
 .ov-item.tall .ov-img > img {
   object-fit: cover;
@@ -134,7 +130,6 @@
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
   pointer-events: none;
 }
-/* 页码（BL 的角标）：选中 / 悬停（hot）与阅读位置页（cur）时出现，阅读位置页的页码用强调色底。 */
 .ov-item > .t-bl > .ov-n {
   opacity: 0;
   transition: opacity var(--t-out) linear;
@@ -148,8 +143,6 @@
   background: var(--accent);
   color: var(--accent-ink);
 }
-/* 全屏书架书签：按书分组，组头下方 10px 起是格子（不窄于 150px、间距 4px，同 auto-fill；瀑布流同样的列宽），组的下边距 10px。
-   overview-marks.mjs 按这些数值排布（core/tilegrid.mjs），只为可见范围建分组和格子，都绝对定位。 */
 .ov-marks {
   --t-r: 4px;
   position: relative;
@@ -180,19 +173,15 @@
 .ov-sec.current .ov-sec-head strong {
   color: var(--accent);
 }
-/* 跨书的折叠块（overview-marks.mjs，不属于任何一本书）：独占一组、只有一格，没有书名小标题。 */
 .ov-sec.ov-folds > .ov-sec-head {
   display: none;
 }
-/* 全屏书签的格子（根 .ov-item.ov-mark / .ov-fold 同时是 .tile，槽位与状态环见 ui/tilekit.css，格子内容见 marks/tile.mjs；选中项 .sel 就是 hot，不缩放）。
-   书签图：全图显示时完整显示（与书签列表、缩略图一致，bookmarks.css 的 .bm-thumb），填充时等比放大裁剪；音频的封面同样。 */
 .overview[data-view='fill'] .ov-mark .bm-thumb > img {
   object-fit: cover;
 }
 .overview[data-view='fill'] .ov-mark .bm-thumb > .bm-ph.mv-art.has-cover {
   background-size: cover;
 }
-/* BL 槽的页码：l 档（t-min-l），悬停 / 选中 / 当前时才出现（淡入淡出，只动 opacity）。 */
 .ov-mark > .t-bl > .t-idx {
   opacity: 0;
   transition: opacity var(--t-out) linear;
@@ -207,7 +196,6 @@
 .ov-shelf {
   flex: none;
 }
-/* 书架按钮：橙色（强调色）、加宽，方便点击。 */
 .ov-head > .ov-shelf {
   width: 60px;
   border-color: transparent;
@@ -221,8 +209,6 @@
   color: var(--accent-ink);
 }
 
-/* 侧栏头部（缩略图栏 .pv-head；书架书签列表的 .sm-head 见 bookmarks.css）：两侧同高（52px）、镜像对称，各是一个占满整行的块状“打开全屏”按钮
-   （图标、文字、数量），距内侧（靠阅读区）和外侧边缘同为 10px 左右。 */
 #panel > .pv-head {
   position: absolute;
   z-index: 1;
@@ -284,7 +270,6 @@
   font-weight: 600;
 }
 
-/* 标题行的搜索框（两个全屏界面各一个）：宽度固定上限，窄窗口时收缩，不挤动右侧按钮。 */
 .ov-find {
   position: relative;
   display: flex;
@@ -306,7 +291,6 @@
   height: 33px;
   padding-left: 33px;
 }
-/* 没有匹配的项：浮在列表区上方，不参与布局。 */
 .ov-none {
   position: absolute;
   left: 0;
@@ -319,7 +303,6 @@
   font-size: 13.5px;
   text-align: center;
 }
-/* 窄窗口：搜索框换到第二行占满整行，标题行不溢出。 */
 @media (max-width: 560px) {
   .overview > .ov-head {
     flex-wrap: wrap;
@@ -342,8 +325,6 @@
     width: auto;
   }
 }
-/* 搜索框旁的「筛选」：类型开关（图片 / 视频 / 音频）在它正上方的二级弹出层里（ui/hoverpop.mjs，popover，不参与标题行的布局），
-   开着的类型高亮（.icon-btn[aria-pressed]），有类型开着时「筛选」也显示为按下。 */
 .ov-kinds {
   padding: 4px;
 }
@@ -360,9 +341,6 @@
   }
 }
 
-/* 多选（overview-pick.mjs）：is-picked = tilekit 的蓝罩 + TL 的勾，不画环，与选中 / 悬停（is-hot 白环）、阅读位置页（is-cur 强调色环）互不遮挡。
-   虚拟书页的「在原书中显示」是 TR 的 .t-btn（tilekit），前置标记是 .t-el 竖条（tilekit）；这里不再有它们的样式。 */
-/* 拖动排序：格子之间的插入位置与跟着指针的选中数。 */
 .ov-grid.dragging {
   cursor: grabbing;
 }
@@ -393,7 +371,6 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
   pointer-events: none;
 }
-/* 标题行：虚拟书的标识（样式在 ui/virtmark.css，这里只管位置）与「N 页不可用」。 */
 .ov-title .virt-mark {
   margin-right: 6px;
   vertical-align: -3px;
@@ -407,7 +384,6 @@
 .ov-bulk {
   position: relative;
 }
-/* 批量操作菜单（同书架）：顶部一行已选页数（多选的蓝色圆点）与「退出多选」，其下是各项。 */
 .ov-bulk-pop {
   min-width: 220px;
 }

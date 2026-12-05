@@ -1,22 +1,14 @@
-// 阅读列表的纯规则（reader/session.ts 调用，tests/core/reading.test.mjs 覆盖）。
-// 阅读列表 = 书架页当前选中的页签（书架 / 书库 / 全部；选中「过期书籍」时沿用之前选中的页签）里、符合书架页筛选条件的书，按书架页里的顺序（书的位次，shelf/order.ts）排列，
-// 过期书不在其中。上一本 / 下一本、跨书运行、书签快捷键跨书、书架书签列表、删除当前书后切到哪本都按它。
-// order：按书的位次排好一组书（ctx.orderBooks），用来确定不在列表里的书“按顺序应在的位置”。
 import type { Place } from '../types/model.ts';
 import type { ShelfView } from '../types/prefs.ts';
 
 const LISTS: readonly ShelfView[] = ['shelf', 'library', 'all'];
-// 页签 view 对应的列表；last：之前选中的书架 / 书库 / 全部页签。
 export const listOf = (view: unknown, last: unknown = 'shelf'): ShelfView =>
   LISTS.includes(view as ShelfView)
     ? (view as ShelfView)
     : LISTS.includes(last as ShelfView)
       ? (last as ShelfView)
       : 'shelf';
-// 书是否在列表 list 的范围里（与书架页各页签显示的书一致，过期另判）。
 export const inList = (book: { place: Place }, list: ShelfView): boolean => list === 'all' || book.place === list;
-// 上一本 / 下一本（d = -1 / 1），首尾循环；没有当前书时从列表的头 / 尾开始。
-// 当前书不在列表里（被筛选掉、在别的页签里）：从它按顺序应在的位置走到最近的一本。列表为空时为 null。
 export function stepBook<T>(
   list: readonly T[],
   cur: T | null | undefined,
@@ -31,8 +23,6 @@ export function stepBook<T>(
     k = all.indexOf(cur);
   return all[(k + d + all.length) % all.length];
 }
-// 删除当前书 book 后切到哪本：列表里原顺序的下一本，没有则上一本；gone 为一起删除的书（批量删除），都跳过；都没有时为 null（列表空了）。
-// book 不在列表里时按它应在的位置找前后。list 是删除前的阅读列表。
 export function successor<T>(
   list: readonly T[],
   book: T,
@@ -45,9 +35,7 @@ export function successor<T>(
   for (let j = i - 1; j >= 0; j--) if (!gone.has(all[j]) && all[j] !== book) return all[j];
   return null;
 }
-// 只在符合条件的书之间切换（折叠规则生效时的上一本 / 下一本、开始自动滚动时找下一本，ctx.fold.next）：从 cur 往 d 方向（首尾循环）
-// 逐本找第一本 ok 的书，不含 cur 自己；cur 不在列表里时从它按顺序应在的位置开始，没有 cur 时从列表的头 / 尾开始。没有为 null。
-// 逐本判断、找到即停（ok 可能要按页计算，不对整个列表求值）。
+// 逐本判断、找到即停（ok 可能按页计算，不对整个列表求值）
 export function stepWhere<T>(
   list: readonly T[],
   cur: T | null | undefined,
@@ -69,10 +57,7 @@ export function stepWhere<T>(
   }
   return null;
 }
-// 保险区的一整行封面（reader/zones.ts）：当前书 cur 两侧各至多 n 本，prev 由近到远是「往前」的书、next 由近到远是「往后」的书；
-// next[k - 1] 就是连按 k 次「下一本」会到的书（同一套规则：list 为阅读列表，ok 为折叠规则生效时的 fits，首尾循环），prev 同理是连按「上一本」。
-// 整行里每本书至多出现一次、不绕回 cur：其余的书不够 2n 本时，两边走到的书会重合，重合的放在离它近的那一边（同样远时放右边）。
-// 只往两边各走所需的本数，ok 逐本判断、够数即停，不对整个列表求值。cur 不在列表里时从它按顺序应在的位置（order）开始；没有 cur 或列表为空时两侧都为空。
+// 其余书不足 2n 本时两边会重合，每本书至多出现一次并留在更近一侧（同距放右边）；ok 逐本判断、够数即停
 export function around<T>(
   list: readonly T[],
   cur: T | null | undefined,

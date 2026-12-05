@@ -1,12 +1,3 @@
-/* 总控栏（controlbar.mjs）：底缘弹出，阅读区底部居中。与顶部工具栏同高、同宽、同样式（第 0 节：--bar-h = 2 × --bar-row + 行距 4px + 上下内边距 7px + 边框 1px，
-   box-sizing: border-box，任何宽度、任何文件类型下高度不变，内容不换行）。内部自上而下两行：文件行的容器 #filebar（始终占位，内容由文件栏模块放入）
-   和控制行 .cb-row：三列的网格（左半边 | 圆形主按钮「自动滚动」| 右半边），两半边等宽，所以主按钮相对整个栏居中；
-   左半边是 [上一本 书首 书尾 下一本]（靠左）与 [滚动速率 滚动模式]（紧贴主按钮），右半边是 [单文件模式 循环 自动播放]（紧贴主按钮）与 [⋯ 固定]（靠右）。
-   区与区之间只靠间距分开（没有分隔线）。
-   普通图标按钮 .cb-btn、圆形主按钮 .cb-round（控制行的「自动滚动」.run：强调色实心；文件行的媒体播放键 .media：浅色实心）；禁用的控件只变暗，不隐藏、不移动。
-   窄窗口：不换行，次要按钮由脚本收进「⋯」弹出层（core/control.mjs 的 rowPlan）；各部分的宽度（按钮 36、圆形按钮 40、组内间距 2、组间至少 12、主按钮两侧 8）与 ROW_SIZE 一致。
-   固定（.docked，controlbar.mjs）：停靠在阅读区底部、占满阅读区宽度（内容仍限 1040px 居中），不浮动、没有圆角与弹出动画，仍是两行、高度 --bar-h；
-   阅读区让出它的高度（--cbpin = --bar-h，style.css）。 */
 #controlbar {
   --leave-y: 8px;
   position: fixed;
@@ -34,14 +25,13 @@
   left: var(--dockL);
   bottom: 0;
   width: calc(100% - var(--dock) - var(--dockL));
-  padding: 7px max(8px, calc((100% - var(--dock) - var(--dockL) - 1040px) / 2)) 8px; /* 只有上边框，下边多 1px：总高仍是 --bar-h */
+  padding: 7px max(8px, calc((100% - var(--dock) - var(--dockL) - 1040px) / 2)) 8px; /* 只有上边框，下内边距多 1px 以维持总高为 --bar-h */
   border-width: 1px 0 0;
   border-radius: 0;
   box-shadow: none;
   transform: none;
   animation: none;
 }
-/* 文件行的容器：一行 --bar-row 高，始终占位；内容由文件栏模块放入，放不下的被裁掉。 */
 #filebar {
   display: flex;
   flex: none;
@@ -51,7 +41,7 @@
   min-width: 0;
   overflow: hidden;
 }
-/* 控制行：三列的网格，两半边等宽（圆形主按钮因此在正中，不随两侧按钮的数量偏移），一行 --bar-row 高、不换行。 */
+/* 两半边等宽，确保圆形主按钮始终居中而不受两侧数量影响。 */
 .cb-row {
   display: grid;
   flex: none;
@@ -61,7 +51,6 @@
   height: var(--bar-row);
   min-width: 0;
 }
-/* 半边：里面的按钮组之间至少留 12px（SPACE），靠左 / 靠右的组贴边，紧贴主按钮的组 margin 推向主按钮。 */
 .cb-side {
   display: flex;
   align-items: center;
@@ -93,7 +82,6 @@
   margin: 0 4px;
   background: var(--line2);
 }
-/* 普通图标按钮 */
 .cb-btn {
   position: relative;
   flex: none;
@@ -109,7 +97,6 @@
   width: 20px;
   height: 20px;
 }
-/* 书架筛选生效时，上一本 / 下一本只在筛选结果内切换：图标右上角一个小圆点（说明在悬停提示里）。 */
 .cb-book.scoped::after {
   content: '';
   position: absolute;
@@ -121,7 +108,6 @@
   background: var(--accent);
   box-shadow: 0 0 0 2px rgba(16, 17, 20, 0.94);
 }
-/* 速率：显示一位小数的数字（不带「×」），与其他图标按钮同宽；音量显示图标。 */
 .cb-rate {
   font-size: 13px;
   font-weight: 650;
@@ -132,7 +118,6 @@
   background: transparent;
   color: var(--muted);
 }
-/* 两行的圆形主按钮（同大小、同造型，图标与配色不同）：控制行正中的「自动滚动」（.run：强调色实心）、文件行最左的媒体播放键（.media：浅色实心）。 */
 .cb-round {
   flex: none;
   width: 40px;
@@ -163,8 +148,6 @@
   background: #fff;
   color: #111215;
 }
-/* 弹出层（悬停 / 聚焦在按钮正上方弹出，ui/hoverpop.mjs）：「⋯」收进来的次要按钮排成一行；
-   速率、音量的小面板（滑杆 + 常用档位，音量另有静音）。 */
 .cb-pop {
   padding: 6px;
 }
@@ -172,11 +155,10 @@
   display: flex;
   gap: 2px;
 }
-/* 因条件不可用的按钮（aria-disabled，不用 disabled：悬停提示与点击的说明照常，如图片模式下的自动播放）：变暗。 */
+/* 用 aria-disabled 而非原生 disabled，以便保留悬停提示与点击说明。 */
 .cb-btn[aria-disabled='true'] {
   opacity: 0.35;
 }
-/* 可多选的图标按钮选中时：按下（强调色淡底、强调色图标）并在图标右上角带一个小勾（实心强调色圆底、深色勾），未选中时没有。 */
 .cb-btn .i.pick-check,
 .icon-btn .i.pick-check {
   position: absolute;

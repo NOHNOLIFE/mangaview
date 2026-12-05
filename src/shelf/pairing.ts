@@ -1,7 +1,4 @@
-// 恢复的配对：扫描所选文件夹得到候选，与待恢复的槽（过期书的源、暂时找不到的卷）按名称、封面摘要、媒体文件大小配对，
-// 并把配对接回原记录；普通「添加文件夹」时的自动接回（autoMatch）；含媒体的书在后台记下各媒体文件的精确大小（installSizes）。
-// 压缩包源不按名称与封面配对：恢复时在所选文件夹里按包的身份（头部 64KB 摘要 + 大小，不看文件名）找回包文件，接回 source.file（packsBack）。
-// 不含界面，流程与对话框见 restore.ts。
+// 恢复配对与媒体文件大小后台补全（无 UI）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type { ImageResource, ResourceResolver, ScanGroup } from '../types/provider.ts';
@@ -56,7 +53,7 @@ export async function candidates(dir: DirRef, progress?: (n: number) => void): P
 }
 const coverFile = (c: { dir?: DirRef; names: readonly string[] }): Promise<File> =>
   fileIn(c.dir as DirRef, coverName(c.names)!);
-// 候选文件夹（还不是书）的封面图片：造一本只含这个文件夹一个源的临时书（不入库），好经 resolver 读取（resolver 只看源的 dir 与页名）。
+// 造只含该源的临时书以复用 resolver（不入库）。
 export function candCover(
   resolver: ResourceResolver,
   c: { dir?: DirRef; names: readonly string[] },
@@ -84,7 +81,6 @@ async function candSize(c: Candidate): Promise<number | null> {
     }
   return c.size;
 }
-// 候选文件夹里媒体文件的大小（只读文件元数据），供按「文件名 + 大小」比较；只在记录里有已知大小的媒体文件时才读。
 export async function candSizes(c: Candidate): Promise<Map<string, number>> {
   if (c.sizes === undefined) {
     const m = new Map<string, number>();
@@ -98,18 +94,15 @@ export async function candSizes(c: Candidate): Promise<Map<string, number>> {
   return c.sizes;
 }
 export const sized = (t: GradeBook): boolean => t.pages.some((p) => Number.isFinite(p.size) && mediaName(p.name));
-// 比较前备好候选的数据：t 有封面摘要就算候选的摘要，有已知大小的媒体文件就读候选的媒体大小。
 export async function prepare(c: Candidate, t: GradeBook): Promise<void> {
   if (t.fp?.cover?.hash) await candHash(c);
   if (sized(t)) await candSizes(c);
 }
-// 槽：{book,source,merged,t}，t 是供 grade 比较的 {title,pages,fp}。
-// want(title)：只要名称相符的槽（普通导入时用，避免为大量无关的书构造比较对象）；all：不论是否缺失（定位原文件）。
 export function slotsOf(b: Book, want?: ((title: string | null) => boolean) | null, all = false): RestoreSlot[] {
-  // 散图图集没有源，不按文件夹匹配：它的恢复是按相对目录 + 文件名逐页找回（restore.ts → pick.ts relocate）。
+  // 散图图集无源，恢复时按相对路径逐页找回（pick.ts relocate），不走文件夹配对。
   if (isLoose(b)) return [];
   let ex: boolean | undefined = all;
-  // 压缩包源只按包指纹找回（packsBack），不与文件夹配对。 // 名称不符的先剔除，过期与否（遍历全部源）只在有名称相符的源时才算
+  // 压缩包源改走 packsBack；先按 want 过滤再算 expired，避免遍历无关书的全部源。
   return b.sources
     .filter(
       (s) =>
@@ -173,7 +166,7 @@ export async function pairs(slots: readonly RestoreSlot[], cands: readonly Candi
           out.push(pair(c, g));
         }
       }
-    // 含媒体的书：文件夹改名且首个文件对不上时，按媒体的「文件名 + 大小」重合度找（先按文件名粗筛，再读候选的媒体文件大小）。
+    // 先按媒体文件名粗筛重合度，命中后再读文件大小。
     if (media) {
       const mine = t.pages.filter((p) => mediaName(p.name)).map((p) => p.name);
       for (const c of cands) {
@@ -189,27 +182,19 @@ export async function pairs(slots: readonly RestoreSlot[], cands: readonly Candi
   }
   return out;
 }
-// ---- 压缩包：按包指纹找回包文件 ----
 const isPackSource = (s: Source): boolean => s.locator?.provider === 'pack' && !!s.locator.fingerprint;
-/** 找不到包文件的压缩包源：没有包文件句柄（备份导入后）、刷新时找不到，或句柄失效 / 卡住。 */
 export const lostPacks = (list: Iterable<Book> = books.values()): Array<{ book: Book; source: Source }> =>
   [...list].flatMap((b) =>
     b.sources
       .filter((s) => isPackSource(s) && (!s.file?.length || !!s.missing || s.file.some(isStuck)))
       .map((source) => ({ book: b, source })),
   );
-/**
- * 在所选文件夹里（递归）按包的身份（摘要 + 大小，src/pack/fingerprint.ts samePack）找回失效的压缩包源（全部书，不只当前这本），接回 source.file（分卷按卷序）；
- * 同一文件夹里的分卷成组（名称取 volumes.ts 的逻辑名），缺卷的不算。只读文件元数据，大小对上的才读头部 64KB 算摘要，命中后经 openZip 校验包结构完好再接回；
- * 改了名的包同样找回，多个都对上时取文件名相同的（pickPack）。找回的包指纹与记的不同（改了名）时经 packChanged 写回新指纹。
- * 遇到损坏的候选包（身份匹配但校验失败，或与失效包同名但校验失败）不接回，并把包名记入 broken。返回接回了的书（已整理保存）。
- */
 export async function packsBack(dir: DirRef, broken?: string[]): Promise<Set<Book>> {
   const lost = lostPacks(),
     done = new Set<Book>();
   if (!lost.length) return done;
-  const want = new Set<number>(), // 大小
-    wantNames = new Set<string>(); // 失效包的文件名（小写），用于识别同名的损坏包并给出提示
+  const want = new Set<number>(),
+    wantNames = new Set<string>(); // 用于识别同名但损坏的候选包并报错
   for (const x of lost) {
     const fp = x.source.locator!.fingerprint!,
       n = packSize(fp),
@@ -228,7 +213,7 @@ export async function packsBack(dir: DirRef, broken?: string[]): Promise<Set<Boo
       return false;
     }
   };
-  const found: Array<{ fp: string; refs: FileRef[] }> = []; // 包指纹与包文件（按卷序）
+  const found: Array<{ fp: string; refs: FileRef[] }> = [];
   const io = fsOf();
   async function walk(d: DirRef): Promise<void> {
     const files: FileRef[] = [],
@@ -238,7 +223,7 @@ export async function packsBack(dir: DirRef, broken?: string[]): Promise<Set<Boo
         if (h.kind === 'directory') kids.push(h);
         else if (isPackName(h.name)) files.push(h);
     } catch {
-      return; // 读不了的文件夹跳过
+      return;
     }
     const byName = new Map(files.map((f): [string, FileRef] => [f.name, f]));
     for (const set of packVolumes(files.map((f) => f.name))) {
@@ -256,9 +241,7 @@ export async function packsBack(dir: DirRef, broken?: string[]): Promise<Set<Boo
           }
         }
         if (named) await verify(parts, set.name);
-      } catch {
-        // 读不了的包跳过
-      }
+      } catch {}
     }
     for (const k of kids) await walk(k);
   }
@@ -268,19 +251,18 @@ export async function packsBack(dir: DirRef, broken?: string[]): Promise<Set<Boo
     if (!hit) continue;
     source.file = [...hit.refs];
     delete source.missing;
-    if (hit.fp !== source.locator!.fingerprint) packChanged(source, hit.fp); // 改了名：写回新指纹（含新文件名）
+    if (hit.fp !== source.locator!.fingerprint) packChanged(source, hit.fp);
     done.add(book);
   }
   for (const b of done) if (books.has(b.id)) await regain(b);
   return done;
 }
-// 把配对按书分组接回，每本书只排序保存一次。返回恢复的书数。
 export async function apply(list: readonly MatchPair[]): Promise<number> {
   const batch = linkBatch();
   for (const p of list) batch.add(p.book, p.cand, p.source);
   return batch.flush();
 }
-// 普通“添加文件夹”时：同名且封面摘要一致的过期书或缺失的卷直接接回原记录，避免产生重复条目。返回可自动接回的配对。
+// 导入时自动接回同名同封面的过期书或缺失卷，避免产生重复条目。
 export async function autoMatch(group: ScanGroup): Promise<MatchPair[]> {
   const k = norm(group.title),
     slots = [...books.values()].flatMap((b) => slotsOf(b, (x) => norm(x) === k));
@@ -294,8 +276,7 @@ export async function autoMatch(group: ScanGroup): Promise<MatchPair[]> {
   }
   return assign(ps).filter((p) => p.level === 2);
 }
-// ---- 媒体文件的大小：含媒体的书记下各媒体文件的精确大小（page.size，只读文件元数据，不读内容），恢复时按「文件名 + 大小」比较。
-// 后台空闲时逐个读取，不阻塞导入；读不到的本次会话不再重试。
+// 后台空闲时补全媒体文件大小；读不到的本次会话不再重试。
 export function installSizes(ctx: Pick<Ctx, 'disk' | 'on' | 'resolver'>): void {
   const tried = new WeakSet<Page>(),
     hasMedia = (b: Book): boolean => {

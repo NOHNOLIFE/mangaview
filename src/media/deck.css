@@ -1,5 +1,4 @@
-/* 播放器模式的层（#deckLayer，media/deck.mjs）：盖满窗口（窗口控件覆盖区以下），层级在阅读区与各栏之上（工具栏、总控栏、侧栏最高 5，授权提示 6）、
-   提示条（#notice，7）与对话框（顶层）之下；里面装播放器面板（.deck，deckview.css）。 */
+/* #deckLayer 层级在阅读区与各栏（≤5）之上，提示条（7）与对话框之下。 */
 #deckLayer {
   position: fixed;
   inset: var(--top, 0px) 0 0 0;
@@ -9,7 +8,7 @@
 #deckLayer[hidden] {
   display: none;
 }
-/* 进入、退出播放器模式的过渡层（deck.mjs transition）：盖在 #deckLayer 与阅读界面之上淡出，不挡指针。 */
+/* 进出播放器模式的过渡遮罩层，不挡指针。 */
 #deckVeil {
   position: fixed;
   inset: var(--top, 0px) 0 0 0;

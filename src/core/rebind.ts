@@ -1,4 +1,3 @@
-// 记录与文件夹内容对上：按最新文件列表更新页表（applyNames），重新关联文件夹时把句柄与本次会话的 File 绑回各页（reconnect）。
 import type { Book, BookBase, DirRef, FolderPage, LoosePage, Page, PageName, Source } from '../types/model.ts';
 import type { DirContent, ScanSub } from '../types/provider.ts';
 import { fileOf, natural, pairPbf, pairSubs } from './model.ts';
@@ -19,10 +18,6 @@ export interface ReconnectGroup {
   subs?: LooseSubEntry[];
 }
 
-// 按某个源的最新文件列表更新页表：保留仍存在的页（尺寸等），追加新图，去掉已不存在的图。
-// names：listDir 的结果（DirContent：内容文件名 + .pbf 与字幕文件名）或只有内容文件名的数组。
-// reset：重新关联文件夹时清掉旧的修改时间，按需重新读取。pbf：目录里的 .pbf 文件名（省略时用 DirContent 带着的），给出时重新配对；
-// 字幕文件名（DirContent.subs）同样重新配对，返回值的 subs 表示页上的字幕有没有变化（增删字幕不改变页表，调用方据此保存）。
 export function applyNames(
   book: Book,
   s: Source,
@@ -55,7 +50,6 @@ export function applyNames(
   const subs: boolean = !!subFiles && pairSubsSource(book, s, pairSubs(names, subFiles));
   return { added: fresh.length, removed: total + fresh.length - allPages(book).length, subs };
 }
-// s：要重新绑定的源（散图图集为 undefined，按 looseMatch 匹配）。
 export function reconnect(book: Book, group: ReconnectGroup, s: Source | undefined = book.sources?.[0]): number {
   // 只重绑定同名条目，不用选错的目录覆盖原来的历史或随机顺序。
   const byName = new Map<PageName, Page>(group.pages.map((p): [PageName, Page] => [p.name, p]));
@@ -76,7 +70,7 @@ export function reconnect(book: Book, group: ReconnectGroup, s: Source | undefin
     if (fresh.pbf?.handle) bindPbf(p, 'handle', fresh.pbf.handle);
     const subs = subLive.get(fresh);
     if (subs) subLive.set(p, subs);
-    if (!s && fresh.subs) addSubs(p, subEntries(fresh)); // 散图：接回字幕的句柄
+    if (!s && fresh.subs) addSubs(p, subEntries(fresh));
     p.lastModified = fresh.lastModified;
   }
   if (!s) addLooseSubs(book, group.subs);

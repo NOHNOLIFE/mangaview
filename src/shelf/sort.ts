@@ -1,10 +1,4 @@
-// 书的顺序与「整理顺序」菜单（纯逻辑见 order.ts）。
-// 书架、书库、全部、过期书籍各列表都按每本书的位次排列（ctx.orderBooks），上一本 / 下一本、书架书签也按它；顺序只在明确的操作里改变，不随数据自动重排：
-// - 整理顺序（工具条的排序按钮）：按添加时间、文件夹时间或名称把对象排好一次——多选时是已选的书，否则是当前列表里筛选出的全部书；
-//   只在这些书原有的位置之间重排。按文件夹时间整理时先读完还没有文件夹时间的书（只读文件元数据，串行，显示进度），读完后一次排好，
-//   其间列表不动；再次整理即放弃上一次未完成的。
-//   读文件夹时间的 readTimes 也给播放列表的「整理书的顺序 · 文件夹时间」用（ctx.readFolderTimes(书, active)）。
-// - 移动到顶部（S.toTop，卡片「更多」菜单与批量操作菜单）、移入书架 / 书库（S.move，卡片按钮与批量操作菜单）；重复添加、应用书架预设时的位次由各自的模块经 S.lift / S.arrangeAs 设定。
+// 书架顺序维护与「整理顺序」菜单。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Place } from '../types/model.ts';
 import type { ShelfState } from './state.ts';
@@ -41,22 +35,19 @@ extend({
   bsAddedNew: ['Date added · descending', '添加时间 · 反序', '追加日時 · 降順', '추가일 · 내림차순'],
   bsAddedOld: ['Date added · ascending', '添加时间 · 正序', '追加日時 · 昇順', '추가일 · 오름차순'],
 });
-// S：书架各子模块共享的状态与函数（见 shelf.ts）。
 export function install(ctx: Ctx, S: ShelfState): void {
   const { books, t, fmt, make } = ctx;
   const queue = <T>(fn: () => T | PromiseLike<T>) => S.queue(fn);
   const byName = (a: Book, b: Book) => natural(ctx.title(a), ctx.title(b));
-  // 显示顺序：位次大的在前，相同时按名称。
   const inOrder = (list: Book[]) => list.sort(byRank(byName));
   ctx.orderBooks = inOrder;
-  // 位次写进内存，返回改过的书；保存只写实际改动的字段（默认只有 rank），一批书一个事务（persistFields，数千本时不逐本保存）。
+  // 仅写回改动字段并合并为单事务（persistFields），避免批量排序时逐本写盘。
   const setRanks = (pairs: Array<[Book, number]>): Book[] =>
     pairs.map(([b, r]) => {
       b.rank = r;
       return b;
     });
   const saveAll = (list: Book[], keys: string[] = ['rank']) => persistFields(list, keys);
-  // 这些书移到最前（保持它们现在的先后）/ 按给出的先后排好；只改内存，返回改过的书，由调用方保存。
   S.lift = (list: Book[]) => setRanks(lift(inOrder([...list]), books.values()));
   S.arrangeAs = (list: Book[]) => setRanks(arrange(list));
   S.saveAll = saveAll;
@@ -65,15 +56,13 @@ export function install(ctx: Ctx, S: ShelfState): void {
     say(fmt('toppedN', { n: list.length }));
     S.changed();
   };
-  // 移入书架 / 书库（place 为 'shelf' | 'library'）：移过去的排到最前（保持它们之间的先后）；每本书只保存一次。
   S.move = async (list: Book[], place: Place) => {
     for (const b of list) b.place = place;
     await saveAll([...new Set([...list, ...S.lift(list)])], ['place', 'rank']);
     say(fmt(place === 'shelf' ? 'movedShelfN' : 'movedLibraryN', { n: list.length }));
     S.changed();
   };
-  // 文件夹时间：浏览器读不到文件夹本身的修改时间，用其中最新一个文件的修改时间代替，记在书上（内容变化时由刷新、重新关联清掉）。
-  // 只读还没有的；过期书读不到，按未知处理。
+  // 浏览器读不到文件夹本身的修改时间，以其中最新文件的修改时间代替。
   async function readTimes(list: readonly Book[], active: () => boolean): Promise<void> {
     const todo = list.filter((b) => !Number.isFinite(b.folderTime) && !ctx.expired(b));
     let i = 0;
@@ -96,7 +85,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       });
     }
   }
-  // 播放列表按文件夹时间整理书籍（media/queue.ts）用同一份读取。
   ctx.readFolderTimes = readTimes;
   const target = (): Book[] => (S.picking() ? S.pickedBooks() : [...S.shown]);
   let job = 0;
@@ -111,8 +99,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     say(fmt('arranged', { n: list.length }));
     S.changed('sort');
   }
-  // 菜单：与预设菜单同样的弹出层；顶部一行说明对象（同批量操作菜单），各项点一次整理一次，没有“当前排序”。
-  // 各项是 ui/sortmenu.ts 的 sortItem（图标 + 短描述，与阅读区的排序对话框、播放列表的整理按钮同一组件）。
   const sortLabel: Record<ShelfSortKind, string> = {
       addedNew: 'bsAddedNew',
       addedOld: 'bsAddedOld',

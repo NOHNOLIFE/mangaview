@@ -1,6 +1,4 @@
-// ---- 图片的解码与缩小放在 Worker 里（thumbworker.ts），不占主线程：主线程解码、缩小一张漫画页要 20ms 以上，回读画布再要 10ms 左右，
-// 落在滚动、拖动当中就会掉帧。shrinkOff(file, {maxW, maxH, crop, quality, blobOnly}) → {bitmap, blob, w, h, tw, th}（见 thumbworker.ts）；
-// Worker 不可用、解不了（矢量图）或 OFF_MS 内不回话时为 null，调用方退回主线程的 <img> 解码。offMain()：Worker 是否还可用。
+// 图片解码与缩小放到 Worker（thumbworker.ts），避免主线程耗时 30ms+ 导致滚动掉帧；不可用或超时则回退 <img>。
 import type { CropRect } from './types.ts';
 
 export interface ShrinkOptions {

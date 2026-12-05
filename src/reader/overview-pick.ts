@@ -1,15 +1,4 @@
-// 全屏缩略图的多选与编辑：多选对所有的书可用，交互与书架多选一致（--pick、打勾圆标）。
-// - 右键点选 / 取消点选一页，Shift+右键选中从上一次点选到这里的一段（按显示顺序，只在搜索、筛选的结果内，规则在 core/selection.ts）；折叠块不能点选；
-//   左键、空格 / Enter 照常跳转并关闭。点选按页名记（编辑后页序变了也对得上）。有点选时 Esc 先取消全部点选（搜索框里的 Esc 仍先清空搜索）；
-//   关闭全屏缩略图、切书、搜索与筛选把页滤掉即退出多选（只保留仍在结果里的）。
-// - 标题行的「批量操作」按钮（overview-sheet.ts 建，ui/hoverpop.ts 的 morePop，角标为点选数）：顶部一行「已选 N 页」与「退出多选」，
-//   没有点选时只有一句提示；所有的书有「添加到虚拟书 N」（按显示顺序，经 ctx.addTo.open）；虚拟书另有「移到开头 N」「移到末尾 N」「移除 N」（先确认）；
-//   虚拟书有失效的页时标题行显示「N 页不可用」，菜单里另有「移除不可用的页」（先确认）。编辑都经 ctx.virtual。
-// - 拖动排序（只在虚拟书、没有搜索词和类型筛选时）：按住已点选的页拖动即移动全部点选的页（点选的格子带 data-nodrag，不触发拖动滚动；未点选的页上仍是拖动滚动），
-//   格子之间显示插入位置（落点规则 core/virtual.ts 的 dropSlot），靠近上下边缘时列表自动滚动，Esc 取消；有搜索或筛选时提示原因。
-// - 前置标记（ctx.range.front()，事件 'range'）：只读、只画，在对应页的格子左缘标出（el 槽，--virt）。
-// - 点选 = is-picked（tilekit 的 setPicked：蓝罩 + TL 的勾，不画环），与选中项（is-hot）、阅读位置页（is-cur）互不遮挡。
-// 本文件不排版：格子、选中项与排版由 overview-pages.ts 提供（host），这里只管点选的状态、格子上的标记、批量操作菜单与拖动。
+// 全屏缩略图的多选、前置标记展示、批量操作菜单与虚拟书拖动排序控制器。
 import { extend } from '../core/lang.ts';
 import { say } from '../ui/dom.ts';
 import { setPicked, slot } from '../ui/tilekit.ts';
@@ -98,23 +87,21 @@ extend({
     '검색이나 필터가 켜져 있으면 끌어서 정렬할 수 없습니다. 먼저 해제하세요',
   ],
 });
-const SLOP = 5, // 按住拖动超过多少像素才算开始拖动
-  EDGE = 70, // 靠近滚动区上下边缘多少像素时自动滚动
-  SPEED = 20; // 贴着边缘时每帧滚动的像素
+const SLOP = 5,
+  EDGE = 70,
+  SPEED = 20;
 
-// host：{book(), items(), shown(), nodes, sc, grid}（overview-pages.ts 的状态）；返回给 overview-pages 的接口见 return。
 export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickController {
   const { t, fmt, make, icon } = ctx,
     { sc, grid, nodes } = host,
     bulk = thumbs.bulk;
-  let picked = new Set<PageName>(), // 点选的页名
-    anchor: PageName | null = null, // 上一次点选的页名（Shift+右键的起点）
-    front: RangeFront | null = null, // 前置标记所在的页（页对象）
+  let picked = new Set<PageName>(),
+    anchor: PageName | null = null,
+    front: RangeFront | null = null,
     drag: DragState | null = null,
     swallow = false;
   const book = (): Book | null => host.book(),
     virt = (): boolean => isVirtual(book());
-  // 可点选的页（显示的结果里、不是折叠块的）：按显示顺序的页序号与页名。
   const order = (): number[] => host.shown().filter((i) => !host.items()[i]?.fold);
   const names = (): PageName[] => order().map((i) => book()!.pages[i].name);
   const pickedNames = (): PageName[] => pickedIn(names(), picked);
@@ -126,17 +113,15 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
   };
   const picking = (): boolean => picked.size > 0;
 
-  // ---- 格子上的标记：打勾圆标、前置标记 ----
   function paint(node: HTMLElement, i: number): void {
     const b = book(),
       page = b?.pages[i];
     if (!page || node.classList.contains('fold')) return;
     const on = picked.has(page.name);
-    setPicked(node, on); // 罩层 + TL 的勾（tilekit）
+    setPicked(node, on);
     node.toggleAttribute('data-nodrag', on && isVirtual(b));
     if (on) node.setAttribute('aria-description', t('picked'));
     else node.removeAttribute('aria-description');
-    // 前置标记：el 槽（左缘 4px --virt 竖条）。
     const el = node.querySelector(':scope>.t-el');
     if (front && front.book === b && front.page === page) slot(node, 'el');
     else el?.remove();
@@ -145,7 +130,6 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
     for (const [i, node] of nodes) paint(node, i);
   };
 
-  // ---- 批量操作菜单与标题行的说明 ----
   function sync(): void {
     const b = book();
     if (!b) return;
@@ -192,7 +176,7 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
       head = make('div', 'bulk-head' + (n ? ' picking' : ''));
     head.append(make('p', '', n ? fmt('pickCount', { n }) : t('pickHint')));
     if (n) {
-      // 「退出多选」（纯图标按钮）：与 Esc 相同，取消全部点选；菜单随之收起，焦点回到批量按钮（不因此再弹出）。
+      // hide(true) 让焦点回到批量按钮而不重新触发悬停弹出
       head.append(
         ctx.iconButton(
           'exit',
@@ -235,7 +219,6 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
     bulk.btn.setAttribute('aria-label', label);
   }
 
-  // ---- 右键点选 ----
   grid.addEventListener('contextmenu', (e) => {
     const node = hit(e.target, '.ov-item'),
       b = book();
@@ -251,7 +234,6 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
     drawBulk();
   });
 
-  // ---- 拖动排序 ----
   const cells = (): DropCell[] =>
     host.shown().map((i) => {
       const it = host.items()[i]!;
@@ -297,7 +279,7 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
     if (!drag) return;
     cancelAnimationFrame(drag.frame);
     if (drag.active || drag.noted) {
-      // 拖过的这一下（含因搜索 / 筛选而不能拖的）不算点击。
+      // 拖过或弹过禁止提示后吞掉紧随的 click，避免误触发跳转关闭。
       if (drag.active && sc.hasPointerCapture(drag.id)) sc.releasePointerCapture(drag.id);
       swallow = true;
       setTimeout(() => (swallow = false), 0);
@@ -358,7 +340,6 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
     };
   sc.addEventListener('pointerup', finish(false));
   sc.addEventListener('pointercancel', finish(true));
-  // 拖动结束的这一下不算点击（不跳转、不关闭）。
   sc.addEventListener(
     'click',
     (e) => {
@@ -385,7 +366,6 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
       anchor = null;
       sync();
     },
-    // Esc：先取消正在进行的拖动，再取消全部点选；返回有没有处理。
     escape() {
       if (drag?.active) {
         stopDrag();
@@ -395,7 +375,6 @@ export function install(ctx: Ctx, thumbs: OverviewSheet, host: PickHost): PickCo
       clear();
       return true;
     },
-    // 关闭 / 切书：退出多选，拖动作废。
     cleanup() {
       stopDrag();
       picked = new Set();

@@ -1,6 +1,4 @@
-// 阅读区外壳的状态显示：书名、页码与进度（toolsState / updateProgress），文件夹找不到、句柄失效的提示条（accessState），
-// 静态文案的本地化与切换界面语言（localize / setLang）。
-// 没有内容的虚拟书显示空状态与「标记范围」的用法提示（virtualEmpty）。
+// 阅读区外壳状态：标题/进度显示、句柄失效提示条与界面本地化。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
 import type { Lang } from '../types/prefs.ts';
@@ -53,7 +51,6 @@ extend({
   ],
 });
 let ctx: Ctx, hudTimer: ReturnType<typeof setTimeout> | undefined;
-// 文件夹找不到、句柄失效的提示条：按钮的动作由 actions.ts 按 data-act 委托（授权 / 定位原文件 / 打开书架）。
 const access = banner({
   id: 'access',
   icon: 'alert',
@@ -66,7 +63,6 @@ const access = banner({
     { act: 'shelf', key: 'openShelf', icon: 'library' },
   ],
 });
-// 启动时的句柄探测完成后才记下浏览器版本（accessState）。
 let probed = false;
 export function markProbed(): void {
   probed = true;
@@ -86,8 +82,7 @@ export function toolsState(): void {
   preview(pinned);
   updateProgress();
 }
-// 页码、进度环和工具栏进度条；flash 表示由滚动触发，短暂显示页码浮标。
-// 每次滚动都会调用：值没变就不写（同值的写入也会让样式失效）。
+// 每次滚动都会触发，仅值变化时写 DOM 以避免无谓样式失效。
 const shown: Record<string, unknown> = {};
 function paint<T>(key: string, value: T, write: (v: T) => void): void {
   if (shown[key] === value) return;
@@ -99,7 +94,7 @@ export function updateProgress(flash = false): void {
   const pos = book ? (view.position() as { i: number; n: number; ratio: number } | null) : null,
     ratio = pos ? pos.ratio : 0,
     d = pos ? String(pos.n).length : 0;
-  // 名称区：当前页 / 总页数 · 进度（已到书尾时是 n / n）；按总页数的位数预留宽度，滚动中位数变化不推动书名。
+  // 按总页数位数预留宽度，防止滚动中数字位数变化推动书名。
   const meta = pos
     ? `${atEnd() ? pos.n : pos.i + 1} / ${pos.n} · ${Math.round(ratio * 100)}%`
     : book
@@ -120,7 +115,6 @@ export function updateProgress(flash = false): void {
     hudTimer = setTimeout(() => byId('hud').classList.remove('show'), 1400);
   }
 }
-// 浏览器作废的句柄数（文件夹逐个计，散图图集算一个）。大量失效通常是浏览器更新所致：提示条说明原因并直接给出恢复入口。
 const browserVer = () => /(?:Chrome|Firefox|Version)\/(\d+)/.exec(navigator.userAgent)?.[1] ?? '';
 export const staleCount = (): number =>
   new Set(handlesOf([...books.values()]).filter(isDead)).size +
@@ -130,7 +124,7 @@ export function accessState(show?: boolean): void {
     was = get('ua', ''),
     now = browserVer(),
     bar = access.el;
-  if (probed && !n && now) put('ua', now); // 记下句柄完好时的浏览器版本，失效时用来说明是哪次更新之后出的问题
+  if (probed && !n && now) put('ua', now); // 记录句柄完好时的浏览器版本，以便后续失效时提示由哪次更新引起
   bar.classList.toggle('stale', !!n);
   access.text.textContent = n
     ? was && now && was !== now
@@ -155,7 +149,6 @@ function setLang(value: unknown): void {
   setLangValue(code || detect(ctx.host.system.languages()));
   relocalize();
 }
-// 没有内容的虚拟书：阅读区显示空状态与「标记范围」的用法提示（updateProgress 按当前书显示 / 隐藏）。
 function virtualEmpty(): void {
   const box = make('section'),
     title = make('h2'),

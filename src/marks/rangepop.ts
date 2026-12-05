@@ -1,7 +1,3 @@
-// 标记范围的入口按钮上的两处共用表现：
-// - lit(ctx, 按钮)：这本书里有前置标记时按钮上的「[ ]」图标左半边亮起（按钮带 .range-lit，图标的左半边取 --range-lit，样式在 marks/bookmarks.css）；
-// - rangePop(ctx, 按钮)：有前置标记时，指针悬停或键盘聚焦在按钮上弹出（ui/hoverpop.ts）「跳到前置标记」「取消标记」两个图标按钮。
-//   浮层只有一个（sharedPop），按钮第一次被指向 / 聚焦时才接上；没有前置标记时弹出即收起。
 import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
 import { sharedPop } from '../ui/hoverpop.ts';
@@ -21,13 +17,12 @@ extend({
   rangeCancel: ['Cancel range marking', '取消标记', '範囲のマークを取り消す', '범위 표시 취소'],
 });
 
-let popped: { pop: HTMLDivElement; shared: SharedPopHandle } | null = null; // 共用浮层：{pop, shared}
+let popped: { pop: HTMLDivElement; shared: SharedPopHandle } | null = null;
 const all = new Set<SharedPopHandle>();
 export function lit(ctx: Ctx, btn: Element): void {
   const f = ctx.range?.front();
   btn.classList.toggle('range-lit', !!f && f.book === ctx.current);
 }
-// 前置标记没有了：收起打开着的浮层。
 export function closePops(): void {
   for (const p of all) p.hide();
 }

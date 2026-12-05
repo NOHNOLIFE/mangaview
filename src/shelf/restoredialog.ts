@@ -1,6 +1,3 @@
-// 恢复确认对话框（#restore）：列出「旧记录 → 新文件夹」的配对（名称、封面、页数、路径与匹配理由），可勾选后恢复。流程与决定见 restore.ts。
-// openRestore({title, hint, go, rows, checks, onGo})：rows 是 pairing.ts 的配对；checks 时每行带勾选框（默认勾上封面摘要一致的），onGo(选中的配对) 在点「恢复」后调用。
-// 候选文件夹封面的对象地址在对话框关闭后释放。
 import type { Ctx } from '../types/ctx.ts';
 import type { RestoreRow } from './restoreplan.ts';
 import { allPages, keyOf } from '../core/sources.ts';
@@ -94,7 +91,6 @@ export function openRestore<R extends RestoreRow>(
         row.append(box);
       }
       const pages = (n: number) => n + ' ' + t('pages');
-      // 合并作品的某一卷：显示“书名 · 卷名”和这一卷的页数、路径。
       const vol = p.merged && p.source,
         n = vol ? allPages(p.book).filter((x) => keyOf(x) === vol.key).length : p.book.pages.length;
       row.append(
@@ -120,7 +116,7 @@ export function openRestore<R extends RestoreRow>(
       const why = make('span', 'why');
       why.append(make('span', p.same ? '' : 'bad', t(p.same ? 'sameName' : 'diffName')));
       if (p.cover != null) why.append(make('span', p.cover ? '' : 'bad', t(p.cover ? 'sameCover' : 'diffCover')));
-      if ((p.media ?? 0) >= 0.6) why.append(make('span', '', t('sameMedia'))); // 含媒体的书：按「文件名 + 大小」重合度列出的
+      if ((p.media ?? 0) >= 0.6) why.append(make('span', '', t('sameMedia')));
       row.append(why);
       return row;
     }),

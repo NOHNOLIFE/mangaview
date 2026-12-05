@@ -1,4 +1,3 @@
-/* 书签面板：右键呼出，点击缩略图跳转（长按进度环在 style.css 的 .hold） */
 .bm-panel {
   position: fixed;
   z-index: 8;
@@ -18,7 +17,6 @@
   user-select: none;
   animation: bm-pop 0.16s var(--ease);
 }
-/* 顶部：「添加书签」「标记范围」两个等宽的中等图标按钮（标记范围按钮用 --virt 配色），右边一个小的「设置为封面」按钮。 */
 .bm-top {
   display: flex;
   flex: none;
@@ -51,15 +49,13 @@
   background: color-mix(in srgb, var(--virt) 26%, transparent);
   color: color-mix(in srgb, var(--virt) 70%, #fff);
 }
-/* 标记范围：有前置标记时入口按钮上「[ ]」图标的左半边亮起（rangepop.mjs 的 lit；图标 bm-section 的左括号取 --range-lit，没有时随文字色）；
-   按钮本身已是 --virt 色的（书签面板里的），亮起的一半改用更亮的同色相。 */
+/* 书签面板里的按钮本身已用 --virt 配色，亮起时改用更亮的同色相以区分 */
 .range-lit {
   --range-lit: var(--virt);
 }
 .bm-range.range-lit {
   --range-lit: color-mix(in srgb, var(--virt) 55%, #fff);
 }
-/* 有前置标记时悬停 / 聚焦入口按钮弹出的小浮层（rangepop.mjs）：两个图标按钮。 */
 .range-pop {
   flex-direction: row;
   gap: 2px;
@@ -98,9 +94,6 @@
   font-size: 12px;
   font-weight: 600;
 }
-/* 书签列表：每行 3 格、间距 6px（panel.mjs 按同样的数值排布，只为可见范围建格子，绝对定位在 .bm-cells 里）。
-   格子是图片化列表的格子（{HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：根 .bm-item / .bm-fold 同时是 .tile（槽位、状态环、悬停按钮、名称条的样式在 ui/tilekit.css），
-   这里只设圆角（--t-r）、尺寸比例、画面的底与填充方式、书签格特有的占位与改名输入框。状态只有 is-hot（悬停 / 聚焦 / 改名中）、is-cur（最近书签）、is-bad（.gone）、is-load，不缩放。 */
 .bm-grid {
   --t-r: 8px;
   position: relative;
@@ -119,7 +112,7 @@
   cursor: pointer;
 }
 .bm-item {
-  aspect-ratio: var(--bm-ar, 0.75); /* 格子的高度由缩略图的宽高比决定（panel.mjs / dock.mjs 把比例设在列表上） */
+  aspect-ratio: var(--bm-ar, 0.75);
 }
 .bm-cells > .bm-item,
 .sm-book > .bm-item,
@@ -127,13 +120,10 @@
 .sm-book > .bm-fold {
   position: absolute;
 }
-/* 折叠块（tile.mjs foldItem）：所在页被折叠的一串书签合成的一项，与书签一样占一格（根是格子 data-kind="fold"，hot / cur 环画在整格上），
-   中间是 reader/fold.mjs 的折叠块（ctx.fold.tile：一叠小图 + 数量角标，与缩略图列表里的同一个），没有额外的底色；
-   小图的尺寸固定、不随格子放大，高度不超过一格、明显小于未折叠的书签图。 */
 .bm-fold {
   display: flex;
   height: auto;
-  aspect-ratio: var(--bm-ar, 0.75); /* 高度与书签格子相同 */
+  aspect-ratio: var(--bm-ar, 0.75);
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
@@ -159,15 +149,13 @@
   height: 72px;
   max-height: 100%;
 }
-/* 画面（.t-bk.bm-thumb，face 里建）：书签图完整显示（与缩略图一致，同样宽度下画面大小相当），比例与格子不同时留边；书签面板、书架书签栏固定如此
-   （没有显示模式按钮），全屏书签的「填充」模式才裁切（overview.css）。 */
+/* 书签图完整显示以与缩略图保持一致（全屏书签的填充模式在 overview.css 覆盖） */
 .bm-thumb {
   background: linear-gradient(160deg, #25272d, #16171b);
 }
 .bm-thumb > img {
   object-fit: contain;
 }
-/* 媒体书签：还没有画面的视频是占位小块（类型图标），音频是音频的图（封面或占位图）；文件名或书签名在名称条里，类型与时间点在 BR 胶囊里（槽位见 ui/tilekit.css）。 */
 .bm-ph {
   position: absolute;
   inset: 0;
@@ -192,7 +180,7 @@
 .t-nm-on > .t-bk > .bm-ph:not(.mv-art) {
   padding-bottom: calc(var(--t-bar-h) + var(--t-chip-h) + 14px);
 }
-/* 音频书签：整格是音频的图（media/art.css），不压暗；占位图的音符避开下沿的名称条和时间胶囊。封面与书签图一样完整显示（art.css 默认铺满，这里改掉）。 */
+/* 覆盖 media/art.css 默认的铺满与居中，使封面完整显示且音符避开下沿名称条与胶囊 */
 .bm-ph.mv-art {
   padding: 0;
 }
@@ -205,7 +193,7 @@
 .bm-item.gone {
   cursor: default;
 }
-/* 没有缩略图的图片书签：一个淡淡的书签轮廓（::after，::before 留给书架书签栏的格线）。 */
+/* 用 ::after 留出 ::before 给书架书签栏的格线 */
 .bm-thumb.empty::after {
   content: '';
   position: absolute;
@@ -217,7 +205,6 @@
     center/32% no-repeat;
   pointer-events: none;
 }
-/* 就地重命名（rename.mjs）：输入框盖在名称条的位置（同宽同高，S 档没有名称条时至少 22px），强调色内描边；改名中按钮层隐藏。 */
 .bm-edit {
   position: absolute;
   z-index: var(--t-z-top);
@@ -259,11 +246,9 @@
   }
 }
 
-/* 书架书签：左侧常驻列表，正文让出宽度（--dockL）；悬停只高亮，点击才跳转。 */
 body.shelfmarks {
   --dockL: min(var(--sm-w, 260px), 45vw);
 }
-/* 未常驻：左缘弹出的浮动面板，浮在正文上方，样式与右侧浮动缩略图栏一致；淡出方向向左。 */
 .sm-dock.floating {
   --leave-x: -16px;
   background: rgba(16, 17, 20, 0.94);
@@ -290,8 +275,7 @@ body.shelfmarks {
   background: var(--solid);
   user-select: none;
 }
-/* 头部是占满整行的块状“全屏书签”按钮，与右侧缩略图栏的 .pv-head 镜像对称、等高（.side-* 样式在 overview.css）。
-   左上角的菜单按钮（#tab）已不常驻、只在 Tab 键聚焦时浮现，头部行不为它留出空位。 */
+/* 左上角的菜单按钮（#tab）只在 Tab 聚焦时浮现，头部不为它留空位 */
 .sm-head {
   display: flex;
   flex: none;
@@ -308,9 +292,6 @@ body.shelfmarks {
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-/* 每本书一组缩略图，不显示书名；格子默认无缝拼接（同缩略图栏）：组占满列表宽度、没有内边距，格子不窄于 106px（同 auto-fill）、之间没有间距、
-   没有圆角，组间留空 6px。dock.mjs 按这些数值排布，只为可见范围建分组和格子（绝对定位在 .sm-space 里，总高与真实一致）。
-   当前书的一组：叠在格子上的一圈淡强调色细框（::after，不接收指针），末行空出的位置淡色衬底。 */
 .sm-space {
   position: relative;
 }
@@ -323,7 +304,6 @@ body.shelfmarks {
 .sm-book.current {
   background: rgba(255, 122, 89, 0.08);
 }
-/* 跨书的折叠块（dock.mjs，不属于任何一本书）：独占一组、只有一格，没有书的衬底。 */
 .sm-book.sm-folds {
   background: none;
 }
@@ -335,8 +315,7 @@ body.shelfmarks {
   box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.5);
   pointer-events: none;
 }
-/* 书架书签栏的格子：直角（--t-r: 0）、不描边，相邻格子之间一道暗色细线（同缩略图栏）：画在画面上的伪元素上（::before 盖在图上、不吃指针，不改变格子的尺寸与位置）。
-   悬停 / 键盘选中（is-hot）与最近书签（is-cur）都是格内的环（ui/tilekit.css），不缩放、不压到相邻的格子。 */
+/* 格间细线画在 ::before 内阴影上，不改变格子尺寸与位置 */
 .sm-list {
   --t-r: 0px;
 }
@@ -390,7 +369,6 @@ body.shelfmarks {
   outline: none;
 }
 
-/* 缩略图上的书签角标（缩略图栏、全屏缩略图共用，pagemarks.mjs 的 badge）：一个书签图标，多个书签时带数量。 */
 .mk {
   position: absolute;
   z-index: 2;

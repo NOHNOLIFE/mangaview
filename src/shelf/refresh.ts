@@ -1,6 +1,4 @@
-// 刷新：按源（文件夹）列目录更新书（sync）；全部刷新（refreshAll：启动时的自动检查与手动刷新）；切回窗口时检查当前书。
-// 压缩包源（没有 dir，有 locator 与 file）经 'pack' 数据源的 listSource 列出它在包里的目录，同一个包里的同一个目录只列一次；
-// 包找不到按源找不到处理（过期规则不变）；包变了（包指纹不同）由 packChanged 更新记录里的包指纹（app.ts 接到 createPackProvider 的 changed）。
+// 按源刷新书目目录（文件夹与压缩包）、失联标记及窗口聚焦增量检查。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, ReadingAnchor, Source } from '../types/model.ts';
 import type { DirListing } from '../types/provider.ts';
@@ -22,15 +20,13 @@ import { extend } from '../core/lang.ts';
 const curBook = () => current as Book | null;
 
 interface SyncUnit {
-  /** 文件夹的源；压缩包的源为 null（按 pack 列）。 */
   dir: DirRef | null;
-  /** 压缩包的源：列它用的那一个源（同一个包里的同一个目录合成一个单位）。 */
+  /** 同一包内同一目录合并为一个单位。 */
   pack?: Source;
   refs: Array<{ book: Book; source: Source }>;
   result?: DirListing;
 }
 const isPackSource = (s: Source): boolean => s.locator?.provider === 'pack' && !!s.file?.length;
-// 同一个包里的同一个目录：包指纹 + 包内目录前缀。
 const packKey = (s: Source): string => (s.locator?.fingerprint ?? '') + '\n' + (s.locator?.uri ?? '');
 interface SyncResult {
   updated: number;
@@ -66,9 +62,7 @@ extend({
   ],
 });
 let ctx: Ctx;
-// 刷新：以源（文件夹）为单位，只列目录、不读图；同一个文件夹被多本书引用时只列一次，结果同步到所有引用它的书。
-// 浏览器无法区分“文件夹已删除”和“移动硬盘未连接”，所以找不到的源只做标记：全部源都找不到的书归入「过期书籍」，
-// 部分找不到的书照常可读，缺失那几卷的页暂时不显示。记录、标签和书签都保留，用户手动删除才清除。
+// 浏览器无法区分“已删除”与“移动硬盘未连接”，失联源只标 missing 并保留书签/标签/进度，手动删除才清除。
 async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
   await probeAll(list);
   const byTitle = new Map<string | null, SyncUnit[]>(),
@@ -143,7 +137,7 @@ async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
         subs ||= d.subs;
       }
     }
-    if (added || removed) delete book.folderTime; // 文件夹时间待重新计算
+    if (added || removed) delete book.folderTime;
     if (settle(book) || added || removed) {
       await arrange(book, false, before);
       changed = true;
@@ -158,11 +152,9 @@ async function sync(list: Book[], ask: boolean): Promise<SyncResult> {
     out.added += added;
     out.removed += removed;
   }
-  ctx.pbf.check(list); // 配对的 PotPlayer 书签随文件夹检查一起看大小和修改时间，有变化才读（pbf.ts）
+  ctx.pbf.check(list);
   return out;
 }
-// 包变了（'pack' 数据源打开时发现实际的包指纹与源上记的不同）：引用同一个包（记的是同一个旧指纹）的源一并改成新指纹并保存；
-// 页表由之后的刷新按新内容更新（listSource 已在用新的索引）。
 export function packChanged(src: Source, fingerprint: string): void {
   const old = src.locator?.fingerprint;
   for (const b of books.values()) {
@@ -176,7 +168,6 @@ export function packChanged(src: Source, fingerprint: string): void {
   }
   if (src.locator) src.locator.fingerprint = fingerprint; // 不在书目里的源（临时书）也改
 }
-// 包读不出了（读取时发现原包已损坏、缺失或分卷不全）：把引用同一个包的源标为缺失并更新书目状态（整本归入「过期书籍」，合并作品暂存该卷），
 // 保留原包指纹不变，以便之后用完好的包恢复。
 export function packBroken(src: Source): void {
   const fp = src.locator?.fingerprint;

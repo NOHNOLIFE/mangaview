@@ -1,4 +1,3 @@
-/* 加载动画（ui/spinner.ts）：在父元素里居中，延迟 --spin-delay 后淡入，不挡指针。 */
 .mv-spin {
   position: absolute;
   inset: 0;

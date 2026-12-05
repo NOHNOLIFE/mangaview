@@ -1,30 +1,15 @@
-// 无损剪切（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §5 方案 B、§5.1）：导出虚拟书时把带时间范围的音视频不转码地重新封装成只含范围的新文件。
-// 由 shelf/export.ts 作为 core/exportrun.ts ExportDeps.slice 传入；Mediabunny 按需加载（同 media/audioprobe.ts）。
-// - 切点：有视频轨时取范围起点 a 之前最近的关键帧（多条视频轨取最早的），纯音频取 a 所在的包；终点取 b 之后（Mediabunny 的 'expand'：
-//   至少含 [切点, b] 内的全部媒体）。剪出的文件从切点重新从 0 开始，返回的 start 为切点在原文件里的时刻（存档、字幕据此换算）。
-//   不带时间戳的格式（MP3、ADTS、WAV）要往前多带几个包供解码器预热，切点随之前移（Mediabunny 记在转换的 _timestampOffset 上，读不到时按包内容对出来）。
-// - 支持：MP4 / M4A / M4V / MOV、MKV / MKA / WebM、MP3、Ogg（Opus / Vorbis）、WAV、ADTS（.aac）；容器与原文件相同（文件名不变）。
-//   FLAC 不剪（帧头里的样本序号不会重写，剪出的文件时间轴不从 0 开始）；MPEG-TS 等其余格式不剪。
-// - 轨道：只剪得了 Mediabunny 读得出、能原样复制的视频、音频轨（多音轨全部带上）；MKV 的附件（字体等）经元数据原样带上。
-//   Mediabunny 不读字幕轨、时间码轨、章节，会把它们悄悄丢掉，所以剪之前自己看一遍容器的轨道表（ISOBMFF 的 moov/trak/mdia/hdlr、Matroska 的 Tracks / Chapters），
-//   有内挂字幕（'subtitles'）、章节（'chapters'）或别的轨道、Mediabunny 读出的音视频轨比容器里少、有轨道不能原样复制（'tracks'）时都不剪，交给调用方整文件复制。
-// - 读：有 blob（磁盘支撑的 File、包里只存储的条目）按位置随机读；没有时经 stream() 顺序读（压缩包里压缩或加密的条目边解边给），
-//   往前跳读即跳过，往回读先从最近读过的 16MB 里取，更早的重开一条流从头读；都不整份读进内存。
-// - 写：剪出的数据先攒成 Blob（Mediabunny 回头改写文件头的部分最后拼上），调用方再按普通文件写出（压缩包要先知道大小）。
-// - 出错（读不出、文件坏了）返回 'error'，中止（signal）抛 AbortError。不碰 DOM。
+// 导出虚拟书时的音视频无损剪切（Mediabunny 按需动态加载，不碰 DOM）。
 import type * as Mb from 'mediabunny';
 import type { SliceMedia, SliceOut, SliceReason, SliceSource } from '../core/exportrun.ts';
 import type { Seconds } from '../types/model.ts';
 
 const load = (): Promise<typeof Mb> => import('mediabunny');
 const MiB = 1024 * 1024;
-/** 顺序流往回读时保留的最近读过的字节。 */
 const BACK = 16 * MiB;
-/** 读进来看轨道表的 moov / Tracks 的上限：更大的当作读不出。 */
+/** 轨道表（moov / Tracks）读取上限：更大当作读不出以控制内存。 */
 const TABLE_MAX = 64 * MiB;
-/** 允许 Mediabunny 为了不转码而平移的时间（秒）：MP3 等不带时间戳的格式要往前带预热的包。 */
+/** MP3 等无时间戳格式需往前带预热包，允许平移的最大秒数。 */
 const SHIFT_MAX = 2;
-/** 剪出的数据每攒这么多就并进 Blob。 */
 const PART = 8 * MiB;
 
 const abortError = (): DOMException => new DOMException('', 'AbortError');
@@ -33,29 +18,22 @@ const checkAbort = (signal?: AbortSignal): void => {
   if (signal?.aborted) throw abortError();
 };
 
-// ---- 读 ---------------------------------------------------------------------------------------------------
-/** 按位置读原文件（轨道探测与 Mediabunny 的输入共用）。 */
 export interface Bytes {
   readonly size: number;
   read(start: number, end: number): Promise<Uint8Array>;
-  /** （顺序流）记住一段已读出的内容（轨道表），之后读它不必重开流。 */
   pin?(at: number, data: Uint8Array): void;
-  /** （顺序流）用完关掉开着的流。 */
   close?(): void;
 }
-/** 顺序流上一直记着的文件开头（容器头，Mediabunny 会反复读）。 */
+/** Mediabunny 会反复读取文件头，顺序流常驻缓存开头 256 KiB。 */
 const HEAD = 256 * 1024;
 export const blobBytes = (blob: Blob): Bytes => ({
   size: blob.size,
   read: async (start, end) => new Uint8Array(await blob.slice(start, end).arrayBuffer()),
 });
-/**
- * 顺序流上的按位置读：往前跳读即跳过，往回读先从最近读过的 BACK 字节、文件开头的 HEAD 字节与 pin 记住的轨道表里取，都没有才重开一条流从头读。
- * opened 为开过的流数（测试用）。
- */
+/** 顺序流上的随机读：往回读依次从 BACK 窗口、文件头 HEAD 与 pin 中取，均未命中才重开流；opened 供测试断言。 */
 export function streamBytes(src: SliceSource, signal?: AbortSignal): Bytes & { opened: number } {
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null,
-    pos = 0, // 流读到的位置
+    pos = 0,
     kept: Array<{ at: number; data: Uint8Array }> = [],
     keptSize = 0,
     head = new Uint8Array(0),
@@ -107,7 +85,7 @@ export function streamBytes(src: SliceSource, signal?: AbortSignal): Bytes & { o
       }
       keptSize += r.value.length;
       pos += r.value.length;
-      // 只丢在这次要读的范围之前、且超出 BACK 的旧块。
+      // 仅淘汰早于本次读取起点且超出 BACK 缓冲的旧块。
       while (kept.length > 1 && keptSize - kept[0].data.length >= BACK && kept[0].at + kept[0].data.length <= start)
         keptSize -= kept.shift()!.data.length;
     }
@@ -122,8 +100,6 @@ export function streamBytes(src: SliceSource, signal?: AbortSignal): Bytes & { o
   return out;
 }
 
-// ---- 轨道表 -----------------------------------------------------------------------------------------------
-/** 容器里的轨道（自己读的，不经 Mediabunny）：音视频轨数与不剪的原因（null 为可以剪）。 */
 export interface TrackTable {
   av: number;
   reason: SliceReason | null;
@@ -132,7 +108,6 @@ const u32 = (a: Uint8Array, at: number): number =>
   ((a[at] << 24) | (a[at + 1] << 16) | (a[at + 2] << 8) | a[at + 3]) >>> 0;
 const fourcc = (a: Uint8Array, at: number): string => String.fromCharCode(a[at], a[at + 1], a[at + 2], a[at + 3]);
 
-// ISOBMFF：盒子 [size(4) type(4) (largesize(8))]，size 为 0 到结尾。
 function* boxes(a: Uint8Array, from: number, to: number): Generator<{ type: string; start: number; end: number }> {
   for (let at = from; at + 8 <= to;) {
     let size = u32(a, at),
@@ -150,7 +125,7 @@ function* boxes(a: Uint8Array, from: number, to: number): Generator<{ type: stri
 const child = (a: Uint8Array, box: { start: number; end: number }, type: string) =>
   [...boxes(a, box.start, box.end)].find((b) => b.type === type);
 
-/** moov 里的轨道：每个 trak 的 mdia/hdlr 的 handler 类型；'vide' / 'soun' 之外的都不剪（字幕、章节、时间码、元数据……）。 */
+/** 仅允许 vide/soun；含字幕/章节/时间码等轨道时整文件复制，以免 Mediabunny 静默丢弃。 */
 export function moovTracks(moov: Uint8Array): TrackTable {
   let av = 0,
     reason: SliceReason | null = null,
@@ -196,7 +171,6 @@ async function isobmffTracks(bytes: Bytes): Promise<TrackTable> {
   return { av: 0, reason: 'error' };
 }
 
-// EBML：ID 与长度都是变长整数（ID 保留标记位）；长度全 1 为未知。
 const EBML = 0x1a45dfa3,
   SEGMENT = 0x18538067,
   SEEKHEAD = 0x114d9b74,
@@ -210,7 +184,6 @@ const EBML = 0x1a45dfa3,
   CLUSTER = 0x1f43b675;
 interface Elem {
   id: number;
-  /** 数据起点（相对 a）与长度（未知为 null）。 */
   start: number;
   size: number | null;
 }
@@ -247,7 +220,6 @@ const uint = (a: Uint8Array, e: Elem): number => {
   for (let i = 0; i < (e.size ?? 0); i++) v = v * 256 + a[e.start + i];
   return v;
 };
-/** Matroska 的 Tracks（不含元素头）里的轨道：TrackType 1 视频、2 音频、17 字幕，其余（按钮、元数据……）不剪。 */
 export function matroskaTracks(tracks: Uint8Array, chapters: boolean): TrackTable {
   let av = 0,
     reason: SliceReason | null = null;
@@ -283,7 +255,7 @@ async function matroskaTracksOf(bytes: Bytes): Promise<TrackTable> {
     bytes.pin?.(e.start, data);
     return data;
   };
-  // Segment 里第一个 Cluster 之前的顶层元素；在那之后的 Tracks / Chapters 按 SeekHead 找。
+  // 扫描首个 Cluster 之前的顶层元素；其后的 Tracks / Chapters 再按 SeekHead 查找。
   for (let at = base; at < end;) {
     const e = await headAt(at);
     if (!e || e.size == null || e.id === CLUSTER) break;
@@ -315,8 +287,7 @@ async function matroskaTracksOf(bytes: Bytes): Promise<TrackTable> {
   return tracks ? matroskaTracks(tracks, chapters) : { av: 0, reason: 'error' };
 }
 
-// ---- 写 ---------------------------------------------------------------------------------------------------
-/** Mediabunny 的输出攒成 Blob：顺序写的接在末尾，回头改写的（文件头的大小、索引位置等）记下来，最后按位置拼上。 */
+/** 顺序写入攒成 Blob，回头改写头/索引位置的写入最后按偏移拼合。 */
 export function blobTarget(): { writable: WritableStream<{ data: Uint8Array; position: number }>; finish(): Blob } {
   const parts: Blob[] = [],
     patches: Array<[number, Uint8Array<ArrayBuffer>]> = [];
@@ -354,7 +325,6 @@ export function blobTarget(): { writable: WritableStream<{ data: Uint8Array; pos
   };
 }
 
-// ---- 剪 ---------------------------------------------------------------------------------------------------
 type Kind = 'isobmff' | 'matroska' | 'plain';
 function outputOf(mb: typeof Mb, fmt: Mb.InputFormat): { out: Mb.OutputFormat; kind: Kind } | null {
   if (fmt instanceof mb.QuickTimeInputFormat)
@@ -371,8 +341,7 @@ function outputOf(mb: typeof Mb, fmt: Mb.InputFormat): { out: Mb.OutputFormat; k
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-// 剪出的文件的 0 对应原文件的哪一刻：Mediabunny 记在 _timestampOffset（输出时间 = 输入时间 + 它）；读不到时用剪出的文件的第一个包，
-// 在原文件切点附近按内容对出同一个包。
+// 输出 0 点优先读取 Mediabunny 内部 _timestampOffset，读不到时再按首包内容在切点附近比对。
 async function startOf(
   mb: typeof Mb,
   conv: Mb.Conversion,
@@ -397,7 +366,6 @@ async function startOf(
   }
 }
 
-/** 剪一个文件（见文件头）。 */
 export const sliceMedia: SliceMedia = async (src, _name, a, b, signal) => {
   checkAbort(signal);
   const mb = await load(),
@@ -422,7 +390,6 @@ export const sliceMedia: SliceMedia = async (src, _name, a, b, signal) => {
       if (table.av > tracks.length) return 'tracks';
     }
     checkAbort(signal);
-    // 切点：a 之前最近的关键帧（纯音频为 a 所在的包）。
     const videos = tracks.filter((t) => t.isVideoTrack()),
       lead = videos[0] ?? tracks[0];
     let cut = a;
@@ -442,7 +409,7 @@ export const sliceMedia: SliceMedia = async (src, _name, a, b, signal) => {
       output,
       trim: { ...(a > 0 && { start: cut }), ...(b != null && { end: b }) },
       copy: { mode: 'forced', shiftTolerance: SHIFT_MAX },
-      tags: (tags) => ({ ...tags, creationTime: tags.creationTime ?? null }), // 元数据原样带上，创建时间沿用原文件（没有就不写，不写成现在）
+      tags: (tags) => ({ ...tags, creationTime: tags.creationTime ?? null }), // 沿用原创建时间，缺省时传 null 不写入当前时间
       showWarnings: false,
     });
     if (!conv.isValid || conv.discardedTracks.length) return 'tracks';

@@ -1,11 +1,4 @@
-// 压缩包密码（ctx.packPass）：解锁流程、密码框 #packPass、跨窗口共享本次输入过的密码、启动时清掉不记密码的加密包的解压缓存。
-// 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「压缩包」；候选密码与锁的判断是 core/keyring.ts 的纯逻辑，书架格子上的锁在 card.ts。
-// - 导入时不弹框：需要密码的书在书架格子上显示锁；打开它（reader/session.ts 的 select 经 gate）或点它的卡片（card.ts，先解锁、取消则留在书架）时才问。
-// - 解锁：先用候选密码（本书与所有书记住的、本次输入过的）逐个校验（provider.unlock，只校验开头），都不对才弹密码框：
-//   输入框 + 「记住密码」（默认不勾）；密码错在框内提示、可重输；取消则不打开。勾选记住 → 写同一个包的各个源的 pass 并保存（@sync）；
-//   不记住的只在内存（known：包指纹 → 密码），经跨窗口通道 'mv-packpass' 共享给本次运行的其他窗口（新开的窗口启动时向已开的要一份）。
-// - 包读不到（找不到、没授权）时不拦：交给打开书的正常流程（过期、恢复授权）提示。
-// - 封面：解锁前没有封面的书用文字封面占位（card.ts），解锁后打开时按现有流程补封面（covercache.ts 在 'select' 时生成）。
+// 加密压缩包解锁与跨窗口会话密码共享（未记住的密码仅存内存）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId, Source } from '../types/model.ts';
 import { extend } from '../core/lang.ts';
@@ -48,18 +41,16 @@ type Message =
   { type: 'pw'; fp: string; pw: string } | { type: 'want' } | { type: 'all'; list: Array<[string, string]> };
 const isStr = (x: unknown): x is string => typeof x === 'string';
 
-/** 'pack' 数据源里解锁用的那一项（pack/provider.ts 的 PackProvider.unlock，app.ts 注入）。 */
 export interface PackUnlocker {
   unlock(src: Source, candidates: readonly string[]): Promise<string | null>;
 }
 
 export function install(ctx: Ctx, packs: PackUnlocker): void {
   const { books, t, fmt, make } = ctx;
-  const known = new Map<string, string>(), // 本次运行解开的包：包指纹 → 密码
+  const known = new Map<string, string>(),
     running = new Map<BookId, Promise<boolean>>();
   const channel = ctx.host.windows.channel(CHANNEL);
   const post = (m: Message): void => channel?.post(m);
-  // 这个包所在的书的卡片重画（锁随之出现 / 消失）。
   const touched = (fp: string): void => {
     for (const b of booksOf(books.values(), fp)) ctx.refreshCard(b);
   };
@@ -81,7 +72,6 @@ export function install(ctx: Ctx, packs: PackUnlocker): void {
   });
   post({ type: 'want' });
 
-  // ---- 密码框：输入框 + 「记住密码」（默认不勾）；密码错在框内提示，可重输。
   let box: { run(book: Book, src: Source): Promise<string | null> } | null = null;
   function boxOf() {
     if (box) return box;
@@ -183,7 +173,6 @@ export function install(ctx: Ctx, packs: PackUnlocker): void {
     });
   }
 
-  // 逐个包解锁：已解开的跳过；候选都不对才弹框（同一个包的多个源只问一次）。
   async function run(book: Book, ask: boolean): Promise<boolean> {
     for (const src of encSources(book)) {
       const fp = packOf(src);

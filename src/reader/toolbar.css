@@ -1,7 +1,3 @@
-/* 顶部工具栏：收起时不占任何位置（鼠标移到顶缘或按 T 唤出）；展开为阅读区顶部居中的一块两行面板（#bar），与底部总控栏（controlbar.css）同高（--bar-h）、同宽、同样式，
-   离窗口顶缘 --bar-gap，浮在正文之上。上行（.bar-tools，44px）是工具图标按钮（文字只给读屏和悬停提示），居中、不换行，放不下时次要按钮收进行尾的「⋯」（toolbar.mjs）；
-   下行（#barTitle，44px）是名称区：整行一个块级按钮，书架图标、书名、右端的页码与进度；阅读进度是面板底边内侧的细线（.bar-progress）。
-   #toolbar 是横跨阅读区顶部、不接收鼠标的容器，面板在其中居中。 */
 #toolbar {
   position: fixed;
   z-index: 5;
@@ -16,7 +12,7 @@
 #toolbar > * {
   pointer-events: auto;
 }
-/* 键盘可达：菜单按钮平时不可见、不接收鼠标，只在用 Tab 键聚焦时出现在左上角（跳转链接的做法），回车打开工具栏。 */
+/* skip-link 做法：平时不可见且不拦鼠标，仅 Tab 聚焦时出现在左上角。 */
 #tab {
   position: fixed;
   left: 8px;
@@ -89,7 +85,7 @@
   width: 20px;
   height: 20px;
 }
-/* 文字收起：视觉隐藏，读屏仍可读到；悬停提示由 toolbar.mjs 写入 title。 */
+/* 视觉隐藏文字，保留读屏可读性。 */
 #bar .tb span {
   position: absolute;
   width: 1px;
@@ -98,7 +94,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* 「⋯」弹层：收起的按钮竖排在里面，带文字。 */
 .bar-more-pop {
   padding: 6px;
 }
@@ -121,8 +116,7 @@
   clip-path: none;
   font-size: 13px;
 }
-/* 名称区：面板的下行，整行是一个块级按钮（打开书架页，代替工具栏里的「书架」按钮）：左侧书架图标（强调色），书名过长省略末尾，右端「当前页 / 总页数 · 进度」。
-   按钮文字不可选中，完整书名在悬停提示。页码按位数预留宽度（#bookMeta::after 占位串），滚动中不推动书名。 */
+/* 页码按位数以 #bookMeta::after 占位串预留宽度，避免滚动中推动书名。 */
 #barTitle {
   position: relative;
   display: flex;
@@ -163,14 +157,13 @@
     box-shadow 0.15s,
     color 0.15s;
 }
-/* 悬停或键盘聚焦：书架图标反色并填满底色（提示可以点击）；底色用 box-shadow 向外延伸，不改变尺寸与位置。 */
+/* 底色用 box-shadow 向外延伸，避免改变图标尺寸与位置。 */
 #barTitle:hover > .i,
 #barTitle:focus-visible > .i {
   background: var(--accent);
   box-shadow: 0 0 0 5px var(--accent);
   color: var(--accent-ink);
 }
-/* 虚拟书的标识（toolbar.mjs，ui/virtmark.mjs）：书名前，与书架图标同大。 */
 #barTitle > .bar-virt {
   margin-right: -4px;
 }

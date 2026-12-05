@@ -1,8 +1,3 @@
-// 自绘确认框（ctx.confirm），代替浏览器原生的 confirm：confirm(文字, {ok?, danger?}) → Promise<boolean>。
-// 模态 <dialog>（top layer，盖在书架、设置等对话框之上），第一次用到时才建，之后复用；文字保留换行（书名列表），长了在框内滚动。
-// 确认：Enter（焦点在「取消」上时 Enter 即取消）或点确认按钮；取消：Esc、点遮罩或「取消」。ok 为确认按钮的文字（默认「确定」）；
-// danger 为危险操作：确认按钮用危险色，默认焦点在「取消」，否则在确认按钮上。关闭后焦点回到打开前的元素（它已不在或不可见时不动）。
-// 打开着时按键不冒泡到窗口（全局快捷键本来也在对话框打开时让路）；上一个还没回答时又来一个，上一个按取消处理。
 import { extend } from '../core/lang.ts';
 import { t } from '../core/locale.ts';
 import { make } from './dom.ts';

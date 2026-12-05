@@ -1,25 +1,3 @@
-// 预设菜单：搜索预设（presets.ts）与书架预设（shelfsets.ts）共用的一套菜单与按钮状态，行为见开发文档 guide/ui/interaction.md「预设行为一致」：
-// 点选即应用并停留在该预设上（按钮高亮、提示写预设名，菜单里当前项打勾）；之后内容被改动时按钮加圆点、菜单里标出「已修改」，
-// 并提供「用当前内容更新」；另有保存为新预设（就地命名）、改名、删除；预设多于 6 个时菜单顶部有搜索框。
-// 菜单头部一行是三个纯图标按钮（文字在 tooltip 与 aria-label，始终占位，不可用时置灰），从左到右：
-// 「保存为预设」（主要操作，占满剩余宽度；点了这一行变成名称输入框）、「空白预设」（内容变空并脱离当前预设，不确认；内容本来就空时置灰）、
-// 「退出预设」（离开当前预设（不再高亮、没有打勾项），内容原样保留；没有当前预设时置灰）。后两个点了之后菜单保持打开并重画。
-// presetMenu(ctx, 按钮, 弹出层, 选项) → {draw 重画菜单（打开着时）, sync 按钮状态（打开着且没在命名时连同菜单）}。选项：
-//   items() 预设列表 [{id, name}]；current() 当前预设 id；modified(p) 当前预设是否已修改；sub(p) 名称下的一行说明；
-//   addLabel() / addDisabled() / defaultName() / create(名称) 保存为新预设；apply(p)；update(p)；rename(p, 名称)；remove(p)；
-//   leave() 退出当前预设（只把当前预设置空，不改内容）；leaveHint 「退出预设」按钮的提示（文案 key）；
-//   blank() 空白预设（让内容变空并把当前预设置空，可以是异步的）；blankDisabled() 是否置灰；blankHint 「空白预设」按钮的提示（文案 key）；
-//   icon 菜单里未选中的预设行的图标名；
-//   changed() 预设或当前项变了之后（重画相关界面）；empty 没有预设时的说明（文案 key）；updateLabel 更新按钮的文案 key；
-//   idle 没有当前预设时按钮的提示（文案 key）；now 有当前预设时的提示（文案 key，{s} 为名称）。
-// 另有一组可选项，供与书架不同的宿主（播放器的收藏列表）使用：
-//   place(pop, btn) 弹出层的定位（默认 anchor：按钮下方）；菜单开着时每次重画后也会调用；
-//   keys 为真时是键盘操作模式：↑ ↓ 在按钮间移动、菜单里的按键不外传、重画后焦点回到第一个可用按钮；
-//   tryApply(p) 代替 apply：先应用，返回 false 表示失败（菜单保持打开，菜单里写 gone 的文案 key）；成功才收起；
-//   saved 保存后的提示文案 key（默认 presetSaved，null 为不提示）；nameHint 名称框的占位文案 key（默认 presetName）；
-//   blankLabel / leaveLabel / renameLabel / deleteLabel 对应按钮的文案 key（默认 presetBlank / presetLeave / presetRename / presetDelete）；
-//   blankHint / leaveHint 缺省时按钮的提示就是它的文案。
-//   返回的 note(文字) 把一句说明写进菜单里（在头部与列表之间，下次操作或重新打开时清除）。
 import { norm } from '../core/match.ts';
 import { extend } from '../core/lang.ts';
 import { say } from './dom.ts';
@@ -84,7 +62,6 @@ extend({
   presetLeave: ['Exit preset', '退出预设', 'プリセットを終了', '프리셋 종료'],
   presetBlank: ['Blank preset', '空白预设', '空のプリセット', '빈 프리셋'],
 });
-// 弹出层放在按钮下方（不超出窗口）；right 为真时与按钮右对齐。预设菜单与书架的「整理顺序」菜单（shelf/sort.ts）共用。
 export function anchor(popEl: HTMLElement, btn: HTMLElement, right = false): void {
   popEl.addEventListener('toggle', (e) => {
     if (e.newState !== 'open') return;
@@ -104,7 +81,7 @@ export function presetMenu<P extends PresetItem>(
   const { t, fmt, make, icon, iconButton } = ctx;
   let query = '',
     note = '',
-    editing: string | null = null; // editing：正在命名的预设 id，'new' 表示新建
+    editing: string | null = null; // 正在命名的预设 id，'new' 表示新建
   const isOpen = (): boolean => pop.matches(':popover-open');
   const pick = <T extends HTMLElement = HTMLElement>(sel: string): T | null => pop.querySelector<T>(sel);
   const first = (): HTMLButtonElement | null => pick<HTMLButtonElement>('button:not(:disabled)');
@@ -135,7 +112,7 @@ export function presetMenu<P extends PresetItem>(
         'pp-add primary',
       );
       add.disabled = o.addDisabled();
-      // 「空白预设」与「退出预设」：之后菜单保持打开、重画，焦点留在头部这一行。
+      // draw() 会重建 DOM，操作后需恢复焦点以免焦点丢失
       const after = (): void => {
         o.changed();
         note = '';
@@ -300,7 +277,6 @@ export function presetMenu<P extends PresetItem>(
     });
     return f;
   }
-  // 按钮：正在使用预设时高亮，预设名写在提示里；内容被改动后加“已修改”圆点。打开着的菜单（没在命名时）一并重画。
   function sync(): void {
     const p = o.items().find((x) => x.id === o.current()),
       mod = !!p && o.modified(p);

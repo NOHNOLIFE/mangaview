@@ -1,9 +1,8 @@
-/* 标签编辑与书名编辑对话框（tags.mjs）。 */
 #tagEditor,
 #renameBook {
   width: min(28rem, 94vw);
 }
-/* 标签编辑：顶部对齐（不随内容重新居中，联想面板出现、增减时只向下撑高）；矮窗口下不超出视口，由联想面板自己滚动。 */
+/* 顶部锚定避免联想面板增减时弹窗上下跳动，矮视口下由内部列表滚动。 */
 #tagEditor {
   max-height: min(56rem, calc(100dvh - max(14vh, 16px) - 16px));
   margin-top: max(14vh, 16px);
@@ -29,7 +28,6 @@
 .tag-list:empty {
   display: none;
 }
-/* 输入行（输入框 + 按钮）；标签编辑的联想面板是它下方的第二行，左右与输入行对齐，参与对话框布局。 */
 .tag-form {
   display: grid;
   flex: 0 1 auto;

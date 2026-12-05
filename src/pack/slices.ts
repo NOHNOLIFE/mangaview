@@ -1,36 +1,19 @@
-// 边解压边播放（规则见 {HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：压缩包里只能顺序解的音视频条目（'stream' 型）
-// 交给流式地址的不是条目本身，而是这里包出来的「切片来源」（ByteSource，可按范围读）：
-// - 切片：解出的内容按固定大小（SLICES.size，对齐到条目内偏移）切开，不论是正在播放的还是为往后跳而顺序跳过的，都写进解压缓存（PackCache，键为「条目 + 偏移」）；
-//   只有为播放而打开（store）的才写，截帧、读时长等只读不写。最近解完的几片（SLICES.memory）留在内存里，写缓存前后都能直接回应。
-// - 按范围读：落在正在解的那片里、内存里或已缓存的切片里的，直接回应；否则交给这个条目的前沿解码器——每个条目至多一条，从开头顺序解压、记录已解到的位置（reached）。
-//   目标在前沿之后：前沿继续往前解到目标（途中写切片），再回应；前沿另向前多解 SLICES.ahead。目标在前沿之前而切片没有（没写成、被淘汰、缓存不可用）才从开头新开一条（重开）。
-//   往回拖不重开解码器；解码器报错后这个条目不再解（broken），直到全部使用方释放。
-// - 等待：读取一直等到数据解到，不自己限时；调用方（packstream）按 reached() 的进展限时。中止（signal）只撤下这一次读取。
-// - 生命周期：同一条目的多个使用方共用一条前沿（引用计数），全部 release 后关闭解码器、丢掉内存里的切片；已写进缓存的切片之后（含重新载入后）照样命中。
-//   播放中（store）对当前读取位置附近的切片调用 cache.guard，淘汰时跳过。
-// 不碰 DOM 与 platform/：缓存经 PackCache 接口传入。
+// 'stream' 型条目的切片缓冲与单条前沿解码器：顺序写缓存、往回拖优先命中切片，避免重复重解。
 import type { ByteSource, PackCache } from '../types/pack.ts';
 import { aborted, notReadable, readError } from './errors.ts';
 
-/** 切片的大小、前沿多解的量、内存里留的切片数、排队中的写入至多几片（测试会改小）。 */
+/** 切片大小、前沿预解量、内存保留片数、并发写入背压上限（测试会改小）。 */
 export const SLICES = { size: 16 << 20, ahead: 4 << 20, memory: 2, writes: 2 };
-const FILES = 8; // 记住的已缓存切片文件数
+const FILES = 8; // 最近访问的已缓存切片 File 句柄数
 
-/** 一个使用方拿到的切片来源。 */
 export interface Sliced {
-  /** 交给流式地址的来源：read 按范围读（要等就等），reached 为前沿位置。 */
   readonly source: ByteSource;
-  /** 前沿已解到的位置（字节）。 */
   reached(): number;
-  /** 解码器报错了：再等也不会有进展。 */
   broken(): boolean;
-  /** 幂等；全部使用方都释放后关闭前沿解码器。 */
   release(): void;
 }
 export interface Slices {
-  /** 取一个条目的切片来源；store：为播放而打开，解出的切片写进缓存并守护当前位置附近的切片。 */
   open(pack: string, entry: string, bs: ByteSource, cache: PackCache | null, store: boolean): Sliced;
-  /** 关掉一个包的全部前沿（包关闭时）。 */
   close(pack: string): void;
 }
 
@@ -46,16 +29,14 @@ interface Front {
   entry: string;
   bs: ByteSource;
   size: number;
-  /** 这条前沿用的切片大小（创建时取 SLICES.size，之后不变）。 */
+  /** 锁定创建时的 SLICES.size，避免运行中变更导致切片对齐错乱。 */
   slice: number;
   cache: PackCache | null;
   users: number;
   store: number;
-  /** 已解到的位置；base 为正在解的那片的起点，parts 为它已解出的部分。 */
   pos: number;
   base: number;
   parts: Uint8Array[];
-  /** 没有等待者时也解到这里。 */
   ahead: number;
   reader: ReadableStreamDefaultReader<Uint8Array> | null;
   ctl: AbortController | null;
@@ -67,7 +48,6 @@ interface Front {
   files: Map<number, File>;
   writes: number;
   wake: (() => void) | null;
-  /** 最近一次读取的起点（守护用）。 */
   last: number;
   unguard: (() => void) | null;
 }
@@ -81,7 +61,6 @@ const bytesOf = async (blob: Blob): Promise<Uint8Array> => new Uint8Array(await 
 export function createSlices(): Slices {
   const fronts = new Map<string, Front>();
 
-  // 从正在解的那片里取 [from, to)（调用方保证 base <= from、to <= pos）。
   function grab(f: Front, from: number, to: number): Uint8Array {
     const out = new Uint8Array(to - from);
     let at = f.base;
@@ -117,7 +96,7 @@ export function createSlices(): Slices {
     f.parts = [];
     f.ahead = 0;
   }
-  // 一片解完：留在内存里，为播放而打开的写进缓存（排队的写入太多时等一等，不在内存里越攒越多）。
+  // 切片写盘背压：排队写入过多时等待，防止内存持续堆积
   async function finish(f: Front): Promise<void> {
     const off = f.base,
       blob = new Blob(f.parts as BlobPart[]);
@@ -181,7 +160,6 @@ export function createSlices(): Slices {
       f.pumping = false;
     }
   }
-  // 已有的数据：正在解的那片、内存里的切片、已缓存的切片；都没有为 null。
   async function cached(f: Front, off: number, len: number, from: number, to: number): Promise<Uint8Array | null> {
     if (off === f.base && to <= f.pos) return grab(f, from, to);
     const mem = f.recent.get(off);
@@ -203,7 +181,6 @@ export function createSlices(): Slices {
       return null;
     }
   }
-  // 交给前沿：目标在前沿之前（那片已经过去了）就重开；挂上等待者，前沿解到时取走。
   function fromFront(f: Front, from: number, to: number, signal?: AbortSignal): Promise<Uint8Array> {
     if (from < f.base) restart(f);
     f.ahead = Math.max(f.ahead, Math.min(f.size, to + SLICES.ahead));
@@ -314,7 +291,6 @@ export function createSlices(): Slices {
         size: front.size,
         access: bs.access,
         read: (a, b, signal) => read(front, a, b, signal),
-        // 顺序读：按块调 read（流式地址不用它，只为满足契约）。
         stream(start = 0, signal) {
           let pos = clamp(front.size, start, front.size)[0];
           return new ReadableStream<Uint8Array>(

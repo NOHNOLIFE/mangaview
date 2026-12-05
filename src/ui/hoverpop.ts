@@ -1,22 +1,4 @@
-// 悬停 / 聚焦弹出的浮层：总控栏的速率、音量小面板与「⋯」，轮换按钮（ui/cycle.ts）的选项，文件栏与音频卡片的「⋯」，
-// 播放器与全屏界面的「筛选」、书架卡片的「⋯」共用。
-// - 指针悬停或键盘聚焦按钮时在按钮正上方弹出（水平居中、夹在窗口内，placeAbove；上方放不下时（如窗口顶部标题行里的按钮）改在正下方，
-//   浮层带 .below），移开（或焦点离开）后稍等收起。
-// - 同一时间只显示一组：弹出一个时收起其他的；嵌套的除外（「⋯」里的速率按钮弹出自己的小面板时「⋯」保持打开，
-//   指针停在里层面板上外层不收起，里层收起后外层再按指针位置决定是否收起）。Esc 全部收起。
-// - 浮层用 popover="manual"（top layer，显示在 <dialog> 之上，不靠 z-index）；与按钮之间的空隙由浮层朝按钮一侧的透明延伸区
-//   （style.css .hover-pop::after）补上，指针经过时不会收起。
-// 接口：hoverPop(按钮, 浮层, onShow?) → {show, hide, open}（onShow 在弹出后调用，重画内容）；
-//   morePop(按钮, 浮层) → 同上，另外点击按钮也弹出（不收起：悬停已弹出时点击不会把它关掉），点了浮层里的按钮即收起
-//   （带 .keep-pop 的除外，如速率按钮：它的小面板接着用）；按钮带 aria-haspopup / aria-expanded。
-//   sharedPop(浮层, {fill?, after?}) → {attach(按钮), show(按钮), hide(refocus?), open, owner}：一个浮层由许多按钮共用（书架卡片的「⋯」：
-//   卡片随虚拟列表增删，浮层只有一个）；浮层上的监听只挂一次，按钮的监听挂在按钮自己身上、随按钮回收。行为同 morePop（悬停、键盘聚焦、
-//   点击即弹出，点击不收起）；换到另一个按钮时先收起再按新按钮弹出，fill(按钮) 在弹出前按按钮重画内容（尺寸随之确定再定位），after(按钮) 在弹出后调用。
-//   hide(true) 收起并把焦点还给按钮，这次聚焦不再弹出（Esc、选了浮层里的项之后）。
-//   opts.hold()：返回真时浮层不收起（浮层里有不在它的 DOM 里的嵌套弹层开着，如字幕菜单；它收起后调用返回的 check() 让浮层按指针与焦点的位置决定是否收起）。
-//   按钮也可以是容器（如文件行的时间：聚焦它里面的按钮等同聚焦它）。
-// Esc 的监听只挂一个（模块级，不随实例增加），收起全部打开着的浮层；
-// 实例只在打开期间登记在 open 里，收起后不再被任何长期存在的对象引用（随卡片等宿主一起回收）。
+// 悬停与聚焦触发的 top-layer 浮层管理（全局单例 Esc 监听，仅在打开期间登记）。
 type PopTrigger = HTMLElement & { disabled?: boolean };
 interface OpenPop {
   readonly btn: HTMLElement | null;
@@ -43,8 +25,8 @@ export interface SharedPopHandle<T extends HTMLElement = HTMLElement> {
   owner(): T | null;
 }
 
-const CLOSE = 220; // 指针离开后多久收起（毫秒）
-const open: OpenPop[] = []; // 打开着的浮层（外层在前）：{btn, pop, hide, check}
+const CLOSE = 220;
+const open: OpenPop[] = []; // 仅在打开期间登记（外层在前），收起后移除以允许宿主随虚拟列表回收
 let escOn = false;
 function listenEsc(): void {
   if (escOn) return;
@@ -58,7 +40,7 @@ function listenEsc(): void {
 const closestButton = (t: EventTarget | null): HTMLButtonElement | null =>
   t instanceof Element ? t.closest('button') : null;
 
-// 定位：按钮正上方 8px，水平居中，夹在窗口内（浮层已显示，尺寸可读）；上方放不下而下方放得下时改在正下方 8px（.below）。
+// 须在 showPopover() 后调用（此时浮层尺寸可读）；上方空间不足时改放下方 (.below)
 export function placeAbove(btn: HTMLElement, pop: HTMLElement): void {
   const { innerWidth, innerHeight } = window,
     r = btn.getBoundingClientRect(),
@@ -70,7 +52,6 @@ export function placeAbove(btn: HTMLElement, pop: HTMLElement): void {
   pop.style.top = Math.round(below ? r.bottom + 8 : Math.max(4, r.top - h - 8)) + 'px';
 }
 
-// 浮层的状态与收起规则；me.btn 是当前的按钮（共用浮层时随弹出换）。
 function popCore<T extends HTMLElement = HTMLElement>(
   pop: HTMLElement,
   { fill, after, hold }: SharedPopOptions<T> = {},
@@ -87,7 +68,6 @@ function popCore<T extends HTMLElement = HTMLElement>(
     hide,
     check,
   };
-  // 里层：按钮在这个浮层里的、打开着的浮层。
   const inner = (): OpenPop[] => open.filter((o) => o !== me && pop.contains(o.btn));
   const hovered = (o: OpenPop): boolean => !!o.btn?.matches(':hover') || o.pop.matches(':hover');
   const within = (): boolean => {
@@ -217,7 +197,6 @@ export function sharedPop<T extends HTMLElement = HTMLElement>(
     owner: () => (c.open() ? c.me.btn : null),
   };
 }
-// 菜单的键盘导航：↑ ↓ 循环切换、Home / End 到首 / 尾；项由 selector 选出（如 '[role=menuitem]'）。
 export function menuKeys(menu: HTMLElement, selector: string): void {
   menu.addEventListener('keydown', (e) => {
     const items = [...menu.querySelectorAll<HTMLElement>(selector)],

@@ -1,14 +1,3 @@
-// 播放器面板按钮行最右的「收藏列表」按钮与菜单（deckview.ts 装配；数据是 ctx.media.queue.favorites，见 queue.ts 与 queuefav.ts）。
-// 菜单与书架的预设是同一份实现（ui/presetmenu.ts，开发文档 guide/ui/interaction.md「预设行为一致」）：头部三个纯图标按钮「保存当前列表」「空白列表」「退出收藏列表」、
-// 已收藏的列表（点击即载入并播放，当前的打勾、列表被改动后标出「已修改」并可「用当前列表更新」，可改名、删除）、多于 6 个时的搜索框。
-// 这里只是它的适配器，并补上播放器面板里的几处不同：
-// - 菜单是 popover；贴着按钮弹出（上方放得下放上方，否则放在空间大的一侧，限高、菜单里滚动），右沿与按钮对齐、夹在窗口内。
-// - 键盘操作模式：↑ ↓ 在按钮之间移动焦点；菜单里的按键不传到面板的按键处理（不会切换播放、移动列表的选中项）。
-// - 提示写在菜单里（一项都找不到时说明「收藏的列表已不存在」，列表不变），不弹到阅读界面的通知条；保存成功不另行提示。
-// - 「空白列表」清空播放列表（queue.clear()：停止后台播放、取消当前曲目、脱离当前收藏），不确认（不删除任何书）；列表为空时置灰。
-// - 收藏或列表变了（'queue' 的 'favorites' / 'list'）时 refresh() 重画按钮的状态，菜单开着且没有在编辑名称就重画菜单。
-// favorites(ctx, {root, button, size, onClose}) → {menu, refresh(), open(), close()}；size() 为播放列表的项数（空白列表按钮据此置灰，不为此重算整个列表）；
-// onClose 在菜单收起时调用（功能栏据此决定是否淡出）。
 import { extend } from '../core/lang.ts';
 import { presetMenu } from '../ui/presetmenu.ts';
 import type { Ctx } from '../types/ctx.ts';
@@ -52,7 +41,6 @@ export interface FavoritesHandle {
   refresh(): void;
 }
 
-// 贴着按钮：上方放得下放上方，否则放在空间大的一侧（限高、菜单里滚动）；右沿与按钮对齐，夹在窗口内。
 function place(menu: HTMLElement, button: HTMLElement): void {
   const r = button.getBoundingClientRect(),
     W = innerWidth,
@@ -81,7 +69,7 @@ export function favorites(ctx: Ctx, { root, button, size, onClose = () => {} }: 
   button.popoverTargetAction = 'toggle';
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
-  // 按钮的文字由菜单的 sync 维护（不随面板的 data-label）。
+  // 按钮文案由菜单 sync 维护，不随面板 data-label 统一覆盖。
   delete button.dataset.label;
   const isOpen = (): boolean => menu.matches(':popover-open');
   const close = (): void => {

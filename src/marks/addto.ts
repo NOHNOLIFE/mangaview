@@ -1,10 +1,3 @@
-// 「添加到虚拟书」对话框：标记范围与全屏缩略图的多选共用。
-// ctx.addTo.open(items, {title?}) → Promise<书 | null>：items 是 [{book, page, a?, b?}]（书与页的对象，同 ctx.virtual.append）；
-// title 是「新建虚拟书」的默认书名（默认取当前书的书名，已有同名的虚拟书时加序号）。确认后经 ctx.virtual.create / append 添加（一次添加是一个片段）并提示「已添加到《书名》」，
-// 返回那本虚拟书；取消返回 null。不切书、不滚动。
-// 对话框：顶部一行摘要（图片页数、媒体个数、媒体总时长，时长未知的不计并注明，core/range.ts 的 summarize）；列表第一项「新建虚拟书」（选中时显示书名输入框），
-// 其下是已有的虚拟书（封面、书名、页数），默认选中上次添加到的那本（本窗口本次会话内），没有则选中「新建」；位置「末尾」（默认）/「开头」。
-// 方向键或点击改选（悬停只高亮、不改选），回车或「添加」确认（双击一项直接确认），Esc 或「取消」取消。
 import type { Book, BookId } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { AddToItem, AddToOptions } from './types.ts';
@@ -47,7 +40,7 @@ extend({
   ],
   addToPages: ['{n} pages', '{n} 页', '{n} ページ', '{n}쪽'],
 });
-let last: BookId | null = null; // 上次添加到的虚拟书的 id（本窗口、本次会话）
+let last: BookId | null = null; // 仅在本窗口本次会话内记忆上次选中的虚拟书
 
 export function install(ctx: Ctx): void {
   const { t, fmt } = ctx;
@@ -63,9 +56,8 @@ export function install(ctx: Ctx): void {
     whereBtns = [...dialog.querySelectorAll<HTMLButtonElement>('[data-where]')],
     ok = $<HTMLButtonElement>('#addToOk', dialog),
     cancel = $<HTMLButtonElement>('#addToCancel', dialog);
-  let st: AddToState | null = null; // {items, ids: ['new', 书 id…], sel, where, input, done}
+  let st: AddToState | null = null;
   const books = (): Book[] => ctx.orderBooks(ctx.virtual.list() as Book[]);
-  // 摘要：图片页数 · 媒体个数 · 共时长（时长未知的不计并注明）。
   function summary(items: readonly AddToItem[]): string {
     const s = summarize(items),
       parts: string[] = [];
@@ -98,7 +90,6 @@ export function install(ctx: Ctx): void {
   function build(): void {
     if (!st) return;
     const rows: HTMLDivElement[] = [];
-    // 新建
     const fresh = row('new', t('addToNew'), { cover: icon('plus') }),
       input = make('input', 'at-input');
     input.type = 'text';

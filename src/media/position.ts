@@ -1,10 +1,3 @@
-// 播放位置记忆：会话内存在 S.times（页对象 → 秒），持久化在书目记录的 book.mediaPos=[{page:页名,t:秒}]（按条目合并，见 merge.ts）。
-// 读写位置都经这里：resume(书, 页) 取要从哪里播（会话内的，否则保存的），rest(页, 秒) 记下会话内的位置（还没挂上源的播放器挂上源后按它定位），
-// forget(页) 清掉（播完）；remember 才是持久化（去抖）。
-// 只在暂停、离开视窗、切书、关闭窗口时保存，播放中定时保存（player.ts 的 play 事件）；播到结尾清除。
-// 播放位置：播放中至多每 POS_EVERY 毫秒记一次；记下后 POS_SAVE 毫秒内合并为一次写入。剩余不足 POS_END 秒视为播完，清除位置。
-// 带时间范围的页（页记录上的 a / b，core/timeline.ts clipOf）：位置总在范围内：取位置时落在范围外的回到范围起点，起点之后不到 0.5 秒的不记，
-// 「剩余」按范围的终点算。
 import type { Book, Page, PageName, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState } from './types.ts';
@@ -14,8 +7,7 @@ export const POS_EVERY = 10000;
 const POS_SAVE = 1000,
   POS_END = 5;
 
-// 在按页名记的条目数组 [{page, ...}] 里更新一项（patch 为 null 时删除），同时清掉已不存在的页（names：书里全部页名的集合）。
-// 返回新数组；没有任何变化（该项已是这个值、没有要清的）返回 null。书签之外按页名记的数据（播放位置、字幕选择）共用。
+// 更新按页名索引的条目（patch 为 null 时删除）并顺带清理已不存在的页；无实质变更返回 null。
 export function upsertByPage<T extends { page: PageName }>(
   list: readonly T[],
   names: ReadonlySet<PageName>,
@@ -32,7 +24,6 @@ export function upsertByPage<T extends { page: PageName }>(
 
 export function install(ctx: Ctx, S: MediaState): void {
   const { api, times } = S;
-  // ---- 播放位置记忆：随书目记录保存（book.mediaPos，进入备份），已移除的媒体的位置在下次保存时一并清掉。
   const savedPos = (book: Book | null | undefined, page: Page): Seconds => {
     const e = book?.mediaPos.find((x) => x?.page === page.name);
     return e && Number.isFinite(e.t) && e.t > 0 ? e.t : 0;

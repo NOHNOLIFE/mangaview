@@ -1,6 +1,4 @@
-// 封面缓存（后台）：为每本书生成默认封面的压缩小图和识别用的指纹（封面摘要、合并作品各卷的摘要）；
-// 串行读盘，多个窗口时只由持有后台磁盘任务的窗口进行。卡片上的显示见 card.ts。
-// 逐本检查的扫描（sweep / sweepFrames）按时间片、由 sweep.ts 统一调度；媒体文件大小的后台记录在 pairing.ts。
+// 后台串行生成默认封面缩略图与识别指纹。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Page, Source } from '../types/model.ts';
 import type { ShelfState } from './state.ts';
@@ -21,9 +19,7 @@ interface CoverThumb {
 
 export function install(ctx: Ctx, S: ShelfState): void {
   const { books } = ctx;
-  // ---- 封面缓存：只存压缩 WebP，过期书也能显示；读盘串行（sweep.ts 的 queue），不与阅读抢硬盘。
-  // 封面页取「文件名」正序（按路径，与当前排序无关）的第一张：单文件夹书即文件名自然顺序的第一张（与 match.ts coverName 一致），
-  // 合并作品即第一个可见卷的第一张。结果按页表缓存，后台检查数千本书时不必每次重新比较全部文件名。
+  // 按页表与源引用缓存首张文件名，避免后台扫描数千本书时反复全量排序。
   const firstPage = (b: Book, pages: readonly Page[]): Page | null => {
     const order = nameOrder(dirOf(b));
     return pages.reduce<Page | null>((a, p) => (!a || order(p, a) < 0 ? p : a), null);
@@ -63,13 +59,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
       .filter((pair): pair is [Source, Page] => !!pair[1] && pair[0].fp?.name !== fileOf(pair[1]) && !down(b, pair[0]));
   };
   const needsFp = (b: Book): boolean => staleFp(b).length > 0;
-  // 识别用的指纹（book.fp.cover）：首个文件（不论类型）的文件名、精确大小、头部 64KB 摘要。
-  // 默认封面的画面与它分开（fp.pic 记画面取自哪一页）：按「文件名」顺序第一个有画面的页，图片用图片本身，
-  // 视频用视频的图（ctx.frames，定下来就不再变；fp.src 记它的来源标记）；播不了的视频（page.vfail / page.bad）跳过，已是封面所在的页除外。
-  // 封面是记忆图（{HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §13）：原文件改了、读不到、书过期都保留原有的图；
-  // 封面所在的页变了（如加入了文件名更靠前的图）才换。全书只有音频（从来没有画面）时 fp.text：卡片用作品名生成文字封面，不存图；
-  // 已有封面图的书之后没有画面了（只剩音频、视频都播不了）仍保留原来的图。视频截帧代价高：可见的卡片随时生成（ctx.frames 的「可见」档，
-  // 正在播放时也做、两张之间留间隔），常规的后台检查（sweep）只补指纹和图片封面；看不见的含视频的书由 sweepFrames 在安静时补上（「后台」档，见下）。
+  // 封面是记忆图：原文件改了、读不到、书过期或之后只剩音频/播不了的视频时，仍保留原有的图；仅当封面所在页变化时才更换。
+  // 从来没有画面的纯音频书才标记 fp.text 退回文字封面。视频截帧代价高，常规 sweep 跳过，留给可见卡片或 sweepFrames 空闲时补齐。
   const sorted = new WeakMap<Book, { pages: readonly Page[]; n: number; src: readonly Source[]; list: Page[] }>();
   const byFileName = (b: Book): Page[] => {
     const pages = b.pages || [];
@@ -103,12 +94,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
   };
   const needs = (b: Book, visible?: boolean): boolean =>
     !fpFresh(b) || needsFp(b) || (!picFresh(b) && (!!visible || pageKind(picPage(b) ?? { name: '' }) !== 'video'));
-  // 指纹读首个文件（不论类型，含视频、音频）的头部 64KB（ctx.resolver.openHead：只读开头一段，不读整份）。
   async function fingerprint(b: Book, p: Page): Promise<{ size: number; hash: string }> {
     const head = await ctx.resolver.openHead(b, p, HEAD_BYTES);
     return { size: head.size, hash: await digestHead(await head.bytes(), head.size) };
   }
-  // visible：true 卡片可见（视频按「可见」档截帧），'back' 后台补全（「后台」档：轮到时不安静就返回 'busy'，什么也不改），false 不为视频截帧。
+  // visible 为 'back' 时仅在空闲期截视频帧，忙时直接返回 'busy'。
   async function ensureCover(b: Book, visible: boolean | 'back' = false): Promise<'busy' | void> {
     if (!books.has(b.id) || expired(b) || ctx.packPass.locked(b) || !needs(b, !!visible)) return;
     await ctx.disk.turn(); // 多个窗口时只由一个窗口生成，其他窗口等书目同步过来后直接显示
@@ -137,7 +127,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
           : await ctx.frames.get(b, q, { tier: visible === 'back' ? 'back' : 'show' });
       if (!books.has(b.id)) return; // 生成期间这本书已被删除
       if (raw === ctx.frames.BUSY) {
-        if (fingerprinted) await ctx.persist(b); // 指纹已更新
+        if (fingerprinted) await ctx.persist(b);
         return 'busy';
       }
       const th = raw as CoverThumb | null;
@@ -190,10 +180,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (b) queue(() => ensureCover(b));
   });
   setTimeout(sweep, 2500);
-  // ---- 含视频的书的默认封面（看不见的也做，过期后照样显示）：每本一次（本次会话里同一本书、同一个画面来源只试一次），
-  // 只在安静时（ctx.frames.quiet：空闲、没有媒体在播放、正文没在读图），由持有后台磁盘任务的窗口做，按时间片。
-  // 等安静放在封面队列（queue）之外，不挡住可见卡片的封面；排上队后又不安静了（ensureCover 返回 'busy'）就再等再试。
-  // 截帧的结果（视频的图、播不了的标记）由 ctx.frames 保存复用，不重复读盘。自定义封面的书不做（默认封面看不到）。
+  // 等待空闲放在封面队列外，避免阻塞可见卡片截帧；framed 确保本次会话每书同源只试一次。
   const framed = new Set<string>();
   const frameSig = (b: Book): string => b.id + '|' + (picPage(b)?.name ?? '');
   const wantsFrame = (b: Book): boolean =>

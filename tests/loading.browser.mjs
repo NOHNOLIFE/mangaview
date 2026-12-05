@@ -1,4 +1,4 @@
-// 加载要看得见（{HiBako_H}/pwa/docs/guide/ui/interaction.md「加载要看得见」）：正文图片页读取中的加载动画、打开书慢时的全屏加载弹窗（reader/bookload.ts）。
+// 加载要看得见（{HiBako_H}/pwa/docs/rules/ui.md「加载可见」）：正文图片页读取中的加载动画、打开书慢时的全屏加载弹窗（reader/bookload.ts）。
 // 读盘用挂起 FileSystemFileHandle.getFile 来放慢（放开后照常读，或改为读不出）；夹具是 OPFS 里现场生成的 SVG 与 ZIP（tests/packfix.mjs），不碰真实数据。覆盖：
 // 1. 打开慢：约 0.3 秒内不弹，之后弹窗盖住阅读区（书名、当前步骤、取消）；正文的图片页是 .is-load 并叠加载动画（绝对定位、延迟 0.3 秒，不改页的尺寸），缩略图栏不加。
 // 2. Esc 取消：回到之前的书，晚到的结果丢弃；回到的书又慢时同样弹出，读到后收起。

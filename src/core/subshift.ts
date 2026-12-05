@@ -1,35 +1,21 @@
-// 外挂字幕随切片平移（纯逻辑，提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §5.1）：导出虚拟书时无损剪切的媒体从切点重新从 0 开始，
-// 配对的字幕（.srt .vtt .ass .ssa .lrc，同 core/subtitles.ts 支持的格式）跟着换算：每条时间减去切点，完全在窗口之外的删掉，跨界的截到边界。
-// - 不经 core/subtitles.ts 的解析器（它会去掉样式）：按原格式、原编码写回，只改时间。没有 BOM 的文件按字节处理（每个字节当作一个字符，
-//   UTF-8 与 GBK / GB18030 / Big5 / Shift_JIS / EUC-KR 等 ASCII 兼容编码里，时间、分隔符、行首的标记都只由 ASCII 字节组成，多字节字符的后续字节不会被误认），
-//   其余字节原样保留；带 UTF-16 BOM 的解码后处理、再按同样的字节序写回；UTF-8 BOM 保留。
-// - SRT：以空行分隔的块，时间行「00:00:01,000 --> 00:00:02,000」；删块后序号重排。VTT：同样按块，时间可省小时；文件头、NOTE、STYLE 等没有时间行的块原样保留，
-//   文字里的逐字时间「<00:00:01.500>」一并平移（截到这一条的起止）。
-// - ASS / SSA：只改 [Events] 里 Dialogue 行的 Start / End（位置按 Format 行，缺省第 2、3 个字段），文件头、样式、特效与 Comment 行原样保留。
-// - LRC：行首的一个或多个「[mm:ss.xx]」标签；没有结束时间，一句显示到下一句：切点处正在显示的那句（时间不晚于切点的最后一个标签）保留并移到 0，
-//   更早的标签删掉，不早于窗口终点的删掉，标签都删光的行删掉；[offset:] 按 core/subtitles.ts 的规则参与判断、原样保留；逐字时间「<mm:ss.xx>」一并平移。
-// 时间的写法（小数位数、分隔符、VTT 是否带小时）沿用原文件。不碰 DOM、不读盘。
+// 无 BOM 文件按单字节（latin1 式）处理以保留原编码与样式；UTF-16 需先解码再按原字节序写回
 import type { Seconds } from '../types/model.ts';
 
-/** 平移的窗口（原文件的时间）：新时间 = 原时间 - start；end 为 null 时到结尾。 */
 export interface SubCut {
   start: Seconds;
   end: Seconds | null;
 }
-/** 能平移的字幕格式（小写扩展名，不带点）。 */
 export type SubFormat = 'srt' | 'vtt' | 'ass' | 'ssa' | 'lrc';
 const FORMATS: ReadonlySet<string> = new Set<SubFormat>(['srt', 'vtt', 'ass', 'ssa', 'lrc']);
-/** 文件名对应的字幕格式；不是这几种为 null。 */
 export function subFormat(name: string): SubFormat | null {
   const m = /\.([^./\\]+)$/.exec(name),
     ext = m ? m[1].toLowerCase() : '';
   return FORMATS.has(ext) ? (ext as SubFormat) : null;
 }
 
-// 毫秒取整，避免 0.1 + 0.2 之类的误差进到写出的时间里。
+// 毫秒整数运算，避免 0.1 + 0.2 等浮点误差写入时间码
 const ms = (t: number): number => Math.round(t * 1000);
 const pad = (n: number, w: number): string => String(n).padStart(w, '0');
-// 小数部分按原来的位数写（1 位为十分之一秒，2 位为百分之一秒，3 位为毫秒）；进位到整秒时一并进位。
 function split(tms: number, digits: number): { s: number; frac: string } {
   const unit = 10 ** (3 - digits),
     q = Math.round(tms / unit),
@@ -38,13 +24,11 @@ function split(tms: number, digits: number): { s: number; frac: string } {
 }
 const fracOf = (digits: string): number => (+digits / 10 ** digits.length) * 1000;
 
-// ---- SRT / VTT -------------------------------------------------------------------------------------------
-// 时间：[h:]mm:ss[,.]fff
 const CUE_TIME = /(?:(\d+):)?(\d{1,2}):(\d{1,2})([,.])(\d{1,3})/;
 const CUE_LINE = new RegExp('^(\\s*)(' + CUE_TIME.source + ')(\\s*-->\\s*)(' + CUE_TIME.source + ')(.*)$');
 interface Stamp {
-  t: number; // 毫秒
-  hours: boolean; // 原文带小时
+  t: number;
+  hours: boolean;
   sep: string;
   digits: number;
 }
@@ -66,7 +50,7 @@ function cueTime(tms: number, like: Stamp, srt: boolean): string {
   const head = srt || like.hours || h > 0 ? pad(h, 2) + ':' : '';
   return head + pad(mm, 2) + ':' + pad(ss, 2) + like.sep + frac;
 }
-// 行连同自己的换行（\r\n 或 \n，最后一行可以没有）：只在行内改，删行连同它的换行一起删，拼回时直接相连。
+// 保留原行尾换行符，删块时连同换行移除
 const splitLines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 const eol = (line: string): string => /\r?\n$/.exec(line)?.[0] ?? '';
 const body = (line: string): string => line.slice(0, line.length - eol(line).length);
@@ -79,7 +63,6 @@ function shiftCues(text: string, cut: SubCut, srt: boolean): string {
     hi = cut.end == null ? Infinity : ms(cut.end);
   let i = 0,
     seq = 0;
-  // 开头的空行原样保留。
   while (i < lines.length && blank(lines[i])) out.push(lines[i++]);
   while (i < lines.length) {
     const block: string[] = [];
@@ -88,13 +71,13 @@ function shiftCues(text: string, cut: SubCut, srt: boolean): string {
     while (i < lines.length && blank(lines[i])) gap.push(lines[i++]);
     const at = block.findIndex((l) => CUE_LINE.test(body(l)));
     if (at < 0) {
-      out.push(...block, ...gap); // 文件头、NOTE、STYLE、REGION 或认不出的块
+      out.push(...block, ...gap);
       continue;
     }
     const m = CUE_LINE.exec(body(block[at]))!,
       a = stampOf(m, 3),
       b = stampOf(m, 10);
-    if (b.t <= lo || a.t >= hi || b.t <= a.t) continue; // 窗口之外（或坏的）：连同其后的空行一起删
+    if (b.t <= lo || a.t >= hi || b.t <= a.t) continue;
     const s = Math.max(a.t, lo) - lo,
       e = Math.min(b.t, hi) - lo;
     block[at] = m[1] + cueTime(s, a, srt) + m[8] + cueTime(e, b, srt) + m[15] + eol(block[at]);
@@ -111,7 +94,6 @@ function shiftCues(text: string, cut: SubCut, srt: boolean): string {
   return out.join('');
 }
 
-// ---- ASS / SSA -------------------------------------------------------------------------------------------
 const ASS_TIME = /^(\s*)(\d+):(\d{1,2}):(\d{1,2})([.:])(\d{1,3})(\s*)$/;
 function assTime(tms: number, like: RegExpExecArray): string {
   const digits = like[6].length,
@@ -159,7 +141,7 @@ function shiftAss(text: string, cut: SubCut): string {
       out.push(line);
       continue;
     }
-    // 只拆到 End 为止，其后的字段（含对白里的逗号）原样拼回。
+    // 只拆到 End 字段，保留后续文本中的逗号
     const need = Math.max(iStart, iEnd) + 1,
       fields: string[] = [];
     let rest = head[2];
@@ -172,7 +154,7 @@ function shiftAss(text: string, cut: SubCut): string {
     const a = fields.length === need ? ASS_TIME.exec(fields[iStart]) : null,
       b = fields.length === need ? ASS_TIME.exec(fields[iEnd]) : null;
     if (!a || !b) {
-      out.push(line); // 认不出的行原样保留
+      out.push(line);
       continue;
     }
     const ta = assMs(a),
@@ -185,11 +167,10 @@ function shiftAss(text: string, cut: SubCut): string {
   return out.join('');
 }
 
-// ---- LRC -------------------------------------------------------------------------------------------------
 const LRC_TAG = /\[(\d+):(\d{1,2})(?:([.:])(\d{1,3}))?\]/y;
 const LRC_WORD = /<(\d+):(\d{1,2})(?:([.:])(\d{1,3}))?>/g;
 interface LrcTag {
-  t: number; // 毫秒（原文的时间，不含 offset）
+  t: number; // 原文时间戳（不含 offset）
   sep?: string;
   digits: number;
 }
@@ -202,13 +183,12 @@ function shiftLrc(text: string, cut: SubCut): string {
   const lines = splitLines(text),
     lo = ms(cut.start),
     hi = cut.end == null ? Infinity : ms(cut.end);
-  let offset = 0; // 毫秒，正值整体提前（同 core/subtitles.ts）
+  let offset = 0; // 毫秒，正值整体提前
   for (const l of lines) {
     const off = /^\[offset:\s*([+-]?\d+)\s*\]$/i.exec(body(l).trim());
     if (off) offset = +off[1];
   }
   const eff = (t: number): number => Math.max(0, t - offset);
-  // 每行行首的标签。
   const rows = lines.map((line) => {
     const tags: LrcTag[] = [];
     const s = body(line);
@@ -221,7 +201,7 @@ function shiftLrc(text: string, cut: SubCut): string {
     }
     return { line, tags, rest: s.slice(end) };
   });
-  // 切点处正在显示的那句：生效时间不晚于切点的最后一个标签。
+  // LRC 无结束时间，切点处仍在显示的最后一句需保留并移到 0
   let lead = -1;
   for (const r of rows) for (const g of r.tags) if (eff(g.t) <= lo) lead = Math.max(lead, eff(g.t));
   const out: string[] = [];
@@ -245,14 +225,13 @@ function shiftLrc(text: string, cut: SubCut): string {
   return out.join('');
 }
 
-/** 平移一份字幕的文字（格式由 fmt 指定）。 */
 export function shiftSubText(text: string, fmt: SubFormat, cut: SubCut): string {
   if (fmt === 'srt' || fmt === 'vtt') return shiftCues(text, cut, fmt === 'srt');
   if (fmt === 'ass' || fmt === 'ssa') return shiftAss(text, cut);
   return shiftLrc(text, cut);
 }
 
-// 字节 ↔ 「每个字节一个字符」的字符串（latin1 式），分段转换，避免超长参数。
+// 分段调用 fromCharCode，避免大数组触发参数数量上限
 function bytesToText(a: Uint8Array): string {
   let s = '';
   for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000));
@@ -274,11 +253,10 @@ function toUtf16(s: string, le: boolean): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** 平移一份字幕文件：name 定格式（认不出的格式为 null，原样复制），编码沿用原文件。 */
 export function shiftSubFile(bytes: Uint8Array, name: string, cut: SubCut): Uint8Array<ArrayBuffer> | null {
   const fmt = subFormat(name);
   if (!fmt) return null;
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return toUtf16(shiftSubText(utf16(bytes, true), fmt, cut), true);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return toUtf16(shiftSubText(utf16(bytes, false), fmt, cut), false);
-  return textToBytes(shiftSubText(bytesToText(bytes), fmt, cut)); // UTF-8 BOM 与 ASCII 兼容编码：按字节
+  return textToBytes(shiftSubText(bytesToText(bytes), fmt, cut));
 }

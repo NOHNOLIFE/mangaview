@@ -1,9 +1,4 @@
-// 兜底声音的引擎（控制在 audiofix.ts）：Mediabunny 的 AudioBufferSink 按需切片读盘、流式解码，一个个 AudioBuffer 按锚点（core/audiosync.ts）排程到 Web Audio，经 GainNode 输出。
-// - 一个引擎对应一个视频：AudioContext 在第一次出声时创建，close 时关闭（视频卸载 / 换源 / 撤掉兜底都会关），不整文件读入内存，只解码当前位置往后 AHEAD 秒。
-// - start()：以 <video> 此刻的时间与速率为锚点，从那里开始解码；每个缓冲按时间戳排到 锚点时钟 + (时间戳 - 锚点媒体时间) / 速率，已经晚了的跳过开头一段；
-//   AudioContext 还没恢复（没有用户操作时浏览器会挂起）则等恢复后再以当时的视频时间为锚点。重复调用即重新对齐（旧的排程全部作废）。
-// - 变速用 AudioBufferSourceNode 的 playbackRate 跟随，声音随之变调（不做时间拉伸）；输出延迟（outputLatency）从锚点里扣掉，声音与画面对齐。
-// - 解码出错 → hooks.fail（控制层静默撤掉兜底）。
+// Web Audio 兜底输出引擎：流式解码 AudioBuffer 并按音画同步锚点排程。
 import type { AudioBufferSink } from 'mediabunny';
 import type { Anchor } from '../core/audiosync.ts';
 import type { EngineHooks, FixEngine } from './audiofix.ts';
@@ -17,10 +12,10 @@ export function createEngine(o: { sink: AudioBufferSink; dispose(): void; hooks:
   let ac: AudioContext | null = null,
     out: GainNode | null = null,
     gainValue = 1,
-    serial = 0, // 每次 start / stop / close 加 1，旧的泵据此退出
+    serial = 0, // 每次 start / stop / close 递增，旧泵据此退出
     running = false,
     anchor: Anchor | null = null,
-    last = 0; // 已排程的缓冲到哪个 Web Audio 时间
+    last = 0;
   const sources = new Set<AudioBufferSourceNode>();
 
   function context(): AudioContext {
@@ -65,7 +60,7 @@ export function createEngine(o: { sink: AudioBufferSink; dispose(): void; hooks:
   }
   async function pump(my: number): Promise<void> {
     const c = context();
-    const state = (): AudioContextState => c.state; // 每次重新读（await 之后会变）
+    const state = (): AudioContextState => c.state; // await 之后状态会变，每次重新读取
     if (state() !== 'running') {
       try {
         await c.resume(); // 没有用户操作时一直挂起，直到有操作

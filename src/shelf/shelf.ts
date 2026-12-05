@@ -1,11 +1,4 @@
-// 书架界面：书架（在读列表）/ 书库（大量藏书）/ 全部 / 过期书籍；纯封面的列表（显示模式：全图显示 / 填充 / 瀑布流）、筛选与搜索预设、
-// 书架预设、标签、多选与批量操作、恢复。
-// 本文件是书架的唯一入口：建立子模块共享的 S，按顺序装配各子模块，并负责重画（draw）、列表页签、显示模式切换与关闭处理。
-// 另有存储空间检查（接近配额时提示删除旧书记录）。
-// 子模块：sort 书的顺序与「整理顺序」菜单（order 为纯逻辑）；covercache 封面与指纹的后台生成；filter 筛选状态（criteria 为纯逻辑）；layout 列表布局与焦点；card 卡片；
-// actions 卡片上的操作按钮；select 多选；bulk 批量操作；export 导出对话框（卡片菜单与批量操作的「导出…」）；filterbar 筛选界面；presets 搜索预设；shelfsets 书架预设（setlogic 为纯逻辑；
-// 两种预设共用 ui/presetmenu 的菜单与 presetstore 的存取）；tags 标签与书名编辑；restore 恢复（pairing 为配对规则）。
-// 「改完之后」的收尾（重画并通知）统一经 S.changed，单本书的变化经 S.cardChanged，键盘输入引起的重画经 S.drawSoon（每帧至多一次）。
+// 书架对话框主入口：装配子模块、状态 S 与重绘调度。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { ShelfView, TileMode } from '../types/prefs.ts';
@@ -60,18 +53,14 @@ export function install(ctx: Ctx): void {
   const { books, t, fmt, make, icon, safe, get, put } = ctx,
     holder = $('books');
   const shelf = ctx.shelf as HTMLDialogElement;
-  // 显示模式、筛选面板展开状态和当前筛选条件随「还原默认设置」重置；预设（shelfPresets、shelfSets）和最近用过的标签（recentTags）是用户数据，保留。
-  // 显示模式 shelfDisplay（全图显示 / 填充 / 瀑布流，默认填充）。
+  // 以下偏好会随「还原默认设置」重置（预设与最近标签另存用户数据中）。
   ctx.prefs.add('shelfDisplay', 'fill');
-  ctx.prefs.add('shelfView', 'shelf'); // 当前在书架还是书库
+  ctx.prefs.add('shelfView', 'shelf');
   ctx.prefs.add('shelfPanel', false);
   ctx.prefs.add('shelfFilter');
-  // S：子模块之间共享的状态与函数。状态：view 当前列表、shown 显示中的书、activeId 选中的卡片、viewMode 显示模式、
-  // picked 多选中的书、F 筛选条件、presets 搜索预设的存取（presetstore.ts）；
-  // 函数由各子模块安装时登记（S.draw 等），子模块之间经 S 互相调用。
-  // 装配这一刻只有 draw，其余成员由各子模块 install 时登记（ShelfState 是装配完成后的形状）。
+  // 装配初期仅含 draw，其余字段由后续各子模块 install 补齐。
   const S = { draw } as ShelfState;
-  // Esc 的处理栈（书架开着时）：各弹出层 / 状态登记 S.onEscape(e => 是否已处理)，按登记顺序（先装的优先）问，第一个处理的拦下这次 Esc，不关闭书架。
+  // Esc 拦截栈：按先装优先顺序询问，首个命中者阻止事件关闭书架 dialog。
   const escapes: Array<(e: KeyboardEvent) => boolean> = [];
   S.onEscape = (fn) => escapes.push(fn);
   window.addEventListener(
@@ -85,12 +74,11 @@ export function install(ctx: Ctx): void {
     },
     true,
   );
-  // 改完书之后的收尾：重画书架（没打开时 draw 什么也不做）并通知其他模块 'books'。reason 同 draw。
   S.changed = (reason?: string) => {
     draw(reason);
     ctx.emit('books');
   };
-  // 单本书变了（评分、标签）：没有筛选、筛选面板也没展开时，列表成员、顺序、标签栏都不受影响，只更新这张卡片；否则整个重画。
+  // 无筛选且筛选面板关闭时仅局部刷新单卡；否则重绘以更新列表成员与标签计数。
   S.cardChanged = (b: Book) => {
     if (!shelf.open) return;
     if (S.filtering() || S.panelOpen()) draw();
@@ -108,8 +96,7 @@ export function install(ctx: Ctx): void {
   };
   S.view = get('shelfView');
   if (!['shelf', 'library', 'all'].includes(S.view)) S.view = 'shelf';
-  // 阅读列表（reader/session.ts 的 readingList）按当前选中的页签；选中「过期书籍」时沿用之前选中的页签（lastList）。
-  // 页签的选择与 shelfView 偏好一样各窗口独立，最后选中的书架 / 书库 / 全部作为下次启动的值。
+  // 选中「过期书籍」时沿用之前选中的页签（lastList），确保阅读列表始终指向有效藏书集。
   let lastList = S.view as ShelfView;
   ctx.listView = () => listOf(S.view, lastList);
   sorting(ctx, S);
@@ -119,7 +106,6 @@ export function install(ctx: Ctx): void {
   cards(ctx, S);
   cardActions(ctx, S);
   select(ctx, S);
-  // 显示模式按钮（ui/viewmode.ts 的轮换按钮，与全屏缩略图、全屏书签同一套）：图标表示当前模式，提示「显示模式：当前模式」。
   const viewBtn = viewButton(ctx, $('layoutBtn'), {
     mode: () => S.viewMode,
     change(m: TileMode) {
@@ -141,9 +127,6 @@ export function install(ctx: Ctx): void {
   const setActive = (...a: Parameters<ShelfState['setActive']>) => S.setActive(...a);
   const flushFilter = () => S.flushFilter();
 
-  // ---- 绘制。书架没打开时什么也不做；打开书架的唯一入口是 reader/actions.ts 的 shelf（showModal 后 ctx.drawShelf('open')）。
-  // reason：open 打开书架（焦点落在当前书并居中）；view 切换列表；filter 改筛选（回到第一本）；sort 整理了顺序；
-  // update（默认，外部调用）数据变化后增量更新：保留滚动位置和焦点，被删的书由相邻的书接替焦点。
   function draw(reason = 'update'): void {
     if (soon) {
       cancelAnimationFrame(soon);
@@ -153,11 +136,11 @@ export function install(ctx: Ctx): void {
     if (!shelf.open) return;
     if (reason === 'open') {
       safe(checkStorage)();
-      S.attachPeek(); // 书详情框（标签、评分明细）：bookPeek 在书架之后安装，第一次打开时才接上
+      S.attachPeek(); // bookPeek 在书架之后安装，首次打开时再挂载
     }
-    S.freshProgress(); // 阅读进度每次重画读一次
+    S.freshProgress();
     const counts: ShelfCounts = { shelf: 0, library: 0, all: 0, expired: 0 },
-      gone = new Set<Book>(); // 这一次重画里已判过的过期书，筛选、统计不重复判
+      gone = new Set<Book>(); // 本次重绘缓存过期判断，避免筛选与统计重复计算
     for (const b of books.values()) {
       if (ctx.expired(b)) {
         gone.add(b);
@@ -181,7 +164,6 @@ export function install(ctx: Ctx): void {
     S.shown = filtered((b) => gone.has(b));
     if (reason === 'open') S.clearPicks();
     S.prunePicks();
-    // 筛选结果数显示在搜索框内右侧（叠加显示，不占工具条宽度）。
     $('shelfCount').textContent = filtering() ? S.shown.length + ' / ' + counts[S.view] : '';
     $('expiredHint').hidden = S.view !== 'expired';
     drawFilterUI();
@@ -262,7 +244,6 @@ export function install(ctx: Ctx): void {
     setActive(S.activeId, { focus, scroll });
   }
   bulk(ctx, S);
-  // 再点一次已激活的列表页签：关闭书架，回到阅读界面。
   $('views').onclick = (e) => {
     const tab = (e.target as Element).closest<HTMLElement>('[data-view]');
     if (!tab) return;
@@ -272,7 +253,6 @@ export function install(ctx: Ctx): void {
     }
     setView(tab.dataset.view as ShelfViewTab);
   };
-  // 切到某个页签（点页签、导航历史的恢复共用）。
   function setView(view: ShelfViewTab): void {
     if (view === S.view) return;
     S.view = view;
@@ -311,7 +291,7 @@ export function install(ctx: Ctx): void {
   addDialog(ctx);
   exportDialog(ctx);
 
-  // ---- 存储空间：低频检查（启动后一次、打开书架时最多每 10 分钟一次）。占用达到配额的 85% 时提示删除旧书记录。
+  // 低频检查存储配额（最多每 10 分钟一次），防止频繁调用 quota()。
   interface StorageInfo {
     usage: number;
     quota: number;
@@ -340,7 +320,7 @@ export function install(ctx: Ctx): void {
     }
     return storageInfo;
   }
-  // 启动后：检查占用；并申请持久存储，避免磁盘紧张时浏览器自动清除书目（不弹窗，由浏览器自行决定）。
+  // 延迟检查空间并申请持久存储，避免磁盘紧张时书目被浏览器自动清理。
   setTimeout(
     safe(async () => {
       await checkStorage(true);

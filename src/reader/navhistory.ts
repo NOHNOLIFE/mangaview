@@ -1,12 +1,4 @@
-// 后退 / 前进（鼠标侧键、Alt+← / →）：用户在书、书架页签、播放器模式之间走过的状态栈（规则在 core/navstack.ts），只在内存里、不含阅读位置。
-// 状态变化的来源只有这几处，都归到 note()：'select'（换书；自己切书的 auto 与没有书时只改写栈顶，不新增）、书架开合（dialog 的 open 属性）、
-// 书架页签（'shelfview'）、播放器模式（'media', 'deck'）；note 拿「现在的状态」与栈顶比，相同就什么也不做，所以恢复一个状态时引发的事件不会再入栈。
-// 后退 / 前进：先把栈顶同步成现在的状态，再恢复目标——先退出播放器，再切书、开关书架与页签，最后进入播放器（只进入、不播放）。
-// 目标里的书已删除或过期的跳过。对话框（书架本身除外，含全屏缩略图、全屏书签）开着时不响应（侧键与 Alt+← / → 的默认动作照样拦下，免得浏览器退出应用）。
-// 进入 / 退出播放器的同步完成、可重复调用，连按不需要防抖。接口 ctx.nav：back()、forward()（返回是否走了）、note()。
-// 浏览器自带的后退 / 前进（工具栏与标题栏的按钮、触摸板滑动等）经 History API 接管：历史里只放三条固定的哨兵 [B, M, F]，平时停在 M；
-// 退到 B 就是后退、进到 F 就是前进，处理完立刻回到 M（栈的深浅不影响浏览器的历史，也不会退出应用）。浏览器会跳过没有用户操作时加入的历史条目，
-// 所以哨兵在第一次用户操作之后才放；之前（和哨兵被跳过时）这些入口仍是浏览器的默认行为。侧键与 Alt+← / → 的监听照常在，直接走栈、不经历史。
+// 书、书架页签与播放器模式的历史栈（ctx.nav），用 [B, M, F] 三条 History 哨兵接管浏览器及侧键的后退前进。
 import type { Ctx } from '../types/ctx.ts';
 import type { NavState } from '../core/navstack.ts';
 import { create, note, go, same } from '../core/navstack.ts';
@@ -23,7 +15,7 @@ export function install(ctx: Ctx): void {
     const deck = !!ctx.deck?.on;
     return { book: ctx.current?.id ?? null, view: !deck && shelfEl.open ? ctx.shelfView() : null, deck };
   };
-  // auto：不是用户的操作（栈顶改写）；启动完成之前一律如此。
+  // 启动完成前与自动回放期间仅改写栈顶而不新增，避免触发的事件再次入栈。
   const record = (auto = false): void => {
     if (!busy) note(stack, live(), auto || !ctx.started);
   };
@@ -60,7 +52,7 @@ export function install(ctx: Ctx): void {
   }
   ctx.nav = { back: () => walk(-1), forward: () => walk(1), note: record };
 
-  // 哨兵：popstate 里按 history.state 认出落在哪一条。刷新后停在 M 的原样保留（它前后的 B、F 也在），其余情况重建。
+  // 刷新后仍停在 M 时直接复用既有哨兵，其余情况重建 [B, M, F]。
   const mark = (k: NavMark) => ({ mvNav: k });
   const where = (): NavMark | null => {
     const st = history.state as { mvNav?: NavMark } | null;
@@ -95,7 +87,7 @@ export function install(ctx: Ctx): void {
   });
   new MutationObserver(() => record()).observe(shelfEl, { attributes: true, attributeFilter: ['open'] });
 
-  // 鼠标侧键（button 3 后退、4 前进）：浏览器在 mouseup 时才跳转，在这里拦下并自己处理。
+  // 浏览器在 mouseup 时才触发侧键历史跳转，需一并拦下并在 mouseup 自己处理。
   const onSide = (type: 'mousedown' | 'mouseup' | 'auxclick') => (e: MouseEvent) => {
     plant();
     if (e.button !== 3 && e.button !== 4) return;

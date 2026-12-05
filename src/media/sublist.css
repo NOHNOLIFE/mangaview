@@ -1,6 +1,3 @@
-/* 字幕列表（sublist.mjs）：模态对话框（基础外观见 style.css 的 dialog），大小按所在窗口（阅读界面或播放器面板）自适应；
-   顶部是搜索框与关闭按钮，其下是虚拟列表（固定行高 44px，与 sublist.mjs ROW 一致）：开始时间 + 最多两行的文字。
-   正在显示（或之前最近）的一条带强调色的时间与左侧色条（.on），选中项与悬停同一种底色（.sel / :hover）。 */
 .sub-list {
   width: min(560px, calc(100vw - 16px));
   height: min(640px, calc(100vh - 16px));
@@ -51,7 +48,6 @@
 .sl-space {
   position: relative;
 }
-/* 行的纵向位置由 ui/vrows.mjs 用 transform 定。 */
 .sl-row {
   position: absolute;
   top: 0;

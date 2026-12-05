@@ -1,5 +1,4 @@
-// 包索引上的虚拟目录树与它的 FsDriver：让 core 的扫描与列目录（core/scan.ts scan / listDir，字幕与 .pbf 配对）原样作用于压缩包。
-// 树上的 DirRef / FileRef 只在本次会话有效（引用着索引），不得存进书目记录；持久化的是源上的 locator（包内目录前缀 + 包指纹）与 file（包文件句柄）。
+// 包索引虚拟目录树（DirRef / FileRef 仅本次会话有效，不可持久化）。
 import type { DirRef, FileRef } from '../types/model.ts';
 import type { FsDriver } from '../types/provider.ts';
 import type { PackEntry, PackIndex } from '../types/pack.ts';
@@ -7,7 +6,6 @@ import { notFound } from './errors.ts';
 
 export interface PackDir extends DirRef {
   readonly tree: PackTree;
-  /** 包内路径（'' 为包根）：即源的 locator.uri。 */
   readonly path: string;
   readonly kids: Array<PackDir | PackFile>;
 }
@@ -17,9 +15,7 @@ export interface PackFile extends FileRef {
   readonly entry: PackEntry;
 }
 export interface PackTree {
-  /** 包指纹。 */
   readonly fp: string;
-  /** 根目录（名称为书名）。 */
   readonly root: PackDir;
   dir(path: string): PackDir | null;
   file(path: string): PackFile | null;
@@ -28,7 +24,6 @@ export interface PackTree {
 const refs = new WeakSet<object>();
 export const isPackRef = (r: unknown): r is PackDir | PackFile => typeof r === 'object' && r !== null && refs.has(r);
 export const isPackDir = (r: unknown): r is PackDir => isPackRef(r) && r.kind === 'directory';
-/** 包内路径拼接（'' 为包根）。 */
 export const joinPath = (dir: string, name: string): string => (dir ? dir + '/' + name : name);
 
 export function packTree(index: PackIndex, title: string, fp: string): PackTree {
@@ -71,7 +66,6 @@ export function packTree(index: PackIndex, title: string, fp: string): PackTree 
   return tree;
 }
 
-/** 树上的 FsDriver：列目录、按名取文件不碰磁盘；getFile 交给 provider（只有 direct 条目能零复制地给出 File）。 */
 export function packDriver(getFile: (f: PackFile) => Promise<File>): FsDriver {
   const dir = (d: DirRef): PackDir => {
     if (!isPackDir(d)) throw notFound('not a pack directory');

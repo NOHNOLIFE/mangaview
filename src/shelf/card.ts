@@ -1,12 +1,4 @@
-// 书卡片（图片化列表的格子，规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：卡片根 .book 同时是 .tile（data-kind="book"，full 轮廓），按槽位放内容：
-//   bk 封面（.cover.t-bk，加载中 .is-load）、BL 书签数 + 评分（评分只在 L 档）、BR 虚拟书图标 + 类型图标、pg 阅读进度、
-//   nm 名称条（L 档悬停 / 当前时出现：书名 + 第二行「N 页 · 进度」，当前书前缀「在读」，异常时第二行是异常说明；文字封面不建）、
-//   TR 操作按钮（actions.ts）与异常标记（过期、缺卷：.is-bad）或锁（.t-lock：加密压缩包还没解开，ctx.packPass.locked；点卡片先解锁，shelf/packpass.ts）、
-//   TL 多选勾（select.ts）；当前书 .is-cur，悬停 / 键盘选中 .is-hot（layout.ts）。
-//   标签与评分明细不在卡片上，经 ctx.bookPeek 弹出（S.peek）。按钮 .pick（铺满卡片的透明按钮，读屏名称 = 书名）是点击与键盘焦点所在。
-// 卡片内容按内容摘要增量更新，以及封面的显示（进入视窗时加载；取不到缩略图时一律退回作品名文字封面，如过期且没有封面图的书）。
-// 卡片的位置与挂载见 layout.ts，卡片上的操作按钮与「更多」菜单见 actions.ts，封面的后台生成见 covercache.ts。
-// 点过期的虚拟书说明原因（virtualGone），不走恢复。
+// 书架单张书卡片（.tile）的内容构建、增量更新与封面懒加载。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { Tier } from '../core/tilespec.ts';
@@ -67,9 +59,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (r === undefined) ratios.set(b.id, (r = readOf(b)));
     return r;
   };
-  const coverOf = new WeakMap<Element, BookId>(); // 封面槽 → 书 id
-  // 自定义封面（cover.ts）优先于默认封面；默认封面照常在后台生成，它的摘要用于识别，与自定义封面无关。
-  // 默认封面的画面过期（如封面所在的页变了）时签名带 ~：卡片换一个封面槽，进入视窗时重新生成；过期书不带（照常显示已有的封面）。
+  const coverOf = new WeakMap<Element, BookId>();
+  // 默认封面画面过期时带 ~ 强制换槽重截；过期书不带，保留已有封面。
   const coverSig = (b: Book): string =>
     b.customCover
       ? shownSig(b)
@@ -92,8 +83,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     },
     { root: holder, rootMargin: '400px 0px' },
   );
-  // 文字封面：作品名（长名称换行，超出行数末尾省略），不存图。
-  // 封面加载完（图或文字封面）：去掉加载中的扫光（.is-load 在卡片根上，封面槽是它的子元素）。
   function loaded(slotEl: HTMLElement): void {
     slotEl.classList.add('ready');
     if (slotEl.parentElement) setLoad(slotEl.parentElement, false);
@@ -118,7 +107,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
   const standIns = new WeakSet<Element>();
   async function showCover(slotEl: HTMLElement, b: Book): Promise<void> {
     const custom = b.customCover ? await getThumb(customKey(b.id)) : null,
-      plain = !custom; // 显示默认封面（没有自定义封面，或它的缩略图还没有）
+      plain = !custom;
     if (b.customCover && plain) standIns.add(slotEl);
     // 带锁的书（加密压缩包、还没解开）不读盘：已有的封面照常显示，没有的用文字封面占位，解锁后打开时补上。
     if (plain && !ctx.expired(b) && !ctx.packPass.locked(b) && needs(b, true)) await queue(() => ensureCover(b, true));
@@ -139,14 +128,13 @@ export function install(ctx: Ctx, S: ShelfState): void {
       if (S.viewMode === 'masonry') relayoutSoon();
     }
   }
-  // 设置 / 重置封面后只更新这一张卡片（cover.ts），其余卡片不动；瀑布流里比例变了才重排。
   ctx.refreshCard = (b) => {
     const el = nodes.get(b.id);
     if (el?._cover && standIns.has(el._cover)) el._hash = ''; // 顶替的封面槽换成截好的自定义封面
     if (el) fill(el, b);
     if (S.viewMode === 'masonry' && shelf.open && S.shown.includes(b)) relayoutSoon();
   };
-  // 当前档位（列表根的 data-tier，layout.ts 的 place 设）：L 档才有悬停名称条与评分，档位进内容摘要，变了重填一次。
+  // 档位影响名称条与评分角标显示，纳入摘要以在切档时重填。
   const tierNow = (): Tier => (S.grid.dataset.tier || 'l') as Tier;
   // 卡片显示的内容摘要：变了才重建卡片内容（封面节点保留，不重新加载）。
   const sig = (b: Book): string =>
@@ -182,7 +170,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       const x = el.dataset.id ? books.get(el.dataset.id) : undefined;
       if (!x) return;
       if (ctx.expired(x)) return ctx.virtual.is(x) ? say(t('virtualGone')) : restoreOne(x); // 虚拟书没有文件夹可恢复，原书恢复后内容自己回来
-      // 加密压缩包（含锁）：先解锁（密码框在书架之上），取消则留在书架。
       if (ctx.packPass.pending(x)) return void ctx.packPass.unlock(x).then((ok) => ok && open(x));
       open(x);
     });
@@ -190,7 +177,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     fill(el, b);
     return el;
   }
-  // 角标槽（bl / br）：有内容就写，没有就拆掉槽。
   function put(el: CardEl, name: 'bl' | 'br', kids: HTMLElement[]): void {
     if (kids.length) slot(el, name).replaceChildren(...kids);
     else el.querySelector(':scope > .t-' + name)?.remove();
@@ -227,7 +213,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       setLoad(el, true);
     }
     el._pick.setAttribute('aria-label', ctx.title(b));
-    // 异常（过期、缺卷）：画面灰化 + TR 异常标记；原因写在标记的提示与读屏名称里，L 档悬停条第二行也有。
     const why = ex ? t('viewExpired') : lost ? fmt('partN', { n: lost }) : '';
     setBad(el, !!why, { label: why } as { mark?: boolean });
     const warn = el.querySelector<HTMLElement>(':scope > .t-warn');
@@ -236,7 +221,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
       warn.setAttribute('role', 'img');
       warn.setAttribute('aria-label', why);
     }
-    // 锁（加密压缩包、还没解开）：TR 静态标记，与异常标记同位（异常时让位给它），hot 时让位给按钮；点卡片即解锁（pick.onclick）。
+    // 锁标记与异常标记共占 TR 位，异常时让位。
     const lock = !why && ctx.packPass.locked(b);
     let lk = el.querySelector<HTMLElement>(':scope > .t-lock');
     if (lock && !lk) {
@@ -249,7 +234,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       lk.title = t('packPassLocked');
       lk.setAttribute('aria-label', lk.title);
     }
-    // BL：书签数，评分（只在 L 档）。
     const bl: HTMLElement[] = [];
     if (marks) {
       const m = tchip('bookmark', String(marks), { tone: 'accent', fill: true, keep: 'text' } as {
@@ -263,11 +247,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
       const f = tchip('star', rateText(r), { fill: true, min: 'l' } as { fill?: boolean }) as HTMLSpanElement;
       f.title = fmt('rateSet', { n: rateText(r) });
       f.setAttribute('aria-label', f.title);
-      (f.firstChild as SVGElement).style.color = rateColor(r); // 星的颜色按分数
+      (f.firstChild as SVGElement).style.color = rateColor(r);
       bl.push(f);
     }
     put(el, 'bl', bl);
-    // BR：虚拟书图标在前，类型图标（含视频 / 音频的书；两种都有时同一个胶囊里两个图标）在后；S 档每角只留第一项。
     const br: HTMLElement[] = [];
     if (virtual) {
       const v = virtChip() as HTMLElement;
@@ -285,7 +268,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       br.push(k);
     }
     put(el, 'br', br);
-    // nm：L 档悬停 / 当前时出现的名称条（书名 + 第二行「N 页 · 进度」；当前书前缀「在读」；异常时第二行是异常说明）；文字封面不建。
     const nm = nameBar(
       el,
       nameOf(
@@ -302,10 +284,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
     ) as HTMLElement | null;
     if (nm) {
       const two = nm.classList.contains('t-rows2');
-      nm.classList.toggle('virt-name', virtual && !two); // 虚拟书的书名只着 --virt 色，不带图标（图标在 BR）
+      nm.classList.toggle('virt-name', virtual && !two);
       nm.firstElementChild?.classList.toggle('virt-name', virtual && two);
     }
-    // pg：阅读进度，贴最底边，叠在名称条之上（同层里在它之后）。
+    // 进度条需排在名称条之后以叠在其上方。
     let pg = el.querySelector<HTMLElement>(':scope > .t-pg');
     if (ratio > 0) {
       if (pg) setProgress(pg, ratio);
@@ -314,10 +296,9 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (pg && nm && pg.compareDocumentPosition(nm) & 4 /* nm 在 pg 之后 */) el.append(pg);
     if (el._act != null) S.tools?.(el); // 按钮层建过的卡片：状态变了才重建（没悬停过的卡片没有按钮层）
     mark(el, el.dataset.id === S.activeId);
-    S.paintPick(el); // 多选的选中样式（select.ts）
+    S.paintPick(el);
   }
-  // 操作按钮层（TR）按需建：卡片第一次悬停 / 键盘选中（setActive、onHot）时才建，之后只在状态（过期、缺卷、书架 / 书库、语言、档位）变化时重建，
-  // 其余更新不动按钮和打开着的「更多」菜单（actions.ts）；没悬停过的卡片没有按钮、没有它们的监听器。
+  // TR 按钮层按需懒建，仅在动作状态变化时重建，避免打断已打开的菜单或为未悬停卡片挂监听器。
   S.tools = (el) => {
     const b = el.dataset.id ? books.get(el.dataset.id) : undefined;
     if (!b) return;
@@ -331,7 +312,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     else el.append(tools);
     el._act = act;
   };
-  // 书详情框（ctx.bookPeek）：悬停停留片刻 / 键盘聚焦时弹出标签、评分明细等卡片上不放的信息。按钮、打开着的菜单与评分弹层上不弹。
   // bookPeek 在书架之后安装，所以第一次画书架时才接上。
   let peeked = false;
   S.attachPeek = () => {
@@ -355,7 +335,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       return b && el ? { el, book: b } : null;
     });
   };
-  // 别的窗口换了封面缩略图（缓存已由 windows.ts 清掉）：重新加载这张卡片的封面。
   ctx.on('thumbs', (keys) => {
     for (const k of keys) {
       const id = bookOfKey(k);

@@ -1,5 +1,3 @@
-/* 轮换按钮（cycle.mjs）：栏上的按钮图标始终是强调色（悬停时稍亮），尺寸沿用宿主的按钮样式（如总控栏的 .cb-btn）；
-   弹出层是一排并列的图标按钮，当前状态按下（强调色淡底、强调色图标）。弹出层在 top layer（popover），定位见 ui/hoverpop.mjs。 */
 button.cycle-btn,
 button.cycle-btn[aria-expanded='true'] {
   color: var(--accent);

@@ -1,9 +1,4 @@
-// 书籍列表的布局与焦点：显示模式（全图显示 / 填充为等大的格子，封面完整显示 / 裁剪铺满；瀑布流按封面比例）、绝对定位、只挂载可见范围附近的卡片（虚拟列表）、
-// 选中的卡片（鼠标与键盘同一状态）与方向键导航。卡片内容见 card.ts，何时重画见 shelf.ts 的 draw。
-// 图片化列表接入（{HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：列表根 = 网格 .grid，档位 data-tier 在每次排版（place）里按列宽设一次（tilekit 的 setTier，不读 DOM 尺寸）；
-// 悬停 / 键盘选中经 tilekit 的 hotTracker 委托在 .grid 上（一份监听，滚动与惯性中不更新，停下后核对一次），卡片的类 is-hot；
-// 「选中的卡片」S.activeId（键盘焦点、Delete 与评分快捷键的对象）跟着悬停走，旧类 .active 仍标在它上面。键盘导航时悬停归键盘：
-// 滚动停下后不会被静止的鼠标下经过的卡片抢走，鼠标真的动了（pointerover 的屏幕坐标变了）才还给鼠标。
+// 书架书籍列表的虚拟化布局、焦点管理与键盘导航。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { TileMode } from '../types/prefs.ts';
@@ -33,10 +28,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
   const fill = (...a: Parameters<ShelfState['fill']>) => S.fill(...a);
   const sig = (...a: Parameters<ShelfState['sig']>) => S.sig(...a);
   const ratioOf = (...a: Parameters<ShelfState['ratioOf']>) => S.ratioOf(...a);
-  // ---- 列表：两种排法，都用绝对定位，只挂载可见范围附近的卡片，数千本书也只有几十个节点。
-  // 网格（全图显示、填充）：等宽等高的单元格按行对齐，全图显示时封面完整显示（比例不同时留边），填充（默认）时裁切铺满；
-  // 瀑布流：按封面比例，依次放进最短的一列，阅读顺序大体从左到右。
-  // 卡片按书 id 复用：删除、移动、改名后只更新受影响的卡片，其余卡片和已加载的封面保持不动，位置变化以过渡移动。
   const MIN = 168,
     grid = make('div', 'grid'),
     empty = make('div', 'shelf-empty');
@@ -50,12 +41,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
     frame = 0;
   S.shown = [];
   S.activeId = null;
-  const nodes = new Map<BookId, CardEl>(); // 书 id → 卡片节点（含已加载的封面）；不在可见范围的节点暂时摘下，超过上限时丢弃最早的
+  const nodes = new Map<BookId, CardEl>(); // 缓存卡片节点，离屏摘下，超限丢弃最早未挂载的
   const innerWidth = (): number => {
     const s = getComputedStyle(holder);
     return holder.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
   };
-  // 显示模式：shelfDisplay，默认填充。
   function setViewMode(m: unknown): void {
     S.viewMode = modeOf(m, 'fill') as TileMode;
     grid.classList.toggle('fit', S.viewMode === 'fit');
@@ -153,9 +143,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
   new ResizeObserver(() => {
     if (shelf.open && S.shown.length && Math.abs(innerWidth() - laidWidth) > 0.5) place();
   }).observe(holder);
-  // ---- 焦点：同一时间只有一张“选中”的卡片。鼠标移到卡片上和键盘方向键移动是同一个状态，显示相同的书名、进度、标签和操作按钮。
   function mark(el: CardEl, on: boolean): void {
-    if (on) S.tools?.(el); // 按钮层按需建（card.ts）
+    if (on) S.tools?.(el);
     el.classList.toggle('active', on);
     for (const x of el.querySelectorAll('button')) x.tabIndex = on ? 0 : -1;
   }
@@ -193,9 +182,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     else if (top + s.h > holder.scrollTop + h - pad) holder.scrollTop = top + s.h - h + pad;
     mount();
   }
-  // 悬停：hotTracker 委托在列表根上（pointerover / pointerleave / focusin / focusout + 滚动容器的 scroll，共一份），不用 pointermove、不读布局；
-  // 悬停到的卡片同时成为「选中的卡片」（键盘焦点落在它的 .pick 上，除非正在输入框或弹出层里打字）。
-  // 钉住（不被别的卡片抢走）：键盘导航到的卡片 kbd、打开着「更多」菜单（.menu-open）或评分弹层的卡片；放开后经 S.unpin 回到指针所在的卡片。
   let kbd: CardEl | null = null, // 键盘导航到的卡片：鼠标真的动之前，滚动停下后的核对不会把悬停换给静止的鼠标下的卡片
     lastXY = '',
     inHot = false;
@@ -227,7 +213,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     },
     true,
   );
-  // 钉住的悬停放开后（菜单、评分弹层收起）：回到指针所在的卡片；指针已不在列表里就熄灭。
   S.unpin = () => {
     hot.refresh();
     const h = hot.hot;

@@ -1,7 +1,4 @@
-/* 视频、音频的其他样式：进度条上的书签标记（marks.mjs）、缩略图栏 / 全屏缩略图 / 书架封面里的占位（art.mjs mediaTile）、提示浮层（hud.mjs）。壳的样式在 shell.css。 */
-/* 进度条上的书签标记（marks.mjs drawBar）：轨道上的圆点。
-   浮在进度条之上，不改变壳的布局；标记本身不接收指针（指向哪一个由 marks.mjs 按离指针的距离判断），可以用键盘聚焦。
-   指向 / 聚焦的高亮（.hot），提示在 .mv-tip。 */
+/* 进度条书签标记：不接收指针（命中由 marks.ts 按离指针距离判断），但可键盘聚焦。 */
 .mv-mk {
   position: absolute;
   top: 50%;
@@ -45,7 +42,6 @@
   background: none;
   border: 0;
 }
-/* 前置标记（标记范围，marks.mjs drawBar）：进度条上方括号的前半「[」，--virt 色，不接收指针。 */
 .mv-front {
   position: absolute;
   top: 50%;
@@ -59,7 +55,7 @@
   filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
   pointer-events: none;
 }
-/* 标记的提示（popover，浮在最上层，不受面板裁切）。 */
+/* 标记提示（popover 浮在最上层，不受面板裁切）。 */
 .mv-tip {
   position: fixed;
   inset: auto;
@@ -77,7 +73,6 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
-/* 缩略图栏、全屏缩略图里的占位小块（视频：类型图标 + 文件名，角标为类型与时长；音频见下）；书架封面的占位。 */
 .mv-tile {
   position: relative;
   display: grid;
@@ -101,8 +96,6 @@
 .mv-tile .mid-name {
   max-width: 100%;
 }
-/* 音频：与音频书签同一种样子（art.mjs / art.css；时长胶囊与名称条是格子的槽位，见 ui/tilekit.css）：
-   整块是封面或占位图，不压暗；音乐图标 + 时长在右下、文件名在下沿的名称条上，右上留给书签角标。 */
 .mv-tile.audio {
   display: block;
   padding: 0;
@@ -111,10 +104,7 @@
   top: 40%;
 }
 
-/* 提示浮层（hud.mjs）：调音量、快进 / 快退、跳字幕。阅读界面里在阅读区中部；播放器面板里的是同一个组件、同一套样式，只按内容区缩小字号
-   （deckview.css），所以内部尺寸都按 em 写（字号 14px 时即 10px 间距、16px 边距、20px 图标、96px 音量条）。
-   快进时会连续出现、盖在画面上，所以底色淡（透得出画面）；看得清靠文字自己：白字、强调色图标都带一圈深色描边（--hud-halo，同字幕的做法），
-   黑底上是白字，白底上有描边与淡底衬着；细的亮边让它在纯黑画面上仍看得出范围。 */
+/* 提示浮层：deckview.css 会按内容区缩小字号，因此内部尺寸用 em；淡底配描边与亮边以兼顾纯黑与亮画面。 */
 .mv-hud {
   --hud-halo: 0 0 2px #000, 0 0 3px rgba(0, 0, 0, 0.9), 0 1px 4px rgba(0, 0, 0, 0.8);
   position: fixed;

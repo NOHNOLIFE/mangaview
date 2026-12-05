@@ -1,14 +1,4 @@
-// 自动备份的规则与调度（不碰 DOM、不直接碰平台；文件夹与生成备份经参数注入，可在 Node 里单测）。规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「自动备份」。
-// - 文件在存储位置的 backups/auto/ 下（DataDirHost.backups()）：latest.json 持续更新；每天第一次写时另存 day-YYYY-MM-DD.json（保留最近 KEEP_DAYS 份）；
-//   升级、导入（restore）、清除全部数据之前与书的数量骤减时各存一份 <kind>-YYYYMMDD-HHmmss.json（每种保留最近 KEEP_EVENTS 份）。只轮换这些名字，别的文件不动。
-// - 时机：touch('soon')（书目集合、书签、标签、设置等用户数据）停 QUIET 无改动即写，持续改动时最迟 SOON；
-//   touch('late')（阅读 / 播放位置、扫描得到的派生数据）最迟 LATE；flush() 有未写的改动就立刻写（切到后台、关闭时）。
-// - 数量骤减：新备份的书比 latest.json 少一半以上（原来至少 10 本）时，先把旧的 latest 另存为 shrink-*，再覆盖，坏数据不会冲掉好备份。
-// - 记忆图（core/thumbkeys.ts）：按内容摘要写在 backups/images/<摘要>.webp（已有的不再写），备份文件的 images 里按摘要引用（core/backup.ts）。
-//   索引 images/index.json 记下每个键上次的摘要与指纹（大小、宽高、类型）：指纹没变、本会话也没写过（changed）的键不重读、不重算。
-//   每写一份备份（latest、每日、事件快照）是一「代」（gen，递增的整数）：索引记下每个备份文件是哪一代、每个摘要被引用的代区间 [a, b]；
-//   轮换删掉备份后，没有任何留着的备份文件的代落在区间里的图就删掉（区间是超集：只会多留，不会误删）。索引丢了从各份备份里的 images 重建。
-//   不认识的备份文件（本功能之前写的，图内嵌在 thumbs 里）不引用这里的图。
+// 自动备份调度与代际图索引管理（不碰 DOM 与平台，可在 Node 单测）。
 import type { BackupImageEntry, ThumbRecord } from '../types/model.ts';
 import type { BackupFolder } from '../types/platform.ts';
 import { idle } from './async.ts';
@@ -25,7 +15,6 @@ export const LATEST = 'latest.json',
   LATE = 30 * 60_000;
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** 自动备份的文件名：latest.json、day-2026-12-03.json、restore-20261203-143200.json（本地时间，按名字排序即按时间排序）。 */
 export function fileName(kind: AutoKind, at: number): string {
   const d = new Date(at),
     day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -34,13 +23,11 @@ export function fileName(kind: AutoKind, at: number): string {
   return `${kind}-${day.replace(/-/g, '')}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
 }
 const NAME = /^(day|upgrade|restore|clear|shrink)-\d{4}-?\d{2}-?\d{2}(?:-\d{6})?\.json$/;
-/** 文件名对应的种类；不是自动备份的文件为 null（不列出、不轮换）。 */
 export function kindOf(name: string): AutoKind | null {
   if (name === LATEST) return 'latest';
   const m = NAME.exec(name);
   return m ? (m[1] as AutoKind) : null;
 }
-/** 轮换：要删掉的文件名（每日的保留最近 KEEP_DAYS 份，其余每种保留最近 KEEP_EVENTS 份）。 */
 export function prune(names: readonly string[]): string[] {
   const by = new Map<AutoKind, string[]>();
   for (const n of names) {
@@ -54,7 +41,7 @@ export function prune(names: readonly string[]): string[] {
       .slice(k === 'day' ? KEEP_DAYS : KEEP_EVENTS),
   );
 }
-/** 备份文件开头的摘要（core/backup.ts 的 build 把 exported、version、count 写在 storage 之前，读前 2KB 就够）。 */
+/** build 把 exported、version、count 写在 storage 之前，列备份时只需读前 2KB。 */
 export interface Peek {
   exported: number;
   count: number | null;
@@ -72,12 +59,9 @@ export function peek(head: string): Peek | null {
     version: version ?? null,
   };
 }
-/** 书的数量骤减（原来至少 10 本，现在不到一半）。 */
 export const shrunk = (before: number, now: number): boolean => before >= 10 && now < before / 2;
 
-// ---- 按摘要存的记忆图
 export const INDEX = 'index.json';
-/** 一个键上次写入时的图：摘要 s、指纹（大小 n、宽高、类型 t）。 */
 interface KeyEntry {
   s: string;
   n: number;
@@ -85,19 +69,16 @@ interface KeyEntry {
   h: number;
   t: string;
 }
-/** 一张图（按摘要）：被第 a 到第 b 代备份引用，文件名 f。 */
 interface SumEntry {
   a: number;
   b: number;
   f: string;
 }
-/** images/index.json。 */
 export interface ImageIndex {
   v: 1;
   gen: number;
   keys: Record<string, KeyEntry>;
   sums: Record<string, SumEntry>;
-  /** 备份文件名 → 它的内容是第几代。 */
   files: Record<string, number>;
 }
 const SUM_RE = /^[0-9a-f]{32}$/;
@@ -122,12 +103,10 @@ function readIndex(text: string): ImageIndex | null {
     return null;
   }
 }
-/** 缩略图库里读记忆图要用的部分（StorageAdapter 的 thumbs）。 */
 export interface ThumbSource {
   getAllKeys(): Promise<string[]>;
   get(key: string): Promise<ThumbRecord | undefined>;
 }
-/** 留着的备份文件都不引用的图（摘要）：没有哪个文件的代落在它的区间里。 */
 export function unused(idx: ImageIndex, names: readonly string[]): string[] {
   const gens = names.flatMap((n) => (Number.isInteger(idx.files[n]) ? [idx.files[n]] : []));
   return Object.entries(idx.sums)
@@ -135,7 +114,6 @@ export function unused(idx: ImageIndex, names: readonly string[]): string[] {
     .map(([sum]) => sum);
 }
 
-/** 列出的一份自动备份。at：文件的修改时间（写入的时候；每日的快照是当天第一次写的时候）。 */
 export interface AutoEntry {
   name: string;
   kind: AutoKind;
@@ -144,42 +122,26 @@ export interface AutoEntry {
 }
 
 export interface AutoDeps {
-  /** 当前存储位置的 backups/auto/；不可用（未授权、浏览器不支持）为 null。 */
   folder(): Promise<BackupFolder | null>;
-  /** 当前存储位置的 backups/images/（按摘要存的记忆图与索引）；不给或不可用时备份不带图。 */
   images?(): Promise<BackupFolder | null>;
-  /** 缩略图库（取记忆图）；不给时备份不带图。 */
   thumbs?: ThumbSource;
-  /** 生成一份备份（不内嵌缩略图，记忆图按 images 引用；不含记住的密码）。images：本代引用的图，不带图时为 undefined。 */
   build(images?: BackupImageEntry[]): Promise<{ blob: Blob; count: number }>;
-  /** 自动备份开着。 */
   enabled(): boolean;
-  /** 写入前等空闲（默认 core/async.ts 的 idle）；测试传立即完成的。 */
   idle?: () => Promise<void>;
   now?: () => number;
-  /** 写完一份之后（界面刷新「最近一次」）。 */
   written?: () => void;
 }
 export interface AutoBackup {
-  /** 有改动：按级别排定写入。 */
   touch(level: AutoLevel): void;
-  /** 这个缩略图键写过了（图可能变了）：下次备份时重读、重算摘要，不看指纹。 */
   changed(key: string): void;
-  /** 有未写的改动就立刻写。 */
   flush(): Promise<void>;
-  /** 立刻写一份 latest（与当天的快照），不管有没有改动；位置不可用时为 false。 */
   run(): Promise<boolean>;
-  /** 危险操作之前另存一份（restore：导入备份之前；clear：清除全部数据之前）。 */
   snapshot(kind: 'restore' | 'clear'): Promise<void>;
-  /** 启动时：latest 来自别的版本就先另存为 upgrade-*，再写一份新的 latest。 */
   upgrade(version: string): Promise<void>;
   list(): Promise<AutoEntry[]>;
-  /** 读一份的摘要。 */
   peek(name: string): Promise<Peek | null>;
   read(name: string): Promise<File | null>;
-  /** 有没有排着的写入。 */
   pending(): boolean;
-  /** 不再排定（关掉自动备份时）。 */
   cancel(): void;
 }
 
@@ -190,8 +152,8 @@ export function createAutoBackup(deps: AutoDeps): AutoBackup {
     first = 0,
     timer: ReturnType<typeof setTimeout> | undefined,
     chain: Promise<unknown> = Promise.resolve();
-  const touched = new Set<string>(); // 本会话写过的记忆图键
-  // 写入一个接一个（定时、flush、snapshot 可能同时到）。
+  const touched = new Set<string>();
+  // 定时、flush 与 snapshot 共用串行链，防止并发写互相覆盖
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     const p = chain.then(fn, fn);
     chain = p.catch(() => {});
@@ -211,12 +173,10 @@ export function createAutoBackup(deps: AutoDeps): AutoBackup {
   async function peekFile(f: File | null): Promise<Peek | null> {
     return f ? peek(await f.slice(0, HEAD).text()) : null;
   }
-  // ---- 记忆图：索引的读写、本代的图、清理
   interface Images {
     dir: BackupFolder;
     idx: ImageIndex;
   }
-  // 读索引；没有或坏了就从 auto/ 里各份备份的 images 重建（只在索引丢了时发生一次）。
   async function loadIndex(imgs: BackupFolder, dir: BackupFolder): Promise<ImageIndex> {
     const f = await imgs.read(INDEX);
     const idx = f && readIndex(await f.text());
@@ -245,7 +205,6 @@ export function createAutoBackup(deps: AutoDeps): AutoBackup {
     const imgs = deps.thumbs && (await deps.images?.());
     return imgs ? { dir: imgs, idx: await loadIndex(imgs, dir) } : null;
   }
-  // 新的一代：把全部记忆图对上摘要（新增或改过的才读图、算摘要、写文件），返回本代的引用。
   async function sync(im: Images, src: ThumbSource): Promise<BackupImageEntry[]> {
     const { idx, dir: imgs } = im,
       g = ++idx.gen,
@@ -299,13 +258,11 @@ export function createAutoBackup(deps: AutoDeps): AutoBackup {
   }
   const saveIndex = (im: Images) =>
     im.dir.write(INDEX, new Blob([JSON.stringify(im.idx)], { type: 'application/json' }));
-  // 生成一份：有图的位置先对上本代的图，再生成备份文件。
   async function generate(dir: BackupFolder): Promise<{ blob: Blob; count: number; im: Images | null }> {
     const im = await images(dir);
     const refs = im && deps.thumbs ? await sync(im, deps.thumbs) : undefined;
     return { ...(await deps.build(refs)), im };
   }
-  // 轮换之后：去掉已不在的备份文件，删掉留着的备份都不引用的图。
   async function sweep(dir: BackupFolder, im: Images | null): Promise<void> {
     if (!im) return;
     const names = (await dir.list()).map((e) => e.name),
@@ -323,7 +280,6 @@ export function createAutoBackup(deps: AutoDeps): AutoBackup {
     }
     if (edits) await saveIndex(im);
   }
-  // 删掉轮换出去的备份，再清理图。
   async function rotate(dir: BackupFolder, im: Images | null, names?: string[]): Promise<void> {
     for (const n of prune(names ?? (await dir.list()).map((e) => e.name))) await dir.remove(n).catch(() => {});
     await sweep(dir, im);
@@ -422,7 +378,7 @@ export function createAutoBackup(deps: AutoDeps): AutoBackup {
         const name = fileName('upgrade', now()),
           im = await images(dir);
         if (im && im.idx.files[LATEST] != null) {
-          im.idx.files[name] = im.idx.files[LATEST]; // 旧 latest 的那一代
+          im.idx.files[name] = im.idx.files[LATEST]; // 继承旧 latest 的代际，避免误删引用图
           await saveIndex(im);
         }
         await dir.write(name, old);

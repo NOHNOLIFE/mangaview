@@ -1,9 +1,4 @@
-// 页面排序：按书自己的排序或全局默认排序重排页面（arrange），工具栏「排序」的选择对话框。
-// 对话框的选项（跟随默认排序、文件名正序 / 反序、修改时间正序 / 反序、打乱顺序）由 ui/sortmenu.ts 的 sortItem 建出（图标 + 短描述，
-// 与书架、播放列表的整理顺序同一组件），当前的排序按下（aria-pressed）；它是持续生效的排序（书的 sort），不是一次性的整理。
-// 页序或排序变了即派发 'marks'（书签的更新途径）：折叠、缩略图上的标记、书签列表据此重算。
-// 虚拟书（core/virtual.ts）只有手动顺序：当前书是虚拟书时，「本书」范围的全部选项 aria-disabled + 变暗，悬停提示与点击的通知是同一句原因（sortVirtual），
-// 不切换；顺序在全屏缩略图里调整。默认排序（「默认」范围）照常可改，它只作用于别的书；arrange 对虚拟书不重排页。
+// 页面排序与「排序」选项对话框：支持全局默认与单书持久排序，虚拟书仅允许手动顺序。
 import type { Book, BookBase, DefaultSort, ReadingAnchor, SortMode } from '../types/model.ts';
 import { ownSort, needsSort } from '../core/model.ts';
 import { isVirtual } from '../core/virtual.ts';
@@ -27,7 +22,6 @@ const qa = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode =
 const cur = () => current as Book | null;
 
 extend({
-  // 虚拟书只有手动顺序：本书范围的排序选项不可用。
   sortVirtual: [
     'Virtual books keep a manual order. Arrange it in the full-screen thumbnails',
     '虚拟书按手动顺序排列，在全屏缩略图里调整',
@@ -82,8 +76,7 @@ export const sortOptions = modal({
   html: `<div class="segmented" role="group" data-aria="sortScope"><button type="button" data-scope="folder" data-t="folderSort"></button><button type="button" data-scope="global" data-t="globalSort"></button></div><div class="options" id="sortList"></div>`,
 });
 const note = document.createElement('p');
-let scope: 'folder' | 'global' = 'folder'; // 对话框里改的是哪一个：'folder' 当前这本书，'global' 默认排序（没有当前书时只能是 'global'）
-// 当前书是虚拟书时「本书」范围的选项都不可用（见文件开头）。
+let scope: 'folder' | 'global' = 'folder';
 const virtualLocked = () => scope === 'folder' && isVirtual(cur());
 export function showSortChoices(): void {
   const book = cur();
@@ -104,7 +97,7 @@ export function showSortChoices(): void {
       btn.removeAttribute('title');
     }
   }
-  // 底部的说明：写这一限制（对话框是模态的，通知条在它后面看不见）。
+  // 对话框是模态的，通知条在其后不可见，需直接在底部展示限制说明。
   note.hidden = !locked;
   for (const btn of qa<HTMLButtonElement>('[data-scope]', sortOptions)) {
     btn.setAttribute('aria-pressed', String(btn.dataset.scope === scope));
@@ -154,13 +147,13 @@ export function install(): void {
     const choice = target?.closest<HTMLElement>('[data-mode]');
     if (!choice) return;
     const mode = choice.dataset.mode as SortMode | 'default';
-    if (virtualLocked()) return say(t('sortVirtual')); // 对话框保持打开，不切换
+    if (virtualLocked()) return say(t('sortVirtual'));
     sortOptions.close();
     if (scope === 'global') {
       if (mode === 'default' || (mode === defaultSort.mode && mode !== 'shuffle')) return;
       defaultSort = { mode, revision: crypto.randomUUID() };
       put('defaultSort', defaultSort);
-      // 未打开的书在选中时再应用默认值，不为了修改偏好遍历硬盘。
+      // 未打开的书留待选中时再按默认排序整理，不为此遍历磁盘。
       const book = cur();
       if (book && !isVirtual(book) && ownSort(book) === null) await arrange(book);
     } else {

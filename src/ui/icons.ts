@@ -1,8 +1,5 @@
-// 图标：全应用的 24×24 线条图标登记在这一张表里（按 id 字母序，一行一个），启动时由 app.ts 调用 installIcons 一次性放进页面的 sprite；
-// 其余（logo、渐变）留在 index.html。新图标加到这里；用法是 `icon(id)` / `setIcon`（ui/dom.ts）或 <use href="#i-id">。
-// 一个图标一个含义：同一界面里不同的功能不共用图标（tests/core/icons.test.mjs 检查用到的都已登记、登记的都有人用）。
+// 全应用 24×24 线条图标表（按 id 字母序；一义一图标，由核心测试校验双向引用）。
 const MARK = 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z';
-// 标记范围的方括号：方角、较粗的线。
 const BRACKET = 'stroke-width="2.6" stroke-linejoin="miter" stroke-linecap="butt"';
 const AZ = '<path d="M14 11l2.5-7 2.5 7M14.9 8.6h3.2M14 14h5l-5 6h5"/>';
 const HANDS = '<path d="M12 7.5V12l2.8 1.8"/>';
@@ -43,7 +40,6 @@ export const ICONS = {
   deck: '<rect x="2" y="4" width="20" height="16" rx="2.5"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   exit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
-  // 导出书籍：文件右侧伸出一支箭头。
   export:
     '<path d="M19 10V8l-5-5H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M14 3v5h5M10 13h12M19 10l3 3-3 3"/>',
   'fast-forward': '<path d="m13 19 9-7-9-7zM2 19l9-7-9-7z"/>',
@@ -143,7 +139,6 @@ export const ICONS = {
   unfold: '<path d="M12 3v6M9 6l3 3 3-3M12 21v-6M9 18l3-3 3 3M4 12h16"/>',
   unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.9-1"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
-  // 设置为视频的图：胶片框里一幅画。
   'video-art':
     '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 8h4M3 16h4M17 8h4M17 16h4"/><circle cx="13.6" cy="8.6" r="1.3"/><path d="m7 15 2.5-2.5 2 2 1.5-1.5 4 4"/>',
   'view-fill':
@@ -156,7 +151,6 @@ export const ICONS = {
   'volume-x': '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
 };
 
-// 把整张表放进 sprite（已有同名的不重复添加）。
 export function installIcons(doc: Document = document): void {
   const sprite = doc.querySelector('svg.sprite');
   if (!sprite) return;

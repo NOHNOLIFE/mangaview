@@ -17,15 +17,6 @@ export interface MergePbfResult {
   done: number[];
 }
 
-// PotPlayer 书签（.pbf）导入。
-// - 配对只看文件名（model.ts pairPbf），在导入、刷新列目录时顺带完成（sources.ts），记在页上（page.pbf）；.pbf 本身不是页。
-// - 内容在后台空闲时串行读取：随现有的文件夹检查进行（ctx.pbf.check，shelf/import.ts 的导入与 shelf/refresh.ts 的检查），不新增检查时机；当前书优先，
-//   其余的书每一项先 await ctx.disk.turn()（多个窗口时只由一个窗口读盘）。只比较 .pbf 的大小和修改时间，有变化才读内容并合并。
-//   打开一本书时只补读它从未读过的 .pbf。
-// - 合并只增不删（mergePbf）：新条目加入普通书签列表（名称 name 为 .pbf 里的名称，为空时按「书签N」编号；原名 pbfName、来源 from:'pbf'），
-//   与已有书签相差不到 1 秒的视为同一个，.pbf 里改了名称的跟着改（用户手动改过名称的除外）；
-//   已处理过的条目记在 page.pbf.done，在应用内删掉的不会被加回。书签 id 由页名和时间决定，多个窗口同时导入同一个 .pbf 也不会重复。
-// - 导入时不截图：视频书签的缩略图由书签列表懒生成（bookmarks.ts paint），音频书签用占位样式。
 extend({
   pbfAdded: [
     'Added {n} bookmarks from PotPlayer',
@@ -35,9 +26,9 @@ extend({
   ],
 });
 const NEAR = 1,
-  READ = 20000; // NEAR：与已有书签相差不到这么多秒的视为同一个；READ：读取一个 .pbf 的时限（毫秒）
+  READ = 20000; // 同媒体内秒差小于 NEAR 视为同一书签；READ 为单文件读取超时（ms）
 
-// 文本解码：PotPlayer 写的是带 BOM 的 UTF-16LE；也认 UTF-8 / UTF-16BE 的 BOM，没有 BOM 时按字节特征猜。
+// PotPlayer 默认写入带 BOM 的 UTF-16LE，无 BOM 时按奇字节零值比例猜编码
 export function decodePbf(buf: ArrayBuffer | Uint8Array): string {
   const a = buf instanceof Uint8Array ? buf : new Uint8Array(buf),
     dec = (enc: string, from: number): string => new TextDecoder(enc).decode(a.subarray(from));
@@ -49,8 +40,7 @@ export function decodePbf(buf: ArrayBuffer | Uint8Array): string {
   for (let i = 1; i < n; i += 2) if (a[i] === 0) zeros++;
   return dec(zeros > n / 4 ? 'utf-16le' : 'utf-8', 0);
 }
-// [Bookmark] 小节下每行一条：「序号=毫秒*名称*内嵌图片的十六进制」，图片段可为空。第一个 * 之前是时间，最后一个 * 之后是图片，中间是名称（可含 *）。
-// 只取时间和名称：[{ms,name}]。格式不符的行跳过，整个文件无法解析时为空列表，不报错。
+// 解析 [Bookmark] 下的「序号=毫秒*名称*内嵌图十六进制」行（名称可含 *）
 export function parsePbf(input: unknown): PbfEntry[] {
   const out: PbfEntry[] = [];
   if (typeof input !== 'string') return out;
@@ -76,19 +66,12 @@ export function parsePbf(input: unknown): PbfEntry[] {
   }
   return out;
 }
-// 书签 id 由页名和毫秒决定：同一个条目在哪个窗口导入都是同一个 id，多窗口合并（merge.ts 按 id）不会重复。
+// 书签 id 由页名和毫秒决定，保证多窗口同步合并时不会重复
 export function pbfId(page: PageName, ms: number): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < page.length; i++) h = Math.imul(h ^ page.charCodeAt(i), 16777619);
   return 'pbf-' + (h >>> 0).toString(36) + '-' + ms;
 }
-// 把一个 .pbf 的条目合并进书签列表（只增不删）。marks：书的全部书签；page：配对媒体的页名；done：之前处理过的条目（毫秒）；
-// word：编号命名用的「书签」一词（names.ts）。
-// 同一个媒体里与已有书签相差不到 NEAR 秒的视为同一个，不重复添加；同一个 .pbf 里几条都对上同一个书签时只按第一条（按 id 对上的优先）。
-// 名称：新书签为 .pbf 里的名称，.pbf 没给名称的按应用内规则编号（「书签N」）；.pbf 里的原名另存为 pbfName。
-// 对上的书签来自 .pbf 时跟随 .pbf 改名（比较 pbfName），用户手动改过名称的（named）只更新 pbfName；
-// 应用内添加、还没有 .pbf 名称的书签补上名称。没对上、但以前处理过的条目是在应用内删掉的，不再加回。
-// 返回 {added 新书签, renamed 改了名称的书签, done}。
 export function mergePbf(
   marks: readonly (Bookmark | null | undefined)[],
   page: PageName,
@@ -155,7 +138,6 @@ export function install(ctx: Ctx): void {
     wake = (): void => {};
   const sorted = (book: Book, list: Bookmark[]): Bookmark[] =>
     ctx.marks.list({ pages: book.pages, bookmarks: list }).map((x) => x.bm);
-  // 一本书：逐个比较 .pbf 的大小和修改时间，有变化才读内容并合并；fresh：只读从未读过的。
   async function one(book: Book, fresh: boolean): Promise<void> {
     let added = 0,
       changed = false,
@@ -189,7 +171,7 @@ export function install(ctx: Ctx): void {
     if (changed) {
       ctx.marks.changed(book);
       if (added && book === ctx.current)
-        import('../ui/dom.ts').then(({ say }) => say(ctx.fmt('pbfAdded', { n: added }))); // 用到才加载：tests/core/pbf.test.mjs 在 Node 里加载本文件的纯函数，没有 document
+        import('../ui/dom.ts').then(({ say }) => say(ctx.fmt('pbfAdded', { n: added }))); // 用到才加载：Node 纯函数测试加载本文件时没有 document
     }
   }
   async function pump(): Promise<void> {
@@ -199,7 +181,7 @@ export function install(ctx: Ctx): void {
       while (todo.size) {
         const cur = ctx.current,
           book = cur && todo.has(cur) ? cur : todo.keys().next().value!;
-        // 其余的书等轮到本窗口读盘；期间当前书有了待读的就先读它。
+        // 非当前书等待读盘轮次，期间若切到带 .pbf 的书立即抢先唤醒
         if (
           book !== cur &&
           (await Promise.race([
@@ -222,7 +204,6 @@ export function install(ctx: Ctx): void {
       running = false;
     }
   }
-  // 检查这些书的 .pbf（文件夹检查、导入之后）；fresh：只读从未读过的。
   function check(list: readonly (Book | null | undefined)[] | null | undefined, fresh = false): void {
     let any = false;
     for (const b of list ?? [])

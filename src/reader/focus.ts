@@ -1,6 +1,4 @@
-// 专注模式（默认开启）：常驻的书架书签列表和停靠的缩略图栏，在没有悬停、没有键盘焦点时隐藏内容（仍占位，不收起），
-// 底色与阅读区相同的中性深色，减少干扰；鼠标移上去即淡入显示。样式全在 focus.css，这里只负责开关，
-// 以及"键盘焦点在侧栏里"的标记（.kb）：用类名而不是 :has(:focus-visible)，后者在往侧栏里插入节点（虚拟列表滚动时）要重新核对整个侧栏。
+// 专注模式：用 .kb 类名而非 :has(:focus-visible)，避免虚拟列表插入节点时重算整个侧栏样式。
 import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
 import { toggle } from '../panels/settings.ts';
@@ -17,9 +15,9 @@ export function install(ctx: Ctx): void {
   const apply = (on: boolean): void => {
     document.body.classList.toggle('focus-mode', on);
   };
-  toggle(ctx, { id: 'focusMode', group: 'reading', label: 'focusMode', apply }); // 设置类：别的窗口切换后即时跟随
+  toggle(ctx, { id: 'focusMode', group: 'reading', label: 'focusMode', apply });
   apply(!!ctx.get('focusMode'));
-  // 键盘焦点在哪个侧栏里：焦点变化、按键（鼠标点出的焦点在按键后变为可见）之后更新。
+  // 需在焦点事件与按键（使鼠标焦点变为可见）后的微任务中刷新 .kb
   const kb = (): void => {
     for (const el of document.querySelectorAll('#shelfmarks, #panel'))
       el.classList.toggle('kb', !!el.querySelector(':focus-visible'));

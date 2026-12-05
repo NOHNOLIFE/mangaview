@@ -1,4 +1,3 @@
-/* 书架：书架 / 书库 / 全部 / 过期书籍。瀑布流纯封面，书名与操作在选中（鼠标悬停或键盘焦点）时显示。 */
 .views {
   display: flex;
   flex-wrap: wrap;
@@ -38,7 +37,7 @@
 .views .count {
   margin-left: -2px;
 }
-/* 书架预设按钮：紧跟在列表页签后面，右侧的工具按钮仍靠右。 */
+/* 将左侧页签与右侧工具按钮隔开。 */
 #setBtn {
   margin-right: auto;
 }
@@ -48,8 +47,6 @@
 .views .expired-tab[aria-selected='true'] .i {
   color: var(--warn);
 }
-/* 功能区：一行主工具条（搜索、清除筛选、筛选、预设 | 排序、显示模式、批量操作），筛选面板可折叠；任何时候书籍列表都占据绝大部分高度。
-   工具条按钮只显示图标、宽度固定（文字在提示里），有无筛选条件时各元素的宽度和位置都不变；计数放在列表页签上。 */
 #filters {
   display: flex;
   flex: none;
@@ -140,7 +137,6 @@
 #filterToggle[aria-expanded='true'] .chev {
   rotate: 180deg;
 }
-/* 预设按钮（搜索预设、书架预设，presetmenu.mjs）：当前预设已修改时右上角一个圆点。 */
 .preset-btn.modified::after {
   content: '';
   position: absolute;
@@ -182,8 +178,6 @@
   align-items: center;
   gap: 8px;
 }
-/* 页数、评分：「图标 [最小]–[最大]」，图标在输入框外、不可点击（悬停显示「页数」/「评分」），输入框不写 placeholder；
-   宽度按位数（页数约五位、评分约三位，含微调按钮）。图标与其他工具按钮的图标同样大小。 */
 .fp-row .range {
   flex: none;
   gap: 5px;
@@ -255,7 +249,7 @@
   flex: none;
   height: 30px;
 }
-/* 生效条件摘要：固定一行（多了横向滚动），不随条件多少改变高度。 */
+/* 固定单行横向滚动，避免条件增减引起工具条跳动。 */
 .filter-summary {
   display: flex;
   flex: 1 1 100%;
@@ -383,7 +377,6 @@ button.tag[aria-pressed='true'] {
   height: 12px;
 }
 
-/* 弹出层：预设、排序、批量操作 */
 .menu-pop {
   width: max-content;
   min-width: 15rem;
@@ -401,7 +394,6 @@ button.tag[aria-pressed='true'] {
   display: grid;
   gap: 2px;
 }
-/* 批量操作菜单顶部：对象与数量（已选书籍 / 全部书籍），不是按钮；多选时右端是「退出多选」，数量用多选的蓝色。 */
 .bulk-head {
   display: flex;
   align-items: center;
@@ -431,7 +423,6 @@ button.tag[aria-pressed='true'] {
   background: var(--pick);
   vertical-align: 1px;
 }
-/* 「退出多选」：纯图标的小方按钮（文字在 tooltip 与 aria-label）。 */
 #bulkActions .bulk-exit {
   flex: none;
   width: 30px;
@@ -444,7 +435,6 @@ button.tag[aria-pressed='true'] {
   width: 16px;
   height: 16px;
 }
-/* 批量按钮上的选中数：多选的蓝色。 */
 #bulkBadge {
   background: var(--pick);
   color: var(--pick-ink);
@@ -467,14 +457,12 @@ button.tag[aria-pressed='true'] {
 .menu-pop .danger {
   color: var(--danger);
 }
-/* 预设菜单略宽于其他菜单。 */
 .preset-pop {
   max-width: min(30rem, calc(100vw - 16px));
 }
 .sort-pop {
   min-width: 13rem;
 }
-/* 「整理顺序」菜单底部的说明：整理只做一次。 */
 .sp-note {
   max-width: 17rem;
   margin: 4px 0 2px;
@@ -484,10 +472,9 @@ button.tag[aria-pressed='true'] {
   font-size: 12px;
   line-height: 1.5;
 }
-/* 卡片的「更多」菜单（actions.mjs）：悬停与键盘焦点同一高亮。 */
 .card-menu {
   min-width: 11rem;
-  /* 悬停弹出（ui/hoverpop.mjs）：朝按钮一侧的透明延伸区不能撑出滚动条；菜单项只有几个，不限高。 */
+  /* 悬停延伸区不能触发滚动条，故不限高并保持 overflow: visible。 */
   max-height: none;
   overflow: visible;
 }
@@ -506,7 +493,6 @@ button.tag[aria-pressed='true'] {
 .cm-item.danger .i {
   color: inherit;
 }
-/* 评分的弹出层（rating.mjs）：一串 10 颗五角星（每颗左右两半各 0.5 分）、分数、清除评分。 */
 .rate-pop {
   display: none;
   min-width: 0;
@@ -578,9 +564,7 @@ button.tag[aria-pressed='true'] {
 .menu-pop .sp-item[aria-checked='true'] {
   background: var(--accent-soft);
 }
-/* 书籍列表：绝对定位的瀑布流，只挂载可见范围附近的卡片（layout.mjs）。
-   卡片是图片化列表的格子（{HiBako_H}/pwa/docs/guide/ui/tile-ui.md）：根 .book 同时是 .tile，槽位、悬停 / 当前 / 多选 / 异常 / 加载的样式都在 ui/tilekit.css，
-   这里只写列表自己的：位置与尺寸（layout.mjs 内联）、圆角 --t-r、投影、封面的显示方式、透明的点击按钮 .pick。不重写环、罩层、勾、角标、名称条。 */
+/* 根 .book 复用 tilekit 公共槽位样式，此处仅覆写列表定位、圆角、投影与封面适配。 */
 #books {
   position: relative;
   display: block;
@@ -611,7 +595,7 @@ button.tag[aria-pressed='true'] {
   animation: rise 0.35s var(--ease) both;
   animation-delay: var(--d, 0ms);
 }
-/* 点击与键盘焦点所在：铺满卡片的透明按钮，在封面之上、各槽位之下（槽位自己不接收指针；TR 按钮层在它之上）。焦点环由 tilekit 的环层（hot）代替。 */
+/* .pick 占满卡片接管点击与焦点，焦点环交由 tilekit .hot 绘制。 */
 .book > .pick {
   position: absolute;
   inset: 0;
@@ -645,20 +629,19 @@ button.tag[aria-pressed='true'] {
   object-fit: cover;
   animation: fade 0.25s;
 }
-/* 显示模式「全图显示」：等大的格子里封面完整显示，比例不同时留边。 */
 .grid.fit .cover img {
   object-fit: contain;
 }
-/* 加载中：灰底随 .is-load（tilekit）；封面还没有图时不用上面的渐变底。 */
+/* 加载态用纯灰底覆盖默认渐变。 */
 .book.is-load > .cover {
   background: var(--page-hi, #26272d);
 }
-/* 悬停按钮层：键盘 / 鼠标留下的焦点（点过卡片、悬停时 .pick 得到的焦点）不让按钮留在已不悬停的卡片上；悬停 / 键盘选中（hot）才显示。 */
+/* 避免点击后残留的 :focus-within 导致非 hot 卡片一直显示操作按钮。 */
 .book:not(.is-hot):focus-within > .t-tr {
   opacity: 0;
   visibility: hidden;
 }
-/* 悬停按钮层：窄卡片（档位上限放得下、实际宽度不够，如 150–168px）上按钮一起等量收窄，不超出卡片。 */
+/* 窄卡片（如 150–168px）上按钮一起等量收窄，不超出卡片。 */
 .book > .t-tr {
   max-width: calc(100% - var(--t-m) * 2);
 }
@@ -666,7 +649,7 @@ button.tag[aria-pressed='true'] {
   flex: 0 1 var(--t-btn);
   min-width: 0;
 }
-/* 过期书的空位（actions.mjs）：与按钮同宽，其余按钮的位置不随状态移动。 */
+/* 过期书占位槽与按钮同宽，防止其余按钮位置随状态跳动。 */
 .book > .t-tr > .slot {
   width: var(--t-btn);
   height: var(--t-btn);
@@ -676,7 +659,7 @@ button.tag[aria-pressed='true'] {
 .book .t-tr .rate[aria-expanded='true'] {
   background: rgba(10, 10, 12, 0.96);
 }
-/* 锁（card.ts，加密压缩包还没解开）：TR 静态标记，几何与异常标记（tilekit 的 .t-warn）相同，图标用常规的白色（不是异常）；hot 时让位给按钮层。 */
+/* 未解锁加密包标记：复用异常标记几何但用常规白色，hot 时让位给操作按钮。 */
 .book > .t-lock {
   position: absolute;
   z-index: var(--t-z-top);
@@ -699,7 +682,6 @@ button.tag[aria-pressed='true'] {
 .book.is-hot > .t-lock {
   opacity: 0;
 }
-/* 密码框（packpass.ts）：自绘确认框的样式（.confirm-box）+ 输入框、错误提示、「记住密码」。 */
 .pack-pass form {
   display: grid;
   gap: 12px;
@@ -764,12 +746,10 @@ button.tag[aria-pressed='true'] {
   }
 }
 
-/* 类型筛选（图片 / 视频 / 音频）：与「包含书签」同一套开关按钮，紧挨着排在同一行 */
 .kind-filter {
   display: inline-flex;
   gap: 4px;
 }
-/* 只有音频的书：用作品名生成的文字封面（长名称换行，超出末尾省略）；封面自己写着书名，卡片上没有悬停名称条 */
 .text-cover {
   position: absolute;
   inset: 0;

@@ -27,12 +27,7 @@ export interface ReadyPageThumbEntry extends PageThumbEntry {
   url: string;
 }
 
-// 缩略图的存取与会话缓存：封面 / 书签缩略图（getThumb，存 IndexedDB）与页面小图（pageThumb，只在内存）；
-// 解码与缩小在 shrink.ts（Worker），视频画面在 grab.ts / frames.ts，正文图的读取队列在 imagequeue.ts。
-// 缩略图只存压缩后的 WebP（默认宽 320px），不复制原图：书架瀑布流、过期书和书签都不必再读原图。
-// 存进 IndexedDB 的封面、书签缩略图、视频的图是记忆图（core/thumbkeys.ts）：不随原文件失效，只在删除对应的书签 / 书时删除（dropThumbs）；页面小图仍是缓存。
-// 先在 Worker 里做；Worker 解不了的（SVG：createImageBitmap 在 Chrome 中不支持 SVG Blob）退回主线程用 <img> 解码。
-// 图片来源：本地文件的 blob（尚未读入内存，ImageResource.kind 'blob'），或可直接显示的地址（kind 'url'，本地 Web 不会出现：取回字节再缩小）。
+// 缩略图存取与内存缓存：IndexedDB 存封面/书签/视频记忆图（不随原文件失效），页面小图仅存会话内存按字节 LRU 淘汰。
 async function blobOf(src: Blob | ImageResource): Promise<Blob> {
   if (src instanceof Blob) return src;
   if (src.kind === 'blob') return src.blob;
@@ -74,13 +69,10 @@ export async function makeThumb(
     URL.revokeObjectURL(url);
   }
 }
-// 封面 / 书签缩略图的会话缓存（getThumb）：与页面小图同一做法，按字节 LRU 封顶 THUMB_BYTES，命中时移到最近使用的一端；
-// 淘汰的对象 URL 延后释放（刚设给 <img> 还没加载完的不会失效）。被淘汰的地址之后会失效：要长期持有、之后再赋给新元素的地方
-// 不要自己缓存地址，每次经 getThumb 取（如 shelf/bookcover.ts）。
+// 淘汰的对象 URL 延后释放，防止刚赋给 <img> 尚未加载完即失效；调用方不可自行长期缓存 URL。
 let THUMB_BYTES = 48 * 1024 * 1024,
   thumbBytes = 0;
-const cache = new Map<string, ThumbCacheEntry>(); // 键 → {out: {url,w,h}, size}
-// 返回 {url,w,h}；没有缓存时为 null。对象 URL 在 forget 时释放。
+const cache = new Map<string, ThumbCacheEntry>();
 export async function getThumb(key: string): Promise<ThumbView | null> {
   const hit = cache.get(key);
   if (hit) {
@@ -110,7 +102,7 @@ function dropThumb(key: string, later: boolean): void {
   if (later) setTimeout(URL.revokeObjectURL, 10000, e.out.url);
   else URL.revokeObjectURL(e.out.url);
 }
-// 缓存现状（压力测试、测试用）；limitThumbs 改上限（只给测试用，正常运行不调用）。
+// 供测试查询缓存占用与调整上限（正常运行不调用）。
 export const thumbCacheSize = (): { count: number; bytes: number; limit: number } => ({
   count: cache.size,
   bytes: thumbBytes,
@@ -133,10 +125,7 @@ export async function dropThumbs(bookId: string): Promise<void> {
   await storage().thumbs.deletePrefix(bookId + ':');
 }
 
-// 页面小图（缩略图栏与全屏缩略图共用）：会话级内存缓存，不写 IndexedDB，关闭应用即清空。
-// 每项是缩小到宽 ≤256px 的 WebP Blob（漫画页约 10–40KB），按字节 LRU 封顶 PAGE_BYTES；不缓存原尺寸位图。
-// 键按页对象标识生成（同一会话里页对象在排序、刷新后保留），不依赖文件名，多文件夹的书也不会串图；虚拟书的页用它原页的键（pageKey）。
-// stamp 是生成时文件的 lastModified + size；窗口重新获得焦点后（可能在别处改过文件），每项下次显示时校验一次。
+// 页面小图仅缓存缩小后 WebP（按页对象 ID 建键，避免多目录书串图）；窗口重获焦点后按 stamp 校验修改。
 const PAGE_BYTES = 64 * 1024 * 1024,
   pageIds = new WeakMap<Page, number>(),
   pages = new Map<string, PageThumbEntry>();
@@ -146,7 +135,7 @@ let pageBytes = 0,
 addEventListener('focus', () => {
   epoch++;
 });
-// 虚拟书的页（core/virtual.ts）按原页的键：同一张图只做一份小图、不读第二遍。
+// 虚拟书复用原页键，避免同一张图重复生成小图与二次读盘。
 export function pageKey(book: Book, page: Page): string {
   const o = page.ref && origin(page);
   if (o) [book, page] = [o.book, o.page];
@@ -154,7 +143,6 @@ export function pageKey(book: Book, page: Page): string {
   if (id == null) pageIds.set(page, (id = ++nextPage));
   return book.id + ':' + id;
 }
-// 命中时移到最近使用的一端；对象 URL 首次显示时才创建。
 export function pageThumb(key: string): ReadyPageThumbEntry | null {
   const e = pages.get(key);
   if (!e) return null;

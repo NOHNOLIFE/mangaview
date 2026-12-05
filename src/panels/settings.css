@@ -1,4 +1,3 @@
-/* 设置面板与数据备份对话框，沿用 #sortOptions / #help 的对话框外观。 */
 .set-panel {
   width: min(36rem, 94vw);
 }
@@ -47,7 +46,6 @@
   font-size: 12.5px;
   line-height: 1.45;
 }
-/* 存储位置的位置名与其后的小垃圾桶（改回浏览器存储，panels/datadir.ts）。 */
 .dd-loc {
   display: flex;
   align-items: center;
@@ -67,7 +65,6 @@
 .dd-loc .dd-reset:not(:disabled):hover {
   color: var(--danger);
 }
-/* 从自动备份恢复的列表（panels/autobackup.ts）。 */
 .bak-ask.ab-list {
   width: min(38rem, 94vw);
 }
@@ -139,7 +136,6 @@
   background: #fff;
   transform: translateX(calc(var(--sw-w) - var(--sw-k) - 2 * var(--sw-p)));
 }
-/* 分段按钮：滑块位置由 --i / --n 决定 */
 .set-seg {
   position: relative;
   display: grid;
@@ -207,7 +203,6 @@
 .set-select option {
   background: var(--solid);
 }
-/* 还原默认设置 */
 .set-foot {
   display: flex;
   align-items: center;
@@ -229,7 +224,6 @@
   width: 18px;
   height: 18px;
 }
-/* 数据分节 */
 .bak-note,
 .bak-warn {
   display: flex;

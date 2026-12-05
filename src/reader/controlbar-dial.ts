@@ -1,12 +1,3 @@
-// 总控栏上悬停弹出的小面板：速率、音量（dial）。悬停 / 聚焦弹出、定位与收起见 ui/hoverpop.ts（「⋯」同样用它）。
-// dial：按钮显示数字或图标，面板是滑杆 + 常用档位（音量另有静音）；在按钮上滚轮、按方向键直接逐档调整；点击按钮由调用方决定（速率回到 1.0，音量静音）。
-// slider：滑杆 + 数值 + 常用档位这一组（dial 的小面板与媒体功能面板 media/mediapanel.ts 里直接可调的音量、播放速率共用），
-// 滚轮、方向键逐档的绑定 nudgeOn 也共用。
-// volumeModel：音量的读写（level / set / toggleMute / nudge），volumeDial 与媒体功能面板共用。
-// volumeDial：音量按钮与它的小面板（统一音量 ctx.media，media/volume.ts），总控栏与播放器面板标题行（media/deckview.ts）是同一个组件：
-// 图标随音量与静音，点击静音 / 取消，滚轮、方向键逐档 5%，面板里是静音（图标表示当前状态：静音时带 ×，有声音时不带；按下 = 静音中）、
-// 滑杆与 25 / 50 / 75 / 100% 档位。hud 为提示浮层（hud.ts 的实例）时调音量的提示显示在那里。
-// volumeDial(ctx, {cls, hud}) → {button, pop, sync()（音量、静音或语言变了时调用）, hide(), nudge(d)（逐档，d 为 ±1）}。
 import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
 import { nudge as step } from '../core/model.ts';
@@ -77,7 +68,6 @@ extend({
 
 const ARROWS: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 };
 
-// 方向键逐档：上 / 右加，下 / 左减（不滚动正文）。
 export function arrows(btn: HTMLElement, nudge: (d: number) => void): void {
   btn.addEventListener('keydown', (e) => {
     const d = ARROWS[e.key];
@@ -88,8 +78,6 @@ export function arrows(btn: HTMLElement, nudge: (d: number) => void): void {
   });
 }
 
-// 滑杆行：opt 为 {slider:{min,max,step,get(),set(v),text(v)}, presets:[{value,text}]}；
-// 返回 {range, value, presets, sync(label)}：sync 重画滑杆、数值与档位（label 为滑杆的读屏名称；滑杆正被拖动 / 聚焦时不改它的值）。
 export function slider(opt: SliderOptions): SliderHandle {
   const range = make('input', 'dial-range'),
     value = make('output', 'dial-value'),
@@ -115,7 +103,6 @@ export function slider(opt: SliderOptions): SliderHandle {
   }
   return { range, value, presets, sync };
 }
-// 在元素上绑定滚轮（向上加、向下减，一格一档）：元素禁用时不响应。
 export function wheelOn(el: HTMLElement & { disabled?: boolean }, nudge: (d: number) => void): void {
   el.addEventListener(
     'wheel',
@@ -128,8 +115,6 @@ export function wheelOn(el: HTMLElement & { disabled?: boolean }, nudge: (d: num
   );
 }
 
-// opt：{id, cls, label()（文案）, face(按钮)（画按钮上的数字或图标）, click(), nudge(d)（逐档，d 为 ±1）,
-//   slider:{min,max,step,get(),set(v),text(v)}, presets:[{value,text}], extra?（面板最前面的元素，如静音按钮）}
 export function dial(opt: DialOptions): DialHandle {
   const btn = make('button', 'cb-btn cb-dial keep-pop ' + (opt.cls ?? ''));
   btn.dataset.id = opt.id;
@@ -140,12 +125,10 @@ export function dial(opt: DialOptions): DialHandle {
   line.append(s.range, s.value);
   pop.append(...(opt.extra ? [opt.extra] : []), line, s.presets);
 
-  // ---- 显隐：悬停（按钮或面板）与键盘焦点是同一个“选中”。
   const { hide } = hoverPop(btn, pop, sync);
   btn.addEventListener('click', () => opt.click());
-  wheelOn(btn, opt.nudge); // 滚轮：向上加、向下减，一格一档
+  wheelOn(btn, opt.nudge);
   arrows(btn, opt.nudge);
-  // 重画按钮、滑杆、当前档位。
   function sync() {
     opt.face(btn);
     const label = opt.label();
@@ -157,7 +140,6 @@ export function dial(opt: DialOptions): DialHandle {
   return { button: btn, pop, sync, hide };
 }
 
-// 音量的读写（统一音量 ctx.media）：level() 为 0–100（静音时 0）、set(0–1)、toggleMute()、nudge(±1) 逐档 5%、slider 为 slider() 的参数。
 export function volumeModel(ctx: Ctx, hud: unknown = null): VolumeModel {
   const M = () => ctx.media as (Ctx['media'] & VolumeMedia) | undefined;
   const set = (v: number) => M()?.setVolume(v, hud),

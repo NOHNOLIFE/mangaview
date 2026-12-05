@@ -1,4 +1,3 @@
-// 拖放导入：拖入覆盖层（默认区域、「添加为单个作品」、「添加到散图图集」三块）与窗口的拖放事件。拖放不经过选择框。
 import type { FileHost } from '../types/platform.ts';
 import { skipped } from '../core/scan.ts';
 import { t } from '../core/locale.ts';
@@ -7,7 +6,7 @@ import { importAs, importPlace } from './import.ts';
 import { hasFiles, dragCounter, itemsOfDrop } from './addlist.ts';
 import { extend } from '../core/lang.ts';
 
-let files: FileHost; // 拖放取句柄（install 时记下）
+let files: FileHost;
 
 extend({
   dropLibrary: [
@@ -23,10 +22,7 @@ extend({
     '놓으면 낱장 이미지에 추가됩니다',
   ],
 });
-// 拖入覆盖层：放在顶层（popover），书架等对话框打开时也看得见。上方是默认区域（按文件夹建书），下方左右并排「添加为单个作品」和「添加到散图图集」两块区域。
-// 散图区域：拖入内容里的所有图片（包括文件夹里的，递归）都作为散图加入散图图集，不按文件夹建书；直接拖入的压缩包照普通导入各自成书。
-// 只拖入图片文件（没有文件夹）时，整个覆盖层就是「添加到散图图集」。拖动途中读不到文件内容，只能看 items 的 kind / type：
-// 图片、视频、音频文件的 type 是 image/* 等，文件夹的 type 为空；判断不出时按含文件夹处理。
+// 拖动途中无法读取文件内容，只能按 DataTransferItem 的 kind/type 区分纯媒体与文件夹；判断不出时按含文件夹处理。
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
 const drag = dragCounter();
 let onlyImages = false;

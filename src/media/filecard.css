@@ -1,5 +1,3 @@
-/* 文件详情框（filecard.mjs）：浮在最上层（popover），不接收指针；接近不透明的底色；宽度固定，不随名称长短变化。
-   进度条沿用播放器的 .mv-bar（shell.css）与书签标记（media.css），只是不可交互、滑块常显；当前书签在进度条上方另有一个朝下的三角（.fc-pin）。 */
 .fc {
   position: fixed;
   inset: auto;
@@ -16,8 +14,6 @@
   line-height: 18px;
   pointer-events: none;
 }
-/* 顶部的缩略图（只有播放器面板的播放列表的详情框带，filecard.mjs thumb）：固定高度，视频画面完整显示在黑底上，音频的图为方形居中；
-   还没有画面时是类型图标。 */
 .fc-thumb {
   position: relative;
   display: flex;
@@ -45,7 +41,6 @@
   height: 100%;
   aspect-ratio: 1;
 }
-/* 文件名：最多两行（ui/names.mjs 的 midLines，放不下时省略中间），类型图标在首行开头。 */
 .fc-name {
   min-width: 0;
   font-size: 13px;
@@ -71,7 +66,6 @@
 .fc.playing .mv-fill {
   background: var(--accent);
 }
-/* 当前书签的指示：进度条上方一个朝下的三角，尖端正对它的时间点（在标记上方，不压住标记），白色加强调色光晕。 */
 .fc-pin {
   position: absolute;
   z-index: 2;

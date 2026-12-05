@@ -1,4 +1,3 @@
-/* 缩略图栏（reader/panel.mjs）：浮出或停靠在右侧的面板、调宽手柄。 */
 #panel {
   position: fixed;
   z-index: 4;
@@ -18,8 +17,7 @@ body.docked #panel {
   box-shadow: none;
   animation: none;
 }
-/* 缩略图的宽度 = 栏宽 − 左边框 1px − 左侧 5px − 细滚动条约 11px：与书架书签栏相同（SIDE_MIN 按这些数值算，core/tilegrid.mjs），
-   栏拖到最窄时缩略图与书签格子一样宽。调宽手柄一半压在阅读区上（同书架书签栏的 .sm-grip）。 */
+/* 缩略图宽度（栏宽 − 1px 边框 − 5px 左距 − 约 11px 滚动条）与书架书签栏保持一致；手柄一半压在阅读区上。 */
 #preview {
   position: absolute;
   inset: 0 0 0 5px;

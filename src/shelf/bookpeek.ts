@@ -1,19 +1,4 @@
-// 书详情框（可复用）：书的封面行（阅读区首尾保险区的封面、总控栏的上一本 / 下一本按钮）悬停或键盘聚焦时弹出，取代 title 提示。
-// 内容以图形为主（宽约 220px）：大封面（没有封面图时是书名文字封面）、书名（最多两行）、阅读进度条与百分比、一行图标 + 数字
-// （图片 / 视频 / 音频各多少、书签数，为 0 的不显示）、评分（与书架卡片的评分角标同一套显示）、标签（最多 3 个，其余写「+N」）、可选的一行说明 note。
-// 虚拟书在书名下多一行「虚拟书 · 来自 N 本书」（带 ui/virtmark.ts 的标识；N 是引用的原书数，含暂时找不到的）。
-// 不为它读盘：封面用书架的缩略图缓存（ctx.coverBg），其余都是书目里已有的数据。
-// 做法比照 media/filecard.ts：popover（top layer，在 <dialog> 之上），不可交互（inert、不接收指针），停留片刻才弹（键盘聚焦立即弹；
-// 已经弹出时在同一容器里换到别的项不再等待）；指针移开、焦点离开、按下指针、滚动、Esc、窗口失焦或改变大小即收起；
-// 位置：优先在所指元素的正上方水平居中，上方放不下则放在下方，夹在窗口内。
-//
-// 接口（ctx.bookPeek）：
-// - attach(box, resolve, {ready?})：在容器 box 上事件委托：指针移到、键盘焦点进入 box 里的元素时调用 resolve(目标元素)，
-//   返回 {el, book, note?, over?} 即为 el 弹出（note：封面下的一行说明，可省略；over：纵向让开的元素，框排在它的上 / 下方而不盖住它，
-//   如按钮所在的整块总控栏，省略即 el 自己），返回 null 则不弹；指针离开 box、焦点移出 box 时收起。
-//   ready()：所在的面板是否已完全显示（为假时不弹，面板的动画、过渡结束时复查），同 ctx.fileCard.attach。
-// - show(el, {book, note?, over?})：立即为 el 弹出（调用方自己管理停留时，如总控栏的按钮）；内容相同时不重画。
-// - hide()：收起。
+// 书详情框（ctx.bookPeek）：悬停或键盘聚焦时在顶层弹出只读预览卡片，不额外读盘。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, PageKind } from '../types/model.ts';
 import type { BookPeekAttachOptions, BookPeekInfo, BookPeekTarget } from './types.ts';
@@ -35,19 +20,17 @@ extend({
   ],
 });
 
-const DWELL = 320, // 指针停留多久才弹出（毫秒）
+const DWELL = 320,
   GAP = 10,
   EDGE = 6,
-  INNER = 196, // 封面区的宽（框宽 220 减去左右内边距）
+  INNER = 196, // 框宽 220 减去左右内边距
   COVER_MIN = 120,
   COVER_MAX = 240;
-// 这本书各类页的个数（按页序一遍，只看扩展名）。
 function counts(book: Book): Record<PageKind, number> {
   const n: Record<PageKind, number> = { image: 0, video: 0, audio: 0 };
   for (const p of book.pages) n[pageKind(p)]++;
   return n;
 }
-// 虚拟书引用了几本原书（可见的页与暂时失效的页都算）。
 const originCount = (book: Book): number =>
   new Set([...book.pages, ...(book.parked ?? [])].map((p) => p.ref?.book).filter(Boolean)).size;
 interface PeekCurrent {
@@ -68,7 +51,7 @@ export function install(ctx: Ctx): void {
     stats!: HTMLDivElement,
     tags!: HTMLDivElement,
     note!: HTMLDivElement,
-    cur: PeekCurrent | null = null, // {el, book, note, box}
+    cur: PeekCurrent | null = null,
     timer: ReturnType<typeof setTimeout> | number = 0;
   function build(): void {
     card = make('div', 'bp');
@@ -133,7 +116,7 @@ export function install(ctx: Ctx): void {
     cover.style.width = Math.round(Math.min(INNER, h / ratio)) + 'px'; // 封面区与封面同比例，图贴满、两侧不留黑边
     cover.classList.remove('has-cover');
     cover.style.removeProperty('--cover');
-    const plain = make('span'); // 没有封面图时显示书名
+    const plain = make('span');
     bookName(plain, title(book), isVirtual(book));
     cover.replaceChildren(plain);
     ctx.coverBg(cover, book);
@@ -181,7 +164,7 @@ export function install(ctx: Ctx): void {
     if (!cur.el.isConnected || !r.width || r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) return hide();
     const w = card.offsetWidth,
       h = card.offsetHeight;
-    const v = cur.over?.isConnected ? cur.over.getBoundingClientRect() : r; // 纵向让开的范围
+    const v = cur.over?.isConnected ? cur.over.getBoundingClientRect() : r;
     let y = v.top - GAP - h;
     if (y < EDGE) y = v.bottom + GAP;
     card.style.left = Math.round(Math.min(W - w - EDGE, Math.max(EDGE, r.left + r.width / 2 - w / 2))) + 'px';
@@ -192,8 +175,8 @@ export function install(ctx: Ctx): void {
     resolve: (target: Element) => BookPeekTarget | null | undefined,
     { ready = null }: BookPeekAttachOptions = {},
   ): void {
-    let over: Element | null = null, // 指针所在的元素（离开 box 时清空）
-      inside: Element | null = null; // 键盘焦点所在的元素（焦点移出 box 时清空）
+    let over: Element | null = null,
+      inside: Element | null = null;
     const info = (target: EventTarget | null) =>
       target instanceof Element && (!ready || ready()) ? resolve(target) : null;
     const pick = (target: EventTarget | null) => {
@@ -210,7 +193,7 @@ export function install(ctx: Ctx): void {
         clearTimeout(timer);
         if (cur?.box === box) hide();
       } else if (cur?.box === box)
-        pick(over); // 已经弹出：换到这一项不再等
+        pick(over); // 已弹出时切换项不等待
       else if (!timer || cur?.el !== i.el) {
         clearTimeout(timer);
         timer = setTimeout(() => {
@@ -239,7 +222,7 @@ export function install(ctx: Ctx): void {
       inside = null;
       if (cur?.box === box) hide();
     });
-    // 面板（box 或它的祖先）的进场动画、过渡结束即复查。
+    // 面板进场动画结束后复查，补弹等待中的预览。
     if (ready) {
       const settle = (e: Event) => {
         if (cur?.box === box || !(e.target instanceof Element) || !e.target.contains(box)) return;
@@ -260,7 +243,6 @@ export function install(ctx: Ctx): void {
   );
   addEventListener('blur', hide);
   addEventListener('resize', hide);
-  // 语言、书的数据（书签、评分、标签）、封面变化时正显示的就地重画。
   const refresh = (book?: Book): void => {
     if (cur && (!book || book === cur.book) && card?.matches(':popover-open')) {
       render();

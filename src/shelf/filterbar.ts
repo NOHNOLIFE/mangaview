@@ -1,7 +1,4 @@
-// 书架的筛选界面：一行主工具条（搜索框、筛选面板开关、清除）、可折叠的筛选面板（页数、评分、书签、类型、标签）、
-// 面板收起时的生效条件摘要，以及书架内的搜索快捷键与弹出层的 Esc。筛选状态见 filter.ts。
-// 页数、评分各排成「图标 [最小]–[最大]」：图标在输入框外、不可点击（index.html 的 .nf-icon，悬停显示「页数」/「评分」，在 drawFilterUI 里随语言设置），
-// 输入框不写 placeholder，悬停显示最少页数 / 最多页数 / 最低评分 / 最高评分（data-label，aria-label 同）；页数的图标（双页）在这里登记，评分用五角星。
+// 书架筛选工具条、折叠面板与条件摘要的交互。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, PageKind } from '../types/model.ts';
 import type { ShelfState, TagCount } from './state.ts';
@@ -31,7 +28,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
   const chip: ShelfState['chip'] = (tag, opts) => S.chip(tag, opts);
   const partText: ShelfState['partText'] = (part, filter) => S.partText(part, filter);
   const setActive: ShelfState['setActive'] = (id, opts) => S.setActive(id, opts);
-  // ---- 筛选界面：一行主工具条；页数、评分、书签、类型、标签在可折叠的筛选面板里；面板收起且有筛选时，下方一行显示生效的条件（各条可单独移除）。
   const panel = byId('filterPanel'),
     toggle = byId('filterToggle');
   let tagsOpen = false;
@@ -47,7 +43,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       has = S.F.tags.some((x) => norm(x) === k);
     setFilter({ ...S.F, tags: has ? S.F.tags.filter((x) => norm(x) !== k) : [...S.F.tags, tag] }, { inputs: false });
   }
-  // 标签：当前列表中的标签按使用次数排列，已选的排在最前（即使当前列表里没有）。默认只显示一行，可展开或搜索。
   function drawTags(): void {
     const tags = allTags((b) => inView(b)),
       counts = new Map(tags),
@@ -79,14 +74,14 @@ export function install(ctx: Ctx, S: ShelfState): void {
   }
   function drawFilterUI(): void {
     const n = extraFilters();
-    // 工具条按钮都只显示图标（文字在提示里），宽度固定：角标叠在按钮角上，“清除筛选”无条件时禁用而不移除。
+    // 清除按钮无条件时禁用而不移除，以保持工具条宽度固定。
     byId('filterBadge').textContent = n ? String(n) : '';
     toggle.classList.toggle('on', n > 0);
     toggle.setAttribute('aria-expanded', String(!panel.hidden));
     toggle.title = t(panel.hidden ? 'filters' : 'filtersHide');
     toggle.setAttribute('aria-label', t('filters'));
     byId<HTMLButtonElement>('clearBtn').disabled = !filtering() && !S.presets.current();
-    // 页数、评分前的图标：说明随界面语言（不是 index.html 的静态标签），整组的 aria-label 同。
+    // 图标说明需随界面语言动态设置，不能写死在静态 HTML 标签里。
     for (const [id, key] of [
       ['pageRange', 'fPages'],
       ['rateRange', 'fRating'],
@@ -98,7 +93,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     for (const b of byId('kindFilter').querySelectorAll<HTMLElement>('[data-kind]'))
       b.setAttribute('aria-pressed', String(S.F.kinds.includes(b.dataset.kind as PageKind)));
     if (!panel.hidden) drawTags(); // 标签栏只在筛选面板展开时建（数千本书时统计标签不便宜）
-    // 生效条件摘要（关键词就在搜索框里，不重复显示）
+    // 关键词已在搜索框内显示，摘要里不重复列出。
     const sum = byId('filterSummary');
     sum.hidden = !panel.hidden || !n;
     if (!sum.hidden) {
@@ -111,7 +106,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
         ),
       );
     }
-    // 预设按钮的状态（打开着的菜单一并重画）见 ui/presetmenu.ts。
     S.syncPresets();
   }
   byId('tagMore').onclick = () => {
@@ -119,7 +113,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     drawFilterUI();
   };
   byId('markedToggle').onclick = () => setFilter({ ...S.F, marked: !S.F.marked });
-  // 类型：图片 / 视频 / 音频，可多选，全不选等于不限。
   byId('kindFilter').onclick = (e) => {
     const b = target(e).closest<HTMLElement>('[data-kind]');
     if (!b) return;
@@ -145,7 +138,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
   };
   form.onreset = () => queueMicrotask(clearFilters);
   form.onsubmit = (e) => e.preventDefault();
-  // 弹出层打开时 Esc 只关闭弹出层，不关闭整个书架。
   S.onEscape((e) => {
     if (target(e).closest?.('.pp-name')) return false;
     const open = shelf.querySelector<HTMLElement>(':popover-open');
@@ -155,7 +147,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     btn.focus();
     return true;
   });
-  // 搜索框快捷键：/ 或 Ctrl+F 聚焦；在搜索框里按 ↓ 回到列表，Esc 先清空关键词、再回到列表。
   shelf.addEventListener('keydown', (e) => {
     const typing = target(e).closest('input,select,textarea');
     if (

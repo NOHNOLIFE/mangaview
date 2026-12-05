@@ -1,14 +1,3 @@
-// 字幕列表：单击字幕文字（当前曲目上的，surface.ts → ctx.media.subs.open，subtitles.ts）弹出的模态对话框（top layer）：
-// 页内视频、音频卡片、全屏、播放器是同一套，全应用一个对话框（样式在 sublist.css）。
-// - 列出当前字幕文件的全部条目（开始时间 + 文字，文字最多两行），只在弹窗里滚动；虚拟列表（固定行高 ROW，只画看得到的行），上千条也不卡；照常可以按住拖动滚动。
-// - 高亮当前时间对应的一条（core/subtitles.ts cueIndex：正在显示的，否则之前最近的，都没有则第一条，与最近书签同一规则）；
-//   打开时选中它并滚到列表中部；随播放（timeupdate、seeked）更新高亮，高亮变了时选中项与滚动位置跟过去，
-//   但指针在列表上、刚滚动过或刚用方向键选过（CALM 毫秒内）时不抢。
-// - 顶部的搜索框输入即过滤（findCues，不区分大小写与全角半角）；焦点留在搜索框里：↑ ↓（Page Up / Page Down）移动选中项，Enter 跳到选中的一条；
-//   点一条即跳到它的开始时间。跳转不改变播放 / 暂停，弹窗不关闭。悬停与选中同一种样式。
-// - Esc、点弹窗外（背景）、关闭按钮关闭；字幕变了、源被卸载、当前曲目换了、窗口关闭时自动关闭。弹窗里的按键不冒泡到窗口
-//   （全局快捷键、播放器的按键都不响应）。大小按窗口自适应（窗口小时几乎占满它）。
-// sublist(ctx) → {open(播放器, cue 列表, 字幕元素) → 是否打开, drop(播放器)（这个播放器的列表开着时关闭）}。
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer } from './types.ts';
 import { extend } from '../core/lang.ts';
@@ -56,17 +45,15 @@ extend({
   slSearch: ['Search subtitles', '搜索字幕', '字幕を検索', '자막 검색'],
   slNone: ['No matching subtitles', '没有符合条件的字幕', '該当する字幕はありません', '일치하는 자막이 없습니다'],
 });
-// ROW：行高（像素，与 sublist.css 一致）；OVER：可见范围上下多画的行数；CALM：用户操作过之后多久内不自动跟随播放滚动（毫秒）。
 const ROW = 44,
   OVER = 6,
   CALM = 2500;
 
 export function sublist(ctx: Ctx): SublistApi {
   const { t, make, icon } = ctx;
-  let view: SublistView | null = null; // 对话框
-  let open: OpenSublist | null = null; // 开着的 {view, p, cues, off()}
+  let view: SublistView | null = null;
+  let open: OpenSublist | null = null;
   let seq = 0;
-  // 当前曲目换了：关闭（列表只属于打开时的那个曲目）。
   ctx.on('media', (why) => {
     if (why === 'track' && open && ctx.media.track() !== open.p) open.view.dialog.close();
   });
@@ -112,7 +99,7 @@ export function sublist(ctx: Ctx): SublistApi {
       ours: false,
       hover: false,
       frame: 0,
-      vr: null as unknown as VRowsHandle, // vrows 的回调要读 v，所以 v.vr 在下一句才有
+      vr: null as unknown as VRowsHandle, // vrows 回调需读取 v，先占位后赋值
     };
     v.vr = vrows({
       host: space,
@@ -146,13 +133,12 @@ export function sublist(ctx: Ctx): SublistApi {
         row.setAttribute('aria-selected', String(k === v.sel));
       },
     }) as VRowsHandle;
-    // 点弹窗外（落在 ::backdrop 上的点击）关闭；不支持 closedby 的浏览器靠这里。
+    // 不支持 closedby 的浏览器由 backdropClose 兜底点背景关闭。
     backdropClose(dialog);
-    // close 事件是异步派发的：关闭后又立即打开（换了字幕再点）时不能把新的一次也结束掉（onClosed 内置这个判断）。
+    // close 事件异步派发，避免关闭后立即重开被误结束。
     onClosed(dialog, () => {
       if (open?.view === v) finish();
     });
-    // 弹窗里的按键只在这里处理，不冒泡到窗口。
     dialog.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -160,7 +146,7 @@ export function sublist(ctx: Ctx): SublistApi {
         steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page },
         step = steps[e.key];
       if (e.key === 'Escape') {
-        // 搜索框里有字时浏览器的 Esc 只清空它：这里一律直接关闭。
+        // 阻止浏览器默认 Esc 只清空 type="search" 输入框而不关闭弹窗。
         e.preventDefault();
         dialog.close();
       } else if (step) {
@@ -194,14 +180,12 @@ export function sublist(ctx: Ctx): SublistApi {
   }
   const viewOf = (): SublistView => (view?.dialog.isConnected ? view : (view = build()));
 
-  // ---- 虚拟列表：只画可见范围（上下各多 OVER 行）里的行（ui/vrows.ts，行元素循环使用）。
   function paint(v: SublistView): void {
     if (open?.view !== v) return;
     v.vr.paint(v.shown.length, v.list.scrollTop, v.list.clientHeight || ROW * 10);
     if (v.vr.rowOf(v.sel)) v.q.setAttribute('aria-activedescendant', v.list.id + '-' + v.sel);
     else v.q.removeAttribute('aria-activedescendant');
   }
-  // 把第 k 行滚到可见：'center' 居中，'nearest' 只在看不全时最少地滚动。
   function reveal(v: SublistView, k: number, how: 'center' | 'nearest'): void {
     const l = v.list,
       h = l.clientHeight,
@@ -236,7 +220,6 @@ export function sublist(ctx: Ctx): SublistApi {
     if (v.sel >= 0) reveal(v, v.sel, 'center');
     paint(v);
   }
-  // 随播放更新高亮；force：跳转后立即跟过去。
   function follow(force = false): void {
     const o = open;
     if (!o) return;
@@ -259,7 +242,6 @@ export function sublist(ctx: Ctx): SublistApi {
   }
 
   return {
-    // p：当前曲目的播放器；cues：它正在显示的字幕（非空）；from：被点的字幕元素（不再起作用）。
     open(p, cues) {
       if (!cues?.length) return false;
       if (open) open.view.dialog.close();
@@ -302,7 +284,6 @@ export function sublist(ctx: Ctx): SublistApi {
       v.q.focus({ preventScroll: true });
       return true;
     },
-    // 这个播放器的字幕变了、被卸载：开着的列表关闭。
     drop(p) {
       if (open?.p === p) open.view.dialog.close();
     },

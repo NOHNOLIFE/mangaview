@@ -1,20 +1,4 @@
-// 进度条的悬停预览：鼠标停在进度条上时，在指针上方显示一个小浮层——视频是该时间点的画面 + 时间，音频是它的图（art.ts：书的封面或占位图）
-// + 该时间点的字幕（没有则不显示这一行）+ 时间。用于 seekbar.ts makeBar 建的全部可交互的进度条（文件栏、播放器、音频卡片；
-// 文件详情框里的不可交互，不接）。时间轴（core/timeline.ts）上按指针所在的 span 取对应的文件与时间（合并进度条同样），时间显示为轴上的位置。
-// - 指向书签标记时标记的提示优先（marks.ts 的 layer._hot），这时不显示预览，两者不重叠。
-// - 画面的取法与硬盘约束（开发文档 guide/engineering/performance.md）：
-//   - 用一个独立的、静音的隐藏 <video>（全应用一个，不放进文档，preload=metadata）定位取帧，不动正在播放的那个；
-//     ctx.frames 的队列只截缩略图用的那一张（播放位置 / 书签 / 片长约 10% 处），不能按任意时间取，所以不复用它。
-//   - 时间按档取整：一条轴至多约 100 档（core/timeline.ts slot：档宽 = max(1 秒, 轴长 / 100)），取档的中点，同一档只取一次；
-//     按（文件，时间）缓存缩小后的位图（宽 WIDTH，ImageBitmap，不回读画布），会话内 LRU 封顶 CAP 张，淘汰的立即 close()。
-//   - 同一时间只有一次定位在途：指针移动时只记最新的目标；没有在途的定位时，指针停留 DWELL 毫秒才发起读取（划过不读），
-//     在途的定位完成后若最新的目标还没取到，紧接着取它（不排队）。打开文件、定位都有时限，读不出的文件本次会话不再取。
-//   - 没取到之前先显示同一文件已缓存的、时间最近的画面（没有则只显示时间），取到后替换；离开进度条即取消在途的请求、
-//     释放那个 <video> 的源（不保持文件打开）。
-// - 指针停稳 SETTLE 毫秒（挪动不超过 STILL 像素）浮层才出现，快速划过不弹；出现之后跟着指针走。
-// - 浮层不拦指针（inert、pointer-events: none），popover（top layer），
-//   水平方向夹在所在面板内（播放器面板 .deck，否则是窗口），上方放不下时放到进度条下方。样式在 trackbar.css（.mv-peek）。
-// peek(ctx, 进度条, source)：source() → {tl: 时间轴, player: 进度条作用的播放器} 或 null（这时不预览）。
+// 进度条悬停预览浮层：单并发后台截帧并缓存 ImageBitmap。
 import type { Book, Page, PageKind, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaTimeline } from './types.ts';
@@ -64,19 +48,18 @@ type PeekCurrent = { fk: string; kind: 'audio' } | { fk: string; t: Seconds; key
 
 const $ = <T extends Element>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
-const WIDTH = 240, // 缓存的位图宽度
-  CAP = 200, // 会话内至多缓存这么多张
-  DWELL = 80, // 指针停留这么久才读取（毫秒）
-  SETTLE = 250, // 指针停稳这么久浮层才出现（毫秒）
-  STILL = 3, // 挪动不超过这么多像素算停着
-  OPEN = 8000, // 取文件、读元数据的时限
-  SEEK = 4000, // 一次定位的时限
+const WIDTH = 240,
+  CAP = 200,
+  DWELL = 80,
+  SETTLE = 250,
+  STILL = 3,
+  OPEN = 8000,
+  SEEK = 4000,
   GAP = 8,
   EDGE = 4;
 
-// ---- 位图缓存：键为「文件 + 时间」，Map 的顺序即最近使用的顺序。
-const cache = new Map<string, CacheEntry>(); // 键 → {bmp, fk, t}
-const failed = new Set<string>(); // 本次会话读不出的文件
+const cache = new Map<string, CacheEntry>();
+const failed = new Set<string>();
 const fileKey = (book: Book | null | undefined, page: Page): string => (book?.id ?? '') + '\n' + page.name;
 const keyOf = (fk: string, t: Seconds): string => fk + '@' + t.toFixed(2);
 function hit(key: string): CacheEntry | null {
@@ -102,14 +85,13 @@ function store(key: string, e: CacheEntry): void {
     x.bmp.close?.();
   }
 }
-// 同一文件已缓存的、时间离 t 最近的一张。
 function nearest(fk: string, t: Seconds): CacheEntry | null {
   let best: CacheEntry | null = null;
   for (const e of cache.values()) if (e.fk === fk && (!best || Math.abs(e.t - t) < Math.abs(best.t - t))) best = e;
   return best;
 }
 
-// ---- 取帧：一个隐藏的 <video>，同一时间只有一次定位在途（R.busy），R.want 只记最新的目标。
+// 复用单一隐藏 <video> 串行取帧（R.busy），R.want 仅保留最新目标。
 const G: {
   v: HTMLVideoElement | null;
   fk: string | null;
@@ -122,7 +104,6 @@ const R: { want: GrabJob | null; owner: PeekOwner | null; busy: boolean; timer: 
   busy: false,
   timer: 0,
 };
-// 释放源：不保持文件打开。
 function drop(): void {
   G.open?.close();
   G.open = G.fk = null;
@@ -144,7 +125,7 @@ async function grab(ctx: Ctx, job: GrabJob, signal: AbortSignal): Promise<ImageB
     G.open = await openMedia(res, 'video', { el: v, ms: OPEN, signal });
     G.fk = job.fk;
     if (!v.videoWidth || !v.videoHeight) throw new DOMException('', 'EncodingError');
-    if (G.open?.duration) ctx.media.noteDuration(job.book, job.page, G.open.duration); // 顺手记下时长，合并进度条就少开文件
+    if (G.open?.duration) ctx.media.noteDuration(job.book, job.page, G.open.duration); // 顺手写入时长，减少合并进度条重复开文件
   }
   const d = Number.isFinite(v.duration) ? v.duration : Infinity,
     s = Math.max(0, Math.min(job.t, d - 0.05));
@@ -178,7 +159,7 @@ async function run(ctx: Ctx): Promise<void> {
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
     if (name !== 'AbortError') {
-      if (name !== 'TimeoutError') failed.add(job.fk); // 超时只算暂时读不到，下次悬停再取
+      if (name !== 'TimeoutError') failed.add(job.fk); // 超时只算暂时不可读，允许下次悬停再试
       drop();
     }
   } finally {
@@ -188,7 +169,6 @@ async function run(ctx: Ctx): Promise<void> {
   const next = R.want;
   if (!ctl.signal.aborted && next && next !== job && !cache.has(next.key) && !failed.has(next.fk)) run(ctx);
 }
-// 离开进度条：取消在途的请求、释放源（别的进度条已接手时不动）。
 function cancel(owner: PeekOwner): void {
   if (R.owner !== owner) return;
   R.want = R.owner = null;
@@ -199,7 +179,6 @@ function cancel(owner: PeekOwner): void {
   drop();
 }
 
-// ---- 浮层：全应用一个。
 let popup: PeekPopup | null = null;
 function popOf(): PeekPopup {
   if (popup?.el.isConnected) return popup;
@@ -238,9 +217,9 @@ export function peek(ctx: Ctx, bar: HTMLElement, source: () => PeekSource | null
   let x = 0,
     frame = 0,
     over = false,
-    rest = 0, // 等指针停稳的定时器
+    rest = 0,
     restX = 0,
-    cur: PeekCurrent | null = null; // 正显示的 {fk, t, key, kind}
+    cur: PeekCurrent | null = null;
   const owner: PeekOwner = { got: () => cur && update() };
   const unrest = () => {
     clearTimeout(rest);
@@ -255,7 +234,7 @@ export function peek(ctx: Ctx, bar: HTMLElement, source: () => PeekSource | null
   function update(): void {
     if (!over || !bar.isConnected) return hide();
     const layer = $<MarksLayerElement>(':scope > .mv-marks', bar);
-    if (layer?._hot) return hide(); // 标记的提示优先
+    if (layer?._hot) return hide(); // 书签标记提示优先，避免重叠
     const src = source(),
       tl = src?.tl,
       L = tl ? length(tl) : 0,
@@ -278,7 +257,7 @@ export function peek(ctx: Ctx, bar: HTMLElement, source: () => PeekSource | null
         P.artPage = page;
         P.art.replaceChildren(audioArt(ctx, ctx.make('span', 'mv-peek-cover'), book, page));
       }
-      // 字幕：只取这个文件正在用的（已读到的）字幕，不为预览另读字幕文件。
+      // 仅复用当前已加载的字幕，不为预览额外读字幕文件。
       const sp = src?.player,
         p = sp?.page === page ? sp : null,
         cues = p ? ctx.media?.subs?.cues?.(p) : null,
@@ -314,7 +293,7 @@ export function peek(ctx: Ctx, bar: HTMLElement, source: () => PeekSource | null
     el.style.left = Math.round(left) + 'px';
     el.style.top = Math.round(top) + 'px';
   }
-  // 每帧至多更新一次（标记的指向在同一个 pointermove 里由 marks.ts 判定，等它判定完再看）。
+  // 延后到下一帧更新，等同一 pointermove 里 marks.ts 完成最近标记判定。
   const soon = () => {
     if (!frame)
       frame = requestAnimationFrame(() => {
@@ -329,7 +308,7 @@ export function peek(ctx: Ctx, bar: HTMLElement, source: () => PeekSource | null
     }
     over = true;
     x = e.clientX;
-    if (cur) return soon(); // 已经出现：跟着指针
+    if (cur) return soon();
     if (rest && Math.abs(x - restX) <= STILL) return;
     unrest();
     restX = x;
@@ -349,7 +328,6 @@ export function peek(ctx: Ctx, bar: HTMLElement, source: () => PeekSource | null
   });
   return { hide };
 }
-// 测试用：缓存的张数、在途与否、隐藏的 <video> 有没有源。
 export const peekState = (): { cached: number; busy: boolean; open: boolean; failed: number } => ({
   cached: cache.size,
   busy: R.busy,

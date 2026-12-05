@@ -6,7 +6,7 @@
   --raise: #15161a;
   --reader: #17181c; /* 底色 B：阅读区（含首尾的保险区）；比底色 A 亮一档，露出底色时不显得发黑 */
   --page-bg: #1e1f24; /* 页的占位（加载中、失败）：比阅读区略亮 */
-  --page-hi: #26272d; /* 加载中的扫光、失败占位的条纹 */
+  --page-hi: #26272d;
   --glass: rgba(24, 25, 29, 0.8);
   --solid: #1a1b1f;
   --s2: #232429;
@@ -34,7 +34,7 @@
   --top: env(titlebar-area-height, 0px);
   --dock: 0px;
   --dockL: 0px;
-  /* 顶部工具栏与底部总控栏：同高（两行各 --bar-row，含内边距与边框共 --bar-h）、离窗口边缘同距（--bar-gap）；与 reader/limits.mjs 的 BAR_H / BAR_GAP 一致。 */
+  /* 与 reader/limits.ts 的 BAR_H / BAR_GAP 同步（两行各 --bar-row，含内边距与边框共 --bar-h）。 */
   --bar-h: 108px;
   --bar-gap: 12px;
   --bar-row: 44px;
@@ -83,7 +83,6 @@ svg.i {
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
 
-/* 基础控件 */
 button,
 input,
 select {
@@ -138,7 +137,7 @@ textarea {
   -webkit-user-select: text;
   user-select: text;
 }
-/* 拖动滚动中（src/ui/dragscroll.mjs）：按下的按钮不保持按压缩放。只标在那一个按钮上，不给文档加类（整份文档重算样式会卡一帧）。 */
+/* 拖动滚动中（src/ui/dragscroll.ts）：按下的按钮不保持按压缩放。只标在那一个按钮上，不给文档加类（整份文档重算样式会卡一帧）。 */
 button.dragged:active {
   transform: none;
 }
@@ -260,7 +259,7 @@ kbd {
   white-space: nowrap;
 }
 
-/* 悬停弹出的浮层（ui/hoverpop.mjs）与按钮之间的空隙：浮层下方的透明延伸区，指针经过时浮层不收起。 */
+/* 悬停弹出的浮层（ui/hoverpop.ts）与按钮之间的透明延伸区，指针经过时浮层不收起。 */
 .hover-pop::after {
   content: '';
   position: absolute;
@@ -300,7 +299,6 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 视频、音频的文件名按钮（ui/names.mjs locateName：文件栏、播放器面板标题行共用）：点击 / Enter 把正文定位到它；手形指针，悬停、键盘聚焦时高亮，文字不可选中。 */
 .name-btn {
   display: flex;
   min-width: 0;
@@ -324,7 +322,6 @@ kbd {
 .name-btn > .mid-name {
   cursor: inherit;
 }
-/* 多行的中间省略（ui/names.mjs 的 midLines / fitLines 按宽度截断）：可在任意字符处换行，首行开头可带一个图标。 */
 .mid-lines {
   display: block;
   min-width: 0;
@@ -337,7 +334,6 @@ kbd {
   vertical-align: -0.18em;
 }
 
-/* 欢迎页 */
 #empty {
   position: fixed;
   inset: 0;
@@ -439,7 +435,6 @@ h1 {
   color: var(--ok);
 }
 
-/* 窗口控件覆盖区的拖动条；工具面板样式见 toolbar.css */
 #win-drag {
   position: fixed;
   top: env(titlebar-area-y, 0px);
@@ -450,8 +445,7 @@ h1 {
   -webkit-app-region: drag;
 }
 
-/* 提示条（ui/banner.mjs）：图标 + 一句话 + 按钮，默认是提醒的暖色；.neutral 为中性底色与强调色图标。
-   用 popover 的（存储结构已在其他窗口升级 #dbUpgraded、新版本已就绪 #swUpdate）放在顶层，对话框打开时也看得见；#access 的定位在 reader/shell.css。 */
+/* 提示条（ui/banner.ts）：popover 放在顶层以免被模态对话框遮住；#access 的定位在 reader/shell.css。 */
 .banner {
   display: flex;
   flex-wrap: wrap;
@@ -500,7 +494,6 @@ h1 {
 .banner.neutral .actions {
   flex: none;
 }
-/* 通知 */
 #notice {
   position: fixed;
   z-index: 7;
@@ -522,8 +515,7 @@ h1 {
   display: none;
 }
 
-/* 拖放提示 */
-/* popover：放在顶层，书架等模态对话框打开时也看得见；鼠标事件穿透到下层，由 window 上的拖放监听统一处理。 */
+/* popover 放在顶层，模态对话框打开时也可见；鼠标事件穿透到底层 window 拖放监听。 */
 #dropOverlay {
   position: fixed;
   inset: 0;
@@ -546,8 +538,7 @@ h1 {
   pointer-events: none;
   animation: fade 0.15s;
 }
-/* 下方两块区域左右并排、紧贴（中间只有一条分隔线），指针在两者之间移动不会经过空白、不会闪回默认区域；与上方默认区域留出间距以便区分。
-   命中判定就是这两块的矩形（shelf/drop.mjs 的 zoneAt）。底色近乎不透明，说明文字在任何画面上都清晰。悬停的一块高亮，默认区域随之变淡；切换不加过渡。窗口矮或窄时缩小内边距，不溢出。 */
+/* 两块区域紧贴（无间隙），避免指针在两者之间移动时经过空白闪回默认区域；命中判定依赖这两块的矩形（shelf/drop.ts 的 zoneAt），切区不加过渡。 */
 #dropOverlay .zones {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -606,7 +597,6 @@ h1 {
   border-color: var(--line2);
   background: transparent;
 }
-/* 只拖入图片文件：整个覆盖层就是「添加到散图图集」，不显示下方两块区域。 */
 #dropOverlay.images .zones {
   display: none;
 }
@@ -629,7 +619,6 @@ h1 {
   color: var(--accent);
 }
 
-/* 对话框 */
 dialog {
   max-width: 94vw;
   max-height: min(88vh, 56rem);
@@ -657,7 +646,6 @@ dialog > header {
   gap: 12px;
   padding: 16px 14px 12px 22px;
 }
-/* 自绘确认框（ui/confirm.mjs）：文字保留换行，长了在框内滚动；按钮靠右，危险操作的确认按钮用危险色。 */
 .confirm-box {
   width: min(30rem, calc(100vw - 32px));
   padding: 20px 20px 16px 22px;
@@ -701,7 +689,6 @@ h2 {
   letter-spacing: -0.01em;
 }
 
-/* 书架 */
 #shelf {
   width: 100vw;
   height: 100vh;
@@ -797,7 +784,6 @@ h2 {
   flex: 1;
 }
 
-/* 排序 */
 #sortOptions {
   width: min(24rem, 94vw);
 }
@@ -970,7 +956,7 @@ h2 {
   }
 }
 
-/* 浮动面板的淡出（ui/dom.mjs 的 fade）：先淡出、略微位移，结束后才设 hidden。各面板用 --leave-x / --leave-y 指定方向。 */
+/* 浮动面板的淡出（ui/dom.ts 的 fade）：先淡出、略微位移，结束后才设 hidden。各面板用 --leave-x / --leave-y 指定方向。 */
 .leaving {
   pointer-events: none;
   animation: leave 0.17s var(--ease) forwards;
@@ -994,7 +980,6 @@ h2 {
   --hint-virt: #6a42d6;
   --hint-shadow: 0 10px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
 }
-/* 长按进度环：长按 G / Enter 添加书签、长按翻页键切书共用（ui/dom.mjs 的 holdRing，即 ctx.ring）。 */
 .hold {
   position: fixed;
   z-index: 8;
@@ -1048,7 +1033,6 @@ h2 {
   height: 22px;
   color: var(--hint-accent);
 }
-/* 长按标记范围（.virt）：进度环与图标用 --virt 配色（亮色提示上深一档）。 */
 .hold.virt .hold-ring .fill {
   stroke: var(--hint-virt);
 }
@@ -1081,7 +1065,7 @@ h2 {
     transform: translate(-50%, -50%) scale(0.94);
   }
 }
-/* 缩略图栏、全屏缩略图里视频的真实画面（frames.mjs）：叠在类型占位之上，时长角标仍在最上层 */
+/* 视频真实画面（reader/frames.ts）：叠在类型占位之上，时长角标仍在最上层。 */
 .mv-tile > .mv-frame {
   position: absolute;
   inset: 0;

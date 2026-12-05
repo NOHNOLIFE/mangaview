@@ -1,11 +1,3 @@
-// 自动备份（规则与调度在 core/autobackup.ts）：接线、「存储与备份」面板里的「自动备份」组（开关、最近一次与立即备份 / 恢复…、位置说明）、
-// 从自动备份恢复的列表，以及 ctx.autoBackup（导入、清除全部数据之前另存一份；换到已有自动备份的文件夹时问要不要恢复）。
-// - 多个窗口只由一个写：取得锁 'mv-autobackup' 的窗口（关掉后由下一个接手）；别的窗口的改动、切到后台经通道 'mv-autobackup' 转告它。没有锁时每个窗口各自写。
-// - 改动的级别：书目集合、书签、标签、设置、自定义封面等为 'soon'；书目记录的其余写入（阅读 / 播放位置、扫描得到的派生数据）与阅读位置等键为 'late'。
-// - 备份内容同手动导出（core/backup.ts 的 build），只是记忆图不内嵌、按摘要引用（图在 backups/images/，core/autobackup.ts 写），不带记住的压缩包密码；
-//   开头写应用版本，换版本后第一次启动先另存 upgrade-*。写过的记忆图键经 engine.changed 告诉引擎（别的窗口经通道转告），下次备份重算它的摘要。
-// - 恢复与「另存为文件」经 panels/backup.ts 的 imageReader 读回按摘要存的图；另存的文件把图内嵌进去（core/backup.ts inline），单独拿走也完整。
-// 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「自动备份」。
 import { extend } from '../core/lang.ts';
 import { storage } from '../core/store.ts';
 import { build, inline } from '../core/backup.ts';
@@ -17,7 +9,7 @@ import { sayKey } from '../ui/dom.ts';
 import { toggle } from './settings.ts';
 import { env, imageReader, importBackup, readBackup, types } from './backup.ts';
 import type { Ctx } from '../types/ctx.ts';
-declare const __MV_VERSION__: string; // 构建时注入的应用版本（vite.config.ts 的 define，类型另见 vite-env.d.ts）
+declare const __MV_VERSION__: string;
 
 extend({
   autoBackup: ['Back up automatically', '自动备份', '自動でバックアップ', '자동으로 백업'],
@@ -109,11 +101,10 @@ const KIND: Record<AutoKind, string> = {
   shrink: 'autoBakKindShrink',
 };
 const LOCK = 'mv-autobackup',
-  START = 10_000; // 启动后多久做启动检查（升级另存、还没有备份时排定）
+  START = 10_000;
 const mb = (n: number) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
-// 阅读 / 播放位置、最近打开的书、播放设置、播放器窗口：只记 'late'。
 const lateKey = (key: string) => key.startsWith('pos:') || key === 'last' || key === 'play' || key === 'deckLast';
-// 记忆图的改动：用户的操作（自定义封面、书签）为 'soon'，自动截取的（默认封面、视频的图）为 'late'。
+// 用户主动改动（自定义封面、书签）尽快备份（'soon'），自动截取的图延后合并（'late'）。
 const thumbLevel = (key: string): AutoLevel | null => {
   const k = keepKind(key);
   return k === 'custom' || k === 'bm' ? 'soon' : k ? 'late' : null;
@@ -145,7 +136,7 @@ export function install(ctx: Ctx): void {
     written: refresh,
   });
 
-  // ---- 谁来写：持有锁的窗口。别的窗口把改动转告它。
+  // 仅持锁窗口写入（避免多窗口并发冲突），其余窗口经通道转告；无锁环境各自写。
   const locks = ctx.host.windows.locks,
     channel = ctx.host.windows.channel(LOCK);
   let leader = !locks;
@@ -168,7 +159,6 @@ export function install(ctx: Ctx): void {
       engine.touch(n.level === 'soon' ? 'soon' : 'late');
     } else if (n.type === 'flush') void engine.flush();
   });
-  // 启动检查：换了版本先另存 latest；还没有备份而有书时排定一次。
   const start = () =>
     setTimeout(async () => {
       if (!on()) return;
@@ -187,7 +177,6 @@ export function install(ctx: Ctx): void {
       .catch(() => {});
   else start();
 
-  // ---- 改动
   storage().onWrite((store, method, key) => {
     if (store === 'books') touch(method === 'put' ? 'late' : 'soon');
     else if (store !== 'thumbs') return;
@@ -209,7 +198,6 @@ export function install(ctx: Ctx): void {
   });
   ctx.host.windows.onPageHide(flush);
 
-  // ---- 面板
   toggle(ctx, {
     id: 'autoBackup',
     group: 'stoAuto',
@@ -299,7 +287,6 @@ export function install(ctx: Ctx): void {
     { id: 'autoBakNote', group: 'stoAuto', panel: 'storage', type: 'custom', render: noteRow },
   );
 
-  // ---- 从自动备份恢复：列出各份（种类、时间、书的数量、大小），恢复走导入的合并 / 替换对话框，也可另存为文件。
   async function listDialog(): Promise<void> {
     const list: AutoEntry[] = await engine.list().catch(() => []),
       d = make('dialog', 'bak-ask ab-list'),

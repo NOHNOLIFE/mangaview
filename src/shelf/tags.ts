@@ -1,5 +1,4 @@
-// 书的标签：标签芯片、标签统计（按使用次数）、标签编辑对话框（输入行下方的联想面板、最近用过的标签）；书名编辑对话框（同属「书的编辑对话框」）。
-// 书名输入框随输入把当前系统不允许用在文件名里的字符换成全角（core/filename.ts liveFix，规则按 ctx.host.system.platform()），保持光标位置、不弹提示；保存时去首尾空白。
+// 标签与书名编辑对话框（及标签芯片构造）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
 import type { ChipOptions, ShelfState, TagCount } from './state.ts';
@@ -52,7 +51,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
         }
     return [...counts].sort((a, b) => b[1].n - a[1].n || natural(a[1].tag, b[1].tag));
   }
-  // plain：筛选摘要里的条件项（样式 fchip，没有色相），否则是按名称配色的标签。
   function chip(
     tag: string,
     { onclick, pressed, count, remove, plain }: ChipOptions = {},
@@ -76,11 +74,10 @@ export function install(ctx: Ctx, S: ShelfState): void {
     return el;
   }
 
-  // ---- 标签编辑：输入即联想已有标签（前缀匹配优先，再按包含），↑ ↓ 选择、回车添加；输入为空时列出最近用过和常用的标签。
   let tagging: Book | null = null,
     hl = -1,
     sugs: Suggestion[] = [],
-    sugOff = false; // sugOff：联想浮层被 Esc 收起，再输入或按 ↑ ↓ 时重新显示
+    sugOff = false; // 联想浮层被 Esc 收起，再输入或按 ↑ ↓ 时重新显示
   const recentTags = (): string[] => {
     const r = get('recentTags', []);
     return Array.isArray(r) ? r.filter((x) => typeof x === 'string') : [];
@@ -142,8 +139,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     );
     sugs = suggestions();
     if (hl >= sugs.length) hl = sugs.length - 1;
-    // 联想是输入行下方的一栏（在对话框里，左右与输入行对齐）：对话框顶部位置不动、随它向下撑高，输入框位置不变；
-    // 面板自身限高、内部滚动；标签紧凑地一行排多个。
     const box = $('tagSuggest');
     box.hidden = sugOff || !sugs.length;
     input.setAttribute('aria-expanded', String(!box.hidden));
@@ -236,8 +231,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
   };
   $<HTMLDialogElement>('tagEditor').addEventListener('close', () => {
     if (!$<HTMLDialogElement>('tagEditor').open) tagging = null;
-  }); // 同上：迟到的 close 不能让刚重新打开的编辑器失效
-  // ---- 书名编辑：只改显示名（b.name），文件夹名 b.title 仍用于识别同一文件夹和恢复过期书；留空恢复原名。
+  }); // 异步 close 事件迟到时不得清掉刚重新打开的编辑器状态
+  // 仅修改显示名 b.name，保留文件夹名 b.title 以维持目录识别与过期书恢复。
   let renaming: Book | null = null;
   function editName(b: Book): void {
     renaming = b;
@@ -246,7 +241,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     $<HTMLDialogElement>('renameBook').showModal();
     $<HTMLInputElement>('renameInput').select();
   }
-  // 随输入换全角：输入法组字期间不动（组字结束时再换），换完把光标放回原处（liveFix 逐字符映射，新位置 = 光标前文字换后的长度）。
+  // 输入法组字期间跳过转换，待 compositionend 处理，并按映射后前缀长度恢复选区光标。
   const renameInput = $<HTMLInputElement>('renameInput');
   function widen(): void {
     const el = renameInput,

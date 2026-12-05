@@ -1,28 +1,16 @@
-// 分卷识别（纯函数，只看文件名，不打开文件）：从一批文件名里认出各个压缩包与它们的分卷组，按卷序排列，列出缺的卷。
-// - 单卷：X.zip / X.cbz；
-// - 按字节切的分卷：X.zip.001、X.zip.002…（7-Zip 等「分卷压缩」，拼接即原包）；
-// - ZIP 跨卷包：X.z01、X.z02…、X.zip（.zip 是最后一卷，带中央目录）。
-// 以后的 X.7z.001…、X.partN.rar 也在这里加。只能从已有卷号的间隙与跨卷包缺 .zip 推断缺卷；最后一卷之后还缺的看不出来，
-// 打开时由文件尾记录发现（ZIP 跨卷包的卷数在 .zip 里，spanMissing 按它列出缺的 .zNN；按字节切的缺尾卷则找不到文件尾记录，只能提示「可能缺卷或已损坏」）。
 export type VolumeKind = 'single' | 'split' | 'span';
 export interface PackVolumes {
-  /** 包的名称（包指纹与提示用）：单卷为文件名，按字节切的为去掉卷号的名字（X.zip），跨卷包为 .zip 那一卷的名字。 */
   name: string;
-  /** 书名：name 去掉 .zip / .cbz。 */
   title: string;
   kind: VolumeKind;
-  /** 现有的卷（原样的文件名），按卷序。 */
   parts: string[];
-  /** 缺的卷（按命名规则推出的文件名）。 */
   missing: string[];
 }
 
 const SINGLE = /^(.+)\.(zip|cbz)$/i;
 const SPLIT = /^(.+\.(?:zip|cbz))\.(\d{3,})$/i;
 const SPAN = /^(.+)\.z(\d{2,})$/i;
-/** 是不是压缩包（或它的一卷）：按扩展名。 */
 export const isPackName = (name: string): boolean => SINGLE.test(name) || SPLIT.test(name) || SPAN.test(name);
-/** 书名：去掉卷号与 .zip / .cbz。 */
 export const packTitle = (name: string): string => name.replace(/\.\d{3,}$/, '').replace(/\.(zip|cbz)$/i, '');
 
 interface Numbered {
@@ -40,7 +28,6 @@ const gaps = (g: Numbered, name: (n: number) => string): string[] => {
 const pad = (n: number, w: number): string => String(n).padStart(w, '0');
 const ordered = (g: Numbered): string[] => [...g.nums].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 
-/** ZIP 跨卷包：.zip（name）的文件尾记录说共有 count 卷时，present（现有的卷名）里缺的 .z01…（不分大小写）。 */
 export function spanMissing(name: string, present: readonly string[], count: number): string[] {
   const stem = name.replace(/\.(zip|cbz)$/i, ''),
     have = new Set(present.map((n) => n.toLowerCase())),

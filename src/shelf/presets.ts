@@ -1,7 +1,3 @@
-// 搜索预设（界面上叫「搜索预设」）：把当前搜索与筛选条件存为预设，点选应用并停留在该预设上，条件改动后标出「已修改」并可用当前条件更新，
-// 可命名、重命名、删除；「空白预设」清空搜索与全部筛选并脱离当前预设（S.clearFilters，不确认）；「退出预设」离开当前预设、不清空条件。
-// 别的窗口改了预设时重新读入。图标是「列表 + 放大镜」（list-search，按钮与菜单里未选中的行；五角星只表示评分）。
-// 菜单与按钮状态是与书架预设（shelfsets.ts）共用的 ui/presetmenu.ts。
 import type { Ctx } from '../types/ctx.ts';
 import type { SearchPreset } from '../types/model.ts';
 import type { ShelfState } from './state.ts';
@@ -85,10 +81,8 @@ export function install(ctx: Ctx, S: ShelfState): void {
       store.save((list) => list.splice(0, list.length, ...list.filter((x) => x.id !== p.id)));
       if (store.current() === p.id) store.setCurrent(null);
     },
-    // 退出预设：只离开当前预设，搜索与筛选条件不动。
     leave: () => store.setCurrent(null),
     leaveHint: 'presetLeaveHint',
-    // 空白预设：清空搜索与全部筛选并脱离当前预设；没有条件也没有当前预设时置灰。
     blank: () => S.clearFilters(),
     blankDisabled: () => !filtering() && !store.current(),
     blankHint: 'presetBlankHint',
@@ -99,7 +93,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     idle: 'presets',
     now: 'presetNow',
   });
-  // 别的窗口改了预设：重新读入，之后在本窗口保存时不会覆盖掉它们（正在命名时先不重画）。
+  // 跨窗口变更时同步，避免本窗口后续保存覆盖其他窗口改动（命名中不重画）。
   store.watch(() => (shelf.open ? drawFilterUI() : menu.sync()));
   S.syncPresets = menu.sync;
 }

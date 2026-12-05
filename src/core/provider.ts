@@ -1,6 +1,3 @@
-// 数据源与读取的装配：用一个 FsDriver 做成 SourceProvider（扫描、列目录、探测、读取），再由 ResourceResolver 统一入口分派。
-// 逻辑都在 scan / sources / sidecars / loose / handles 里，驱动（platform/web/fsaProvider.ts 的 FSA 句柄，或测试里的内存目录树）只负责底层读写；
-// 所以 core 的扫描与读取不依赖 File System Access。旧的模块级函数（scan、listDir、source …）保留，省略 io 时用 useFs 装配的当前驱动。
 import type { Book, Page, ProviderKind } from '../types/model.ts';
 import type {
   FileStat,
@@ -24,11 +21,10 @@ import { live } from './live.ts';
 import { origin } from './virtual.ts';
 import { headResource, imageResource, mediaResource, statOf, textResource } from './resource.ts';
 
-/** core 里造出的 provider：除了契约的 SourceProvider，还带着它的驱动（装配时 useFs 注入给省略 io 的模块级函数）。 */
 export interface CoreSourceProvider extends SourceProvider {
   readonly io: FsDriver;
 }
-/** fsa 必须是 core 造出的 provider（它的驱动供模块级函数使用）；其余（如 'pack'）只需满足契约。 */
+/** fsa 需附带底层驱动供模块级函数使用；其余 provider（如 'pack'）只需满足契约。 */
 export type CoreProviderRegistry = { fsa?: CoreSourceProvider } & Partial<Record<ProviderKind, SourceProvider>>;
 
 export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSourceProvider {
@@ -71,13 +67,10 @@ export function createSourceProvider(kind: ProviderKind, io: FsDriver): CoreSour
 }
 
 const notFound = (): DOMException => new DOMException('', 'NotFoundError');
-// 导出读原始字节（openRaw）：会话内的 File（core/live.ts）与文件夹源取到的磁盘支撑 File 都直接给它的流（每次 stream() 新开一条，不整读进内存），
-// 并给出 File 本身（blob：无损剪切按位置读）。
+// 每次 stream() 新开流，不整读进内存；blob 供无损剪切按位置读
 const rawOf = (f: File): RawResource => ({ name: f.name, size: f.size, stream: () => f.stream(), blob: f });
 
-// 上层唯一的读取入口：虚拟页转到原页；本次会话持有的 File 优先；其余按源的 locator.provider（缺省 'fsa'）交给对应 provider。
 export function createResolver(providers: CoreProviderRegistry): ResourceResolver {
-  // 页的原页（虚拟页转到原书的原页，引用失效时找不到）。
   const real = (book: Book, page: Page): { book: Book; page: Page } => {
     if (!page.ref) return { book, page };
     const o = origin(page);
@@ -124,7 +117,6 @@ export function createResolver(providers: CoreProviderRegistry): ResourceResolve
   };
 }
 
-// 装配：把 fsa provider 的驱动设为模块级函数省略 io 时用的当前驱动（useFs），返回上层用的 ResourceResolver。app.ts 在启动时调用一次。
 export function installSources(providers: CoreProviderRegistry): ResourceResolver {
   useFs(providers.fsa?.io ?? null);
   return createResolver(providers);

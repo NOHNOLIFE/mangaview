@@ -37,30 +37,13 @@ type MarkNode = HTMLElement & { _on?: boolean; _cur?: boolean };
 
 const hit = (target: EventTarget | null, sel: string): HTMLElement | null =>
   target instanceof Element ? target.closest<HTMLElement>(sel) : null;
-// 全屏书架书签：阅读列表里各书的书签按书分组显示（网格或瀑布流），搜索作品名、文件名、书签名称，点击跳转（数据来自 ctx.shelfmarks）。
-// 只为可见范围建分组与格子（ui/vgrid.ts）：排布、滚动定位、键盘导航都按排布数据（core/tilegrid.ts）计算，不对格子取矩形；
-// 书签再多，节点数、读缩略图、视频书签截帧也只与可见范围成正比。
-// 折叠（ctx.fold）生效时，所在页被折叠的书签不逐个显示：各书的书签（搜索、过滤之后）首尾相接，任何一段连续被折叠的合成一个折叠块
-// （list.ts 的 crossFolds、ctx.marks.foldItem，与普通书签一样占一格），随 'fold' 重排；选中它按 Enter / 点击跳到这一串的第一个书签，
-// 它没有铅笔按钮与文件详情框。一段只在一本书里的留在该书的分组里；跨了书的（含连续多本整本被折叠的书）独立成组、没有书名小标题，
-// 无论多少本只占一格，整本都在其中的书没有自己的分组。虚拟书的分组小标题里，书名前带它的标识（ui/virtmark.ts）。
-// 格子（图片化列表，规则见 {HiBako_H}/pwa/docs/guide/ui/tile-ui.md，full 轮廓）：根 .ov-item.ov-mark 同时是 .tile（格子内容见 marks/tile.ts 的 face）；选中项（鼠标悬停与键盘共用，.sel）= hot（白环，不缩放）；
-// 打开时的最近书签（ctx.shelfmarks.nearest，与书架书签栏的当前标记相同）= cur（强调色环）；BL 槽 = 书签所在页的页码（l 档、hot / cur 时出现）；TR 槽 = 改名按钮。
-// 档位由列表根（.ov-marks）的 data-tier 决定，每次排布后按格子宽度切一次。
+// 全屏书架书签总览：按书分组的虚拟网格/瀑布流，支持单书及跨书折叠块。
 const MIN = 150,
   GAP = 4,
-  SEC = 10, // 与 overview.css 一致：格子的最小宽度与间距；组头与格子之间、组的下边距
-  MARGIN = 12; // 键盘选中项滚入视窗时离边缘的距离（reveal）
+  SEC = 10,
+  MARGIN = 12;
 export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
   const { t, fmt, make } = ctx;
-  // ---- 全屏书架书签 ----
-  // 显示模式（偏好 ovMarksView）：全图显示 / 填充都是等大的格子（比例同书签列表），书签图完整显示或等比放大裁剪（overview.css）；
-  // 瀑布流：按缩略图自身比例在每组里逐列排布（还没读到比例的按默认比例，读到后重排，视窗里的内容不跳）；
-  // 音频书签按音频的图的比例（书的封面图，虚拟书的页是原书的封面；没有封面时占位图的正方形，media/art.ts artBook / artRatio）。
-  // 按书分组并显示书名，当前书高亮。上下按排布找最近的一格。
-  // all：打开时的全部书签 [{book, items}]（按书分组，items 为 list.ts 的 list 结果）；搜索只在其中过滤后重排，不重新读取书架。
-  // marks：当前结果里的项 [{book, x, n, key}]（n：位置文字里的序号；折叠块为 {book, fold: [项…], n, key}，跨书的折叠块的项各带 .book）；
-  // gl：当前结果的分组 [{book, n}]，跨书折叠块的一组是 {key, cross: true, books, n: 1}。
   let all: BookMarkGroup[] = [],
     marks: MarkEntry[] = [],
     gl: GroupEntry[] = [],
@@ -68,12 +51,12 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     msel = 0,
     mframe = 0,
     mfollow = false,
-    curK = -1, // 打开时的最近书签那一项的序号（折叠块里的最近书签算折叠块；没有为 -1）
+    curK = -1,
     headH = 0,
-    prefer: MarkRef | null = null; // prefer：重建时保留的选中项 {book, id}
-  const ratios = new Map<string, number>(), // 书签图的比例（高 / 宽，瀑布流用）：项的键 → 比例，图加载后记下
-    arts = new Map<BookId, number>(), // 书 id → 音频的图的比例
-    hays = new Map<MarkItem, string>(); // 书签（list.ts 的项）→ 搜索用的文字，本次打开期间有效
+    prefer: MarkRef | null = null;
+  const ratios = new Map<string, number>(),
+    arts = new Map<BookId, number>(),
+    hays = new Map<MarkItem, string>();
   const sm = () => ctx.shelfmarks,
     masonry = (): boolean => shelfSheet.mode() === 'masonry';
   const shelfSheet = sheet('shelfOverview', ['c', '['], 'ov-marks', {
@@ -101,7 +84,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
       mfollow = true;
       reveal(msel, 'center');
     },
-    // 搜索词变化：保留仍在结果里的选中项，否则选中第一个结果；清空后回到当前位置附近的书签。
     filter() {
       const whole = !shelfSheet.filtered();
       build(whole ? sm().start() : at(msel));
@@ -157,7 +139,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
   });
   const sc = shelfSheet.scroller,
     body = shelfSheet.body;
-  // 匹配作品名（含原文件夹名）、书签所在文件的文件名、书签名称；作品名命中即显示该作品的全部书签。
   function hayMark(book: Book, x: MarkItem): string {
     let h = hays.get(x);
     if (h != null) return h;
@@ -166,12 +147,9 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     hays.set(x, h);
     return h;
   }
-  // 第 k 项是哪一项：{book, id}，重建后据此找回选中项（折叠块是这一串第一个书签）。
   const first = (m: MarkEntry): FoldMarkItem => (m.fold ? m.fold[0] : m.x!),
     at = (k: number): MarkRef | null =>
       marks[k] ? { book: first(marks[k]).book ?? marks[k].book, id: first(marks[k]).bm.id } : null;
-  // 按当前搜索词重建结果（只是数据，排布与格子在 relayout / 重画时），start 为要选中的项 {book, id}（打开时为最近书签，见 dock.ts 的 start）。
-  // 位置文字按显示的书签数排序号。
   function build(start: MarkRef | null): void {
     const words = norm(shelfSheet.query()).split(' ').filter(Boolean),
       ks = shelfSheet.kinds(),
@@ -179,12 +157,11 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     marks = [];
     gl = [];
     count = 0;
-    // 类型按书签所在页的类型（媒体书签即所在的视频 / 音频）。
     const keep = (book: Book, x: MarkItem): boolean =>
       (!ks.size || ks.has(pageKind(book.pages[x.i] ?? { name: '' }))) &&
       (!words.length || ((h: string) => words.every((w) => h.includes(w)))(hayMark(book, x)));
     const parts: Array<{ book: Book; items: MarkItem[]; hid: boolean[] | null }> = [],
-      ord = new Map<string, number>(); // 各书签的序号：书 id + 书签 id
+      ord = new Map<string, number>();
     for (const { book, items } of all) {
       const pass = on ? items.filter((x) => keep(book, x)) : items;
       if (!pass.length) continue;
@@ -212,7 +189,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
             key: ikey(g.book, e) as string,
           });
     }
-    // 第一个包含书签 r（{book, id}）的项的序号（折叠块里的书签算折叠块），没有为 -1。
     const find = (r: MarkRef): number => {
       const is = (e: FoldMarkItem, book: Book): boolean => e.bm.id === r.id && (e.book ?? book) === r.book;
       return marks.findIndex((m) => (m.fold ? m.fold.some((e) => is(e, m.book)) : is(m.x!, m.book)));
@@ -222,7 +198,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     curK = near ? find(near) : -1;
     shelfSheet.none(!marks.length);
   }
-  // 组头的高度（字号决定，各组相同）：打开时量一次。
   function measure(): void {
     const probe = make('section', 'ov-sec'),
       head = make('div', 'ov-sec-head');
@@ -234,13 +209,11 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     probe.remove();
   }
   const isAudio = (m: MarkEntry): boolean => !!m.x && m.x.i >= 0 && pageKind(m.book.pages[m.x.i]) === 'audio';
-  // 音频书签的图取自哪本书（引用失效为 null）。
   const artFrom = (m: MarkEntry): Book | null => artBook(m.book, m.book.pages[m.x!.i]) as Book | null;
   const artRatioOf = (from: Book | null): number | undefined =>
     from ? (arts.get(from.id) ?? (knownRatio(from) as number | undefined)) : ART_RATIO;
   const ratioOf = (m: MarkEntry): number | undefined =>
     ratios.get(m.key) ?? (isAudio(m) ? artRatioOf(artFrom(m)) : undefined);
-  // 按当前宽度与显示模式排布（等大的格子或瀑布流），并补齐可见范围（paint 为 false 时由随后的滚动定位补齐）。
   function relayout(paint = true): void {
     const m = masonry(),
       def = 1 / Number(sm()?.ratio() || 0.75);
@@ -288,7 +261,7 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
         total = cross ? '' : String(n);
       sec.classList.toggle('current', !cross && entry.book === ctx.current);
       sec.classList.toggle('ov-folds', !!cross);
-      mark.hidden = !!cross || !ctx.virtual.is(entry.book); // 虚拟书的分组：书名前的标识（ui/virtmark.ts）
+      mark.hidden = !!cross || !ctx.virtual.is(entry.book);
       name.classList.toggle('virt-name', !mark.hidden);
       if (name.textContent !== text) name.textContent = text;
       if (num.textContent !== total) num.textContent = total;
@@ -301,7 +274,7 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
       if (node._on !== on) {
         node._on = on;
         node.classList.toggle('sel', on);
-        setHot(node, on); // 选中项就是 hot：鼠标悬停与键盘共用（tilekit 的 hot 通道）
+        setHot(node, on);
         node.setAttribute('aria-selected', String(on));
       }
       const cur = k === curK;
@@ -340,15 +313,12 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
       node.classList.add('ov-audio');
       artFit(artFrom(m));
     }
-    // 画面（视频为书签时间点的画面，懒生成；音频为音频的图）、类型胶囊、名称条（marks/tile.ts 的 face）。
     ctx.marks.face(node, img, book, x, 'full');
-    // BL：页码（l 档、hot / cur 时出现，bookmarks.css）。
     if (i >= 0) {
       const idx = chip(null, String(i + 1), { min: 'l' });
       idx.classList.add('t-idx');
       slot(node, 'bl').append(idx);
     }
-    // TR：改名按钮（就地重命名，与 F2 相同）。
     const ren = tileButton('pencil', t('bmRename'));
     ren.classList.add('bm-ren');
     ren.onclick = ctx.safe(() => rename(node));
@@ -361,7 +331,7 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
       ctx.title(book) + ' · ' + (ctx.marks.where(book, x) ?? fmt('bmPage', { n: x.i + 1 })),
     );
   }
-  // 重命名选中的书签（F2 或铅笔按钮），改完后更新名称；焦点回到列表。改名期间这一格不回收（ui/vgrid.ts）。
+  // 改名期间通过 keep/vgrid 避免回收当前格，结束后焦点回到列表。
   function rename(node: HTMLElement): void {
     const m = marks[+node.dataset.k!];
     if (!m || m.fold || !m.x || !ctx.marks) return;
@@ -397,7 +367,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     }
     if (s.live()) s.scroller.focus({ preventScroll: true });
   });
-  // 选中第 i 项（键盘、悬停共用）：选中样式与成对高亮在格子定位时按数据画上（之后才滚入可见范围的格子也带上）。
   function mark(i: number, paint = true): void {
     if (!marks.length) {
       shelfSheet.pos.textContent = '';
@@ -412,7 +381,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     shelfSheet.pos.title = where + ctx.title(m.book);
     shelfSheet.pos.replaceChildren(where, name);
   }
-  // 把第 k 项滚入视窗：center 居中；nearest 已完整可见（含边距）就不动，否则贴近最近的一边。
   function reveal(k: number, how: 'center' | 'nearest'): void {
     const L = vg.layout as TileLayout | null;
     if (L && marks[k]) {
@@ -425,7 +393,7 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     }
     vg.paint();
   }
-  // 重排时视窗里的内容不跳：以选中项（在视窗里时）或视窗里最上面的一项为锚，重排后保持它在视窗里的位置。
+  // 重排后以可见锚点稳住视窗滚动位置，避免列表跳动。
   function keepView(fn: () => void): void {
     const L = vg.layout as TileLayout | null;
     if (!L || !marks.length) return fn();
@@ -448,7 +416,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
       vg.paint();
     }
   }
-  // 音频书签的比例：先用已知的，取到后（或封面换了）不同就重排。
   function artFit(book: Book | null): void {
     if (!book) return;
     artRatio(ctx, book).then((r: number) => {
@@ -463,7 +430,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
       artFit(b);
     }
   });
-  // 缩略图加载出真实比例后重排；键盘选中的项保持可见（读者自己滚动、悬停后不再干预）。
   function markSchedule(): void {
     if (!mframe)
       mframe = requestAnimationFrame(() => {
@@ -481,13 +447,11 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
       },
       { passive: true },
     );
-  // 宽度变了（窗口缩放）：列数随之变化，保持视窗里的内容重排。
   new ResizeObserver(() => {
     if (!shelfSheet.dialog.open || !vg.layout) return;
     if (body.clientWidth !== vg.width) markSchedule();
     else vg.paint();
   }).observe(sc);
-  // 文件详情框：选中（悬停或键盘移动）的是视频、音频书签时弹出，其余收起；指针离开列表时收起。
   function card(k: number): void {
     const m = marks[k],
       x = m?.x,
@@ -498,7 +462,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     else ctx.fileCard.hide();
   }
   body.addEventListener('pointerleave', () => ctx.fileCard.hide());
-  // 折叠块跳到这一串的第一个书签（正文落在对应的折叠行上）。
   function pick(i: number): void {
     const m = marks[i],
       e = m && first(m);
@@ -506,7 +469,6 @@ export function install(ctx: Ctx, { sheet, sheets }: SheetKit): OverviewSheet {
     shelfSheet.close();
     sm().go(e.book ?? m.book, e);
   }
-  // 折叠规则变了：开着时按新的折叠结果重排，保留选中项（落进折叠块时选中折叠块）。
   ctx.on('fold', () => {
     if (!shelfSheet.live()) return;
     prefer = at(msel);

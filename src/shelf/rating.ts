@@ -1,12 +1,4 @@
-// 书的评分：卡片上的「评分」按钮（actions.ts 排进卡片的按钮行）与它弹出的一串 10 颗五角星（书架里共用一个弹出层 #ratePop，点击评分按钮弹出）。
-// 评分是书的字段 rating（1–10，步进 0.5；没有即未评分），经 ctx.persist 保存（多窗口按字段合并、随备份导出）；取值、显示、配色、星的填充见 criteria.ts。
-// - 每颗星左半 / 右半各 0.5 分（最低 1 分）：悬停预览、点击即保存并收起；键盘 ← → 每次 0.5（↑ ↓ 同），Home / End 到 1 / 10，回车确认，Esc 取消；
-//   「清除评分」删掉这个字段。弹出层里显示（预览中的）分数，星按分数配色（与封面上的评分角标同一个函数）。
-// - 保存后只更新这张卡片（S.cardChanged；设了筛选时整个重画，这本书随之进出列表）；收起后焦点回到评分按钮。
-// - 快捷键：主键盘（字母上方一排）的数字键 1–9、0 长按评 1–10 分（0 为 10 分）：按下 SHOW 后出现长按进度环（ui/dom.ts holdRing，
-//   与长按 F / Enter 添加书签同一套），满 HOLD 即保存，并在进度环处用亮色提示「评分 N」；提前松开取消，按键重复不响应。
-//   阅读时作用于当前书（经 ctx.keys 接入，输入框内、对话框打开时、带修饰键时由 reader/keys.ts 让路）；书架打开时作用于选中的卡片
-//   （S.activeId：键盘焦点或悬停），进度环这时搬进书架对话框（顶层）；输入框内、书架上另有对话框或弹出层时、带修饰键时不响应。
+// 书籍评分弹出层及阅读/书架长按数字键快捷评分。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { HoldRing } from '../ui/types.ts';
@@ -25,9 +17,9 @@ extend({
   rateSet: ['Rating {n}', '评分 {n}', '評価 {n}', '평점 {n}'],
 });
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
-const SHOW = 150, // 按下多久后出现进度环、满多久评分（与长按 F / Enter 添加书签相同；进度环的填充动画 0.4 秒）
+const SHOW = 150, // 与长按 F / Enter 书签时序一致（进度环填充动画 0.4s）
   HOLD = 550;
-// 数字键对应的分数：Digit1–Digit9 为 1–9，Digit0 为 10；不是主键盘的数字键为 null（按物理键位，与输入法、布局无关）。
+// 用 e.code 按物理键位取 1–10 分，避免受输入法或键盘布局影响（0 对应 10 分）。
 const digitRating = (code: string): number | null => (/^Digit\d$/.test(code) ? +code[5] || 10 : null);
 interface Press {
   code: string;
@@ -60,12 +52,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
   }
   pop.append(stars, num, clear);
   $('cardMenu').after(pop);
-  let forId: BookId | null = null, // 弹出层所属的书 id
-    btnOf: HTMLElement | null = null, // 打开它的评分按钮
-    picked: number | null = null; // 键盘调整中的分数（未调整时为 null，显示已保存的分数）
+  let forId: BookId | null = null,
+    btnOf: HTMLElement | null = null,
+    picked: number | null = null; // 键盘预览值（null 时显示已保存评分）
   const bookOf = () => (forId == null ? undefined : books.get(forId));
   const saved = (): number | null => ratingOf(bookOf());
-  // 按分数画星与数字（v 为 null 即未评分）。
   function paint(v: number | null): void {
     stars.style.setProperty('--rc', rateColor(v) || 'transparent');
     for (const s of stars.children as HTMLCollectionOf<HTMLElement>)
@@ -107,7 +98,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     S.cardChanged(b);
     ctx.emit('books');
   }
-  // 指针所在的半颗星对应的分数。
   function at(e: MouseEvent): number | null {
     const s = (e.target as Element).closest?.<HTMLElement>('.rp-star');
     if (!s) return null;
@@ -155,7 +145,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
   });
   $('books').addEventListener('scroll', () => close(false), { passive: true });
   shelf.addEventListener('close', () => close(false));
-  // 卡片上的评分按钮。弹出层开着时再点它：弹出层在按下时已自动收起，按“再点一次即关闭”处理，不重新打开。
+  // 弹出层在 pointerdown 时已因 popover=auto 自动收起，故记录 wasOpen 实现“再点即关闭”。
   S.rateButton = (b: Book) => {
     const btn = tileButton('star', t('rate'));
     btn.classList.add('rate');
@@ -177,15 +167,14 @@ export function install(ctx: Ctx, S: ShelfState): void {
     return btn;
   };
   S.closeRate = () => close(false);
-  // 评分弹层：开着时钉住这张卡片的悬停（layout.ts 的 pin），收起后放开（S.unpin）；窄卡片上评分收进「更多」菜单，那时以「更多」为锚点。
+  // 弹层关闭时释放卡片悬停锁定（S.unpin）。
   S.openRate = open;
   S.rating = () => (pop.matches(':popover-open') ? forId : null);
   pop.addEventListener('toggle', (e) => {
     if (e.newState === 'closed') S.unpin?.();
   });
 
-  // ---- 评分快捷键（见文件开头）。
-  // 进度环（ctx.ring，全应用一个）在书架里评分时搬进书架对话框，显示在它之上（对话框在顶层，挂在 body 上的会被盖住），阅读时放回 body。
+  // 书架 dialog 位于 top layer，挂在 body 上的进度环会被遮挡，在书架中评分时需临时移入 shelf。
   const ringEl = document.querySelector('.hold');
   const ringIn = (box: HTMLElement) => {
     if (ringEl && ringEl.parentNode !== box) box.append(ringEl);
@@ -198,7 +187,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (!press.done) press.ring.hide();
     press = null;
   }
-  // 写入评分：没变就不保存；书架开着时增量重画。
   async function setRating(b: Book, v: number): Promise<void> {
     if (!books.has(b.id) || ratingOf(b) === v) return;
     b.rating = v;
@@ -206,7 +194,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     S.cardChanged(b);
     ctx.emit('books');
   }
-  // 开始长按：book 为评分的对象，ring 为显示进度的长按进度环。
   function begin(e: KeyboardEvent, book: Book, inShelf: boolean): void {
     const v = digitRating(e.code) as number, // 调用方已用 plainKey 确认是数字键
       ring = ctx.ring;

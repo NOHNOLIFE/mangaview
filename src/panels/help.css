@@ -1,5 +1,4 @@
-/* 键鼠操作（help.mjs）：左手 / 右手两块键盘局部 + 鼠标示意 + 补充按键。键帽按 1/4 键宽的网格列排布，键名字号随区块宽度缩放；说明只在提示框里。
-   功能键按类别（[data-cat]，help.mjs CATS）着色：边框与底色取类别色，键名仍是正文色；类别色作文字时（图例、提示框）在深色底上对比度不低于 4.5:1。 */
+/* 键鼠操作弹窗（#help）：[data-cat] 类别色作文字时在深色底上对比度不低于 4.5:1。 */
 #help {
   --hk-hold: #ffc95a;
   --hk-shift: #8fb3ff;
@@ -179,7 +178,6 @@
   border-bottom-color: var(--c);
   background: color-mix(in srgb, var(--c) 17%, transparent);
 }
-/* 选中的键与另一只手上等价的键一起高亮 */
 .hk-key.on[data-cat]:hover,
 .hk-key.on[data-cat]:focus-visible,
 .hk-key.on[data-cat].twin {
@@ -234,7 +232,6 @@
   line-height: 1;
 }
 
-/* 鼠标 */
 .hk-mouse-body {
   display: flex;
   flex-wrap: wrap;
@@ -365,7 +362,6 @@
   word-break: keep-all;
 }
 
-/* 补充按键 */
 .hk-more {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));

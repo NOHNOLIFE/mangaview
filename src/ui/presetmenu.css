@@ -1,7 +1,3 @@
-/* 预设菜单（presetmenu.mjs）的内部样式：搜索预设、书架预设与播放器面板的收藏列表共用。
-   弹出层本身的盒子（位置、底色、边框）由宿主给：书架的 .menu-pop、播放器面板的 .deck-menu。 */
-/* 菜单头部一行：三个纯图标按钮（始终占位，不可用时置灰）——「保存为预设」（主要操作，占满剩余宽度、高 36px）、
-   「空白预设」「退出预设」（32px 方形）。与播放器面板的收藏列表菜单头部同一观感。 */
 .pp-top {
   display: flex;
   align-items: center;
@@ -37,7 +33,7 @@
   width: 17px;
   height: 17px;
 }
-/* 预设行里的主按钮：与书架 .menu-pop 里的菜单按钮同一外观（在播放器面板里没有 .menu-pop，这里自带）。 */
+/* 播放器面板无 .menu-pop，此处自带菜单按钮基础样式 */
 .pp-row .pp-apply {
   justify-content: flex-start;
   height: auto;

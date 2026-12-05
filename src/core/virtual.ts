@@ -1,12 +1,3 @@
-// 虚拟书的规则（纯逻辑，不碰界面；界面一侧的装配与 ctx.virtual 在 shelf/virtual.ts，tests/core/virtual.test.mjs 覆盖）。
-// 虚拟书：内容全部引用自其他书的书，记录 book.virtual = true、没有 sources、页表只有手动顺序（book.ordered = 'manual'）。
-// 它的页：{name, file, ref: {book, page}, a?, b?, …}：
-// - name 是生成的唯一 id，不随编辑、排序变化（书签、阅读位置、播放位置按它记）；同一原页可以被引用多次，各是不同的页。
-// - file（连同 path）是原页的文件名，页的类型、显示名照常由它得出；ref 是原书 id 与原页名。
-// - a / b 是媒体的时间范围（秒，毫秒精度），省略为文件开头 / 结尾；尺寸、时长等页记录在添加时从原页抄一份（COPY），之后各自更新。
-// 引用总是指向非虚拟的书：在虚拟书里取内容时沿用它的引用，不嵌套。取文件见 sources.ts 的 source（页带 ref 时转到原书的原页）。
-// 引用失效（原书不在或过期、原页所在的源暂时找不到、原页不在页表里）的页不显示、记录保留（book.parked），恢复后回到原来的位置：
-// 完整的页序记在 book.order（页名的数组），settleRefs 按它把页表分成可见的 pages 与失效的 parked；所有编辑都落在完整页序上。
 import type {
   Book,
   BookId,
@@ -51,14 +42,13 @@ export interface DropSlot {
 
 export const isVirtual = (book: Book | null | undefined): book is VirtualBook => !!book?.virtual;
 export const MANUAL = 'manual';
-// 添加时从原页抄到虚拟页上的页记录（尺寸、时长、文件大小与修改时间、播不了的记号）。
 export const COPY: readonly CopyPageKey[] = ['w', 'h', 'd', 'size', 'lastModified', 'bad', 'vfail', 'ac'];
-// 查书的函数（id → 书）：由装配时绑定（shelf/virtual.ts；core 不引用 books.ts），单测里绑一个 Map。
+// 由装配层注入，避免 core/virtual.ts 直接依赖 books.ts
 let lookup: (id: BookId) => Book | undefined = () => undefined;
 export function bind(get: (id: BookId) => Book | undefined): void {
   lookup = get;
 }
-// 原书的页表：页名 → 页（按页表数组缓存，数组换了或页数变了重取）。只看可见的页：暂时找不到的源的页在 parked 里，不算。
+// 按 pages 数组引用与长度缓存页表索引
 const named = new WeakMap<readonly Page[], { n: number; map: Map<PageName, Page> }>();
 function byName(book: Book): Map<PageName, Page> {
   const pages = book.pages;
@@ -68,8 +58,7 @@ function byName(book: Book): Map<PageName, Page> {
   }
   return c.map;
 }
-// 虚拟页的原页：{book, page}；不是引用、原书不在、原书是虚拟书或原页不在原书的页表里时为 null。
-// 取文件、缩略图键这类热路径用它：只看存在，不看原书是否过期（过期的原书的引用在 settleRefs 里已移出可见页）。
+// 热路径：仅校验原书与页表存在，原书过期由 settleRefs 统一移入 parked
 export function origin(page: Page | null | undefined): PageOrigin | null {
   const r = page?.ref;
   if (!r) return null;
@@ -78,11 +67,9 @@ export function origin(page: Page | null | undefined): PageOrigin | null {
   const orig = byName(book).get(r.page);
   return orig ? { book, page: orig } : null;
 }
-// 页的来源：虚拟书的页是它的原页，别的书的页就是它自己。引用失效为 null。
 export const originOf = (book: Book, page: Page): PageOrigin | null =>
   isVirtual(book) ? origin(page) : { book, page };
 
-// 完整的页序：可见的页与失效的页按 book.order 合在一起（没有记录的页保持原来的相对位置排在最后）。
 export function fullOf(book: VirtualBook): VirtualPage[] {
   const list = book.parked?.length ? book.pages.concat(book.parked) : book.pages;
   if (!Array.isArray(book.order) || list.length < 2) return list;
@@ -94,8 +81,6 @@ export function fullOf(book: VirtualBook): VirtualPage[] {
     .sort((x, y) => x[1] - y[1])
     .map((x) => x[0]);
 }
-// 把完整页序按引用是否有效分成 pages 与 parked，记下 book.order；ok(原书) 判断原书是否可用（没有过期），memo 缓存同一次判断。
-// 返回可见页有没有变化（页的集合或先后）。
 export function settleRefs(
   book: VirtualBook,
   ok: (orig: NonVirtualBook) => boolean = () => true,
@@ -120,9 +105,7 @@ export function settleRefs(
   book.order = full.map((p) => p.name);
   return changed;
 }
-// 失效的页数（只有虚拟书有）。
 export const lostCount = (book: Book | null | undefined): number => (isVirtual(book) ? (book.parked?.length ?? 0) : 0);
-// 全部页都失效的虚拟书算过期（没有内容的虚拟书不算）。
 export const virtualExpired = (book: Book | null | undefined): boolean =>
   isVirtual(book) && !book.pages.length && !!book.parked?.length;
 
@@ -134,8 +117,6 @@ const ms = (x: number): Seconds => Math.round(x * 1000) / 1000;
 function copyProp<K extends CopyPageKey>(dst: PageBase, src: PageBase, k: K): void {
   if (src[k] != null) dst[k] = src[k];
 }
-// 添加用的页记录。items：[{book, page, a?, b?}]（书与页的对象）；书是虚拟书时取它的原页，范围取在该页已有的范围之内。
-// 原页失效的不收。
 export function makePages(items: readonly MakePageInput[]): VirtualPage[] {
   const out: VirtualPage[] = [];
   for (const it of items) {
@@ -159,11 +140,8 @@ export function makePages(items: readonly MakePageInput[]): VirtualPage[] {
   }
   return out;
 }
-// 把新页放进完整页序：where 为 'start' 或 'end'。
 export const insertPages = <T>(full: readonly T[], add: readonly T[], where: InsertWhere = 'end'): T[] =>
   where === 'start' ? [...add, ...full] : [...full, ...add];
-// 移动：把 names 这些页（保持它们之间原来的先后）放到位置 at 之前。at 是可见页表里的序号（0 到页数，页数即末尾；在被移动的页上时取其后第一个没被移动的页），
-// 也可以是 'start' / 'end'。返回新的完整页序。
 export function reorder<T extends { name: PageName }>(
   full: readonly T[],
   visible: readonly T[],
@@ -184,7 +162,6 @@ export function reorder<T extends { name: PageName }>(
   }
   return [...rest.slice(0, to), ...moved, ...rest.slice(to)];
 }
-// 页表怎么落到书上：完整页序 → pages / parked / order（失效的仍在 parked）。
 export function lay(
   book: VirtualBook,
   full: VirtualPage[],
@@ -196,7 +173,6 @@ export function lay(
   delete book.parked;
   settleRefs(book, ok, memo);
 }
-// 移除页：连同它们的书签、播放位置与字幕选择。返回移除的页数。
 export function removePages(book: VirtualBook, names: Iterable<PageName>): number {
   const set = new Set(names),
     full = fullOf(book),
@@ -211,11 +187,7 @@ export function removePages(book: VirtualBook, names: Iterable<PageName>): numbe
   if (Array.isArray(book.subPick)) book.subPick = book.subPick.filter((x) => !set.has(x?.page));
   return n;
 }
-// 失效的页名（book.parked，移除不可用的页用）。
 export const lostNames = (book: Book): PageName[] => (book.parked ?? []).map((p) => p.name);
-// 拖动排序的落点：cells 是按显示顺序的格子 [{x, y, w, h, at, end}]（at、end 是它代表的第一页与最后一页的页序号，折叠块代表一段），
-// (x, y) 是指针在格子所在坐标系里的位置。取离指针最近的格子（在格子里即 0），落在它中线的左侧在它之前、右侧在它之后；
-// 返回 {cell（格子在 cells 里的序号）, after, at}：at 是可见页表里的插入位置（reorder 的 at）。没有格子时为 null。
 export function dropSlot(cells: readonly DropCell[], x: number, y: number): DropSlot | null {
   let best = -1,
     near = Infinity;
@@ -233,15 +205,12 @@ export function dropSlot(cells: readonly DropCell[], x: number, y: number): Drop
     after = x >= c.x + c.w / 2;
   return { cell: best, after, at: after ? c.end + 1 : c.at };
 }
-// 移动会不会改变完整页序（拖动落回原处、已经在开头 / 末尾时不必保存）。
 export const movesPages = <T extends { name: PageName }>(
   full: readonly T[],
   visible: readonly T[],
   names: Iterable<PageName>,
   at: ReorderAt,
 ): boolean => reorder(full, visible, names, at).some((p, i) => p !== full[i]);
-// 编辑页表（移动、移除、添加）后阅读位置留在原来的页上：oldNames、newNames 是编辑前后的可见页名，name 是阅读位置所在的页；
-// 页还在就是它，被移除了取原来排在它后面最近的还在的页，没有则取它前面最近的，都没有为 null。
 export function stayAt(oldNames: readonly PageName[], newNames: readonly PageName[], name: PageName): PageName | null {
   const keep = new Set(newNames),
     i = oldNames.indexOf(name);
@@ -251,10 +220,8 @@ export function stayAt(oldNames: readonly PageName[], newNames: readonly PageNam
   for (let j = i - 1; j >= 0; j--) if (keep.has(oldNames[j])) return oldNames[j];
   return null;
 }
-// 引用了原书 id 的虚拟书（要移除的、确认框里数的）。
 export const referring = (virtuals: readonly VirtualBook[], id: BookId): VirtualBook[] =>
   virtuals.filter((v) => fullOf(v).some((p) => p.ref?.book === id));
-// 原书被删除：引用它的页全部移除。返回改过的虚拟书。
 export function dropOrigin(virtuals: readonly VirtualBook[], id: BookId): VirtualBook[] {
   const out: VirtualBook[] = [];
   for (const v of referring(virtuals, id)) {

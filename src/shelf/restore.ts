@@ -1,5 +1,4 @@
-// 恢复：找不到文件夹的书和卷的恢复流程（全部恢复、单本恢复）。只接回已有记录，不新增书；配对规则见 pairing.ts，怎么恢复的决定见 restoreplan.ts，确认对话框见 restoredialog.ts。
-// 虚拟书没有文件夹可恢复（restoreOne 只说明原因）。压缩包源按包指纹在所选文件夹里找回（pairing.ts packsBack），批量与单本恢复都一并接回所有失效的压缩包源。
+// 失联书目与卷的恢复流程（仅接回已有记录，不新增书）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type { ShelfState } from './state.ts';
@@ -80,9 +79,6 @@ extend({
 export function install(ctx: Ctx, S: ShelfState): void {
   const draw = (reason?: string) => S.draw(reason);
   installSizes(ctx);
-  // ---- 恢复：以源（文件夹）为单位。待恢复的“槽”是过期书的每个源，以及其他书中暂时找不到的卷；
-  // 单文件夹书按整本书的名称和封面摘要匹配，合并作品按每一卷的名称和封面摘要匹配。用户选的文件夹作为源，可同时恢复所有引用它的书。
-  // 先按文件夹名找，再比对封面摘要；改过名的文件夹用“页数相近 + 封面文件大小相同”筛出后再算摘要。
   async function pickRoot(): Promise<DirRef | null> {
     if (!ctx.host.files.canPickHandles) {
       sayKey('needFsa');
@@ -90,7 +86,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     }
     const picked = await ctx.host.files.pickFolder({ id: 'mv-restore' });
     return picked && 'handles' in picked ? ((picked.handles[0] as DirRef | undefined) ?? null) : null;
-  } // id：选择框开在上次恢复时选的位置；取消为 null
+  } // id 记住上次恢复目录
   const brokenText = (broken: readonly string[]): string => {
     const uniq = [...new Set(broken)];
     if (!uniq.length) return '';
@@ -114,7 +110,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
     const dir = await pickRoot();
     if (!dir) return;
     const slots = allSlots(),
-      packs = lostPacks(), // 失效的压缩包源（按包指纹找回）：恢复后仍过期的一并计入「仍未找到」
+      packs = lostPacks(),
       broken: string[] = [];
     say(fmt('scanningN', { n: 0 }), 120000);
     const cands = await candidates(dir, (n) => {
@@ -141,7 +137,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     });
     summary(done, new Set(maybe.map((p) => p.book)).size, 0, broken);
   }
-  // 恢复只接回已有的记录，不新增书：所选文件夹里对不上任何记录的文件夹一律忽略。散图图集按相对目录 + 文件名逐页找回。
   async function looseBack(dir: DirRef): Promise<number> {
     const lb = [...books.values()].find(looseLost);
     return lb && (await relocate(lb, dir, true)) ? 1 : 0;
@@ -159,7 +154,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
       else sayKey('noMatch');
       return;
     }
-    // 压缩包源：按包指纹找回（连同其他书失效的压缩包源）；这本书因此不再缺源就不必再按文件夹匹配。
+    // 若压缩包源找回后已不缺源，则不再走文件夹匹配。
     const broken: string[] = [],
       packed = await packsBack(dir, broken);
     if (packed.has(b) && !b.sources.some((s: Source) => down(b, s))) {
@@ -174,7 +169,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (!mine.length) mine = slotsOf(b, null, true);
     const others = allSlots().filter((x) => x.book !== b),
       merged = !!mine[0]?.merged;
-    // 比较（读候选的封面摘要、媒体大小）只在有候选、有槽时做；怎么恢复由 planRestore 决定，这里只执行。
     let graded, matched;
     if (cands.length && mine.length) {
       if (merged) matched = assign(await pairs(mine, cands));
@@ -201,7 +195,7 @@ export function install(ctx: Ctx, S: ShelfState): void {
       if (bad) return say(bad, 8000);
       return sayKey(plan.note);
     }
-    // 同一个文件夹也可能是其他过期书或缺失的卷：完全匹配的一并接回。
+    // 顺带接回同一目录下其他书的完全匹配，避免重复挑选。
     const extra = async () => {
       await apply(assign(await pairs(others, cands)).filter((p) => p.level === 2));
       await looseBack(dir);
@@ -217,7 +211,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       return finish();
     }
     if (plan.kind === 'force')
-      // 没有完全匹配时都要确认：可能匹配的直接确认，都不匹配时强制恢复到所选文件夹本身（或唯一的子文件夹）。
       return openRestore(ctx, {
         title: t('restoreTitle'),
         hint: t('forceHint'),
@@ -228,8 +221,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
           await finish();
         },
       });
-    // 合并作品：逐卷匹配；完全匹配的直接接回，可能匹配的勾选确认。一卷都对不上时：整本过期才可以按所选文件夹重建（相对路径相同的卷保留书签和进度）；
-    // 只缺一卷时可以把所选文件夹强制接到这一卷，其他卷不动；缺多卷时不猜，提示没有匹配。
     if (plan.kind === 'forceMerged')
       return openRestore(ctx, {
         title: t('restoreTitle'),
@@ -269,7 +260,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       },
     });
   }
-  // 找不到文件夹的提示条上的两个按钮：重新授权（合并作品先向用户当初选的文件夹请求授权，一次即可覆盖其下各卷）与重新指定文件夹。
   ctx.actions.allow = async () => {
     if (staleCount()) return restoreBatch();
     const b = curBook();
@@ -283,12 +273,11 @@ export function install(ctx: Ctx, S: ShelfState): void {
       b.sources.find((s: Source) => s.file?.length)?.file?.[0] ||
       page?.handle;
     if (!h || isStuck(h)) return ctx.actions.locate();
-    let ok = false; // 卡住的句柄授权也没用，直接重新指定文件夹 // 合并作品没有任何句柄时按卷匹配，不默认绑到第一卷
+    let ok = false; // 卡住的句柄无法授权，直接改走重新定位；无句柄的合并作品不默认绑到第一卷
     for (const x of [...((b as { roots?: DirRef[] }).roots || []).filter((r: DirRef) => !isStuck(r)), h])
       if ((await requestAccess(x)) === 'granted') ok = true;
     if (ok && curBook() === b) reloadView();
   };
-  // 散图图集也选文件夹：按相对目录 + 文件名找回各页。
   ctx.actions.locate = () => {
     const cur = curBook();
     return cur && (ctx.host.files.canPickHandles ? restoreOne(cur) : pick('folder', cur));

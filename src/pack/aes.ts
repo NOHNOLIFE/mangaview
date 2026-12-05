@@ -1,6 +1,4 @@
-// AES 分组加密（只有加密方向）与 WinZip AES 的 CTR 密钥流。WinZip AES 的计数器是 128 位小端、从 1 起；WebCrypto 的 AES-CTR 按大端递增，
-// 对不上（也没有 ECB 可借用），所以分组加密在这里用查表法自己做。CTR 只用到加密方向，按块号可直接算出任意位置的密钥流，故仅存储的 AES 条目可随机读。
-// 纯计算，不碰 DOM 与平台；正确性由 tests/core/pack-zip.test.mjs 对照 Node 的 aes-*-ecb 校验。
+// WebCrypto 的 AES-CTR 按大端递增且无 ECB 可借用，而 WinZip AES 用 128 位小端计数器（从 1 起），故查表实现 AES 加密。
 
 const SBOX = new Uint8Array(256);
 const TE0 = new Uint32Array(256),
@@ -36,7 +34,6 @@ function mul(a: number, b: number): number {
   }
 })();
 
-/** 展开后的加密轮密钥（密钥 16 / 24 / 32 字节）。 */
 export interface AesKey {
   readonly rk: Uint32Array;
   readonly rounds: number;
@@ -61,7 +58,6 @@ export function aesKey(key: Uint8Array): AesKey {
   return { rk, rounds };
 }
 
-/** 加密一个分组：输入四个大端字，结果写进 out[o..o+16)。 */
 function encrypt(k: AesKey, a0: number, a1: number, a2: number, a3: number, out: Uint8Array, o: number): void {
   const rk = k.rk;
   let s0 = a0 ^ rk[0],
@@ -104,7 +100,6 @@ function put(out: Uint8Array, o: number, x: number): void {
   out[o + 3] = x & 255;
 }
 
-/** 加密单个 16 字节分组（测试与校验用）。 */
 export function encryptBlock(k: AesKey, block: Uint8Array): Uint8Array {
   const out = new Uint8Array(16),
     be = (i: number): number => ((block[i] << 24) | (block[i + 1] << 16) | (block[i + 2] << 8) | block[i + 3]) >>> 0;

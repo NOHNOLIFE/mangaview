@@ -1,26 +1,4 @@
-// 总控栏：底部的操作栏。鼠标贴近底缘稍作停留即弹出、移开后收起（设置里可关闭底缘弹出），按 T 与顶部工具栏一起显示 / 收起。
-// 与顶部工具栏同高、同宽、同样式（limits.ts 的 BAR_H，样式在 controlbar.css）：固定两行，每行 44px，任何宽度、任何文件类型下高度都不变，内容不换行。
-// 靠窗口边缘的一行是功能按钮，靠正文的一行是信息，所以这里上面是文件行、下面是控制行：
-// - 文件行：行容器 #filebar（始终占位，内容由文件栏模块放入：图片显示文件名与书签 / 封面按钮，视频、音频显示播放键 + 进度条 + 时间，filebar.ts），
-//   经 ctx.controlBar.fileRow 取得，与总控栏一起显示 / 收起，显示 / 收起时派发 'controlbar'（是否显示）。
-// - 控制行（按钮排布与收起顺序在 core/control.ts 的 ROW / COLLAPSE / rowPlan）：「自动滚动」圆形主按钮（.cb-round.run，= 空格；运行中显示暂停图标，再按停止；
-//   任何书里都可用）相对整个栏居中（两半边等宽的网格，不随两侧按钮的数量偏移），从左到右：
-//   [上一本、书首、书尾、下一本]（靠左）  [滚动速率、滚动模式]（紧贴主按钮）(自动滚动) [单文件模式、循环、自动播放]（紧贴主按钮）  [「⋯」、「固定」]（靠右）。
-//   「⋯」有按钮被收起时才出现；「固定」（`data-id="pin"`，按下 = 固定中）。区与区之间靠间距分开，不画分隔线；强调色只用于主按钮、开着的开关（单文件模式、自动播放、固定）
-//   与轮换按钮的当前状态，切书与书首 / 书尾用普通色。视频、音频的功能（上一个 / 下一个媒体、播放速率、音量、字幕等）在文件行的媒体功能面板里。
-//   滚动模式、循环是轮换按钮（ui/cycle.ts：图标为当前状态、始终强调色，点击轮换，悬停 / 聚焦弹出全部状态直接选，方向键左右逐个切换）。
-//   自动播放是开关按钮（按下 = 开）：就是偏好 'autoplay'（media/autoplay.ts 登记与使用，设置面板里没有这一项）；图片模式下 aria-disabled（不用原生 disabled），
-//   提示写原因（core/control.ts 的 autoplayOk），点击弹出同一句提示、不切换，偏好的值不变。
-// 速率按钮只显示一位小数的数字（不带「×」，与其他图标按钮同宽），提示与小面板里带「×」。
-// 二级按钮（速率、「⋯」）与轮换按钮的选项悬停或键盘聚焦即在按钮正上方弹出（「⋯」点击也弹出），移开收起（ui/hoverpop.ts）。
-// 窄窗口：不换行、高度不变，主按钮始终在正中。哪半边放不下，就按 core/control.ts 的 COLLAPSE 顺序（书首、书尾、单文件模式、循环、自动播放、滚动速率、滚动模式、上一本、下一本）
-// 依次把那半边里的按钮连同它的小面板收进「⋯」（同样悬停 / 聚焦即弹出，里面的速率按钮的小面板与它嵌套显示）；「自动滚动」与「固定」从不收起。任何宽度都不横向溢出。
-// 固定（布局类偏好 'cbPin'，控制行最右端的按钮）：总控栏停靠在阅读区底部常显（.docked，占满阅读区宽度，仍是两行），
-// 阅读区让出它的高度（根元素的 --cbpin = BAR_H，style.css；视窗中心的内容不动由正文的尺寸变化处理）；底缘呼出、移开收起、Esc 与 T 都不再收起它
-// （T 只开关顶部工具栏）。视频全屏时不停靠，照常由底缘弹出。
-// 书名与阅读进度在顶部工具栏的书名行（toolbar.ts）。
-// 上一本 / 下一本不设 title：悬停或键盘聚焦弹出书详情框（ctx.bookPeek）显示此刻会切到的那本，筛选生效时带说明 cbScoped（aria-label 保留）。
-// 状态在 ctx.transport（transport.ts）；禁用规则在 core/control.ts（变暗禁用，不隐藏、不移动）。位置稳定：速率的数字宽度固定（一位小数），按钮禁用只变暗。
+// 底部总控栏：底缘呼出/固定停靠、窄窗逐级折叠到「⋯」与按钮状态同步。
 import type { Ctx } from '../types/ctx.ts';
 import type { LoopMode, PlayMode } from '../types/prefs.ts';
 import type { ControlButtonId, RowPlan } from '../core/control.ts';
@@ -100,7 +78,6 @@ export function install(ctx: Ctx): void {
   const { main, t, fmt } = ctx;
   const T = () => ctx.transport;
 
-  // ---- DOM：#controlbar 是弹出层，内含文件行的容器（#filebar，始终占位）与控制行。
   const bar = make('div');
   bar.id = 'controlbar';
   bar.setAttribute('role', 'toolbar');
@@ -109,7 +86,6 @@ export function install(ctx: Ctx): void {
   fileRow.id = 'filebar';
   const row = make('div', 'cb-row');
   bar.append(fileRow, row);
-  // 图标按钮：文字只在 title 与 aria-label（label 为文案 key 或返回文字的函数）。
   const btns: Record<string, ControlButton> = {};
   function btn(
     id: string,
@@ -128,16 +104,13 @@ export function install(ctx: Ctx): void {
   }
   const labelOf = (b: ControlButton): string => (typeof b.label === 'function' ? b.label() : b.label ? t(b.label) : '');
   const pressed = (b: HTMLElement, on: boolean): void => b.setAttribute('aria-pressed', String(!!on));
-  // 「⋯」弹出层：窄窗口时收进来的次要按钮。悬停或键盘聚焦即在「⋯」正上方弹出，点了里面的按钮即收起
-  // （速率按钮除外：它的小面板在弹出层上方接着用，与「⋯」嵌套显示）。
   const dials: DialHandle[] = [];
   const moreB = btn('more', 'more', 'more', null, 'cb-more'),
     morePopEl = make('div', 'cb-pop cb-more-pop'),
     moreH = morePop(moreB, morePopEl);
   moreB.hidden = true;
-  let pinned = false; // 「固定」（下面的偏好登记后取值）
+  let pinned = false;
 
-  // 左半边靠左的一组：上一本、书首、书尾、下一本；紧贴主按钮的一组：滚动速率、滚动模式。
   const prevBook = btn('prevBook', 'book-prev', 'prev', null, 'cb-book'),
     toStart = btn('toStart', 'to-top', 'toTop', null),
     toEnd = btn('toEnd', 'to-end', 'toEnd', null),
@@ -167,7 +140,6 @@ export function install(ctx: Ctx): void {
   });
   btns.scrollRate = scrollDial.button;
 
-  // 滚动模式、循环是轮换按钮（ui/cycle.ts：一个按钮显示当前状态，点击轮换，悬停 / 聚焦弹出全部状态直接选，方向键左右逐个切换）。
   const cycles: CycleHandle[] = [];
   const modeCycle = cycle({
     id: 'mode',
@@ -191,10 +163,8 @@ export function install(ctx: Ctx): void {
   btns.mode = modeCycle.button;
   btns.loop = loopCycle.button;
   const loop = loopCycle.button;
-  // 自动滚动：控制行正中的圆形主按钮（强调色，运行中为暂停图标）。
   const play = btn('play', 'autoscroll', 'cbAutoScroll', () => T().toggle(), 'cb-round run'),
     single = btn('single', 'single-file', 'cbSingle', () => T().setSingle(!T().single), 'cb-toggle');
-  // 自动播放：开关按钮（偏好 'autoplay'，media/autoplay.ts 登记；按下 = 开）。图片模式下不可用：aria-disabled + 变暗，提示写原因，点击弹出同一句提示、不切换。
   const autoplayOn = () => ctx.get('autoplay') === true,
     autoplayTip = () => t(autoplayOk(T().mode) ? 'mvAutoplayTip' : 'mvAutoplayComic'),
     flipAutoplay = () => {
@@ -210,14 +180,11 @@ export function install(ctx: Ctx): void {
     setLabel(autoplay, autoplayTip());
   }
 
-  // 固定：停靠在阅读区底部常显（见下「固定」），按下 = 固定中。
   const pinB = btn('pin', 'pin-bar', 'cbPin', () => pin(!pinned), 'cb-pin');
   dials.push(scrollDial);
 
   document.body.append(bar);
 
-  // ---- 排布：按 core/control.ts 的 rowPlan 把按钮（连同它的小面板）、「⋯」放进控制行的四组与「⋯」弹出层。
-  // 控制行是三列的网格：左半边 | 主按钮 | 右半边（两半边等宽，主按钮因此在正中，样式见 controlbar.css）。
   const popOf: Partial<Record<ControlButtonId, HTMLElement>> = {
     scrollRate: scrollDial.pop,
     mode: modeCycle.pop,
@@ -229,10 +196,10 @@ export function install(ctx: Ctx): void {
   };
   const sideL = make('div', 'cb-side cb-side-l'),
     sideR = make('div', 'cb-side cb-side-r'),
-    gLeft = make('div', 'cb-tools cb-far'), // 上一本、书首、书尾、下一本（靠左）
-    gMidL = make('div', 'cb-tools cb-near'), // 滚动速率、滚动模式（紧贴主按钮）
-    gMidR = make('div', 'cb-tools cb-near'), // 单文件模式、循环、自动播放（紧贴主按钮）
-    gEdge = make('div', 'cb-tools cb-edge'); // 「⋯」、固定（靠右）
+    gLeft = make('div', 'cb-tools cb-far'),
+    gMidL = make('div', 'cb-tools cb-near'),
+    gMidR = make('div', 'cb-tools cb-near'),
+    gEdge = make('div', 'cb-tools cb-edge');
   sideL.append(gLeft, gMidL);
   sideR.append(gMidR, gEdge);
   row.append(sideL, play, sideR);
@@ -259,13 +226,12 @@ export function install(ctx: Ctx): void {
   }
   place(rowPlan(Infinity));
 
-  // ---- 状态显示
   const showing = () => ctx.showing(bar);
   const others = () => !!ctx.current && ctx.readingList().some((b) => b !== ctx.current);
   function texts() {
     bar.setAttribute('aria-label', t('controlBar'));
     for (const b of Object.values(btns)) if (b.label && !b.classList.contains('cb-book')) setLabel(b, labelOf(b));
-    for (const b of [prevBook, nextBook]) b.setAttribute('aria-label', labelOf(b)); // 上一本 / 下一本不设 title：悬停提示是书详情框（见下）
+    for (const b of [prevBook, nextBook]) b.setAttribute('aria-label', labelOf(b)); // 悬停由 bookPeek 负责，不设原生 title
   }
   function syncBooks() {
     const o = others(),
@@ -277,8 +243,7 @@ export function install(ctx: Ctx): void {
       b.setAttribute('aria-label', labelOf(b) + (scoped ? ' · ' + t('cbScoped') : ''));
     }
   }
-  // 上一本 / 下一本的悬停 / 键盘聚焦提示：书详情框（ctx.bookPeek，shelf/bookpeek.ts；reader/ 不引用 shelf/，经 ctx，第一次需要时才接上）。
-  // 书是此刻点它会切到的那本（session.ts 的 neighbor，没有可切的书时不弹）；书架筛选生效时框里写「仅在书架筛选结果内切换」；框排在整块总控栏的上方（over），不盖住文件行。
+  // reader/ 不直接引用 shelf/，通过 ctx.bookPeek 懒挂书详情框。
   let peeking = false;
   function wirePeek() {
     if (peeking || !ctx.bookPeek) return;
@@ -299,13 +264,11 @@ export function install(ctx: Ctx): void {
       off = disabledControls({ mode: tr.mode });
     syncAutoplay();
     pressed(single, tr.single);
-    // 自动滚动：运行中是暂停图标（再按停止）。
     setIcon(play, tr.running ? 'pause' : 'autoscroll');
     play.label = tr.running ? 'cbAutoScrollStop' : 'cbAutoScroll';
     setLabel(play, t(play.label));
     pressed(play, tr.running);
     scrollDial.button.disabled = off.has('scrollRate');
-    // 滚动模式、循环：图标与提示随当前状态（轮换按钮自己重画）。
     for (const x of cycles) x.sync();
     loop.dataset.loop = tr.loop;
     for (const d of dials) d.sync();
@@ -319,28 +282,26 @@ export function install(ctx: Ctx): void {
     syncScroll();
   }
 
-  // ---- 窄窗口：不换行、高度不变，一行放不下时按 core/control.ts 的规则把次要按钮收进「⋯」。
   const fit = () => !bar.hidden && place(rowPlan(row.clientWidth));
 
-  // ---- 弹出与收起（底缘停留弹出，离开收起；T 与工具栏一起开关；Esc 收起）
   let open = false,
-    auto = false; // 由底缘弹出（或指针进过栏）：指针离开后自动收起；按 T 打开的不随指针移动收起
+    auto = false; // auto 区分底缘/指针唤出（移开自动收起）与按 T 显式打开
   const leaving = leaveWatch({
     leave: LEAVE,
     inside: (e) =>
       (e.target instanceof Node && bar.contains(e.target)) ||
       nearBottom(e) ||
-      (e.target instanceof Element && !!e.target.closest('.mv-subs-pop')), // 字幕菜单（媒体面板里点开的，在 body 上）算在栏里
+      (e.target instanceof Element && !!e.target.closest('.mv-subs-pop')), // 字幕菜单挂在 body 上，操作它时保持栏开启
     idle: () => !bar.matches(':hover') && !bar.querySelector(':focus-visible'),
     close: () => show(false),
   });
   const { stay } = leaving;
   function show(on: boolean, edge = false) {
     stay();
-    if (!on && docked()) return; // 固定时常显
+    if (!on && docked()) return;
     if (on) auto = edge && !docked();
     ctx.fade(bar, on);
-    document.body.classList.toggle('controlbar-open', on && !docked()); // 固定时页码提示让到总控栏上方，不隐藏（style.css）
+    document.body.classList.toggle('controlbar-open', on && !docked()); // 固定时页码浮标让到上方，不隐藏
     if (on) {
       wirePeek();
       syncAll();
@@ -351,7 +312,7 @@ export function install(ctx: Ctx): void {
       ctx.emit('controlbar', on);
     }
   }
-  // 指针在浮出的侧栏（缩略图栏、书架书签栏）上时不算：否则总控栏盖住侧栏底部的格子（同工具栏的 overSide）。
+  // 指针在浮出的侧栏上时不触发底缘呼出，避免总控栏盖住侧栏底部格子。
   const nearBottom = (e: PointerEvent): boolean => {
     if (!atEdge('bottom', e)) return false;
     const r = main.getBoundingClientRect();
@@ -362,8 +323,8 @@ export function install(ctx: Ctx): void {
     );
   };
   ctx.view.onScroll(() => showing() && syncScroll());
-  new ResizeObserver(() => showing() && fit()).observe(row); // 窗口缩放、侧栏停靠时阅读区宽度变化
-  // 按钮不留焦点，F / Enter / 空格继续作用于正文；速率小面板里的滑杆、键盘操作的小面板除外。
+  new ResizeObserver(() => showing() && fit()).observe(row);
+  // 点击按钮后焦点归还正文使 F / Enter / 空格生效，dial 滑杆与键盘打开的小面板除外。
   bar.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('.dial-pop') || (e.detail === 0 && target?.closest('.hover-pop'))) return;
@@ -376,9 +337,8 @@ export function install(ctx: Ctx): void {
   });
   ctx.on('books', () => showing() && syncBooks());
   ctx.on('synced', (book) => book === ctx.current && syncTransport());
-  // 开关与模式的状态随时更新（不显示时也保持最新，开销很小）。
   ctx.on('transport', syncTransport);
-  ctx.on('media', (key) => key === 'full' && dock()); // 视频全屏时不停靠
+  ctx.on('media', (key) => key === 'full' && dock()); // 视频全屏时取消底部停靠
   ctx.on('lang', () => showing() && (syncAll(), fit()));
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && showing() && !docked()) show(false);
@@ -395,7 +355,6 @@ export function install(ctx: Ctx): void {
     if (e.target instanceof Node && bar.contains(e.target)) auto = true;
     if (auto) leaving.watch(e);
   });
-  // ---- 固定：停靠在阅读区底部常显（仍是两行），阅读区让出它的高度（--cbpin = BAR_H）。
   const PIN = 'cbPin';
   ctx.prefs.add(PIN, false);
   pinned = ctx.get(PIN) === true;
@@ -408,7 +367,7 @@ export function install(ctx: Ctx): void {
     bar.classList.toggle('docked', want);
     if (want) {
       show(true);
-      document.documentElement.style.setProperty('--cbpin', BAR_H + 'px'); // 总控栏固定两行、高度恒为 BAR_H
+      document.documentElement.style.setProperty('--cbpin', BAR_H + 'px');
     } else {
       document.documentElement.style.removeProperty('--cbpin');
       show(false);
@@ -423,7 +382,7 @@ export function install(ctx: Ctx): void {
     ctx.emit('controlbar', showing(), 'pin');
     dock();
   }
-  // 书首 / 书尾只滚动（已在首尾时变灰），切书交给两端的上一本 / 下一本；Home / End 在首尾再按一次切书的键盘行为不变（keys.ts）。
+  // 书首 / 书尾按钮仅滚动不切书，键盘 Home / End 在首尾再按仍切书。
   ctx.actions.toStart = () => {
     if (!atStart()) goStart();
   };
@@ -432,7 +391,5 @@ export function install(ctx: Ctx): void {
   };
   texts();
   toggle(ctx, { id: 'edgeBottom', group: 'edge', label: 'tbEdgeBottom' });
-  // show(是否显示)：按 T 时与工具栏一起开关（keys.ts；固定时不收起）；fileRow：文件行的容器（#filebar，始终占位）；showing()：总控栏是否显示；
-  // pinned()：是否开着「固定」；pin(开关)：固定 / 取消（派发 'controlbar'（是否显示, 'pin')）。
   ctx.controlBar = { show: (on) => show(!!on), fileRow, showing, pinned: () => pinned, pin };
 }

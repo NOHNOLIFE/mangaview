@@ -1,7 +1,3 @@
-// PlatformHost 的 Web 实现：文件选择、窗口与跨窗口通道 / 锁、系统能力（含当前系统 platform()）、版本更新。接口见 types/platform.ts。
-// 导出书籍的写出：pickWriteFolder（读写权限的文件夹选择框）与 WriteFolder / WriteSink 的 FSA 实现（writeFolderOf，可写流 createWritable）。
-// 随书存档：writeAccess（已保存的目录句柄的读写权限：查询 / 申请）与 writeFolderAt（句柄 → WriteFolder）。
-// 把原来散在各目录的浏览器 API 调用原样收口；行为与旧调用点一致（选择器参数、取消的处理、下载回退、窗口副本的 window.open 参数等）。
 import type { DirRef, FileRef } from '../../types/model.ts';
 import type { RefPermission } from '../../types/provider.ts';
 import type {
@@ -27,8 +23,7 @@ import { maximized, screenArea } from '../../core/deck.ts';
 import { createDataDir } from './datadir.ts';
 import type { MetaStore } from './idbStore.ts';
 
-// ---- 文件选择 ------------------------------------------------------------------------------------------
-// File System Access 的入口不在 TypeScript 自带的 DOM 类型里：在这里声明一次。
+// lib.dom 缺 File System Access 选择器与权限方法声明
 interface FsaPickerOptions {
   mode?: 'read' | 'readwrite';
   id?: string;
@@ -44,14 +39,12 @@ interface FsaWindow {
 interface DroppedItem extends DataTransferItem {
   getAsFileSystemHandle?(): Promise<(FileSystemHandle & (DirRef | FileRef)) | null>;
 }
-// 目录句柄的读写权限（lib.dom 里没有 queryPermission / requestPermission）。
 interface WritePermission {
   queryPermission?(desc: { mode: 'readwrite' }): Promise<RefPermission>;
   requestPermission?(desc: { mode: 'readwrite' }): Promise<RefPermission>;
 }
-const fsa = () => window as unknown as FsaWindow; // lib.dom 里没有 File System Access 的 show*Picker，FsaWindow 只声明用到的那几个
+const fsa = () => window as unknown as FsaWindow; // lib.dom 缺 show*Picker 声明
 const aborted = (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError';
-// 用户取消选择器：旧调用点的 try / catch 都按 AbortError 判断。
 async function cancellable<T>(run: () => Promise<T>): Promise<T | null> {
   try {
     return await run();
@@ -60,10 +53,8 @@ async function cancellable<T>(run: () => Promise<T>): Promise<T | null> {
     throw e;
   }
 }
-// 选择器的 accept（MIME → 扩展名）转成 <input accept>：扩展名在前，MIME 在后（'.json,application/json'）。
 const acceptOf = (types?: FileTypeFilter[]) =>
   (types ?? []).flatMap((x) => [...Object.values(x.accept).flat(), ...Object.keys(x.accept)]).join(',');
-// 回退的 <input type=file>：取消（cancel 事件）为 null。
 function inputFiles(opts: { directory?: boolean; multiple?: boolean; accept?: string }): Promise<File[] | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -76,7 +67,6 @@ function inputFiles(opts: { directory?: boolean; multiple?: boolean; accept?: st
     input.click();
   });
 }
-// 没有 showSaveFilePicker 时：下载（旧 panels/backup.ts exportData）。
 function download(blob: Blob, name: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -113,7 +103,7 @@ function createFileHost(): FileHost {
       const files = await inputFiles({ multiple: opts.multiple, accept: acceptOf(opts.types) });
       return files && { files };
     },
-    // 句柄要在 drop 事件的同步阶段取出（之后 dataTransfer 就不可用了）；没有 getAsFileSystemHandle 时退回 File。
+    // 须在 drop 事件同步阶段取出，异步后 dataTransfer 失效
     entriesOf(data) {
       const entries = [...data.items].filter((x) => x.kind === 'file') as DroppedItem[];
       if (entries.length && entries[0].getAsFileSystemHandle)
@@ -149,7 +139,6 @@ function createFileHost(): FileHost {
       }
       return (await inputFiles({ accept: acceptOf(types) }))?.[0] ?? null;
     },
-    // 导出书籍的目标文件夹：申请读写权限的选择框（要在用户手势里调用）；取消为 null；没有 showDirectoryPicker 抛 NotSupportedError。
     async pickWriteFolder(opts?: { id?: string }): Promise<WriteFolder | null> {
       const pick = fsa().showDirectoryPicker;
       if (!pick) throw new DOMException('pickWriteFolder', 'NotSupportedError');
@@ -157,14 +146,14 @@ function createFileHost(): FileHost {
       return dir && writeFolderOf(dir);
     },
     async writeAccess(dir, ask) {
-      const h = dir as unknown as WritePermission; // DirRef 在 Web 实现里就是目录句柄
+      const h = dir as unknown as WritePermission; // DirRef 在 Web 实现里即目录句柄
       if (!h.queryPermission) return 'granted';
       const now = await h.queryPermission({ mode: 'readwrite' });
       if (now === 'granted' || !ask || !h.requestPermission) return now;
       try {
         return await h.requestPermission({ mode: 'readwrite' });
       } catch {
-        return 'prompt'; // 没有用户手势（SecurityError）等：这次申请不了
+        return 'prompt'; // 无用户手势时 SecurityError，暂无法弹窗申请
       }
     },
     writeFolderAt: (dir) => writeFolderOf(dir as unknown as FileSystemDirectoryHandle),
@@ -172,12 +161,9 @@ function createFileHost(): FileHost {
   return host;
 }
 
-// ---- 导出书籍的写出 --------------------------------------------------------------------------------------
-// FSA 的写入句柄方法（getFileHandle / getDirectoryHandle 的 create、createWritable、removeEntry）只在这里调用。
 const errName = (e: unknown): string | undefined => (e as { name?: string } | null)?.name;
 const gone = (e: unknown): boolean => errName(e) === 'NotFoundError';
-// 可写文件流：写、回填（writeAt：按位置写后 seek 回末尾）、提交、放弃依次进行（可写流在写入期间是锁住的，abort 要等进行中的写结束）；提交或放弃之后再调用都无效。
-// 放弃时可写流的临时文件随之丢弃；目标文件是这次新建的（之前没有）就一并删掉，原有的文件保持原样。
+// 可写流写入期间处于锁状态，须串行队列化操作；abort 丢弃临时文件，仅本次新建的空目标才删目录项
 function writeSink(
   dir: FileSystemDirectoryHandle,
   name: string,
@@ -186,8 +172,8 @@ function writeSink(
 ): WriteSink {
   let chain: Promise<unknown> = Promise.resolve(),
     ended = false,
-    end = 0, // 已顺序写到的位置：writeAt 之后 seek 回这里
-    queued = 0; // 连同排队中的写入算到的末尾：writeAt 的范围按它查
+    end = 0,
+    queued = 0;
   const queue = <T>(run: () => Promise<T>): Promise<T> => {
     const p = chain.then(run);
     chain = p.catch(() => {});
@@ -196,7 +182,7 @@ function writeSink(
   return {
     write(chunk) {
       if (ended) return Promise.reject(new DOMException('write after close', 'InvalidStateError'));
-      // lib.dom 的写入只收 ArrayBuffer 支撑的视图（BufferSource）；导出的块都来自文件流与 zipWriter，不会是 SharedArrayBuffer
+      // lib.dom 只收非 SharedArrayBuffer 的 BufferSource，此处均来自文件流或 zipWriter
       queued += chunk.length;
       return queue(async () => {
         await w.write(chunk as Uint8Array<ArrayBuffer>);
@@ -227,7 +213,6 @@ function writeSink(
     },
   };
 }
-/** 句柄 → WriteFolder（pickWriteFolder 与子文件夹；测试用 OPFS 的目录句柄直接调用）。名字不合法或被系统拒绝时原样抛出（多为 TypeError / NotAllowedError）。 */
 export function writeFolderOf(dir: FileSystemDirectoryHandle): WriteFolder {
   return {
     name: dir.name,
@@ -274,8 +259,7 @@ export function writeFolderOf(dir: FileSystemDirectoryHandle): WriteFolder {
   };
 }
 
-// ---- 窗口 ----------------------------------------------------------------------------------------------
-// 一个 Web Locks 的授予：callback 返回的 Promise 在释放函数被调用时才结束，所以锁一直持有到那时（或页面关闭）。
+// Web Locks 回调返回的 Promise 在 release() 调用后才结束，借此手动控制持锁时长
 function hold(resolve: (release: () => void) => void): Promise<void> {
   return new Promise<void>((release) => resolve(() => release()));
 }
@@ -348,7 +332,6 @@ function createWindowHost(): WindowHost {
     get isAppWindow() {
       return isApp();
     },
-    // 真正动窗口的几行（旧 media/deck.ts realFrame）：应用窗口里 resizeTo / moveTo 不需要用户手势；浏览器标签页里无效，can() 为假。
     frame: {
       can: () => isApp() && !document.fullscreenElement && !maximized(frameRect(), screenArea(globalThis.screen)),
       rect: frameRect,
@@ -357,12 +340,11 @@ function createWindowHost(): WindowHost {
           window.resizeTo(r.width, r.height);
           window.moveTo(r.x, r.y);
         } catch {
-          // 窗口不允许改（标签页）：保持原样
+          // 标签页下浏览器禁止调整外框，忽略
         }
       },
       resizeBy: (dw, dh) => window.resizeBy(dw, dh),
     },
-    // 窗口副本（旧 reader/toolbar.ts cloneWindow）：应用窗口里为 popup，宽高与当前窗口相同、位置向右下偏移；浏览器标签页里开新标签页；都带 noopener。
     openCopy(opts) {
       const offset = opts?.offset ?? COPY_OFFSET;
       window.open(
@@ -382,12 +364,10 @@ function createWindowHost(): WindowHost {
   };
 }
 
-// ---- 系统 ----------------------------------------------------------------------------------------------
-// navigator.userAgentData（User-Agent Client Hints）不在 lib.dom 里，只声明用到的 platform。
+// lib.dom 未声明 navigator.userAgentData
 interface UaNavigator {
   userAgentData?: { platform?: string };
 }
-// userAgentData.platform → HostPlatform（Chromium 的取值：Windows、macOS、Linux、Chrome OS、Android 等）；取不到或认不出为 'unknown'，不从 userAgent 猜。
 const PLATFORMS: Record<string, HostPlatform> = {
   windows: 'windows',
   macos: 'mac',
@@ -407,7 +387,6 @@ function createSystemHost(): SystemHost {
       const { usage, quota } = await navigator.storage.estimate();
       return { usage, quota };
     },
-    // 申请持久存储，避免磁盘紧张时浏览器自动清除书目（不弹窗，由浏览器自行决定；旧 shelf/shelf.ts）。
     async persistStorage() {
       const s = navigator.storage;
       if (!s?.persisted) return false;
@@ -415,14 +394,13 @@ function createSystemHost(): SystemHost {
       return s.persist().catch(() => false);
     },
     languages: () => navigator.languages || [navigator.language],
-    // 句柄失效是哪次浏览器更新之后的事（旧 reader/shell.ts browserVer）。
     browserVersion: () => /(?:Chrome|Firefox|Version)\/(\d+)/.exec(navigator.userAgent)?.[1] || null,
+    // 不从 userAgent 猜平台
     platform: () => platformOf((navigator as Navigator & UaNavigator).userAgentData?.platform),
   };
 }
 
-// ---- 更新（Service Worker，旧 reader/update.ts）---------------------------------------------------------------
-// 第一次有人订阅或检查时才注册 sw.js；开发服务器下不注册（vite.config.ts 的插件还会注销旧的注册）。
+// 首次订阅或检查时才注册 sw.js；开发服不注册（vite.config.ts 会注销旧注册）
 function createUpdateHost(): UpdateHost {
   const sw = navigator.serviceWorker as ServiceWorkerContainer | undefined;
   const readyFns = new Set<(apply: () => void) => void>(),
@@ -435,16 +413,15 @@ function createUpdateHost(): UpdateHost {
   const reload = () => {
     if (reloading) return;
     reloading = true;
-    location.reload(); // 阅读位置在 pagehide 里保存（reader/session.ts）
+    location.reload();
   };
-  // 让等待中的新版本接管（它接管时每个窗口都经 controllerchange 重新载入）；等待中的版本已经接管（其他窗口都关了）：直接重新载入。
   const apply = () => {
     const w = reg?.waiting;
     if (w) w.postMessage('skipWaiting');
     else reload();
   };
   const show = () => {
-    if (!sw?.controller) return; // 首次安装（页面还没有被接管）不提示
+    if (!sw?.controller) return; // 首次安装尚未被接管时不提示更新
     ready = true;
     for (const fn of [...readyFns]) fn(apply);
   };
@@ -458,7 +435,7 @@ function createUpdateHost(): UpdateHost {
   function start() {
     if (started || !sw || import.meta.env.DEV) return;
     started = true;
-    controlled = !!sw.controller; // 载入时已被旧版本接管：之后换了接管者就是换了版本
+    controlled = !!sw.controller; // 仅原本已被接管的页面才在 controllerchange 时重载
     sw.addEventListener('controllerchange', () => {
       if (controlled) reload();
     });
@@ -494,7 +471,6 @@ function createUpdateHost(): UpdateHost {
   };
 }
 
-// meta：数据文件夹句柄所在的 IndexedDB 库（createWebPlatform 传入同一个连接的）；不给时数据文件夹第一次用到才自己打开一个连接。
 export function createWebHost(meta?: MetaStore): PlatformHost {
   return {
     kind: 'web',

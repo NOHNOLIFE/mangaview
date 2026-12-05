@@ -1,6 +1,3 @@
-// 应用数据导入 / 导出的界面（「存储与备份」面板的「导入与导出」组与存储占用、清除全部数据，导入时的合并 / 替换对话框）；数据逻辑在 core/backup.ts。
-// 导入（合并或替换）之前经 ctx.autoBackup.snapshot('restore') 另存一份自动备份；从自动备份恢复（panels/autobackup.ts）也走 importBackup。
-// 导入的文件里按摘要引用的记忆图（自动备份的格式）从存储位置的 backups/images/ 读回（imageReader，限时；读不到的跳过）。
 import { extend } from '../core/lang.ts';
 import { storage } from '../core/store.ts';
 import { build, parse, merge, replace, BackupError } from '../core/backup.ts';
@@ -154,7 +151,6 @@ const size = (n: number | undefined): string =>
         : n < 1073741824
           ? (n / 1048576).toFixed(1) + ' MB'
           : (n / 1073741824).toFixed(2) + ' GB';
-// 数据逻辑在 core/backup.ts，会话相关的依赖在这里接上。
 export const env = (ctx: Ctx): BackupEnv => ({
   flush: ctx.flush,
   books: ctx.books,
@@ -173,7 +169,6 @@ async function exportData(ctx: Ctx): Promise<void> {
   say(ctx.fmt('bakExported', { books: out.books, thumbs: out.thumbs }));
 }
 
-// 小对话框：第一步选合并 / 替换，选替换时再确认一次。返回 'merge' | 'replace' | null。
 type ImportMode = 'merge' | 'replace';
 function ask(ctx: Ctx, data: BackupData): Promise<ImportMode | null> {
   const { make, t } = ctx,
@@ -242,7 +237,6 @@ function ask(ctx: Ctx, data: BackupData): Promise<ImportMode | null> {
     d.showModal();
   });
 }
-// 按摘要读存储位置 backups/images/ 里的图（自动备份引用的记忆图）：位置不可用、没有或读不出（限时）都为 null。
 const READ = 5000;
 export function imageReader(ctx: Ctx): ImageReader {
   let dir: ReturnType<Ctx['host']['data']['images']> | null = null;
@@ -251,7 +245,6 @@ export function imageReader(ctx: Ctx): ImageReader {
     return imgs ? withTimeout(imgs.read(name), READ).catch(() => null) : null;
   };
 }
-// 读备份文件：格式不对时提示并返回 null（未改动任何数据）。image：读回按摘要引用的图。
 export async function readBackup(file: File, image?: ImageReader): Promise<BackupData | null> {
   try {
     return await parse(file, image);
@@ -268,7 +261,6 @@ async function importData(ctx: Ctx): Promise<void> {
   const data = file && (await readBackup(file, imageReader(ctx)));
   if (data) await importBackup(ctx, data);
 }
-/** 问合并 / 替换，先另存一份自动备份，再导入并重新载入。 */
 export async function importBackup(ctx: Ctx, data: BackupData): Promise<void> {
   const mode = await ask(ctx, data);
   if (!mode) return;
@@ -361,7 +353,7 @@ export function install(ctx: Ctx): void {
       type: 'custom',
       render() {
         const p = ctx.make('p', 'bak-note');
-        p.append(ctx.icon('lock'), ctx.make('span', '', ctx.t('bakPackPass'))); // 记住的压缩包密码是明文（source.pass，@sync）
+        p.append(ctx.icon('lock'), ctx.make('span', '', ctx.t('bakPackPass')));
         return p;
       },
     },

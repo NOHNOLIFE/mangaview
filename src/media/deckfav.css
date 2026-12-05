@@ -1,6 +1,3 @@
-/* 播放器面板的收藏列表菜单（deckfav.mjs）：popover，贴着按钮行最右的「收藏列表」按钮；限高时在菜单里滚动。
-   菜单里面的样式是书架预设共用的 ui/presetmenu.css（.pp-*），这里只有按钮的状态与弹出层的盒子。
-   当前收藏：按钮为强调色（.on），已修改时右上角一个强调色圆点（.modified，与书架的预设按钮相同）；菜单里那一项打勾、图标为强调色。 */
 .deck .deck-listtools [data-id='fav'] {
   position: relative;
 }

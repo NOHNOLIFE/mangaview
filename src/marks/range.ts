@@ -1,12 +1,3 @@
-// 标记范围：两次触发定出一段范围，随即添加到某本虚拟书（对话框在 addto.ts，范围的规则在 core/range.ts）。
-// ctx.range：
-// - mark(播放器?)：触发一次（各入口经 ctx.marks.markRange 调到这里）：没有前置标记时放下前置标记；在另一本书里已有前置标记时改放到这本书的当前位置并提示；
-//   有（在这本书里）则放下后置标记，按 core/range.ts 取出范围并打开「添加到虚拟书」：确认后清除前置标记，取消则保留。位置的取法同「添加书签」（ctx.marks.target）：
-//   图片取屏幕中央所在的页与页内位置，媒体取它的当前时间；取不到（中央不是图片、焦点是播放不了的媒体）时提示。返回是否放下了标记 / 完成了添加。
-// - front() → {book, page, f?, t?} | null：前置标记（只在本窗口内存里、属于放下它的那本书；page 是页对象，图片带页内位置 f，媒体带实际的文件时间 t）。
-// - clear()：取消前置标记；jump()：跳到前置标记（在别的书里时先切书）。
-// 前置标记变化时派发 ctx.emit('range')（缩略图栏、全屏缩略图、进度条、各入口的图标据此重画）；它所在的页没了（虚拟书编辑）或书删除了即清除。
-// 入口按钮上的亮起与悬停浮层见 rangepop.ts，缩略图栏上的标记在 pagemarks.ts，进度条上的在 media/marks.ts。
 import type { Page, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { AddToItem, MarkPos, RangeFront } from './types.ts';
@@ -41,13 +32,12 @@ extend({
 export function install(ctx: Ctx): void {
   const { t } = ctx;
   const playerApi = (): { duration(p: MediaPlayer): Seconds | null | undefined } => ctx.player.api;
-  let front: RangeFront | null = null; // {book, page, f?, t?}
+  let front: RangeFront | null = null;
   const set = (v: RangeFront | null): void => {
     front = v;
     ctx.emit('range');
     if (!v) closePops();
   };
-  // 媒体的时长：有播放器取它读到的，否则是页记录上的。
   const durOf = (page: Page): Seconds | undefined => {
     const p = (ctx.player?.list() as MediaPlayer[] | undefined)?.find((x) => x.page === page);
     return (p && playerApi().duration(p)) || page.d;

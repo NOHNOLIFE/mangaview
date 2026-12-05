@@ -1,4 +1,4 @@
-// 右侧缩略图栏的开合：常驻停靠 / 浮动弹出（preview），右缘呼出与移开收起，拖动调宽。
+// 右侧缩略图栏开合：常驻停靠 / 浮动弹出、右缘呼出与拖动调宽。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
 import { get, put } from '../core/prefs.ts';
@@ -26,7 +26,6 @@ extend({
 });
 let ctx: Ctx;
 export let pinned = false;
-// 临时弹出时浮在正文上方；常驻时停靠在右侧，正文让出宽度，不被遮挡。
 export function preview(open: boolean): void {
   const panel = byId('panel'),
     book = cur(),
@@ -41,16 +40,11 @@ export function preview(open: boolean): void {
   document.body.classList.toggle('docked', pinned && !!book);
   q('[data-act="preview"][aria-pressed]').setAttribute('aria-pressed', String(pinned));
 }
-// 工具栏的「固定缩略图栏」按钮（ctx.actions.preview）：常驻 / 浮动切换，记住选择。
 export function togglePinned(): void {
   pinned = !pinned;
   put('preview', pinned);
   preview(pinned);
 }
-// 边缘触发区（edge.ts 的 atEdge）：顶缘工具栏（toolbar.ts）、左缘书架书签（bookmarks.ts）、右缘缩略图栏（这里）同为 EDGE 像素，底缘总控栏（controlbar.ts）为 EDGE_BOTTOM。
-// 改距离只改 app.ts 的 EDGE / EDGE_BOTTOM；各自的停留延迟（DWELL）用来防误触，可以不同。
-// 鼠标贴近右缘停留 SIDE_DWELL 毫秒即弹出缩略图栏，离开后自动收起；左侧书架书签相同。
-// 两侧栏拖宽度的下限是同一个 SIDE_MIN（书架书签栏单列格子的最小宽度，定义在 core/tilegrid.ts）。
 const SIDE_DWELL = 150;
 let resizing = false;
 function setWidth(value: number): number {
@@ -62,7 +56,7 @@ const grip = byId('grip');
 export function install(c: Ctx): void {
   ctx = c;
   toggle(ctx, { id: 'edgeRight', group: 'edge', label: 'edgeRight' });
-  ctx.prefs.add('preview', false); // 布局类偏好：缩略图栏是否常驻、宽度，各窗口各用各的
+  ctx.prefs.add('preview', false); // 布局类偏好：各窗口独立保存停靠状态与栏宽
   ctx.prefs.add('width', 190);
   pinned = get('preview');
   edgeReveal(ctx, {

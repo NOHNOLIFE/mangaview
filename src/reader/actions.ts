@@ -1,6 +1,4 @@
-// 按钮动作表（ctx.actions：data-act 属性对应其中的键，其他模块也往里添加）与全局点击分派（含 data-close 关闭对话框）。
-// 全局屏蔽系统右键菜单（输入框、可编辑文本除外）：window 上捕获阶段只 preventDefault、不阻止冒泡，
-// 各处自己的右键行为（阅读区打开书签面板、书架里点选书籍等）照常收到事件。
+// window 捕获阶段仅 preventDefault 屏蔽系统右键菜单（可编辑元素除外），不阻断冒泡以保留各处自定义右键。
 import type { Ctx } from '../types/ctx.ts';
 import type { Actions } from './types.ts';
 import { put } from '../core/prefs.ts';
@@ -15,7 +13,6 @@ const shelfEl = shelf as HTMLDialogElement;
 
 let ctx: Ctx;
 export const actions: Actions = {
-  // folder、files（shelf/add.ts）、refresh（shelf/refresh.ts）、clear、remove（shelf/remove.ts）、allow、locate（shelf/restore.ts）等由所属模块安装时登记到这里。
   shelf: () => {
     shelfEl.showModal();
     ctx.drawShelf('open');
@@ -33,7 +30,6 @@ export const actions: Actions = {
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
   preview: () => togglePinned(),
 };
-// 可以输入文字的元素：保留系统右键菜单（粘贴、拼写检查等）。
 const TEXT_INPUT = /^(?:|text|search|url|email|tel|password|number)$/;
 const editable = (el: Element | null | undefined): boolean =>
   !!el &&

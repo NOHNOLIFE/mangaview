@@ -1,6 +1,3 @@
-// 播放器上的书签：进度条上的书签标记与前置标记（标记范围，.mv-front）、「添加书签」「标记范围」按钮（音频卡片与文件栏）。由 marks/bookmarks.ts 安装（S 为书签模块的共享对象）。
-// 进度条标记只依赖进度条元素本身（drawBar / wireBar：给一个进度条和它的书、页、时长、定位函数（以及可选的时间轴，core/timeline.ts）就能画、能交互），
-// 不依赖它所在的面板；标记的提示建在进度条所在的文档里。
 import type { Book, Bookmark, MediaBookmark, Page, Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { BarMarkSeek, MediaPlayer, MediaTimeline, PlayerApi } from './types.ts';
@@ -50,17 +47,11 @@ export interface MarksShared {
 
 const $ = <T extends Element>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
-const GAP = 3; // 合并进度条上不同文件之间的缝（像素）
-const NEAR = 9; // 指针离标记这么多像素以内算指向它（挤在一起时取最近的）
+const GAP = 3;
+const NEAR = 9;
 
 export function install(ctx: Ctx, S: MarksShared): void {
   const { make } = ctx;
-  // ---- 进度条上的书签：按时间位置画出时间轴上各文件的全部书签，每个是轨道上的圆点。
-  // 指针指向某个标记（标记挤在一起时取最近的）：高亮它并提示时间与名称；点击跳到该标记的时间。键盘聚焦标记同样。
-  // 进度条按时间轴画（core/timeline.ts）：tl 省略时是这个文件自己的（带时间范围的页只有范围那一段），宿主可传入别的时间轴
-  // （合并进度条，trackbar.ts），这时画出轴上所有文件的标记。
-  // 落在 span 之外的标记不画；同一文件相邻的 span 之间画分隔（.mv-sep，样式在 trackbar.css），不同文件之间不画线、轨道留一道小缝（虚线的样子）。
-  // seek(t, {book, page})：点击标记时定位（第二个参数是标记所在的文件）。
   function drawBar(
     bar: HTMLElement,
     book: Book | null,
@@ -73,7 +64,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     if (!layer) bar.append((layer = make('div', 'mv-marks')));
     wireBar(bar, layer);
     layer._seek = seek;
-    const sorted = new Map<Book, BookMarkEntry[]>(), // 书 → 整理好的书签列表（一次重画里每本书只整理一次）
+    const sorted = new Map<Book, BookMarkEntry[]>(),
       itemsOf = (bk: Book | null | undefined, pg: Page): MediaMarkEntry[] => {
         if (!bk?.bookmarks?.length) return [];
         let all = sorted.get(bk);
@@ -121,7 +112,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
         b.dataset.t = String(n.t);
         b.dataset.tip = tipText;
         b._file = { book: g.book, page: g.page };
-        b._pct = n.left; // 指针最近的判断用（不读布局）
+        b._pct = n.left; // 供最近距离命中判定使用，避免逐个读取布局
         marks.push(b);
         out.push(b);
         continue;
@@ -130,7 +121,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
       el.style.left = at(n.left);
       out.push(el);
     }
-    // 前置标记（标记范围）：落在这条轴上它所在文件的 span 里时画一个方括号的前半（--virt），不接收指针。
     if (frontT != null)
       for (const g of fronts) {
         const u = axisAt(tl, g.book, g.page, frontT);
@@ -155,14 +145,12 @@ export function install(ctx: Ctx, S: MarksShared): void {
       track.style.maskImage = mask;
       track.style.webkitMaskImage = mask;
       if (built.gaps.length)
-        track.dataset.gaps = String(built.gaps.length); // 缝的数量（测试用）
+        track.dataset.gaps = String(built.gaps.length); // 供测试断言缝数量
       else delete track.dataset.gaps;
     }
     layer.replaceChildren(...out);
     layer._marks = marks;
   }
-  // 提示：一个浮在最上层（popover）的小条，跟着指向 / 聚焦的标记，不受面板裁切（视频全屏时也在最上层）；
-  // 只有一个。
   let tipEl: HTMLDivElement | null = null;
   function tip(b: MarkButtonElement | null): void {
     if (!tipEl?.isConnected) {
@@ -184,22 +172,20 @@ export function install(ctx: Ctx, S: MarksShared): void {
     tipEl.style.left = Math.round(Math.min(innerWidth - w - 4, Math.max(4, r.left + r.width / 2 - w / 2))) + 'px';
     tipEl.style.top = Math.round(r.top - h - 6 < 4 ? r.bottom + 6 : r.top - h - 6) + 'px';
   }
-  // 指向 / 聚焦的标记（null 为没有）：只高亮它自己。
   function hot(layer: MarksLayerElement, b: MarkButtonElement | null): void {
     if (layer._hot === b) return;
     layer._hot = b;
     for (const el of layer.children) el.classList.toggle('hot', !!b && el === b);
     tip(b);
   }
-  // 离指针最近的标记：按到它的距离；NEAR 像素以外为 null。
   function nearest(layer: MarksLayerElement, e: PointerEvent): MarkButtonElement | null {
     let best: MarkButtonElement | null = null,
       gap = NEAR;
     const box = layer.getBoundingClientRect();
-    let r: DOMRect | null = null; // 标记的纵向范围只读一次（所有标记大小一样），不逐标记读布局
+    let r: DOMRect | null = null; // 标记尺寸相同，纵向范围只读一次避免循环内读布局
     for (const b of layer._marks ?? []) {
       r ??= b.getBoundingClientRect();
-      const cx = box.left + ((b._pct ?? 0) / 100) * box.width, // 标记所在的时间点（圆点的中心）
+      const cx = box.left + ((b._pct ?? 0) / 100) * box.width,
         dy = e.clientY < r.top ? r.top - e.clientY : e.clientY > r.bottom ? e.clientY - r.bottom : 0,
         g = Math.hypot(e.clientX - cx, dy);
       if (g < gap) {
@@ -209,7 +195,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     }
     return best;
   }
-  // 交互接在进度条上（标记本身不接收指针）：指向标记时按下不触发进度条的拖动定位，点击跳到该标记的时间；键盘聚焦标记时同样高亮和提示。
+  // 交互接在进度条上（标记本身不接收指针）；命中标记时拦截 pointerdown，避免触发进度条拖动定位。
   function wireBar(bar: HTMLElement, layer: MarksLayerElement): void {
     if (layer._wired) return;
     layer._wired = true;
@@ -250,9 +236,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
       if (!(e.relatedTarget instanceof Node && layer.contains(e.relatedTarget))) hot(layer, null);
     });
   }
-  // 播放器（media.ts 的 ctx.player）的进度条：音频卡片上的（视频画面内没有）；文件栏、播放器的进度条（trackbar.ts）经
-  // ctx.player.drawMarks(进度条, 播放器, 时间轴?, seek?) 画（时间轴省略为它自己的；seek(t, {book, page}) 省略为在这个播放器里定位，
-  // 别的文件上的标记不响应），没有播放器时清空。
   const drawFor = (
     bar: HTMLElement,
     p: MediaPlayer | null,
@@ -272,7 +255,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
   const drawPlayer = (p: MediaPlayer): void => {
     if (p.bar) drawFor(p.bar, p);
   };
-  // 登记到播放器：media.ts 在 bookmarks.ts 之后安装，建好 ctx.player 后调用 ctx.marks.attachPlayer。
   function attachPlayer(player: PlayerApi): void {
     player.drawMarks = drawFor;
     player.decorate(drawPlayer);
@@ -284,12 +266,11 @@ export function install(ctx: Ctx, S: MarksShared): void {
       click: (p) => ctx.safe(S.add)(p),
     });
     player.add({
-      id: 'section', // 内部 id 沿用（别组的文件按它找按钮）
+      id: 'section', // 保留历史 id，其他模块按此查找按钮
       icon: 'bm-section',
       label: 'rangeMark',
       order: 21,
       click: (p) => ctx.safe(S.markRange)(p),
-      // 有前置标记时图标左半边亮起，悬停 / 聚焦弹出「跳到前置标记」「取消标记」（marks/rangepop.ts）。
       state: (_p, _api, b: RangeButtonElement) => {
         if (!b._range) {
           b._range = true;

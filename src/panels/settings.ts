@@ -5,11 +5,6 @@ import { addToolButton } from '../reader/toolbar.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { SettingItem, SettingOption } from '../types/runtime.ts';
 import type { ToggleCtx, ToggleOptions } from './types.ts';
-// 设置面板：打开时按 group 分节渲染 ctx.settings（createPanel 也用来建「存储与备份」面板，panels/storage.ts；条目按 panel 字段分到各自的面板）。条目字段见 app.ts，另支持可选字段：
-// hint(说明文案 key)；button 可加 action(按钮文字 key，缺省用 label)、icon、danger；type:'custom' 时 render(ctx)→Node 自绘整行。
-// 布尔开关用导出的 toggle(ctx, {id, group, label, hint?, def?, apply?}) 登记（偏好登记与条目一处完成）；其余类型直接 push 到 ctx.settings。
-// 开关、选项切换后只更新控件自己的状态，不重建整个面板；打开、换语言、别的窗口改了设置、按钮项执行后才整体重画。
-// 文案 key 必须已登记（缺了会在渲染时抛错，让问题在开发时暴露）。点背景、右上角的关闭按钮或 Esc 关闭（ui/dialog.ts）。
 extend({
   setGeneral: ['General', '常规', '一般', '일반'],
   setReading: ['Reading', '阅读', '閲覧', '읽기'],
@@ -36,9 +31,6 @@ extend({
   ],
 });
 
-// 声明式的开关登记：一处完成偏好登记（设置类，跨窗口同步，「还原默认设置」重置）与设置条目。
-// toggle(ctx, {id, group, label(文案 key), hint?, def?, apply?})：偏好键就是 id，值是布尔，缺省为 def（默认 true）；
-// apply(开关) 在本窗口切换、别的窗口切换（跨窗口同步）后调用，用来落实效果。
 export function toggle(ctx: ToggleCtx, { id, group, label, hint, panel, def = true, apply }: ToggleOptions): void {
   ctx.prefs.sync(id, apply ? (v) => apply(!!(v ?? def)) : null, def);
   ctx.settings.push({
@@ -56,17 +48,11 @@ export function toggle(ctx: ToggleCtx, { id, group, label, hint, panel, def = tr
   });
 }
 
-/** 一个按分组渲染 ctx.settings 的面板（设置面板、「存储与备份」面板）。 */
 export interface PanelSpec {
-  /** dialog 的 id；标题元素的 id 为 id + 'Title'。 */
   id: string;
-  /** 标题的文案 key。 */
   title: string;
-  /** 只渲染 panel 等于它的条目（缺省为设置面板的条目）。 */
   panel?: 'storage';
-  /** 分组的先后与标题（文案 key）；没列出的分组排在后面、用组名作标题 key。 */
   groups: Array<[group: string, title: string]>;
-  /** 面板末尾的自绘部分（设置面板的「还原默认设置」）。 */
   foot?: () => HTMLElement;
 }
 export function createPanel(
@@ -106,7 +92,6 @@ export function createPanel(
     if (s.type === 'choice') {
       const text = (o: SettingOption) => o.text ?? label(o.label!);
       if (s.options.length <= 3) {
-        // 选项少时用分段按钮，多时用下拉框
         const box = make('div', 'set-seg'),
           buttons = s.options.map((o) => {
             const b = make('button', '', text(o));
@@ -188,7 +173,6 @@ export function createPanel(
     if (ctl) el.append(ctl);
     return el;
   }
-  // 整体重画：打开、换语言、别的窗口改了设置、按钮项执行之后。
   function draw(): void {
     const active = document.activeElement;
     const focus = active && dialog.contains(active) && (active.closest<HTMLElement>('[data-id]')?.dataset.id ?? false);
@@ -223,13 +207,12 @@ export function createPanel(
   });
   ctx.on('pref', () => {
     if (dialog.open) draw();
-  }); // 别的窗口改了设置
+  });
   return { dialog, draw, open };
 }
 
 export function install(ctx: Ctx): { dialog: HTMLDialogElement; draw: () => void } {
   const { make, icon, t } = ctx;
-  // 面板末尾：还原默认设置（见 core/prefs.ts 的 resetPrefs），确认后重新载入。
   function foot(): HTMLElement {
     const el = make('div', 'set-foot'),
       hint = make('small', '', t('resetPrefsHint')),

@@ -1,6 +1,4 @@
-/* 专注模式：常驻侧栏（书架书签列表、停靠的缩略图栏）没有悬停、没有键盘焦点时隐藏内容但保留位置，底色是侧栏底色 A（--side，比阅读区暗一档，左右两栏空白时不与正文混在一起）。
-   悬停或用键盘进入时（键盘焦点在栏内由 focus.mjs 标成 .kb），不透明底色（::before）和内容一起淡入：显示稍等 80ms 再开始、隐藏等 250ms，鼠标快速划过时不会闪。
-   ::before 的负 z-index 落在面板自己的层叠上下文里。 */
+/* 专注模式：闲置时隐藏内容但保留占位并铺 --side 底色以免与正文混在一起；悬停或聚焦（.kb）延迟 80ms 淡入、离开 250ms 淡出防闪烁；::before 负 z-index 落在自身层叠上下文。 */
 body.focus-mode.shelfmarks .sm-dock,
 body.focus-mode.docked #panel {
   border-color: transparent;
@@ -35,7 +33,7 @@ body.focus-mode.docked #panel:is(:hover, :focus-visible, .kb) > * {
   opacity: 1;
   transition: opacity 0.18s ease 0.08s;
 }
-/* 顶部“打开全屏”按钮：内容隐藏时不可点（visibility），悬停约 150ms、内容基本显示出来后才可用，避免对着看不见的按钮误触。 */
+/* 悬停约 150ms 内容基本显出后再启用点击，避免对着看不见的按钮误触。 */
 body.focus-mode.shelfmarks .sm-dock .side-open,
 body.focus-mode.docked #panel .side-open {
   visibility: hidden;

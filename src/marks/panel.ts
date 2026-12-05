@@ -9,18 +9,10 @@ import { setLabel } from '../ui/dom.ts';
 import { addToolButton } from '../reader/toolbar.ts';
 import { lit, rangePop } from './rangepop.ts';
 
-// 书签面板（右键或快捷键呼出）：顶部是「添加书签」「标记范围」两个图标按钮（有前置标记时「标记范围」的图标左半边亮起，悬停弹出「跳到前置标记」「取消标记」，rangepop.ts）
-// 和小的「设置为封面」「设置为视频的图」按钮（shelf/cover.ts；后者在视窗中心是视频时可用），下面是当前书的书签列表，点击跳转。
-// 列表每行 COLS 格，只为可见范围建格子（ui/vgrid.ts，排布 core/tilegrid.ts；书签再多节点数也有上限），关闭时释放。
-// 最近书签（当前标记）随阅读位置更新（节流与触发见 dock.ts），打开时与它变化后不在可见范围时列表滚到它居中（用户正在浏览列表时不抢）。
-// 折叠生效时所在页被折叠的书签合成折叠块（占一格，tile.ts 的 foldItem），随 'fold' 重排，点击跳到这一串的第一个书签。
-// 「标记范围」（内部 id 仍是 section）调用 S.markRange（actions.ts）。
 const COLS = 3,
-  GAP = 6; // 与 bookmarks.css 的 .bm-grid 一致（3 列：格子约 106px，落在 M 档，放得下名称条与时长）
+  GAP = 6; // 3 列约 106px 落在 M 档，放得下名称条与时长
 export function install(ctx: Ctx, S: MarksShared): void {
   const { main, t, make, icon } = ctx;
-  // 面板：右键呼出，“添加书签”按钮正好在鼠标下；点击缩略图才跳转并关闭，点面板外或 Esc 关闭（位置不变）。
-  // 顶部按钮只有图标（标记范围按钮用 --virt 配色），名称和长按的快捷键在悬停提示里，读屏名称为功能名。
   const panel = make('div', 'bm-panel'),
     topRow = make('div', 'bm-top'),
     addBtn = make('button', 'bm-add'),
@@ -43,8 +35,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
   panel.append(topRow, head, grid);
   document.body.append(panel);
   S.cards(grid);
-  // 列表的数据：book 为面板显示的书，ents 为其中的项（list.ts 的 list，折叠生效时连续被折叠的合成折叠块 {fold}）；
-  // 最近书签那一项的序号（在折叠块里时是折叠块的序号；没有为 -1）在 grid.near。
   let book: Book | null = null,
     ents: FoldedEntry<MarkItem>[] = [];
   const lv = markGrid(S, { scroller: grid, space: cells, flat: true, at: (k) => ({ book, e: ents[k] }) }),
@@ -53,7 +43,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
     setLabel(b, name);
     if (keys) b.title = name + ' (' + keys + ')';
   }
-  // now=false（打开时）：格子等随后的列表定位滚到位再建。
   function render(now = true): void {
     const b = ctx.current;
     if (!b) return;
@@ -63,9 +52,9 @@ export function install(ctx: Ctx, S: MarksShared): void {
     label(secBtn, t('rangeMark'), t('hkHold') + ' Shift+F / Shift+Enter');
     lit(ctx, secBtn);
     label(coverBtn, t('coverHere'));
-    coverBtn.disabled = !ctx.canSetCover(undefined); // 视窗中心是音频时没有画面可取
+    coverBtn.disabled = !ctx.canSetCover(undefined);
     label(artBtn, t('videoArtHere'));
-    artBtn.disabled = !ctx.canSetVideoArt?.(undefined); // 视窗中心不是视频
+    artBtn.disabled = !ctx.canSetVideoArt?.(undefined);
     const items = list(b);
     head.replaceChildren(
       make('span', '', t('bookmarks')),
@@ -93,26 +82,22 @@ export function install(ctx: Ctx, S: MarksShared): void {
     if (vg.layout) lv.tier(vg.layout.w);
     markPanel(now);
   }
-  // 面板里的最近书签（只看本书，core/recent.ts；与书架书签列表的 .active 相同，只高亮最近的那一项）。
   const nearOf = (): number => {
     const r = S.nearest();
     return r ? ents.findIndex(isNear(r)) : -1;
   };
-  // now=false：格子在下一帧建出，随后的列表定位（打开时的 reveal）先滚到位就只建那里的格子。
+  // now=false 时延迟到下一帧建格子，让随后的 reveal 先滚到位
   function markPanel(now = true): void {
     if (panel.hidden || !ents.length) return;
     lv.near = nearOf();
     if (now) vg.paint();
     else vg.soon();
   }
-  // 面板开着时随阅读位置更新（dock.ts 节流后调用）：没变就什么都不做，变了只改前后两个格子，新的一项不完整可见时滚过去。
   function followPanel(): void {
     if (panel.hidden || !ents.length || !vg.layout) return;
     if (lv.mark(nearOf())) reveal();
   }
-  // 把最近书签滚到列表居中（已完整可见就不动）；用户正在浏览列表（指针移到了列表上，或刚手动滚动过）时不抢，面板刚打开时（force）除外。
-  // 面板在鼠标处弹出，打开时指针可能本来就落在列表上：打开后指针在列表上移动过才算悬停（pointed）。
-  // 只滚动列表本身；位置按排布数据算，随后补齐可见范围（含最近书签那一格）。
+  // 面板在指针处弹出，打开时指针可能已在列表上；须打开后移动过才视为悬停，避免阻挡后续跟随定位
   let pointed = false;
   grid.addEventListener('pointermove', () => (pointed = true), { passive: true });
   grid.addEventListener('pointerleave', () => (pointed = false));
@@ -156,7 +141,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     if (panel.hidden) return;
     panel.hidden = true;
     if (document.activeElement && panel.contains(document.activeElement)) main.focus();
-    vg.clear(); // 关闭即释放格子，下次打开按当时的数据重建
+    vg.clear();
     grid.replaceChildren();
     book = null;
     ents = [];
@@ -193,14 +178,13 @@ export function install(ctx: Ctx, S: MarksShared): void {
       main.focus();
       return;
     }
-    // 点哪项跳到哪里；折叠块跳到这一串的第一个书签。
     const it = S.itemOf(target);
     if (!it || it.gone || !it.id) return;
     S.jumpTo(it.id);
     close();
     main.focus();
   });
-  // 点面板外关闭；点在正文上时这一下只用来关闭面板，不再翻屏。
+  // 点在正文上时只关闭面板，不触发正文翻屏
   document.addEventListener(
     'pointerdown',
     (e) => {

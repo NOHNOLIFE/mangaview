@@ -10,7 +10,6 @@ import type { ImageBlobResource, ImageResource, ImageUrlResource, ImageVariant }
 
 export type ImageSlot = Element & { _dispose?: (() => void) | null };
 
-/** 取页的图片资源（ctx.resolver.openImage）：小图（缩略图栏、全屏缩略图）要 'thumb'，正文要 'full'。 */
 export type ImageOpen = (variant: ImageVariant) => Promise<ImageResource>;
 interface ImageJob {
   slot: ImageSlot;
@@ -43,7 +42,7 @@ const jobs = new Map<ImageSlot, ImageJob>(),
 const SHARE_MAX = 48 * 1024 * 1024; // 读进内存与 Worker 共用的文件大小上限；更大的图不预先生成小图
 let running = 0;
 
-// ---- 小图（缩略图栏、全屏缩略图）的加载时机：
+// 小图加载时机：
 // - 解码、缩小在 Worker 里进行（thumbworker.ts），不占主线程；Worker 解不了的（SVG）退回 <img> 解码。
 // - 所在列表滚动快于 FAST 像素 / 毫秒（高速拖动、滑行，或正文快速滚动带着缩略图栏走）时不开始新的读取，
 //   降到 FAST 以下 SETTLE 毫秒后再读；会话缓存里已有的照常立即显示（不读硬盘）。
@@ -54,7 +53,7 @@ let fastUntil = 0,
   wake = 0;
 const fast = (): boolean => performance.now() < fastUntil;
 const seen = new WeakMap<Element, { top: number; t: number }>(),
-  boxes = new WeakSet<Element>(); // 含小图的滚动容器
+  boxes = new WeakSet<Element>();
 function hasSmall(el: Element): boolean {
   if (boxes.has(el)) return true;
   for (const j of jobs.values())
@@ -94,7 +93,6 @@ function report(j: ImageJob, w: number, h: number): void {
     for (const [j, w, h] of waiting.splice(0)) if (!j.dead) j.ready?.(w, h);
   }, 100);
 }
-// Worker 解码（thumbs.ts 的 shrinkOff）：返回 {bitmap, blob, w, h}；Worker 不可用或解不了时为 null（调用方改用 <img>）。
 function offThread(file: Blob, blobOnly: true): Promise<ShrinkResult | null> | null;
 function offThread(file: Blob, blobOnly?: false): Promise<ShrinkBitmapResult | null> | null;
 function offThread(file: Blob, blobOnly = false): Promise<ShrinkResult | null> | null {
@@ -145,7 +143,6 @@ export function release(slot: ImageSlot): void {
   }
   slot.replaceChildren();
 }
-// key：页面缓存键（thumbs.ts 的 pageKey），省略则不用缓存。
 export function imageJob(
   slot: ImageSlot,
   open: ImageOpen,
@@ -311,7 +308,7 @@ async function read(j: ImageJob): Promise<void> {
   img.alt = res.name;
   img.draggable = false;
   const svg = isVector(res);
-  // 正文图还没有小图：读进内存一次，显示与生成小图共用（见文件头）。
+  // 正文图尚未生成小图时读入内存一次，供显示与 Worker 共用。
   let data: Blob | null = null;
   if (!j.small && j.key && !hasPageThumb(j.key) && offMain() && !svg && file.size <= SHARE_MAX) {
     data = new Blob([await file.arrayBuffer()], { type: file.type });

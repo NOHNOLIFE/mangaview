@@ -1,5 +1,3 @@
-/* 添加对话框（add.mjs）。 */
-/* 添加对话框（add.mjs）：待添加项列表兼作拖放区域，拖入时描边高亮。 */
 #addDialog {
   width: min(34rem, 94vw);
 }
@@ -118,7 +116,6 @@
   gap: 8px;
   padding: 14px 16px 16px;
 }
-/* 次要的确认按钮：比主按钮小一号 */
 #addOne {
   height: 30px;
   padding: 0 12px;

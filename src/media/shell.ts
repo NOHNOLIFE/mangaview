@@ -1,20 +1,4 @@
-// 单个文件的播放面板（壳）：正文里每个媒体页的 DOM（build）、音频卡片上的控件与宽度不够时的「⋯」弹出层，以及状态显示（render：播放键、登记的按钮、进度与时间）、
-// 书签标记等装饰（decorate）的重画。进度条与时间在 seekbar.ts，视频全屏在 fullscreen.ts。
-// 视频画面内没有控件，只有字幕和未选中时的大播放键；它的文件名、播放键、进度条等按钮在文件栏（reader/filebar.ts）。
-// 音频卡片的控件常显：播放 / 暂停、进度条（含书签标记）、时间、登记的按钮（添加书签、标记范围、播放器面板；登记时 card: false 的只在栏上，如字幕），
-// 与文件栏同时存在、状态同步；「⋯」悬停展开（ui/hoverpop.ts）。卡片的标题只显示最末一段、不带扩展名。
-// 音量、循环、字幕等在总控栏（reader/controlbar.ts）。
-// 外观：未选中（见 core/selection.ts）压暗并在中央显示大播放键（点它等同点击画面）；视频压得更暗，阅读焦点所在的（.mv-focus，readfocus.ts）、
-// 键盘聚焦的视频恢复到音频的压暗程度；阅读焦点所在的未选中视频、音频的大播放键是强调色；选中不压暗、不描边；悬停不改变外观。
-// 播放与暂停只在播放键图标、进度条颜色和音频的跳动音柱上有区别。播放不了的不显示大播放键。
-// 字幕容器 .mv-subs 由这里建好（aria-live="off"）：视频叠在画面底部；音频是卡片里始终占位、可容 4 行的区域（字幕纵向居中），里面另有音柱（.mv-bars），
-// 没有字幕可显示（.mv-nosubs，subtitles.ts）的音频选中时显示、横向铺满字幕区，播放中按真实音频（取不到时随机波形）跳动（wave.ts，render 时通知它）。
-// 只有按钮、进度条、可选中的文件名带 data-nodrag，面板的空白处可以拖动滚动正文。
-// 音频卡片：纯色底，右侧一张方形小图（像内嵌的专辑图，art.ts：书的当前封面，没有封面时按文件名配色的占位图；封面换了已显示的卡片跟着变）。
-// 视频未播放时的画面（poster）：视频的图（记忆图 :vt:，键规则 reader/frames.ts frameKey；经 ctx.frames.cached 只取已有的，不读文件、不生成）
-// 叠在画面上（img.mv-poster，按 contain 铺满，压暗同画面），不显示首帧；开始播放、或被定位到起播位置以外（拖进度条等）即收起，
-// 卸载源后再挂上时重新显示（挂源后定位到记住的位置不算）。没有图时照旧显示画面；图后来才有（截好、设置为视频的图、别的窗口写入）时，
-// 还没收起的跟着换上（'thumbs' 事件）。画面在播放器面板里（.mv-out）、播不了（.mv-failed）时不显示（shell.css）。
+// 正文媒体页壳与音频卡片 DOM 组装（含视频未播封面 poster 与响应式控件收折）。
 import type { Book, MediaKind, Page } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState, PlayerControl, PageNode } from './types.ts';
@@ -31,8 +15,6 @@ extend({
   mvPause: ['Pause', '暂停', '一時停止', '일시 정지'],
   mvMore: ['More controls', '更多控件', 'その他の操作', '더 보기'],
 });
-// 壳的宽度预算（像素，与 shell.css 一致）：放不下全部控件时，次要控件收进「⋯」弹出层。
-// BARS：音柱的初始根数（显示时 wave.ts 按字幕区宽度重排）。
 const BTN = 32,
   GAP = 2,
   PAD = 12,
@@ -42,15 +24,13 @@ const BTN = 32,
 export function install(ctx: Ctx, S: MediaState): void {
   const { t, make, icon } = ctx,
     { players, controls, decorators, api } = S;
-  // 壳里的按钮：鼠标点击不夺焦点（否则之后按空格会再点一次它），键盘仍可 Tab 聚焦；不参与拖动滚动。
+  // 点击不夺焦点（防止之后按空格误触），设 nodrag 不拦截拖动滚动。
   function button(name: string, label: string, action: (e: MouseEvent) => unknown, cls = ''): HTMLButtonElement {
     const b = keepFocus(ctx.iconButton(name, label, action, cls));
     b.dataset.nodrag = '';
     return b;
   }
 
-  // ---- 播放器。node 为正文里的页节点；为 null 时（播放列表接续到不在正文里的文件）建在一个不在文档里的节点上，
-  // 之后该页出现在正文里时由 stage.ts host 放进去。
   function build(node: PageNode | null, book: Book, page: Page, kind: MediaKind): MediaPlayer {
     const host = node ?? document.createElement('div');
     if (!node) host.className = 'page';
@@ -78,22 +58,20 @@ export function install(ctx: Ctx, S: MediaState): void {
       done: false,
       narrow: null,
       extra: new Map(),
-      by: null, // 谁开始播放它：'user' 后台播放、'scroll' 自动滚动、'auto' 自动播放、'walk' W / S（driver.ts）
-      visible: false, // 与视窗相交（media.ts hooks.media 维护）
-      // ---- 以下字段由各模块之后写入，这里一次声明（谁写谁读见注释）。
-      hop: false, // 播放列表或自动滚动自动切到的，播不了即跳过（driver.ts claim、player.ts fail）
-      _line: null, // 进度条自己的时间轴的缓存（seekbar.ts lineOf）
-      posEvery: 0, // 播放中定时记位置的定时器（player.ts）
-      screen: null, // 画面在外部容器时的 .mv-screen（stage.ts）
-      lifted: false, // 全屏时临时挂在阅读区里（stage.ts lift）
-      subs: null, // 字幕容器 .mv-subs（下面建；subtitles.ts 读写）
-      big: null, // 未选中时中央的大播放键（下面建）
-      fail: null, // 播不了时的占位（下面建；player.ts fail）
-      // 音频卡片独有（shell(p) 与下面的 build 填入，视频为 null）：
+      by: null,
+      visible: false,
+      hop: false,
+      _line: null,
+      posEvery: 0,
+      screen: null,
+      lifted: false,
+      subs: null,
+      big: null,
+      fail: null,
       card: null,
       art: null,
       wave: null,
-      shell: null, // 卡片上的控件行
+      shell: null,
       bar: null,
       fill: null,
       knob: null,
@@ -107,14 +85,12 @@ export function install(ctx: Ctx, S: MediaState): void {
     host.classList.add('media', kind);
     p.subs = make('div', 'mv-subs');
     p.subs.setAttribute('aria-live', 'off');
-    // 未选中时中央的大播放键：不接收指针，点击落在画面 / 卡片上，等同点击画面（media.ts tap）。
     p.big = make('span', 'mv-big');
     p.big.setAttribute('aria-hidden', 'true');
     p.big.append(icon('play'));
     if (kind === 'video') host.replaceChildren(el, poster(p), p.subs, p.big);
     else {
       shell(p);
-      // 文件名只显示最末一段（不带路径和扩展名），完整路径放悬停提示；可选中复制。
       const full = shownName(page),
         name = midName(stem(full.slice(full.lastIndexOf('/') + 1)));
       name.title = full;
@@ -125,8 +101,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       eq.setAttribute('aria-hidden', 'true');
       eq.append(make('i'), make('i'), make('i'), make('i'));
       head.append(icon('music'), eq, name);
-      const art = audioArt(ctx, make('span'), book, page); // 不存进页记录，每次建卡片时取当前封面
-      // 字幕区里的音柱：没有字幕可显示时，选中即显示、播放中跳动（wave.ts）。
+      const art = audioArt(ctx, make('span'), book, page);
       const bars = make('span', 'mv-bars');
       bars.setAttribute('aria-hidden', 'true');
       for (let i = 0; i < BARS; i++) bars.append(make('i'));
@@ -147,14 +122,13 @@ export function install(ctx: Ctx, S: MediaState): void {
     S.events(p);
     posterEvents(p);
     if (node) {
-      node._dispose = () => S.letGo(p); // 正文回收这一页：当前曲目停放，其余释放（stage.ts）
+      node._dispose = () => S.letGo(p);
       players.set(node, p);
     }
     decorate(p);
     render(p);
     return p;
   }
-  // ---- 视频未播放时的画面（见文件开头）。fresh：挂上源以来还没有播放、没有被定位过；shown：图已载入。
   interface Poster {
     img: HTMLImageElement;
     fresh: boolean;
@@ -185,7 +159,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     fetchPoster(p, s);
     return img;
   }
-  // 媒体元素的事件：在 S.events(p) 之后登记（loadedmetadata 要排在 player.ts 定位到记住的位置之后）。
+  // 须在 S.events(p) 之后登记，确保 loadedmetadata 在 player.ts 定位到记住位置之后执行。
   function posterEvents(p: MediaPlayer): void {
     const s = posters.get(p),
       { el } = p;
@@ -194,7 +168,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       s.fresh = false;
       showPoster(s);
     };
-    // 挂源后定位到记住的位置（player.ts 的 loadedmetadata，先于这里登记）引起的那一次 seeking 不算。
+    // 挂源后恢复记住位置触发的 seeking 不算用户主动定位，不收起 poster。
     let resumed = false;
     el.addEventListener('loadedmetadata', () => (resumed = el.seeking));
     el.addEventListener('seeking', () => {
@@ -202,7 +176,6 @@ export function install(ctx: Ctx, S: MediaState): void {
       else done();
     });
     el.addEventListener('play', done);
-    // 卸载源（player.ts unload：之后状态为 idle）：下次挂上源时重新显示。
     el.addEventListener('emptied', () => {
       if (p.state !== 'idle' || s.fresh) return;
       s.fresh = true;
@@ -216,7 +189,6 @@ export function install(ctx: Ctx, S: MediaState): void {
       if (s?.fresh && ctx.frames.touches(p.book, p.page, keys)) fetchPoster(p, s);
     }
   });
-  // 音频卡片上的一行控件（视频没有）：播放键、进度条、时间（悬停换成快退 / 快进）、登记的按钮、「⋯」。
   function shell(p: MediaPlayer): void {
     const s = make('div', 'mv-shell'),
       { bar, fill, knob } = S.makeBar(() => p),
@@ -231,7 +203,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     s.append(play, bar, clockEl.box, more, pop);
     layoutControls(p);
   }
-  // 登记的按钮（ctx.player.add）在这个播放器上的那一个：点击、状态都带上按钮本身（字幕菜单按它定位）。
   function extraButton(p: MediaPlayer, c: PlayerControl): HTMLButtonElement {
     let b = p.extra.get(c);
     if (!b) {
@@ -242,7 +213,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     }
     return b;
   }
-  // 次要控件：登记的按钮。宽度够时排在一行，不够时收进「更多」弹出层（不换行、不溢出）。
   function secondary(p: MediaPlayer): Array<{ node: HTMLButtonElement; w: number; order: number }> {
     const list: Array<{ node: HTMLButtonElement; w: number; order: number }> = [];
     for (const c of controls)
@@ -286,7 +256,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       if (p) layoutControls(p);
     }
   });
-  // 时间显示按总时长的位数预留宽度：播放中数字变化不推动其他控件。
+  // 按总时长位数预留宽度，避免播放中数字跳动推动其他控件。
   function sizeTime(p: MediaPlayer): void {
     if (p.clockEl?.size(api.duration(p))) layoutControls(p);
   }
@@ -314,7 +284,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     renderControls(p);
     progress(p);
   }
-  // 进度条上的标记随书签、设置变化重画。
   function decorate(p: MediaPlayer): void {
     for (const fn of decorators)
       try {

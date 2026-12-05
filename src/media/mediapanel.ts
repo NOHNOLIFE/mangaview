@@ -1,26 +1,4 @@
-// 媒体功能面板：文件行（reader/filebar.ts）上指针悬停或键盘聚焦「播放键」「时间」时在其上方弹出的矩形面板（320 × 124，紧凑，不宽于总控栏），
-// 把当前媒体（视频、音频，作用对象是 ctx.media.target()）要用到的功能集中在一处：播放器面板按钮行中组的功能 + 「播放器模式」+ 书签、封面与字幕等单个文件的功能。
-// 点击播放键仍是播放 / 暂停（面板只是展开，不算动作）。同一个面板、两个触发处：播放键触发时左缘对齐总控栏左缘，时间触发时右缘对齐总控栏右缘
-// （core/mediapanel.ts panelBox）；弹出、定位、收起经 ui/hoverpop.ts 的 sharedPop（top layer，悬停与聚焦等同）。
-// 三行，同一套列网格（九列：左四格 | 分隔 | 右四格，按钮都是 32px 的普通图标按钮，上下行逐列对齐；没有横向分割线，分组只靠一道短竖线，同顶部工具栏）：
-// - 头部：文件名块（浅底圆角，同顶部工具栏的名称区）：类型图标 + 文件名（文件名按钮，ui/names.ts locateName，与文件行、播放器标题行是同一个按钮：
-//   点击把正文定位到这个文件，media/follow.ts；最多两行、省略中间），占前八列；第九列是「全屏」（只有视频可用，音频时变暗占位）。
-// - 主区：左四格是音量（静音键 + 占三格的短滑杆，不标数值；controlbar-dial.ts 的 slider），在这一组上转滚轮、在静音键上按方向键逐档；
-//   右四格是「上一个媒体」「下一个媒体」（ctx.media.step / canStep：有当前曲目时在播放列表里切换）与占两格的「播放器模式」
-//   （普通图标按钮，只是点击范围宽一倍；ctx.deck.entry：进入 / 退出播放器模式，在播放器模式里（面板盖住了阅读区，这里只在它退出后才能点到）按下）。
-// - 底部：左四格是标记组「添加书签」「标记范围」（media/trackbar.ts markKit，与文件行共用）「设置为封面」（音频时变暗占位）
-//   「设置为视频的图」（shelf/cover.ts，只有视频可用，音频时变暗占位）「在原书中显示」（markKit 的按钮，只在虚拟书的页上出现，排在标记组的末尾，
-//   data-id 为 mp-origin；这时标记组是五格，五个按钮平分四格的宽度）；
-//   右四格是播放方式组「播放速率」（显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件 controlbar-dial.ts 的 dial：悬停或键盘聚焦弹出滑杆与常用档位，
-//   点击回到 1.0×，滚轮或方向键逐档）「循环范围」（播放列表的 queue.scope 轮换按钮，与播放器面板同一个偏好）
-//   「合并进度条」（deckmerge.ts mergeButton，不登记读时长的许可）「字幕」（subtitles.ts 登记的控件，菜单按这个按钮定位）。
-// 面板里的 data-id 都带 mp- 前缀（mp-prev、mp-next、mp-deck、mp-full、mp-mute、mp-volume（滑杆）、mp-rate（播放速率按钮）、mp-scope、mp-merge、mp-subs……，书签三个按钮另带 data-slot）：
-// 面板在总控栏的 DOM 里，不能与总控栏按钮的 data-id 重名。
-// 位置稳定：不可用的按钮变暗占位、不移除；因条件不可用的用 aria-disabled + 原因（书签按钮，同 trackbar.ts）。面板里嵌套的弹层（播放速率、循环范围、合并选项、字幕菜单）
-// 开着时面板不收起（字幕菜单不在面板的 DOM 里，经 sharedPop 的 hold 判断，收起后 check 重新按指针与焦点决定）。状态只在面板开着时更新，
-// 随 'media'（不含 'time'）、'transport'、'queue'、'marks'、'range'（前置标记）、'fold'、'select'、'lang' 事件重画。
-// 键盘：焦点在触发处时按 ↑ 进入面板（面板里 Esc 收起）。
-// mediaPanel(ctx, {host, trigger?}) → {pop, attach(元素, 'play' | 'time'), show(触发处), hide(), open(), sync()}：host 为放面板的容器（总控栏里，指针在面板上不算离开总控栏）。
+// 文件行悬停/聚焦播放键或时间弹出的媒体功能面板（寄存在 #controlbar 内）。
 import type { Page } from '../types/model.ts';
 import type { PlayScope } from '../types/prefs.ts';
 import type { Ctx } from '../types/ctx.ts';
@@ -51,12 +29,11 @@ export interface MediaPanel {
 extend({
   mpPanel: ['Media controls', '媒体功能', 'メディア操作', '미디어 기능'],
   mpRate: ['Playback speed', '播放速率', '再生速度', '재생 속도'],
-  // 「上一个 / 下一个媒体」：本面板与播放器面板的按钮行（media/deckview.ts）共用。
   cbMediaPrev: ['Previous media', '上一个媒体', '前のメディア', '이전 미디어'],
   cbMediaNext: ['Next media', '下一个媒体', '次のメディア', '다음 미디어'],
 });
 
-// make() 的第三参（文字）在未类型化的 ui/dom.ts 里被推成必填；这里只换个有类型的入口。
+// make() 第三参在未类型化的 ui/dom.ts 里被推成必填，此处提供强类型包装。
 const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLElementTagNameMap[K] =>
   make(tag, cls, undefined) as HTMLElementTagNameMap[K];
 
@@ -69,7 +46,6 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     return tg && isAv(tg.kind) ? tg : null;
   };
 
-  // ---- DOM
   const pop = mk('div', 'mp');
   pop.setAttribute('role', 'group');
   pop.dataset.nodrag = '';
@@ -81,14 +57,13 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     cls = '',
   ): HTMLButtonElement => {
     const b: HTMLButtonElement = keepFocus(ctx.iconButton(name, t(label), action, 'mp-btn ' + cls));
-    b.dataset.id = 'mp-' + id; // 总控栏的按钮用 data-id 取（#controlbar [data-id=…]）：面板在它里面，用带前缀的 id 免得重名
+    b.dataset.id = 'mp-' + id; // 面板寄存在 #controlbar 内，加 mp- 前缀避免与总控栏 data-id 冲突
     b.dataset.label = label;
     return b;
   };
   const press = (b: Element, on: unknown) => b.setAttribute('aria-pressed', String(!!on));
   const after = () => later();
 
-  // 头部：类型图标、文件名（按钮，点击定位）、全屏。
   const head = mk('div', 'mp-head'),
     nameBtn = mk('button', 'mp-name') as HTMLButtonElement,
     fullBtn = btn('full', 'full-enter', 'mvFull', () => {
@@ -100,7 +75,6 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
   nameBtn.dataset.nodrag = '';
   head.append(nameBtn, fullBtn);
 
-  // 主区：音量 | 上一个 / 下一个 + 播放器模式；与底部同一套列（左右各四格，中间一道短分隔线）。
   const main = mk('div', 'mp-main'),
     steps = mk('div', 'mp-group mp-steps'),
     prev = btn('prev', 'skip-back', 'cbMediaPrev', () => M()?.step(-1)),
@@ -117,7 +91,6 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
       'mp-deck',
     );
   steps.append(prev, next, deckBtn);
-  // 音量：静音键 + 短滑杆（数值不显示）。
   const vm = volumeModel(ctx),
     vs = slider({ slider: vm.slider, presets: [] }),
     mute = btn('mute', 'volume', 'cbMute', vm.toggleMute),
@@ -133,7 +106,6 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
   };
   main.append(volLine, sepOf(), steps);
 
-  // 底部：标记组、播放方式组。
   const foot = mk('div', 'mp-foot'),
     marks = mk('div', 'mp-group mp-marks'),
     modes = mk('div', 'mp-group mp-modes');
@@ -163,7 +135,6 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     cls: 'icon-btn mp-btn',
   });
   keepFocus(scope.button);
-  // 播放速率：显示当前倍数的按钮，与总控栏的滚动速率按钮是同一个组件（deckview.ts rateDial，播放器面板共用）；小面板放在本面板里（嵌套弹层，开着时本面板不收起）。
   const rate = rateDial(ctx, { id: 'mp-rate', cls: 'cb-rate mp-rate' });
   pop.append(rate.pop);
   const merge = mergeButton(ctx, { root: pop, watch: false, cls: 'mp-btn' });
@@ -173,19 +144,18 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     if (p) subsControl()?.click?.(p, ctx.player.api, subs);
     sync();
   });
-  subs.dataset.control = 'subs'; // 字幕菜单按 [data-control="subs"] 判断是否点在同一个按钮上（再点一次即收起）
+  subs.dataset.control = 'subs'; // 字幕菜单按 [data-control="subs"] 判断是否点击同一按钮
   delete subs.dataset.label;
   modes.append(rate.button, scope.button, merge.button, subs);
   foot.append(marks, sepOf(), modes);
   pop.append(head, main, foot);
-  // 滑杆上的点击不交给总控栏的「按钮不留焦点」处理（controlbar.ts）：滑杆要保留焦点，方向键才能继续调。
+  // 阻止滑杆点击冒泡到总控栏，保留焦点以便方向键继续调节。
   pop.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('input')) e.stopPropagation();
   });
   host.append(pop);
   const subsControl = () => ctx.player.controls().find((x) => x.id === 'subs');
 
-  // ---- 弹出与定位（共用的浮层，两个触发处）
   const where = new WeakMap<HTMLElement, MediaPanelTrigger>();
   const subsMenuOpen = () => !!document.querySelector('.mv-subs-pop:popover-open');
   const shared = sharedPop(pop, {
@@ -205,7 +175,7 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
       fitName();
     },
   });
-  // 字幕菜单收起后（它在面板之外）：面板按指针与焦点的位置决定是否也收起。
+  // 字幕菜单在面板 DOM 之外，收起后复查指针与焦点决定面板是否收起。
   document.addEventListener(
     'toggle',
     (e) => {
@@ -223,7 +193,7 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     shared.attach(el);
     el.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowUp' || !shared.open()) return;
-      const first = [...pop.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.offsetParent); // 面板里收着的弹层（合并选项）的按钮不算
+      const first = [...pop.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].find((b) => b.offsetParent); // 排除面板内折叠弹层里的隐藏按钮
       if (!first) return;
       e.preventDefault();
       e.stopPropagation();
@@ -236,8 +206,7 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     for (const x of [rate, scope, merge]) x.hide();
   }
 
-  // ---- 状态（只在开着时更新）
-  let shown: Page | null = null; // 头部显示的文件页
+  let shown: Page | null = null;
   function fitName(): void {
     const n = nameBtn.firstChild;
     if (n) fitLines(n as HTMLElement);
@@ -248,7 +217,6 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     if (!f) return hide();
     const p = f.player,
       failed = p?.state === 'failed';
-    // 头部
     if (f.page !== shown || force) {
       locateName(f, M().follow, { lines: 2, lead: icon(headIcon(f.kind)), button: nameBtn });
       shown = f.page;
@@ -271,15 +239,12 @@ export function mediaPanel(ctx: Ctx, { host }: { host: HTMLElement }): MediaPane
     setLabel(fullBtn, t(isFull ? 'mvExitFull' : 'mvFull'));
     prev.disabled = off.has('prev');
     next.disabled = off.has('next');
-    // 音量、速率
     vs.sync(t('cbVolume'));
     setIcon(mute, M().volIcon());
     press(mute, M().muted);
     setLabel(mute, t(M().muted ? 'cbUnmute' : 'cbMute'));
     rate.sync();
-    // 底部
     kit.states();
-    // 在原书中显示：只在虚拟书的页上出现，排在标记组的末尾。
     const origin: HTMLButtonElement = kit.buttons.origin;
     if (origin.hidden !== !origin.isConnected) origin.hidden ? origin.remove() : marks.append(origin);
     coverBtn.disabled = off.has('cover');

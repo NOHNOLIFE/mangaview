@@ -1,16 +1,3 @@
-// 书卡片上的操作按钮（图片化列表的 TR 槽，.t-tr.actions，每格各一份，只在悬停 / 键盘选中的卡片上显示，样式见 ui/tilekit.css 的 .t-btn）。
-// 五个固定位置：置顶（sort.ts 的 S.toTop）、编辑标签（源文件夹找不到时为「恢复」）、移到书库 / 书架、评分（rating.ts）、更多（⋯）；
-// 已失效的书：置顶、恢复、（空位）、评分、更多。按钮位置不随状态移动。按钮个数有档位上限（tilespec 的 ACTIONS_MAX：S 2 / M 3 / L 5）：
-// 窄卡片（档位低）时只留前面几个和「更多」，排在后面的（空位之外）收进「更多」菜单的最前面，按原顺序，点了功能照旧（评分弹层以「更多」为锚点）。
-// 含视频、音频的书（未失效时）的「添加到播放列表」在「更多」菜单里：把整本书的视频、音频追加到播放列表
-// （ctx.media.queue.addBook：不替换、不播放），提示追加了几项（都已在列表里时也提示）。
-// 「更多」菜单（书架里共用一个弹出层 #cardMenu，经 ui/hoverpop.ts 的 sharedPop：悬停、键盘聚焦或点击即在按钮上方弹出，移开稍等收起；
-// 弹出时按书生成菜单项）：[收进来的按钮]、重命名、设置封面、复制书名、添加到播放列表、导出…（export.ts 的导出对话框）、
-// 随书存档（可勾选的项 menuitemcheckbox，勾着时显示对勾；只对 core/bookhib.ts canHib 的书，过期的书只能关掉；bookhib.ts setBookHib）、
-// 补写随书存档…（上次没写成时，bookhib.ts retryBookHib）、删除（危险色，排最后，remove 先确认）；源找不到时编辑标签也在菜单里（排最前）；
-// 已失效的书只有重命名、设置封面、删除。菜单打开时钉住这张卡片的悬停（S.hot 的 pin），关闭后 S.unpin() 回到指针所在的卡片。在「更多」上按回车 / 空格 / ↓ 时焦点进入菜单；菜单里方向键、Home / End、回车操作，
-// Esc 关闭后焦点回到「更多」（不因此再弹出）。
-// 虚拟书（ctx.virtual.is）没有「恢复」：过期时第一个按钮仍是「编辑标签」。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, BookId } from '../types/model.ts';
 import type { Tier } from '../core/tilespec.ts';
@@ -52,7 +39,6 @@ interface MenuItem {
   label: string;
   fn: () => unknown;
   danger?: boolean;
-  /** 可勾选的项（menuitemcheckbox）：勾着时显示对勾。 */
   checked?: boolean;
 }
 interface SharedPopApi {
@@ -67,16 +53,15 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
 export function install(ctx: Ctx, S: ShelfState): void {
   const { books, t, make, icon, safe, shelf } = ctx;
   const menu = byId<HTMLDivElement>('cardMenu');
-  let menuFor: BookId | null = null; // 菜单所属的书 id
+  let menuFor: BookId | null = null;
   // 按钮闭包里的书按 id 现取：别的窗口同步过来的记录可能换了对象。
   const live = (b: Book): Book => books.get(b.id) ?? b;
   const bookOf = (btn: Element): Book | undefined => {
     const id = btn.closest<HTMLElement>('.book')?.dataset.id;
     return id ? books.get(id) : undefined;
   };
-  // 卡片上排在「更多」之前的四个位置（置顶、标签 / 恢复、移库、评分；null 是过期书的空位），按钮个数超过档位上限时靠后的收进「更多」。
   const tierNow = (): Tier => (S.grid.dataset.tier || 'l') as Tier;
-  const keepOf = (): number => Math.min(ACTIONS_MAX[tierNow()] - 1, 4); // 留在卡片上的个数（「更多」另算）
+  const keepOf = (): number => Math.min(ACTIONS_MAX[tierNow()] - 1, 4); // 预留「更多」按钮位
   function plan(b: Book, ex: boolean, lost: number): Array<ActionPlanItem | null> {
     const virtual = ctx.virtual.is(b);
     return [
@@ -93,7 +78,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
       { id: 'rate', icon: 'star', label: t('rate'), cls: 'rate' },
     ];
   }
-  // 图标按钮（悬停按钮 .t-btn；位置与尺寸由 tilekit 给）。
   function button(name: string, label: string, fn: () => unknown, cls = ''): HTMLButtonElement {
     const el = tileButton(name, label) as HTMLButtonElement;
     if (cls) el.classList.add(...cls.split(' '));
@@ -112,7 +96,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     if (!ex) add('copy', t('titleCopy'), () => copy(ctx.title(live(b))));
     if (queueable(b, ex)) add('list-plus', t('qAddBook'), () => addToQueue([b]));
     if (!ex) add('export', t('exportMenu'), () => openExport([live(b)]));
-    // 随书存档（bookhib.ts）：可勾选；过期的书只能关掉。上次没写成的另有「补写」。
     if (canHib(b) && (!ex || b.hibSync))
       add('check', t('bookHib'), () => setBookHib([live(b)], !live(b).hibSync), false, !!b.hibSync);
     if (!ex && hibWaiting(b)) add('download', t('bookHibRetry'), () => retryBookHib(live(b)));
@@ -187,24 +170,21 @@ export function install(ctx: Ctx, S: ShelfState): void {
   byId('books').addEventListener('scroll', () => close(false), { passive: true });
   shelf.addEventListener('close', () => close(false));
   rating(ctx, S);
-  // 「添加到播放列表」：含视频、音频、未失效（播放列表在播放器面板里）。
   const queueable = (b: Book, ex: boolean): boolean =>
     !ex && (['video', 'audio'] as const).some((k) => kindsOf(b).has(k));
-  // 卡片上的按钮与批量操作菜单（bulk.ts）共用：按给出的顺序逐本追加，提示一共追加了几项。
   function addToQueue(list: Book[]): void {
     const mediaQueue = ctx.media?.queue;
     let n = 0;
     for (const b of list) n += mediaQueue?.addBook(live(b)) ?? 0;
     say(n ? ctx.fmt('qAdded', { n }) : t('qAddedNone'));
   }
-  // ex：过期书；lost：找不到的源（卷）数。
   S.cardActions = (b, ex, lost) => {
     const tools = make('span', 't-tr actions'),
       keep = keepOf();
     plan(b, ex, lost).forEach((x, i) => {
-      if (i >= keep) return; // 收进「更多」菜单
+      if (i >= keep) return;
       if (!x) {
-        const gap = make('span', 'slot'); // 空位：其余按钮的位置与其他状态相同
+        const gap = make('span', 'slot'); // 空位：保持其余按钮位置固定
         gap.setAttribute('aria-hidden', 'true');
         return tools.append(gap);
       }

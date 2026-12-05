@@ -1,15 +1,4 @@
-// 播放器的状态：挂上 / 卸载源、读到元数据、播不了时的占位与重试、播放 / 暂停 / 定位；原生媒体元素的事件在这里处理
-// （监听挂在媒体元素自己身上：元素停放或在外部容器里时照样收到），并经 S.notify(播放器, 事件名) 转给 driver.ts。
-// 读文件经 ctx.resolver.openMedia(书, 页, {play: true})（限时 limits.read；只取资源与元数据，对象 URL 在确认没有已知播放失败记号后才由 url() 创建，卸载时 release()），不要求这本书是当前打开的书：后台播放的当前曲目可以在别的书里。
-// 挂源到读到元数据之间在画面上显示加载动画（ui/spinner.ts，{HiBako_H}/pwa/docs/guide/ui/interaction.md「加载要看得见」）。读元数据的时限见 MEDIA_WAIT：
-// 普通文件固定等 meta，动画写「正在加载」；压缩包里要解压的（res.pack，边解压边播放、经流式地址）按进展等，动画上写「正在解压 N%」（前沿位置 / 条目大小），
-// 前沿与元素收到的数据 stall 内都没有进展、或解码器报错才失败；播放中卡住缓冲（waiting / seeking）时同样显示「正在解压 N%」并按进展判断。
-// 它们的 <video> error 事件：解码错误照常失败；读取类错误（网络，如响应体中断）在前沿仍在前进时不判失败，而是重新挂上同一个地址、从原处接着（至多 REVIVE 次）。
-// 它们失败时不记录播放失败记号、不调用 hooks.error（不弹 #access：只有包文件本身读不到、错误上不带 pack 时才按原规则走），失败画面写原因与办法：
-// 首先建议先解压再添加（不支持的压缩方法写「无法播放，请先解压再添加」）；解压缓存不可用时说明并给「存储与备份」按钮（ctx.actions.storage）。
-// 同一时间只有一个媒体在播放：开始播放时暂停其他全部播放器（含停放中的当前曲目）。
-// 视频读到元数据时交给 audiofix.ts 异步判定要不要老音轨兜底（S.fix.meta），卸载时 S.fix.release。
-// 所有「设置当前时间」都经 moveTo（含时间范围的吸附，sections.ts）。壳的 DOM 与状态显示在 shell.ts；播完之后做什么在 driver.ts（finished）。
+// 媒体元素加载、播放生命周期与异常恢复（含压缩包流式解压进度监测）。
 import type { Seconds } from '../types/model.ts';
 import type { Ctx } from '../types/ctx.ts';
 import type { MediaPlayer, MediaState } from './types.ts';
@@ -23,8 +12,8 @@ import { setSpinSub, setSpinText, spinner } from '../ui/spinner.ts';
 import { limits } from '../reader/limits.ts';
 import { POS_EVERY } from './position.ts';
 
-const WATCH = 250, // 看解压进展的间隔（毫秒）
-  REVIVE = 3; // 压缩包里的视频读取中断、前沿仍在前进时，重新挂上地址的次数上限（每次挂源）
+const WATCH = 250,
+  REVIVE = 3;
 
 extend({
   mvUnplayable: [
@@ -74,19 +63,13 @@ extend({
   ],
   mvPackStorage: ['Storage & backup', '存储与备份', '保存とバックアップ', '저장 및 백업'],
 });
-/**
- * 挂源到读到元数据的时限（毫秒，测试会改小）：meta 普通文件（文件夹里的、压缩包里 direct 的）固定等这么久；
- * stall 压缩包里要解压的（经流式地址，res.pack）按进展等——前沿位置与元素收到的数据这么久都没有变化才失败（挂源时与播放中卡住缓冲时都是）。超时都按暂时读不到处理，不记录。
- */
+// 超时不记入 page.bad；压缩包流式条目按进展超时（stall）判定。
 export const MEDIA_WAIT = { meta: 20000, stall: 30000 };
 
 export function install(ctx: Ctx, S: MediaState): void {
   const { t, make, icon } = ctx,
     { failedPages, fitter } = S;
   const viewOf = (): Ctx['view'] => ctx.view;
-  // 挂源到读到元数据之间、压缩包里的视频播放中卡住缓冲时：画面上的加载动画（ui/spinner.ts，延迟 0.3 秒出现）；压缩包里要解压的写解压进度。
-  // heard：元素最近一次收到数据（progress 事件）的时间，按进展判断失败时也算进展；moved：前沿位置最近一次变化；buffering：播放中卡住缓冲（压缩包里的）；
-  // revived：本次挂源后重新挂上地址的次数。
   const spins = new WeakMap<MediaPlayer, HTMLElement>(),
     heard = new WeakMap<MediaPlayer, number>(),
     moved = new WeakMap<MediaPlayer, { n: number; at: number }>(),
@@ -105,7 +88,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     spins.delete(p);
     p.node.classList.remove('mv-loading');
   }
-  // 最近一次有进展的时间：前沿位置变了，或元素收到了数据。
   function stirred(p: MediaPlayer, pack: PackMediaInfo): number {
     const n = pack.unpacked(),
       m = moved.get(p),
@@ -113,7 +95,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     if (!m || m.n !== n) moved.set(p, { n, at: now });
     return Math.max(moved.get(p)!.at, heard.get(p) ?? 0);
   }
-  // 压缩包里要解压的：挂源期间每 WATCH 毫秒看一次进展。等元数据、播放中卡住缓冲时写进度，解码器报错或 MEDIA_WAIT.stall 内没有进展即失败。
   function watch(p: MediaPlayer, pack: PackMediaInfo): void {
     const res = p.res;
     moved.set(p, { n: pack.unpacked(), at: performance.now() });
@@ -128,14 +109,13 @@ export function install(ctx: Ctx, S: MediaState): void {
           n = pack.unpacked();
         if (s && n > 0 && pack.size > 0) {
           setSpinText(s, ctx.fmt('mvUnpacking', { n: Math.min(99, Math.floor((n / pack.size) * 100)) }));
-          setSpinSub(s, shownName(p.page)); // 解压时下面写文件名：让人知道是哪个文件慢
+          setSpinSub(s, shownName(p.page)); // 解压时写文件名，便于识别慢文件
         }
       }
       p.timer = setTimeout(tick, WATCH);
     };
     tick();
   }
-  // 压缩包里的视频播放中卡住缓冲（waiting / seeking）：显示加载动画与解压进度，从现在起按进展判断；能接着播（canplay / playing / seeked）即收起。
   function stall(p: MediaPlayer): void {
     const pack = p.res?.pack;
     if (!pack || p.state !== 'ready' || buffering.has(p)) return;
@@ -148,7 +128,7 @@ export function install(ctx: Ctx, S: MediaState): void {
     if (!buffering.delete(p)) return;
     if (p.state === 'ready') spinOff(p);
   }
-  // 压缩包里的视频读取中断（响应体出错等）而前沿仍在前进：重新挂上同一个地址，从原处接着（播放中的接着播）。做不到返回 false。
+  // 压缩包读取中断而解压前沿仍在推进时尝试重挂 URL 续接。
   function revive(p: MediaPlayer, pack: PackMediaInfo): boolean {
     const n = revived.get(p) ?? 0;
     if (!p.url || pack.broken() || n >= REVIVE || performance.now() - stirred(p, pack) >= MEDIA_WAIT.stall)
@@ -164,10 +144,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     p.el.src = p.url;
     return true;
   }
-  // 定位到 t 秒（所有「设置当前时间」都经这里，返回实际落点）。
-  // snap（默认）：该媒体带时间范围时，落点取到范围内（sections.ts clipAim）；没挂上源的顺带挂上源。
-  //   snap 为 false 的由调用方自己算好落点（接手时的起点、回到范围起点）。
-  // 没挂上源（不是 ready）的只记位置，挂上源后按它定位；最后刷新进度。
   function moveTo(p: MediaPlayer, t: Seconds, { snap = true }: { snap?: boolean } = {}): Seconds {
     if (!Number.isFinite(t)) return t;
     const aim = snap ? S.clipAim(p, S.api.time(p), t) : null;
@@ -193,13 +169,13 @@ export function install(ctx: Ctx, S: MediaState): void {
       spinOff(p);
       if (p.state !== 'loading') return;
       p.state = 'ready';
-      if (p.res?.pack) watch(p, p.res.pack); // 播放中卡住缓冲时接着按进展看
+      if (p.res?.pack) watch(p, p.res.pack);
       let changed = false;
       const d = Number.isFinite(el.duration) ? Math.round(el.duration * 1000) / 1000 : null;
       if (d != null && page.d !== d) {
         page.d = d;
         changed = true;
-        S.onDuration(p); // 合并进度条按时长重算（merge.ts）
+        S.onDuration(p);
       }
       if (page.bad) {
         delete page.bad;
@@ -215,12 +191,12 @@ export function install(ctx: Ctx, S: MediaState): void {
         viewOf().sized(page, el.videoWidth, el.videoHeight);
       else if (changed) ctx.view.hooks.measured?.();
       const from = S.resume(p.book, page);
-      // 停在末尾上的从头开始；离末尾比定位时的末端留白（EDGE_PAD）近的才算。
+      // 停在接近末尾（EDGE_PAD / 2 内）的记忆视作已播完，从头开始。
       if (from > 0 && (!d || from < d - EDGE_PAD / 2)) el.currentTime = from;
       S.sizeTime(p);
       S.render(p);
-      S.decorate(p); // 进度条上的书签标记要用到时长
-      S.fix.meta(p); // 老音轨兜底（audiofix.ts）：异步判定，不影响起播
+      S.decorate(p);
+      S.fix.meta(p);
       S.notify(p, 'meta');
       if (p.wantPlay) {
         p.wantPlay = false;
@@ -232,16 +208,16 @@ export function install(ctx: Ctx, S: MediaState): void {
       const c = el.error?.code,
         pack = p.res?.pack;
       if (c === 1) return;
-      if (pack && c === 2 && revive(p, pack)) return; // 压缩包里的：读取中断而前沿仍在前进，不判失败
+      if (pack && c === 2 && revive(p, pack)) return; // 压缩包流式读取中断但前沿仍在推进时尝试续接
       fail(p, c === 3 || c === 4 ? 'decode' : 'read');
     });
     el.addEventListener('play', () => {
-      if (el.paused) return; // 事件送到前已被后开始的媒体暂停（start 里同步暂停其他媒体），不要反过来暂停它
+      if (el.paused) return; // start() 同步暂停其他媒体前已派发的 play 若延后到达，此时 el.paused 为真，忽略以防反向暂停新媒体
       for (const q of S.all()) if (q !== p && !q.el.paused) q.el.pause();
       p.done = false;
       p.userPaused = false;
       p.hop = false;
-      p.by ??= 'user'; // 不经本应用开始的（如系统媒体键）按后台播放对待
+      p.by ??= 'user'; // 非应用内触发（如系统媒体键）视作后台播放
       S.render(p);
       clearInterval(p.posEvery);
       p.posEvery = setInterval(() => {
@@ -279,7 +255,6 @@ export function install(ctx: Ctx, S: MediaState): void {
     });
     if (p.shell) fitter.observe(p.shell);
   }
-  // 挂上源：先取文件信息（不读内容）比较大小和修改时间；已知播不了且文件没变的，直接显示占位，不再探测。
   async function load(p: MediaPlayer): Promise<void> {
     if (p.state !== 'idle') return;
     p.state = 'loading';
@@ -296,10 +271,10 @@ export function install(ctx: Ctx, S: MediaState): void {
       if (p.state !== 'loading') return;
       const pack = (e as { pack?: PackMediaInfo } | null)?.pack;
       fail(p, 'read', pack);
-      if (!pack) ctx.view.hooks.error?.(e, p.page); // 压缩包里的条目解不了不算文件找不到：不弹 #access
+      if (!pack) ctx.view.hooks.error?.(e, p.page); // 压缩包条目读取失败不触发目录缺权限的 #access 提示
       return;
     }
-    if (p.state !== 'loading') return; // 等待期间已离开视窗或被释放
+    if (p.state !== 'loading') return;
     p.stamp = res.stamp;
     if (p.page.bad === p.stamp) {
       fail(p, 'known');
@@ -317,7 +292,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       }, MEDIA_WAIT.meta);
   }
   function unload(p: MediaPlayer): void {
-    S.fix.release(p); // 兜底的引擎与进行中的探测随源一起作废
+    S.fix.release(p);
     clearTimeout(p.timer);
     buffering.delete(p);
     spinOff(p);
@@ -349,12 +324,10 @@ export function install(ctx: Ctx, S: MediaState): void {
     }
     if (S.full === p) S.leaveFull();
     if (S.players.get(p.node) === p) S.players.delete(p.node);
-    S.unpark(p); // 停放处、外部容器里的媒体元素一并移除（stage.ts）
-    S.release(p); // 当前曲目被释放即取消（track.ts）
+    S.unpark(p);
+    S.release(p);
   }
-  // why：decode 浏览器播不了（记下文件的大小和修改时间，不再探测）；known 已记录过；read / timeout 暂时读不到（不记录，可重试）。
-  // pack：压缩包里要解压的文件（res.pack 或 openMedia 抛出的错误上带的）：不论哪种失败都不记录（流式读取失败与解码失败分不清），
-  // 失败画面写原因与办法（首先建议先解压再添加，不支持的压缩方法写「无法播放，请先解压再添加」；解压缓存不可用时说明，并给「存储与备份」按钮）。
+  // 压缩包条目分不清流式读取与解码失败，统一不记入 page.bad。
   function fail(
     p: MediaPlayer,
     why: 'decode' | 'known' | 'read' | 'timeout',
@@ -414,16 +387,14 @@ export function install(ctx: Ctx, S: MediaState): void {
     p.fail!.hidden = false;
     p.node.classList.add('mv-failed');
     S.render(p);
-    S.changed(); // 运行状态（driver.ts）：等着播放的媒体打不开
+    S.changed();
     if (p.hop) {
       p.hop = false;
       S.finished(p);
-    } // 自动切到的媒体播不了：跳过它，接着找下一个
-    if (S.track === p && p.by !== 'scroll') S.release(p); // 后台播放的文件打不开：取消当前曲目（自动滚动的由它自己跳过）
+    }
+    if (S.track === p && p.by !== 'scroll') S.release(p);
   }
-  // 开始播放：源还没挂上时先挂上，读到元数据后再播。浏览器拦截自动出声时不提示（等用户自己点）。
-  // 带时间范围的媒体：当前时间在范围内就从原处接着，否则从范围的起点开始（sections.ts clipStart）。
-  // 同一时间只播一个：别的媒体等着挂上源再播的请求（wantPlay）一并取消，快速连续切换时先请求的那个不会在源挂上后又抢回来。
+  // 同步取消其他待播 wantPlay，避免快速连续切换时先请求者在挂源后反抢。
   function start(p: MediaPlayer): void {
     p.userPaused = false;
     p.done = false;
@@ -434,7 +405,7 @@ export function install(ctx: Ctx, S: MediaState): void {
       if (Math.abs(s - now) > 0.01) selfSeek(p, s);
     }
     if (p.state === 'ready') {
-      // 同一时间只播一个：调用时就暂停其他媒体。只靠 play 事件的话，连续快速开始两个时先到的事件会把后开始的那个暂停。
+      // 调用时立即暂停其他媒体：仅靠 play 事件的话，快速连续开始两个时先到事件会反暂停后者。
       for (const q of S.all()) if (q !== p && q.state === 'ready' && !q.el.paused) q.el.pause();
       p.el.play().catch((e: unknown) => {
         const name = (e as { name?: string } | null)?.name;

@@ -1,22 +1,4 @@
-// 'pack' 数据源（SourceProvider）：压缩包里的每个直接含内容的目录各是一个源（规则同文件夹，{HiBako_H}/pwa/docs/guide/engineering/data.md「压缩包」）。
-// - 扫描：在包索引的虚拟目录树（tree.ts）上跑 core 的 scan / listDir，旁挂字幕与 .pbf 的配对原样复用；产出的组没有 dir，带 locator（包内目录前缀 + 包指纹）与 file（包文件句柄，按卷序）。
-//   导入时记进 opts.packIssues：缺卷（按名字看出的，或跨卷包按文件尾记录的卷数）、打不开（error），以及导入了但要提醒的：压缩存储（不是 direct）的大视频
-//   （big，大于 PACK_LIMITS.bigMedia）、用了不支持的压缩方法的音视频（unsupported）。
-// - 读取：按源的 locator 与 file 找回包（会话内按包指纹复用打开的 PackReader，至多 PACK_LIMITS.sessions 个，LRU 关闭；打开期间 cache.hold），
-//   包的大小或修改时间变了即重建索引、作废缓存（cache.drop）；包指纹与源上记的不同时经 deps.changed 告知统筹。
-//   解压缓存的键是包的身份（摘要 + 大小，fingerprint.ts packIdentity，不含文件名）：包只是改了名时经 alias 改用新指纹，缓存照用、不作废。
-//   已打开的包再核对时取文件超时（磁盘很忙）照用打开着的，不因此报找不到。
-// - openImage / openText / openHead：direct 条目给包文件的切片（不读盘）；其余按范围读进内存（限时）。
-// - openRaw（导出书籍）：条目解压后的整份内容的顺序流（direct 为切片的流，其余边解边给），不读进内存、不经解压缓存；direct 另给切片本身（blob，无损剪切按位置读）。
-// - openMedia（{HiBako_H}/pwa/docs/guide/engineering/performance.md「压缩包」）：direct → 包文件切片的对象 URL；其余一律边解压边播放，经流式地址：
-//   'stream' 型交出 pack/slices.ts 的切片来源（一个条目一条前沿解码器，解出的切片写进解压缓存、已缓存的切片直接回应），'seekable' 型直接按范围读。
-//   只有为播放而打开（opts.play，media/player.ts）才写切片；不为播放而打开的（截帧、读时长、预览）只读已有的切片，要解压的条目大于 PACK_LIMITS.peek
-//   直接抛 NotReadableError（不新开解码器、不为一张画面整条解压；封面、缩略图按播不了 / 占位处理）。没有流式地址（Service Worker 尚未接管）同样抛 NotReadableError。
-//   取到条目之后的结果都带 pack（types/provider.ts 的 PackMediaInfo：条目大小、解压缓存是否可用、不支持的压缩方法、前沿位置、解码器是否出错），
-//   抛出的错误上也带它：播放器据此显示解压进度、按进展判断失败、失败时说明原因与办法，且不当作包文件找不到（不弹 #access）。
-// - 密码：加密条目依次试本次会话已用过的、source.pass、deps.password 给的候选；都不对抛 PasswordError（只校验开头）。
-//   unlock(src, 候选)：打开书之前由 shelf/packpass.ts 调用，只校验、不读条目；试对的记入会话（之后读条目直接用它）。
-// 依赖全部经 deps 注入（取文件、解压缓存、流式地址、候选密码），不碰 DOM 与 platform/。
+// 'pack' 数据源（SourceProvider）：包内每个直接含内容的目录各是一个源，禁止整条读入内存。
 import type { Book, DirRef, FileRef, Page, Source } from '../types/model.ts';
 import type {
   DirListing,
@@ -52,47 +34,35 @@ import { isPackName, packVolumes, spanMissing } from './volumes.ts';
 import { openZip } from './zip.ts';
 
 export interface PackDeps {
-  /** 包文件句柄 → 磁盘支撑的 File（Web：FSA 驱动的 getFile）；调用经 core/handles.ts timed 限时。 */
   getFile(ref: FileRef): Promise<File>;
-  /** 解压缓存；null 表示不可用（没选数据文件夹等）。 */
   cache(): Promise<PackCache | null>;
   stream: StreamHost;
-  /** 候选密码（逐个试）：所有书已记住的与本次输入过的。 */
   password(src: Source, fingerprint: string): Promise<string[]>;
-  /** 打开包（缺省 zip.ts 的 openZip；以后按格式分派 RAR / 7z）。 */
   open?: OpenPack;
-  /** 包变了：实际的包指纹与 source.locator.fingerprint 不同（由统筹更新记录并保存）。 */
   changed?(src: Source, fingerprint: string): void;
-  /** 包读不出（文件已损坏、找不到或分卷不全）：由统筹标为缺失并归入「过期书籍」，不改写原包指纹。 */
+  /** 仅标记为缺失并保留原包指纹作恢复线索。 */
   broken?(src: Source): void;
-  /** 包文件句柄的权限（FSA 的 query / requestPermission）；缺省一律 'granted'。 */
   permission?(ref: FileRef, ask: boolean): Promise<RefPermission>;
 }
 export const PACK_LIMITS = {
-  /** 同时打开的包（会话内按 LRU 关闭；正在流式播放的不关）。 */
+  /** 会话内按 LRU 关闭，正在流式播放的不关。 */
   sessions: 4,
-  /** 读进内存（图片、字幕、头部）的限时，毫秒。 */
   read: 20000,
-  /** 两次核对包文件大小 / 修改时间的最短间隔，毫秒。 */
+  /** 两次核对包文件大小 / 修改时间的最短间隔（ms）。 */
   recheck: 2000,
-  /** 导入时提醒「压缩存储的大视频，播放会很卡」的大小（字节）：不是 direct 又大于它的视频。 */
+  /** 非 direct 且超过此大小的视频在导入时提醒播放可能卡顿。 */
   bigMedia: 5 * 1024 ** 3,
-  /** 不为播放而打开（截帧、读时长、预览）时，要解压的音视频条目至多这么大（字节）；更大的抛 NotReadableError，不新开解码器、不为一张画面整条解压。 */
+  /** 非播放打开（截帧/读时长）允许解压的最大条目，避免为单帧整条解压。 */
   peek: 256 * 1024 ** 2,
 };
-// 打开失败时文件尾记录说的卷数（errors.ts missingVolumes 的消息）：ZIP 跨卷包据此列出缺的 .zNN。
+// 解析 missingVolumes 消息中的总卷数，供 ZIP 跨卷包列出缺失的 .zNN
 const volumesNeeded = (e: unknown): number =>
   +(/pack volumes missing: \d+ of (\d+)/.exec((e as Error)?.message ?? '')?.[1] ?? 0);
 export interface PackProvider extends SourceProvider {
   readonly kind: 'pack';
-  /** 刷新用：按源（locator + file）列出它在包里的目录（同 listDir 的结果）。 */
   listSource(src: Source, ask: boolean): Promise<DirListing>;
-  /**
-   * 解锁（shelf/packpass.ts）：包里有加密条目时依次试 candidates（每个只校验开头，PackReader.checkPassword），试对的记入会话并返回；
-   * 都不对为 null；包里没有加密条目为 ''。包读不到（找不到、没授权、超时）照常抛错。
-   */
+  /** 试对的密码记入会话并返回；都不对返回 null；无加密条目返回 ''。 */
   unlock(src: Source, candidates: readonly string[]): Promise<string | null>;
-  /** 关掉所有打开的包（释放 hold）。 */
   close(): void;
 }
 
@@ -106,9 +76,9 @@ interface Session {
   release: () => void;
   used: number;
   checked: number;
-  /** 正在流式播放的个数：大于 0 时不被 LRU 关闭。 */
+  /** 正在流式播放的引用计数；大于 0 时不被 LRU 关闭。 */
   pins: number;
-  /** 本次会话里试对的密码（不记住的密码只在内存里）。 */
+  /** 仅存内存，用于未勾选「记住密码」时的同会话复用。 */
   pw?: string;
   closed: boolean;
 }
@@ -118,7 +88,7 @@ const toBuffer = (u8: Uint8Array): ArrayBuffer =>
   u8.buffer instanceof ArrayBuffer && u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength
     ? u8.buffer
     : u8.slice().buffer;
-// 解压缓存按包的身份（摘要 + 大小）存取，不按含文件名的包指纹：包改名后沿用原来的缓存（旧版按完整包指纹存的缓存不再命中，由总上限淘汰）。
+// 缓存按包身份（摘要 + 大小）存取，忽略文件名以在改名后沿用
 const byIdentity = (c: PackCache): PackCache => ({
   get: (p, e, o) => c.get(packIdentity(p), e, o),
   put: (p, e, o, d, signal) => c.put(packIdentity(p), e, o, d, signal),
@@ -137,10 +107,10 @@ const once = (fn: () => void): (() => void) => {
 };
 
 export function createPackProvider(deps: PackDeps): PackProvider {
-  const sessions = new Map<string, Session>(), // 包指纹 → 打开的包
-    alias = new Map<string, string>(), // 源上记的指纹 → 实际的（包变了或改了名之后）
+  const sessions = new Map<string, Session>(),
+    alias = new Map<string, string>(),
     opening = new Map<string, Promise<Session>>(),
-    slices = createSlices(); // 边解压边播放：每个条目的前沿解码器与切片
+    slices = createSlices();
   const openPack = deps.open ?? openZip;
   const cacheOf = (): Promise<PackCache | null> =>
     deps
@@ -190,7 +160,7 @@ export function createPackProvider(deps: PackDeps): PackProvider {
     evict();
     return s;
   }
-  // 同一个包的并发打开合成一次。
+  // 合并同包并发打开
   function dedupe(key: string, run: () => Promise<Session>): Promise<Session> {
     const have = opening.get(key);
     if (have) return have;
@@ -198,7 +168,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
     opening.set(key, p);
     return p;
   }
-  // 扫描：按包文件（按卷序）打开；包指纹相同而大小 / 修改时间变了的按变了处理。
   function sessionFor(refs: FileRef[]): Promise<Session> {
     const set = packVolumes(refs.map((r) => r.name))[0];
     return dedupe(refs.map((r) => r.name).join('\n'), async () => {
@@ -213,7 +182,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       return load(refs, files, fp, set?.title ?? refs[0].name);
     });
   }
-  // 读取：按源找回包；隔 recheck 毫秒以上才再核对一次包文件。report 为真时，包文件丢失或损坏立即经 deps.broken 通知统筹标记失效（listSource 由刷新流程自行处理）。
   function sessionOf(src: Source, report = true): Promise<Session> {
     const refs = src.file,
       stored = src.locator?.fingerprint;
@@ -294,7 +262,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
     }
     throw passwordError();
   }
-  // 读进内存：限时，到时或外部中止都取消读取。
   async function inMemory(bs: ByteSource, end: number, signal?: AbortSignal): Promise<Uint8Array> {
     const ac = new AbortController(),
       stop = (): void => ac.abort();
@@ -320,7 +287,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       ...(mime ? { mime } : {}),
     };
   }
-  // direct 条目的切片（带上 MIME）。
   const typed = (blob: Blob, mime: string | undefined): Blob => (mime ? blob.slice(0, blob.size, mime) : blob);
   function blobMedia(info: ResourceInfo, blob: Blob): MediaResource {
     let url: string | null = null;
@@ -358,8 +324,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
   const issue = (opts: ScanOptions | undefined, x: PackIssue): void => {
     opts?.packIssues?.push(x);
   };
-  // 导入时要提醒的音视频：big 压缩存储（不是 direct）又大于 PACK_LIMITS.bigMedia 的视频（只能从头边解压边播放，播放会很卡；direct 的不论多大都能直接切片播放）；
-  // unsupported 用了不支持的压缩方法的音视频（播放不了）。
   function mediaIssues(s: Session): { big: number; unsupported: number } {
     let big = 0,
       unsupported = 0;
@@ -490,8 +454,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
           bs.blob ? bs.blob.slice(0, n).arrayBuffer() : toBuffer(await inMemory(bs, n, opts?.signal)),
       };
     },
-    // 导出书籍读原始字节：解压后的内容，每次 stream() 新开一条顺序流（direct 为包文件的切片；seekable 按块解密；stream 从头边解边给，
-    // 不经解压缓存、不写切片）。加密条目同其他读取按会话里试对的、source.pass 与候选密码解锁，都不对抛 PasswordError；不支持的压缩方法抛 NotReadableError。
     async openRaw(book, page, opts?: OpenOptions): Promise<RawResource> {
       const { s, src, f } = await locate(book, page),
         bs = await byteSource(s, src, f.entry);
@@ -527,7 +489,6 @@ export function createPackProvider(deps: PackDeps): PackProvider {
       if (!opts?.play && f.entry.size > PACK_LIMITS.peek)
         throw tagged(notReadable('pack entry too big to unpack for a frame'));
       const meta = { name: info.name, ...(info.mime ? { mime: info.mime } : {}) };
-      // 'stream' 型交出切片来源（前沿解码器 + 切片），'seekable' 型本来就能按范围读。
       const register = () => {
         sliced = bs.access === 'stream' ? slices.open(s.fp, f.entry.path, bs, cache, !!opts?.play) : null;
         const st = deps.stream.url(sliced?.source ?? bs, meta);

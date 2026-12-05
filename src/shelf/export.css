@@ -1,4 +1,3 @@
-/* 导出对话框（export.ts）：设置（书名列表、形式、提醒）→ 改写表 → 进度 → 结果，宽度固定，各步只换中间与底部的内容。 */
 #exportDialog {
   width: min(34rem, 94vw);
 }
@@ -53,7 +52,6 @@
   background: var(--accent-soft);
   color: var(--text);
 }
-/* 勾选项「导出后启用新文件包」与说明（说明与勾选框后的文字对齐）。 */
 .ex-opt {
   display: grid;
   gap: 4px;
@@ -119,7 +117,6 @@
   margin-top: 1px;
   color: var(--accent);
 }
-/* 改写表：原名 → 改写后，改动的字符高亮。 */
 .ex-renames {
   display: grid;
   gap: 6px;
@@ -155,7 +152,6 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-/* 进度：当前书名、文件名（中间省略）、按字节的进度条、数字。 */
 .ex-now {
   display: grid;
   gap: 6px;
@@ -202,7 +198,6 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-/* 结果 */
 .ex-sum {
   margin: 0;
   font-size: 14px;

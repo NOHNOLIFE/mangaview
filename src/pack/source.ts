@@ -1,15 +1,8 @@
-// 条目的字节来源（契约 types/pack.ts ByteSource）的三种实现，对应 PackAccess：
-// - direct：包文件（或分卷拼成的 Blob）的切片，零复制、随意定位；
-// - seekable：仅存储的 WinZip AES 条目，按块号算 CTR 密钥流，随机读只读需要的那一段；
-// - stream：只能从头顺序解（deflate、ZipCrypto）。read 在同一个来源上连续向前读时复用解码状态（游标），往回读才从头重解；
-//   stream(start) 另开一条独立的顺序流，有背压、可中止。
-// 任何路径都不把整个条目读进内存：read 只分配 [start, end) 那么大，顺序流逐块交出。
 import type { ByteSource } from '../types/pack.ts';
 import type { AesKey } from './aes.ts';
 import { ctrXor } from './aes.ts';
 import { aborted, notReadable, readError } from './errors.ts';
 
-/** seekable 型顺序流每块的大小。 */
 export const CHUNK = 1 << 20;
 
 const range = (size: number, start: number, end: number): [number, number] => {
@@ -17,7 +10,6 @@ const range = (size: number, start: number, end: number): [number, number] => {
     b = Math.max(a, Math.min(size, Math.floor(end)));
   return [a, b];
 };
-// 中止时让流报 AbortError、取消上游。
 const guard = (s: ReadableStream<Uint8Array>, signal?: AbortSignal): ReadableStream<Uint8Array> =>
   signal ? s.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal }) : s;
 const raced = <T>(p: Promise<T>, signal?: AbortSignal): Promise<T> =>
@@ -44,7 +36,6 @@ export function directSource(blob: Blob): ByteSource {
   };
 }
 
-// 按块拉取的顺序流（背压：消费者要下一块才读）。
 function pulled(
   size: number,
   start: number,
@@ -68,7 +59,6 @@ function pulled(
   );
 }
 
-/** 仅存储的 WinZip AES 条目：cipher 为密文（不含盐、校验值与尾部 HMAC），key 为派生出的 AES 密钥。 */
 export function seekableSource(cipher: Blob, key: AesKey): ByteSource {
   const size = cipher.size;
   async function read(start: number, end: number, signal?: AbortSignal): Promise<Uint8Array> {
@@ -81,20 +71,15 @@ export function seekableSource(cipher: Blob, key: AesKey): ByteSource {
   return { size, access: 'seekable', read, stream: (start = 0, signal) => pulled(size, start, read, signal) };
 }
 
-/** 只能顺序解的来源；close() 丢掉游标（包关闭时调用）。 */
 export interface StreamSource extends ByteSource {
   close(): void;
 }
 interface Cursor {
   reader: ReadableStreamDefaultReader<Uint8Array>;
-  /** 下一个要交出的字节在条目里的位置（left 不空时就是 left 的开头）。 */
   pos: number;
   left: Uint8Array | null;
 }
-/**
- * open() 每次返回一条从条目开头解起的明文流（解压、解密都接在里面）。size 为解压后的大小：流提前结束按读不出处理，多出的忽略。
- * read 串行执行：游标在 start 之前（或正好）就接着往下解，否则从头重开。
- */
+/** read 串行执行：游标在 start 之前就继续顺序消费，否则从头重开。 */
 export function streamSource(size: number, open: () => ReadableStream<Uint8Array>): StreamSource {
   let cur: Cursor | null = null,
     chain: Promise<unknown> = Promise.resolve();
@@ -188,12 +173,11 @@ export function streamSource(size: number, open: () => ReadableStream<Uint8Array
   };
 }
 
-/** 解压（ZIP 的 deflate 为不带头的 raw deflate）。 */
+// ZIP 的 deflate 为不带头的 raw deflate
 export function inflate(s: ReadableStream<Uint8Array<ArrayBuffer>>): ReadableStream<Uint8Array> {
-  const input: ReadableStream<BufferSource> = s; // DecompressionStream 的写入端收 BufferSource
+  const input: ReadableStream<BufferSource> = s; // DecompressionStream 写入端收 BufferSource
   return input.pipeThrough(new DecompressionStream('deflate-raw'));
 }
-/** 顺序解 WinZip AES（CTR）：密文流 → 明文流。 */
 export function ctrStream(key: AesKey): TransformStream<Uint8Array, Uint8Array<ArrayBuffer>> {
   let pos = 0;
   return new TransformStream({
@@ -205,7 +189,7 @@ export function ctrStream(key: AesKey): TransformStream<Uint8Array, Uint8Array<A
     },
   });
 }
-/** 顺序解 ZipCrypto：state 为跳过 12 字节加密头之后的状态（调用方每条流传一份副本）。 */
+/** state 须为跳过 12 字节加密头后的状态（每条流独立副本）。 */
 export function zipCryptoStream(state: {
   decrypt(buf: Uint8Array): void;
 }): TransformStream<Uint8Array, Uint8Array<ArrayBuffer>> {

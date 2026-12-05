@@ -1,14 +1,5 @@
 import { range, cell, groupOf } from '../core/tilegrid.ts';
 import type { TileLayout } from '../core/tilegrid.ts';
-// 分组格子列表的虚拟挂载（书签面板、书架书签栏、全屏书架书签共用；排布见 core/tilegrid.ts）：只为视窗上下各约一屏内的分组与格子建元素，
-// 滚出范围的摘下丢弃，节点数、读缩略图只与可见范围成正比，与总数无关。格子按键复用（内容签名变了才重建），新建的按列表顺序插入
-// （DOM 顺序与列表顺序一致，已建的不移动），正在改名（.editing）或含焦点的格子、keep 指定的项（选中项、最近书签）始终挂着。
-// o：{scroller 滚动容器（须是定位元素，space 的 offsetTop 以它为准）, space 列表内容（排布的原点，高度在这里设定）,
-//   flat 只有一组、格子直接放进 space（书签面板）, gkey(g) / group(g) / gplace(el, g) 组的键、新建、每次定位后的更新,
-//   ikey(k) / item(k) / isig(k) / place(el, k) 项的键（null 为跳过）、新建、内容签名、每次定位后的更新,
-//   keep() 始终挂着的项, drop(el) 摘下时调用, sized 格子高度也在这里设定（否则按 CSS 的 aspect-ratio）,
-//   extra space 高度另加的像素（它自己的内边距，border-box）, margin 视窗上下各挂多少屏（默认 1）}。
-// 项数不超过 ALL 的小列表全部建出。
 type VGridEl = HTMLElement & {
   _vk?: string;
   _vg?: string | null;
@@ -16,6 +7,7 @@ type VGridEl = HTMLElement & {
   _pos?: string;
 };
 export interface VGridOptions {
+  /** 须为定位元素（space 的 offsetTop 以其为基准）。 */
   scroller: HTMLElement;
   space: HTMLElement;
   flat?: boolean;
@@ -46,16 +38,16 @@ export interface VGridHandle {
   readonly width: number;
 }
 
-const ALL = 160; // 项数不超过它时全部建出（小列表与原先完全相同），更多时才只建可见范围
+const ALL = 160; // 项数不超过此阈值时全量挂载，避免小列表的虚拟化切换开销
 export function vgrid(o: VGridOptions): VGridHandle {
   const { scroller, space } = o,
-    items = new Map<string, VGridEl>(), // 项的键 → 元素
-    groups = new Map<string, VGridEl>(); // 组的键 → 元素
+    items = new Map<string, VGridEl>(),
+    groups = new Map<string, VGridEl>();
   let L: TileLayout | null = null,
     off = 0,
     width = 0,
     frame = 0,
-    fresh = false; // 刚换了排布（数据重建过）：不在新数据里的格子即使含焦点也摘下（如刚删掉的那一项），正在改名的除外
+    fresh = false; // 数据重排后置位：已不在新数据中的焦点格须摘下（仅保留 .editing）
   const editing = (el: HTMLElement): boolean => el.classList.contains('editing'),
     pinned = (el: HTMLElement): boolean => editing(el) || (!fresh && el.contains(document.activeElement));
   function set(layout: TileLayout | null): void {
@@ -64,7 +56,7 @@ export function vgrid(o: VGridOptions): VGridHandle {
     space.style.height = (L ? L.height + (o.extra ?? 0) : 0) + 'px';
     off = space.offsetTop;
   }
-  // 按内容宽度排布：build(宽度) 返回 core/tilegrid.ts 的 layout；设定高度后出现或消失滚动条使宽度变了，按新宽度再排一次。
+  // 设定高度后若滚动条显隐导致宽度变化，按新宽度重排一次
   function lay(build: (width: number) => TileLayout | null): void {
     width = space.clientWidth;
     set(build(width));
@@ -78,8 +70,7 @@ export function vgrid(o: VGridOptions): VGridHandle {
     items.delete(key);
     o.drop?.(el);
   };
-  // 只在有元素顺序变化时移动：wanted 为父元素里应有的元素（按顺序），没有 _vk 的子元素（组头）不参与。
-  // 连续的一段新元素合成一次插入（每次插入都要让样式重新核对一遍）。
+  // 仅在顺序变化时调整 DOM（跳过无 _vk 的组头），连续新元素合并成单次 DocumentFragment 插入以减少样式重算
   function order(parent: HTMLElement, wanted: VGridEl[]): void {
     const skip = (n: ChildNode | null): ChildNode | null => {
       while (n && (n as VGridEl)._vk === undefined) n = n.nextSibling;
@@ -173,7 +164,7 @@ export function vgrid(o: VGridOptions): VGridHandle {
       const els: VGridEl[] = [];
       for (const [k, key] of byGroup.get(g)!) {
         let el: VGridEl | undefined = items.get(key);
-        // 内容签名只在换了排布（数据重建过）时核对：滚动时已建的格子原样保留。
+        // 仅在数据重排后校验内容签名，普通滚动时保留已挂载的格子
         if (el && fresh && o.isig && el._sig !== o.isig(k) && !pinned(el)) {
           drop(key, el);
           el = undefined;
@@ -195,7 +186,6 @@ export function vgrid(o: VGridOptions): VGridHandle {
     if (!o.flat) order(space, gEls);
     fresh = false;
   }
-  // 滚动后下一帧补齐可见范围。
   const soon = (): void => {
     if (!frame) frame = requestAnimationFrame(paint);
   };
@@ -215,7 +205,6 @@ export function vgrid(o: VGridOptions): VGridHandle {
     paint,
     soon,
     clear,
-    // 摘下满足 test 的格子（如缩略图换了），重画时重建；正在改名、含焦点的不动。
     refresh(test) {
       for (const [key, el] of items) if (test(el) && !pinned(el)) drop(key, el);
       paint();

@@ -1,4 +1,3 @@
-// 散图图集（全应用只有一本，没有源）：加入（addLoose，去重、重名加序号）、字幕配对（addLooseSubs）、按“相对目录 + 文件名”重新定位（looseMatch、mediaSizes）。
 import type { BookBase, FolderPage, LoosePage, Page } from '../types/model.ts';
 import type { FsDriver, ScanSub } from '../types/provider.ts';
 import { fileOf, kindOf, pairSubs } from './model.ts';
@@ -7,10 +6,8 @@ import { live, pbfLive, subLive } from './live.ts';
 import { allPages } from './sources.ts';
 import { bindPbf, addSubs, subEntries, liveSubs } from './sidecars.ts';
 
-// 页上记下的相对目录（只有散图页有；文件夹页没有）。
 const pathOf = (p: Page): string | undefined => ('path' in p ? p.path : undefined);
-// 之后单独加入散图图集的字幕（[{file,handle?,path?}]）：按主文件名与图集里已有的媒体配对，相对目录相同的优先，
-// 其次是一个为另一个末尾几段的（同 addLoose）。返回配上的字幕数。
+// 相对目录完全相同优先，其次末尾几段匹配
 export function addLooseSubs(book: Pick<BookBase, 'pages' | 'parked'>, subs: readonly ScanSub[] = []): number {
   let n = 0;
   const media = allPages(book).filter((p) => isMediaName(fileOf(p)));
@@ -26,10 +23,7 @@ export function addLooseSubs(book: Pick<BookBase, 'pages' | 'parked'>, subs: rea
   }
   return n;
 }
-// 加入散图图集。同一个文件只保留一份：都有句柄时用 isSameEntry 判断（只比较同名、且相对目录一个是另一个末尾几段的页，
-// 同一个文件经由不同的上级文件夹拖入时就是这样）；否则要求相对目录、文件名、修改时间相同（大小已知时也要相同）。
-// 已有的那页接上新的句柄或本次会话的文件（这也是备份导入后重新拖入散图即可恢复的方式）；只是同名的不同图片两张都保留，页名加序号区分。
-// 只比较句柄和元数据，不读图片内容。传入的页对象本身放进图集（回退模式下与本次会话的 File 绑定）。返回 Map(原页名 → 图集中的页名)。
+// 仅比对句柄和元数据（不读内容），同名异图加序号保留，同一文件重连新句柄/File
 const related = (a = '', b = ''): boolean => !a || !b || a === b || a.endsWith('/' + b) || b.endsWith('/' + a);
 interface Meta {
   size?: number;
@@ -40,9 +34,8 @@ async function meta(p: Page, io?: FsDriver): Promise<Meta> {
   const f = live.get(p) ?? (h ? await timed(h, () => fsOf(io).getFile(h)).catch(() => null) : null);
   return f ? { size: f.size, lastModified: f.lastModified } : p;
 }
-// 散图组里的页（title 为 null）只会是 LoosePage；ScanGroup.pages 的类型是与文件夹组共用的联合。
+// 散图组（title 为 null）在 ScanGroup.pages 里与文件夹页共用联合类型
 const asLoose = (p: FolderPage | LoosePage): LoosePage => p as LoosePage;
-// subs：没配上这批媒体的字幕（looseImages / handleGroups 的 group.subs），与图集里已有的媒体配对（addLooseSubs）。
 export async function addLoose(
   book: BookBase,
   pages: ReadonlyArray<FolderPage | LoosePage>,
@@ -112,10 +105,7 @@ export async function addLoose(
   addLooseSubs(book, subs);
   return out;
 }
-// 散图按“相对目录 + 文件名”重新定位。候选来自用户选的文件夹（looseImages，目录从所选文件夹的名称算起）：
-// 目录相同最优先；其次是选了原文件夹的上级（原目录是候选目录的末尾几段），或选了原文件夹里的子文件夹（反过来）；
-// 没有目录的散图只认所选文件夹里直接放着的图；在子目录里的，要修改时间也相同、或整个所选文件夹里只有这一个同名文件才认。重合越多越优先，同分时优先修改时间相同的；每个文件只配一页，配不上的不动。
-// 媒体文件（视频、音频）记下了大小（page.size）的，还要求大小一致（候选的大小见 mediaSizes）。
+// 无相对目录散图仅匹配根目录，子目录中仅在修改时间一致或整目录唯一同名时匹配；已知大小媒体须大小一致
 const isMediaName = (name: string): boolean => {
   const k = kindOf(name);
   return k === 'video' || k === 'audio';
@@ -153,7 +143,7 @@ export function looseMatch<P extends Page, C extends Page>(pages: readonly P[], 
     }
   return out;
 }
-// 散图图集定位前：给与记录里已知大小的媒体页同名的候选补上大小（只读文件元数据，不读内容），looseMatch 据此要求大小一致。
+// 仅读元数据（不读内容）补齐候选大小，供 looseMatch 校验
 export async function mediaSizes(
   book: Pick<BookBase, 'pages' | 'parked'>,
   group: { pages?: Page[] } | null | undefined,

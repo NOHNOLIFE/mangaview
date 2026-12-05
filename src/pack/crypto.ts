@@ -1,6 +1,4 @@
-// ZIP 的两种加密：传统 ZipCrypto（流密码，状态随明文推进，只能从头顺序解）与 WinZip AES（PBKDF2-HMAC-SHA1 派生密钥，CTR 模式见 aes.ts）。
-// 密码按 UTF-8 编码（现代压缩工具的默认）。只做解密与密码校验，不校验 AES 尾部的 HMAC（随机读时无从校验）。
-// 另有 CRC-32（可增量计算）：读时校验 Unicode 路径字段，写包（zipwrite.ts）时边写边算。
+// 仅做解密与密码校验，不校验 WinZip AES 尾部 HMAC（随机读时无法全量校验）。
 import type { AesKey } from './aes.ts';
 import { aesKey } from './aes.ts';
 
@@ -61,7 +59,6 @@ export class ZipCrypto {
     this.k1 = (Math.imul((this.k1 + (this.k0 & 255)) >>> 0, 134775813) + 1) >>> 0;
     this.k2 = crcByte(this.k2, this.k1 >>> 24);
   }
-  /** 就地解密。 */
   decrypt(buf: Uint8Array): void {
     for (let i = 0; i < buf.length; i++) {
       const t = (this.k2 | 2) & 0xffff,
@@ -79,9 +76,8 @@ export class ZipCrypto {
   }
 }
 
-/** WinZip AES 的强度（1 / 2 / 3）→ 密钥字节数；盐长为它的一半。 */
 export const aesKeyBytes = (strength: number): number => 8 + strength * 8;
-/** 由密码与盐派生加密密钥与 2 字节校验值（PBKDF2-HMAC-SHA1，1000 轮）；verifier 与包里的对上才算密码正确。 */
+/** PBKDF2-HMAC-SHA1 1000 轮；verifier 与包内 2 字节对上才算密码正确。 */
 export async function aesDerive(
   password: string,
   salt: Uint8Array,

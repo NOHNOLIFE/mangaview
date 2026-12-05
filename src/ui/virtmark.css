@@ -1,7 +1,3 @@
-/* 虚拟书的标识（ui/virtmark.mjs 的 virtMark）：图标 book-virtual + 配色 --virt（style.css），各处共用这一套，不各画一套。
-   .virt-mark 是图标本身（书名前、分组小标题里）；.virt-mark.t-chip 是格子 BR 槽里的深底角标（virtChip，图片化列表的统一形态）；
-   .virt-corner 是实底圆角标，现只有书架书签栏（marks/dock.mjs）里虚拟书的分组在用（下面的 .sm-book > .virt-corner）；该处迁到 BR 形态后删。
-   播放器面板的播放列表里的位置样式在 media/decklist.css。 */
 .virt-mark {
   display: inline-flex;
   flex: none;
@@ -16,8 +12,7 @@
   width: 16px;
   height: 16px;
 }
-/* 显示虚拟书书名的文字（bookName）：一律 --virt 色，盖过各处自己的书名颜色（含当前书、悬停等状态），所以用 !important。
-   书名前的图标随字号。 */
+/* 虚拟书名固定使用 --virt 色，须覆盖各列表的当前/悬停书名色，故用 !important */
 .virt-name {
   color: var(--virt) !important;
 }
@@ -30,7 +25,6 @@
   width: 1.05em;
   height: 1.05em;
 }
-/* 格子 BR 槽里的形态（virtChip）：深底角标 + --virt 色图标，尺寸与位置由 ui/tilekit.css 的槽位给；这里只保证图标色与不吃指针。 */
 .virt-mark.t-chip {
   pointer-events: none;
 }
@@ -46,7 +40,6 @@
   width: 14px;
   height: 14px;
 }
-/* 书架书签栏（marks/dock.mjs）里虚拟书的分组：组的左上角，叠在第一格上，不接收指针。 */
 .sm-book > .virt-corner {
   position: absolute;
   z-index: 5;
@@ -60,7 +53,6 @@
   width: 12px;
   height: 12px;
 }
-/* 全屏书架书签（reader/overview-marks.mjs）里分组小标题的书名前。 */
 .ov-sec-head > .virt-mark {
   align-self: center;
 }

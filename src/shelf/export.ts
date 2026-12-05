@@ -1,18 +1,4 @@
-// 导出书籍的对话框（#exportDialog；书卡片「更多」菜单与批量操作菜单的「导出…」经 openExport 打开）。提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md。
-// 四步，都在这一个对话框里：
-// 1. 设置：标题「导出 N 本书」、书名列表；形式二选一「文件夹」「压缩包（.zip，不压缩）」（首次默认压缩包，之后记住上次的选择：布局类偏好 exportForm，值沿用 'cbz'）；
-//    勾选项「导出后启用新文件包」与一句说明（首次不勾，之后记住上次的选择：布局类偏好 exportRepoint）；
-//    按书的情况列出提醒（找不到的书将跳过、加密包导出后没有密码、锁着的先问密码、压缩包超过 4GB、含大的媒体、虚拟书整文件复制、找不到的文件跳过）；
-//    「选择位置并导出」「取消」。
-// 2. 点「选择位置并导出」：同一次点击里调用 ctx.host.files.pickWriteFolder（保住用户手势）；按 rulesFor(ctx.host.system.platform()) 检查全部导出名，
-//    有不合法的就换成改写表（每行「原名 → 改写后」，改动的字符高亮），按钮只有「全部改写并继续」「取消」；整批都合法时不出现。
-// 3. 进度：先经 ctx.packPass 解锁加密包（放弃的书跳过）；整批一个按字节的进度条、当前书名与文件名、「取消」；逐本、逐文件串行（core/exportrun.ts）。
-//    进行中 Esc、关闭按钮等同「取消」（中止当前写入并清掉这本书已写出的部分，已完成的书保留），点背景不关闭。
-//    勾了「导出后启用新文件包」时，写完后对能启用的书逐本启用（shelf/repoint.ts repoint；进度里写「正在启用新文件包…」）。
-// 4. 结果：成功几本；失败的书与原因；没导出的书（找不到、没解锁、已取消）；改写过名字的；跳过的文件；启用了新文件包的书与原位置（供用户自行清理）、
-//    没有启用的书与原因（散图图集、有找不到的文件、读不了新文件包）；压缩包另提示「包与同名 .hib 要一起移动、改名」。按钮「完成」。
-// 计划与写出的规则在 core/exportplan.ts、core/exportrun.ts；这里只做界面与装配（读经 ctx.resolver.openRaw / openText，压缩包与存档容器经 pack/zipwrite.ts zipWriter，
-// 随存档带出的记忆图从缩略图库取：storage().thumbs）。
+// 导出书籍对话框（设置 → 文件名改写确认 → 导出进度与启用新文件包 → 结果）。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, ReadingAnchor } from '../types/model.ts';
 import type { ReadingPosKey } from '../types/prefs.ts';
@@ -35,7 +21,7 @@ import { sliceMedia } from '../media/slice.ts';
 import type { RepointReport } from './repoint.ts';
 import { install as installRepoint, repoint } from './repoint.ts';
 
-declare const __MV_VERSION__: string; // 构建时注入的应用版本（vite.config.ts 的 define，类型另见 vite-env.d.ts）
+declare const __MV_VERSION__: string;
 
 extend({
   exportMenu: ['Export…', '导出…', 'エクスポート…', '내보내기…'],
@@ -244,11 +230,9 @@ extend({
 type Stage = 'setup' | 'names' | 'run' | 'done';
 interface Pending {
   book: Book;
-  /** 改写后的导出名（fixName 的结果）与原名（去首尾空白前）。 */
   fixed: FixedName;
   raw: string;
 }
-// 失败原因：错误的 name → 文案 key。
 const WHY: Record<string, string> = {
   NotFoundError: 'exportWhyRead',
   NotReadableError: 'exportWhyRead',
@@ -317,7 +301,7 @@ function build() {
   return { dlg, head, body, foot };
 }
 
-// 关闭按钮 / Esc / 「取消」：进行中只中止（留在对话框里看结果），否则关闭。
+// 进行中只中止任务（留在对话框里看结果），否则直接关闭。
 function requestClose(): void {
   if (!ui) return;
   if (stage === 'run') {
@@ -343,7 +327,6 @@ function button(text: string, fn: () => unknown, cls = ''): HTMLButtonElement {
   return b;
 }
 
-// 一行书名（虚拟书带标识，见 ui/virtmark.ts）。
 function nameEl(tag: 'li' | 'span', b: Book, cls = ''): HTMLElement {
   const el = make(tag, cls);
   bookName(el, titleOf(b), isVirtualBook(b));
@@ -351,13 +334,11 @@ function nameEl(tag: 'li' | 'span', b: Book, cls = ''): HTMLElement {
   return el;
 }
 
-// 提醒里列出的书名（纯文字，前 3 本，其余写「等 N 本」）。
 function namesLine(list: Book[]): string {
   const head = list.slice(0, 3).map(titleOf).join(', ');
   return list.length > 3 ? head + ' ' + fmt('exportMoreBooks', { n: list.length - 3 }) : head;
 }
 
-// ---- 1. 设置 -------------------------------------------------------------------------------------------
 function drawSetup(): void {
   const { body, foot } = ui!;
   setStage('setup');
@@ -384,7 +365,6 @@ function drawSetup(): void {
     ctx!.put('exportForm', f);
     sync();
   }
-  // 方向键在两个选项之间切换（单选组）。
   form.addEventListener('keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
@@ -402,7 +382,6 @@ function drawSetup(): void {
     drawNotes(notes, f);
   }
   sync();
-  // 勾选项「导出后启用新文件包」与一句说明。
   const swap = make('label', 'ex-repoint'),
     check = make('input'),
     hint = make('p', 'ex-repoint-hint', t('exportRepointHint'));
@@ -448,7 +427,6 @@ function drawNotes(box: HTMLElement, form: ExportForm): void {
   box.hidden = !rows.length;
 }
 
-// ---- 2. 选择位置、检查名字 --------------------------------------------------------------------------------
 async function start(): Promise<void> {
   if (busy || stage !== 'setup') return;
   busy = true;
@@ -476,7 +454,6 @@ async function start(): Promise<void> {
   await run(dest, form, jobs, swap);
 }
 
-// 改写表：每行「原名 → 改写后」，改动的字符用 <mark> 标出；「全部改写并继续」→ true，「取消」/ 关闭 → false。
 function askRename(list: Pending[]): Promise<boolean> {
   const { body, foot } = ui!;
   setStage('names');
@@ -514,7 +491,6 @@ function askRename(list: Pending[]): Promise<boolean> {
   return new Promise((resolve) => (choose = resolve));
 }
 
-// ---- 3. 进度 -------------------------------------------------------------------------------------------
 async function run(dest: WriteFolder, form: ExportForm, pending: Pending[], swap: boolean): Promise<void> {
   const { body, foot } = ui!;
   setStage('run');
@@ -541,7 +517,6 @@ async function run(dest: WriteFolder, form: ExportForm, pending: Pending[], swap
   cancel.id = 'exportCancel';
   foot.replaceChildren(cancel);
   cancel.focus();
-  // 加密包：开始前解锁（同一本原书只问一次），放弃的书跳过。
   const tries = new Map<string, Promise<boolean>>(),
     locked: Book[] = [],
     jobs: ExportJob[] = [];
@@ -619,7 +594,6 @@ async function run(dest: WriteFolder, form: ExportForm, pending: Pending[], swap
   drawDone(form, pending, result, locked, signal.aborted, swapped);
 }
 
-// ---- 4. 结果 -------------------------------------------------------------------------------------------
 function drawDone(
   form: ExportForm,
   pending: Pending[],
@@ -723,13 +697,11 @@ function drawDone(
   foot.replaceChildren(fin);
   fin.focus();
 }
-// 没有启用新文件包的原因 → 文案 key。
 const KEPT: Record<RepointReport['kept'][number]['why'], string> = {
   loose: 'exportKeptLoose',
   partial: 'exportKeptPartial',
   failed: 'exportKeptFail',
 };
-// 退回整文件复制的原因（core/exportrun.ts SliceReason）→ 文案 key。
 const UNCUT: Record<SliceReason, string> = {
   format: 'exportUncutFormat',
   subtitles: 'exportUncutSubtitles',
@@ -737,10 +709,9 @@ const UNCUT: Record<SliceReason, string> = {
   tracks: 'exportUncutTracks',
   error: 'exportUncutError',
 };
-// 写出的名字（压缩包带 .zip）。
 const nameOut = (o: ExportOutcome, form: ExportForm): string => (o.name ?? '') + (form === 'cbz' ? PACK_EXT : '');
 
-/** 打开导出对话框（书卡片的「更多」菜单与批量操作菜单）：list 为要导出的书（按显示顺序）。导出进行中再调用只把对话框带到前面。 */
+/** 导出进行中再调用时不重置当前任务。 */
 export function openExport(list: readonly Book[]): void {
   if (!ctx || !list.length) return;
   ui ??= build();
@@ -759,7 +730,7 @@ export function openExport(list: readonly Book[]): void {
 
 export function install(c: Ctx): void {
   ctx = c;
-  c.prefs.add('exportForm', 'cbz'); // 上次选的导出形式（布局类；首次默认压缩包）
-  c.prefs.add('exportRepoint', false); // 上次是否勾了「导出后启用新文件包」（布局类；首次不勾）
+  c.prefs.add('exportForm', 'cbz');
+  c.prefs.add('exportRepoint', false);
   installRepoint(c);
 }

@@ -1,10 +1,3 @@
-/* 单个文件的播放面板（shell.mjs）：正文里的视频画面与大播放键、音频卡片（按钮、进度条、时间、「⋯」弹出层）、字幕容器与阶梯音柱、播不了时的占位（含压缩包里的文件的原因与办法）、
-   挂源时的加载动画（player.ts，ui/spinner.ts）、视频全屏。
-   进度条（.mv-bar）与时间（.mv-tbox，悬停 / 聚焦时换成快退 / 快进）与文件栏（reader/filebar.css）共用。壳的宽度预算见 shell.mjs（BTN 等）。
-   外观：未选中（没有 .selected）压暗并在中央显示大播放键；视频压得更暗，阅读焦点所在的（.mv-focus，readfocus.mjs）、键盘聚焦的视频恢复到
-   音频的压暗程度（音频连同右侧小图）；阅读焦点所在的未选中视频、音频的大播放键反向填充（强调色实底、深色三角，空格播放它）；选中不压暗、不描边。悬停不改变外观。
-   播放与暂停只在播放键图标、进度条颜色（播放中强调色）和音频的音柱（标题旁的跳动音柱；没有字幕可显示时字幕区的音柱，wave.mjs）上有区别，
-   减少动态效果时音柱静止。 */
 .page.media.video {
   background: #000;
 }
@@ -17,7 +10,7 @@
   pointer-events: none;
   transition: filter 0.2s;
 } /* --vh：拖动缩放期间视窗变矮时临时等比缩小，不改变占位 */
-/* 未选中：压暗（音频卡片连同右侧小图一起）。视频压得更暗，避免干扰相邻正在播放的画面；阅读焦点所在的、键盘聚焦的视频恢复到普通的压暗程度。 */
+/* 未选中视频压得更暗，避免干扰相邻正在播放的画面。 */
 .page.media.video:not(.selected) video {
   filter: brightness(0.22);
 }
@@ -31,11 +24,10 @@
 .page.media.video:not(.selected):is(.mv-focus, :focus-within) > .mv-poster {
   filter: blur(var(--mv-poster-blur)) brightness(0.55);
 }
-/* 视频全屏（fullscreen.mjs）：页面全屏，该视频铺满窗口；阅读区提到侧栏之上，总控栏（文件栏）仍在最上层、从底缘弹出。 */
 body.mv-fullvideo #reader {
   z-index: 5;
 }
-/* 正文里给视频设的宽度上限（view.mjs，按帧比例）不适用于全屏：铺满整个窗口、画面居中，盖住其他页。 */
+/* 覆盖正文按帧比例设的宽度上限，全屏铺满窗口。 */
 .page.media.mv-full {
   position: fixed !important;
   inset: 0 !important;
@@ -46,7 +38,7 @@ body.mv-fullvideo #reader {
   margin: 0;
   background: #000;
 }
-/* 画面按窗口完整显示、居中（不按帧比例撑开网格行：竖的视频在网格里会被撑高、偏下）。 */
+/* 不按帧比例撑开网格行，避免竖屏视频在网格里被撑高偏下。 */
 .page.media.mv-full > video {
   position: absolute;
   inset: 0;
@@ -56,7 +48,6 @@ body.mv-fullvideo #controlbar {
   left: 50%;
   width: min(1040px, calc(100% - 16px));
 }
-/* 未选中时中央的大播放键（不接收指针，点击落在画面 / 卡片上）；选中、播放不了时不显示。 */
 .mv-big {
   position: absolute;
   z-index: 2;
@@ -72,7 +63,7 @@ body.mv-fullvideo #controlbar {
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
   pointer-events: none;
-  /* 阅读焦点离开：淡出约 100 ms（进入见 .mv-focus） */
+  /* 离开焦点：淡出约 100ms */
   transition:
     opacity 0.2s,
     background-color 0.1s,
@@ -98,8 +89,7 @@ body.mv-fullvideo #controlbar {
 .media.selected .mv-big {
   opacity: 0;
 }
-/* 阅读焦点所在的未选中媒体：大播放键反向填充（强调色实底、深色三角），白色细圈与阴影把它和画面分开，明、暗画面上都一眼可辨。
-   显示有过渡：延迟约 80 ms 再淡入约 120 ms（离开时淡出约 100 ms，见 .mv-big），快速划过的页不闪；减少动态效果时没有过渡。 */
+/* 阅读焦点延迟 80ms 淡入（离开 100ms 淡出），避免快速划过时闪烁。 */
 .media.mv-focus:not(.selected) .mv-big {
   border: 2px solid rgba(255, 255, 255, 0.92);
   background: var(--accent);
@@ -129,10 +119,8 @@ body.mv-fullvideo #controlbar {
 .media.mv-failed .mv-big {
   display: none;
 }
-/* 视频未播放时的画面（shell.ts poster）：视频的图按 contain 铺满、与画面同一个框，盖在画面上，字幕、大播放键、加载动画在它之上；
-   画面在播放器面板里（.mv-out）、播不了时不显示。 */
 .media.video > .mv-poster {
-  /* 视频的图是 320px 的小图，放大后适当模糊，比放大出的方块好看。 */
+  /* 320px 小图放大后适当模糊，观感优于像素块。 */
   --mv-poster-blur: 6px;
   filter: blur(var(--mv-poster-blur));
   position: absolute;
@@ -154,7 +142,7 @@ body.mv-fullvideo #controlbar {
   display: none;
 }
 
-/* 后台播放的停放处（stage.mjs）：当前曲目的页不在正文里时，它的媒体元素放在这里（仍在文档里，照常播放），不可见、不占位。 */
+/* 后台播放停放处：页不在正文时媒体元素留在此处保持播放。 */
 #mv-park {
   position: fixed;
   left: 0;
@@ -164,12 +152,10 @@ body.mv-fullvideo #controlbar {
   overflow: hidden;
   pointer-events: none;
 }
-/* 画面在播放器面板里时（stage.mjs）页内不显示大播放键。 */
 .media.mv-out .mv-big {
   display: none;
 }
 
-/* 壳：音频卡片上的一行图标按钮 + 进度条 + 时间（视频画面内没有控件）。 */
 .mv-shell {
   display: flex;
   align-items: center;
@@ -191,7 +177,6 @@ body.mv-fullvideo #controlbar {
   border-radius: 8px;
   color: var(--muted);
 }
-/* 播放键：描边圆形，播放与暂停只换图标。 */
 .mv-shell .mv-play {
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 50%;
@@ -255,8 +240,7 @@ body.mv-fullvideo #controlbar {
   position: absolute;
   inset: 0;
   pointer-events: none;
-} /* 书签标记层：标记自己设 pointer-events */
-/* 壳上登记的开关（如字幕）打开时图标为强调色。 */
+}
 .mv-shell .mv-x[aria-pressed='true'],
 .mv-pop .mv-x[aria-pressed='true'] {
   color: var(--accent);
@@ -264,7 +248,6 @@ body.mv-fullvideo #controlbar {
 .mv-time {
   padding: 0 4px;
 }
-/* 时间（音频卡片的 .mv-time、文件栏的 .fb-time）：宽度按总时长的位数预留（seekbar.mjs makeTime）；悬停或键盘聚焦时原位换成快退、快进两个按钮，宽度不变。 */
 .mv-tbox {
   position: relative;
   display: grid;
@@ -308,7 +291,6 @@ body.mv-fullvideo #controlbar {
   height: 16px;
   fill: currentColor;
 }
-/* 「更多」弹出层：窄宽度下收进来的次要控件排成一行。 */
 .mv-pop {
   padding: 4px 6px;
 }
@@ -318,8 +300,6 @@ body.mv-fullvideo #controlbar {
   gap: 2px;
 }
 
-/* 字幕容器（字幕模块往里写内容）：视频叠在画面底部；音频在卡片里始终占位 4 行，有无字幕卡片高度不变。
-   容器本身不接收指针（点击落到画面 / 卡片上），只有字幕文字（.mv-cue，subtitles.css）接收：单击打开字幕列表、横向拖动跳到上一条 / 下一条（surface.mjs）。 */
 .mv-subs {
   display: flex;
   flex-direction: column;
@@ -341,7 +321,6 @@ body.mv-fullvideo #controlbar {
 .media.video .mv-subs:empty {
   display: none;
 }
-/* 音频卡片：字幕在 4 行字幕区里纵向居中。卡片窄时字号随卡片宽度缩小（行高不变，仍是 4 行），每行放得下更多字，不漏显示。 */
 .mv-card .mv-subs {
   justify-content: center;
   height: calc(4 * 26px);
@@ -350,8 +329,6 @@ body.mv-fullvideo #controlbar {
   line-height: 26px;
   color: var(--text);
 }
-/* 音柱（wave.mjs）：音频没有字幕可显示（.mv-nosubs，subtitles.mjs）时，选中即在字幕区显示，横向铺满字幕区。每根柱子由一格格小方块组成（渐变），
-   高度按整格变化：wave.mjs 按真实音频（取不到时随机波形）逐帧设 --h（顶部裁掉的像素），只在显示中、在视窗内且播放时变化；暂停、减少动态效果时静止。 */
 .mv-bars {
   display: none;
   align-items: flex-end;
@@ -372,10 +349,6 @@ body.mv-fullvideo #controlbar {
   clip-path: inset(var(--h, 60%) 0 0 0);
 }
 
-/* 音频：固定高度（model.mjs AUDIO_H）的卡片，横向占满阅读区（两侧留边距），不设最大宽度；纯色底。
-   上下留出较宽的空白（与相邻的文件拉开，鼠标划过、按住拖动时有空白处可用）：空白不接收指针，点击落到正文上照常翻屏、不播放。
-   左列是类型图标 / 音柱 + 文件名、4 行字幕区，右侧是与这两行等高的方形小图（像内嵌的专辑图，art.mjs）；壳在最下，占满整行。
-   卡片是尺寸容器（字幕区的字号随卡片宽度，cqi）。 */
 .page.media.audio {
   padding: 24px 12px;
   background: transparent;
@@ -384,7 +357,7 @@ body.mv-fullvideo #controlbar {
 :where(.page.media.audio) > * {
   pointer-events: auto; /* 不提高优先级：子元素自己的 pointer-events（大播放键为 none）照旧 */
 }
-/* 单文件模式（reader/single.css）：音频页占满一屏，卡片保持长条里的高度（AUDIO_H 减去上下内边距），在槽内居中。 */
+/* 单文件模式下保持长条卡片高度（AUDIO_H 减去上下内边距）。 */
 #reader.single-file .page.media.audio .mv-card {
   height: 198px;
 }
@@ -407,7 +380,6 @@ body.mv-fullvideo #controlbar {
 .mv-card > .mv-subs {
   grid-column: 1;
 }
-/* 小图：正方形，宽时高度等于文件名行 + 间距 + 字幕区（22 + 6 + 104），卡片窄时随列宽缩小、纵向居中。 */
 .mv-card > .mv-art {
   position: relative;
   grid-column: 2;
@@ -442,7 +414,6 @@ body.mv-fullvideo #controlbar {
   user-select: text;
   cursor: text;
 }
-/* 播放中：音符图标换成跳动的音柱。 */
 .mv-eq {
   display: none;
   flex: none;
@@ -495,7 +466,6 @@ body.mv-fullvideo #controlbar {
   background: transparent;
 }
 
-/* 播放不了 / 暂时读不到：占位 + 重试，不影响其他页。 */
 .mv-fail {
   position: absolute;
   inset: 0;
@@ -552,7 +522,6 @@ body.mv-fullvideo #controlbar {
 .media.mv-failed > .mv-card {
   visibility: hidden;
 }
-/* 压缩包里的文件播放失败时的原因与办法（player.ts fail）：限宽的说明行，重试与「存储与备份」并排。 */
 .mv-fail .mv-fail-hint {
   max-width: 34em;
   line-height: 1.5;
@@ -568,8 +537,7 @@ body.mv-fullvideo #controlbar {
   margin-top: 0;
 }
 
-/* 挂源到读到元数据之间的加载动画（player.ts，ui/spinner.ts 的 .mv-spin，延迟约 0.3 秒出现）：盖在画面 / 卡片中央，
-   读到元数据、失败或卸载即移除；动画出现时（同样的延迟）中央的大播放键让开，快的加载两者都不闪。 */
+/* 与加载动画同样延迟 0.3s 隐去大播放键，快加载时两者都不闪。 */
 .media > .mv-load {
   z-index: 3;
 }

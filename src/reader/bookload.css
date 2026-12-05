@@ -1,5 +1,3 @@
-/* 打开书的全屏加载弹窗（reader/bookload.ts）：popover（top layer），盖住整个阅读区（与 #reader 同一块：让出停靠的侧栏与固定的总控栏），
-   半透明的底压暗下面的内容；正中一张卡片：书名、加载动画（ui/spinner.ts 的 .mv-spin，这里随卡片排版、不另加底）与当前步骤、「取消」。 */
 .load-book {
   position: fixed;
   inset: 0 var(--dock, 0px) var(--cbpin, 0px) var(--dockL, 0px);

@@ -1,12 +1,4 @@
-// 顶部工具栏：鼠标贴近顶缘稍作停留即弹出、移开后收起（showBar），平时不可见的菜单按钮供键盘打开。
-// 面板 #bar 是一块与底部总控栏（controlbar.ts）同高（BAR_H）、同宽、同样式的两行面板，工具按钮与名称区一起弹出 / 收起：
-// - 上行（.bar-tools，靠窗口边缘）：工具按钮，居中、不换行；放不下时按 COLLAPSE 的顺序（core/overflow.ts）依次把次要按钮收进行尾的「⋯」（悬停 / 聚焦弹出，
-//   收进去的按钮带文字），一组全被收起时它前面的分隔线不显示。尺寸变化、按钮显示 / 隐藏、addToolButton 登记新按钮后重排。
-// - 下行（#barTitle，靠正文）：名称区，整行是一个块级按钮：书架图标、书名（过长省略末尾）、右端「当前页 / 总页数 · 进度」（内容由 shell.ts 的 updateProgress 写入，
-//   按位数预留宽度，数字变化不推动书名）；点击或 Enter / 空格打开书架页（工具栏里没有单独的「书架」按钮，键盘另有 B）；按钮文字不可选中，完整书名在悬停提示里。
-//   阅读进度是面板底边内侧的一条细线（.bar-progress）。
-// 当前书是虚拟书时「刷新」按钮隐藏（它没有文件夹，select 事件），书名前显示虚拟书的标识（ui/virtmark.ts，--virt 色；不是虚拟书时隐藏）。
-// 底部总控栏见 controlbar.ts；T 同时开关两者（keys.ts）。
+// 顶部工具栏（#bar）：边缘呼出、动态溢出收起进「⋯」及名称进度区。
 import type { Ctx } from '../types/ctx.ts';
 import { extend } from '../core/lang.ts';
 import { toggle } from '../panels/settings.ts';
@@ -42,18 +34,16 @@ extend({
   ],
 });
 export const DWELL = 120,
-  LEAVE = 450; // 边缘触发区的距离见 edge.ts 的 atEdge（顶、左、右三边相同，底缘宽一些）
+  LEAVE = 450;
 export const bar = byId('bar'),
   toolbar = byId('toolbar'),
   tab = byId('tab'),
   heading = byId('barTitle');
 const row = q('.bar-tools', bar);
-// 按钮（含分隔线）在上行里的固有顺序：收进「⋯」的按钮离开上行，顺序仍以它为准。
+// 按钮（含分隔线）的固有顺序：收进「⋯」后仍据此定位还原位置。
 const flow: HTMLElement[] = [...row.children] as HTMLElement[];
 const isTool = (el: Node): el is HTMLElement => el instanceof HTMLElement && el.classList.contains('tb');
 const keyOf = (el: HTMLElement): string | undefined => el.dataset.act ?? el.dataset.id;
-// 窄窗口时收进「⋯」的先后（按钮的 data-act，GitHub 链接是 data-id）：GitHub、帮助、窗口副本、添加到散图图集、添加、适应宽度、排序、刷新；
-// 书架书签栏、缩略图栏、全屏留到最后；书签、设置（以及别的模块登记、不在此表里的按钮）从不收起。
 export const COLLAPSE = [
   'github',
   'help',
@@ -67,10 +57,10 @@ export const COLLAPSE = [
   'preview',
   'full',
 ];
-const TB_W = 40, // 按钮宽（toolbar.css 的 .tb）
-  GAP = 2, // 上行的间距
-  SEP_W = 9 + GAP; // 分隔线（1px + 左右各 4px 外边距）及它多占的一段间距
-// 「⋯」与它的弹层（收起的按钮放在里面；弹层是 #bar 的后代，指针在弹层上也算在工具栏内）。
+const TB_W = 40,
+  GAP = 2,
+  SEP_W = 9 + GAP;
+// 「⋯」弹层作为 #bar 后代挂载，使指针在弹层上时仍视为在工具栏内。
 const moreBtn = make('button', 'tb bar-more'),
   morePanel = make('div', 'bar-more-pop');
 moreBtn.dataset.id = 'more';
@@ -81,8 +71,6 @@ moreBtn.dataset.id = 'more';
 }
 bar.append(morePanel);
 const moreH = morePop(moreBtn, morePanel);
-// 其他模块往工具栏里登记自己的按钮（与它的 ctx.actions 条目一起）：act 是 data-act，label 是文案 key（悬停提示与读屏名称取自它），
-// before / after 是紧邻的已有按钮的 data-act，pressed 为 true 时按钮带 aria-pressed（初始未按下）。
 export function addToolButton({
   act,
   icon: name,
@@ -104,8 +92,7 @@ export function addToolButton({
   layout();
   return b;
 }
-// 上行的排布：先按按钮宽度与可用宽度算出要收起的（overflow）：分隔线占的宽度取决于还剩哪些组，迭代到稳定；再按真实排版校验一次，
-// 仍然溢出就接着按顺序多收几个。只有面板显示时才排（隐藏时没有宽度）；没有变化时不动 DOM（焦点不丢）。
+// 分隔线数量取决于剩余组数故需迭代求解；仅显示时排布且签名未变时不重排 DOM 以保住焦点。
 let placed = '';
 function layout(): void {
   if (bar.hidden || !row.clientWidth) return;
@@ -139,7 +126,6 @@ function layout(): void {
       .join('');
     if (sig === placed) return;
     placed = sig;
-    // 每个有按钮留在上行的组（第一个除外）前面一条分隔线，其余隐藏。
     let any = false;
     groups.forEach((x, i) => {
       const has = kept(out, x).length > 0;
@@ -159,7 +145,6 @@ function layout(): void {
     if (focus?.isConnected) focus.focus({ preventScroll: true });
   };
   place();
-  // 校验：真实排版仍溢出时再多收一个。
   for (const k of order) {
     if (row.scrollWidth <= row.clientWidth) break;
     if (!out.has(k)) {
@@ -178,7 +163,7 @@ export function showBar(open: boolean): void {
   if (open) updateProgress();
 }
 export function bindBar(): void {
-  // 菜单按钮平时不可见，只供键盘（Tab 聚焦后回车）打开，打开后焦点移到第一个按钮。
+  // 平时隐藏的菜单按钮专供键盘 Tab 聚焦呼出，打开后焦点移至首个可用按钮。
   tab.onclick = () => {
     const keyboard = document.activeElement === tab;
     showBar(true);
@@ -192,16 +177,14 @@ export function bindBar(): void {
     clearTimeout(barTimer);
     if (!toolbar.querySelector(':focus-visible')) barTimer = setTimeout(() => showBar(false), 450);
   };
-  // onfocusout 不是 HTMLElement 的属性（浏览器不会触发它，应为 focusout 监听，已记入 known-issues）：行为保持原样，只是给元素挂一个自有属性。
+  // lib.dom 未声明 HTMLElement.onfocusout，转为 ToolbarFocusOut 以挂载自有属性（浏览器不触发此属性）。
   (toolbar as ToolbarFocusOut).onfocusout = () =>
     queueMicrotask(() => {
       if (!toolbar.contains(document.activeElement) && !toolbar.matches(':hover')) showBar(false);
     });
 }
-// 窗口副本：新开一个同样的应用窗口。先把阅读位置与本窗口的整套播放设置写入存档（ctx.flush、ctx.prefs.save），新窗口照常启动，读到的就是这本书、这个位置和这套设置
-// （播放列表、播放器模式不复制）。开法由宿主决定（ctx.host.windows.openCopy：应用窗口里为 popup，宽高与当前窗口相同、位置向右下偏移；浏览器标签页里开新标签页；
-// Web 实现都带 noopener：新窗口不带打开者的 sessionStorage、不与它共用进程，两个窗口互不拖累）。
-type ToolbarFocusOut = HTMLElement & { onfocusout?: () => void }; // lib.dom 里没有 onfocusout，见 install 里赋值处
+// 打开副本前先把位置与设置刷盘；Web 端带 noopener 隔离进程与 sessionStorage。
+type ToolbarFocusOut = HTMLElement & { onfocusout?: () => void };
 function cloneWindow(ctx: Ctx): void {
   ctx.flush();
   ctx.prefs.save();
@@ -209,19 +192,17 @@ function cloneWindow(ctx: Ctx): void {
 }
 export function install(ctx: Ctx): void {
   ctx.actions.clone = () => cloneWindow(ctx);
-  // 按钮只显示图标（操作栏放不下时也只显示图标）：把（已本地化的）文字写进 title 作为悬停提示，切换语言时同步。
+  // 图标按钮依赖 title 提供悬停提示。
   const tips = () => {
     for (const el of qa('.tb', bar)) el.title = el.querySelector('span')?.textContent ?? '';
   };
   tips();
-  // 窗口宽度变化、面板显示时重排；按钮显示 / 隐藏时也重排（收进「⋯」的按钮在弹层里，同样观察）。
   new ResizeObserver(layout).observe(row);
   new MutationObserver((list) => {
     if (list.some((m) => isTool(m.target))) layout();
   }).observe(bar, { attributes: true, attributeFilter: ['hidden'], subtree: true });
-  // 顶缘：窗口控件覆盖区（--top）以下的边缘触发区内。菜单按钮平时不可见，但位置仍在左上角（--top + 8px）。
   const topInset = cachedInset(() => tab.getBoundingClientRect().top - 8);
-  // 正在显示的侧栏（常驻或浮动弹出）顶部是它们的头部行（含“打开全屏”按钮），这一段不算顶缘，避免在按钮上停留时误弹工具栏。
+  // 正在显示的侧栏顶部为「打开全屏」按钮区，排除该段以免悬停侧栏按钮时误触工具栏。
   const sides = [$('panel'), $('shelfmarks')];
   const overSide = (x: number): boolean =>
     sides.some((el) => {
@@ -230,7 +211,6 @@ export function install(ctx: Ctx): void {
       return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right;
     });
   let auto = false;
-  // 指针移开后延时收起（只收由边缘呼出的）；在工具栏上就保持。
   const leaving = leaveWatch({
     leave: LEAVE,
     inside: (e) => e.target instanceof Node && toolbar.contains(e.target),
@@ -245,7 +225,6 @@ export function install(ctx: Ctx): void {
     } else layout();
   }).observe(bar, { attributes: true, attributeFilter: ['hidden'] });
 
-  // 顶缘弹出工具栏
   edgeReveal(ctx, {
     side: 'top',
     dwell: DWELL,
@@ -256,21 +235,20 @@ export function install(ctx: Ctx): void {
       auto = true;
     },
   });
-  // 面板在指针下方出现时浏览器未必补发 pointerenter，指针直接移走就收不到 pointerleave，这里兜底收起。
+  // 面板在指针下方出现时浏览器未必补发 pointerenter，由 pointermove 兜底延时收起。
   document.addEventListener('pointermove', (e) => {
     if (auto && !bar.hidden && e.pointerType === 'mouse') leaving.watch(e);
   });
-  // 名称区：打开书架。
   const openShelf = () => ctx.actions.shelf?.();
   heading.addEventListener('click', openShelf);
   heading.addEventListener('keydown', (e) => {
     if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
     e.preventDefault();
-    e.stopPropagation(); // 不再当作书签（Enter）、播放（空格）快捷键
+    e.stopPropagation(); // 阻止冒泡以免触发书签（Enter）或播放（空格）快捷键
     openShelf();
   });
   ctx.on('lang', tips);
-  // 虚拟书没有文件夹可刷新：工具栏的「刷新」只在别的书上出现（书架里的「刷新」检查全部书，照常）。
+  // 虚拟书无实体文件夹可刷新，隐藏刷新按钮。
   const refresh = q('.tb[data-act="refresh"]', bar);
   const virt: HTMLElement = virtMark('bar-virt');
   virt.hidden = true;

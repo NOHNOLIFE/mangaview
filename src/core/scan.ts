@@ -1,13 +1,3 @@
-// 导入时的扫描：文件夹（scan）、拖入的句柄（handleGroups、looseImages）、文件选择器回退的 File（fileGroups、looseFiles）整理成 group，
-// 刷新时只列目录（listDir）。group：{title, dir?, path?, pages, subs?}，title 为 null 的是散图（归入散图图集，见 loose.ts）。
-// 压缩包（'pack' 数据源，src/pack/）：导入时（scan / handleGroups 给了 packs 选项）把包文件交给 app.ts 装配时注入的 PackScanner（usePacks）成组，
-// 单独选 / 拖入的包与文件夹里的包都一样：一个包按其中直接含内容的目录各出一组（规则同文件夹），分卷按同一文件夹里的文件名成组；读不了的记进 packs.issues。
-// 读盘（列目录、权限）经 FsDriver（io 省略时用 handles.ts useFs 装配的驱动）；fileGroups / looseFiles 只处理会话内的 File（file-input 回退），没有句柄依赖，留在 core 作纯函数，不进 provider。
-// 随书存档（.hib，core/hib.ts）：不是页、不计入 skipped，包旁的 X.zip.hib（旧的 X.cbz.hib 同样）不当压缩包。扫描时读出找到的存档并划定书的边界（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §4、§12、§13）：
-// 含 hibako.hib 的文件夹连同其下所有含内容的子目录是一本书，带包旁存档的包的全部组是一本书；同一本书的各组经 hibOf 取到同一个 ScanHib。
-// 包旁存档先按名字配（包名 + .hib），同一文件夹里没有同名包的孤立存档再按其中的 pack 与包的身份配（samePack）。只有存在 .hib 时才读它：
-// 存档是 zip 容器，经 useHibOpen 注入的读取（pack/zip.ts openZip，shelf/import.ts 装配）只读目录与 book.json，记忆图到读回时才取（ScanHib.image）；没注入时不认存档；
-// 回退的 File（fileGroups）与「添加到散图图集」不划边界。
 import type { DirRef, FileRef, FolderPage, LoosePage, Page, Source } from '../types/model.ts';
 import type {
   DirListing,
@@ -28,58 +18,42 @@ import type { HibFile } from './hib.ts';
 import { HIB_NAME, isHib, openHib } from './hib.ts';
 import { samePack } from './match.ts';
 
-/** 压缩包的扫描与刷新（app.ts 装配时注入 'pack' 数据源，src/pack/provider.ts）：core 不引用 src/pack/，经它接触压缩包。 */
+// 由 app.ts 装配时注入，避免 core 直接依赖 src/pack/
 export interface PackScanner {
-  /** 一批包文件（含分卷）→ 组（带 locator 与 file，没有 dir）；缺卷、读不了的记进 opts.packIssues。 */
   scanEntries(entries: ReadonlyArray<DirRef | FileRef>, opts?: ScanOptions): AsyncGenerator<ScanGroup>;
-  /** 刷新：按源（locator + file）列出它在包里的目录，结果同 listDir。 */
   listSource(src: Source, ask: boolean): Promise<DirListing>;
 }
 let packer: PackScanner | null = null,
   packName: (name: string) => boolean = () => false;
-/** 装配：注入压缩包的扫描与「是不是压缩包（或它的一卷）」的文件名判断（src/pack/volumes.ts isPackName）。 */
 export function usePacks(p: PackScanner | null, isPack: (name: string) => boolean = () => false): void {
   packer = p;
   packName = p ? isPack : () => false;
 }
 let hibOpen: OpenPack | null = null;
-/** 装配：注入读 .hib 容器用的 zip 读取（pack/zip.ts openZip）；null 为不认存档。 */
 export function useHibOpen(open: OpenPack | null): void {
   hibOpen = open;
 }
-/** 注入的压缩包扫描（没有时为 null）。 */
 export const packScanner = (): PackScanner | null => packer;
-/** 是不是压缩包或它的一卷（按文件名；没有注入时一律否）。 */
 export const isPackFile = (name: string): boolean => packName(name);
-/** 导入时一并扫描压缩包：issues 收集读不了的包（缺卷、损坏、不支持），null 为不记。 */
 export interface PackScan {
   issues: PackIssue[] | null;
 }
-// ---- 随书存档 ----
-/** 扫描时找到的随书存档：同一本书（含它的文件夹及其下各组，或带它的包的全部组）共用这一个对象。 */
 export interface ScanHib {
   hib: HibFile;
-  /** 取容器里的一张记忆图（hib.thumbs 引用的路径）；没有或读不出为 null。 */
   image(path: string): Promise<Blob | null>;
-  /** 存档所在：'folder' 为文件夹根的 hibako.hib，'pack' 为包旁的 <包名>.hib。 */
   at: 'folder' | 'pack';
-  /** 书根相对所选根目录的路径：文件夹为含 hibako.hib 的文件夹的 path；压缩包为包的组路径的那一段（包名去扩展名）。 */
   root: string;
-  /** 书根的名称：文件夹名，或包的文件名（分卷为逻辑名 X.zip）。 */
   name: string;
-  /** 书根的文件夹句柄（只有文件夹的有）。 */
   dir?: DirRef;
 }
 const hibs = new WeakMap<ScanGroup, ScanHib>();
-/** 扫描到的组所属的随书存档（没有为 undefined）。 */
 export const hibOf = (g: ScanGroup): ScanHib | undefined => hibs.get(g);
-/** 组的目录相对书根的路径（书根本身为 ''）：存档里的 file 以它为前缀。压缩包为包内目录（locator.uri），文件夹为 path 去掉书根。 */
 export function hibDir(g: Pick<ScanGroup, 'path' | 'locator'>, h: Pick<ScanHib, 'at' | 'root'>): string {
   if (h.at === 'pack') return (g.locator?.uri ?? '').replace(/^\/+|\/+$/g, '');
   const p = g.path ?? '';
   return p === h.root ? '' : p.startsWith(h.root + '/') ? p.slice(h.root.length + 1) : p;
 }
-// 读一个 .hib：不是 HiBako 的书籍存档容器、读不了的为 null（不报错，按普通文件夹 / 包添加）。
+// 读不了的 .hib 静默退回普通文件夹/包处理，不阻断导入
 type HibRead = Pick<ScanHib, 'hib' | 'image'>;
 async function readHibRef(ref: FileRef, io?: FsDriver): Promise<HibRead | null> {
   const open = hibOpen;
@@ -91,11 +65,9 @@ async function readHibRef(ref: FileRef, io?: FsDriver): Promise<HibRead | null> 
     return null;
   }
 }
-// 包指纹「摘要:大小:文件名」里的文件名（分卷为逻辑名）。
 const packFileName = (g: ScanGroup): string =>
   /^[^:]*:\d+:(.+)$/.exec(g.locator?.fingerprint ?? '')?.[1] ?? g.file?.[0]?.name ?? '';
-// 一批包文件 → 组；prefix 为它们所在文件夹相对所选根目录的路径（组的 path 接在它后面）。
-// sides：同一文件夹里的 .hib（不含 hibako.hib）：先按「包名 + .hib」配，再拿同一文件夹里没有同名包的孤立存档按 pack 与包的身份配（每个存档只配一个包）。
+// 先按「包名 + .hib」配，再从同目录无同名包的孤立存档按 pack 指纹配（每个存档至多配一个包）
 async function* packGroups(
   files: readonly FileRef[],
   prefix: string,
@@ -140,7 +112,6 @@ async function* packGroups(
     yield out;
   }
 }
-// 遍历文件夹等读盘经 FsDriver：io 省略时用 app.ts 装配的当前驱动（core/handles.ts useFs）。
 function pageFor(file: File): FolderPage {
   const p: FolderPage = { name: file.name, lastModified: file.lastModified };
   live.set(p, file);
@@ -149,8 +120,7 @@ function pageFor(file: File): FolderPage {
 const ordered = <P extends Page>(pages: P[]): P[] => pages.sort(nameOrder());
 const loosePage = (path: string, file: string, extra?: Partial<LoosePage>): LoosePage =>
   path ? { name: path + '/' + file, path, file, ...extra } : { name: file, ...extra };
-// 导入时浏览器播不了的媒体文件（按扩展名）不建记录，只计数，导入结果里提示：odd 为 skipped() 返回的计数器，省略则不计。
-// 只看文件名：非内容文件和不支持的文件除了列目录本身不产生任何读盘。
+// 只看文件名：非内容或不支持的文件除列目录外不触发读盘
 export const skipped = (): SkippedCounter => ({ n: 0, exts: new Set<string>() });
 const skip = (odd: SkippedCounter | null | undefined, name: string): void => {
   if (odd && unplayable(name)) {
@@ -158,9 +128,7 @@ const skip = (odd: SkippedCounter | null | undefined, name: string): void => {
     odd.exts.add(extOf(name));
   }
 };
-// path：从所选根目录起的相对路径，用于区分同名文件夹和恢复过期书（浏览器拿不到磁盘绝对路径）。
-// packs：导入时给出，文件夹里的压缩包各成组（同子文件夹规则，在本文件夹的组之后、子文件夹之前）；省略则压缩包当作不认识的文件。
-// 含 hibako.hib 的文件夹：它和它下面的各组都挂上同一个 ScanHib（within）；里层再有 hibako.hib 的不另成书。
+// path 为相对所选根目录的路径（浏览器无绝对路径，用于区分同名目录与恢复过期书）；含 hibako.hib 的目录及其子目录共用同一存档，内层不再另建
 export function scan(
   dir: DirRef,
   base = '',
@@ -214,8 +182,7 @@ async function* walk(
   if (packs) yield* packGroups(zips, path, odd, packs, sides, io);
   for (const child of children) yield* walk(child, path, odd, io, packs, found);
 }
-// 刷新用：只列目录，返回内容文件名 names，另带 .pbf 文件名 pbf、字幕文件名 subs（显式字段，见 applyNames）；找不到、句柄卡住或没有内容时为 'gone'，没有权限为 'denied'。不支持的文件不提示、不读取。
-// .hib 不在其中：它的增减与改写不算内容变了。
+// .hib 不计入列目录，避免存档自身增删改被误判为内容变化
 export async function listDir(dir: DirRef, ask: boolean, io?: FsDriver): Promise<DirListing> {
   try {
     const d = fsOf(io);
@@ -243,7 +210,7 @@ export async function listDir(dir: DirRef, ask: boolean, io?: FsDriver): Promise
     throw e;
   }
 }
-// 扩展名认不出的图片（type 为 image/*）照旧收下；媒体只认扩展名（不支持的格式也有 video/* 之类的 type）。
+// 扩展名认不出的图片按 image/* 兜底；媒体仅认扩展名（不支持的格式也可能带 video/* MIME）
 const accepted = (f: File): boolean => isContent(f.name) || (!unplayable(f.name) && f.type.startsWith('image/'));
 export function fileGroups(files: Iterable<File>, odd: SkippedCounter | null = null): ScanGroup[] {
   const groups = new Map<string, FolderPage[]>(),
@@ -278,7 +245,6 @@ export function fileGroups(files: Iterable<File>, odd: SkippedCounter | null = n
     pages: ordered(pages),
   }));
 }
-// packs：导入时给出，选入 / 拖入的压缩包（分卷要一起选入）各按包里的目录成组，文件夹里的同样（见 scan）；一起选入 / 拖入的 .hib 按包旁存档配给包。
 export async function* handleGroups(
   handles: ReadonlyArray<DirRef | FileRef>,
   odd: SkippedCounter | null = null,
@@ -299,13 +265,11 @@ export async function* handleGroups(
   }
   if (packs) yield* packGroups(zips, '', odd, packs, sides, io);
   attachPbf(loose, pbfs, (p, h) => bindPbf(p, 'handle', h));
-  // 没配上同一批媒体的字幕（group.subs）：并入散图图集时与图集里已有的媒体配对（addLooseSubs）。
   const rest = attachSubs(loose, subs, (p, hs) => addSubs(p, hs.map(subOf)));
   if (loose.length || rest.length)
     yield { title: null, pages: ordered(loose), ...(rest.length ? { subs: rest.map(subOf) } : {}) };
 }
-// 拖到「添加到散图图集」：所有图片、视频、音频（包括文件夹里的，递归）合成一组散图（title 为 null，归入散图图集）。
-// 来自文件夹的图记下相对目录（如“卷1”），页名为“卷1/001.jpg”，按名称排序时按文件夹聚在一起。
+// 保留文件夹相对路径到页名，按名称排序时可按文件夹聚在一起
 export async function looseImages(
   handles: ReadonlyArray<DirRef | FileRef>,
   odd: SkippedCounter | null = null,
@@ -343,12 +307,11 @@ export async function looseImages(
     else skip(odd, h.name);
   }
   pair(top, pbfs, subs, '');
-  // 没配上同一批媒体的字幕（group.subs，带相对目录）：并入时与图集里已有的媒体配对（addLooseSubs）。
   return pages.length || orphans.length
     ? [{ title: null, pages: ordered(pages), ...(orphans.length ? { subs: orphans } : {}) }]
     : [];
 }
-// 同上，用于不支持文件句柄的浏览器（只有本次会话的 File）。记下大小，供去重时比较。
+// file-input 回退无句柄可比，额外记录大小供去重比较
 export function looseFiles(files: Iterable<File>, odd: SkippedCounter | null = null): ScanGroup[] {
   const pages = fileGroups(files, odd).flatMap((g) =>
     g.pages.map((p) => {

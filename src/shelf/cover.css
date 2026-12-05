@@ -1,5 +1,4 @@
-/* 设置封面对话框（cover.mjs）。 */
-/* 设置封面（cover.mjs）：列出本书的书签缩略图，点选即设为封面；底部是「重置封面」。悬停与键盘聚焦同一高亮。 */
+/* 设置封面对话框。 */
 .cover-pick {
   width: min(36rem, 94vw);
 }
@@ -44,8 +43,7 @@
 .cp-grid:empty {
   display: none;
 }
-/* 格子（图片化列表，根 .cp-item 同时是 .tile）：槽位、状态环在 ui/tilekit.css；hot = 悬停 / 聚焦，cur = 当前封面所用的书签；画面完整显示（bookmarks.css 的 .bm-thumb）。
-   全局的按钮样式（高度、内边距、悬停底色）在这里还原，状态不改变格子的几何与底色。 */
+/* 还原全局按钮的尺寸与悬停底色，避免覆盖 .tile 的几何与背景。 */
 .cp-item {
   display: block;
   height: auto;

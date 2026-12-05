@@ -1,14 +1,4 @@
-// 书籍小存档（.hib）：导出时随书写出、添加时读回的这本书的存档，纯逻辑（提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §7.1–§7.2、§7.5、§12、§13）。
-// - 位置：导出为文件夹时在书的根写 hibako.hib（HIB_NAME）；导出为压缩包时写在包旁边，名为包文件名加 .hib（作品.zip.hib，hibBeside）。
-// - 容器：不压缩的 zip（写经 pack/zipwrite.ts，读经注入的 OpenPack 即 pack/zip.ts openZip，core 不 import pack/）：
-//   book.json（HIB_BOOK，UTF-8 JSON，靠 app / kind 识别）+ thumbs/ 下这本书的记忆图（书签图、默认封面、自定义封面、视频的图，core/thumbkeys.ts），
-//   图按内容摘要命名（同一张只放一份），book.json 的 thumbs 按书签 id / 相对路径引用（keepsOf 列出要放的键，openHib 读回）。不兼容旧的纯 JSON 存档。
-// - 只放属于这本书、用户意图产生的数据（§7.2）；页一律以相对书根的路径（file，'/' 分隔）引用，不用内部页名：buildHib 经 pathOf 把页名换成路径，readHib 经 pageOf 换回。
-//   虚拟书里带时间范围的页上的书签与播放位置只放范围内的；导出时无损剪切了的页（cutOf），范围、书签、播放位置的时间都减去切点（§5.1，hibTime）。
-// - 读入：openHib 打开容器、parseHib 解析 book.json（校验 app / kind / format），坏字段跳过、不抛；format 或 schemaVersion 高于本版本的只读其中认得的字段（标 newer）。
-// - 与库里同一本书（同 id）比较：hibWins，较新者胜，相同或无法比较取存档（§7.5）。
-// - 包旁的存档记包的内容身份 pack（「摘要:大小」，同 core/match.ts packIdentity / samePack），包改名后按它配对（§12）；identityOf 由写出的包头部算出。
-// 不碰 DOM、不读盘。
+// 书籍小存档（.hib）：不压缩 zip 容器（book.json + thumbs/ 按摘要去重），不碰 DOM、不读盘。
 import type {
   Book,
   BookId,
@@ -30,26 +20,17 @@ import { pageKind, pageList } from './model.ts';
 import { origin } from './virtual.ts';
 
 export const HIB_EXT = '.hib';
-/** 文件夹根的存档名。 */
 export const HIB_NAME = 'hibako.hib';
-/** 存档的容器版本：高于它的只读（newer）。 */
 export const HIB_FORMAT = 1;
-/** 容器里的存档正文。 */
 export const HIB_BOOK = 'book.json';
-/** 容器里放记忆图的文件夹（路径前缀）。 */
 export const HIB_THUMBS = 'thumbs/';
-/** 本版本认得的书目数据结构版本（同 Book.schemaVersion）。 */
 const SCHEMA: SchemaVersion = 1;
 
-/** 包旁的存档名：完整包名加 .hib（作品.cbz → 作品.cbz.hib）。 */
 export const hibBeside = (packName: string): string => packName + HIB_EXT;
-/** 按扩展名看是不是存档（不分大小写）；内容是否真是 HiBako 的存档由 parseHib 判定。 */
 export const isHib = (name: string): boolean => name.toLowerCase().endsWith(HIB_EXT);
 
-// ---- 存档的形状（§7.2）---------------------------------------------------------------------------------
-/** 相对书根的路径（'/' 分隔）。 */
 export type HibPath = string;
-/** 书签：页名换成 file，其余字段取自 Bookmark（.pbf 的跟踪字段 pbfName / from 不带：.pbf 不导出）。f 与 t 有且只有一个。 */
+/** .pbf 不导出，故不带 pbfName / from；f 与 t 互斥且必有其一。 */
 export interface HibBookmark {
   id: string;
   file: HibPath;
@@ -66,43 +47,33 @@ export interface HibMediaPos {
 }
 export interface HibSubPick {
   file: HibPath;
-  /** 字幕文件名。 */
   f: string;
 }
-/** 带时间范围的页（只列有 a 或 b 的）。 */
 export interface HibRange {
   file: HibPath;
   a?: Seconds;
   b?: Seconds;
 }
-/**
- * 自定义封面：来自书签的记 file（书签所在的文件）与 bm（书签 id），读回后没有图时按书签重新截取；
- * 直接取当前画面的（没有 bm）只在容器里带着它的图（thumbs.custom）时写出。
- */
+/** 不依赖书签的自定义封面仅在容器内携带 thumbs.custom 时写出。 */
 export interface HibCover {
   file?: HibPath;
   bm?: string;
   r: number;
   at: EpochMs;
 }
-/** 容器里的一张记忆图：img 为容器内路径（thumbs/<摘要>.<扩展名>），w / h 为图的尺寸。 */
 export interface HibImage {
   img: string;
   w: number;
   h: number;
 }
-/** 默认封面另记画面取自哪个文件（pic，同 book.fp.pic）与视频画面的来源（src，同 book.fp.src）：读回后不必重做。 */
 export interface HibCoverImage extends HibImage {
   pic?: HibPath;
   src?: string;
 }
-/** book.json 里对记忆图的引用。 */
 export interface HibThumbs {
   cover?: HibCoverImage;
   custom?: HibImage;
-  /** 书签 id → 书签图。 */
   bm?: Record<string, HibImage>;
-  /** 视频的相对路径 → 视频的图。 */
   vt?: Record<HibPath, HibImage>;
 }
 export interface HibPos {
@@ -121,68 +92,43 @@ export interface HibBook {
   pages?: HibRange[];
   customCover?: HibCover;
 }
-/**
- * 存档文件。buildHib 写出的各字段齐全；parseHib 读到的坏字段被跳过，所以除 app / kind / format / book 之外都可能缺。
- * newer 只出现在 parseHib 的结果上（format 或 schemaVersion 高于本版本），不写进文件。
- */
+/** newer 仅在 parseHib 遇到高于本版本的 format / schemaVersion 时标记，不写进文件。 */
 export interface HibFile {
   app: 'HiBako';
   kind: 'book';
   format: number;
   schemaVersion?: number;
-  /** 写出时间。 */
   saved?: EpochMs;
-  /** 写出时的应用版本。 */
   version?: string;
-  /** 书的身份（同 Book.id，导出副本与原书相同）。 */
   id?: BookId;
-  /** 同 Book.updatedAt（§7.5 比较新旧）。 */
   updatedAt?: EpochMs;
   book: HibBook;
-  /** 阅读位置（mv2:pos:<id>）。 */
   pos?: HibPos;
-  /** 仅包旁的存档：包的内容身份「摘要:大小」。 */
   pack?: string;
-  /** 容器里的记忆图。 */
   thumbs?: HibThumbs;
   newer?: true;
 }
 
-// ---- 写出 -----------------------------------------------------------------------------------------------
 export interface BuildHibOptions {
-  /** 页名 → 导出后相对书根的路径；null 为没导出的页（找不到、parked 等），引用它的条目丢弃。 */
   pathOf(page: PageName): HibPath | null;
-  /** 阅读位置（mv2:pos:<id>）；没有为 null。 */
   pos?: ReadingAnchor | null;
-  /** 应用版本（__MV_VERSION__）。 */
   version: string;
-  /** 写出时间。 */
   now: EpochMs;
-  /** 仅包旁的存档：identityOf 的结果。 */
   pack?: string;
-  /** 页配对的字幕导出后的文件名（虚拟书导出时字幕随页改名）；省略为原名，null 为没导出（字幕选择丢弃）。 */
   subOf?(page: PageName, sub: string): string | null;
-  /** 随存档写进容器的记忆图（noteThumb 攒成）。 */
   thumbs?: HibThumbs;
-  /**
-   * 导出时无损剪切了的页（提案 §5.1）：页名 → 切点（秒，剪出的文件的 0 对应原文件的这一时刻）；没剪的为 null / undefined。
-   * 剪了的页上，时间范围、书签与播放位置的时间都减去切点。
-   */
+  /** 导出时无损剪切的页切点（秒），该页的范围、书签与播放位置均减去此切点。 */
   cutOf?(page: PageName): Seconds | null | undefined;
 }
 
-/**
- * 虚拟书里带时间范围的页上的时间换算（§5.1）：只保留落在范围 [a, b] 内的（书签、播放位置；范围外的返回 null），剪了的页再减去切点。
- * page 为 undefined（不是这类页）且没剪时原样返回。
- */
+/** 仅保留落在虚拟页时间范围 [a, b] 内的时间点，并按切点平移。 */
 export function hibTime(page: Page | undefined, cut: Seconds | null | undefined, t: Seconds): Seconds | null {
   if (page && ((page.a != null && t < page.a) || (page.b != null && t > page.b))) return null;
   return cut ? Math.max(0, minus(t, cut)) : t;
 }
-// 减去切点，取到毫秒（不带浮点误差的尾巴）。
+// 四舍五入到毫秒，消除浮点减法尾差
 const minus = (t: Seconds, cut: Seconds): Seconds => Math.round((t - cut) * 1000) / 1000;
 
-/** 由书目记录生成存档（只放 §7.2 列出的字段）。 */
 export function buildHib(book: Book, opts: BuildHibOptions): HibFile {
   const { pathOf } = opts,
     subOf = opts.subOf ?? ((_: PageName, sub: string) => sub);
@@ -258,19 +204,16 @@ export function buildHib(book: Book, opts: BuildHibOptions): HibFile {
   return out;
 }
 
-// ---- 记忆图 ---------------------------------------------------------------------------------------------
-/** 视频的图的键（同 reader/frames.ts 的 frameKey）：虚拟书里整个文件的视频用原页的键，带时间范围的用虚拟书自己的。 */
+/** 虚拟书整文件引用的视频共用原页键，带时间范围的用虚拟书自己的键。 */
 export function vtKey(book: Book, page: Page): string {
   const o = page.ref && !Number.isFinite(page.a) && origin(page);
   return o ? o.book.id + ':vt:' + o.page.name : book.id + ':vt:' + page.name;
 }
-/** 要放进存档的一张记忆图：key 为缩略图库里的键；kind 与 ref（书签 id 或相对路径）决定它在 HibThumbs 里的位置。 */
 export interface KeepRef {
   key: string;
   kind: 'cover' | 'custom' | 'bm' | 'vt';
   ref?: string;
 }
-/** 一本书要放进存档的记忆图（库里有没有由调用方去取）：书签只取导出了的，视频只取导出了的视频页。 */
 export function keepsOf(book: Book, pathOf: (page: PageName) => HibPath | null): KeepRef[] {
   const out: KeepRef[] = [{ key: book.id + ':cover', kind: 'cover' }];
   if (book.customCover) out.push({ key: book.id + ':custom', kind: 'custom' });
@@ -288,7 +231,6 @@ const EXT: Record<string, string> = {
   'image/png': 'png',
   'image/avif': 'avif',
 };
-/** 图在容器里的路径：thumbs/<内容的 SHA-256 前 32 个十六进制字符>.<扩展名>（同一张图同一个名字）。 */
 export async function thumbPath(blob: Blob): Promise<string> {
   const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
   let hex = '';
@@ -297,7 +239,6 @@ export async function thumbPath(blob: Blob): Promise<string> {
 }
 const mimeOf = (path: string): string =>
   Object.keys(EXT).find((t) => path.toLowerCase().endsWith('.' + EXT[t])) ?? 'image/webp';
-/** 把一张取到的图记进 HibThumbs（默认封面的 pic 由书的 fp.pic 换成相对路径）。 */
 export function noteThumb(
   into: HibThumbs,
   ref: KeepRef,
@@ -312,7 +253,6 @@ export function noteThumb(
   else (into[ref.kind] ??= {})[ref.ref!] = img;
 }
 
-// ---- 读入 -----------------------------------------------------------------------------------------------
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -402,11 +342,10 @@ function thumbsOf(v: unknown): HibThumbs | undefined {
   return Object.keys(t).length ? t : undefined;
 }
 
-/** 解析存档文本：不是 HiBako 的书籍存档（JSON 坏了、app / kind / format 不对）为 null；坏字段跳过、不抛。开头的 BOM 忽略。 */
 export function parseHib(text: string): HibFile | null {
   let v: unknown;
   try {
-    v = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    v = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); // 忽略 UTF-8 BOM
   } catch {
     return null;
   }
@@ -428,7 +367,6 @@ export function parseHib(text: string): HibFile | null {
   return out;
 }
 
-/** 读回到书目记录上的字段补丁（只含存档里有的字段）；ranges 为页上的 a / b（按页名，页上原有的 a / b 由它替换）。 */
 export interface HibPatch {
   title?: string;
   name?: string;
@@ -443,11 +381,9 @@ export interface HibPatch {
 }
 export interface HibRead {
   patch: HibPatch;
-  /** 阅读位置（写回 mv2:pos:<id>）；没有或对不上为 null。 */
   pos: ReadingAnchor | null;
 }
 
-/** 把存档换回书目记录的字段：pageOf(相对路径) → 新书里的页名，对不上（null）的条目丢弃。书签 id 保持存档里的。 */
 export function readHib(hib: HibFile, opts: { pageOf(file: HibPath): PageName | null }): HibRead {
   const { pageOf } = opts,
     b = hib.book,
@@ -501,7 +437,7 @@ export function readHib(hib: HibFile, opts: { pageOf(file: HibPath): PageName | 
   return { patch, pos: hib.pos && posPage != null ? { name: posPage, f: hib.pos.f } : null };
 }
 
-/** §7.5：库里同一本书已有时是否整份采用存档：存档较新、相同或无法比较（任一方缺）时为 true，库里的较新为 false。 */
+/** 相同或任一方缺时间戳时均取存档。 */
 export function hibWins(
   libraryUpdatedAt: EpochMs | null | undefined,
   hibUpdatedAt: EpochMs | null | undefined,
@@ -509,10 +445,8 @@ export function hibWins(
   return !(num(libraryUpdatedAt) && num(hibUpdatedAt) && libraryUpdatedAt > hibUpdatedAt);
 }
 
-// ---- 容器 -----------------------------------------------------------------------------------------------
-/** book.json 的大小上限：更大的不读（当作不是存档）。 */
+/** 防止超大非存档读爆内存。 */
 const HIB_MAX = 16 * 1024 * 1024;
-/** 打开的存档容器：book.json 已读出；记忆图用到时才读（image，thumbs/ 下的路径；没有或读不出为 null）。 */
 export interface HibBox {
   hib: HibFile;
   image(path: string): Promise<Blob | null>;
@@ -521,7 +455,6 @@ const entryBlob = async (r: PackReader, e: PackEntry): Promise<Blob> => {
   const s = await r.open(e);
   return s.blob ?? new Blob([new Uint8Array(await s.read(0, s.size))]);
 };
-/** 打开一个 .hib：open 为注入的 zip 读取（pack/zip.ts openZip）。不是 zip、没有 book.json 或它不是 HiBako 的书籍存档为 null，不抛。 */
 export async function openHib(open: OpenPack, file: Blob): Promise<HibBox | null> {
   try {
     const r = await open([file]),
@@ -548,7 +481,6 @@ export async function openHib(open: OpenPack, file: Blob): Promise<HibBox | null
   }
 }
 
-/** 写出的包的内容身份「摘要:大小」（与 pack/fingerprint.ts packFingerprint 的身份部分同一算法）：head 为包的开头（取前 HEAD_BYTES 字节），size 为包的大小。 */
 export async function identityOf(head: Uint8Array, size: number): Promise<string> {
   return digestHead(head.slice(0, HEAD_BYTES).buffer, size);
 }

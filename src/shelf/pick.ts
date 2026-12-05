@@ -1,6 +1,4 @@
-// 文件 / 文件夹选择入口：系统选择框（showDirectoryPicker / showOpenFilePicker）与不支持时回退的 <input>。
-// choose 给添加对话框（add.ts）选文件夹或文件，只返回待添加项（句柄或本次会话的 File），不扫描；
-// pick 给单本书重新指定文件夹，relocate 给散图图集定位原文件。
+// 文件与文件夹选择入口（支持系统选择器及 <input> 回退）。
 import type { Book, DirRef } from '../types/model.ts';
 import type { FileHost } from '../types/platform.ts';
 import { skipped, fileGroups, looseImages, looseFiles } from '../core/scan.ts';
@@ -20,7 +18,6 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => byId(id) as T;
 
 export type PickKind = 'folder' | 'file';
 type PendingTarget = Book | ((files: File[]) => void);
-// 系统选择框经 PlatformHost.files（install 时记下）；它不可用时回退到页面里的 <input>。
 let files: FileHost;
 
 extend({
@@ -31,7 +28,6 @@ extend({
     '이미지, 동영상, 오디오, 압축 파일',
   ],
 });
-// 回退的 <input>：pendingInput 为要重新指定文件夹的书，或接收所选 File 的函数（添加对话框）。
 let pendingInput: PendingTarget | null = null;
 function input(kind: PickKind, target: PendingTarget): void {
   if (typeof pendingInput === 'function') pendingInput([]); // 上一次选择没有结果（取消）
@@ -80,7 +76,6 @@ async function rebound(book: Book, count: number): Promise<void> {
   settle(book);
   await arrange(book);
 }
-// 散图图集定位原文件 / 恢复：在所选文件夹里（递归）按“相对目录 + 文件名”找回各页，见 sources.ts reconnect。返回找回的页数。
 export async function relocate(book: Book, dir: DirRef, quiet?: boolean): Promise<number> {
   const [g] = await looseImages([dir]);
   if (g) await mediaSizes(book, g);
@@ -88,12 +83,11 @@ export async function relocate(book: Book, dir: DirRef, quiet?: boolean): Promis
   if (n || !quiet) await rebound(book, n);
   return n;
 }
-// 给已有的书重新指定文件夹（重新授权、定位原文件）。
 export async function pick(kind: PickKind, book: Book): Promise<void> {
   if (kind === 'folder' && files.canPickHandles) {
     const picked = await files.pickFolder();
     const dir = picked && 'handles' in picked ? (picked.handles[0] as DirRef | undefined) : undefined;
-    if (!dir) return; // 取消
+    if (!dir) return;
     if (isLoose(book)) await relocate(book, dir);
     else {
       const pages = (await fileNames(dir)).map((name) => ({ name }));
@@ -101,14 +95,13 @@ export async function pick(kind: PickKind, book: Book): Promise<void> {
     }
   } else input(kind, book);
 }
-// 添加对话框的选择：kind 为 'folder'（一个文件夹）或 'file'（可多选）。返回待添加项（addlist.ts），取消时为空数组。
 export async function choose(kind: PickKind): Promise<AddItem[]> {
   if (kind === 'folder' ? files.canPickHandles : files.canPickFiles) {
     const picked =
       kind === 'folder'
         ? await files.pickFolder()
         : await files.pickFiles({ multiple: true, types: [{ description: t('imageTypes'), accept: PICK_TYPES }] });
-    return picked && 'handles' in picked ? picked.handles.map(fromHandle) : []; // 取消为空
+    return picked && 'handles' in picked ? picked.handles.map(fromHandle) : [];
   }
   return fromFiles(await new Promise<File[]>((r) => input(kind, r)));
 }

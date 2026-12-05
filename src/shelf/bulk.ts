@@ -1,10 +1,4 @@
-// 书架的批量操作菜单（「批量操作」按钮，在显示模式按钮右侧；悬停、键盘聚焦或点击即展开，移开稍等收起，经 ui/hoverpop.ts 的 morePop）：
-// 顶部一行说明对象与数量——多选时（select.ts）是已选的书，这一行右端另有「退出多选」（纯图标按钮）；否则是当前列表里筛选出的全部书。各项作用于这个对象：复制书名 N、移动到顶部 N（保持它们之间的先后，sort.ts 的 S.toTop）、
-// 移入书架 / 书库（数量为实际会移动的，移过去的排在最前）、
-// 添加到播放列表（含视频、音频的书按显示顺序追加，与卡片上的按钮同一个动作）、导出…（未过期的书，export.ts 的导出对话框，每本各成一份）；多选时另有
-// 「随书存档 N」（选中的书里提供随书存档的，bookhib.ts setBookHib：全都开着时勾着、点了全关，否则点了把没开的开上）与「删除已选的书 N」（先确认（ctx.confirm，危险操作），只删除记录，删除后退出多选）。过期书籍页签为复制书名、删除（多选时即「删除已选的书 N」），
-// 未多选时另有「批量恢复…」。「清空书架 / 书库」不受选中影响，只在未多选时出现。按钮上的角标是选中数（多选的蓝色）。
-// 批量删除、清空的确认框同样补上引用它们的虚拟书数（remove.ts 的 refsNote）。
+// 书架批量操作菜单：多选时作用于已选书，否则作用于当前筛选列表。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book } from '../types/model.ts';
 import type { ShelfViewTab } from './types.ts';
@@ -90,7 +84,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     await discardAll(list);
     S.changed();
   }
-  // 删除已选的书：确认后只删除记录，之后退出多选。
   async function removePicked(list: Book[]): Promise<void> {
     if (
       !list.length ||
@@ -116,7 +109,6 @@ export function install(ctx: Ctx, S: ShelfState): void {
     const head = make('div', 'bulk-head' + (picking ? ' picking' : ''));
     head.append(make('p', '', fmt(picking ? 'bulkPicked' : 'bulkAll', { n: list.length })));
     if (picking) {
-      // 「退出多选」（纯图标按钮）：与 Esc 相同，取消全部选中；菜单随之收起，焦点回到批量按钮（不因此再弹出）。
       const quit = ctx.iconButton(
         'exit',
         t('bulkExit'),
@@ -159,20 +151,19 @@ export function install(ctx: Ctx, S: ShelfState): void {
       if (media.length) btn('list-plus', fmt('bulkQueue', { n: media.length }), () => S.addToQueue(media));
       const exportable = list.filter((b) => !ctx.expired(b));
       if (exportable.length) btn('export', fmt('bulkExport', { n: exportable.length }), () => openExport(exportable));
-      // 随书存档（bookhib.ts）：对选中的、提供它的书一次开 / 关；全都开着时勾着（再点即全关），否则点了把没开的开上。
       const hib = picking ? list.filter((b) => canHib(b) && (b.hibSync || !ctx.expired(b))) : [];
       if (hib.length) {
         const on = hib.every((b) => b.hibSync);
         btn('check', fmt('bookHibN', { n: hib.length }), async () => {
           await setBookHib(hib, !on);
-          drawBulk(); // 勾选状态随之更新
+          drawBulk();
         });
         const el = acts.lastElementChild as HTMLElement;
         el.setAttribute('aria-pressed', String(on));
         if (!on) (el.firstElementChild as HTMLElement | null)?.style.setProperty('visibility', 'hidden'); // 不勾时对勾不显示，位置照留
       }
       if (picking) removeItem();
-      // 清空：书架 / 书库整个列表（不受搜索、筛选和选中影响），确认后删除记录；多选时不显示，免得误以为只清空选中的。
+      // 多选时不显示清空，避免误以为只清空选中项。
       const place = S.view,
         whole = place === 'all' ? 0 : counts[place];
       if (whole && !picking)

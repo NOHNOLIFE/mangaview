@@ -11,15 +11,10 @@ interface RenameState {
   after?: () => void;
 }
 
-// 书签的就地重命名（书签面板、书架书签栏、全屏书架书签共用）：选中项上的铅笔按钮或 F2，在格子的名称条位置出现输入框（盖住名称条，同宽，强调色内描边）。
-// 改名中的格子保持 hot（列表的 hotTracker 钉住，不被别的格子抢走、不被回收），改完（含取消）后按指针位置恢复。
-// 回车或移开焦点确认，Esc 取消；清空则恢复默认名称（媒体书签恢复自动名称，图片书签恢复无名称，names.ts rename）。
-// 编辑期间输入框截下所有按键，不触发阅读、面板和全屏界面的快捷键；所在列表的重画推迟到改完。
 export function install(ctx: Ctx, S: MarksShared): void {
   const { t, make, main } = ctx;
-  let cur: RenameState | null = null; // {input, item, book, bm, back, after}
+  let cur: RenameState | null = null;
   const later = new Set<() => void>();
-  // item：列表项（格子根）；after：改完（含取消）后调用。
   function edit(
     item: HTMLElement,
     book: Book | null | undefined,
@@ -38,7 +33,7 @@ export function install(ctx: Ctx, S: MarksShared): void {
     input.setAttribute('aria-label', t('bmRename'));
     item.append(input);
     item.classList.add('editing');
-    list?.mvHot?.set(item); // 钉住 hot：editing 期间 pin 为真
+    list?.mvHot?.set(item); // 钉住 hot，防止编辑期间被别的格子抢走或回收
     cur = { input, item, book, bm, back: document.activeElement, after };
     input.focus({ preventScroll: true });
     input.select();
@@ -88,7 +83,6 @@ export function install(ctx: Ctx, S: MarksShared): void {
     const it = S.itemOf(item);
     edit(item, it?.book, it?.bm);
   }
-  // F2：重命名选中的书签。书签面板开着时是其中悬停 / 聚焦的项（没有则是离阅读位置最近的一项），否则是书架书签栏里的。
   function selected(): HTMLElement | null {
     for (const box of [S.panel.hidden ? null : S.panel, S.dock.hidden ? null : S.dock]) {
       if (!box) continue;

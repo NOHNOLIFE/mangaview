@@ -1,13 +1,4 @@
-// 书的顺序（纯逻辑，界面见 sort.ts，tests/core/order.test.mjs 覆盖）。
-// 每本书有一个位次 rank（数字，越大越靠前；没有时取添加时间 added，所以新添加的在前）。书架、书库、全部、过期书籍各列表都按位次排列，
-// 是同一条线上的不同子集；位次是用户数据，只在明确的操作里改变：整理顺序（一次性排序）、移动到顶部、移入书架 / 书库、重复添加、应用书架预设。
-// - rankOf(书) → 位次；byRank(tie) → 显示顺序的比较函数（位次相同时用 tie）；
-// - arrange(按期望顺序排好的书) → [[书, 新位次]]：把这些书原有的位次从大到小重新分给它们，不在其中的书与它们的相对位置不变；
-//   原有位次相同的依次减 1 拉开。只返回位次有变化的。
-// - lift(要移到最前的书（按期望顺序）, 全部书, 现在) → [[书, 新位次]]：位次都大于其余的书；已经在最前且顺序相同时为空。
-// - topRank(全部书, 现在) → 比所有书都靠前的位次（新添加、重复添加的书用）。
-// - sorter(种类, 名称比较) → 一次性排序的比较函数。种类：添加时间 addedNew / addedOld、文件夹时间 folderNew / folderOld（未知的排在最后）、
-//   名称 nameAsc / nameDesc；时间相同或未知时按名称。
+// 位次是用户数据，仅在明确整理/移动/应用预设时改变（数字越大越靠前）。
 export const SORTS = ['addedNew', 'addedOld', 'folderNew', 'folderOld', 'nameAsc', 'nameDesc'] as const;
 export type ShelfSortKind = (typeof SORTS)[number];
 export interface Rankable {

@@ -1,10 +1,3 @@
-// 隐藏的媒体元素的共用底层（读时长 durations.ts、悬停预览取帧 peek.ts 用）：不在文档里的静音元素，限时、可取消，读完即释放源与对象 URL。
-// - until(元素, 事件, 毫秒, signal)：等元素上的事件；超时为 TimeoutError，元素报错为 EncodingError，signal 中止为 AbortError。
-// - limit(promise, 毫秒, signal)：给任一 promise 加限时与取消（错误类型同上）。
-// - openMedia(文件, 类型, {el?, preload?, ms, signal?, event?}) → {el, duration, close()}：对象 URL 挂到元素上，等 event（默认 loadedmetadata）；
-//   duration 是读到的时长（秒，取到毫秒；不是有限正数为 null）；close() 幂等地卸载源并 revoke，打开失败时已自行关闭。
-//   文件可以是 Blob（这里创建并撤销对象 URL），或 MediaUrlSource（ResourceResolver.openMedia 的 MediaResource：url() 取地址，close() 时 release()；ui 不依赖 provider 契约，所以只声明形状）。
-//   el 省略时新建；传入时复用那个元素（悬停预览跨多次定位复用一个元素）。
 import { withTimeout } from '../core/async.ts';
 
 export interface OpenMediaOptions {
@@ -14,7 +7,7 @@ export interface OpenMediaOptions {
   signal?: AbortSignal;
   event?: string;
 }
-/** 结构上等同 MediaResource 的最小形状：url() 幂等地取得可播放的地址，release() 撤销它。 */
+/** 刻意仅声明结构形状（等价于 MediaResource），避免 ui 层依赖 provider 契约。 */
 export interface MediaUrlSource {
   url(): string;
   release(): void;

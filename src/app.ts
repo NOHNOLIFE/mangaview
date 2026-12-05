@@ -1,5 +1,4 @@
-// 启动装配：建立 ctx（各模块共用的上下文），按顺序安装各模块，载入书目并打开上次读的书。
-// 书目与保存、阅读位置、导入、刷新、键鼠输入等都在各自的模块里，这里不放功能代码。
+// 启动装配：建立 ctx，按依赖顺序安装各模块，载入书目并打开上次读的书。
 import { natural } from './core/model.ts';
 import { initStorage } from './core/store.ts';
 import {
@@ -78,29 +77,27 @@ import { install as playerMode } from './media/deck.ts';
 import { install as pbfImport } from './marks/pbf.ts';
 import { install as navHistory } from './reader/navhistory.ts';
 
-// 装配：存储与宿主能力的 Web 实现（platform/web/）在这里创建、注入 core/（连接不再在模块加载时打开）。须先于下面任何偏好 / 书目的读写。
+// 存储与宿主实现须先于任何偏好 / 书目读写完成初始化与注入。
 const platform = createWebPlatform();
 initStorage(platform.storage);
-initLocale(platform.storage.kv, platform.host.system.languages); // 界面语言：此前只按浏览器语言，这里读设置里固定的语言
-// 数据源与读取：FSA provider 的驱动注入 core（句柄不再被 core 直接调用）；压缩包（'pack'）经 FSA 驱动取包文件，缓存与流式地址见 platform/web/。
+initLocale(platform.storage.kv, platform.host.system.languages); // 读取持久化语言设置（此前仅按浏览器语言）
 const fsaDriver = createFsaDriver();
 const packs = createPackProvider({
   getFile: (ref) => fsaDriver.getFile(ref),
   permission: (ref, ask) => (ask ? fsaDriver.requestPermission(ref) : fsaDriver.queryPermission(ref)),
   cache: () => ctx.dataDir.cache(), // 用到时 ctx 已装配
   stream: createStreamHost(),
-  password: async (src, fp) => ctx.packPass.candidates(src, fp), // 候选密码：本书与所有书记住的、本次输入过的（shelf/packpass.ts）
-  changed: (src, fp) => packChanged(src, fp), // 包变了：更新记录里的包指纹并保存（shelf/refresh.ts）
-  broken: (src) => packBroken(src), // 包损坏或丢失：标记源失效、归入过期书籍，保留原包指纹（shelf/refresh.ts）
+  password: async (src, fp) => ctx.packPass.candidates(src, fp),
+  changed: (src, fp) => packChanged(src, fp),
+  broken: (src) => packBroken(src),
 });
-usePacks(packs, isPackName); // 导入时扫描压缩包、刷新时列压缩包源（core/scan.ts）
+usePacks(packs, isPackName);
 const resolver = installSources({ fsa: createFsaProvider(), pack: packs });
 localize();
 installIcons();
 const ring = holdRing();
 createView();
-// 装配这一刻还没有的 ctx 成员：由后装的模块在 install 里补上（见下方「其余成员」的清单），或由本文件的启动流程设置。
-// 这个清单之外的成员必须在下面的字面量里给出（类型检查会对不上就报错）；新加的由模块安装的成员也加进这里。
+// 由后续 install() 或启动流程补齐的 ctx 成员；其余成员须在下方 assembled 中给出。
 type Installed =
   | 'started'
   | 'disk'
@@ -144,9 +141,7 @@ type Installed =
   | 'dataDir'
   | 'autoBackup'
   | 'packPass';
-// 功能模块共用的上下文。成员按归属分组；名称和含义是模块间的约定，不随文件调整而改。
 const assembled: Omit<Ctx, Installed> = {
-  // ---- 书目与当前书（core/books.ts、reader/session.ts）
   books,
   get current() {
     return current;
@@ -155,67 +150,50 @@ const assembled: Omit<Ctx, Installed> = {
   readingList,
   persist,
   flush,
-  // ---- 正文与阅读区外壳（reader/）
   view,
   main,
   shelf,
   resolver,
   host: platform.host,
   actions,
-  // ---- 书的状态（core/status.ts）
   expired,
-  // ---- 文案与界面小工具（core/locale.ts、reader/shell.ts、ui/dom.ts）
   get lang() {
     return lang;
   },
   t,
   fmt,
   title,
-  sayKey, // 提示条（ui/dom.ts）：只给 core/ 用，别的模块直接 import say / sayKey
+  sayKey, // 仅给 core/ 用（core 不能 import ui/），其余模块直接 import ui/dom.ts
   make,
   icon,
   iconButton,
   safe,
-  confirm, // ui/confirm.ts：自绘确认框，不用浏览器原生的 confirm
+  confirm,
   ring,
   fade,
   showing,
   settled,
-  // ---- 偏好（core/prefs.ts）
   get,
   put,
   prefs,
-  // ---- 缩略图（reader/thumbs.ts、frames.ts；缓存经 storage().thumbs）
   getThumb,
   saveThumb,
   makeThumb,
-  // ---- 登记点。keys：{down(e)→true 表示已处理, up(e), blur()}；settings：设置面板条目，见下方 settings 描述；on / emit：模块间的事件
   keys: [],
   settings: [],
   on<K extends EventName>(type: K, fn: EventHandler<K>) {
     ((listeners[type] ??= []) as Array<EventHandler<K>>).push(fn);
   },
   emit,
-  // ---- 由后装的模块提供：这里先放默认值，安装后被覆盖
-  orderBooks: (list) => list.sort((a, b) => natural(title(a), title(b))), // 书架页（shelf/sort.ts）：按书的位次排成显示顺序
-  matchFilter: () => true, // 书架页（shelf/）：是否符合书架页的筛选条件
-  drawShelf() {}, // 书架页（shelf/）：重绘书架页
+  orderBooks: (list) => list.sort((a, b) => natural(title(a), title(b))),
+  matchFilter: () => true,
+  drawShelf() {},
   redrawShelf() {
-    ctx.drawShelf(); // 书架没打开时 draw 什么也不做
+    ctx.drawShelf();
   },
 };
 // 全文件唯一的 ctx 断言：Installed 里的成员在下面各模块 install 时补上，之后才会有人读它们；类型上视作完整的 Ctx。
 const ctx = assembled as Ctx;
-// 其余成员由各模块安装时添加：
-// - windows.ts：disk（后台读盘的轮次）、hold / reloadOthers（全局操作前后通知其他窗口）
-// - 书架页（shelf/）：shelfView、filtering、clearFilters、refreshCard；cover.ts：pickCover；shelf/virtual.ts：virtual（虚拟书）
-// - bookmarks.ts：marks、shelfmarks；overview.ts：overview；frames.ts：frames；pbf.ts：pbf
-// - transport.ts：transport（总控的状态与驱动器）；single.ts：single（单文件模式）；controlbar.ts：controlBar
-// - media.ts：media、player、mediaTile、pageHold；filecard.ts：fileCard（文件详情框）；shelf/bookpeek.ts：bookPeek（书详情框）；deck.ts：deck（播放器模式）
-// - reader/navhistory.ts：nav（后退 / 前进）；shelf.ts：shelfGo（切到书架页签）
-// - panels/datadir.ts：dataDir（数据文件夹：解压缓存 cache）；panels/autobackup.ts：autoBackup（导入、清除前另存，换文件夹时问恢复）
-// - shelf/packpass.ts：packPass（压缩包密码：锁、解锁、候选密码、启动清理）
-// - 本文件启动流程：started（启动完成）
 prefsSync(ctx, platform.host.windows);
 readerShell(ctx);
 pageSort();
@@ -235,17 +213,14 @@ bindBar();
 dragScroll();
 readerNav(ctx);
 keyInput(ctx);
-// 设置条目：{id,group,label(文案 key),type:'toggle'|'choice'|'button',options:[{value,label|text}],get(),set(v),run()}，各模块在 install 里登记到 ctx.settings；
-// 开关用 panels/settings.ts 的 toggle 登记（偏好与条目一处完成）。
 await load();
-// 功能模块：各自导出 install(ctx)，按依赖顺序安装。
 windows(ctx, platform.host.windows);
 shelfUI(ctx);
 settingsPanel(ctx);
 dataDir(ctx, (max) => createPackCache(platform.host.data, max)); // 「存储与备份」面板各组的行按登记顺序：位置在前
 backup(ctx);
 autoBackup(ctx);
-bookHib(ctx); // 随书存档：书目改动时镜像写到书旁的 .hib（持锁的窗口写）
+bookHib(ctx);
 storagePanel(ctx);
 packPass(ctx, packs);
 fileCard(ctx);
@@ -269,7 +244,7 @@ installFrames(ctx);
 pbfImport(ctx);
 navHistory(ctx);
 const testHook = globalThis as typeof globalThis & { __mvTest?: unknown; mvCtx?: Ctx };
-if (testHook.__mvTest) testHook.mvCtx = ctx; // 测试钩子：测试页先设 __mvTest（tests/media-fixtures.mjs 的 CTX_HOOK），装配完成后把 ctx 交给它
+if (testHook.__mvTest) testHook.mvCtx = ctx; // 供测试页在装配完成后取 ctx
 
 await probeAll([...books.values()]);
 markProbed();
@@ -279,15 +254,14 @@ select((last ? books.get(last) : undefined) || books.values().next().value || nu
 accessState(true);
 (listeners.books ??= []).push(() => accessState(false));
 ctx.started = true;
-void ctx.packPass.clean(); // 没记住密码的加密包：解压缓存在启动后空闲时清掉
-if (get('autoCheck')) safe(() => refreshAll(false))(); // 每次打开或刷新页面时检查一次已授权的文件夹
-// 从旧版 v1（dist/）迁移过来时提示安装新版。
+void ctx.packPass.clean();
+if (get('autoCheck')) safe(() => refreshAll(false))();
 try {
   if (platform.storage.session.get(prefix + 'reset')) {
     platform.storage.session.remove(prefix + 'reset');
     sayKey('resetDone');
   }
-} catch {} // 还原默认设置后的重新载入
+} catch {}
 if (new URLSearchParams(location.search).get('from') === 'v1') {
   history.replaceState(null, '', location.pathname);
   sayKey('upgraded', 10000);

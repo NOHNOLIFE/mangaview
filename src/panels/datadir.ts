@@ -1,10 +1,3 @@
-// 存储位置（代码里叫数据文件夹）与解压缓存的界面：「存储与备份」面板里的「存储位置」（恢复授权 / 改回浏览器存储 / 选择或更换）「解压缓存上限」「清空解压缓存」三行、
-// 启动时要恢复授权的横幅 #dataDir，以及 ctx.dataDir（cache，见 panels/types.ts 的 DataDirCtx）。
-// 默认用浏览器存储，不弹框询问；浏览器不支持选文件夹（host.canChoose()）时不显示「选择 / 更换」。
-// 数据文件夹的实现在 platform/web/datadir.ts（ctx.host.data），解压缓存在 platform/web/packcache.ts（由 app.ts 经 install 的第二个参数注入工厂）；
-// 上限的可选值与默认值（10GB）在 core/packlru.ts（CACHE_SIZES / CACHE_DEFAULT）。
-// 规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」：启动时只查权限，为 'prompt' 时出横幅、点一下恢复；
-// 更换位置时旧位置的解压缓存删掉（datadir.ts 做），备份等用户数据留在原处并提示；换到的文件夹里已有自动备份时问要不要恢复（ctx.autoBackup.offer）。
 import { extend } from '../core/lang.ts';
 import { CACHE_DEFAULT, CACHE_SIZES, GB } from '../core/packlru.ts';
 import { banner } from '../ui/banner.ts';
@@ -121,7 +114,6 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
   ctx.prefs.sync('packCacheMax', null, CACHE_DEFAULT);
   const cache = createCache(() => GB * (Number(ctx.get('packCacheMax')) || CACHE_DEFAULT));
 
-  // 选择 / 更换：换走的位置有缓存或是所选文件夹时，提示旧缓存已删、备份等留在原处；布局更新的文件夹不采用。
   async function choose(): Promise<boolean> {
     const label = host.label(),
       had = await cache.usage().catch(() => 0);
@@ -141,8 +133,7 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
     },
   };
 
-  // 启动时：已选的文件夹本次会话还没授权 → 横幅（顶层，书架等对话框打开时也看得见），点一下恢复。
-  // 横幅到要显示时才建：未选、用浏览器存储或已授权时页面里没有它。
+  // 放顶层（popover）以免被书架等模态框遮住；仅在需要恢复授权时惰性创建。
   let bar: BannerHandle | null = null;
   const hide = () => {
     try {
@@ -166,7 +157,6 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
       .catch(() => {});
   check();
 
-  // 「存储与备份」面板。行里的状态随存储位置的变化（本窗口或别的窗口）刷新。
   const fills = new Set<() => void>();
   host.onChange(() => {
     check();
@@ -196,7 +186,6 @@ export function install(ctx: Ctx, createCache: (maxBytes: () => number) => PackC
       where = make('small', 'dd-where', '…'),
       reset = make('button', 'icon-btn dd-reset'),
       out = document.createDocumentFragment();
-    // 位置名后的小垃圾桶：不再用所选文件夹、改回浏览器存储（确认后才做）；只在用着所选文件夹时显示。
     reset.title = t('dataDirReset');
     reset.setAttribute('aria-label', reset.title);
     reset.append(icon('trash'));

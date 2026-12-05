@@ -1,17 +1,4 @@
-// 导入：把扫描到的文件夹建成书或并入引用它的书（add），添加为单个作品（addMerged），导入结果的提示。
-// 压缩包（zip / cbz 与分卷）：选入 / 拖入的包与文件夹里的包经 core/scan.ts 的 packs 选项（'pack' 数据源的 scanEntries）成组，包里每个直接含内容的目录是一组，
-// 与文件夹同样建书、问「多个作品 / 单个作品」；「添加到散图图集」里直接选入 / 拖入的包也照普通导入各自成书（包不并入图集）。
-// 导入结果里提示（packIssues）：读不了的逐个写包名与原因（缺哪些卷、可能缺卷或已损坏等），压缩存储的大视频（大于 5GB）提醒播放会很卡、建议先解压再添加，
-// 用了不支持的压缩方法的音视频写「无法播放，请先解压再添加」；一本也没添加时同样提示。
-// 随书存档（.hib，提案 {HiBako_H}/pwa/docs/proposals/book-export.zh-CN.md §4、§6、§7.5、§12）：扫描时找到存档的（core/scan.ts hibOf）按存档划定的边界成一本书
-// （含 hibako.hib 的文件夹及其下各组、带包旁存档的包），多组即合并作品，不再分成多本；按存档的 id：这个文件夹 / 包已是库里那本书 → 照常更新，存档较新时整份采用；
-// 库里同 id 的书已过期 → 接回那本书（换源），按 hibWins 决定是否整份采用；同 id 的书文件仍在 → 作为新书添加并提示「与《X》来自同一本书」；库里没有 → 新建（沿用存档的 id）并套用。
-// 存档是 zip 容器（core/hib.ts），读它用的 openZip 在 install 时经 core/scan.ts useHibOpen 注入。
-// 记忆图（书签图、默认封面、自定义封面、视频的图，提案 §13「读回」）：先用 .hib 里的图（换成这本书的键写入缩略图库），作为新书添加时没有的从库里同一本原书复制，
-// 都没有的按现有规则懒截；已在库里的书（同 id）套用存档时只补库里还没有的。新书写入了默认封面时记下它取自哪页（fp.pic），封面缓存不再重做。
-// 存档里的自定义封面：记录照套，没有图的按书签重新截取（cover.ts recoverCover，整批添加完后在后台逐本截取），截好前卡片用默认封面。
-// 添加为单个作品时，各卷原来的书签复制进新书（库里那本书的，不在库里的取它的 hibako.hib；core/hibapply.ts copyMarks），书签图随之复制到新书签的键。
-// 选择入口见 pick.ts、添加对话框见 add.ts、拖放见 drop.ts；把源接到文件夹上的做法见 relink.ts。
+// 书籍导入（普通建书、合并作品、散图图集）及随书存档（.hib）与记忆图读回。
 import type { Ctx } from '../types/ctx.ts';
 import type { Book, Bookmark, DirRef, FolderBook, FolderPage, Place, ReadingAnchor, Source } from '../types/model.ts';
 import type { HibImage } from '../core/hib.ts';
@@ -136,13 +123,8 @@ interface LinkBatch {
 }
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => $(id) as T;
 let ctx: Ctx;
-// 新添加和重复添加（已有记录、再次导入）的书都排到列表最前：位次（order.ts）取比所有书都靠前的值，随这次保存一起写入。
 const front = (): number => topRank(books.values());
-// 不对未打开的书读取原图；目录本身的只读句柄可跨启动保存。
-// 同一个文件夹（句柄相同）对应同一本单文件夹书；同名但位置不同的文件夹是不同的书。
-// 同一个文件夹还可以是任意多本合并作品中的一卷：导入它时，这些书里的这一卷也按最新内容更新。
-// 找不到时再看过期书或缺失的卷：文件夹名和封面摘要都一致时接回原记录，标签、书签和进度随之恢复。
-// 句柄卡住（见 sources.ts timed）时按不同处理：卡住的旧源随之算作缺失，可被新文件夹接回。
+// 句柄卡住（timed 超时）时按不匹配处理，让缺失源可由新文件夹接回。
 async function refsTo(group: ScanGroup): Promise<Array<{ book: Book; source: Source }>> {
   const out: Array<{ book: Book; source: Source }> = [];
   for (const b of books.values())
@@ -157,9 +139,7 @@ async function refsTo(group: ScanGroup): Promise<Array<{ book: Book; source: Sou
     return out.filter((r) => exact(r) || !samePack(r.source.locator?.fingerprint, fp));
   return out;
 }
-// 这个文件夹对应的已有记录：hits 是 { book, source, merged }（引用它的源，再加过期书、缺失的卷里同名同封面的）；
-// single 是其中要并入的那本单文件夹书（一个文件夹只接回一本单文件夹书；引用它的书优先）。
-// auto 为 false 时不按名称与封面接回过期书（带随书存档的组按存档的 id 认书）。
+// auto 为 false 时不按名称与封面接回过期书（带随书存档的组按存档 id 认书）。
 async function matchGroup(group: ScanGroup, auto = true): Promise<{ hits: SourceHit[]; single: Book | undefined }> {
   const refs = await refsTo(group),
     // 压缩包只认同一个包（包指纹或句柄），不按名称与封面接到过期的文件夹书上
@@ -190,7 +170,6 @@ async function addGroup(
     return book;
   }
   if (group.dir || isPackGroup(group)) {
-    // 引用它的书，以及过期书或合并作品中缺失的卷（同名同封面的接回）：一个文件夹只接回一本单文件夹书，但可同时接回多本合并作品中的卷。
     const { hits, single } = await matchGroup(group);
     book = single;
     for (const h of hits)
@@ -199,7 +178,6 @@ async function addGroup(
         else await relink(h.book, group, h.source);
       }
   }
-  // 散图（title 为 null）一律加入唯一的散图图集，没有时新建。
   if (!group.title && !(book = [...books.values()].find(isLoose))) {
     book = newBook({ title: null, place });
     books.set(book.id, book);
@@ -224,12 +202,8 @@ async function addGroup(
 }
 // shelf 是书架的 <dialog>（ui/dom.ts 里宽松推断为 HTMLElement | null）。
 const shelfOpen = (): boolean => !!(shelf as HTMLDialogElement | null)?.open;
-// 书架页正显示「书库」时导入到书库，其他情况导入到书架。书架页开着时不切换正在读的书，只提示导入结果。
+// 书架开着时不打断当前阅读。
 export const importPlace = (): Place => (shelfOpen() && ctx.shelfView() === 'library' ? 'library' : 'shelf');
-// odd：导入时跳过的、浏览器播不了的媒体文件（sources.ts skipped），在导入结果里说明数量和扩展名；刷新不提示。
-// 导入时压缩包的情况（provider 记进 packIssues）：读不了的（缺卷、损坏、超时、没权限）逐个写包名与原因，缺卷的列出缺的卷名，
-// 缺尾卷这类按名字看不出的写「可能缺卷或已损坏」；导入了但有压缩存储的大视频（big）的，提醒先解压再添加；有用了不支持的压缩方法的音视频（unsupported）的，
-// 写无法播放、请先解压再添加。名字多时只列前 LIST 个。
 const LIST = 5;
 const listOf = (items: readonly string[]): string =>
   items.slice(0, LIST).join(t('packImportSep')) +
@@ -278,7 +252,6 @@ const oddText = (odd: SkippedCounter | null | undefined): string =>
           .join(' '),
       })
     : '';
-// notes：读回随书存档的提示（「与《X》来自同一本书」「已按随书存档更新《X》」），与跳过的文件一样总是显示。
 function imported(
   list: Book[],
   place: Place,
@@ -298,7 +271,7 @@ function imported(
       bad ? 8000 : undefined,
     );
   else if (bad) say(bad, 8000);
-  ctx.pbf.check(list); // 后台读取配对的 PotPlayer 书签（pbf.ts）
+  ctx.pbf.check(list);
   ctx.redrawShelf();
   emit('books');
 }
@@ -312,7 +285,7 @@ export async function add(
     notes: string[] = [],
     quiet = shelfOpen() && !!current,
     later = linkBatch() as LinkBatch,
-    covers: Book[] = []; // 读回了自定义封面、要按书签重新截取缩略图的书
+    covers: Book[] = [];
   const took = (book: Book | null): void => {
     if (!book) return;
     if (!list.includes(book)) list.push(book);
@@ -347,9 +320,6 @@ export async function add(
 async function regrab(list: readonly Book[]): Promise<void> {
   for (const b of list) await recoverCover(b).catch(() => false);
 }
-// ---- 随书存档（.hib）的读回 ----
-// 套用存档：页名按「相对书根的路径」换算（pathMap），阅读位置写回 mv2:pos:<id>。keepCover 见 core/hibapply.ts。
-// 返回是否换上了存档里的自定义封面（它的图由 keepsakes 写入，没有图的添加完后按书签截取）。
 function adopt(book: Book, found: ScanHib, keepCover: boolean): boolean {
   const paths = pathMap(book, (s) => hibDir(s, found)),
     had = book.customCover,
@@ -357,8 +327,7 @@ function adopt(book: Book, found: ScanHib, keepCover: boolean): boolean {
   if (pos) (ctx.put as (key: ReadingPosKey, value: ReadingAnchor) => void)(`pos:${book.id}`, pos);
   return !!book.customCover && book.customCover !== had;
 }
-// 套用存档之后写记忆图（见文件开头）：fresh 为新书，图一律写入；否则只补库里还没有的（custom 为 true 时自定义封面的图也覆盖：存档换了封面）。
-// twin：库里同一本原书（新书时），存档里没有的从它复制。返回这本书的自定义封面的图有没有了。读写出错不挡住添加（按没有处理）。
+// 读写缩略图库出错不阻断导入（由调用方 keepOr 兜底）。
 interface ThumbRec {
   blob: Blob;
   w: number;
@@ -440,8 +409,6 @@ function keysFor(
     return { group, key: k };
   });
 }
-// 存档划定的合并作品的各卷：key 取卷相对书根的目录（与存档里的路径、导出时的子文件夹一致），不随选入的是书本身还是它的上级文件夹而变；
-// 书根上直接的内容（目录为 ''）沿用 mergeKeys 的 key。重名加序号。
 function bundleKeys(groups: readonly ScanGroup[], found: ScanHib): Array<{ group: ScanGroup; key: string }> {
   const seen = new Set<string>();
   return mergeKeys(groups).map(({ group, key }) => {
@@ -452,7 +419,6 @@ function bundleKeys(groups: readonly ScanGroup[], found: ScanHib): Array<{ group
     return { group, key: k };
   });
 }
-// 按存档划定的一本书（groups 同属 found）：见文件开头。返回添加或更新的书。
 async function addBundle(
   groups: ScanGroup[],
   found: ScanHib,
@@ -465,8 +431,6 @@ async function addBundle(
     twin = hib.id ? books.get(hib.id) : undefined,
     name = (b: Book) => clipEnd(title(b)),
     order = groups.length > 1 ? bundleKeys(groups, found) : null;
-  // 1. 这个文件夹 / 包已经是库里的书（同一个文件夹句柄或同一个包）：照常更新；引用它的合并作品里的卷也照常更新。
-  //    多组时与「添加为单个作品」相同：各卷单独成书的、作为别的合并作品里一卷的都照常更新（这本书自己由 rebuild 更新）。
   let book: Book | undefined;
   const hits: Array<[ScanGroup, SourceHit]> = [];
   for (const g of groups) {
@@ -492,8 +456,7 @@ async function addBundle(
     }
     return book;
   }
-  // 2. 库里同 id 的书已过期（找不到文件）：接回那本书（换源），存档较新、相同或无法比较时整份采用。
-  //    虚拟书、散图图集不接回（启用新文件包见 shelf/export.ts），与书的形状（单文件夹 / 合并作品）对不上的也不接回，都作为新书添加。
+  // 虚拟书、散图图集或结构形态（单本/合并）不匹配的不接回过期记录，改作新书添加。
   if (twin && !isVirtual(twin) && !isLoose(twin) && expired(twin) && isMerged(twin) === !!order) {
     twin.place = place;
     twin.rank = front();
@@ -509,7 +472,7 @@ async function addBundle(
     await persist(twin);
     return twin;
   }
-  // 3. 新建：库里没有这本书时沿用存档的 id（以后再添加同一份能认回）；同 id 的书文件仍在时用新 id，并提示来自同一本书。
+  // 库里无同 id 活跃记录时沿用存档 id 以便日后识别；已有活跃同 id 记录则生成新 id。
   if (order) {
     const t = found.at === 'pack' ? packTitle(found.name) : found.name;
     book = newMerged(order, t, found.root, found.dir ? [found.dir] : null, place, !twin ? hib.id : undefined);
@@ -562,9 +525,7 @@ function newMerged(
   if (id) book.id = id;
   return book;
 }
-// 组成合并作品时复制书签（§6）：vols 为新加的卷（组与 key），singles 为各组在库里对应的单文件夹书；
-// 来源取库里那本书的书签，不在库里但它是随书存档里的一卷的，取存档里落在这一卷目录下的书签。返回复制的条数。
-// 书签图随之复制到新书签的键（库里的从原书签的键，存档里的从容器）：记进 thumbs，书写入后由 copyThumbs 写。
+// 复制各卷原书（或随书存档）的书签与缩略图进新合并作品；书签图先记入 thumbs，落盘后再写。
 type ThumbCopy = { to: string; from: string } | { to: string; img: HibImage; box: ScanHib };
 function copyVolumeMarks(
   book: Book,
@@ -617,7 +578,6 @@ function copyVolumeMarks(
   book.bookmarks.push(...out);
   return out.length;
 }
-// 写复制来的书签图（读不到的跳过）。
 async function copyThumbs(list: readonly ThumbCopy[]): Promise<void> {
   const store = storage().thumbs,
     items: Array<{ key: string; value: ThumbRec }> = [];
@@ -637,8 +597,6 @@ async function* joined(
 ): AsyncGenerator<ScanGroup> {
   for (const p of parts) if (p) yield* p;
 }
-// 三种导入方式的共同入口：how 为 'many'（文件夹各自成书、零散文件进散图图集）、'one'（并成一本，addMerged）、'loose'（全部并入散图图集）；
-// items 是待添加项（addlist.ts：添加对话框的列表，或拖放事件里的 itemsOfDrop）。
 export async function importAs(
   how: ImportHow,
   items: readonly AddItem[],
@@ -667,10 +625,7 @@ export async function importAs(
     ? addMerged(dirs.length ? dirs : null, groups, place, odd, packs.issues)
     : add(groups, place, odd, packs.issues);
 }
-// 添加为单个作品：所选的一个或多个文件夹（含其下所有带图片的子文件夹）合成一本书，每个文件夹是一个源。
-// 同一组所选文件夹（或同一组源）再次导入时更新已有的那本；只有一个带图片的文件夹时按普通导入处理。散图仍单独导入。
-// 作品名用所选（拖入）的根文件夹名，多个时取按文件名顺序的第一个。只有一个带图片的文件夹且它在根文件夹之下时，
-// 书仍以它为源（识别、恢复照旧），根文件夹名作为显示名（name），搜索原文件夹名仍能找到；书名已编辑过的不覆盖。
+// 只有一个带图子文件夹时按普通导入，但若未手动改过名则用根文件夹名作显示名，保留原文件夹名可搜。
 export async function addMerged(
   roots: DirRef[] | null,
   groups: Iterable<ScanGroup> | AsyncIterable<ScanGroup>,
@@ -705,8 +660,6 @@ export async function addMerged(
     return;
   }
   const order = mergeKeys(folders);
-  // 先按普通导入的规则更新引用这些文件夹的书、接回缺失的卷（单文件夹书与合并作品可以共用一个源）；每本书只排序保存一次。
-  // singles：各卷在库里对应的单文件夹书（复制书签的来源）。
   const links = linkBatch() as LinkBatch,
     singles = new Map<ScanGroup, Book | undefined>();
   for (const { group } of order)
@@ -723,7 +676,6 @@ export async function addMerged(
     book.rank = front();
     if (roots?.length) book.roots = roots;
     await rebuild(book, order);
-    // 新加的卷（rebuild 新建的源，key 可能因重名加了序号）：复制它原来的书签。
     const vols = book.sources
       .filter((s) => !had.has(s))
       .flatMap((s) => {
@@ -761,5 +713,5 @@ export async function addMerged(
 }
 export function install(c: Ctx): void {
   ctx = c;
-  useHibOpen(openZip); // 随书存档是 zip 容器（core/hib.ts openHib）
+  useHibOpen(openZip);
 }

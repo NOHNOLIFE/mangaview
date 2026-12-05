@@ -1,4 +1,4 @@
-/* 书详情框（bookpeek.mjs）：浮在最上层（popover），不接收指针；接近不透明的底色；宽度固定，以封面为主。 */
+/* 书详情框：浮在顶层的非交互式预览卡片。 */
 .bp {
   position: fixed;
   inset: auto;
@@ -54,7 +54,6 @@
   font-weight: 600;
   line-height: 20px;
 }
-/* 虚拟书：书名下一行，标识与「虚拟书 · 来自 N 本书」同用 --virt 色。 */
 .bp-virt {
   display: flex;
   align-items: center;

@@ -1,16 +1,4 @@
-// 解压缓存（PackCache 的 Web 实现）：数据文件夹的 cache/pack/（没选数据文件夹而用了「暂用浏览器存储」时在 OPFS 里，布局相同）。
-// 契约见 types/pack.ts；规则见 {HiBako_H}/pwa/docs/guide/engineering/data.md「存储位置」与 performance.md「压缩包」。
-// 布局：cache/pack/index.json（包指纹 → { d: 目录名, s: { 切片名: [字节数, 最近访问] } }）+ <包指纹哈希>/{ id（包指纹原文，丢了索引时重建用）, <条目路径哈希>-<偏移（36 进制）>… }。
-//   边解压边播放时解出的内容按切片存（切片大小与偏移由 pack/slices.ts 定），键为「条目 + 偏移」；文件名一律是哈希加偏移、不带扩展名（不被系统索引、不生成缩略图），
-//   索引里也只有哈希，不留包内路径。旧版的整条缓存（只有条目哈希的文件、v1 索引）在重建索引时删掉。
-// - put：一个切片整块交来（Blob），createWritable 写，close 才替换进去、才记进索引并立即写进盘上的索引（写到一半中断不留半截）；写入期间对这个包持有共享锁，不被别的窗口淘汰。
-// - 索引：内存里一份，改动记成操作，去抖（约 1 秒；新写的切片立即）后在 Web Lock 'mv-pack-index' 里「读盘上最新的 → 应用本窗口的操作 → 写回」，再经 BroadcastChannel
-//   （'mv-pack-cache'）通知别的窗口下次用到时重读；读不出（丢了、坏了、旧版）按目录重建（各包目录里的 id 文件、切片文件的大小与修改时间）。
-// - 淘汰（core/packlru.ts，以切片为单位，单个文件不设上限）：写入前放不下（加上新切片超过上限的 90%）先按最近访问淘汰到 70% 减去新切片，腾不出（加上仍超过上限）就不写；
-//   写入后超过 90% 再淘汰到 70%。跳过：guard 守护的切片（播放中条目当前位置附近的）；别的窗口打开中的包（Web Lock 'mv-pack:<指纹>' 共享模式）——
-//   本窗口没 hold 的包，淘汰前以 ifAvailable 试取排他锁，取不到就跳过整个包；本窗口 hold 的包直接按切片淘汰（被别的窗口同时用着时，它们读切片失败会退回解码）。
-//   清空时跳过打开中的包（本窗口或别的窗口 hold、正在写入的）。
-// - 数据文件夹不可用（未选、没授权）时：get 为 null、put 为 false、usage 为 0，不抛错。位置变化（host.onChange）后丢掉内存里的一切重新开始。
+// 数据文件夹 cache/pack/ 下的分片解压缓存，切片大小与偏移由 pack/slices.ts 决定。
 import type { DataDirHost } from '../../types/platform.ts';
 import type { PackCache } from '../../types/pack.ts';
 import { cacheLimits, pickEvict, usedBy } from '../../core/packlru.ts';
@@ -29,9 +17,7 @@ const SLICE_NAME = /^([0-9a-f]{16})-([0-9a-z]+)$/,
   OLD_ENTRY = /^[0-9a-f]{16}$/; // 旧版的整条缓存
 
 interface PackRec {
-  /** 目录名（包指纹的哈希）。 */
   d: string;
-  /** 切片名 → [字节数, 最近访问]。 */
   s: Record<string, [number, number]>;
 }
 interface Index {
@@ -44,7 +30,6 @@ type Op =
   | { t: 'del'; fp: string }
   | { t: 'delSlice'; fp: string; s: string };
 
-// 64 位的字符串哈希（两路 32 位混合），16 位十六进制：目录名与条目文件名。
 export function hashName(s: string): string {
   let h1 = 0xdeadbeef,
     h2 = 0x41c6ce57;
@@ -58,7 +43,6 @@ export function hashName(s: string): string {
   return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
 
-/** 切片文件名：条目路径的哈希 + '-' + 偏移（36 进制）。 */
 export const sliceName = (entry: string, offset: number): string => hashName(entry) + '-' + offset.toString(36);
 
 function apply(ix: Index, op: Op): void {
@@ -72,10 +56,9 @@ function apply(ix: Index, op: Op): void {
   } else if (op.t === 'del') delete ix.packs[op.fp];
   else if (rec) {
     delete rec.s[op.s];
-    if (!Object.keys(rec.s).length) delete ix.packs[op.fp]; // 没有切片了：不再算有缓存的包（空目录清空时删掉）
+    if (!Object.keys(rec.s).length) delete ix.packs[op.fp]; // 空包不再占位，便于清空时移除空目录
   }
 }
-// 淘汰用的一项：id = 包指纹 + '\n' + 切片名。
 const usesOf = (ix: Index): PackUse[] =>
   Object.entries(ix.packs).flatMap(([fp, r]) =>
     Object.entries(r.s).map(([s, [size, at]]) => ({ id: fp + '\n' + s, size, at })),
@@ -103,7 +86,7 @@ async function writeText(dir: FileSystemDirectoryHandle, name: string, text: str
   await w.write(text);
   await w.close();
 }
-// 索引丢了、坏了或是旧版：按目录重建。只删旧版的整条缓存文件（别的不认识的可能是别的窗口正在写的临时文件）；认不出的目录（没有 id）不计入，清空时一并删掉。
+// 重建索引时仅删除旧版整条缓存，保留不认识的文件避免误删其他窗口正在写的临时文件
 async function rebuild(dir: FileSystemDirectoryHandle): Promise<Index> {
   const ix: Index = { v: 2, packs: {} };
   for await (const [name, h] of entriesOf(dir)) {
@@ -155,12 +138,12 @@ export function createPackCache(host: DataDirHost, maxBytes: () => number): Pack
     loading: Promise<Index> | null = null,
     stale = false,
     ops: Op[] = [],
-    flying = new Set<Op[]>(), // 正在写进盘里的批次
+    flying = new Set<Op[]>(),
     timer: ReturnType<typeof setTimeout> | 0 = 0;
-  const held = new Map<string, number>(), // 本窗口 hold 的包（引用计数）
-    writing = new Map<string, Promise<boolean>>(), // 包指纹 + '\n' + 切片名 → 进行中的 put
-    guards = new Map<string, Set<() => readonly [number, number]>>(); // 包指纹 + '\n' + 条目哈希 → 守护的范围
-  let channel: BroadcastChannel | null | undefined; // 第一次用到缓存时才建
+  const held = new Map<string, number>(),
+    writing = new Map<string, Promise<boolean>>(),
+    guards = new Map<string, Set<() => readonly [number, number]>>();
+  let channel: BroadcastChannel | null | undefined; // 首次使用时惰性建通道
   const listen = () => {
     if (channel !== undefined) return;
     channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('mv-pack-cache') : null;
@@ -198,7 +181,6 @@ export function createPackCache(host: DataDirHost, maxBytes: () => number): Pack
     ops.push(op);
     timer ||= setTimeout(() => void flush(), SAVE_DELAY);
   }
-  // 把本窗口的操作写进盘上的索引（读最新的、应用、写回，在索引锁里完成），再通知别的窗口。
   async function flush(): Promise<void> {
     clearTimeout(timer);
     timer = 0;
@@ -230,7 +212,6 @@ export function createPackCache(host: DataDirHost, maxBytes: () => number): Pack
     }
   }
   const isHeld = (fp: string) => (held.get(fp) ?? 0) > 0 || [...writing.keys()].some((k) => k.startsWith(fp + '\n'));
-  // 守护中的切片：播放中的条目当前位置附近的。
   function guarded(ix: Index, id: string): boolean {
     const [fp, s] = split(id),
       m = SLICE_NAME.exec(s),
@@ -244,7 +225,6 @@ export function createPackCache(host: DataDirHost, maxBytes: () => number): Pack
     }
     return false;
   }
-  // 删一个包的目录（清空）：先试取排他锁（打开中的包在别的窗口持有共享锁），取不到返回 false。
   async function evictPack(dir: FileSystemDirectoryHandle, fp: string, d = hashName(fp)): Promise<boolean> {
     const release = await tryLock(LOCK + fp).catch(() => null);
     if (!release) return false;
@@ -260,7 +240,6 @@ export function createPackCache(host: DataDirHost, maxBytes: () => number): Pack
       release();
     }
   }
-  // 删一个包里的几个切片：本窗口 hold 的直接删；否则先试取排他锁（别的窗口打开着就取不到），取不到返回 false。
   async function evictSlices(dir: FileSystemDirectoryHandle, ix: Index, fp: string, names: string[]): Promise<boolean> {
     const rec = ix.packs[fp];
     if (!rec) return false;
@@ -284,7 +263,6 @@ export function createPackCache(host: DataDirHost, maxBytes: () => number): Pack
       release();
     }
   }
-  // 按最近访问淘汰到 target 以下；守护中的切片、正在写的、别的窗口打开中的包跳过。
   async function trim(dir: FileSystemDirectoryHandle, target: number): Promise<void> {
     const skip = new Set<string>();
     for (;;) {
@@ -427,7 +405,6 @@ export function createPackCache(host: DataDirHost, maxBytes: () => number): Pack
       const dir = await root();
       return dir ? usedBy(usesOf(await index(dir))) : 0;
     },
-    // 清空：打开中的包（本窗口或别的窗口 hold、正在写入的）留下，其余连同认不出的目录一并删掉。
     async clear() {
       const dir = await root();
       if (!dir) return;

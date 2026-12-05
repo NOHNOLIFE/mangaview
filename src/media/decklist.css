@@ -1,13 +1,3 @@
-/* 播放器面板的播放列表（decklist.mjs）：面板右侧的一栏，宽度是根元素上的 --side（拖动左边缘的调宽手柄 .deck-grip 调节，默认同 core/deck.mjs SIDE）。
-   平时收起（透明、不接收指针），.list-peek 时浮在内容上淡入（占满主体 .deck-body 的高度：功能栏固定时在它以上，不固定时整个面板）；
-   「底部和播放列表固定」且放得下时（根元素的 .side-docked，decklist.mjs 按 core/deck.mjs docks 判断）停靠在内容区右侧、只占功能栏以上的高度
-   （参与布局，内容区相应变窄），否则也按浮出的方式显示。
-   .revealed（已完全显示）由 decklist.mjs 维护。
-   行固定高度（decklist.mjs ROW），只渲染可视范围的行（绝对定位）；书名小标题（.deck-group）也占一行。
-   底部一行 .deck-side-foot 只在「全部隐藏」（根元素的 .end-in-side）时显示，放标题行右端的列表组。
-   行的底色按层叠出：列表底 --list-bg（不透明）+ 行的状态色 --row（选中、当前曲目）；叠在行右端的按钮用同样的两层，看起来与行一体。
-   文件末尾另有合并进度条的样式：同一合并段的相邻项左侧的灰色细线（.join-up / .join-down），以及按钮行的「合并进度条」按钮与选项（deckmerge.mjs，
-   与播放列表同属这个面板）。 */
 .deck-side {
   --list-bg: rgb(20, 21, 25);
   position: absolute;
@@ -45,7 +35,6 @@
   visibility: visible;
   transition: none;
 }
-/* 调宽手柄：左边缘一条窄带（与阅读界面的缩略图栏的 #grip 同一样子），悬停或键盘聚焦时中间的短条变长、变为强调色。 */
 .deck-grip {
   position: absolute;
   z-index: 1;
@@ -103,7 +92,6 @@
   align-items: center;
   height: 32px;
 }
-/* 书名小标题：小字、弱化，单行末尾省略（作品名省略末尾），可选中；行尾的「整本书置顶」「整本书置底」同项的按钮（悬停 / 聚焦时显示）。 */
 .deck-group {
   --row: transparent;
   padding: 10px 10px 0 16px;
@@ -117,8 +105,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* 虚拟书的标识（decklist.mjs，ui/virtmark.mjs；播放器面板里的位置样式写在这里，不靠 ui/virtmark.css）：书名小标题前的图标与 --virt 色的书名，
-   它的项的类型图标也用 --virt 色（当前曲目仍是强调色）。行的左侧不为虚拟书画线：左侧的细线只表示合并进度条。 */
+/* 行左侧只留给合并进度条，不为虚拟书画线。 */
 .deck-group > .deck-virt {
   display: inline-flex;
   flex: none;
@@ -153,7 +140,6 @@
   flex: 1 1 auto;
   justify-content: flex-start;
 }
-/* 时间范围：文件名后的小字（有范围的项，名字让出多余的宽度，范围占满到行尾；放不下时名字先省略）。 */
 .deck-range {
   display: none;
   flex: 1 0 auto;
@@ -168,8 +154,6 @@
 .deck-item.ranged > .deck-range {
   display: block;
 }
-/* 标记位：固定宽度（各行的文件名对齐）；有书签时是缩略图的书签角标（pagemarks.mjs badge，.mk 样式见 marks/bookmarks.css，这里只改定位），
-   没有时是类型图标，两者在同一个位置。 */
 .deck-mk {
   display: flex;
   flex: none;
@@ -188,14 +172,13 @@
 .deck-item.sel {
   --row: rgba(255, 255, 255, 0.08);
 }
-/* 被过滤的项：弱化（仍可读、可点）。 */
 .deck-item.filtered {
   color: var(--faint);
 }
 .deck-item.filtered .deck-mk {
   opacity: 0.6;
 }
-/* 当前曲目：整行是一块强调色淡底、带一圈描边的圆角框，文字与图标用强调色、加粗（不用左侧竖条：那里是合并进度条的细线）。 */
+/* 不用左侧竖条，该处留给合并进度条细线。 */
 .deck-item.current {
   --row: rgba(255, 122, 89, 0.17);
   box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.62);
@@ -208,8 +191,6 @@
 .deck-item.current.sel {
   --row: rgba(255, 122, 89, 0.26);
 }
-/* 每项的「定位」「移除」：叠在行的右端（不占文件名的宽度），紧挨着，只在悬停 / 选中 / 聚焦的项上显示；
-   底色与该行一致（列表底 + 行的状态色，接近不透明），左侧渐变过渡到文件名上。 */
 .deck-acts {
   position: absolute;
   top: 0;
@@ -247,7 +228,6 @@
 .deck-group > .deck-acts {
   top: 6px;
 }
-/* 底部一行：「全部隐藏」时（根元素的 .end-in-side）放按钮行的右组（deckview.mjs），右沿与功能栏的按钮对齐；平时不显示。 */
 .deck-side-foot {
   display: none;
 }
@@ -267,8 +247,6 @@
   min-width: 0;
 }
 
-/* 合并进度条（merge.mjs）：与前 / 后一项在同一个合并段里时，行左侧的空当里一条灰色细线连到上 / 下一行；一段的两端各缩进一截，
-   相邻的两段看得出分开。 */
 .deck-item.join-up::before,
 .deck-item.join-down::before {
   content: '';
@@ -286,14 +264,13 @@
 .deck-item.join-down::before {
   bottom: 0;
 }
-/* 圆角只在一段线的两头（行与行相接处不留缺口） */
+/* 圆角只在一段线的两头，避免行与行相接处留缺口 */
 .deck-item.join-down:not(.join-up)::before {
   border-radius: 1px 1px 0 0;
 }
 .deck-item.join-up:not(.join-down)::before {
   border-radius: 0 0 1px 1px;
 }
-/* 按钮行的「合并进度条」（deckmerge.mjs）：读时长期间右上角一个小进度（已知 / 总数）；选项弹出层竖排：标题、时长预设一行、强制切分、读取进度。 */
 .deck-tools [data-id='merge'] {
   position: relative;
 }
