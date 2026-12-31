@@ -1,15 +1,49 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <link rel="icon" href="./favicon.ico"/>
-    <title>MangaView</title>
-  <script type="module" crossorigin src="./assets/index.fec58d44.js"></script>
-  <link rel="stylesheet" href="./assets/index.4ec3466a.css">
-<link rel="manifest" href="./manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="./registerSW.js"></script></head>
-<body>
-<div id="app"></div>
-
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MangaView → HiBako</title>
+    <link rel="canonical" href="https://web.hibako.app/" />
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #030507; color: #e8edf2; font: 16px/1.7 system-ui, sans-serif; }
+      main { max-width: 34rem; padding: 2rem; }
+      h1 { font-size: 1.5rem; margin: 0 0 1rem; }
+      a { display: inline-block; margin-top: 0.75rem; padding: 0.6rem 1.4rem; border-radius: 0.6rem; background: #2fd3bd; color: #03110f; font-weight: 600; text-decoration: none; }
+      section { display: none; }
+      html[lang='en'] [lang='en'], html[lang='zh'] [lang='zh'], html[lang='ja'] [lang='ja'], html[lang='ko'] [lang='ko'] { display: block; }
+    </style>
+    <script>
+      document.documentElement.lang = navigator.languages.map((x) => x.slice(0, 2)).find((x) => /en|zh|ja|ko/.test(x)) || 'en';
+    </script>
+  </head>
+  <body>
+    <main>
+      <section lang="en">
+        <h1>MangaView is now HiBako</h1>
+        <p>It has been rebuilt and moved to a new address: images, videos, ASMR and text in one reader. This old version is no longer updated. It never saved a library, so there is nothing to transfer.</p>
+        <p>If you installed the old app, install HiBako from the new page, then uninstall MangaView.</p>
+        <a href="https://web.hibako.app/?from=v1">Open HiBako</a>
+      </section>
+      <section lang="zh">
+        <h1>MangaView 已升级为 HiBako</h1>
+        <p>全新重做，并搬到了新地址：图片、视频、ASMR、文本，一个阅读器全搞定。旧版不再更新；旧版没有保存过书架，不需要迁移数据。</p>
+        <p>如果安装过旧版应用，请在新页面安装 HiBako，再卸载 MangaView。</p>
+        <a href="https://web.hibako.app/?from=v1">打开 HiBako</a>
+      </section>
+      <section lang="ja">
+        <h1>MangaView は HiBako（ハイバコ）になりました</h1>
+        <p>全面的に作り直し、新しいアドレスに移りました。画像・動画・ASMR・テキストをひとつのリーダーで楽しめます。旧版の更新は終了しました。旧版は本棚を保存していないため、データの移行は不要です。</p>
+        <p>旧版をインストールしている場合は、新しいページで HiBako をインストールしてから MangaView を削除してください。</p>
+        <a href="https://web.hibako.app/?from=v1">HiBako を開く</a>
+      </section>
+      <section lang="ko">
+        <h1>MangaView가 HiBako로 바뀌었습니다</h1>
+        <p>완전히 새로 만들어 새 주소로 옮겼습니다. 이미지, 동영상, ASMR, 텍스트를 하나의 리더에서 볼 수 있습니다. 이전 버전은 더 이상 업데이트되지 않으며, 서재를 저장한 적이 없으므로 옮길 데이터가 없습니다.</p>
+        <p>이전 앱을 설치했다면 새 페이지에서 HiBako를 설치한 뒤 MangaView를 제거하세요.</p>
+        <a href="https://web.hibako.app/?from=v1">HiBako 열기</a>
+      </section>
+    </main>
+  </body>
 </html>
