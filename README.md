@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **MangaView is now [HiBako](https://web.hibako.app/?from=v1)** — rebuilt as one reader for local images, videos, ASMR and text. This old version is no longer updated; everything below describes v1.
+>
+> New app: **https://web.hibako.app/** · Website: https://www.hibako.app/ · Source: https://github.com/NOHNOLIFE/HiBako
+
 #  mangaview
 
 #漫画阅读器  #本子阅读器  #同人志阅读器 #条漫阅读器\

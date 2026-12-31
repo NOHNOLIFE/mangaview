@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **MangaView 已升级为 [HiBako](https://web.hibako.app/?from=v1)**：全新重做，本地图片、视频、ASMR、文本，一个阅读器全搞定。旧版不再更新，以下内容仅适用于 v1。
+>
+> 新版应用：**https://web.hibako.app/** · 官网：https://www.hibako.app/ · 源码：https://github.com/NOHNOLIFE/HiBako
+
 #  mangaview
 
 #漫画阅读器  #本子阅读器  #同人志阅读器 #条漫阅读器
